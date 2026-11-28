@@ -6,13 +6,19 @@ import type { Notification, NotificationType } from "@/src/modules/notifications
 import { MarkReadButton } from "@/src/modules/notifications/ui/notification-actions";
 
 /** The icon a notification's real `type` renders in its tile (Stitch draws one glyph per kind). */
-const TYPE_ICON: Record<NotificationType, "shield" | "check" | "community" | "scholar" | "bell"> = {
+const TYPE_ICON: Record<
+  NotificationType,
+  "shield" | "check" | "community" | "scholar" | "bell" | "calendar"
+> = {
   content_hidden: "shield",
   report_resolved: "check",
   report_dismissed: "check",
   reply_posted: "community",
   verification_approved: "scholar",
   verification_rejected: "shield",
+  session_confirmed: "calendar",
+  session_updated: "calendar",
+  session_cancelled: "calendar",
 };
 
 type NotificationGroup = {

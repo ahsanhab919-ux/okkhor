@@ -70,6 +70,18 @@ const OUTCOMES: Record<NotificationType, { label: string; description: string }>
     label: "Verification rejected",
     description: "A member's scholar verification was rejected.",
   },
+  session_confirmed: {
+    label: "Session confirmed",
+    description: "A member's RSVP to a journal-club session is confirmed.",
+  },
+  session_updated: {
+    label: "Session rescheduled",
+    description: "A journal-club session a member is going to was rescheduled.",
+  },
+  session_cancelled: {
+    label: "Session cancelled",
+    description: "A journal-club session a member is going to was cancelled.",
+  },
 };
 
 /**

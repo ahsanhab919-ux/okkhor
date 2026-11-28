@@ -74,6 +74,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/library/ui/save-item-button.tsx` | Save/Saved toggle `useState`, handlers, `useRouter` | drives `POST`/`DELETE /api/library/items`; also exports the `RemoveSavedItemButton` used on `/library` |
 | `src/modules/identity/ui/email-settings-form.tsx` | owner-only email edit `useState` + one PATCH handler | drives `PATCH /api/auth/profile`; rendered on `/profile` |
 | `src/modules/notifications/ui/notification-actions.tsx` | mark-one-read / mark-all-read handlers, `useRouter` | drives `POST /api/notifications/[id]/read` and `/api/notifications/read-all`; exports `MarkReadButton` and `MarkAllReadButton` on `/notifications` |
+| `src/modules/sessions/ui/session-actions.tsx` | going/not-going RSVP `useState`, submit handler, `router.refresh()` | drives `POST /api/sessions/[id]/rsvp`; rendered on `/sessions/[id]` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -163,6 +164,16 @@ request state plus `useRouter`; the inbox list itself is the server-safe
 `notification-list.tsx` view, and `app/notifications/page.tsx` stays a server component that
 resolves the viewer and loads their inbox server-side. Delivery and persistence are entirely
 server-side — a delivered `NotificationMessage` never becomes client state.
+
+The journal-club-sessions slice adds **one** island — `session-actions.tsx`, the going/not-going
+RSVP control on `/sessions/[id]`. It owns only the optimistic selection plus a busy flag and posts
+one `POST /api/sessions/[id]/rsvp`, then calls `router.refresh()`. `app/sessions/page.tsx` and
+`app/sessions/[id]/page.tsx` stay server components: the list renders the server-safe
+`session-list.tsx` view, and the detail page resolves the viewer, the session, its `callerRsvp`, and
+the research-item title server-side and passes them down as serializable props. An anonymous visitor
+gets a sign-in notice and no RSVP state; a `cancelled` session renders a status banner instead of the
+island. Sessions and RSVPs are read server-side only — no registrant identity is ever shipped to the
+client (only a count).
 
 ## 6. Import Graph Nuance
 

@@ -10,7 +10,10 @@ export type NotificationType =
   | "report_dismissed"
   | "reply_posted"
   | "verification_approved"
-  | "verification_rejected";
+  | "verification_rejected"
+  | "session_confirmed"
+  | "session_updated"
+  | "session_cancelled";
 
 /**
  * A single member notification. It records an *outcome* — a title, a body, and a link — never a copy

@@ -10,13 +10,14 @@
 6. Set `COMMUNITY_STORAGE_DRIVER=postgres` (the example default) for durable community threads and replies; use `memory` only for non-durable local work.
 7. Set `SEARCH_STORAGE_DRIVER=postgres` (the example default) for durable discovery search; use `memory` only for non-durable local work.
 8. Set `LIBRARY_STORAGE_DRIVER=postgres` (the example default) for durable per-member saved items ("My Library"); use `memory` only for non-durable local work.
-9. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
-10. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a publish tries to summarize.
-11. Set `DATABASE_URL` to your local PostgreSQL instance.
-12. Run `npm run db:migrate` before `npm run dev`.
-13. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
-14. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
-15. Notification delivery (your password-reset code, and moderation/report outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
+9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
+10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
+11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a publish tries to summarize.
+12. Set `DATABASE_URL` to your local PostgreSQL instance.
+13. Run `npm run db:migrate` before `npm run dev`.
+14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
+15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
+16. Notification delivery (your password-reset code, and moderation/report/session outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
 
 ## Local PostgreSQL
 
@@ -115,7 +116,16 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `NOTIFICATIONS_STORAGE_DRIVER`
 
 - supported values: `auto`, `memory`, `postgres`
-- selects the `notifications` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, and `LIBRARY_STORAGE_DRIVER`
+- selects the `notifications` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, and `LIBRARY_STORAGE_DRIVER`, and `SESSIONS_STORAGE_DRIVER`
+- `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
+- `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
+- `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
+- outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+
+### `SESSIONS_STORAGE_DRIVER`
+
+- supported values: `auto`, `memory`, `postgres`
+- selects the `sessions` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, and `NOTIFICATIONS_STORAGE_DRIVER`
 - `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
 - `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
