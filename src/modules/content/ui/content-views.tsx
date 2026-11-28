@@ -3,6 +3,7 @@ import React from "react";
 import type { ReactNode } from "react";
 
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
+import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
 import { Icon } from "@/src/modules/experience/ui";
 
 /** The author label the detail page resolves from identity before handing it to the view. */
@@ -34,7 +35,7 @@ export function ContentItemList({
   emptyMessage = "No published research items are available yet.",
 }: {
   items: ResearchItem[];
-  /** Shows a Published/Draft pill and links a draft to the Studio instead of the public page. */
+  /** Shows the lifecycle-status pill and links a non-published item to the Studio instead of the public page. */
   showStatus?: boolean;
   emptyMessage?: string;
 }) {
@@ -45,7 +46,7 @@ export function ContentItemList({
   return (
     <div className="archive-grid">
       {items.map((item) => {
-        const isDraft = item.status === "draft";
+        const isPublished = item.status === "published";
 
         return (
           <article key={item.id} className="archive-card">
@@ -53,13 +54,13 @@ export function ContentItemList({
               <ItemTags tags={item.tags} />
               {showStatus ? (
                 <div>
-                  <span className="pill">{isDraft ? "Draft" : "Published"}</span>
+                  <span className="pill">{CONTENT_STATUS_LABELS[item.status]}</span>
                 </div>
               ) : null}
               <h3>{item.title}</h3>
               <p lang="bn">{item.summaryBn}</p>
-              <Link className="inline-link" href={isDraft ? `/studio/${item.id}` : `/content/${item.id}`}>
-                {isDraft ? "Open in Studio" : "Read the summary"}
+              <Link className="inline-link" href={isPublished ? `/content/${item.id}` : `/studio/${item.id}`}>
+                {isPublished ? "Read the summary" : "Open in Studio"}
                 <Icon className="icon-sm" name="arrow-right" />
               </Link>
             </div>

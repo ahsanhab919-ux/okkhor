@@ -168,7 +168,7 @@ describe("admin AI summarization page", () => {
     expect(screen.getByText("1 of 2 published items carry a Bangla summary (50%).")).toBeInTheDocument();
     expect(configValue(coverage, "Total items")).toBe("3");
     expect(configValue(coverage, "Published")).toBe("2");
-    expect(configValue(coverage, "Drafts")).toBe("1");
+    expect(configValue(coverage, "Unpublished")).toBe("1");
     expect(configValue(coverage, "With Bangla summary")).toBe("1");
     expect(configValue(coverage, "Missing Bangla summary")).toBe("1");
   });

@@ -70,7 +70,8 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/community/ui/report-controls.tsx` | member report form `useState` (reason/detail), submit handler | drives `POST /api/community/reports`; shows a confirmation, no navigation |
 | `src/modules/community/ui/report-triage-controls.tsx` | admin triage `useState` (note), resolve/dismiss handlers, `router.refresh()` | drives `POST /api/community/moderation/reports/[id]` |
 | `src/modules/search/ui/search-form.tsx` | search form `useState`, submit handler, `useRouter` | pushes query params to `/search` (server reads them) |
-| `src/modules/content/ui/item-editor-form.tsx` | authoring form `useState`, submit handler, `useRouter` | drives `POST`/`PATCH /api/content/items`; shows the transient AI English preview on publish |
+| `src/modules/content/ui/item-editor-form.tsx` | authoring form `useState`, submit handler, `useRouter` | drives `POST`/`PATCH /api/content/items`; the status choices are `Draft` / `Submit for review`, and it shows the transient AI English preview on submit |
+| `src/modules/content/ui/content-review.tsx` | reviewer decision `useState` (note), three decision handlers, `router.refresh()` | drives `PATCH /api/content/reviews/[id]`; exports `ContentReviewDecisionForm`, rendered on `/admin/content/review/[id]` |
 | `src/modules/library/ui/save-item-button.tsx` | Save/Saved toggle `useState`, handlers, `useRouter` | drives `POST`/`DELETE /api/library/items`; also exports the `RemoveSavedItemButton` used on `/library` |
 | `src/modules/identity/ui/email-settings-form.tsx` | owner-only email edit `useState` + one PATCH handler | drives `PATCH /api/auth/profile`; rendered on `/profile` |
 | `src/modules/notifications/ui/notification-actions.tsx` | mark-one-read / mark-all-read handlers, `useRouter` | drives `POST /api/notifications/[id]/read` and `/api/notifications/read-all`; exports `MarkReadButton` and `MarkAllReadButton` on `/notifications` |

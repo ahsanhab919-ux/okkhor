@@ -15,16 +15,17 @@ import type { SummaryResult } from "@/src/modules/summarization/domain/summariza
  * versus the content write. The content module never imports summarization, and vice versa; the
  * two are joined only here, per `ADR-001` and module-boundaries §6 rule 4.
  *
- * On a publish transition the summary is generated **first** (so the English preview is always
+ * On a **submit** transition the summary is generated **first** (so the English preview is always
  * available) and its Bangla summary is injected only when the author left the summary blank — the
- * author's own text wins. On provider failure the content write is not attempted, so the item
- * stays as it was (draft).
+ * author's own text wins. On provider failure the content write is not attempted, so the item stays
+ * as it was (draft). An administrator's later publish decision never regenerates it: the item
+ * arrives at review already carrying the Bangla summary the publish invariant requires.
  */
 export type AuthoringBody = Record<string, unknown>;
 
 export type AuthoringResult = {
   item: ResearchItem;
-  /** Present whenever the write published the item; the English summary is never persisted. */
+  /** Present whenever the write submitted the item; the English summary is never persisted. */
   summary?: SummaryResult;
 };
 
@@ -41,29 +42,29 @@ function readString(body: AuthoringBody, key: string): string | undefined {
 }
 
 /**
- * Runs the provider on a publish transition, returning the transient summary, or `undefined` when
- * the write is not a publish (a draft save, or an edit to an already-published item).
+ * Runs the provider on a submit transition, returning the transient summary, or `undefined` when
+ * the write is not a submission (a draft save, or an edit to an item already in review).
  */
-async function summarizeOnPublish(
-  isPublishTransition: boolean,
+async function summarizeOnSubmit(
+  isSubmitTransition: boolean,
   input: { title: string; abstract: string; sourceLanguage: string },
 ): Promise<SummaryResult | undefined> {
   // A missing title/abstract means the content schema will reject the write with a 400; skip
   // generation so the caller gets that rather than a misleading 502.
-  if (!isPublishTransition || !input.title || !input.abstract) {
+  if (!isSubmitTransition || !input.title || !input.abstract) {
     return undefined;
   }
 
   return summarizeResearchItem(input);
 }
 
-/** POST `/api/content/items`: create, generating the summary first when the new item publishes. */
+/** POST `/api/content/items`: create, generating the summary first when the new item is submitted. */
 export async function createItemWithSummary(actor: ContentAuthor, body: AuthoringBody): Promise<AuthoringResult> {
   assertCanAuthor(actor);
 
-  const isPublishTransition = body.status === "published";
+  const isSubmitTransition = body.status === "submitted";
   const providedSummaryBn = readString(body, "summaryBn")?.trim() ?? "";
-  const summary = await summarizeOnPublish(isPublishTransition, {
+  const summary = await summarizeOnSubmit(isSubmitTransition, {
     title: readString(body, "title")?.trim() ?? "",
     abstract: readString(body, "abstract")?.trim() ?? "",
     sourceLanguage: readString(body, "sourceLanguage")?.trim() || "en",
@@ -79,7 +80,7 @@ export async function createItemWithSummary(actor: ContentAuthor, body: Authorin
 
 /**
  * PATCH `/api/content/items/[id]`: read the item first so the effective status and summary are
- * known, then generate-and-inject on the draft → published transition.
+ * known, then generate-and-inject on the draft → submitted transition.
  */
 export async function updateItemWithSummary(
   actor: ContentAuthor,
@@ -89,11 +90,11 @@ export async function updateItemWithSummary(
   assertCanAuthor(actor);
 
   const existing = await getContentItem(id);
-  const nextStatus = body.status === "published" || body.status === "draft" ? body.status : existing.status;
-  const isPublishTransition = nextStatus === "published" && existing.status !== "published";
+  const nextStatus = body.status === "submitted" || body.status === "draft" ? body.status : existing.status;
+  const isSubmitTransition = nextStatus === "submitted" && existing.status !== "submitted";
   const providedSummaryBn = readString(body, "summaryBn")?.trim();
   const effectiveSummaryBn = providedSummaryBn !== undefined ? providedSummaryBn : existing.summaryBn;
-  const summary = await summarizeOnPublish(isPublishTransition, {
+  const summary = await summarizeOnSubmit(isSubmitTransition, {
     title: readString(body, "title")?.trim() || existing.title,
     abstract: readString(body, "abstract")?.trim() || existing.abstract,
     sourceLanguage: readString(body, "sourceLanguage")?.trim() || existing.sourceLanguage,

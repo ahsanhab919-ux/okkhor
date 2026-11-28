@@ -96,7 +96,10 @@ Notes:
 - `summaryBn` is the Bangla comprehension summary — the product value.
 - `sourceLanguage` records the abstract's language (default `en`); the UI keeps the default
   locale `bn-BD` (`ADR-009`).
-- `status` gates visibility: only `published` items are listable/readable.
+- `status` gates visibility: only `published` items are listable/readable. *(The union above is
+  slice 1's proposal; authoring added `submitted`, and
+  [content-review-slice.md](content-review-slice.md) widened `ResearchItemStatus` to the five-state
+  `draft | submitted | under_review | published | changes_requested`.)*
 - Write methods (`createItem` / `updateItem`) exist for the seed script and future authoring, but
   slice 1 exposes no write endpoints.
 

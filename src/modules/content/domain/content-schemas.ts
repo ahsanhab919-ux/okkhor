@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-const researchItemStatusSchema = z.enum(["draft", "published"]);
+/** The statuses an author may set: save a draft, or submit the item for review. */
+const authoringStatusSchema = z.enum(["draft", "submitted"]);
+
+/** The statuses an administrator may set: claim, publish, or send back. */
+const reviewStatusSchema = z.enum(["under_review", "published", "changes_requested"], {
+  message: "A review outcome must be under_review, published, or changes_requested.",
+});
 
 const tagsSchema = z.array(z.string().trim().min(1)).max(20);
 
@@ -17,8 +23,9 @@ const summaryBnSchema = z
 
 /**
  * The authoring payload. `title` and `abstract` are required and non-empty; `summaryBn` may be
- * omitted (stored as `""`) and is filled on publish; `tags` defaults to `[]`, `sourceLanguage`
- * to `en`, and `status` to `draft`.
+ * omitted (stored as `""`) and is filled on submit; `tags` defaults to `[]`, `sourceLanguage`
+ * to `en`, and `status` to `draft`. Authors may only save a draft or submit for review —
+ * publishing is an administrator decision (`reviewItemSchema`).
  */
 export const createItemSchema = z.object({
   title: z.string().trim().min(1, "Title is required.").max(200, "Title is too long."),
@@ -27,7 +34,7 @@ export const createItemSchema = z.object({
   sourceLanguage: z.string().trim().min(2).max(20).default("en"),
   tags: tagsSchema.default([]),
   sourceUrl: z.string().trim().max(2048).optional(),
-  status: researchItemStatusSchema.default("draft"),
+  status: authoringStatusSchema.default("draft"),
 });
 
 /**
@@ -41,9 +48,17 @@ export const updateItemSchema = z.object({
   sourceLanguage: z.string().trim().min(2).max(20).optional(),
   tags: tagsSchema.optional(),
   sourceUrl: z.string().trim().max(2048).optional(),
-  status: researchItemStatusSchema.optional(),
+  status: authoringStatusSchema.optional(),
+  updatedAt: z.string().trim().min(1).optional(),
+});
+
+/** The administrator review payload. */
+export const reviewItemSchema = z.object({
+  status: reviewStatusSchema,
+  reviewNote: z.string().trim().max(2000, "The review note is too long.").optional(),
   updatedAt: z.string().trim().min(1).optional(),
 });
 
 export type CreateItemPayload = z.infer<typeof createItemSchema>;
 export type UpdateItemPayload = z.infer<typeof updateItemSchema>;
+export type ReviewItemPayload = z.infer<typeof reviewItemSchema>;

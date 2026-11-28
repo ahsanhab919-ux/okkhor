@@ -50,6 +50,10 @@ At the current stage the deployed product is intentionally narrow:
   runs no pipeline
 - an administrator content register (`/admin/content`) listing every research item in the archive
   with its classification, status, and summary state, filterable by status, read-only
+- an administrator submission-review surface (`/admin/content/review` and `/admin/content/review/[id]`)
+  that reads a submitted research item's source abstract beside its Bangla summary and records the
+  editorial decision — claim, publish, or request changes — publishing the item into the public
+  archive and notifying its author (see [content-review-slice.md](content-review-slice.md))
 - an administrator communications surface (`/admin/communications`) reporting the delivery channels
   a member notification resolves to — the driver, the resolved channels, and whether each gateway is
   configured — and the outcomes the platform sends, read-only

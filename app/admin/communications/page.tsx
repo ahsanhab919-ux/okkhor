@@ -62,6 +62,14 @@ const OUTCOMES: Record<NotificationType, { label: string; description: string }>
     label: "New reply",
     description: "A new reply was posted in a thread the member is part of.",
   },
+  content_approved: {
+    label: "Submission approved",
+    description: "A research item a member submitted was approved and published.",
+  },
+  content_changes_requested: {
+    label: "Changes requested",
+    description: "A reviewer requested changes to a research item a member submitted.",
+  },
   verification_approved: {
     label: "Verification approved",
     description: "A member's scholar verification was approved.",

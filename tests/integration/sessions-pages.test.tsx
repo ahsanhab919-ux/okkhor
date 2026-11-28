@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import SessionPage from "@/app/sessions/[id]/page";
@@ -159,7 +159,9 @@ describe("sessions pages", () => {
 
     fireEvent.click(going);
 
-    expect(await screen.findByRole("button", { name: /^Going$/i })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Going$/i })).toHaveAttribute("aria-pressed", "true");
+    });
   });
 
   it("returns the not-found page for an unknown session", async () => {

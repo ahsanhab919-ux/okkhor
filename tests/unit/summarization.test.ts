@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import { createContentItem, updateContentItem } from "@/src/modules/content/application/content-service";
+import { createContentItem } from "@/src/modules/content/application/content-service";
 import { createItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
@@ -198,19 +198,16 @@ describe("content publish invariant", () => {
     resetContentStoreForTesting();
   });
 
-  it("rejects publishing a new item without a Bangla summary", async () => {
-    await expect(
-      createContentItem(scholar, { title: "T", abstract: "A", status: "published" }),
-    ).rejects.toMatchObject({ code: "CONTENT_VALIDATION_FAILED", status: 400 });
+  it("does not let an author express a publish through the authoring path", () => {
+    expect(createItemSchema.safeParse({ title: "T", abstract: "A", status: "published" }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ status: "published" }).success).toBe(false);
   });
 
-  it("rejects publishing a draft whose stored summary is blank", async () => {
-    const draft = await createContentItem(scholar, { title: "T", abstract: "A" });
+  it("allows submitting an item whose Bangla summary is still blank for the AI to fill", async () => {
+    const item = await createContentItem(scholar, { title: "T", abstract: "A", status: "submitted" });
 
-    await expect(updateContentItem(scholar, draft.id, { status: "published" })).rejects.toMatchObject({
-      code: "CONTENT_VALIDATION_FAILED",
-      status: 400,
-    });
+    expect(item.status).toBe("submitted");
+    expect(item.summaryBn).toBe("");
   });
 
   it("allows a draft to be saved without a Bangla summary", async () => {
