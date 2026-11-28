@@ -222,6 +222,7 @@ button {
 .rail-panel,
 .verification-card,
 .verification-rail,
+.faculty-privileges,
 .form-panel,
 .mini-panel {
   border: 1px solid var(--color-line);
@@ -269,6 +270,7 @@ button {
 .footer-cta,
 .verification-card,
 .verification-rail,
+.faculty-privileges,
 .form-panel,
 .mini-panel,
 .rail-panel {
@@ -1169,6 +1171,48 @@ h3 {
   max-width: 64ch;
 }
 
+/* ---- Scholar-verify contextual rail: the Stitch "Faculty Privileges" card ---- */
+.verification-shell--with-aside {
+  grid-template-columns: 260px minmax(0, 1fr) 300px;
+}
+
+.faculty-privileges {
+  align-self: start;
+}
+
+.faculty-privileges h2 {
+  font-size: 1.2rem;
+}
+
+.faculty-privileges__list {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+
+.faculty-privileges__item {
+  display: flex;
+  gap: 12px;
+}
+
+.faculty-privileges__item svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+.faculty-privileges__item strong {
+  display: block;
+}
+
+.faculty-privileges__item p {
+  margin: 6px 0 0;
+  color: var(--color-on-surface-variant);
+  line-height: 1.6;
+}
+
 .form-section-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 26px 0 18px;
@@ -1457,6 +1501,17 @@ code {
   }
 }
 
+@media (max-width: 1180px) {
+  .verification-shell--with-aside {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .faculty-privileges {
+    grid-column: 1 / -1;
+    max-width: 680px;
+  }
+}
+
 @media (max-width: 900px) {
   .app-shell,
   .verification-shell {
@@ -1509,6 +1564,7 @@ code {
   .footer-cta,
   .verification-card,
   .verification-rail,
+  .faculty-privileges,
   .form-panel,
   .mini-panel,
   .rail-panel,
