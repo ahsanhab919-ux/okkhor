@@ -127,6 +127,12 @@ Acceptance criteria:
   [verification-notifications-slice.md](verification-notifications-slice.md): an applicant is now
   notified of the `approved`/`rejected` outcome (keyed on the decision) through the same inbox and
   channels
+- **journal-club session notifications** — a further producer beyond the password-reset deferred list.
+  **Resolved** by [journal-club-sessions-slice.md](journal-club-sessions-slice.md): an RSVP going
+  self-confirms (`session_confirmed`), and a reschedule or cancellation of a session reaches every
+  going registrant (`session_updated`/`session_cancelled`) through the same inbox and channels. Its
+  **timed reminders** ("an hour before the session") stay **deferred** — they need a scheduler
+  (`ADR-008`), so that slice sends confirmation and change/cancel notices only
 - **preferences, muting, or per-type opt-out** — every member receives every notification this slice
   produces; a preference model (and its storage) is a follow-up
 - **email digests, batching, or scheduled summaries** — each event sends immediately; batching needs a

@@ -27,6 +27,8 @@ At the current stage the deployed product is intentionally narrow:
 - a per-member "My Library" (`/library`) over saved research items
 - a per-member notifications inbox (`/notifications`) over moderation, report, reply, and
   verification-decision outcomes
+- journal-club sessions (`/sessions`, `/sessions/[id]`) — scholar/admin-scheduled live readings of a
+  published research item, with going/not-going RSVPs
 - member profile pages — the owner's `/profile` and a public footprint at `/u/[id]`
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
@@ -149,10 +151,17 @@ on load and re-read after a mark-read (a `okkhor:inbox-changed` window event); i
 adds no table or migration, and is best-effort chrome that degrades to "no badge"
 ([unread-badge-slice.md](unread-badge-slice.md) §3, §8).
 
+The **journal-club-sessions slice** adds a new protected surface (`/sessions`, `/sessions/[id]`) and
+an outbound path on top of the inbox: a host schedules a session on a published research item, a
+member RSVPs going or not going, and a self-confirmation, a reschedule, or a cancellation is
+persisted to the recipient's inbox and delivered through the same `platform` channels — again
+best-effort, so a failed gateway never changes the RSVP or the host's action
+([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
-   (`/community/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/admin/:path*`,
+   (`/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/admin/:path*`,
    `/library/:path*`, `/notifications/:path*`, `/profile/:path*`). It
    verifies the access-token cookie at the edge and redirects to `/auth?next=…` when the token
    is missing or invalid.
@@ -169,13 +178,15 @@ adds no table or migration, and is best-effort chrome that degrades to "no badge
    notification channels (SMS always, email too when the account has one). The send is
    server-side only, so the neutral HTTP response is unchanged and the code never reaches the
    browser ([password-reset-delivery-slice.md](password-reset-delivery-slice.md) §7, §9).
-7. A moderation outcome, a new reply, or a scholar verification decision additionally performs a
-   **persist-then-deliver** step: the `notifications` slice writes a record to the recipient's inbox
-   and hands a `NotificationMessage` to the same `platform` channels. The write happens first and the
-   send is best-effort, so a failed gateway never changes the producer's response
-   ([notifications-slice.md](notifications-slice.md) §7, §8;
+7. A moderation outcome, a new reply, a scholar verification decision, or a journal-club session
+   event (an RSVP confirmation, or a reschedule/cancellation to the going registrants) additionally
+   performs a **persist-then-deliver** step: the `notifications` slice writes a record to the
+   recipient's inbox and hands a `NotificationMessage` to the same `platform` channels. The write
+   happens first and the send is best-effort, so a failed gateway never changes the producer's
+   response ([notifications-slice.md](notifications-slice.md) §7, §8;
    [reply-notifications-slice.md](reply-notifications-slice.md) §6, §7;
-   [verification-notifications-slice.md](verification-notifications-slice.md) §7, §8).
+   [verification-notifications-slice.md](verification-notifications-slice.md) §7, §8;
+   [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
 
 Middleware is intentionally thin: it only gates routes. Authorization that depends on
 business state is enforced inside the application layer (`ADR-001`: authorization rules must
@@ -198,6 +209,7 @@ visibility — only an explicit hide/restore action does
 | `content` | `src/modules/content/**` | Research-item comprehension: published list/detail read path | Implemented (read path) |
 | `library` | `src/modules/library/**` | Per-member saved research items ("My Library") | Implemented |
 | `notifications` | `src/modules/notifications/**` | Per-member inbox: persistence + best-effort delivery of moderation/report/reply/verification-decision outcomes | Implemented |
+| `sessions` | `src/modules/sessions/**` | Journal-club sessions on published research items: host scheduling, edit/cancel, and going/not-going RSVPs | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a

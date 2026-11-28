@@ -23,6 +23,7 @@ export const publicNavItems: NavItem[] = [
   { label: "Search", href: "/search" },
   { label: "Scholars", href: "/scholar-verify" },
   { label: "Community", href: "/community" },
+  { label: "Sessions", href: "/sessions" },
   { label: "My Library", href: "/library" },
   { label: "Notifications", href: "/notifications" },
   { label: "Profile", href: "/profile" },
