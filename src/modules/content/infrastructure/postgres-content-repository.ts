@@ -1,7 +1,13 @@
 import { Pool } from "pg";
 
 import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
-import type { ContentRepository, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
+import {
+  RESEARCH_ITEM_STATUSES,
+  type ContentRepository,
+  type ResearchItem,
+  type ResearchItemStatus,
+  type TagCount,
+} from "@/src/modules/content/domain/content-types";
 import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresContentItemRow = {
@@ -16,9 +22,20 @@ type PostgresContentItemRow = {
   published_at: string | null;
   author_id: string | null;
   updated_by: string | null;
+  review_note: string | null;
+  reviewed_by: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/** Narrows a stored status string to the lifecycle union; an unknown value reads back as `draft`. */
+function mapContentStatus(status: string): ResearchItemStatus {
+  return (RESEARCH_ITEM_STATUSES as readonly string[]).includes(status)
+    ? (status as ResearchItemStatus)
+    : "draft";
+}
 
 type PostgresTagCountRow = {
   tag: string;
@@ -38,11 +55,15 @@ function mapContentItemRow(row: PostgresContentItemRow): ResearchItem {
     summaryBn: row.summary_bn,
     sourceLanguage: row.source_language,
     tags: row.tags,
-    status: row.status === "published" ? "published" : "draft",
+    status: mapContentStatus(row.status),
     sourceUrl: row.source_url || undefined,
     publishedAt: row.published_at || undefined,
     authorId: row.author_id || undefined,
     updatedBy: row.updated_by || undefined,
+    reviewNote: row.review_note || undefined,
+    reviewedBy: row.reviewed_by || undefined,
+    submittedAt: row.submitted_at || undefined,
+    reviewedAt: row.reviewed_at || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -181,9 +202,13 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             published_at,
             author_id,
             updated_by,
+            review_note,
+            reviewed_by,
+            submitted_at,
+            reviewed_at,
             created_at,
             updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             abstract = EXCLUDED.abstract,
@@ -195,6 +220,10 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             published_at = EXCLUDED.published_at,
             author_id = EXCLUDED.author_id,
             updated_by = EXCLUDED.updated_by,
+            review_note = EXCLUDED.review_note,
+            reviewed_by = EXCLUDED.reviewed_by,
+            submitted_at = EXCLUDED.submitted_at,
+            reviewed_at = EXCLUDED.reviewed_at,
             created_at = EXCLUDED.created_at,
             updated_at = EXCLUDED.updated_at
         `,
@@ -210,6 +239,10 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           item.publishedAt ?? null,
           item.authorId ?? null,
           item.updatedBy ?? null,
+          item.reviewNote ?? null,
+          item.reviewedBy ?? null,
+          item.submittedAt ?? null,
+          item.reviewedAt ?? null,
           item.createdAt,
           item.updatedAt,
         ],
@@ -229,9 +262,13 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
               published_at = $9,
               author_id = $10,
               updated_by = $11,
-              created_at = $12,
-              updated_at = $13
-          WHERE id = $1 AND updated_at = $14
+              review_note = $12,
+              reviewed_by = $13,
+              submitted_at = $14,
+              reviewed_at = $15,
+              created_at = $16,
+              updated_at = $17
+          WHERE id = $1 AND updated_at = $18
         `,
         [
           item.id,
@@ -245,6 +282,10 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           item.publishedAt ?? null,
           item.authorId ?? null,
           item.updatedBy ?? null,
+          item.reviewNote ?? null,
+          item.reviewedBy ?? null,
+          item.submittedAt ?? null,
+          item.reviewedAt ?? null,
           item.createdAt,
           item.updatedAt,
           expectedUpdatedAt,

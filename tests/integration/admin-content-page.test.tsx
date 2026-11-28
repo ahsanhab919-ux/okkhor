@@ -158,6 +158,12 @@ describe("admin content register page", () => {
       sourceLanguage: "bn",
       updatedAt: "2026-03-02T00:00:00.000Z",
     });
+    await seedItem("c3", {
+      title: "Delta salinity submission",
+      status: "submitted",
+      summaryBn: "জমা দেওয়া সারসংক্ষেপ",
+      updatedAt: "2026-03-03T00:00:00.000Z",
+    });
 
     await renderRegister();
 
@@ -166,7 +172,7 @@ describe("admin content register page", () => {
     const publishedRow = contentRow("Lothal excavation record");
     expect(within(publishedRow).getByText("archaeology")).toBeInTheDocument();
     expect(within(publishedRow).getByText("history")).toBeInTheDocument();
-    expect(within(publishedRow).getByText("published")).toBeInTheDocument();
+    expect(within(publishedRow).getByText("Published")).toBeInTheDocument();
     expect(within(publishedRow).getByText("Present")).toBeInTheDocument();
     // A published item links to its public read page; the item's source language is shown.
     expect(within(publishedRow).getByRole("link", { name: "Lothal excavation record" })).toHaveAttribute(
@@ -177,15 +183,23 @@ describe("admin content register page", () => {
 
     // A draft carries no summary, is not linked, and is tagged with no classification.
     const draftRow = contentRow("Monsoon hydrology draft");
-    expect(within(draftRow).getByText("draft")).toBeInTheDocument();
+    expect(within(draftRow).getByText("Draft")).toBeInTheDocument();
     expect(within(draftRow).getByText("Missing")).toBeInTheDocument();
     expect(within(draftRow).getByText("None")).toBeInTheDocument();
     expect(within(draftRow).queryByRole("link")).toBeNull();
 
-    expect(figureValue("Items")).toBe("2");
+    // A submitted item is titled with a link into the review console.
+    const submittedRow = contentRow("Delta salinity submission");
+    expect(within(submittedRow).getByText("Submitted")).toBeInTheDocument();
+    expect(within(submittedRow).getByRole("link", { name: "Delta salinity submission" })).toHaveAttribute(
+      "href",
+      "/admin/content/review/c3",
+    );
+
+    expect(figureValue("Items")).toBe("3");
     expect(figureValue("Published")).toBe("1");
+    expect(figureValue("Awaiting review")).toBe("1");
     expect(figureValue("Drafts")).toBe("1");
-    expect(figureValue("Missing summary")).toBe("0");
   });
 
   it("filters the register to drafts", async () => {

@@ -238,36 +238,41 @@ role (`scholar` or `admin`) — see [content-authoring-slice.md](content-authori
   ```
 
   `title` and `abstract` are required and non-empty; `summaryBn` is optional to save (a blank
-  summary is generated on publish — see §4.24); `tags` defaults to `[]`; `sourceLanguage`
-  defaults to `en`; `status` defaults to `draft` (`draft | published`). The creating user is
-  stamped as `authorId` and `updatedBy`.
+  summary is generated when the author submits — see §4.24); `tags` defaults to `[]`;
+  `sourceLanguage` defaults to `en`; `status` defaults to `draft` (`draft | submitted` — an author
+  may not publish; publishing is a review decision, §4.49). The creating user is stamped as
+  `authorId` and `updatedBy`. A `published`/`under_review`/`changes_requested` status is rejected
+  with `CONTENT_VALIDATION_FAILED`, and `publishedAt`/`submittedAt`/`reviewedBy`/`reviewedAt` are
+  never set by an authoring write.
 
-- **Success** `201`: `{ "item": { "…ResearchItem…" } }`. When the new item is `published`, the
-  response additionally carries a transient `summary` block (§4.24) and `publishedAt` is stamped.
+- **Success** `201`: `{ "item": { "…ResearchItem…" } }`. When the new item is `submitted`, the
+  response additionally carries a transient `summary` block (§4.24) and `submittedAt` is stamped.
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `CONTENT_FORBIDDEN` (403 —
   authenticated non-author such as `learner`), `CONTENT_VALIDATION_FAILED` (400),
-  `AI_SUMMARY_FAILED` (502) / `AI_UNAVAILABLE` (503) when publishing and summarization fails,
+  `AI_SUMMARY_FAILED` (502) / `AI_UNAVAILABLE` (503) when submitting and summarization fails,
   `CONTENT_UNKNOWN` (500).
 
 ### 4.12 `PATCH /api/content/items/[id]`
 
-Edit an existing research item and/or transition it (`draft → published`). Requires an
-authenticated session with an author role (`scholar` or `admin`).
+Edit an existing research item and/or submit it for review (`draft → submitted`). Requires an
+authenticated session with an author role (`scholar` or `admin`). An item that is already
+`submitted`, `under_review`, or `published` is frozen to its author and rejects any edit with
+`CONTENT_CONFLICT` (409); it becomes editable again when changes are requested.
 
 - **Request:** any subset of the create fields, plus `updatedAt` — the `updatedAt` the client
   last read, used as the optimistic-concurrency token.
 
   ```json
-  { "title": "…", "status": "published", "updatedAt": "2026-11-28T10:00:00.000Z" }
+  { "title": "…", "status": "submitted", "updatedAt": "2026-11-28T10:00:00.000Z" }
   ```
 
-- **Success** `200`: `{ "item": { "…ResearchItem…" } }`. The transition to `published` stamps
-  `publishedAt` once (a later edit keeps the original value) and adds the transient `summary`
-  block (§4.24). Every write stamps `updatedBy` and bumps `updatedAt`.
+- **Success** `200`: `{ "item": { "…ResearchItem…" } }`. The transition to `submitted` stamps
+  `submittedAt`, clears any earlier review (`reviewNote`, `reviewedBy`, `reviewedAt`), and adds the
+  transient `summary` block (§4.24). Every write stamps `updatedBy` and bumps `updatedAt`.
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `CONTENT_FORBIDDEN` (403), `CONTENT_VALIDATION_FAILED`
   (400), `CONTENT_ITEM_NOT_FOUND` (404 — unknown id), `CONTENT_CONFLICT` (409 — `updatedAt` did
-  not match the stored version; the newer version is not overwritten), `AI_SUMMARY_FAILED` (502) /
-  `AI_UNAVAILABLE` (503) when the edit publishes the item and summarization fails,
+  not match the stored version, so the newer version is not overwritten), `AI_SUMMARY_FAILED` (502) /
+  `AI_UNAVAILABLE` (503) when the edit submits the item and summarization fails,
   `CONTENT_UNKNOWN` (500).
 
 The read endpoints (§4.9, §4.10) are unchanged and stay public.
@@ -461,38 +466,40 @@ an authenticated session (any role). See [discovery-slice.md](discovery-slice.md
   before the `limit` truncation.
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `SEARCH_VALIDATION_FAILED` (400), `SEARCH_UNKNOWN` (500).
 
-### 4.24 AI summarization on publish
+### 4.24 AI summarization on submit
 
 Summarization has **no dedicated endpoint**. It runs inside the authoring writes
-(§4.11, §4.12) when the write publishes the item, so it is reachable only through the
+(§4.11, §4.12) when the write submits the item, so it is reachable only through the
 scholar/admin-gated authoring path. See
 [ai-summarization-slice.md](ai-summarization-slice.md).
 
-- **Trigger:** a publish transition — `POST` creating a `published` item, or `PATCH` moving a
-  `draft` (or non-published item) to `published`. An edit to an already-published item does **not**
-  regenerate.
+- **Trigger:** a submit transition — `POST` creating a `submitted` item, or `PATCH` moving a
+  `draft` (or `changes_requested`) item to `submitted`. An edit that is not a submit does **not**
+  invoke the provider, and neither does the administrator's later publish decision (§4.49): the
+  item reaches review already carrying the Bangla summary that publishing requires.
 - **Behaviour:** the item's `title` and `abstract` are sent to the configured summarization
   provider ([configuration.md](../configuration.md) → `AI_SUMMARY_DRIVER`), which returns an
   English summary and a Bangla (`bn-BD`) summary. The **Bangla** summary is persisted into the
   item's `summaryBn` **only when the author left it blank** — the author's own text always wins.
   The English summary is **never** persisted.
-- **Success:** the publish response adds an optional transient block:
+- **Success:** the submit response adds an optional transient block:
 
   ```json
   {
-    "item": { "…ResearchItem with a non-empty summaryBn…" },
+    "item": { "…ResearchItem…" },
     "summary": { "summaryEn": "…", "summaryBn": "…" }
   }
   ```
 
-  `summary` is present whenever the write published the item. A client may ignore it; only the
+  `summary` is present whenever the write submitted the item. A client may ignore it; only the
   English preview is lost. The `summaryBn` inside `summary` is the provider's output and may
   differ from the persisted `item.summaryBn` when the author's text was kept.
 - **Failure:** if the provider call fails or returns an unusable response, the write is not
-  attempted and the item stays as it was (a draft). The response is `502`/`503` with the codes
-  below. A published item therefore always carries a non-empty `summaryBn`.
+  attempted and the item stays as it was (a draft, or a `changes_requested` item). The response is
+  `502`/`503` with the codes below. A submitted item therefore always carries a non-empty
+  `summaryBn`, which is what lets the review agent publish it without regenerating anything.
 - **Schema relaxation:** `summaryBn` is optional to **save** (a draft stores `""`) and required to
-  **publish**; a `published` item with an empty `summaryBn` is rejected with
+  **publish**; a publish decision on an item with an empty `summaryBn` is rejected with
   `CONTENT_VALIDATION_FAILED` (400).
 - **Errors:** `AI_SUMMARY_FAILED` (502), `AI_UNAVAILABLE` (503), `AI_UNKNOWN` (500).
 
@@ -782,6 +789,56 @@ Sets the caller's own RSVP for a session. Requires an authenticated session (any
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_VALIDATION_FAILED` (400 — an unknown `status` or an
   RSVP to a `cancelled` session), `SESSION_NOT_FOUND` (404), `SESSION_UNKNOWN` (500).
 
+### 4.47 `GET /api/content/reviews`
+
+The administrator submission register — every research item, newest-edited first, optionally
+narrowed to one status. Requires an authenticated session with the `admin` role. See
+[content-review-slice.md](content-review-slice.md).
+
+- **Request:** optional query `status` — one of the five `ResearchItemStatus` values
+  (`draft | submitted | under_review | published | changes_requested`). Uses `okkhor_access`.
+- **Success** `200`: `{ "items": [ { "…ResearchItem…" } ] }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `CONTENT_FORBIDDEN` (403 — an
+  authenticated non-admin), `CONTENT_VALIDATION_FAILED` (400 — unknown `status` filter),
+  `CONTENT_UNKNOWN` (500).
+
+### 4.48 `GET /api/content/reviews/[id]`
+
+One research item for review, whatever its status. Requires the `admin` role. This is the
+reviewer's read path — the authoring writes (§4.11, §4.12) return the author's own view instead.
+
+- **Success** `200`: `{ "item": { "…ResearchItem…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `CONTENT_FORBIDDEN` (403), `CONTENT_ITEM_NOT_FOUND` (404 —
+  unknown id), `CONTENT_UNKNOWN` (500).
+
+### 4.49 `PATCH /api/content/reviews/[id]`
+
+Record the reviewer's decision on a submission: claim it, publish it, or send it back. Requires
+the `admin` role.
+
+- **Request**
+
+  ```json
+  { "status": "published", "reviewNote": "…", "updatedAt": "2026-11-28T10:00:00.000Z" }
+  ```
+
+  `status` is `under_review | published | changes_requested`; `reviewNote` is optional (stored
+  when present, delivered back to the author on `changes_requested`); `updatedAt` is the
+  optimistic-concurrency token.
+
+- **Success** `200`: `{ "item": { "…ResearchItem…" } }`. Every decision stamps `reviewedBy` and
+  `reviewedAt`; claiming (`under_review`) is an observation only; `published` stamps `publishedAt`
+  once; `changes_requested` returns the item to the author with the note.
+- **Notifications:** a `published` or `changes_requested` decision on **someone else's** submission
+  writes one best-effort notification to the author (type `content_approved` or
+  `content_changes_requested`, dedupe key `content_<outcome>:<itemId>:<reviewedAt>`). A reviewer
+  deciding their own submission is not notified, and a notification failure never fails the
+  decision. See [notifications-slice.md](notifications-slice.md).
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `CONTENT_FORBIDDEN` (403), `CONTENT_VALIDATION_FAILED`
+  (400 — an unknown decision or a publish without a Bangla summary), `CONTENT_ITEM_NOT_FOUND` (404),
+  `CONTENT_CONFLICT` (409 — a stale `updatedAt`, or a decision on an item that is no longer in
+  review), `CONTENT_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -925,6 +982,12 @@ queue only for `admin`, otherwise a restricted notice (see
 the application layer. The four moderation endpoints (§4.29–§4.32) on the `/admin/:path*`
 matcher re-check the session defensively and return `COMMUNITY_FORBIDDEN` (403) to a
 non-administrator (see [community-moderation-slice.md](community-moderation-slice.md)).
+
+`/admin/content` (the content register) and `/admin/content/review` (the submission queue and its
+`[id]` review console) are gated the same way: the layouts resolve the session and render only for
+`admin`, otherwise a restricted notice, and the review endpoints (§4.47–§4.49) assert the rule
+again in the application layer with `CONTENT_FORBIDDEN` (403) (see
+[content-review-slice.md](content-review-slice.md)).
 
 `/community`, `/community/new`, and `/community/[id]` are covered by the `/community/:path*`
 matcher at the edge; the layout additionally resolves the session and renders the pages inside

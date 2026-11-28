@@ -5,6 +5,10 @@
 - Owner: `Engineering Lead`
 - Handbook: `ENGINEERING_HANDBOOK.md` §7.2 (Definition of Ready), §7.3 (Definition of Done)
 - Predecessor: [content-comprehension-slice.md](content-comprehension-slice.md) (the shipped read path)
+- Successor: [content-review-slice.md](content-review-slice.md) — the authoring **status boundary**
+  was narrowed by that slice: an author now saves a `draft` or submits it for review
+  (`draft → submitted`); **publishing is an administrator decision** and lives in the review slice.
+  §3, §4, §5, §6, and §13 below record the post-review-authoring contract.
 
 ## 1. Purpose
 
@@ -33,22 +37,27 @@ Do not start implementation until this section is accepted. (It has been accepte
 ## 3. Business Outcome and Acceptance Criteria
 
 **Outcome.** Close the product loop: content is no longer seeded by hand. An authorised user
-(a `scholar` or `admin`) can author a research item and publish it, and the item then appears
-on the public `/content` read path built in slice 1.
+(a `scholar` or `admin`) can author a research item and submit it for review; an administrator
+publishes it, and the item then appears on the public `/content` read path built in slice 1.
 
 Acceptance criteria (all met):
 
 - [x] Authorised users (`scholar`, `admin`) can create a research item as a `draft` via the API.
-- [x] Authorised users can edit an existing item, including transitioning `draft` → `published`.
-- [x] Publishing sets `publishedAt` automatically; the item then appears on `/content`.
+- [x] Authorised users can edit an existing item, including transitioning `draft` → `submitted`
+      (the transition that also triggers AI summarization).
+- [x] Submitting stamps `submittedAt`; the item then waits in the administrator review queue
+      ([content-review-slice.md](content-review-slice.md)) before it can appear on `/content`.
+- [x] An author may not set `published`/`under_review`/`changes_requested`; publishing sets
+      `publishedAt` and is an administrator decision (see the review slice).
 - [x] Unauthenticated writes return `401`; authenticated non-authors (`learner`) return `403`.
 - [x] Invalid payloads return `400` with the standard error envelope.
-- [x] A stale write (concurrent edit) returns `409` and does not overwrite the newer version.
+- [x] A stale write (concurrent edit) returns `409` and does not overwrite the newer version; an
+      item already with the review team is frozen to its author and also returns `409`.
 - [x] An authoring UI exists at `/studio`, gated to `scholar`/`admin`, that lists drafts and
-      published items and lets an author create and edit one.
+      submitted/published items and lets an author create and edit one.
 - [x] `content_items` records authorship (`author_id`, `updated_by`) via a migration with a
       working `down`.
-- [x] Unit tests cover the input schemas and the service (role denial, publish transition,
+- [x] Unit tests cover the input schemas and the service (role denial, submit transition,
       optimistic conflict); integration tests cover the write routes and the migration.
 
 ## 4. Scope
@@ -57,7 +66,7 @@ Acceptance criteria (all met):
 
 - write endpoints: `POST /api/content/items`, `PATCH /api/content/items/[id]`
 - an authorization rule: `scholar` and `admin` may author; `learner` and anonymous may not
-- a `draft → published` transition that stamps `publishedAt`
+- a `draft → submitted` transition that stamps `submittedAt`
 - optimistic-concurrency protection on update
 - authorship columns (`author_id`, `updated_by`) and their migration
 - an authoring UI under `/studio` (server shells + client form islands)
@@ -65,15 +74,17 @@ Acceptance criteria (all met):
 
 **Explicitly out of scope (deferred):**
 
-- scheduling/publishing at a future time (only immediate publish is supported)
+- scheduling/publishing at a future time (only immediate submission is supported)
 - full revision history / audit log (only last-writer columns are recorded)
 - DELETE / archive (items are unpublished instead; see §13)
-- an editorial review/approval workflow (a scholar or admin publishes directly)
+- an editorial review/approval workflow — **since delivered** by
+  [content-review-slice.md](content-review-slice.md) (administrator queue, claim/publish/send-back,
+  author notifications)
 - rich media, attachments, or cover images (`ADR-003` stays deferred)
 - granular per-item permissions (all authors may edit all items; role is the only gate)
 - import from an external editorial source (authors type/paste content)
 
-Keeping this slice to create/edit/publish keeps it on `ADR-004` only and triggers none of the
+Keeping this slice to create/edit/submit keeps it on `ADR-004` only and triggers none of the
 deferred infrastructure ADRs (§10).
 
 ## 5. Core Entities and Domain Changes
@@ -93,10 +104,15 @@ Notes:
 
 - The read methods (`listPublishedItems`, `getPublishedItemById`) are unchanged and stay
   published-only; the new `getItemById` is the authoring path and returns drafts too.
-- `status` is a normal field on the create/update payloads; there is no separate publish
-  action (§13). Transitioning to `published` stamps `publishedAt` if it is not already set.
-- Title, abstract, and `summaryBn` are required and non-empty; `tags` defaults to `[]`;
-  `sourceLanguage` defaults to `en`; `status` defaults to `draft`.
+- `status` is a normal field on the create/update payloads, but the authoring schemas accept only
+  `draft | submitted` (`AuthoringStatus`); there is no separate submit action (§13). Transitioning
+  to `submitted` stamps `submittedAt` and clears any earlier review.
+- Title and abstract are required and non-empty; `summaryBn` is optional to save (a draft stores
+  `""`) and generated on submit; `tags` defaults to `[]`; `sourceLanguage` defaults to `en`;
+  `status` defaults to `draft`.
+- `ReviewStatus` (`under_review | published | changes_requested`), `reviewNote`, `reviewedBy`,
+  `reviewedAt`, and `publishedAt` are owned by the review slice; the authoring path never sets
+  them and freezes an item that already carries one of those statuses.
 
 ## 6. API Contracts
 
@@ -105,27 +121,32 @@ the standard error envelope). Both require an authenticated session **and** an a
 
 | Method | Path | Purpose | Auth |
 | --- | --- | --- | --- |
-| `POST` | `/api/content/items` | Create a draft item | `scholar` \| `admin` |
-| `PATCH` | `/api/content/items/[id]` | Edit an item / publish it | `scholar` \| `admin` |
+| `POST` | `/api/content/items` | Create a draft item (or submit one) | `scholar` \| `admin` |
+| `PATCH` | `/api/content/items/[id]` | Edit an item / submit it for review | `scholar` \| `admin` |
 
 ### 6.1 `POST /api/content/items`
 
 - **Request:** `{ "title": "…", "abstract": "…", "summaryBn": "…", "tags": ["…"], "sourceUrl": "…", "status": "draft" }`
-- **Success** `201`: `{ "item": { "…ResearchItem…" } }`
+- **Success** `201`: `{ "item": { "…ResearchItem…" } }`, or `{ "item", "summary" }` when the
+  create submits the item.
 - **Errors:** `CONTENT_VALIDATION_FAILED` (400), `AUTH_UNAUTHORIZED` (401),
-  `CONTENT_FORBIDDEN` (403).
+  `CONTENT_FORBIDDEN` (403), `AI_SUMMARY_FAILED` (502) / `AI_UNAVAILABLE` (503) on a submit whose
+  summarization fails.
 
 ### 6.2 `PATCH /api/content/items/[id]`
 
 - **Request:** any subset of the create fields, plus `updatedAt` (the value the client last
   read) for the concurrency check.
-- **Success** `200`: `{ "item": { "…ResearchItem…" } }`
+- **Success** `200`: `{ "item": { "…ResearchItem…" } }`, or `{ "item", "summary" }` when the
+  write submits the item.
 - **Errors:** `CONTENT_VALIDATION_FAILED` (400), `AUTH_UNAUTHORIZED` (401),
   `CONTENT_FORBIDDEN` (403), `CONTENT_ITEM_NOT_FOUND` (404),
-  `CONTENT_CONFLICT` (409 — `updatedAt` did not match the stored version).
+  `CONTENT_CONFLICT` (409 — `updatedAt` did not match the stored version, or the item is with the
+  review team), `AI_SUMMARY_FAILED` (502) / `AI_UNAVAILABLE` (503).
 
 The read endpoints (`GET /api/content/items`, `GET /api/content/items/[id]`) are unchanged and
-stay public.
+stay public. The administrator review endpoints (`GET/PATCH /api/content/reviews/**`) are defined
+in [content-review-slice.md](content-review-slice.md).
 
 ## 7. Authorization Model
 
@@ -157,6 +178,10 @@ src/modules/content/
   ui/             content-views.tsx       (read views, unchanged)
                   item-editor-form.tsx    (new: "use client" authoring form)
 ```
+
+The review slice extends this module in place (`content-state.ts`, `canReviewContent`,
+`listItemsForReview`/`getItemForReview`/`reviewContentItem`, `content-status-labels.ts`, and the
+`content-review.tsx` decision island) rather than adding a second module.
 
 - `content` continues to depend on `platform` for the shared Postgres pool config and imports
   identity **types only**. No new module-level dependency.
@@ -195,17 +220,20 @@ Uses only `ADR-004` (PostgreSQL), already implemented.
 
 ## 11. Testing Plan (`§7.3`)
 
-- **Unit:** input schemas (required fields, defaults, tag handling); `canAuthor`; the service —
-  create stamps `authorId`/timestamps, role denial throws `403`, publishing stamps
-  `publishedAt`, a stale `updatedAt` throws `409`. Memory repository `getItemById` and
-  conditional update.
+- **Unit:** input schemas (required fields, defaults, tag handling, the `draft | submitted`
+  authoring status cap); `canAuthor`; the service — create stamps `authorId`/timestamps and
+  `submittedAt` on a submit, role denial throws `403`, a stale `updatedAt` throws `409`, and an
+  item already with the review team is locked against further authoring. Memory repository
+  `getItemById` and conditional update.
 - **Integration:** `POST /api/content/items` and `PATCH /api/content/items/[id]` — unauthenticated
-  `401`, learner `403`, valid create `201`, publish transition visible on the public list,
-  `400`/`404`/`409` paths; migration `up`/`down` against PostgreSQL.
+  `401`, learner `403`, valid create `201`, a submit that then reaches the public list only through
+  the review publish, `400`/`404`/`409` paths; migration `up`/`down` against PostgreSQL.
 - **Component:** `/studio` renders the item list for an author and hides the create/edit controls
-  for a non-author; the editor form submits and reflects a validation error.
-- **Manual:** sign in as a scholar, create and publish an item at `/studio`, confirm it appears on
-  `/content`, then edit it and confirm the stale-write guard.
+  for a non-author; the editor form submits and reflects a validation error, and shows the
+  transient AI English preview on submit.
+- **Manual:** sign in as a scholar, create an item at `/studio` and submit it, publish it from
+  `/admin/content/review`, confirm it appears on `/content`, then edit it and confirm the
+  stale-write guard.
 
 ## 12. Risks and Mitigations
 
@@ -221,8 +249,10 @@ Uses only `ADR-004` (PostgreSQL), already implemented.
 ## 13. Resolved Decisions
 
 1. **Author roles — `scholar` + `admin`.** `learner` stays read-only; anonymous is rejected.
-2. **Write API — `POST` + `PATCH` with `status` in the body.** No separate publish endpoint;
-   the service stamps `publishedAt` on the transition to `published`.
+2. **Write API — `POST` + `PATCH` with `status` in the body.** No separate submit endpoint; the
+   service stamps `submittedAt` on the transition to `submitted`. *(Amended by the review slice:
+   an author may only set `draft`/`submitted` — the `published` transition and `publishedAt` moved
+   to the administrator review decision.)*
 3. **Authoring UI — a new `/studio` route** gated by middleware (auth) plus a server-side role
    check. This introduces the first client islands outside `identity` (`item-editor-form.tsx`).
 4. **Data-model changes — authorship columns and optimistic concurrency.** Add `author_id` and

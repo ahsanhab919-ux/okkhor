@@ -14,6 +14,8 @@ const TYPE_ICON: Record<
   report_resolved: "check",
   report_dismissed: "check",
   reply_posted: "community",
+  content_approved: "check",
+  content_changes_requested: "shield",
   verification_approved: "scholar",
   verification_rejected: "shield",
   session_confirmed: "calendar",

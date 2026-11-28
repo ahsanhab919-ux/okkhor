@@ -12,7 +12,7 @@
 8. Set `LIBRARY_STORAGE_DRIVER=postgres` (the example default) for durable per-member saved items ("My Library"); use `memory` only for non-durable local work.
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
-11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a publish tries to summarize.
+11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
 12. Set `DATABASE_URL` to your local PostgreSQL instance.
 13. Run `npm run db:migrate` before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
@@ -137,14 +137,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - selects the `summarization` module's provider (there is no repository or store)
 - `fake` forces the deterministic offline provider (no network); useful for local work and tests
 - `gemini` forces the Google Gemini provider and requires `GEMINI_API_KEY`
-- `auto` (the default) uses `fake` when `NODE_ENV=test`, `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a publish tries to summarize
-- independent of the storage drivers above; only scholars/admins can trigger a summarization call (on publish)
+- `auto` (the default) uses `fake` when `NODE_ENV=test`, `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a submit tries to summarize
+- independent of the storage drivers above; only scholars/admins can trigger a summarization call (on submit)
 
 ### `GEMINI_API_KEY`
 
 - the Google Gemini API key used by the `gemini` provider
 - read in `src/modules/summarization/infrastructure/gemini-summary-provider.ts` (to call the API), in `src/modules/summarization/domain/summarization-config.ts` (`auto` provider resolution), and by the read-only `/admin/ai` surface (to report whether it is set, never its value)
-- when unset, `AI_SUMMARY_DRIVER=auto` returns `AI_UNAVAILABLE` (503) for a publish that needs a summary
+- when unset, `AI_SUMMARY_DRIVER=auto` returns `AI_UNAVAILABLE` (503) for a submit that needs a summary
 
 ### `GEMINI_MODEL`
 
@@ -155,7 +155,7 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - how long a single summarization call may run before it is aborted
 - default: `15000`
-- an aborted or failed call surfaces as `AI_SUMMARY_FAILED` (502) and the publish is rejected
+- an aborted or failed call surfaces as `AI_SUMMARY_FAILED` (502) and the submit is rejected
 
 ### `DATABASE_URL`
 

@@ -2,16 +2,20 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { canAuthor } from "@/src/modules/content/domain/content-authorization";
+import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
-import { createItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
-import type {
-  ContentAuthor,
-  ContentCursor,
-  CreateItemInput,
-  ResearchItem,
-  TagCount,
-  UpdateItemInput,
+import { createItemSchema, reviewItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
+import { canAuthorEdit, canReviewStatus } from "@/src/modules/content/domain/content-state";
+import {
+  RESEARCH_ITEM_STATUSES,
+  type ContentAuthor,
+  type ContentCursor,
+  type CreateItemInput,
+  type ResearchItem,
+  type ResearchItemStatus,
+  type ReviewItemInput,
+  type TagCount,
+  type UpdateItemInput,
 } from "@/src/modules/content/domain/content-types";
 import { getContentRepository } from "@/src/modules/content/infrastructure/content-repository";
 
@@ -37,10 +41,16 @@ function assertCanAuthor(actor: ContentAuthor) {
   }
 }
 
+function assertCanReview(actor: ContentAuthor) {
+  if (!canReviewContent(actor.roles)) {
+    throw new ContentError("Only administrators can review research items.", "CONTENT_FORBIDDEN", 403);
+  }
+}
+
 /**
  * The publish invariant: a published item must carry a non-empty Bangla summary. The composition
- * root fills a blank summary from the AI summarization module before this runs, so in the normal
- * flow it is always satisfied; this only guards direct or corrupt callers.
+ * root fills a blank summary from the AI summarization module when the author submits, so in the
+ * normal flow it is always satisfied; this only guards direct or corrupt callers.
  */
 function assertPublishableSummary(status: string, summaryBn: string) {
   if (status === "published" && !summaryBn) {
@@ -50,6 +60,10 @@ function assertPublishableSummary(status: string, summaryBn: string) {
       400,
     );
   }
+}
+
+function conflict(message: string) {
+  return new ContentError(message, "CONTENT_CONFLICT", 409);
 }
 
 function normalizeLimit(limit?: number) {
@@ -185,7 +199,6 @@ export async function createContentItem(actor: ContentAuthor, input: CreateItemI
   assertCanAuthor(actor);
 
   const parsed = parseContentSchema(createItemSchema, input);
-  assertPublishableSummary(parsed.status, parsed.summaryBn);
   const now = new Date().toISOString();
   const item: ResearchItem = {
     id: randomUUID(),
@@ -196,7 +209,8 @@ export async function createContentItem(actor: ContentAuthor, input: CreateItemI
     tags: parsed.tags,
     status: parsed.status,
     sourceUrl: parsed.sourceUrl || undefined,
-    publishedAt: parsed.status === "published" ? now : undefined,
+    publishedAt: undefined,
+    submittedAt: parsed.status === "submitted" ? now : undefined,
     authorId: actor.id,
     updatedBy: actor.id,
     createdAt: now,
@@ -223,16 +237,17 @@ export async function updateContentItem(
     throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
   }
 
+  if (!canAuthorEdit(existing.status)) {
+    throw conflict("An item that is in review or published cannot be edited.");
+  }
+
   if (parsed.updatedAt && parsed.updatedAt !== existing.updatedAt) {
-    throw new ContentError(
-      "The item was changed by another author. Reload it and try again.",
-      "CONTENT_CONFLICT",
-      409,
-    );
+    throw conflict("The item was changed by another author. Reload it and try again.");
   }
 
   const now = new Date().toISOString();
   const nextStatus = parsed.status ?? existing.status;
+  const isSubmitTransition = nextStatus === "submitted";
   const updated: ResearchItem = {
     ...existing,
     title: parsed.title ?? existing.title,
@@ -242,8 +257,88 @@ export async function updateContentItem(
     tags: parsed.tags ?? existing.tags,
     status: nextStatus,
     sourceUrl: parsed.sourceUrl !== undefined ? parsed.sourceUrl || undefined : existing.sourceUrl,
-    publishedAt: nextStatus === "published" ? existing.publishedAt ?? now : existing.publishedAt,
+    // A submission clears the previous review; a plain save keeps whatever was recorded.
+    reviewNote: isSubmitTransition ? undefined : existing.reviewNote,
+    reviewedBy: isSubmitTransition ? undefined : existing.reviewedBy,
+    reviewedAt: isSubmitTransition ? undefined : existing.reviewedAt,
+    submittedAt: isSubmitTransition ? now : existing.submittedAt,
     updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed by another author. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The review queue: every item regardless of status, newest-edited first, optionally narrowed to a
+ * single status. Administrators only.
+ */
+export async function listItemsForReview(actor: ContentAuthor, status?: string): Promise<ResearchItem[]> {
+  assertCanReview(actor);
+
+  if (status && !RESEARCH_ITEM_STATUSES.includes(status as ResearchItemStatus)) {
+    throw new ContentError("Unknown content status filter.", "CONTENT_VALIDATION_FAILED", 400);
+  }
+
+  const items = await getContentRepository().listItems();
+
+  return status ? items.filter((item) => item.status === status) : items;
+}
+
+/** One item for review, regardless of status. Administrators only. */
+export async function getItemForReview(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const item = await getContentRepository().getItemById(id);
+
+  if (!item) {
+    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
+
+  return item;
+}
+
+/**
+ * The administrator review decision: claim (`under_review`), publish (`published`), or send back
+ * (`changes_requested`). Publishing stamps `publishedAt` once and requires a Bangla summary.
+ */
+export async function reviewContentItem(
+  actor: ContentAuthor,
+  id: string,
+  input: ReviewItemInput,
+): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const parsed = parseContentSchema(reviewItemSchema, input);
+  const repository = getContentRepository();
+  const existing = await repository.getItemById(id);
+
+  if (!existing) {
+    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
+
+  if (!canReviewStatus(existing.status)) {
+    throw conflict("Only a submitted or under-review item can be reviewed.");
+  }
+
+  if (parsed.updatedAt && parsed.updatedAt !== existing.updatedAt) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: parsed.status,
+    reviewNote: parsed.reviewNote || undefined,
+    reviewedBy: actor.id,
+    reviewedAt: now,
+    publishedAt: parsed.status === "published" ? existing.publishedAt ?? now : existing.publishedAt,
     updatedAt: now,
   };
 
@@ -252,11 +347,7 @@ export async function updateContentItem(
   const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
 
   if (!written) {
-    throw new ContentError(
-      "The item was changed by another author. Reload it and try again.",
-      "CONTENT_CONFLICT",
-      409,
-    );
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
 
   return updated;

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
-import { listPublishedItems } from "@/src/modules/content/application/content-service";
+import { getContentItem, listPublishedItems } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
@@ -63,27 +63,28 @@ describe("ai summarization routes", () => {
     vi.unstubAllEnvs();
   });
 
-  it("generates and persists a Bangla summary and returns the English preview on publish", async () => {
+  it("generates and persists a Bangla summary and returns the English preview on submit", async () => {
     const token = await accessTokenFor(["scholar"]);
     const response = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", status: "published" }, token),
+      jsonRequest("POST", { title: "T", abstract: "A", status: "submitted" }, token),
     );
     const payload = (await response.json()) as ItemPayload;
 
     expect(response.status).toBe(201);
+    expect(payload.item.status).toBe("submitted");
     expect(payload.item.summaryBn).not.toBe("");
     expect(payload.summary?.summaryEn).toBeTruthy();
 
-    const page = await listPublishedItems({ limit: 10 });
+    const stored = await getContentItem(payload.item.id);
 
-    expect(page.items.find((item) => item.id === payload.item.id)?.summaryBn).toBe(payload.item.summaryBn);
+    expect(stored.summaryBn).toBe(payload.item.summaryBn);
   });
 
   it("keeps the author's summary but still returns the English preview", async () => {
     const token = await accessTokenFor(["scholar"]);
     const authorSummary = "আমার নিজের সারসংক্ষেপ";
     const response = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", status: "published", summaryBn: authorSummary }, token),
+      jsonRequest("POST", { title: "T", abstract: "A", status: "submitted", summaryBn: authorSummary }, token),
     );
     const payload = (await response.json()) as ItemPayload;
 
@@ -92,26 +93,26 @@ describe("ai summarization routes", () => {
     expect(payload.summary?.summaryEn).toBeTruthy();
   });
 
-  it("generates a summary when a draft is published through PATCH", async () => {
+  it("generates a summary when a draft is submitted through PATCH", async () => {
     const token = await accessTokenFor(["scholar"]);
     const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const draft = (await draftResponse.json()) as ItemPayload;
 
     expect(draft.item.summaryBn).toBe("");
 
-    const publishResponse = await updateItemRoute(
-      jsonRequest("PATCH", { status: "published", updatedAt: draft.item.updatedAt }, token, `${BASE}/${draft.item.id}`),
+    const submitResponse = await updateItemRoute(
+      jsonRequest("PATCH", { status: "submitted", updatedAt: draft.item.updatedAt }, token, `${BASE}/${draft.item.id}`),
       itemContext(draft.item.id),
     );
-    const published = (await publishResponse.json()) as ItemPayload;
+    const submitted = (await submitResponse.json()) as ItemPayload;
 
-    expect(publishResponse.status).toBe(200);
-    expect(published.item.status).toBe("published");
-    expect(published.item.summaryBn).not.toBe("");
-    expect(published.summary?.summaryEn).toBeTruthy();
+    expect(submitResponse.status).toBe(200);
+    expect(submitted.item.status).toBe("submitted");
+    expect(submitted.item.summaryBn).not.toBe("");
+    expect(submitted.summary?.summaryEn).toBeTruthy();
   });
 
-  it("blocks publish, keeps the item a draft, and returns 502 when the provider fails", async () => {
+  it("blocks submit, keeps the item a draft, and returns 502 when the provider fails", async () => {
     const token = await accessTokenFor(["scholar"]);
     const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const draft = (await draftResponse.json()) as ItemPayload;
@@ -120,41 +121,38 @@ describe("ai summarization routes", () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
 
-    const publishResponse = await updateItemRoute(
-      jsonRequest("PATCH", { status: "published", updatedAt: draft.item.updatedAt }, token, `${BASE}/${draft.item.id}`),
+    const submitResponse = await updateItemRoute(
+      jsonRequest("PATCH", { status: "submitted", updatedAt: draft.item.updatedAt }, token, `${BASE}/${draft.item.id}`),
       itemContext(draft.item.id),
     );
-    const payload = (await publishResponse.json()) as ErrorPayload;
+    const payload = (await submitResponse.json()) as ErrorPayload;
 
-    expect(publishResponse.status).toBe(502);
+    expect(submitResponse.status).toBe(502);
     expect(payload.error.code).toBe("AI_SUMMARY_FAILED");
+
+    const stored = await getContentItem(draft.item.id);
+
+    expect(stored.status).toBe("draft");
 
     const page = await listPublishedItems({ limit: 10 });
 
     expect(page.items.map((item) => item.id)).not.toContain(draft.item.id);
   });
 
-  it("does not regenerate a summary when an already-published item is edited", async () => {
+  it("does not generate a summary when a draft is edited without submitting", async () => {
     const token = await accessTokenFor(["scholar"]);
-    const publishResponse = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", status: "published" }, token),
-    );
-    const published = (await publishResponse.json()) as ItemPayload;
+    const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
+    const draft = (await draftResponse.json()) as ItemPayload;
 
     const editResponse = await updateItemRoute(
-      jsonRequest(
-        "PATCH",
-        { title: "Edited", updatedAt: published.item.updatedAt },
-        token,
-        `${BASE}/${published.item.id}`,
-      ),
-      itemContext(published.item.id),
+      jsonRequest("PATCH", { title: "Edited", updatedAt: draft.item.updatedAt }, token, `${BASE}/${draft.item.id}`),
+      itemContext(draft.item.id),
     );
     const edited = (await editResponse.json()) as ItemPayload;
 
     expect(editResponse.status).toBe(200);
     expect(edited.summary).toBeUndefined();
-    expect(edited.item.summaryBn).toBe(published.item.summaryBn);
+    expect(edited.item.summaryBn).toBe("");
   });
 
   it("saves a draft without a Bangla summary", async () => {
@@ -170,7 +168,7 @@ describe("ai summarization routes", () => {
   it("rejects a learner with 403 and an anonymous caller with 401", async () => {
     const learnerToken = await accessTokenFor(["learner"]);
     const learnerResponse = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", status: "published" }, learnerToken),
+      jsonRequest("POST", { title: "T", abstract: "A", status: "submitted" }, learnerToken),
     );
     const learnerPayload = (await learnerResponse.json()) as ErrorPayload;
 
@@ -178,7 +176,7 @@ describe("ai summarization routes", () => {
     expect(learnerPayload.error.code).toBe("CONTENT_FORBIDDEN");
 
     const anonymousResponse = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", status: "published" }),
+      jsonRequest("POST", { title: "T", abstract: "A", status: "submitted" }),
     );
     const anonymousPayload = (await anonymousResponse.json()) as ErrorPayload;
 

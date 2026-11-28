@@ -3,7 +3,10 @@ import { vi } from "vitest";
 import {
   createContentItem,
   getContentItem,
+  getItemForReview,
   listContentItems,
+  listItemsForReview,
+  reviewContentItem,
   updateContentItem,
 } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
@@ -49,6 +52,14 @@ describe("content input schemas", () => {
 
     expect(parsed).toEqual({ title: "Only the title", updatedAt: "2026-01-01T00:00:00.000Z" });
   });
+
+  it("restricts an author's status choice to draft or submitted", () => {
+    const base = { title: "T", abstract: "A", summaryBn: "S" };
+
+    expect(createItemSchema.safeParse({ ...base, status: "submitted" }).success).toBe(true);
+    expect(createItemSchema.safeParse({ ...base, status: "published" }).success).toBe(false);
+    expect(updateItemSchema.safeParse({ status: "under_review" }).success).toBe(false);
+  });
 });
 
 describe("canAuthor", () => {
@@ -75,15 +86,17 @@ describe("content authoring service", () => {
     expect(item.createdAt).toBe(item.updatedAt);
   });
 
-  it("stamps publishedAt when creating an item that is already published", async () => {
+  it("stamps submittedAt when creating an item that is already submitted", async () => {
     const item = await createContentItem(scholar, {
       title: "T",
       abstract: "A",
       summaryBn: "S",
-      status: "published",
+      status: "submitted",
     });
 
-    expect(item.publishedAt).toBeTruthy();
+    expect(item.status).toBe("submitted");
+    expect(item.submittedAt).toBeTruthy();
+    expect(item.publishedAt).toBeUndefined();
   });
 
   it("denies learners with a 403 content error", async () => {
@@ -100,17 +113,28 @@ describe("content authoring service", () => {
     });
   });
 
-  it("publishes an item on update and stamps publishedAt once", async () => {
+  it("submits a draft on update and stamps submittedAt once", async () => {
     const created = await createContentItem(scholar, { title: "T", abstract: "A", summaryBn: "S" });
 
-    const published = await updateContentItem(scholar, created.id, { status: "published" });
+    const submitted = await updateContentItem(scholar, created.id, { status: "submitted" });
 
-    expect(published.status).toBe("published");
-    expect(published.publishedAt).toBeTruthy();
+    expect(submitted.status).toBe("submitted");
+    expect(submitted.submittedAt).toBeTruthy();
+    expect(submitted.publishedAt).toBeUndefined();
+  });
 
-    const republished = await updateContentItem(scholar, created.id, { title: "T2", status: "published" });
+  it("locks an item that is already submitted against further authoring edits", async () => {
+    const created = await createContentItem(scholar, {
+      title: "T",
+      abstract: "A",
+      summaryBn: "S",
+      status: "submitted",
+    });
 
-    expect(republished.publishedAt).toBe(published.publishedAt);
+    await expect(updateContentItem(scholar, created.id, { title: "Edit" })).rejects.toMatchObject({
+      code: "CONTENT_CONFLICT",
+      status: 409,
+    });
   });
 
   it("returns 404 for an unknown id", async () => {
@@ -149,6 +173,81 @@ describe("content authoring service", () => {
 
     expect(items).toHaveLength(1);
     expect(await getContentItem(items[0].id)).toMatchObject({ title: "Draft", status: "draft" });
+  });
+});
+
+describe("content review service", () => {
+  const admin: ContentAuthor = { id: "user-admin", roles: ["admin"] };
+
+  beforeEach(() => {
+    resetContentStoreForTesting();
+  });
+
+  it("denies a scholar the review reads with a 403 content error", async () => {
+    await expect(listItemsForReview(scholar)).rejects.toMatchObject({
+      code: "CONTENT_FORBIDDEN",
+      status: 403,
+    });
+  });
+
+  it("lists and fetches any item for an administrator", async () => {
+    await createContentItem(scholar, { title: "T", abstract: "A", summaryBn: "S", status: "submitted" });
+
+    const items = await listItemsForReview(admin, "submitted");
+
+    expect(items).toHaveLength(1);
+    expect((await getItemForReview(admin, items[0].id)).id).toBe(items[0].id);
+  });
+
+  it("rejects a decision on an item that is not in review with 409", async () => {
+    const draft = await createContentItem(scholar, { title: "T", abstract: "A", summaryBn: "S" });
+
+    await expect(reviewContentItem(admin, draft.id, { status: "published" })).rejects.toMatchObject({
+      code: "CONTENT_CONFLICT",
+      status: 409,
+    });
+  });
+
+  it("publishes a submitted item and records the reviewer", async () => {
+    const submitted = await createContentItem(scholar, {
+      title: "T",
+      abstract: "A",
+      summaryBn: "S",
+      status: "submitted",
+    });
+
+    const published = await reviewContentItem(admin, submitted.id, { status: "published" });
+
+    expect(published.status).toBe("published");
+    expect(published.publishedAt).toBeTruthy();
+    expect(published.reviewedBy).toBe(admin.id);
+    expect(published.reviewedAt).toBeTruthy();
+  });
+
+  it("rejects publishing an item that carries no Bangla summary", async () => {
+    const submitted = await createContentItem(scholar, { title: "T", abstract: "A", status: "submitted" });
+
+    await expect(reviewContentItem(admin, submitted.id, { status: "published" })).rejects.toMatchObject({
+      code: "CONTENT_VALIDATION_FAILED",
+      status: 400,
+    });
+  });
+
+  it("sends an item back with changes_requested and records the note", async () => {
+    const submitted = await createContentItem(scholar, {
+      title: "T",
+      abstract: "A",
+      summaryBn: "S",
+      status: "submitted",
+    });
+
+    const decided = await reviewContentItem(admin, submitted.id, {
+      status: "changes_requested",
+      reviewNote: "Add sources.",
+    });
+
+    expect(decided.status).toBe("changes_requested");
+    expect(decided.reviewNote).toBe("Add sources.");
   });
 });
 

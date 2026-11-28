@@ -58,6 +58,9 @@ export default async function AdminOverviewPage() {
   ]);
 
   const published = items.filter((item) => item.status === "published").length;
+  const awaitingContentReview = items.filter(
+    (item) => item.status === "submitted" || item.status === "under_review",
+  ).length;
   const visibleThreads = categories.reduce((total, category) => total + category.count, 0);
   const countByStatus = (status: string) =>
     applications.filter((application) => application.status === status).length;
@@ -65,7 +68,7 @@ export default async function AdminOverviewPage() {
 
   const metrics = [
     { label: "Published research", value: published },
-    { label: "Draft research", value: items.length - published },
+    { label: "Unpublished research", value: items.length - published },
     { label: "Visible threads", value: visibleThreads },
     { label: "Categories", value: categories.length },
     { label: "Open reports", value: reports.length },
@@ -75,6 +78,12 @@ export default async function AdminOverviewPage() {
   ];
 
   const queues = [
+    {
+      href: "/admin/content/review",
+      label: "Content queue",
+      count: awaitingContentReview,
+      unit: "awaiting review",
+    },
     {
       href: "/admin/community",
       label: "Community queue",

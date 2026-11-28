@@ -9,6 +9,8 @@ export type NotificationType =
   | "report_resolved"
   | "report_dismissed"
   | "reply_posted"
+  | "content_approved"
+  | "content_changes_requested"
   | "verification_approved"
   | "verification_rejected"
   | "session_confirmed"

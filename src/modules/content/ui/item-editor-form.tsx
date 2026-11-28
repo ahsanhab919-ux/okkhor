@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
-import type { ResearchItem } from "@/src/modules/content/domain/content-types";
+import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
+import type { AuthoringStatus, ResearchItem } from "@/src/modules/content/domain/content-types";
+import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
 import { Icon } from "@/src/modules/experience/ui";
 
 type ItemEditorFormProps = {
@@ -24,14 +27,20 @@ type AuthoringResponse = {
   };
 };
 
+/** The authoring select only offers the two statuses an author may set; publishing is an admin decision. */
+function initialAuthoringStatus(item?: ResearchItem): AuthoringStatus {
+  return item?.status === "submitted" ? "submitted" : "draft";
+}
+
 /**
- * The authoring form island. It creates a draft with `POST /api/content/items`, or saves an
- * edit (including the draft → published transition) with `PATCH /api/content/items/[id]`.
- * The stored `updatedAt` is sent back so the server can reject a stale write with `409`.
+ * The authoring form island. It creates a draft with `POST /api/content/items`, or saves an edit
+ * (including the draft → submitted transition) with `PATCH /api/content/items/[id]`. The stored
+ * `updatedAt` is sent back so the server can reject a stale write with `409`.
  *
- * The Bangla summary is optional to save: when it is left blank it is omitted from the payload,
- * and publishing generates and persists it server-side. A successful publish returns a transient
- * English summary, which is shown here as a read-only preview (it is never stored).
+ * An author can only save a draft or submit the item for review — publishing is an administrator
+ * decision. The Bangla summary is optional to save: when it is left blank it is omitted from the
+ * payload, and submitting generates and persists it server-side. A successful submit returns a
+ * transient English summary, which is shown here as a read-only preview (it is never stored).
  */
 export function ItemEditorForm({ item }: ItemEditorFormProps) {
   const router = useRouter();
@@ -41,7 +50,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
   const [sourceLanguage, setSourceLanguage] = useState(item?.sourceLanguage ?? "en");
   const [tags, setTags] = useState((item?.tags ?? []).join(", "));
   const [sourceUrl, setSourceUrl] = useState(item?.sourceUrl ?? "");
-  const [status, setStatus] = useState<ResearchItem["status"]>(item?.status ?? "draft");
+  const [status, setStatus] = useState<AuthoringStatus>(initialAuthoringStatus(item));
   const [errorMessage, setErrorMessage] = useState("");
   const [aiSummaryEn, setAiSummaryEn] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -72,7 +81,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
         .filter(Boolean),
       sourceUrl: sourceUrl.trim() || undefined,
       status,
-      // A blank Bangla summary is omitted: it is optional to save and generated on publish.
+      // A blank Bangla summary is omitted: it is optional to save and generated on submit.
       ...(trimmedSummary ? { summaryBn: trimmedSummary } : {}),
       ...(item ? { updatedAt: item.updatedAt } : {}),
     };
@@ -119,7 +128,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
                 <Icon name="spark" />
                 AI English summary (preview, not saved)
               </h2>
-              <p>The Bangla summary was generated and saved with the published item.</p>
+              <p>The Bangla summary was generated and saved with the submitted item.</p>
             </div>
           </div>
 
@@ -135,6 +144,37 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
     );
   }
 
+  // An item that is submitted, in review, or published is frozen to the author until it is sent
+  // back with changes requested.
+  if (item && !canAuthorEdit(item.status)) {
+    return (
+      <div className="item-editor form-panel">
+        <div className="form-panel__header">
+          <div>
+            <h2>
+              <Icon name="shield" />
+              This item is locked
+            </h2>
+            <p>
+              An item with the status {CONTENT_STATUS_LABELS[item.status].toLowerCase()} cannot be edited
+              while it is with the review team. It becomes editable again if changes are requested.
+            </p>
+          </div>
+        </div>
+
+        {item.reviewNote ? (
+          <p className="session-banner">Review note: {item.reviewNote}</p>
+        ) : null}
+
+        <div className="verification-actions">
+          <Link className="button button--ghost button--large" href="/studio">
+            Back to the studio
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form className="item-editor form-panel" onSubmit={handleSubmit}>
       <div className="form-panel__header">
@@ -143,7 +183,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
             <Icon name="book" />
             {item ? "Edit research item" : "New research item"}
           </h2>
-          <p>Drafts stay private until you publish them to the research archive.</p>
+          <p>Drafts stay private until you submit them to the review team.</p>
         </div>
       </div>
 
@@ -172,11 +212,11 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
           <span>Status</span>
           <select
             name="status"
-            onChange={(event) => setStatus(event.target.value as ResearchItem["status"])}
+            onChange={(event) => setStatus(event.target.value as AuthoringStatus)}
             value={status}
           >
             <option value="draft">Draft</option>
-            <option value="published">Published</option>
+            <option value="submitted">Submit for review</option>
           </select>
         </label>
 
@@ -202,7 +242,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
         </label>
 
         <label className="field field--full">
-          <span>Bangla summary (auto-generated on publish if left blank)</span>
+          <span>Bangla summary (auto-generated on submit if left blank)</span>
           <textarea
             lang="bn"
             name="summaryBn"

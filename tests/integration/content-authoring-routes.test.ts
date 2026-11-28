@@ -7,11 +7,16 @@ import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { listNotifications } from "@/src/modules/notifications/application/notification-service";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 
 import { PATCH as updateItemRoute } from "@/app/api/content/items/[id]/route";
 import { POST as createItemRoute } from "@/app/api/content/items/route";
+import { GET as getReviewRoute, PATCH as reviewItemRoute } from "@/app/api/content/reviews/[id]/route";
+import { GET as reviewQueueRoute } from "@/app/api/content/reviews/route";
 
 const BASE = "http://localhost/api/content/items";
+const REVIEWS = "http://localhost/api/content/reviews";
 
 type ItemPayload = {
   item: { id: string; status: string; updatedAt: string; authorId?: string };
@@ -39,22 +44,25 @@ function itemContext(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-async function accessTokenFor(roles: UserRole[]) {
-  const result = await registerUser({
-    phoneNumber: "01712345678",
+async function register(roles: UserRole[], phoneNumber: string) {
+  return registerUser({
+    phoneNumber,
     displayName: "Studio Author",
     password: "Okkhor2026",
     locale: "bn-BD",
     roles,
   });
+}
 
-  return result.tokens.accessToken;
+async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
+  return (await register(roles, phoneNumber)).tokens.accessToken;
 }
 
 describe("content authoring routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
+    resetNotificationStoreForTesting();
   });
 
   it("rejects unauthenticated writes with 401", async () => {
@@ -99,19 +107,22 @@ describe("content authoring routes", () => {
     expect(payload.error.code).toBe("CONTENT_VALIDATION_FAILED");
   });
 
-  it("publishes an item and makes it visible on the public list", async () => {
-    const token = await accessTokenFor(["scholar"]);
+  it("submits an item, publishes it through review, and makes it visible on the public list", async () => {
+    const scholarToken = await accessTokenFor(["scholar"]);
     const createResponse = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", summaryBn: "S" }, token),
+      jsonRequest("POST", { title: "T", abstract: "A", summaryBn: "S", status: "submitted" }, scholarToken),
     );
     const created = (await createResponse.json()) as ItemPayload;
 
-    const publishResponse = await updateItemRoute(
+    expect(created.item.status).toBe("submitted");
+
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const publishResponse = await reviewItemRoute(
       jsonRequest(
         "PATCH",
         { status: "published", updatedAt: created.item.updatedAt },
-        token,
-        `${BASE}/${created.item.id}`,
+        adminToken,
+        `${REVIEWS}/${created.item.id}`,
       ),
       itemContext(created.item.id),
     );
@@ -166,5 +177,160 @@ describe("content authoring routes", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("content review routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetNotificationStoreForTesting();
+  });
+
+  async function submitItem(title: string) {
+    const author = await register(["scholar"], "01712345678");
+    const response = await createItemRoute(
+      jsonRequest(
+        "POST",
+        { title, abstract: "A", summaryBn: "S", status: "submitted" },
+        author.tokens.accessToken,
+      ),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    return { authorId: author.user.id, itemId: payload.item.id, updatedAt: payload.item.updatedAt };
+  }
+
+  it("rejects unauthenticated review reads with 401", async () => {
+    const response = await reviewQueueRoute(jsonRequest("GET", undefined));
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_UNAUTHORIZED");
+  });
+
+  it("rejects a scholar from listing the review queue with 403", async () => {
+    const token = await accessTokenFor(["scholar"]);
+    const response = await reviewQueueRoute(jsonRequest("GET", undefined, token));
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("CONTENT_FORBIDDEN");
+  });
+
+  it("lists submitted items for an administrator and returns one by id", async () => {
+    const { itemId } = await submitItem("Awaiting review");
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+
+    const queueResponse = await reviewQueueRoute(jsonRequest("GET", undefined, adminToken));
+    const queue = (await queueResponse.json()) as { items: { id: string }[] };
+
+    expect(queueResponse.status).toBe(200);
+    expect(queue.items.map((item) => item.id)).toContain(itemId);
+
+    const detailResponse = await getReviewRoute(
+      jsonRequest("GET", undefined, adminToken, `${REVIEWS}/${itemId}`),
+      itemContext(itemId),
+    );
+
+    expect(detailResponse.status).toBe(200);
+  });
+
+  it("returns 404 for an unknown item", async () => {
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const response = await getReviewRoute(
+      jsonRequest("GET", undefined, adminToken, `${REVIEWS}/missing`),
+      itemContext("missing"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(404);
+    expect(payload.error.code).toBe("CONTENT_ITEM_NOT_FOUND");
+  });
+
+  it("publishes a submission and notifies its author", async () => {
+    const { authorId, itemId, updatedAt } = await submitItem("To publish");
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+
+    const response = await reviewItemRoute(
+      jsonRequest("PATCH", { status: "published", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),
+      itemContext(itemId),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item.status).toBe("published");
+
+    const inbox = await listNotifications({ id: authorId });
+
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0].type).toBe("content_approved");
+  });
+
+  it("requests changes and notifies the author with the outcome", async () => {
+    const { authorId, itemId, updatedAt } = await submitItem("Needs work");
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+
+    const response = await reviewItemRoute(
+      jsonRequest(
+        "PATCH",
+        { status: "changes_requested", reviewNote: "Add sources.", updatedAt },
+        adminToken,
+        `${REVIEWS}/${itemId}`,
+      ),
+      itemContext(itemId),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item.status).toBe("changes_requested");
+
+    const inbox = await listNotifications({ id: authorId });
+
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0].type).toBe("content_changes_requested");
+  });
+
+  it("does not notify an administrator who reviews their own submission", async () => {
+    const admin = await register(["admin"], "01712345678");
+    const createResponse = await createItemRoute(
+      jsonRequest(
+        "POST",
+        { title: "Self-authored", abstract: "A", summaryBn: "S", status: "submitted" },
+        admin.tokens.accessToken,
+      ),
+    );
+    const created = (await createResponse.json()) as ItemPayload;
+
+    await reviewItemRoute(
+      jsonRequest(
+        "PATCH",
+        { status: "published", updatedAt: created.item.updatedAt },
+        admin.tokens.accessToken,
+        `${REVIEWS}/${created.item.id}`,
+      ),
+      itemContext(created.item.id),
+    );
+
+    expect(await listNotifications({ id: admin.user.id })).toHaveLength(0);
+  });
+
+  it("rejects a decision on an item that is no longer in review with 409", async () => {
+    const { itemId, updatedAt } = await submitItem("Already decided");
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+
+    await reviewItemRoute(
+      jsonRequest("PATCH", { status: "published", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),
+      itemContext(itemId),
+    );
+
+    const secondResponse = await reviewItemRoute(
+      jsonRequest("PATCH", { status: "changes_requested", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),
+      itemContext(itemId),
+    );
+    const payload = (await secondResponse.json()) as ErrorPayload;
+
+    expect(secondResponse.status).toBe(409);
+    expect(payload.error.code).toBe("CONTENT_CONFLICT");
   });
 });
