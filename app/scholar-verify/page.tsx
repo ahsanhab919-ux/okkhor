@@ -1,7 +1,7 @@
 import Link from "next/link";
 import React from "react";
 
-import { StepRail } from "@/src/modules/experience/ui";
+import { Icon, StepRail } from "@/src/modules/experience/ui";
 import type { VerificationStep } from "@/src/modules/experience/site-content";
 import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";
@@ -22,6 +22,24 @@ const STEP_TITLES = [
   { title: "Verification", description: "Final review by the Okkhor scholarly committee." },
 ];
 
+const FACULTY_PRIVILEGES = [
+  {
+    icon: "book",
+    title: "Publishing Rights",
+    description: "Publish research items through the authoring studio once your scholar status is active.",
+  },
+  {
+    icon: "calendar",
+    title: "Journal Club Hosting",
+    description: "Schedule live journal-club sessions on published research items for the community.",
+  },
+  {
+    icon: "scholar",
+    title: "Verified Standing",
+    description: "A verified scholar badge beside your name across research and discussion.",
+  },
+] as const;
+
 /** Derives the four-step rail from the real application state instead of static mocks. */
 function buildSteps(status?: VerificationStatus): VerificationStep[] {
   if (status === "approved") {
@@ -35,6 +53,36 @@ function buildSteps(status?: VerificationStatus): VerificationStep[] {
     ...step,
     status: index < completedCount ? "completed" : index === activeIndex ? "active" : "upcoming",
   }));
+}
+
+/**
+ * The Stitch "Faculty Privileges" contextual card shown beside the application form. Presentational
+ * only: it describes what an approved scholar status unlocks, using only capabilities that already
+ * exist in the product (`/studio`, journal-club sessions, the verified-scholar badge).
+ */
+function FacultyPrivileges() {
+  return (
+    <aside aria-labelledby="faculty-privileges-title" className="faculty-privileges">
+      <div className="form-panel__header">
+        <div>
+          <h2 id="faculty-privileges-title">Faculty Privileges</h2>
+          <p>What an approved scholar status unlocks.</p>
+        </div>
+      </div>
+
+      <ul className="faculty-privileges__list">
+        {FACULTY_PRIVILEGES.map((privilege) => (
+          <li className="faculty-privileges__item" key={privilege.title}>
+            <Icon className="icon-sm" name={privilege.icon} />
+            <div>
+              <strong>{privilege.title}</strong>
+              <p>{privilege.description}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
 }
 
 function FrozenApplication({ application }: { application: ScholarVerification }) {
@@ -166,7 +214,7 @@ export default async function ScholarVerifyPage() {
         </div>
       ) : null}
 
-      <div className="verification-shell verification-shell--embedded">
+      <div className="verification-shell verification-shell--embedded verification-shell--with-aside">
         <StepRail steps={buildSteps(status)} />
 
         {application && reviewable ? (
@@ -174,6 +222,8 @@ export default async function ScholarVerifyPage() {
         ) : (
           <VerificationForm application={application} defaultDisplayName={viewer.user.displayName} />
         )}
+
+        <FacultyPrivileges />
       </div>
     </ProtectedWorkspaceShell>
   );

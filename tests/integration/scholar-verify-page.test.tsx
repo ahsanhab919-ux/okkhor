@@ -105,6 +105,17 @@ describe("ScholarVerifyPage", () => {
     );
   });
 
+  it("shows the Faculty Privileges card beside the application form", async () => {
+    await signInAs(["learner"]);
+
+    render(await ScholarVerifyPage());
+
+    expect(await screen.findByRole("heading", { name: /Faculty Privileges/i })).toBeInTheDocument();
+    expect(screen.getByText(/Publishing Rights/i)).toBeInTheDocument();
+    expect(screen.getByText(/Journal Club Hosting/i)).toBeInTheDocument();
+    expect(screen.getByText(/Verified Standing/i)).toBeInTheDocument();
+  });
+
   it("freezes a submitted application so the applicant can no longer edit it", async () => {
     const userId = await signInAs(["learner"]);
     const actor = { id: userId, roles: ["learner" as UserRole] };
