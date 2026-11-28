@@ -184,12 +184,12 @@ Expected operational effects:
 ## Rollout Plan
 
 1. Accept Cloudflare R2 as the default asset storage layer for the product
-2. Add a storage module boundary under the application for R2 access through the `S3-compatible` API
-3. Define environment-specific buckets and scoped credentials
-4. Introduce presigned upload and download flows for user and editorial assets
+2. Add a storage module boundary under the application for R2 access through the `S3-compatible` API — **realised** by the `media` module's `ObjectStore` port, with a memory driver and an R2 driver ([media-ingestion-slice.md](../architecture/media-ingestion-slice.md))
+3. Define environment-specific buckets and scoped credentials — **realised** by the `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` variables ([configuration.md](../configuration.md))
+4. Introduce presigned upload and download flows for user and editorial assets — **partially realised**: the presigned *upload* flow (direct-to-storage, hand-rolled SigV4) is implemented by the `media` slice; a presigned *download* flow remains deferred ([media-ingestion-slice.md](../architecture/media-ingestion-slice.md) §4)
 5. Wire the media processing pipeline to read from and write to R2
 6. Configure CDN delivery and, where needed, Workers-based edge signing
-7. Add a local and test strategy for object storage so development does not depend on production buckets
+7. Add a local and test strategy for object storage so development does not depend on production buckets — **realised** by the `memory` object driver, which `MEDIA_OBJECT_DRIVER=auto` selects in tests and whenever R2 is unconfigured ([configuration.md](../configuration.md))
 8. Document asset naming, lifecycle, retention, and access rules in `docs/architecture`
 9. Proceed to the next ADR in the backlog only after this one is validated
 

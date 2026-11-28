@@ -76,6 +76,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/identity/ui/email-settings-form.tsx` | owner-only email edit `useState` + one PATCH handler | drives `PATCH /api/auth/profile`; rendered on `/profile` |
 | `src/modules/notifications/ui/notification-actions.tsx` | mark-one-read / mark-all-read handlers, `useRouter` | drives `POST /api/notifications/[id]/read` and `/api/notifications/read-all`; exports `MarkReadButton` and `MarkAllReadButton` on `/notifications` |
 | `src/modules/sessions/ui/session-actions.tsx` | going/not-going RSVP `useState`, submit handler, `router.refresh()` | drives `POST /api/sessions/[id]/rsvp`; rendered on `/sessions/[id]` |
+| `src/modules/media/ui/bulk-upload-workbench.tsx` | file-selection state, the direct-to-storage `PUT` loop, mapping edits, and the publish/discard decision, all with `useState` and `useRouter` | drives `POST /api/media/batches`, `PATCH /api/media/assets/[id]`, `POST /api/media/assets/[id]/complete`, `POST /api/media/assets/[id]/upload-url`, and `PATCH /api/media/batches/[id]`; rendered on `/admin/upload` and `/admin/upload/[id]` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -175,6 +176,17 @@ the research-item title server-side and passes them down as serializable props. 
 gets a sign-in notice and no RSVP state; a `cancelled` session renders a status banner instead of the
 island. Sessions and RSVPs are read server-side only — no registrant identity is ever shipped to the
 client (only a count).
+
+The media-ingestion slice adds **one** island — `bulk-upload-workbench.tsx`, the bulk upload and
+ingestion workbench rendered on both `/admin/upload` (the batch list plus the create-batch form) and
+`/admin/upload/[id]` (the batch detail). It is inherently client-driven: it reads the local
+`FileList`, obtains a presigned ticket per file, `PUT`s the bytes directly to object storage (never
+through the app), reconciles each upload, edits an asset's kind/tags, and makes the publish/discard
+decision — all local state and browser `fetch`, posting to the media API and calling
+`router.refresh()`. Both pages stay server components: they resolve the admin viewer server-side
+(the layout gates the surface) and pass the batch summary/detail down as serializable props. The
+island never holds storage credentials — it receives only short-lived, single-purpose presigned URLs,
+so object storage is signed server-side and no secret reaches the browser.
 
 ## 6. Import Graph Nuance
 
