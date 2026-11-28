@@ -127,6 +127,13 @@ function statValue(label: string): string | undefined {
   return card?.querySelector("strong")?.textContent ?? undefined;
 }
 
+/** The count line on the queue card whose link carries this label. */
+function queueCount(label: string): string | undefined {
+  const card = screen.getByRole("link", { name: label }).closest(".topic-card");
+
+  return card?.querySelector(".topic-card__count")?.textContent?.replace(/\s+/g, " ").trim() ?? undefined;
+}
+
 describe("admin overview page", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -169,7 +176,7 @@ describe("admin overview page", () => {
     expect(await screen.findByText("At a glance")).toBeInTheDocument();
 
     expect(statValue("Published research")).toBe("2");
-    expect(statValue("Draft research")).toBe("1");
+    expect(statValue("Unpublished research")).toBe("1");
     // The hidden thread is not a visible thread, so the archive count stays at two.
     expect(statValue("Visible threads")).toBe("2");
     expect(statValue("Categories")).toBe("1");
@@ -178,6 +185,10 @@ describe("admin overview page", () => {
     expect(statValue("Approved scholars")).toBe("1");
     expect(statValue("Rejected applications")).toBe("1");
 
+    expect(screen.getByRole("link", { name: "Content queue" })).toHaveAttribute(
+      "href",
+      "/admin/content/review",
+    );
     expect(screen.getByRole("link", { name: "Community queue" })).toHaveAttribute(
       "href",
       "/admin/community",
@@ -202,7 +213,8 @@ describe("admin overview page", () => {
     expect(statValue("Published research")).toBe("0");
     expect(statValue("Visible threads")).toBe("0");
     expect(statValue("Approved scholars")).toBe("0");
-    expect(screen.getByText("0 open")).toBeInTheDocument();
-    expect(screen.getByText("0 awaiting review")).toBeInTheDocument();
+    expect(queueCount("Content queue")).toBe("0 awaiting review");
+    expect(queueCount("Scholar queue")).toBe("0 awaiting review");
+    expect(queueCount("Report queue")).toBe("0 open");
   });
 });

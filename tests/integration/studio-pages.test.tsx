@@ -97,7 +97,7 @@ describe("studio pages", () => {
     expect(screen.getByRole("heading", { name: /Research Studio/i })).toBeInTheDocument();
     expect(screen.getByText("Seeded draft title")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New item/i })).toHaveAttribute("href", "/studio/new");
-    expect(screen.getByRole("link", { name: /Edit item/i })).toHaveAttribute("href", "/studio/a");
+    expect(screen.getByRole("link", { name: /Open item/i })).toHaveAttribute("href", "/studio/a");
   });
 
   it("renders authoring content for a scholar inside the protected workspace", async () => {
@@ -146,13 +146,13 @@ describe("studio pages", () => {
     expect(screen.getByLabelText(/Bangla summary/i)).not.toBeRequired();
   });
 
-  it("publishes without a Bangla summary and shows the transient English preview", async () => {
+  it("submits without a Bangla summary and shows the transient English preview", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
-            item: { id: "a", status: "published", summaryBn: "এআই সারসংক্ষেপ" },
+            item: { id: "a", status: "submitted", summaryBn: "এআই সারসংক্ষেপ" },
             summary: { summaryEn: "AI English preview text", summaryBn: "এআই সারসংক্ষেপ" },
           }),
           { status: 201 },
@@ -164,7 +164,7 @@ describe("studio pages", () => {
 
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "New title" } });
     fireEvent.change(screen.getByLabelText(/^Abstract$/i), { target: { value: "Abstract body" } });
-    fireEvent.change(screen.getByLabelText(/^Status$/i), { target: { value: "published" } });
+    fireEvent.change(screen.getByLabelText(/^Status$/i), { target: { value: "submitted" } });
     fireEvent.click(screen.getByRole("button", { name: /Create item/i }));
 
     expect(await screen.findByText(/AI English summary \(preview, not saved\)/i)).toBeInTheDocument();

@@ -7,8 +7,8 @@ import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { summarizationErrorResponse } from "@/src/modules/summarization/api/summarization-http";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
 
-import { resolveContentActor } from "./content-actor";
-import { createItemWithSummary } from "./summarize-on-publish";
+import { resolveContentActor } from "../content-actor";
+import { createItemWithSummary } from "./summarize-on-submit";
 
 export const runtime = "nodejs";
 

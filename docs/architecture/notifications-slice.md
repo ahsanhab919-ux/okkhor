@@ -159,7 +159,7 @@ New module types in `src/modules/notifications/domain/notification-types.ts`:
 
 | Type | Fields |
 | --- | --- |
-| `NotificationType` | `"content_hidden" \| "report_resolved" \| "report_dismissed"` |
+| `NotificationType` | `"content_hidden" \| "report_resolved" \| "report_dismissed" \| "reply_posted" \| "content_approved" \| "content_changes_requested" \| "verification_approved" \| "verification_rejected" \| "session_confirmed" \| "session_updated" \| "session_cancelled"` — the slice's own three values plus those added by later slices ([reply-notifications-slice.md](reply-notifications-slice.md), [verification-notifications-slice.md](verification-notifications-slice.md), [journal-club-sessions-slice.md](journal-club-sessions-slice.md), [content-review-slice.md](content-review-slice.md)) |
 | `Notification` | `{ id; recipientId; type; title; body; href; dedupeKey; readAt?; createdAt }` |
 | `CreateNotificationInput` | `{ recipientId; type; title; body; href; dedupeKey; destination?: NotificationDestination }` — `destination` is used for outbound delivery only and is **not** persisted |
 | `ListNotificationsOptions` | `{ limit?: number }` |
@@ -329,7 +329,8 @@ migrations/20261128200000_create_notifications.cjs   (new: the notifications tab
   channels — the same single edge `identity` already has), so it adds no module-to-module behaviour
   edge.
 - **The producers join at the composition root, not in a module.** Exactly as
-  `summarize-on-publish.ts` joins `content` and `summarization` and `app/community-session.ts` resolves
+  `app/api/content/items/summarize-on-submit.ts` joins `content` and `summarization` and
+  `app/community-session.ts` resolves
   the acting member, the new `app/api/community/notify-moderation.ts` owns the ordering "after a hide
   or a report closure, resolve the recipient and create the notification". `community` never imports
   `notifications`, and `notifications` never imports `community`; the two are joined only in `app/**`

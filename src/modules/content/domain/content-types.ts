@@ -1,6 +1,28 @@
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 
-export type ResearchItemStatus = "draft" | "published";
+/**
+ * The research-item lifecycle, mirroring the scholar-verification lifecycle:
+ * an author edits a `draft` (or an item sent back with `changes_requested`), submits it
+ * (`submitted`), an administrator picks it up (`under_review`) and either publishes it
+ * (`published`) or sends it back (`changes_requested`). `published` is the only state the
+ * public read path exposes.
+ */
+export type ResearchItemStatus = "draft" | "submitted" | "under_review" | "published" | "changes_requested";
+
+/** Every lifecycle status in workflow order — the single source for iteration and validation. */
+export const RESEARCH_ITEM_STATUSES: readonly ResearchItemStatus[] = [
+  "draft",
+  "submitted",
+  "under_review",
+  "published",
+  "changes_requested",
+];
+
+/** The statuses an author may set on an item they own — save a draft or submit it for review. */
+export type AuthoringStatus = "draft" | "submitted";
+
+/** The statuses an administrator may set on a submitted item — claim it, publish it, or send it back. */
+export type ReviewStatus = "under_review" | "published" | "changes_requested";
 
 /**
  * A research item paired with its Bangla comprehension summary. The abstract stays
@@ -18,6 +40,14 @@ export type ResearchItem = {
   publishedAt?: string;
   authorId?: string;
   updatedBy?: string;
+  /** The reviewer's note on the latest decision; moderator-authored, never public. */
+  reviewNote?: string;
+  /** The administrator who made the latest review decision. */
+  reviewedBy?: string;
+  /** When the author last submitted the item for review. */
+  submittedAt?: string;
+  /** When the latest review decision was recorded. */
+  reviewedAt?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -34,11 +64,11 @@ export type ContentAuthor = {
 export type CreateItemInput = {
   title: string;
   abstract: string;
-  /** Optional to save; a blank summary is filled by the AI on publish. */
+  /** Optional to save; a blank summary is filled by the AI on submit. */
   summaryBn?: string;
   sourceLanguage?: string;
   tags?: string[];
-  status?: ResearchItemStatus;
+  status?: AuthoringStatus;
   sourceUrl?: string;
 };
 
@@ -48,9 +78,16 @@ export type UpdateItemInput = {
   summaryBn?: string;
   sourceLanguage?: string;
   tags?: string[];
-  status?: ResearchItemStatus;
+  status?: AuthoringStatus;
   sourceUrl?: string;
   /** The value the client last read; used for the optimistic-concurrency check. */
+  updatedAt?: string;
+};
+
+/** An administrator's review action on a submitted item. */
+export type ReviewItemInput = {
+  status: ReviewStatus;
+  reviewNote?: string;
   updatedAt?: string;
 };
 

@@ -29,7 +29,8 @@ export default async function StudioItemPage({ params }: StudioItemPageProps) {
           <p className="eyebrow eyebrow--blue">Authoring</p>
           <h1 className="page-hero__title">Edit research item</h1>
           <p className="page-hero__lead">
-            Update the metadata or the Bangla summary, or switch the item between draft and published.
+            Update the metadata or the Bangla summary, save it as a draft, or submit it for review. A
+            submitted item is locked until a reviewer publishes it or requests changes.
           </p>
         </div>
         <Link className="inline-link" href="/studio">

@@ -7,7 +7,8 @@ import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 
 /**
  * Composition-root helper: resolve the acting user from the access-token cookie through the
- * identity module's public surface. Throws an `AuthError` (401) when unauthenticated.
+ * identity module's public surface. Throws an `AuthError` (401) when unauthenticated. Shared by the
+ * authoring routes and the reviewer routes under `app/api/content/**`.
  */
 export async function resolveContentActor(request: NextRequest): Promise<ContentAuthor> {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;

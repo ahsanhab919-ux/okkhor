@@ -150,6 +150,15 @@ distinct-published-tag rollup and the published-by-tag list — both owned by th
 exercised at the composition root (`app/topics`, `app/tags/[tag]`). No new module or edge is
 added.
 
+The **content-review slice** widens `content` in place with the editorial lifecycle — the
+five-state `ResearchItemStatus`, the `content-state.ts` helpers (`canAuthorEdit`,
+`canReviewStatus`), the `canReviewContent` administrator rule, the three review use cases
+(`listItemsForReview`, `getItemForReview`, `reviewContentItem`), the `content-review.tsx` island,
+and the `CONTENT_STATUS_LABELS` map — plus three review routes and two admin pages owned by the
+composition root. It adds **no module and no edge**: the `content`↔`notifications` join is the
+composition-root producer `app/api/content/notify-producers.ts`
+([content-review-slice.md](content-review-slice.md)).
+
 ### 5.5 `verification` — implemented, fully layered
 
 ```
@@ -262,8 +271,9 @@ src/modules/summarization/
 module** — not `content` (it is handed plain data) — and reads the provider credential only in
 `infrastructure`. The `content` module does not import `summarization` either; the two are joined
 only in the composition root (`app/api/content/items/**`), where a small helper
-(`summarize-on-publish.ts`) owns the generate → inject → write ordering. See
-[ai-summarization-slice.md](ai-summarization-slice.md).
+(`summarize-on-submit.ts`) owns the generate → inject → write ordering. See
+[ai-summarization-slice.md](ai-summarization-slice.md) and
+[content-review-slice.md](content-review-slice.md).
 
 ### 5.9 `library` — implemented, fully layered
 
@@ -475,6 +485,14 @@ Current dependency edges (verified in code):
   through identity's `getNotificationDestinationById`, and calls `createNotification` after the
   session/RSVP write commits — so neither module imports the other
   ([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
+- The **content-review slice** adds no module and no edge. It **widens `content` in place** (§5.4)
+  with the five-state lifecycle, the state helper, the `canReviewContent` rule, the three review use
+  cases, the three review routes, and the two admin pages; the AI-summarization trigger moves from
+  publish to **submit** inside the same `app/api/content/items/**` helper. The one new cross-module
+  join is the composition-root producer `app/api/content/notify-producers.ts`, which turns a
+  `published`/`changes_requested` decision into a `createNotification` for the author, resolving their
+  contact points through identity's `getNotificationDestinationById` — so neither `content` nor
+  `notifications` imports the other ([content-review-slice.md](content-review-slice.md) §7, §8).
 
 Rules that follow:
 

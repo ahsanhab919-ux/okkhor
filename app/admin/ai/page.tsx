@@ -47,9 +47,9 @@ function formatTimeout(ms: number): string {
  * screen is a full authoring workbench (a prompt editor, tone and complexity parameters, live
  * progress, version history, regenerate) with no backing: the product never drafts an item, and
  * nothing here can be edited, run, or persisted. What the platform genuinely does is summarize —
- * it fills each published item's Bangla summary through the `summarization` module on publish — so
- * this view reports the provider a run would resolve and the coverage that summarization has
- * actually achieved across the archive, and invents no control (`ADR-001`).
+ * it fills each submitted item's Bangla summary through the `summarization` module when the author
+ * submits it — so this view reports the provider a run would resolve and the coverage that
+ * summarization has actually achieved across the archive, and invents no control (`ADR-001`).
  */
 export default async function AdminAiPage() {
   const viewer = await getCommunityViewer();
@@ -90,7 +90,7 @@ export default async function AdminAiPage() {
   const coverage = [
     { label: "Total items", value: items.length },
     { label: "Published", value: published.length },
-    { label: "Drafts", value: items.length - published.length },
+    { label: "Unpublished", value: items.length - published.length },
     { label: "With Bangla summary", value: summarized.length },
     { label: "Missing Bangla summary", value: published.length - summarized.length },
   ];
@@ -130,7 +130,7 @@ export default async function AdminAiPage() {
               ))}
             </dl>
             <p className="config-panel__hint">
-              The provider a publish would use, resolved from the summarization configuration.
+              The provider a submit would use, resolved from the summarization configuration.
             </p>
           </section>
 
@@ -151,14 +151,14 @@ export default async function AdminAiPage() {
               ))}
             </dl>
             <p className="config-panel__hint">
-              Counted from the archive. A published item always carries a summary, filled on publish.
+              Counted from the archive. A published item always carries a summary, filled on submit.
             </p>
           </section>
         </div>
 
         <p className="config-note">
           This surface is read-only. The platform does not author, draft, or regenerate research — it
-          summarizes on publish — so this view reports the resolved provider and the coverage, and
+          summarizes on submit — so this view reports the resolved provider and the coverage, and
           offers no pipeline to run.
         </p>
       </section>

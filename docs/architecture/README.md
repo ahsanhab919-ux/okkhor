@@ -28,6 +28,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `verification-notifications-slice.md` - fifteenth product slice: verification-decision notifications delivered to the applicant on approve/reject (status: Implemented)
 - `unread-badge-slice.md` - sixteenth product slice: a live unread count badge on the workspace sidebar's Notifications entry (status: Implemented)
 - `journal-club-sessions-slice.md` - seventeenth product slice: scholar/admin-scheduled journal-club sessions on a published research item, going/not-going RSVPs, and RSVP/cancel notifications (status: Implemented)
+- `content-review-slice.md` - eighteenth product slice: the five-state research-item lifecycle (`draft → submitted → under_review → published | changes_requested`) mirroring the verification lifecycle, an admin submission queue and publish/request-changes decision, the AI-summarization trigger moved to submit, and decision notifications (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
