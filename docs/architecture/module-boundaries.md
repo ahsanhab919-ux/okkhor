@@ -314,12 +314,42 @@ outcome, a new reply (deriving its recipients from the thread through community'
 or a scholar verification decision (notifying the applicant) — so neither `community`, `verification`,
 nor `notifications` imports another of them.
 
+### 5.11 `sessions` — implemented, fully layered
+
+```
+src/modules/sessions/
+  domain/         session-types.ts, session-errors.ts,
+                  session-authorization.ts          (host-role gate)
+                  session-schemas.ts                (payload validation, limit clamp)
+  application/    session-service.ts               (schedule/list/detail/edit/cancel/RSVP use cases)
+  infrastructure/ session-repository.ts             (driver selector)
+                  session-store.ts                  (in-memory repository)
+                  postgres-session-repository.ts
+  api/            session-http.ts                   (response + error shaping)
+  ui/             session-list.tsx                   (server presentational list)
+                  session-actions.tsx                (going/not-going RSVP island)
+```
+
+`sessions` owns journal-club sessions and their RSVPs: it writes only to its two tables
+(`journal_club_sessions`, `session_rsvps`) and stores a bare `researchItemId`/`hostId`/`memberId`, so
+it holds no copy of a research item and no member's name. It depends on `platform` for the shared
+Postgres pool config (`postgres-session-repository.ts` imports `getPostgresPoolConfig`) and imports
+**no other domain module**. The published-item check is a composition-root concern: `app/api/sessions/route.ts`
+resolves the item through content's `getPublishedItemsByIds` before scheduling, and the pages resolve
+the item's title and the host's display name in `app/**`. The session→notification producers are
+joined at the composition root too: `app/api/sessions/session-notify.ts` resolves the going
+registrants through the module's public `listGoingRsvpsBySessionId`, resolves each recipient's
+contact points through identity's `getNotificationDestinationById`, and calls `createNotification`
+after the write commits — so neither `sessions` nor `notifications` imports the other
+([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
-  `verification`, `community`, `search`, `summarization`, `library`, and `notifications`.
+  `verification`, `community`, `search`, `summarization`, `library`, `notifications`, and
+  `sessions`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -435,6 +465,16 @@ Current dependency edges (verified in code):
   screen it aligns is a broadcast/segment composer with no backing (no broadcast, no segment, and no
   composer), so it composes nothing and sends nothing (`ADR-001`), and is reached from the `/admin`
   hub.
+- The **journal-club-sessions slice** adds one new module (`sessions`, §5.11) and no edge between
+  `sessions` and `notifications`. `sessions` depends on `platform` for the shared Postgres pool
+  config only (the same leaf edge the other storage modules use). Every cross-module join happens in
+  the composition root: `app/api/sessions/route.ts` checks the item is published through content's
+  `getPublishedItemsByIds`, the `/sessions` pages resolve the item title and host name through
+  content/identity, and the producer helper `app/api/sessions/session-notify.ts` derives the going
+  recipients through the module's public `listGoingRsvpsBySessionId`, resolves their contact points
+  through identity's `getNotificationDestinationById`, and calls `createNotification` after the
+  session/RSVP write commits — so neither module imports the other
+  ([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
 
 Rules that follow:
 

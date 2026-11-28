@@ -1,0 +1,204 @@
+import { Pool } from "pg";
+
+import type {
+  JournalClubSession,
+  SessionRepository,
+  SessionRsvp,
+  SessionStatus,
+  SessionSummary,
+} from "@/src/modules/sessions/domain/session-types";
+import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+
+type PostgresSessionRow = {
+  id: string;
+  host_id: string;
+  research_item_id: string;
+  title: string;
+  description: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  location: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  cancelled_at: string | null;
+};
+
+type PostgresSessionSummaryRow = PostgresSessionRow & {
+  going_count: string;
+};
+
+type PostgresRsvpRow = {
+  id: string;
+  session_id: string;
+  member_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+declare global {
+  var __okkhorSessionPool: Pool | undefined;
+  var __okkhorPostgresSessionRepository: SessionRepository | undefined;
+}
+
+function mapSessionRow(row: PostgresSessionRow): JournalClubSession {
+  return {
+    id: row.id,
+    hostId: row.host_id,
+    researchItemId: row.research_item_id,
+    title: row.title,
+    description: row.description,
+    scheduledAt: row.scheduled_at,
+    durationMinutes: row.duration_minutes,
+    location: row.location,
+    status: row.status as SessionStatus,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    cancelledAt: row.cancelled_at ?? undefined,
+  };
+}
+
+function mapRsvpRow(row: PostgresRsvpRow): SessionRsvp {
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    memberId: row.member_id,
+    status: row.status as SessionRsvp["status"],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const SESSION_COLUMNS =
+  "id, host_id, research_item_id, title, description, scheduled_at, duration_minutes, location, status, created_at, updated_at, cancelled_at";
+
+function getPool() {
+  if (!globalThis.__okkhorSessionPool) {
+    globalThis.__okkhorSessionPool = new Pool(getPostgresPoolConfig());
+  }
+
+  return globalThis.__okkhorSessionPool;
+}
+
+function createPostgresSessionRepository(pool: Pool): SessionRepository {
+  return {
+    async createSession(session) {
+      await pool.query(
+        `
+          INSERT INTO journal_club_sessions (${SESSION_COLUMNS})
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        `,
+        [
+          session.id,
+          session.hostId,
+          session.researchItemId,
+          session.title,
+          session.description,
+          session.scheduledAt,
+          session.durationMinutes,
+          session.location,
+          session.status,
+          session.createdAt,
+          session.updatedAt,
+          session.cancelledAt ?? null,
+        ],
+      );
+    },
+    async updateSession(session) {
+      await pool.query(
+        `
+          UPDATE journal_club_sessions
+          SET title = $2, description = $3, scheduled_at = $4, duration_minutes = $5, location = $6,
+              status = $7, updated_at = $8, cancelled_at = $9
+          WHERE id = $1
+        `,
+        [
+          session.id,
+          session.title,
+          session.description,
+          session.scheduledAt,
+          session.durationMinutes,
+          session.location,
+          session.status,
+          session.updatedAt,
+          session.cancelledAt ?? null,
+        ],
+      );
+    },
+    async listSessions({ limit }): Promise<SessionSummary[]> {
+      const result = await pool.query<PostgresSessionSummaryRow>(
+        `
+          SELECT s.${SESSION_COLUMNS.split(", ").join(", s.")},
+            COUNT(r.member_id) FILTER (WHERE r.status = 'going') AS going_count
+          FROM journal_club_sessions s
+          LEFT JOIN session_rsvps r ON r.session_id = s.id
+          GROUP BY s.id
+          ORDER BY s.scheduled_at ASC, s.id ASC
+          LIMIT $1
+        `,
+        [limit],
+      );
+
+      return result.rows.map((row) => ({
+        ...mapSessionRow(row),
+        goingCount: Number(row.going_count),
+      }));
+    },
+    async getSessionById(id) {
+      const result = await pool.query<PostgresSessionRow>(
+        `SELECT ${SESSION_COLUMNS} FROM journal_club_sessions WHERE id = $1 LIMIT 1`,
+        [id],
+      );
+
+      return result.rows[0] ? mapSessionRow(result.rows[0]) : undefined;
+    },
+    async getRsvpBySessionAndMember(sessionId, memberId) {
+      const result = await pool.query<PostgresRsvpRow>(
+        `
+          SELECT id, session_id, member_id, status, created_at, updated_at
+          FROM session_rsvps
+          WHERE session_id = $1 AND member_id = $2
+          LIMIT 1
+        `,
+        [sessionId, memberId],
+      );
+
+      return result.rows[0] ? mapRsvpRow(result.rows[0]) : undefined;
+    },
+    async upsertRsvp(rsvp) {
+      const result = await pool.query<PostgresRsvpRow>(
+        `
+          INSERT INTO session_rsvps (id, session_id, member_id, status, created_at, updated_at)
+          VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (session_id, member_id)
+          DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
+          RETURNING id, session_id, member_id, status, created_at, updated_at
+        `,
+        [rsvp.id, rsvp.sessionId, rsvp.memberId, rsvp.status, rsvp.createdAt, rsvp.updatedAt],
+      );
+
+      return result.rows[0] ? mapRsvpRow(result.rows[0]) : rsvp;
+    },
+    async listRsvpsBySessionId(sessionId) {
+      const result = await pool.query<PostgresRsvpRow>(
+        `
+          SELECT id, session_id, member_id, status, created_at, updated_at
+          FROM session_rsvps
+          WHERE session_id = $1
+        `,
+        [sessionId],
+      );
+
+      return result.rows.map(mapRsvpRow);
+    },
+  };
+}
+
+export function getPostgresSessionRepository(): SessionRepository {
+  if (!globalThis.__okkhorPostgresSessionRepository) {
+    globalThis.__okkhorPostgresSessionRepository = createPostgresSessionRepository(getPool());
+  }
+
+  return globalThis.__okkhorPostgresSessionRepository;
+}

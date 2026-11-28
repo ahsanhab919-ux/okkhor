@@ -704,6 +704,84 @@ authenticated session (any role); owner-scoped to that session's member, exactly
   (`0` when none); a plain non-negative integer.
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `NOTIFICATION_UNKNOWN` (500).
 
+### 4.41 `GET /api/sessions`
+
+The journal-club session list, soonest first, each with its derived `goingCount`. Requires an
+authenticated session (any role). See [journal-club-sessions-slice.md](journal-club-sessions-slice.md)
+§6.1.
+
+- **Query:** `?limit=` — page size, default `20`, clamped to `[1, 50]` (an absent/non-numeric/
+  non-positive value falls back to the default rather than failing).
+- **Success** `200`: `{ "sessions": [ { "…SessionSummary…" } ] }` — the sessions ordered by
+  `scheduledAt` ascending, then `id` ascending.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_UNKNOWN` (500).
+
+### 4.42 `POST /api/sessions`
+
+Schedules a session on a published research item. Requires an authenticated session holding a host
+role (`scholar` or `admin`); a `learner` is rejected with `SESSION_FORBIDDEN` (403). See
+[journal-club-sessions-slice.md](journal-club-sessions-slice.md) §6.3.
+
+- **Request:** `{ "researchItemId": "…", "title": "…", "description": "…"?, "scheduledAt": "…",
+  "durationMinutes": 60?, "location": "…" }`.
+- **Success** `201`: `{ "session": { "…JournalClubSession…" } }` — `hostId` is the caller,
+  `status` is `scheduled`, and `durationMinutes` defaults to `60` when omitted.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_FORBIDDEN` (403), `SESSION_VALIDATION_FAILED`
+  (400 — a schema failure, a `scheduledAt` that is not in the future, or a `researchItemId` that
+  does not resolve to a **published** item — the item check runs in the composition root),`SESSION_UNKNOWN` (500).
+
+### 4.43 `GET /api/sessions/[id]`
+
+One session with its derived `goingCount` and the caller's own RSVP, when they have set one. Requires
+an authenticated session (any role). See [journal-club-sessions-slice.md](journal-club-sessions-slice.md)
+§6.2.
+
+- **Request:** no body.
+- **Success** `200`: `{ "session": { "…SessionDetail…" } }` — the session plus `goingCount` and
+  `callerRsvp` (`"going"`/`"not_going"`, absent when the caller has not RSVP'd). The read returns a
+  **count and the caller's own status only** — never another member's identity.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_NOT_FOUND` (404), `SESSION_UNKNOWN` (500).
+
+### 4.44 `PATCH /api/sessions/[id]`
+
+Edits a session's mutable fields (`title`, `description`, `scheduledAt`, `durationMinutes`,
+`location`) — a partial change. Only the host or an administrator may edit; anyone else is
+`SESSION_FORBIDDEN` (403). See [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §6.4.
+
+- **Request:** any subset of `{ "title", "description", "scheduledAt", "durationMinutes", "location" }`.
+- **Success** `200`: `{ "session": { "…JournalClubSession…" } }` — the updated session. When the edit
+  moved `scheduledAt`, the route best-effort notifies every **going** registrant (type
+  `session_updated`) after the write commits; the response is unchanged by a delivery failure.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_FORBIDDEN` (403 — an unknown id is `404`, not
+  `403`), `SESSION_NOT_FOUND` (404), `SESSION_VALIDATION_FAILED` (400 — a schema failure, a
+  `scheduledAt` that is not in the future, or an edit to a `cancelled` session), `SESSION_UNKNOWN` (500).
+
+### 4.45 `POST /api/sessions/[id]/cancel`
+
+Cancels a session. Only the host or an administrator may cancel; anyone else is `SESSION_FORBIDDEN`
+(403). Idempotent — cancelling an already-cancelled session returns it unchanged without a second
+write. See [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §6.5.
+
+- **Request:** no body.
+- **Success** `200`: `{ "session": { "…JournalClubSession…" } }` — `status` is `cancelled` and
+  `cancelledAt` is set. Every **going** registrant is best-effort notified (type `session_cancelled`)
+  after the write commits; a repeat cancel re-notifies no one.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_FORBIDDEN` (403), `SESSION_NOT_FOUND` (404),
+  `SESSION_UNKNOWN` (500).
+
+### 4.46 `POST /api/sessions/[id]/rsvp`
+
+Sets the caller's own RSVP for a session. Requires an authenticated session (any role). One row per
+`(sessionId, memberId)`, so a repeat or an opposite choice updates the same row. See
+[journal-club-sessions-slice.md](journal-club-sessions-slice.md) §6.6.
+
+- **Request:** `{ "status": "going" | "not_going" }`.
+- **Success** `200`: `{ "rsvp": { "…SessionRsvp…" } }` — the stored RSVP. When the status is
+  `going`, the caller is best-effort notified (type `session_confirmed`, dedupe key
+  `session_confirmed:<sessionId>`); a re-RSVP going neither re-notifies nor re-sends.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `SESSION_VALIDATION_FAILED` (400 — an unknown `status` or an
+  RSVP to a `cancelled` session), `SESSION_NOT_FOUND` (404), `SESSION_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -816,11 +894,21 @@ truth is `src/modules/notifications/domain/notification-errors.ts`:
 | `NOTIFICATION_NOT_FOUND` | 404 | The notification id is unknown **or** belongs to another member — the same response in both cases |
 | `NOTIFICATION_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The sessions endpoints (§4.41–§4.46) use a parallel set of codes, whose executable source of truth
+is `src/modules/sessions/domain/session-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `SESSION_VALIDATION_FAILED` | 400 | Request body failed schema validation, a `scheduledAt` that is not in the future, an edit/RSVP of a `cancelled` session, or a `researchItemId` that does not resolve to a published item (the check runs in the composition root) |
+| `SESSION_FORBIDDEN` | 403 | The caller does not hold a host role (schedule), or is neither the session's host nor an `admin` (edit/cancel) |
+| `SESSION_NOT_FOUND` | 404 | The session id is unknown |
+| `SESSION_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
 
-- matchers: `/search/:path*`, `/community/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`
+- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`
 - behaviour: verify `okkhor_access` at the edge; on missing/invalid token redirect to
   `/auth?next=<original-path>`.
 
@@ -886,6 +974,14 @@ and every category read filters `moderation_state = 'visible'` in the repository
 thread cannot leak through a count or list. There is **no new HTTP endpoint** for these
 surfaces — they reuse the existing content/community modules' reads at the composition root
 (see [topic-browse-slice.md](topic-browse-slice.md) §6–§7).
+
+`/sessions` and `/sessions/[id]` are covered by the `/sessions/:path*` matcher at the edge; the
+layout additionally resolves the session and renders the pages inside the protected workspace chrome,
+and the pages re-check the session so an anonymous visitor sees a restricted notice rather than a
+list or an RSVP island. The six sessions endpoints (§4.41–§4.46) re-check the session defensively
+and return `AUTH_UNAUTHORIZED` (401) without one; scheduling additionally asserts the host role and
+editing/cancelling the host-or-admin rule in the application layer (see
+[journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7).
 
 ## 8. Client Usage
 

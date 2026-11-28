@@ -21,7 +21,8 @@ type IconProps = SVGProps<SVGSVGElement> & {
     | "check"
     | "plus"
     | "bell"
-    | "globe";
+    | "globe"
+    | "calendar";
 };
 
 export function Icon({ name, ...props }: IconProps) {
@@ -136,6 +137,14 @@ export function Icon({ name, ...props }: IconProps) {
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18" />
           <path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg aria-hidden="true" {...shared} {...props}>
+          <rect x="4" y="5" width="16" height="15" rx="2" />
+          <path d="M4 9h16" />
+          <path d="M8 3v4M16 3v4" />
         </svg>
       );
   }
