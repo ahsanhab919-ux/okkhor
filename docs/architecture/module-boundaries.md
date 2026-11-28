@@ -353,13 +353,44 @@ contact points through identity's `getNotificationDestinationById`, and calls `c
 after the write commits — so neither `sessions` nor `notifications` imports the other
 ([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
 
+### 5.12 `media` — implemented, fully layered
+
+```
+src/modules/media/
+  domain/         media-types.ts, media-errors.ts, media-schemas.ts,
+                  media-config.ts, media-state.ts,
+                  media-authorization.ts       (canManageMedia — admin-only ingestion gate)
+  application/    media-service.ts             (create/reissue/complete/map/list/detail/publish/discard)
+  infrastructure/ media-repository.ts          (metadata-repository driver selector)
+                  media-store.ts               (in-memory metadata repository)
+                  postgres-media-repository.ts
+                  object-store.ts              (object-store driver selector)
+                  memory-object-store.ts       (in-memory object store + simulateUpload)
+                  r2-object-store.ts           (R2 driver: presign + verify + remove)
+                  sigv4.ts                     (hand-rolled SigV4 query-string presigner)
+  api/            media-http.ts                (response + error shaping)
+  ui/             media-status-labels.ts       (batch/asset/kind label maps)
+                  bulk-upload-workbench.tsx    (the direct-upload island)
+```
+
+`media` owns bulk upload and ingestion: it stores a batch and its assets' **metadata** (including the
+object key) and never the bytes — the bytes live in object storage (`ADR-003`). It is the platform's
+first module with an **outbound-network `infrastructure` driver**: the `ObjectStore` port is declared
+in `domain` and implemented by both the in-memory driver and the R2 driver, which signs URLs through
+R2's `S3-compatible` API using the platform's own SigV4 presigner (no `@aws-sdk/*` dependency). It
+depends on `platform` for the shared Postgres pool config (the same leaf edge the other storage
+modules use) and imports identity **types only** (`UserRole`); the acting administrator is resolved in
+the composition root (`app/api/media/media-actor.ts`, `app/community-session.ts`) and the admin pages
+are composed in `app/admin/upload/**`, so the module imports no other domain module
+([media-ingestion-slice.md](media-ingestion-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
-  `verification`, `community`, `search`, `summarization`, `library`, `notifications`, and
-  `sessions`.
+  `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
+  `sessions`, and `media`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -493,6 +524,14 @@ Current dependency edges (verified in code):
   `published`/`changes_requested` decision into a `createNotification` for the author, resolving their
   contact points through identity's `getNotificationDestinationById` — so neither `content` nor
   `notifications` imports the other ([content-review-slice.md](content-review-slice.md) §7, §8).
+- The **media-ingestion slice** adds one new module (`media`, §5.12) and one edge: `media` depends on
+  `platform` for the shared Postgres pool config (`postgres-media-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the admin pages are composed in
+  `app/admin/upload/**` and the actor is resolved by `app/api/media/media-actor.ts`, so `media` imports
+  no other module. Its `ObjectStore` port is the platform's first **outbound-network** boundary (the
+  R2 driver, `ADR-003`), declared in `domain` and implemented in `infrastructure`
+  ([media-ingestion-slice.md](media-ingestion-slice.md) §7, §8).
 
 Rules that follow:
 

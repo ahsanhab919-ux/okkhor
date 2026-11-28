@@ -57,6 +57,10 @@ At the current stage the deployed product is intentionally narrow:
 - an administrator communications surface (`/admin/communications`) reporting the delivery channels
   a member notification resolves to — the driver, the resolved channels, and whether each gateway is
   configured — and the outcomes the platform sends, read-only
+- an administrator bulk-upload and ingestion surface (`/admin/upload` and `/admin/upload/[id]`) that
+  registers a batch of media files against declared metadata, uploads the bytes directly to object
+  storage through short-lived presigned URLs, verifies each upload, tags the assets, and publishes or
+  discards the batch (see [media-ingestion-slice.md](media-ingestion-slice.md))
 - browse surfaces — a public topics index (`/topics`) with research-by-tag (`/tags/[tag]`)
   and members-only threads-by-category (`/categories/[category]`)
 - JSON APIs for identity and content, and a health probe
@@ -92,7 +96,7 @@ direction, and `docs/adr/ADR-001-adopt-modular-monolith.md` for the decision rec
 | Primary datastore | PostgreSQL | `ADR-004` |
 | Cache / ephemeral state | Redis (optional, degrades to in-memory) | `ADR-005` |
 | Runtime entry | Next.js route handlers (`runtime = "nodejs"`) + middleware | this repo |
-| Asset storage | Cloudflare R2 (planned, not yet adopted in code) | `ADR-003` |
+| Asset storage | Cloudflare R2 (S3-compatible; the storage boundary and presigned direct upload are implemented, transcoding/CDN still planned) | `ADR-003`, [media-ingestion-slice.md](media-ingestion-slice.md) |
 | Semantic discovery | Qdrant (planned, not yet adopted in code) | `ADR-006` |
 | Offline behaviour | Offline-first where client context requires it (planned) | `ADR-007` |
 | Identity model | Phone-first identity, icon-driven NB-UX | `ADR-009` |
@@ -162,6 +166,17 @@ persisted to the recipient's inbox and delivered through the same `platform` cha
 best-effort, so a failed gateway never changes the RSVP or the host's action
 ([journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
 
+The **media-ingestion slice** adds a second outbound dependency, and the platform's first
+**object-storage** boundary: the `media` module's `ObjectStore` port is served by a memory driver
+(dev/test) or a Cloudflare R2 (S3-compatible) driver selected by `MEDIA_OBJECT_DRIVER`
+([data-models.md](data-models.md) §5.13, [media-ingestion-slice.md](media-ingestion-slice.md) §8).
+It is the first driver that makes **outbound network calls** — a signed `HEAD` to verify an object and
+a signed `DELETE` to remove one. Crucially, the file **bytes never pass through the application**: the
+server hands the browser short-lived presigned URLs (hand-rolled SigV4, no `@aws-sdk/*`), and the
+browser `PUT`s directly to R2. The workflow metadata (batches and assets) persists in the same
+PostgreSQL/memory store as every other domain; only the object bytes live in R2. When the object
+driver is unconfigured the upload surface reports it plainly rather than faking a store.
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -191,6 +206,13 @@ best-effort, so a failed gateway never changes the RSVP or the host's action
    [reply-notifications-slice.md](reply-notifications-slice.md) §6, §7;
    [verification-notifications-slice.md](verification-notifications-slice.md) §7, §8;
    [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
+8. A media upload splits into a **direct-to-storage** step: an admin registers a batch (metadata only)
+   through the media API, then asks for a **presigned upload ticket** per file — the route handler
+   mints a short-lived URL through the `ObjectStore` and returns it, and the browser `PUT`s the bytes
+   straight to object storage, so the application never proxies them. The admin then confirms each
+   upload, and the handler issues a signed `HEAD` to object storage to read the stored size before
+   marking the asset `uploaded`; publishing or discarding the batch follows
+   ([media-ingestion-slice.md](media-ingestion-slice.md) §6, §7).
 
 Middleware is intentionally thin: it only gates routes. Authorization that depends on
 business state is enforced inside the application layer (`ADR-001`: authorization rules must
@@ -214,6 +236,7 @@ visibility — only an explicit hide/restore action does
 | `library` | `src/modules/library/**` | Per-member saved research items ("My Library") | Implemented |
 | `notifications` | `src/modules/notifications/**` | Per-member inbox: persistence + best-effort delivery of moderation/report/reply/verification-decision outcomes | Implemented |
 | `sessions` | `src/modules/sessions/**` | Journal-club sessions on published research items: host scheduling, edit/cancel, and going/not-going RSVPs | Implemented |
+| `media` | `src/modules/media/**` | Bulk upload & ingestion: media batches, object storage (R2/S3-compatible), presigned direct uploads, upload verification, and asset tagging | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a
@@ -238,11 +261,15 @@ triggering workload. See `ADR_IMPLEMENTATION_GAP_AUDIT.md` for the current per-A
   exists.
 - **Not a multi-region deployment.** Regional delivery concerns are noted in the ADRs but
   not implemented.
-- **No asset pipeline yet.** `ADR-003` (R2) is deferred until the first real asset workload.
+- **No asset pipeline yet — but object storage now exists.** `ADR-003`'s object-storage boundary,
+  presigned direct upload, and ingestion flow are implemented by the `media` slice
+  ([media-ingestion-slice.md](media-ingestion-slice.md)); transcoding, a CDN/edge signing layer, and a
+  shared media library remain deferred until their workloads appear.
 
 ## 10. Recommended Next Step
 
 The next architectural work should follow the triggers recorded per ADR rather than
 speculation: adopt `ADR-008`'s first recorded step (calendar model + readiness checklist) as
-the next planning artifact, and keep `ADR-003` / `ADR-006` / `ADR-007` deferred until their
-workloads appear.
+the next planning artifact. `ADR-003`'s storage boundary is now realised (the `media` slice), so
+only its transcoding/CDN layers wait on their workloads; keep `ADR-006` / `ADR-007` deferred until
+their workloads appear.
