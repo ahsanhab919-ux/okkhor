@@ -41,6 +41,9 @@ At the current stage the deployed product is intentionally narrow:
   draft and publish it (see [curriculum-slice.md](curriculum-slice.md))
 - a learner-facing Learning Path (`/learning`) — the published class-level syllabus grouped Class 6 →
   HSC, with a class-level filter (see [learning-path-slice.md](learning-path-slice.md))
+- a ranked community hub (`/community`) — an anonymous per-thread score with up/down voting, the
+  Trending / Newest / Top orderings, and a live "Recent Comments" rail on the discussion surface (see
+  [community-ranking-slice.md](community-ranking-slice.md))
 - an administrator payments console (`/admin/payments`) — record a revenue entry as pending, then
   settle it (see [payments-slice.md](payments-slice.md))
 - an administrator video studio (`/admin/video`) — compose a video production and advance it through
@@ -269,6 +272,18 @@ and narrows with a `?level=` filter (server-rendered links). It is public — a 
 content, so the route sits outside every middleware matcher and no session is required — so no draft is
 ever exposed. The Stitch screen's per-learner progress and completion rings have no backing record and
 are omitted rather than faked ([learning-path-slice.md](learning-path-slice.md) §1, §4, §7).
+
+The **community-ranking slice** gives the Stitch Community Hub's score column and sort tabs a real
+backing. It widens the existing `community` module (no new module): one `community_thread_votes`
+table holds one row per `(threadId, voterId)`, so a member's up (`+1`) or down (`-1`) vote is
+**idempotent** — the client sends the intended final state and `0` clears it — and a thread's
+**score is the derived sum** of its rows, shown on every card. `GET /api/community/threads` gains a
+`?sort=` ordering: `newest` keeps the keyset cursor, while `top` (all-time) and `trending` (last 7
+days) are bounded score leaderboards. Votes are **anonymous** — the score is public but who voted is
+never rendered. The hub's "Recent Comments" rail reads the newest persisted replies (filtering hidden
+replies and replies on hidden threads); the Stitch "Archive Pulse" statistics and the "Save" /
+"Share Artifact" actions have no backing and are omitted rather than faked
+([community-ranking-slice.md](community-ranking-slice.md) §4, §5, §13).
 
 ## 6. Request Lifecycle
 

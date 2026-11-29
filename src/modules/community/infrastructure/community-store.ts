@@ -1,7 +1,9 @@
 import {
   compareThreadsByCreatedDesc,
+  compareThreadsByScoreDesc,
   getThreadCursor,
   isThreadAfterCursor,
+  trendingCutoffIso,
 } from "@/src/modules/community/domain/community-pagination";
 import type {
   CategoryCount,
@@ -9,6 +11,9 @@ import type {
   CommunityRepository,
   CommunityStore,
   CommunityReply,
+  CommunityThread,
+  RecentReply,
+  ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 
 declare global {
@@ -21,7 +26,12 @@ function createStore(): CommunityStore {
     threads: new Map(),
     replies: new Map(),
     reports: new Map(),
+    threadVotes: new Map(),
   };
+}
+
+function threadVoteKey(threadId: string, voterId: string) {
+  return `${threadId}:${voterId}`;
 }
 
 function countRepliesForThread(threadId: string) {
@@ -34,6 +44,19 @@ function countRepliesForThread(threadId: string) {
   }
 
   return count;
+}
+
+/** The thread's score: the sum of its vote values, so an up-vote and a down-vote cancel out. */
+function countScoreForThread(threadId: string) {
+  let score = 0;
+
+  for (const vote of getCommunityStore().threadVotes.values()) {
+    if (vote.threadId === threadId) {
+      score += vote.value;
+    }
+  }
+
+  return score;
 }
 
 function compareRepliesByCreatedAsc(left: CommunityReply, right: CommunityReply): number {
@@ -70,18 +93,52 @@ function compareReportsByCreatedDesc(left: CommunityReport, right: CommunityRepo
   return left.id < right.id ? 1 : -1;
 }
 
+/** Orders replies `createdAt` descending, then `id` descending, matching the recent-comments SQL order. */
+function compareRepliesByCreatedDesc(left: CommunityReply, right: CommunityReply): number {
+  if (left.createdAt !== right.createdAt) {
+    return left.createdAt < right.createdAt ? 1 : -1;
+  }
+
+  if (left.id === right.id) {
+    return 0;
+  }
+
+  return left.id < right.id ? 1 : -1;
+}
+
 function createMemoryCommunityRepository(): CommunityRepository {
   return {
-    async listThreads({ limit, cursor, includeHidden = false }) {
-      const threads = Array.from(getCommunityStore().threads.values())
+    async listThreads({ limit, cursor, includeHidden = false, sort = "newest" }) {
+      const scoreOf = (threadId: string) => countScoreForThread(threadId);
+      const cutoff = sort === "trending" ? trendingCutoffIso() : undefined;
+      const candidates = Array.from(getCommunityStore().threads.values())
         .filter((thread) => includeHidden || thread.moderationState === "visible")
-        .sort(compareThreadsByCreatedDesc);
-      const remaining = cursor ? threads.filter((thread) => isThreadAfterCursor(thread, cursor)) : threads;
+        .filter((thread) => cutoff === undefined || thread.createdAt >= cutoff)
+        .sort(
+          sort === "newest"
+            ? compareThreadsByCreatedDesc
+            : (left, right) => compareThreadsByScoreDesc(left, right, scoreOf),
+        );
+
+      // Only the `newest` sort is keyset-paginated; the score sorts return a bounded leaderboard.
+      if (sort !== "newest") {
+        return {
+          threads: candidates
+            .slice(0, limit)
+            .map((thread) => ({ ...thread, replyCount: countRepliesForThread(thread.id), score: scoreOf(thread.id) })),
+        };
+      }
+
+      const remaining = cursor ? candidates.filter((thread) => isThreadAfterCursor(thread, cursor)) : candidates;
       const page = remaining.slice(0, limit);
       const last = page[page.length - 1];
 
       return {
-        threads: page.map((thread) => ({ ...thread, replyCount: countRepliesForThread(thread.id) })),
+        threads: page.map((thread) => ({
+          ...thread,
+          replyCount: countRepliesForThread(thread.id),
+          score: scoreOf(thread.id),
+        })),
         nextCursor: remaining.length > limit && last ? getThreadCursor(last) : undefined,
       };
     },
@@ -93,7 +150,11 @@ function createMemoryCommunityRepository(): CommunityRepository {
         .filter((thread) => thread.authorId === authorId && thread.moderationState === "visible")
         .sort(compareThreadsByCreatedDesc)
         .slice(0, limit)
-        .map((thread) => ({ ...thread, replyCount: countRepliesForThread(thread.id) }));
+        .map((thread) => ({
+          ...thread,
+          replyCount: countRepliesForThread(thread.id),
+          score: countScoreForThread(thread.id),
+        }));
     },
     async listDistinctCategories() {
       const counts = new Map<string, number>();
@@ -119,7 +180,11 @@ function createMemoryCommunityRepository(): CommunityRepository {
       const last = page[page.length - 1];
 
       return {
-        threads: page.map((thread) => ({ ...thread, replyCount: countRepliesForThread(thread.id) })),
+        threads: page.map((thread) => ({
+          ...thread,
+          replyCount: countRepliesForThread(thread.id),
+          score: countScoreForThread(thread.id),
+        })),
         nextCursor: remaining.length > limit && last ? getThreadCursor(last) : undefined,
       };
     },
@@ -166,6 +231,39 @@ function createMemoryCommunityRepository(): CommunityRepository {
     },
     async updateReport(report) {
       getCommunityStore().reports.set(report.id, report);
+    },
+    async setThreadVote(vote) {
+      getCommunityStore().threadVotes.set(threadVoteKey(vote.threadId, vote.voterId), vote);
+    },
+    async clearThreadVote(threadId, voterId) {
+      getCommunityStore().threadVotes.delete(threadVoteKey(threadId, voterId));
+    },
+    async getThreadScore(threadId) {
+      return countScoreForThread(threadId);
+    },
+    async listThreadVotesByVoter(voterId, threadIds) {
+      const wanted = new Set(threadIds);
+
+      return Array.from(getCommunityStore().threadVotes.values()).filter(
+        (vote) => vote.voterId === voterId && wanted.has(vote.threadId),
+      );
+    },
+    async listRecentReplies(limit) {
+      const store = getCommunityStore();
+
+      return Array.from(store.replies.values())
+        .filter((reply) => reply.moderationState === "visible")
+        .sort(compareRepliesByCreatedDesc)
+        .reduce<RecentReply[]>((entries, reply) => {
+          const thread = store.threads.get(reply.threadId);
+
+          if (thread && thread.moderationState === "visible") {
+            entries.push({ reply, thread });
+          }
+
+          return entries;
+        }, [])
+        .slice(0, limit);
     },
   };
 }
