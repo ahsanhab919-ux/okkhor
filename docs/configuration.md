@@ -21,6 +21,7 @@
 17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2.
 18. Set `SETTINGS_STORAGE_DRIVER=postgres` (the example default) for durable member account preferences (the `/settings` page); use `memory` only for non-durable local work.
 19. Set `FEEDBACK_STORAGE_DRIVER=postgres` (the example default) for durable member feedback submissions (the `/feedback` page); use `memory` only for non-durable local work.
+20. Set `CURRICULUM_STORAGE_DRIVER=postgres` (the example default) for durable curriculum units (the `/admin/curriculum` console); use `memory` only for non-durable local work.
 
 ## Local PostgreSQL
 
@@ -163,6 +164,16 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
 - outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
 - it selects the member feedback-submission store only (`/feedback`); a submission is private to its author and no queue consumes it yet
+
+### `CURRICULUM_STORAGE_DRIVER`
+
+- supported values: `auto`, `memory`, `postgres`
+- selects the `curriculum` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, `NOTIFICATIONS_STORAGE_DRIVER`, `SESSIONS_STORAGE_DRIVER`, `MEDIA_STORAGE_DRIVER`, `SETTINGS_STORAGE_DRIVER`, and `FEEDBACK_STORAGE_DRIVER`
+- `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
+- `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
+- `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
+- outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+- it selects the curriculum-unit store only (`/admin/curriculum`); curation is administrator-only and the units carry no personal data
 
 ### `MEDIA_OBJECT_DRIVER`
 

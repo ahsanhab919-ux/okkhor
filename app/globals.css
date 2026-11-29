@@ -4141,3 +4141,123 @@ a.tab-row__tab--active {
   font-weight: 600;
 }
 
+/* The admin curriculum console — the Stitch "Curriculum Control" idiom: a create form over a roster
+   of syllabus units, each with a publish control. Every figure is counted from the curriculum
+   record; nothing decorative is invented. */
+.curriculum-console {
+  display: grid;
+  gap: 28px;
+}
+
+.curriculum-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  align-items: start;
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container-low);
+}
+
+.curriculum-form__field {
+  display: grid;
+  gap: 8px;
+}
+
+.curriculum-form__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.curriculum-form select,
+.curriculum-form textarea,
+.curriculum-form input {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+}
+
+.curriculum-form textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.curriculum-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.curriculum-form__note {
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.curriculum-list {
+  display: grid;
+  gap: 18px;
+}
+
+.curriculum-empty {
+  color: var(--color-on-surface-variant);
+}
+
+.curriculum-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.curriculum-card {
+  display: grid;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container);
+}
+
+.curriculum-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.curriculum-card__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.curriculum-card__meta {
+  margin: 4px 0 0;
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.curriculum-card__summary {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.curriculum-card__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
