@@ -12,7 +12,9 @@ import type {
   CommunityStore,
   CommunityReply,
   CommunityThread,
+  CommunityThreadSummary,
   RecentReply,
+  ThreadSave,
   ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 
@@ -27,11 +29,16 @@ function createStore(): CommunityStore {
     replies: new Map(),
     reports: new Map(),
     threadVotes: new Map(),
+    threadSaves: new Map(),
   };
 }
 
 function threadVoteKey(threadId: string, voterId: string) {
   return `${threadId}:${voterId}`;
+}
+
+function threadSaveKey(threadId: string, userId: string) {
+  return `${threadId}:${userId}`;
 }
 
 function countRepliesForThread(threadId: string) {
@@ -104,6 +111,19 @@ function compareRepliesByCreatedDesc(left: CommunityReply, right: CommunityReply
   }
 
   return left.id < right.id ? 1 : -1;
+}
+
+/** Orders saves `savedAt` descending, then `threadId` descending, matching the saved-list SQL order. */
+function compareSavesBySavedDesc(left: ThreadSave, right: ThreadSave): number {
+  if (left.savedAt !== right.savedAt) {
+    return left.savedAt < right.savedAt ? 1 : -1;
+  }
+
+  if (left.threadId === right.threadId) {
+    return 0;
+  }
+
+  return left.threadId < right.threadId ? 1 : -1;
 }
 
 function createMemoryCommunityRepository(): CommunityRepository {
@@ -262,6 +282,46 @@ function createMemoryCommunityRepository(): CommunityRepository {
           }
 
           return entries;
+        }, [])
+        .slice(0, limit);
+    },
+    async setThreadSave(save) {
+      const store = getCommunityStore();
+      const key = threadSaveKey(save.threadId, save.userId);
+
+      // Idempotent: an existing save is left untouched, so a re-save preserves the original `savedAt`.
+      if (!store.threadSaves.has(key)) {
+        store.threadSaves.set(key, save);
+      }
+    },
+    async clearThreadSave(threadId, userId) {
+      getCommunityStore().threadSaves.delete(threadSaveKey(threadId, userId));
+    },
+    async listThreadSavesByUser(userId, threadIds) {
+      const wanted = new Set(threadIds);
+
+      return Array.from(getCommunityStore().threadSaves.values()).filter(
+        (save) => save.userId === userId && wanted.has(save.threadId),
+      );
+    },
+    async listThreadsSavedByUser(userId, { limit }) {
+      const store = getCommunityStore();
+
+      return Array.from(store.threadSaves.values())
+        .filter((save) => save.userId === userId)
+        .sort(compareSavesBySavedDesc)
+        .reduce<CommunityThreadSummary[]>((summaries, save) => {
+          const thread = store.threads.get(save.threadId);
+
+          if (thread && thread.moderationState === "visible") {
+            summaries.push({
+              ...thread,
+              replyCount: countRepliesForThread(thread.id),
+              score: countScoreForThread(thread.id),
+            });
+          }
+
+          return summaries;
         }, [])
         .slice(0, limit);
     },

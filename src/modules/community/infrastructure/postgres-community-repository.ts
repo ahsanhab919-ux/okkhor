@@ -12,6 +12,7 @@ import type {
   ReportReason,
   ReportStatus,
   ReportTargetType,
+  ThreadSave,
   ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
@@ -85,6 +86,12 @@ type PostgresThreadVoteRow = {
   value: number;
   created_at: string;
   updated_at: string;
+};
+
+type PostgresThreadSaveRow = {
+  thread_id: string;
+  user_id: string;
+  saved_at: string;
 };
 
 /** The recent-comments join: a reply's columns aliased `reply_*` beside its thread's `thread_*`. */
@@ -171,6 +178,14 @@ function mapVoteRow(row: PostgresThreadVoteRow): ThreadVote {
     value: row.value === 1 ? 1 : -1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapThreadSaveRow(row: PostgresThreadSaveRow): ThreadSave {
+  return {
+    threadId: row.thread_id,
+    userId: row.user_id,
+    savedAt: row.saved_at,
   };
 }
 
@@ -615,6 +630,53 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
       );
 
       return result.rows.map(mapRecentReplyRow);
+    },
+    async setThreadSave(save) {
+      await pool.query(
+        `
+          INSERT INTO community_thread_saves (thread_id, user_id, saved_at)
+          VALUES ($1, $2, $3)
+          ON CONFLICT (thread_id, user_id) DO NOTHING
+        `,
+        [save.threadId, save.userId, save.savedAt],
+      );
+    },
+    async clearThreadSave(threadId, userId) {
+      await pool.query("DELETE FROM community_thread_saves WHERE thread_id = $1 AND user_id = $2", [
+        threadId,
+        userId,
+      ]);
+    },
+    async listThreadSavesByUser(userId, threadIds) {
+      if (threadIds.length === 0) {
+        return [];
+      }
+
+      const result = await pool.query<PostgresThreadSaveRow>(
+        "SELECT * FROM community_thread_saves WHERE user_id = $1 AND thread_id = ANY($2::text[])",
+        [userId, threadIds],
+      );
+
+      return result.rows.map(mapThreadSaveRow);
+    },
+    async listThreadsSavedByUser(userId, { limit }) {
+      const result = await pool.query<PostgresCommunityThreadRow>(
+        `
+          SELECT t.*, ${THREAD_REPLY_COUNT_SUBQUERY}, ${THREAD_SCORE_SUBQUERY}
+          FROM community_thread_saves s
+          JOIN community_threads t ON t.id = s.thread_id
+          WHERE s.user_id = $1 AND t.moderation_state = 'visible'
+          ORDER BY s.saved_at DESC, s.thread_id DESC
+          LIMIT $2
+        `,
+        [userId, limit],
+      );
+
+      return result.rows.map((row) => ({
+        ...mapThreadRow(row),
+        replyCount: row.reply_count ?? 0,
+        score: row.score ?? 0,
+      }));
     },
   };
 }

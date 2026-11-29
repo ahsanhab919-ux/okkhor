@@ -85,6 +85,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/communications/ui/broadcast-center-console.tsx` | the compose-announcement form `useState` (title/message/segment/channel) and one publish/reopen handler | drives `POST`/`PATCH /api/communications` and calls `router.refresh()`; renders on `/admin/communications` |
 | `src/modules/identity/ui/security-workbench.tsx` | the change-password form `useState` (current/new/confirm) and one sign-out handler per session row | drives `DELETE /api/auth/sessions/[id]` and `PATCH /api/auth/password`, then `router.refresh()`; renders on `/settings/security` |
 | `src/modules/community/ui/thread-vote-controls.tsx` | the up/down vote `useState` (score + the member's own vote) and a busy flag | drives `POST /api/community/threads/[id]/vote`; applies the server's recomputed score in place, no navigation; rendered per card by `thread-list.tsx` |
+| `src/modules/community/ui/thread-save-controls.tsx` | one save `useState` (boolean) and a busy flag | drives `POST /api/community/threads/[id]/save`; applies the server's returned `saved` in place, and refreshes the list only on the `?saved=1` view; rendered per card by `thread-list.tsx` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -281,6 +282,15 @@ always reflects what was persisted. `app/community/page.tsx` stays a **server co
 sorted threads, the recent replies, and the viewer's votes server-side and passes them down as
 serializable props, and the Trending / Newest / Top control is server-rendered `Link`s against
 `?sort=`. The client inventory therefore grows by exactly one island.
+
+The thread-saves slice adds **one** island — `thread-save-controls.tsx`, the Save/Saved toggle
+mounted per card by the server-safe `thread-list.tsx` alongside the vote pair. It owns one boolean
+and one fetch: it `POST`s the intended final state to `/api/community/threads/[id]/save` and applies
+the server's returned `saved` in place (no navigation), disabling while the request is in flight.
+Only on the `?saved=1` view does it also call `router.refresh()`, so a card drops out of the filtered
+list on unsave. `app/community/page.tsx` stays a **server component**: it reads the threads (or, on
+`?saved=1`, the viewer's saved threads), seeds the viewer-scoped `savedByViewer` map in one query, and
+passes it down as serializable props. The client inventory therefore grows by exactly one island.
 
 ## 6. Import Graph Nuance
 

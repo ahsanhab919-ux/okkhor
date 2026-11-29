@@ -92,6 +92,27 @@ export type RecentReply = {
 };
 
 /**
+ * A member's save of a thread — the bookmark relation. The pair `(threadId, userId)` is its
+ * identity, so a member holds at most one save per thread (`thread-saves-slice.md` §5).
+ */
+export type ThreadSave = {
+  threadId: string;
+  userId: string;
+  savedAt: string;
+};
+
+/** The save write's input: the member's intended final state, so the write is idempotent. */
+export type ThreadSaveInput = {
+  saved: boolean;
+};
+
+/** The save write's reply: the caller's resulting saved state. */
+export type ThreadSaveResult = {
+  threadId: string;
+  saved: boolean;
+};
+
+/**
  * The acting user, passed into community use cases as plain data. The module treats it as an
  * opaque actor; the app layer resolves it from the identity module.
  */
@@ -271,6 +292,24 @@ export type CommunityRepository = {
    * activity rail. Hidden replies and replies on hidden threads are omitted.
    */
   listRecentReplies(limit: number): Promise<RecentReply[]>;
+  /**
+   * Inserts the member's save on `(threadId, userId)` — one row per pair, so a re-save is a no-op
+   * that never duplicates (`thread-saves-slice.md` §5, §9).
+   */
+  setThreadSave(save: ThreadSave): Promise<void>;
+  /** Removes the member's save on a thread; a no-op when there is none. */
+  clearThreadSave(threadId: string, userId: string): Promise<void>;
+  /**
+   * The acting member's own saves across `threadIds`, so the hub can seed each card's saved state
+   * without one query per card — the one-query viewer seed (`thread-saves-slice.md` §5, §9).
+   */
+  listThreadSavesByUser(userId: string, threadIds: string[]): Promise<ThreadSave[]>;
+  /**
+   * The member's saved threads as summaries, always visible-only, `savedAt` descending then
+   * `threadId` descending, truncated to `limit` — the `?saved=1` read
+   * (`thread-saves-slice.md` §5).
+   */
+  listThreadsSavedByUser(userId: string, options: ListThreadsOptions): Promise<CommunityThreadSummary[]>;
 };
 
 export type CommunityStore = {
@@ -279,4 +318,6 @@ export type CommunityStore = {
   reports: Map<string, CommunityReport>;
   /** Keyed by `${threadId}:${voterId}`, enforcing one vote per member per thread. */
   threadVotes: Map<string, ThreadVote>;
+  /** Keyed by `${threadId}:${userId}`, enforcing one save per member per thread. */
+  threadSaves: Map<string, ThreadSave>;
 };
