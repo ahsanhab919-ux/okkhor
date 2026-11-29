@@ -84,6 +84,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/video/ui/video-studio-console.tsx` | the compose-production form `useState` (title/language/format) and one advance handler | drives `POST`/`PATCH /api/video` and calls `router.refresh()`; renders on `/admin/video` |
 | `src/modules/communications/ui/broadcast-center-console.tsx` | the compose-announcement form `useState` (title/message/segment/channel) and one publish/reopen handler | drives `POST`/`PATCH /api/communications` and calls `router.refresh()`; renders on `/admin/communications` |
 | `src/modules/identity/ui/security-workbench.tsx` | the change-password form `useState` (current/new/confirm) and one sign-out handler per session row | drives `DELETE /api/auth/sessions/[id]` and `PATCH /api/auth/password`, then `router.refresh()`; renders on `/settings/security` |
+| `src/modules/community/ui/thread-vote-controls.tsx` | the up/down vote `useState` (score + the member's own vote) and a busy flag | drives `POST /api/community/threads/[id]/vote`; applies the server's recomputed score in place, no navigation; rendered per card by `thread-list.tsx` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -271,6 +272,15 @@ learner-specific to back a progress ring — so no form state and no interactive
 **client inventory is unchanged**. The class-level label map moved to `curriculum-labels.ts` (a plain
 domain module with no `"use client"`), so the admin console island and this server page now import one
 source instead of two copies.
+
+The community-ranking slice adds **one** island — `thread-vote-controls.tsx`, the up/down vote pair
+mounted per card by the server-safe `thread-list.tsx`. It owns the thread's score and the member's own
+vote as `useState`, `POST`s the intended final state to `/api/community/threads/[id]/vote`, and applies
+the server's recomputed score in place (no navigation, no `router.refresh()`), so the number on screen
+always reflects what was persisted. `app/community/page.tsx` stays a **server component**: it reads the
+sorted threads, the recent replies, and the viewer's votes server-side and passes them down as
+serializable props, and the Trending / Newest / Top control is server-rendered `Link`s against
+`?sort=`. The client inventory therefore grows by exactly one island.
 
 ## 6. Import Graph Nuance
 

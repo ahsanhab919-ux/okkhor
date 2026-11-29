@@ -188,7 +188,7 @@ src/modules/community/
   domain/         community-types.ts, community-errors.ts,
                   community-schemas.ts, community-pagination.ts,
                   community-authorization.ts  (canModerate — admin-only moderator gate)
-  application/    community-service.ts      (list/create/read/reply + moderation use cases, cursor codec)
+  application/    community-service.ts      (list/create/read/reply + moderation + ranking use cases, cursor codec)
   infrastructure/ community-repository.ts   (driver selector)
                   community-store.ts         (in-memory repository)
                   postgres-community-repository.ts
@@ -199,9 +199,11 @@ src/modules/community/
                   moderation-controls.tsx    (admin hide/restore + lock/unlock island)
                   report-controls.tsx        (member report island)
                   report-triage-controls.tsx (admin resolve/dismiss island)
+                  thread-vote-controls.tsx   (member up/down vote island)
 ```
 
-`community` owns member-authored discussion: threads and their flat, chronological replies. It
+`community` owns member-authored discussion: threads, their flat, chronological replies, and an
+anonymous per-thread vote whose sum is the thread's score. It
 depends on `platform` for the shared Postgres pool config and imports identity **types only**
 (`UserRole`); the acting member is resolved in the composition root (`app/**`) and passed in as
 `{ id, roles }`. It does not import `content` or `verification`.
@@ -229,6 +231,16 @@ write path is composed at `app/community/[id]/page.tsx`, the admin queue at
 `app/admin/community/reports/page.tsx`, and the actor is still resolved by
 `app/community-session.ts`; reports reuse the moderation slice's hide/restore use cases for the
 inline action rather than introducing a new visibility mechanism.
+
+The **community-ranking slice** likewise stays internal to `community` and adds **no new module and
+no cross-module edge**: the vote/sort vocabulary lives in the existing `community-types.ts`, the
+trending window and score comparator in `community-pagination.ts`, the vote schema in
+`community-schemas.ts`, the use cases in `community-service.ts`, the repository methods in
+`community-store.ts`/`postgres-community-repository.ts`, and one `ui` island
+(`thread-vote-controls.tsx`). The vote write is composed in
+`app/api/community/threads/[id]/vote/route.ts`, the sort tabs and the "Recent Comments" rail in
+`app/community/page.tsx`, and the actor is still resolved by `app/community-session.ts`; the
+identity join (author names) stays at the composition root.
 
 ### 5.7 `search` — implemented, fully layered
 
@@ -766,6 +778,12 @@ Current dependency edges (verified in code):
   shares) — and adds no `ui` file, because the `/learning` page is a server component composed in
   `app/**`, not a module island. `curriculum` still imports no other domain module
   ([learning-path-slice.md](learning-path-slice.md) §7, §8).
+- The **community-ranking slice** adds **no new module** and **no new cross-module edge**. It widens
+  `community` in place — a new `community_thread_votes` table, one vote use case plus two reads, the
+  `sort` option on the existing list read, and one `ui` island (`thread-vote-controls.tsx`) — and the
+  hub's sort tabs and "Recent Comments" rail are composed in `app/community/page.tsx`, the only
+  composition root. `community` still imports identity **types only** and no other domain module
+  ([community-ranking-slice.md](community-ranking-slice.md) §7, §8).
 
 Rules that follow:
 

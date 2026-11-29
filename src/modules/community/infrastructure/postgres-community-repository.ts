@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 
-import { getThreadCursor } from "@/src/modules/community/domain/community-pagination";
+import { getThreadCursor, trendingCutoffIso } from "@/src/modules/community/domain/community-pagination";
 import type {
   CategoryCount,
   CommunityReport,
@@ -8,11 +8,28 @@ import type {
   CommunityReply,
   CommunityThread,
   ModerationState,
+  RecentReply,
   ReportReason,
   ReportStatus,
   ReportTargetType,
+  ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+
+/**
+ * The derived vote score, shared by every thread-list query. `COALESCE` keeps a vote-less thread at
+ * `0` rather than `NULL`, matching the memory store's accumulator.
+ */
+const THREAD_SCORE_SUBQUERY = `COALESCE((
+  SELECT SUM(v.value) FROM community_thread_votes v
+  WHERE v.thread_id = t.id
+), 0)::int AS score`;
+
+/** The derived visible-reply count, shared by every thread-list query. */
+const THREAD_REPLY_COUNT_SUBQUERY = `(
+  SELECT COUNT(*) FROM community_replies r
+  WHERE r.thread_id = t.id AND r.moderation_state = 'visible'
+)::int AS reply_count`;
 
 type PostgresCommunityThreadRow = {
   id: string;
@@ -28,6 +45,7 @@ type PostgresCommunityThreadRow = {
   moderated_at: string | null;
   moderation_note: string | null;
   reply_count?: number;
+  score?: number;
 };
 
 type PostgresCommunityReplyRow = {
@@ -59,6 +77,39 @@ type PostgresCommunityReportRow = {
   resolved_by: string | null;
   resolved_at: string | null;
   resolution_note: string | null;
+};
+
+type PostgresThreadVoteRow = {
+  thread_id: string;
+  voter_id: string;
+  value: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** The recent-comments join: a reply's columns aliased `reply_*` beside its thread's `thread_*`. */
+type PostgresRecentReplyRow = {
+  reply_id: string;
+  reply_thread_id: string;
+  reply_author_id: string;
+  reply_body: string;
+  reply_created_at: string;
+  reply_moderation_state: string;
+  reply_moderated_by: string | null;
+  reply_moderated_at: string | null;
+  reply_moderation_note: string | null;
+  thread_id: string;
+  thread_author_id: string;
+  thread_title: string;
+  thread_body: string;
+  thread_category: string;
+  thread_created_at: string;
+  thread_updated_at: string;
+  thread_moderation_state: string;
+  thread_locked: boolean;
+  thread_moderated_by: string | null;
+  thread_moderated_at: string | null;
+  thread_moderation_note: string | null;
 };
 
 declare global {
@@ -113,6 +164,46 @@ function mapReportRow(row: PostgresCommunityReportRow): CommunityReport {
   };
 }
 
+function mapVoteRow(row: PostgresThreadVoteRow): ThreadVote {
+  return {
+    threadId: row.thread_id,
+    voterId: row.voter_id,
+    value: row.value === 1 ? 1 : -1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapRecentReplyRow(row: PostgresRecentReplyRow): RecentReply {
+  return {
+    reply: mapReplyRow({
+      id: row.reply_id,
+      thread_id: row.reply_thread_id,
+      author_id: row.reply_author_id,
+      body: row.reply_body,
+      created_at: row.reply_created_at,
+      moderation_state: row.reply_moderation_state,
+      moderated_by: row.reply_moderated_by,
+      moderated_at: row.reply_moderated_at,
+      moderation_note: row.reply_moderation_note,
+    }),
+    thread: mapThreadRow({
+      id: row.thread_id,
+      author_id: row.thread_author_id,
+      title: row.thread_title,
+      body: row.thread_body,
+      category: row.thread_category,
+      created_at: row.thread_created_at,
+      updated_at: row.thread_updated_at,
+      moderation_state: row.thread_moderation_state,
+      locked: row.thread_locked,
+      moderated_by: row.thread_moderated_by,
+      moderated_at: row.thread_moderated_at,
+      moderation_note: row.thread_moderation_note,
+    }),
+  };
+}
+
 function getPool() {
   if (!globalThis.__okkhorCommunityPool) {
     globalThis.__okkhorCommunityPool = new Pool(getPostgresPoolConfig());
@@ -123,7 +214,7 @@ function getPool() {
 
 function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
   return {
-    async listThreads({ limit, cursor, includeHidden = false }) {
+    async listThreads({ limit, cursor, includeHidden = false, sort = "newest" }) {
       const values: unknown[] = [];
       const conditions: string[] = [];
 
@@ -131,7 +222,14 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
         conditions.push("t.moderation_state = 'visible'");
       }
 
-      if (cursor) {
+      // `trending` ranks only within the recent window; `top` ranks all-time (`community-ranking-slice.md` §13).
+      if (sort === "trending") {
+        values.push(trendingCutoffIso());
+        conditions.push(`t.created_at >= $${values.length}`);
+      }
+
+      // Only the `newest` sort is keyset-paginated; the score sorts return a bounded leaderboard.
+      if (sort === "newest" && cursor) {
         values.push(cursor.createdAt, cursor.id);
         conditions.push(`(t.created_at, t.id) < ($${values.length - 1}, $${values.length})`);
       }
@@ -139,16 +237,17 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
       values.push(limit + 1);
 
       const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const orderClause =
+        sort === "newest"
+          ? "ORDER BY t.created_at DESC, t.id DESC"
+          : "ORDER BY score DESC, t.created_at DESC, t.id DESC";
 
       const result = await pool.query<PostgresCommunityThreadRow>(
         `
-          SELECT t.*, (
-            SELECT COUNT(*) FROM community_replies r
-            WHERE r.thread_id = t.id AND r.moderation_state = 'visible'
-          )::int AS reply_count
+          SELECT t.*, ${THREAD_REPLY_COUNT_SUBQUERY}, ${THREAD_SCORE_SUBQUERY}
           FROM community_threads t
           ${whereClause}
-          ORDER BY t.created_at DESC, t.id DESC
+          ${orderClause}
           LIMIT $${values.length}
         `,
         values,
@@ -159,8 +258,15 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
       const last = page[page.length - 1];
 
       return {
-        threads: page.map((row) => ({ ...mapThreadRow(row), replyCount: row.reply_count ?? 0 })),
-        nextCursor: rows.length > limit && last ? getThreadCursor(mapThreadRow(last)) : undefined,
+        threads: page.map((row) => ({
+          ...mapThreadRow(row),
+          replyCount: row.reply_count ?? 0,
+          score: row.score ?? 0,
+        })),
+        nextCursor:
+          sort === "newest" && rows.length > limit && last
+            ? getThreadCursor(mapThreadRow(last))
+            : undefined,
       };
     },
     async getThreadById(id) {
@@ -174,10 +280,7 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
     async listThreadsByAuthor(authorId, { limit }) {
       const result = await pool.query<PostgresCommunityThreadRow>(
         `
-          SELECT t.*, (
-            SELECT COUNT(*) FROM community_replies r
-            WHERE r.thread_id = t.id AND r.moderation_state = 'visible'
-          )::int AS reply_count
+          SELECT t.*, ${THREAD_REPLY_COUNT_SUBQUERY}, ${THREAD_SCORE_SUBQUERY}
           FROM community_threads t
           WHERE t.author_id = $1 AND t.moderation_state = 'visible'
           ORDER BY t.created_at DESC, t.id DESC
@@ -186,7 +289,11 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
         [authorId, limit],
       );
 
-      return result.rows.map((row) => ({ ...mapThreadRow(row), replyCount: row.reply_count ?? 0 }));
+      return result.rows.map((row) => ({
+        ...mapThreadRow(row),
+        replyCount: row.reply_count ?? 0,
+        score: row.score ?? 0,
+      }));
     },
     async listDistinctCategories() {
       const result = await pool.query<PostgresCategoryCountRow>(
@@ -214,10 +321,7 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
 
       const result = await pool.query<PostgresCommunityThreadRow>(
         `
-          SELECT t.*, (
-            SELECT COUNT(*) FROM community_replies r
-            WHERE r.thread_id = t.id AND r.moderation_state = 'visible'
-          )::int AS reply_count
+          SELECT t.*, ${THREAD_REPLY_COUNT_SUBQUERY}, ${THREAD_SCORE_SUBQUERY}
           FROM community_threads t
           WHERE ${conditions.join(" AND ")}
           ORDER BY t.created_at DESC, t.id DESC
@@ -231,7 +335,11 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
       const last = page[page.length - 1];
 
       return {
-        threads: page.map((row) => ({ ...mapThreadRow(row), replyCount: row.reply_count ?? 0 })),
+        threads: page.map((row) => ({
+          ...mapThreadRow(row),
+          replyCount: row.reply_count ?? 0,
+          score: row.score ?? 0,
+        })),
         nextCursor: rows.length > limit && last ? getThreadCursor(mapThreadRow(last)) : undefined,
       };
     },
@@ -433,6 +541,80 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
           report.resolutionNote ?? null,
         ],
       );
+    },
+    async setThreadVote(vote) {
+      await pool.query(
+        `
+          INSERT INTO community_thread_votes (thread_id, voter_id, value, created_at, updated_at)
+          VALUES ($1, $2, $3, $4, $5)
+          ON CONFLICT (thread_id, voter_id) DO UPDATE SET
+            value = EXCLUDED.value,
+            updated_at = EXCLUDED.updated_at
+        `,
+        [vote.threadId, vote.voterId, vote.value, vote.createdAt, vote.updatedAt],
+      );
+    },
+    async clearThreadVote(threadId, voterId) {
+      await pool.query("DELETE FROM community_thread_votes WHERE thread_id = $1 AND voter_id = $2", [
+        threadId,
+        voterId,
+      ]);
+    },
+    async getThreadScore(threadId) {
+      const result = await pool.query<{ score: number }>(
+        "SELECT COALESCE(SUM(value), 0)::int AS score FROM community_thread_votes WHERE thread_id = $1",
+        [threadId],
+      );
+
+      return result.rows[0]?.score ?? 0;
+    },
+    async listThreadVotesByVoter(voterId, threadIds) {
+      if (threadIds.length === 0) {
+        return [];
+      }
+
+      const result = await pool.query<PostgresThreadVoteRow>(
+        "SELECT * FROM community_thread_votes WHERE voter_id = $1 AND thread_id = ANY($2::text[])",
+        [voterId, threadIds],
+      );
+
+      return result.rows.map(mapVoteRow);
+    },
+    async listRecentReplies(limit) {
+      const result = await pool.query<PostgresRecentReplyRow>(
+        `
+          SELECT
+            r.id AS reply_id,
+            r.thread_id AS reply_thread_id,
+            r.author_id AS reply_author_id,
+            r.body AS reply_body,
+            r.created_at AS reply_created_at,
+            r.moderation_state AS reply_moderation_state,
+            r.moderated_by AS reply_moderated_by,
+            r.moderated_at AS reply_moderated_at,
+            r.moderation_note AS reply_moderation_note,
+            t.id AS thread_id,
+            t.author_id AS thread_author_id,
+            t.title AS thread_title,
+            t.body AS thread_body,
+            t.category AS thread_category,
+            t.created_at AS thread_created_at,
+            t.updated_at AS thread_updated_at,
+            t.moderation_state AS thread_moderation_state,
+            t.locked AS thread_locked,
+            t.moderated_by AS thread_moderated_by,
+            t.moderated_at AS thread_moderated_at,
+            t.moderation_note AS thread_moderation_note
+          FROM community_replies r
+          JOIN community_threads t ON t.id = r.thread_id
+          WHERE r.moderation_state = 'visible' AND t.moderation_state = 'visible'
+          ORDER BY r.created_at DESC, r.id DESC
+          LIMIT $1
+        `,
+        [limit],
+      );
+
+      return result.rows.map(mapRecentReplyRow);
     },
   };
 }

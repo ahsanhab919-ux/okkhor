@@ -89,7 +89,7 @@ describe("community pages", () => {
   it("lists persisted threads with a link to open one and to start a new one", async () => {
     await seedThread("t1");
 
-    render(await CommunityPage());
+    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("link", { name: /Start a Thread/i })).toHaveAttribute("href", "/community/new");
     expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute("href", "/community/t1");
@@ -99,7 +99,7 @@ describe("community pages", () => {
   it("builds the hub rail from live categories and the contributor prompt", async () => {
     await seedThread("t1");
 
-    render(await CommunityPage());
+    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("link", { name: /History of Science/ })).toHaveAttribute(
       "href",
@@ -129,7 +129,7 @@ describe("community pages", () => {
       locked: false,
     });
 
-    render(await CommunityPage());
+    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText(/Posted by/i)).toHaveTextContent("Ahsan Habib");
   });

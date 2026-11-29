@@ -15,8 +15,12 @@ export async function GET(request: NextRequest) {
 
     const limitParam = request.nextUrl.searchParams.get("limit");
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;
+    const sortParam = request.nextUrl.searchParams.get("sort");
     const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
-    const result = await listThreads({ limit, cursor });
+    // An unrecognised `sort` falls back to the service default (`newest`) rather than erroring.
+    const sort =
+      sortParam === "newest" || sortParam === "top" || sortParam === "trending" ? sortParam : undefined;
+    const result = await listThreads({ limit, cursor, sort });
 
     return communityJson(result);
   } catch (error) {
