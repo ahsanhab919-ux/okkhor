@@ -1,0 +1,221 @@
+/*
+ * okhor-new design foundation — Tailwind 4 + the `--okkhor-*` Material token set.
+ *
+ * Ported as-is from okhor-new (`src/index.css`). The only intentional difference is the font
+ * tokens: okhor-new loaded Manrope/Inter/Hind Siliguri from Google Fonts by literal family name,
+ * whereas this app loads them through `next/font` (see `app/layout.tsx`), which exposes hashed
+ * families via `--font-manrope` / `--font-inter` / `--font-bangla-family`. The `@theme inline`
+ * font tokens therefore resolve to those variables instead of the literal names.
+ *
+ * This file is imported by `app/(okhor)/layout.tsx` only. The 46 legacy routes load
+ * `app/globals.css` (wrapped in `@layer okkhor-legacy`) and never see Tailwind's preflight.
+ */
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --okkhor-surface: #f4f6fb;
+  --okkhor-surface-lowest: #ffffff;
+  --okkhor-surface-low: #edf1f8;
+  --okkhor-surface-container: #ffffff;
+  --okkhor-surface-high: #e3e8f2;
+  --okkhor-surface-highest: #d6dde9;
+  --okkhor-surface-bright: #ffffff;
+  --okkhor-primary: #1d4ed8;
+  --okkhor-primary-container: #004395;
+  --okkhor-primary-fixed-dim: #1e40af;
+  --okkhor-on-primary: #ffffff;
+  --okkhor-on-primary-container: #e8f0ff;
+  --okkhor-secondary: #435578;
+  --okkhor-secondary-container: #dbe6fb;
+  --okkhor-on-secondary-container: #1f2f4d;
+  --okkhor-tertiary: #b45309;
+  --okkhor-tertiary-container: #d97706;
+  --okkhor-tertiary-fixed-dim: #b45309;
+  --okkhor-on-tertiary: #ffffff;
+  --okkhor-on-tertiary-container: #fff7ed;
+  --okkhor-on-surface: #0f172a;
+  --okkhor-on-surface-variant: #475569;
+  --okkhor-outline: #64748b;
+  --okkhor-outline-variant: #cbd5e1;
+  --okkhor-error: #dc2626;
+  --okkhor-error-container: #fee2e2;
+  --okkhor-on-error: #ffffff;
+  --okkhor-on-error-container: #991b1b;
+}
+
+.dark {
+  --okkhor-surface: #10141a;
+  --okkhor-surface-lowest: #0a0e14;
+  --okkhor-surface-low: #181c22;
+  --okkhor-surface-container: #1c2026;
+  --okkhor-surface-high: #262a31;
+  --okkhor-surface-highest: #31353c;
+  --okkhor-surface-bright: #353940;
+  --okkhor-primary: #adc6ff;
+  --okkhor-primary-container: #4d8eff;
+  --okkhor-primary-fixed-dim: #adc6ff;
+  --okkhor-on-primary: #002e6a;
+  --okkhor-on-primary-container: #00285d;
+  --okkhor-secondary: #b6c7ea;
+  --okkhor-secondary-container: #3a4a68;
+  --okkhor-on-secondary-container: #a8b9dc;
+  --okkhor-tertiary: #ffb786;
+  --okkhor-tertiary-container: #df7412;
+  --okkhor-tertiary-fixed-dim: #ffb786;
+  --okkhor-on-tertiary: #502400;
+  --okkhor-on-tertiary-container: #391800;
+  --okkhor-on-surface: #dfe2eb;
+  --okkhor-on-surface-variant: #c2c6d6;
+  --okkhor-outline: #8c909f;
+  --okkhor-outline-variant: #424754;
+  --okkhor-error: #ffb4ab;
+  --okkhor-error-container: #93000a;
+  --okkhor-on-error: #690005;
+  --okkhor-on-error-container: #ffdad6;
+}
+
+.high-contrast {
+  --okkhor-outline-variant: #94a3b8;
+}
+
+.dark.high-contrast {
+  --okkhor-surface: #06080c;
+  --okkhor-surface-lowest: #000000;
+  --okkhor-surface-low: #0f131a;
+  --okkhor-surface-container: #141922;
+  --okkhor-on-surface: #ffffff;
+  --okkhor-on-surface-variant: #e2e8f0;
+  --okkhor-outline-variant: #64748b;
+}
+
+@theme inline {
+  --color-surface: var(--okkhor-surface);
+  --color-background: var(--okkhor-surface);
+  --color-surface-dim: var(--okkhor-surface);
+  --color-surface-container-lowest: var(--okkhor-surface-lowest);
+  --color-surface-container-low: var(--okkhor-surface-low);
+  --color-surface-container: var(--okkhor-surface-container);
+  --color-surface-container-high: var(--okkhor-surface-high);
+  --color-surface-container-highest: var(--okkhor-surface-highest);
+  --color-surface-bright: var(--okkhor-surface-bright);
+  --color-primary: var(--okkhor-primary);
+  --color-primary-container: var(--okkhor-primary-container);
+  --color-primary-fixed-dim: var(--okkhor-primary-fixed-dim);
+  --color-on-primary: var(--okkhor-on-primary);
+  --color-on-primary-container: var(--okkhor-on-primary-container);
+  --color-secondary: var(--okkhor-secondary);
+  --color-secondary-container: var(--okkhor-secondary-container);
+  --color-on-secondary-container: var(--okkhor-on-secondary-container);
+  --color-tertiary: var(--okkhor-tertiary);
+  --color-tertiary-container: var(--okkhor-tertiary-container);
+  --color-tertiary-fixed-dim: var(--okkhor-tertiary-fixed-dim);
+  --color-on-tertiary: var(--okkhor-on-tertiary);
+  --color-on-tertiary-container: var(--okkhor-on-tertiary-container);
+  --color-on-surface: var(--okkhor-on-surface);
+  --color-on-background: var(--okkhor-on-surface);
+  --color-on-surface-variant: var(--okkhor-on-surface-variant);
+  --color-outline: var(--okkhor-outline);
+  --color-outline-variant: var(--okkhor-outline-variant);
+  --color-error: var(--okkhor-error);
+  --color-error-container: var(--okkhor-error-container);
+  --color-on-error: var(--okkhor-on-error);
+  --color-on-error-container: var(--okkhor-on-error-container);
+
+  --font-headline: var(--font-manrope), var(--font-bangla-family), sans-serif;
+  --font-body: var(--font-inter), var(--font-bangla-family), sans-serif;
+  --font-label: var(--font-inter), var(--font-bangla-family), sans-serif;
+  --font-bangla: var(--font-bangla-family), var(--font-inter), sans-serif;
+  --font-bengali: var(--font-bangla-family), var(--font-inter), sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--okkhor-surface);
+    color: var(--okkhor-on-surface);
+    font-family: var(--font-inter), var(--font-bangla-family), sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--okkhor-surface);
+    color: var(--okkhor-on-surface);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /*
+   * okhor-new is dark by default (`<html class="dark">`). The app's root `<html>` is owned by
+   * `app/layout.tsx` and shared with the 46 legacy routes, so the shell applies `.dark` on its own
+   * wrapper instead. This keeps the page canvas dark on shell routes only (the `.dark` wrapper
+   * already carries the dark `--okkhor-*` token values for the subtree).
+   */
+  html:has(.okhor-shell) {
+    color-scheme: dark;
+    /* = --okkhor-surface within `.dark` */
+    background-color: #10141a;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+.material-symbols-filled {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.editorial-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgba(140, 144, 159, 0.14) 1px, transparent 0);
+  background-size: 32px 32px;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--okkhor-outline-variant);
+  border-radius: 9999px;
+}
+
+@keyframes okkhor-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes okkhor-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-okkhor-slide-up {
+  animation: okkhor-slide-up 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-okkhor-fade-in {
+  animation: okkhor-fade-in 180ms ease-out forwards;
+}
