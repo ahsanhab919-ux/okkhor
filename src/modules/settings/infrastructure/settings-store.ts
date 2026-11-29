@@ -21,6 +21,11 @@ function createMemorySettingsRepository(): SettingsRepository {
 
       return preferences;
     },
+    async listWeeklyRoundupRecipients() {
+      return Array.from(getSettingsStore().preferences.values())
+        .filter((preferences) => preferences.weeklyRoundups)
+        .map((preferences) => ({ userId: preferences.userId, emailDispatch: preferences.emailDispatch }));
+    },
   };
 }
 
