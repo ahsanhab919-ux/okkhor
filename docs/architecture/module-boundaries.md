@@ -520,13 +520,45 @@ the composition root (`app/api/video/video-actor.ts`, and the page reuses `app/c
 and the `/admin/video` page is composed in `app/**`, so `video` imports no other domain module
 ([video-studio-slice.md](video-studio-slice.md) §7, §8).
 
+### 5.18 `communications` — implemented, fully layered
+
+```
+src/modules/communications/
+  domain/         announcement-types.ts             (Announcement + repository contract)
+                  announcement-errors.ts
+                  announcement-config.ts            (default status + driver selector)
+                  announcement-authorization.ts     (canManageCommunications — the admin gate)
+                  announcement-schemas.ts           (create/advance schemas)
+  application/    announcement-service.ts           (list + parse + create + setStatus use cases)
+  infrastructure/ announcement-repository.ts        (driver selector)
+                  announcement-store.ts             (in-memory repository)
+                  postgres-announcement-repository.ts
+  api/            announcement-http.ts              (response + error shaping)
+  ui/             announcement-format.ts            (segment/channel/status labels)
+                  broadcast-center-console.tsx      (the composer + history island)
+```
+
+`communications` owns the administrator Broadcast Center (`Announcement`): one row per announcement in
+its single `announcements` table, keyed by a surrogate `id` and recording the `createdBy`, with a
+two-state `draft → published` lifecycle. It holds only a title, a plain-text message, a closed-set
+target segment, a closed-set delivery channel, and its status — no credential, no personal data, and no
+media. It depends on `platform` for the shared Postgres pool config
+(`postgres-announcement-repository.ts` imports `getPostgresPoolConfig`) — the same leaf edge the other
+storage modules use — and imports identity **types only** (`UserRole`). The acting administrator is
+resolved in the composition root (`app/api/communications/communications-actor.ts`, and the page reuses
+`app/community-session.ts`); the fan-out a publish triggers joins identity's recipient readers and the
+`notifications` module in the composition root (`app/api/communications/broadcast-producers.ts`),
+mirroring `app/api/community/notify-producers.ts`, so `communications` imports no other domain module
+([broadcast-center-slice.md](broadcast-center-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, `settings`, `feedback`, `curriculum`, `payments`, and `video`.
+  `sessions`, `media`, `settings`, `feedback`, `curriculum`, `payments`, `video`, and
+  `communications`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -704,6 +736,15 @@ Current dependency edges (verified in code):
   two video endpoints are composed in `app/**` (`app/api/video/**`, and the page reuses
   `app/community-session.ts`), and the actor is resolved in `app/api/video/video-actor.ts`, so
   `video` imports no other module ([video-studio-slice.md](video-studio-slice.md) §7, §8).
+- The **broadcast-center slice** adds one new module (`communications`, §5.18) and one edge:
+  `communications` depends on `platform` for the shared Postgres pool config
+  (`postgres-announcement-repository.ts` imports `getPostgresPoolConfig`) — the same leaf edge the
+  other storage modules use — and imports identity **types only** (`UserRole`). It adds no edge to any
+  domain module: the `/admin/communications` page and the two communications endpoints are composed in
+  `app/**` (`app/api/communications/**`, and the page reuses `app/community-session.ts`), the actor is
+  resolved in `app/api/communications/communications-actor.ts`, and the publish fan-out joins identity
+  and `notifications` in `app/api/communications/broadcast-producers.ts`, so `communications` imports no
+  other module ([broadcast-center-slice.md](broadcast-center-slice.md) §7, §8).
 
 Rules that follow:
 

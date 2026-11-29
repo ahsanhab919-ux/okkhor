@@ -40,6 +40,9 @@ At the current stage the deployed product is intentionally narrow:
   settle it (see [payments-slice.md](payments-slice.md))
 - an administrator video studio (`/admin/video`) — compose a video production and advance it through
   queued → in production → published (see [video-studio-slice.md](video-studio-slice.md))
+- an administrator Broadcast Center (`/admin/communications`) — compose an announcement and publish it
+  to deliver one notification per member in its target segment (see
+  [broadcast-center-slice.md](broadcast-center-slice.md))
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
   (`/admin/community/reports`)
@@ -229,6 +232,19 @@ surface have no encoder or provider behind them and are therefore omitted rather
 is stated to be a production **tracker** — it records and advances productions, it does not generate or
 render them ([video-studio-slice.md](video-studio-slice.md) §4, §8, §9).
 
+The **broadcast-center slice** adds an administrator Broadcast Center (`/admin/communications`),
+aligned to the Stitch "Telecommunication - Okkhor Archive" screen. The `communications` module stores
+one `announcements` row per announcement (a surrogate id and the `createdBy`, with a `draft → published`
+lifecycle, and the target segment and the delivery channel as closed sets) behind its own driver
+variable (`COMMUNICATIONS_STORAGE_DRIVER`); an announcement carries only a title, a plain-text message,
+a segment, a channel, and its status, so it holds no credential and no personal data. Publishing is
+real: the composition root joins identity's recipient readers and the `notifications` module to deliver
+one `announcement` notification per recipient of the segment, reusing the same best-effort fan-out the
+community producers use. The Stitch scheduling control, open/delivery analytics, and rich-text toolbar
+have no backing and are omitted rather than faked, and only the two segments the platform can define —
+every member, and scholars — are offered; the reach figures are live recipient counts
+([broadcast-center-slice.md](broadcast-center-slice.md) §4, §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -294,6 +310,7 @@ visibility — only an explicit hide/restore action does
 | `curriculum` | `src/modules/curriculum/**` | Administrator curriculum control for the `/admin/curriculum` surface: a curatable class-level syllabus unit with a `draft → published` lifecycle | Implemented |
 | `payments` | `src/modules/payments/**` | Administrator payments & revenue for the `/admin/payments` surface: a whole-taka revenue ledger with a `pending → settled` lifecycle | Implemented |
 | `video` | `src/modules/video/**` | Administrator video studio for the `/admin/video` surface: a video production tracker with a `queued → in_production → published` lifecycle | Implemented |
+| `communications` | `src/modules/communications/**` | Administrator Broadcast Center for the `/admin/communications` surface: an announcement composer with a `draft → published` lifecycle whose publish fans out one notification per segment recipient | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a

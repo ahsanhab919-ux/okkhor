@@ -21,6 +21,7 @@ const TYPE_ICON: Record<
   session_confirmed: "calendar",
   session_updated: "calendar",
   session_cancelled: "calendar",
+  announcement: "bell",
 };
 
 type NotificationGroup = {
