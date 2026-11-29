@@ -81,6 +81,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/feedback/ui/feedback-form.tsx` | the category/message/email form `useState` and one submit handler | drives `POST /api/feedback`; shows a delivery confirmation and clears the message, no navigation; rendered on `/feedback` |
 | `src/modules/curriculum/ui/curriculum-console.tsx` | the create-unit form `useState` (title/level/subject/summary) and one publish/status toggle handler | drives `POST`/`PATCH /api/curriculum` and calls `router.refresh()`; exports `levelLabel`; rendered on `/admin/curriculum` |
 | `src/modules/payments/ui/payments-console.tsx` | the record-entry form `useState` (label/source/amount) and one settle/reopen handler | drives `POST`/`PATCH /api/payments` and calls `router.refresh()`; renders on `/admin/payments` |
+| `src/modules/video/ui/video-studio-console.tsx` | the compose-production form `useState` (title/language/format) and one advance handler | drives `POST`/`PATCH /api/video` and calls `router.refresh()`; renders on `/admin/video` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -227,6 +228,16 @@ page's hero totals and the island's rows render identically. `app/admin/payments
 server component: it resolves the viewer, asserts the `admin` gate (`canManagePayments`), reads the
 ledger server-side, and passes the entries down as serializable props. The revenue **store** is read and
 written server-side only; no credential ever becomes client state.
+
+The video slice adds **one** island — `video-studio-console.tsx`, the compose-production form over the
+production roster on `/admin/video`. It owns the title/language/format `useState` and, on submit, posts
+once to `/api/video` (each row's advance control `PATCH`es the same route), then calls
+`router.refresh()` so the server page re-reads and the hero counts update. The shared status/language/
+format labels live in the server-safe `video-format.ts` (`videoStatusLabel`, `videoLanguageLabel`,
+`videoFormatLabel`), so the page's hero counts and the island's rows render identically.
+`app/admin/video/page.tsx` stays a server component: it resolves the viewer, asserts the `admin` gate
+(`canManageVideo`), reads the productions server-side, and passes them down as serializable props. The
+video **store** is read and written server-side only; no credential ever becomes client state.
 
 ## 6. Import Graph Nuance
 
