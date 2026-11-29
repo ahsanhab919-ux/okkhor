@@ -152,6 +152,9 @@ export default async function AdminOverviewPage() {
             <Link className="inline-link" href="/admin/curriculum">
               Curriculum
             </Link>
+            <Link className="inline-link" href="/admin/payments">
+              Payments
+            </Link>
             <span className="page-hero__count">
               <strong>{awaitingReview}</strong>
               <span>To review</span>

@@ -1013,6 +1013,34 @@ session; session-checked from `okkhor_access`. See [curriculum-slice.md](curricu
   administrator), `CURRICULUM_VALIDATION_FAILED` (400 — a missing id or an unknown status),
   `CURRICULUM_NOT_FOUND` (404 — an unknown id), `CURRICULUM_UNKNOWN` (500).
 
+### 4.62 `POST /api/payments`
+
+Records a revenue entry as **pending**. Requires an authenticated **administrator** session;
+session-checked from `okkhor_access`. The recorder is taken from the session, never from the body.
+See [payments-slice.md](payments-slice.md) §6.1.
+
+- **Request:** `{ "label": "March subscriptions", "source": "subscription", "amount": 5000 }`. `label`
+  is required and non-empty (at most 160 characters); `source` is one of `subscription`, `episode`,
+  `sponsorship`, `licensing`; `amount` is a positive whole number of taka (at most 100000000). Unknown
+  keys are stripped.
+- **Success** `201`: `{ "entry": { "…RevenueEntry…" } }` — the stored record, always
+  `status: "pending"`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `PAYMENT_FORBIDDEN` (403 — not an
+  administrator), `PAYMENT_VALIDATION_FAILED` (400 — an empty label, an unknown stream, a
+  non-positive/fractional amount, or an oversized field), `PAYMENT_UNKNOWN` (500).
+
+### 4.63 `PATCH /api/payments`
+
+Sets a revenue entry's status (`pending` \| `settled`). Requires an authenticated **administrator**
+session; session-checked from `okkhor_access`. See [payments-slice.md](payments-slice.md) §6.2.
+
+- **Request:** `{ "id": "…", "status": "settled" }`. `id` is required and non-empty; `status` is one
+  of `pending`, `settled`. Unknown keys are stripped.
+- **Success** `200`: `{ "entry": { "…RevenueEntry…" } }` — the updated record.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `PAYMENT_FORBIDDEN` (403 — not an
+  administrator), `PAYMENT_VALIDATION_FAILED` (400 — a missing id or an unknown status),
+  `PAYMENT_NOT_FOUND` (404 — an unknown id), `PAYMENT_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1175,6 +1203,16 @@ The curriculum endpoints (§4.60–§4.61) use a parallel set of codes, whose ex
 | `CURRICULUM_NOT_FOUND` | 404 | The referenced unit id is unknown |
 | `CURRICULUM_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The payments endpoints (§4.62–§4.63) use a parallel set of codes, whose executable source of truth is
+`src/modules/payments/domain/payment-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `PAYMENT_VALIDATION_FAILED` | 400 | The request body failed schema validation (empty label, unknown stream, non-positive/fractional amount, or unknown status) |
+| `PAYMENT_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `PAYMENT_NOT_FOUND` | 404 | The referenced entry id is unknown |
+| `PAYMENT_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
@@ -1281,6 +1319,14 @@ and renders the restricted notice unless the `admin` gate (`canCurate`) passes (
 [curriculum-slice.md](curriculum-slice.md) §6–§7). The two curriculum endpoints (§4.60–§4.61) re-check
 the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `CURRICULUM_FORBIDDEN`
 (403) to a non-administrator, because curation is administrator-only. **No middleware change is
+needed** — the route is already inside the `/admin/:path*` matcher.
+
+`/admin/payments` is covered by the existing `/admin/:path*` matcher at the edge; the page (a leaf
+route with its own `ProtectedWorkspaceShell`, like `/admin` and `/admin/curriculum`) resolves the viewer
+and renders the restricted notice unless the `admin` gate (`canManagePayments`) passes (see
+[payments-slice.md](payments-slice.md) §6–§7). The two payments endpoints (§4.62–§4.63) re-check the
+session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `PAYMENT_FORBIDDEN` (403) to a
+non-administrator, because ledger administration is administrator-only. **No middleware change is
 needed** — the route is already inside the `/admin/:path*` matcher.
 
 ## 8. Client Usage
