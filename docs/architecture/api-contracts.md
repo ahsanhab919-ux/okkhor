@@ -697,6 +697,14 @@ See [member-reporting-slice.md](member-reporting-slice.md) §6.3.
 The caller's inbox, newest first. Requires an authenticated session (any role); owner-scoped to
 that session's member. See [notifications-slice.md](notifications-slice.md) §6.1.
 
+> **Note (weekly roundups, W1.1).** The notifications surface is **unchanged** by the weekly
+> roundups digest producer — no route, verb, parameter, or response is added. The producer writes
+> an in-app row of a new `Notification.type` value (`weekly_roundup`, see
+> [data-models.md](data-models.md) §2.13) through the same `createNotification` path, so the existing
+> `GET /api/notifications` (§4.37) and `GET /api/notifications/unread-count` (§4.40) read it like any
+> other type. The producer is callable but unscheduled — it exposes no HTTP endpoint
+> ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §14).
+
 - **Query:** `?limit=` — page size, default `20`, clamped to `[1, 50]`.
 - **Success** `200`: `{ "notifications": [ { "…Notification…" } ] }` — the caller's notifications,
   newest first.

@@ -1,6 +1,6 @@
 # Weekly Roundups Slice
 
-- Status: `Proposed` (workstream W1.1; decisions recorded in §13)
+- Status: `Partially implemented` (producer delivered; callable but unscheduled — awaiting the ADR-008 scheduler; §4.1, §14)
 - Related ADRs: `ADR-001` (Modular Monolith), `ADR-004` (Persistence Driver Selection), `ADR-008` (Calendar-Aware Predictive Operations — the scheduler this slice is **gated on**)
 - Related slice notes: `settings-slice.md` (the persisted `weeklyRoundups` flag), `notifications-slice.md` (the inbox and delivery fan-out this slice reuses), `broadcast-center-slice.md` (the fan-out precedent), `operational-calendar.md` + `docs/runbooks/regional-readiness.md` (the ADR-008 scheduler model), `unread-badge-slice.md`
 - Owner: `Engineering Lead`
@@ -49,6 +49,33 @@ or notification channel"). This slice therefore ships a producer that is **calla
 unscheduled**; it cannot deliver a real weekly run until the W2 scheduler lands (§4, §13).
 
 Everything is a proposal until §2 is accepted; the open questions are resolved in §13.
+
+### 1.1 Implementation record (W1.1 producer)
+
+The producer has been implemented and delivered — **callable but unscheduled**, awaiting the W2
+`ADR-008` scheduler (§4.1, §14). Delivered:
+
+- `isoWeekKey(instant)` in `src/modules/notifications/domain/notification-weeks.ts` (the ISO-8601
+  week key).
+- `"weekly_roundup"` on the `NotificationType` union plus the `WeeklyDigestSection`,
+  `WeeklyDigestActivity`, `WeeklyDigest`, and `ComposeWeeklyDigestInput` types in
+  `src/modules/notifications/domain/notification-types.ts`.
+- `composeWeeklyDigest` (pure) and `createWeeklyDigestNotification` in
+  `src/modules/notifications/application/notification-service.ts`; `createNotification` is reused
+  unchanged.
+- `listWeeklyRoundupRecipients` across the `settings` module (application service, in-memory store,
+  and the parameter-free PostgreSQL enumeration) — the only new persistence read, with **no** schema
+  change.
+- The composition-root producer and single idempotent hook `deliverWeeklyRoundups(now)` in
+  `app/api/notifications/roundup-producers.ts`, joining `settings`, `content`, `community`,
+  `sessions`, `identity`, and `notifications` with no new module edge.
+- A `weekly_roundup` label in every exhaustive `Record<NotificationType, …>` map
+  (`app/admin/communications/page.tsx`, `src/modules/notifications/ui/notification-list.tsx`).
+- Unit and integration tests covering the week key, compose, opt-in filter, idempotency, the
+  `emailDispatch` mute, and per-member isolation.
+
+**Not delivered** (and the reason the status is not `Implemented`): the scheduler. Nothing calls
+`deliverWeeklyRoundups` on a clock until W2 lands (§4.1, §10, §14).
 
 ## 2. Definition of Ready (`§7.2`)
 

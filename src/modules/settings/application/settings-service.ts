@@ -3,7 +3,12 @@ import { ZodError } from "zod";
 import { createDefaultPreferences } from "@/src/modules/settings/domain/settings-config";
 import { SettingsError } from "@/src/modules/settings/domain/settings-errors";
 import { updatePreferencesSchema, type UpdatePreferencesPayload } from "@/src/modules/settings/domain/settings-schemas";
-import type { MemberPreferences, SettingsActor, UpdatePreferencesInput } from "@/src/modules/settings/domain/settings-types";
+import type {
+  MemberPreferences,
+  SettingsActor,
+  UpdatePreferencesInput,
+  WeeklyRoundupRecipient,
+} from "@/src/modules/settings/domain/settings-types";
 import { getSettingsRepository } from "@/src/modules/settings/infrastructure/settings-repository";
 
 function parseSettingsSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
@@ -55,4 +60,14 @@ export async function updatePreferences(
     userId: actor.id,
     updatedAt: new Date().toISOString(),
   });
+}
+
+/**
+ * The members who opted in to weekly roundups (`weeklyRoundups` stored as `true`), each with their
+ * `emailDispatch` choice — the weekly-roundups fan-out's recipient set. Delegates to the repository;
+ * it is the only new persistence read the slice adds and changes no schema
+ * (`weekly-roundups-slice.md` §5, §9.2).
+ */
+export async function listWeeklyRoundupRecipients(): Promise<WeeklyRoundupRecipient[]> {
+  return getSettingsRepository().listWeeklyRoundupRecipients();
 }

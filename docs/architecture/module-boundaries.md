@@ -326,8 +326,10 @@ published-target check are all composition-root concerns resolved in `app/**` (v
 ```
 src/modules/notifications/
   domain/         notification-types.ts, notification-errors.ts,
+                  notification-weeks.ts         (isoWeekKey — pure ISO-8601 week identity)
                   notification-schemas.ts       (limit parsing)
-  application/    notification-service.ts       (create + delivery, list/mark use cases)
+  application/    notification-service.ts       (create + delivery, list/mark use cases,
+                                                  composeWeeklyDigest, createWeeklyDigestNotification)
   infrastructure/ notification-repository.ts    (driver selector)
                   notification-store.ts          (in-memory repository)
                   postgres-notification-repository.ts
@@ -346,6 +348,20 @@ it at the composition root: `app/api/community/notify-producers.ts` and
 outcome, a new reply (deriving its recipients from the thread through community's public `getThread`),
 or a scholar verification decision (notifying the applicant) — so neither `community`, `verification`,
 nor `notifications` imports another of them.
+
+The **weekly-roundups producer (W1.1)** widens this module's application surface without changing its
+edges. The service adds a pure composer (`composeWeeklyDigest`) and a thin writer
+(`createWeeklyDigestNotification`, `dedupeKey: weekly_roundup:<weekKey>`), and the domain adds the
+pure `isoWeekKey(instant)` helper — all consuming activity as plain `WeeklyDigestActivity` data, so
+the module still imports no domain module but `platform`. `app/api/notifications/roundup-producers.ts`
+is the composition root that supplies that activity: it reads the week's published items (`content`),
+threads and replies (`community`), and sessions (`sessions`), lists the opted-in recipients
+(`settings` `listWeeklyRoundupRecipients`), resolves each recipient's contact point through
+identity's `getNotificationDestinationById` when their `emailDispatch` is on, and calls the module's
+public writer once per recipient — exporting one documented, idempotent hook (`deliverWeeklyRoundups`)
+that a future `ADR-008` scheduler will call. It adds no new module, no new table, no new endpoint, and
+no new module edge; like the other producers it is best-effort and per-recipient isolated
+([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §6, §9).
 
 ### 5.11 `sessions` — implemented, fully layered
 
@@ -433,6 +449,13 @@ The acting member is resolved in the composition root (`app/api/settings/setting
 (display name + email) is not this module's: it is a widening of identity's existing
 `PATCH /api/auth/profile` route through a new `updateProfile` use case, so the two surfaces join in
 `app/**` and `settings` imports no other domain module ([settings-slice.md](settings-slice.md) §7, §8).
+
+The **weekly-roundups producer (W1.1)** adds one public read to this module —
+`listWeeklyRoundupRecipients()`, returning the members whose stored `weeklyRoundups` is `true` with
+their `emailDispatch`. It reads only the module's own `member_preferences` table, adds no column and
+no migration, and is consumed at the composition root by `app/api/notifications/roundup-producers.ts`
+so `settings` still imports no other domain module
+([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §6, §9.2).
 
 ### 5.14 `feedback` — implemented, fully layered
 
@@ -856,6 +879,19 @@ Current dependency edges (verified in code):
   imports no other module. It ships no `ui` island (the surface is API-only), and a recorded
   preparation action is a human-confirmed, reversible record — the module never warms a cache, warms
   a manifest, or reduces jobs itself ([operational-calendar.md](operational-calendar.md) §6, §10).
+- The **weekly-roundups slice (W1.1)** adds **no new module**, **no new table**, **no migration**, and
+  **no new cross-module edge**. It widens two existing modules in place — `notifications` (the
+  `weekly_roundup` type value, the four digest types, the pure `isoWeekKey` helper, and the
+  `composeWeeklyDigest`/`createWeeklyDigestNotification` use cases) and `settings` (the
+  `listWeeklyRoundupRecipients` read) — neither of which gains an import of another domain module.
+  One new composition-root file, `app/api/notifications/roundup-producers.ts`, exports the sole
+  documented, idempotent hook `deliverWeeklyRoundups(now?)`: it joins content `listPublishedItems`,
+  community `listThreads`/`listRecentReplies`, sessions `listSessions`, settings
+  `listWeeklyRoundupRecipients`, and identity `getNotificationDestinationById`, then calls the
+  notifications public writer once per opted-in recipient — so the `content`/`community`/`sessions`/
+  `settings`↔`notifications` joins all live in `app/**` and no module imports another. The producer is
+  callable but **unscheduled** — no cron, no scheduler, and no route — awaiting the `ADR-008`
+  scheduler ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4.1, §14).
 
 Rules that follow:
 

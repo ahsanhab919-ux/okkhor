@@ -328,6 +328,20 @@ job — that would be autonomous user-visible degradation, which `ADR-008` §6 f
 the human decision and leaves execution to the operator
 ([operational-calendar.md](operational-calendar.md) §4, §6, §10).
 
+The **weekly-roundups slice (W1.1)** gives the persisted `weeklyRoundups` toggle (default off) a
+producer. It adds **no new module, table, migration, endpoint, or UI**: the `notifications` module
+gains a `weekly_roundup` outcome plus a pure ISO-week composer (`composeWeeklyDigest` /
+`createWeeklyDigestNotification`, keyed on `weekly_roundup:<weekKey>` by the existing
+`(recipient_id, dedupe_key)` idempotency), and `settings` gains one read
+(`listWeeklyRoundupRecipients`). A single composition-root hook,
+`app/api/notifications/roundup-producers.ts` `deliverWeeklyRoundups(now?)`, joins the week's real
+activity from content/community/sessions with the opted-in recipients from settings and writes one
+in-app digest per member per ISO week, delivering an outbound email only when the member's
+`emailDispatch` is on. Like every producer it is best-effort and per-recipient isolated, but it is
+callable **unscheduled** — no cron, no scheduler, no route — awaiting the `ADR-008` scheduler.
+Honest omission (`ADR-001`): the digest counts only activity it can actually read and never invents
+a figure ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §8, §14).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -432,7 +446,8 @@ triggering workload. See `ADR_IMPLEMENTATION_GAP_AUDIT.md` for the current per-A
 
 The next architectural work should follow the triggers recorded per ADR rather than
 speculation. `ADR-008`'s rollout Steps 3–6 are now realised — the `operational-calendar` module
-(workstream W2) closes its opened gate — so the next planning artifact is the weekly-roundups
-digest (workstream W1.1), whose scheduler foundation that module now provides. `ADR-003`'s storage
-boundary is now realised (the `media` slice), so only its transcoding/CDN layers wait on their
-workloads; keep `ADR-006` / `ADR-007` deferred until their workloads appear.
+(workstream W2) closes its opened gate — and the weekly-roundups digest (workstream W1.1) now has
+its producer delivered (callable but **unscheduled**); the remaining work is to wire that hook to
+the `ADR-008` scheduler. `ADR-003`'s storage boundary is now realised (the `media` slice), so only
+its transcoding/CDN layers wait on their workloads; keep `ADR-006` / `ADR-007` deferred until their
+workloads appear.
