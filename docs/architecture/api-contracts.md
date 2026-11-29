@@ -32,7 +32,8 @@ route files.
   codes (see §4.13–§4.18 and §6), the community endpoints with their own `COMMUNITY_*`
   codes (see §4.19–§4.22 and §4.29–§4.32 and §6), the library endpoints with their own
   `LIBRARY_*` codes (see §4.25–§4.27 and §6), and the settings endpoints with their own
-  `SETTINGS_*` codes (see §4.57–§4.58 and §6).
+  `SETTINGS_*` codes (see §4.57–§4.58 and §6), and the feedback endpoint with its own
+  `FEEDBACK_*` codes (see §4.59 and §6).
 - **Validation:** request bodies are validated with Zod schemas in
   `src/modules/identity/domain/auth-schemas.ts`. The first validation issue message becomes
   the `AUTH_VALIDATION_FAILED` message (`400`). Content writes use
@@ -45,7 +46,9 @@ route files.
   `src/modules/library/domain/library-schemas.ts`, yielding
   `LIBRARY_VALIDATION_FAILED` (`400`); settings writes use
   `src/modules/settings/domain/settings-schemas.ts`, yielding
-  `SETTINGS_VALIDATION_FAILED` (`400`).
+  `SETTINGS_VALIDATION_FAILED` (`400`); and feedback writes use
+  `src/modules/feedback/domain/feedback-schemas.ts`, yielding
+  `FEEDBACK_VALIDATION_FAILED` (`400`).
 
 ## 3. Cookie Contract
 
@@ -967,6 +970,21 @@ See [settings-slice.md](settings-slice.md) §6.2.
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `SETTINGS_VALIDATION_FAILED` (400 —
   an empty body, an unknown theme, or a font size outside `12`–`24`), `SETTINGS_UNKNOWN` (500).
 
+### 4.59 `POST /api/feedback`
+
+Records the caller's feedback submission. Requires an authenticated session (any role);
+session-checked from `okkhor_access`. The author is taken from the session, never from the body, so a
+caller cannot attribute a submission to another member. See [feedback-slice.md](feedback-slice.md)
+§6.1.
+
+- **Request:** `{ "category": "bug", "message": "…", "email": "scholar@example.ok" }`. `category` is
+  one of `bug`, `feature`, `general`, `accuracy` and defaults to `general` when omitted; `message` is
+  required and non-empty (at most 5000 characters); `email` is optional and, when present, must be a
+  valid address (an empty string is treated as absent). Unknown keys are stripped.
+- **Success** `201`: `{ "submission": { "…FeedbackSubmission…" } }` — the stored, attributed record.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `FEEDBACK_VALIDATION_FAILED` (400 —
+  an empty message, an unknown category, or a malformed email), `FEEDBACK_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1111,11 +1129,19 @@ is `src/modules/settings/domain/settings-errors.ts`:
 | `SETTINGS_VALIDATION_FAILED` | 400 | The preferences body failed schema validation (empty, unknown theme, or a font size outside `12`–`24`) |
 | `SETTINGS_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The feedback endpoint (§4.59) uses a parallel set of codes, whose executable source of truth is
+`src/modules/feedback/domain/feedback-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `FEEDBACK_VALIDATION_FAILED` | 400 | The submission body failed schema validation (empty message, unknown category, or a malformed email) |
+| `FEEDBACK_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
 
-- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`
+- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`, `/feedback/:path*`
 - behaviour: verify `okkhor_access` at the edge; on missing/invalid token redirect to
   `/auth?next=<original-path>`.
 
@@ -1203,6 +1229,13 @@ re-checks the session and redirects to `/auth?next=/settings` without one (see
 session defensively and return `AUTH_UNAUTHORIZED` (401) without one — there is no role
 requirement, because a member edits only their own preferences. The Account section reuses
 `PATCH /api/auth/profile` (§4.33) to edit the display name and email.
+
+`/feedback` is covered by the `/feedback/:path*` matcher at the edge; the layout additionally
+resolves the session and renders the page inside the protected workspace chrome, and the page
+re-checks the session and redirects to `/auth?next=/feedback` without one (see
+[feedback-slice.md](feedback-slice.md) §6–§7). The feedback endpoint (§4.59) re-checks the session
+defensively and returns `AUTH_UNAUTHORIZED` (401) without one — there is no role requirement, because
+a member submits feedback attributed only to themselves.
 
 ## 8. Client Usage
 

@@ -78,6 +78,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/sessions/ui/session-actions.tsx` | going/not-going RSVP `useState`, submit handler, `router.refresh()` | drives `POST /api/sessions/[id]/rsvp`; rendered on `/sessions/[id]` |
 | `src/modules/media/ui/bulk-upload-workbench.tsx` | file-selection state, the direct-to-storage `PUT` loop, mapping edits, and the publish/discard decision, all with `useState` and `useRouter` | drives `POST /api/media/batches`, `PATCH /api/media/assets/[id]`, `POST /api/media/assets/[id]/complete`, `POST /api/media/assets/[id]/upload-url`, and `PATCH /api/media/batches/[id]`; rendered on `/admin/upload` and `/admin/upload/[id]` |
 | `src/modules/settings/ui/settings-workbench.tsx` | the account/appearance/notifications/accessibility form `useState` and one combined Save handler (two `PATCH` feeds) | drives `PATCH /api/auth/profile` (display name + email) and `PATCH /api/settings` (preferences) in one `Promise.all`; rendered on `/settings` |
+| `src/modules/feedback/ui/feedback-form.tsx` | the category/message/email form `useState` and one submit handler | drives `POST /api/feedback`; shows a delivery confirmation and clears the message, no navigation; rendered on `/feedback` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -198,6 +199,14 @@ resets the fields to the server-rendered props. `app/settings/layout.tsx` and
 `/auth?next=/settings` without one) and the preferences server-side and passes them down as
 serializable props. The preference **store** is read and written server-side only; no other member's
 data and no credential ever becomes client state.
+
+The feedback slice adds **one** island — `feedback-form.tsx`, the category / message / optional-email
+form on `/feedback`. It owns the select, textarea, and email `useState` and, on submit, posts once to
+`/api/feedback`, shows a delivery confirmation, and clears the message (no navigation). The member's
+own email is prefilled from a server-resolved prop. `app/feedback/layout.tsx` and
+`app/feedback/page.tsx` stay server components: the page resolves the viewer (redirecting to
+`/auth?next=/feedback` without one) server-side. The submission **store** is written server-side only;
+no other member's submission and no credential ever becomes client state.
 
 ## 6. Import Graph Nuance
 

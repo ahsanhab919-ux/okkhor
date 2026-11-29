@@ -31,6 +31,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `content-review-slice.md` - eighteenth product slice: the five-state research-item lifecycle (`draft → submitted → under_review → published | changes_requested`) mirroring the verification lifecycle, an admin submission queue and publish/request-changes decision, the AI-summarization trigger moved to submit, and decision notifications (status: Implemented)
 - `media-ingestion-slice.md` - nineteenth product slice: bulk upload & ingestion — object storage (R2/S3, `ADR-003`), presigned direct-to-storage uploads, a verified ingestion batch flow, and asset tagging, as a new `media` module (status: Implemented)
 - `settings-slice.md` - twentieth product slice: member account settings (`/settings`) — an editable display name + email and a persisted `MemberPreferences` record (theme, font size, notification and accessibility toggles), as a new `settings` module (status: Implemented)
+- `feedback-slice.md` - twenty-first product slice: member feedback (`/feedback`) — a category + message + optional contact-email form persisted per member, as a new `feedback` module (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
