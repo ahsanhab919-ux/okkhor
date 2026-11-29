@@ -285,6 +285,19 @@ replies and replies on hidden threads); the Stitch "Archive Pulse" statistics an
 "Share Artifact" actions have no backing and are omitted rather than faked
 ([community-ranking-slice.md](community-ranking-slice.md) §4, §5, §13).
 
+The **thread-saves slice** gives the Community Hub's per-card "Save" action a real backing, which the
+ranking slice had left out. It widens the existing `community` module (no new module): one
+`community_thread_saves` table holds one row per `(threadId, userId)`, so a member's bookmark is
+**idempotent** — the client sends the intended final state (`true` saves, `false` removes) — and a
+re-save keeps the original `savedAt`. `POST /api/community/threads/[id]/save` is the only new
+endpoint; it is self-scoped (the member is the session user) and returns the caller's resulting
+state. Each card's saved state is a **derived, viewer-scoped boolean** seeded in one query per page
+(never a stored counter, `false` for signed-out readers), so it never widens `listThreads` and
+`GET /api/community/threads` is unchanged. The hub also gains a server-rendered `?saved=1` filter —
+the viewer's saved threads, visible-only and newest-saved-first — surfaced by a "Saved" nav entry;
+the Stitch "Share Artifact" action still has no backing and is omitted rather than faked
+([thread-saves-slice.md](thread-saves-slice.md) §4, §5, §13).
+
 The **notification-preferences slice** gives the persisted `MemberPreferences` toggles real teeth
 without a new module, table, or endpoint. A single composition-root helper
 (`app/api/notification-preferences.ts`) reads a recipient's preferences through `settings`' public

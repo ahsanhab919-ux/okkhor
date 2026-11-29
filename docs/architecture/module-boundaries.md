@@ -242,6 +242,16 @@ trending window and score comparator in `community-pagination.ts`, the vote sche
 `app/community/page.tsx`, and the actor is still resolved by `app/community-session.ts`; the
 identity join (author names) stays at the composition root.
 
+The **thread-saves slice** likewise stays internal to `community` and adds **no new module and no
+cross-module edge**: the bookmark vocabulary lives in the existing `community-types.ts`, the save
+schema in `community-schemas.ts`, the use cases in `community-service.ts`, the repository methods in
+`community-store.ts`/`postgres-community-repository.ts`, and one `ui` island
+(`thread-save-controls.tsx`). The save write is composed in
+`app/api/community/threads/[id]/save/route.ts`, the per-card save state, the `?saved=1` filter, and
+the "Saved" nav entry in `app/community/page.tsx`, and the actor is still resolved by
+`app/community-session.ts`; the viewer-scoped `savedByViewer` flag is seeded through the module's
+own read and never widens `listThreads`, so `GET /api/community/threads` is unchanged.
+
 ### 5.7 `search` — implemented, fully layered
 
 ```
@@ -784,6 +794,13 @@ Current dependency edges (verified in code):
   hub's sort tabs and "Recent Comments" rail are composed in `app/community/page.tsx`, the only
   composition root. `community` still imports identity **types only** and no other domain module
   ([community-ranking-slice.md](community-ranking-slice.md) §7, §8).
+- The **thread-saves slice** adds **no new module** and **no new cross-module edge**. It widens
+  `community` in place — a new `community_thread_saves` table, one save use case plus two reads
+  (`listViewerThreadSaves`, `listSavedThreads`), and one `ui` island (`thread-save-controls.tsx`) —
+  and the hub's per-card save state, its `?saved=1` filter, and its "Saved" nav entry are composed in
+  `app/community/page.tsx`, the only composition root. It never widens the shared `listThreads` read,
+  so `GET /api/community/threads` is unchanged, and `community` still imports identity **types only**
+  and no other domain module ([thread-saves-slice.md](thread-saves-slice.md) §7, §8).
 - The **notification-preferences slice** adds **no new module** and **no new cross-module edge**. It
   adds one composition-root helper, `app/api/notification-preferences.ts`, whose
   `resolveNotificationDelivery(recipientId, destination)` reads the recipient's `MemberPreferences`

@@ -408,6 +408,12 @@ List discussion threads, newest first. Requires an authenticated session (any ro
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `COMMUNITY_INVALID_CURSOR` (400)
   when `cursor` is malformed, `COMMUNITY_UNKNOWN` (500).
 
+> **Saved filter (no contract change).** `/community?saved=1` narrows the hub to the viewer's saved
+> threads. This is a **page-level** read at the composition root — the page calls the community
+> module's `listSavedThreads` use case in-process, visible-only and newest-saved-first — so this
+> endpoint is unchanged and gains no `saved` query parameter
+> ([thread-saves-slice.md](thread-saves-slice.md) §7).
+
 ### 4.20 `POST /api/community/threads`
 
 Create a thread. Requires an authenticated session (any role).
@@ -1176,6 +1182,28 @@ role). See [community-ranking-slice.md](community-ranking-slice.md).
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `COMMUNITY_VALIDATION_FAILED` (400 — an unknown `value`),
   `COMMUNITY_THREAD_NOT_FOUND` (404 — unknown or hidden thread), `COMMUNITY_UNKNOWN` (500). No new
   error codes are introduced; the vote reuses the existing community codes.
+
+### 4.73 `POST /api/community/threads/[id]/save`
+
+Saves or unsaves the caller's bookmark on a thread. Requires an authenticated session (any role).
+See [thread-saves-slice.md](thread-saves-slice.md).
+
+- **Request:** `{ "saved": true | false }`. `true` saves, `false` clears the caller's save. The
+  write is **idempotent** — the body carries the member's intended final state, never a toggle — so
+  clicking "Save" on an already-saved thread sends `true` again and is a no-op, and the bookmark is
+  stamped from the session (the body never supplies an identity). A member holds at most one save
+  per thread.
+- **Success** `200`:
+
+  ```json
+  { "save": { "threadId": "…", "saved": true } }
+  ```
+
+  `saved` is the caller's resulting state after the write.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `COMMUNITY_VALIDATION_FAILED` (400 — a missing or
+  non-boolean `saved`), `COMMUNITY_THREAD_NOT_FOUND` (404 — unknown or hidden thread),
+  `COMMUNITY_UNKNOWN` (500). No new error codes are introduced; the save reuses the existing
+  community codes.
 
 ## 5. Rate Limiting
 
