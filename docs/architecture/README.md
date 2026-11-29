@@ -9,7 +9,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `api-contracts.md` - the HTTP surface, request/response shapes, error envelope, and cookies
 - `data-models.md` - domain types, PostgreSQL schema, in-memory store, and driver selection
 - `server-vs-client-components.md` - server-first rendering rules and the client-island inventory (`ADR-002`)
-- `operational-calendar.md` - calendar model and readiness checklist for regional demand events (`ADR-008`)
+- `operational-calendar.md` - calendar model and readiness checklist for regional demand events (`ADR-008`; gate opened `2026-11-29` — Steps 3–6 in delivery as workstream W2)
 - `authentication-backend-slice.md` - auth domain flow, persistence behavior, migration workflow, and validation notes
 - `content-comprehension-slice.md` - first product slice: research-item read path (status: Implemented; read path only)
 - `content-authoring-slice.md` - second product slice: create/edit/publish research items (status: Implemented)
@@ -39,9 +39,19 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `security-settings-slice.md` - twenty-sixth product slice: member Security settings (`/settings/security`) — the owner's active sessions with per-session sign-out and a change-password form that revokes every other session, backed by the existing `auth_sessions` record with no migration (status: Implemented)
 - `learning-path-slice.md` - twenty-seventh product slice: the learner-facing Learning Path (`/learning`) — the published class-level syllabus grouped Class 6 → HSC with a `?level=` filter, read ungated at the composition root (published-only read, no migration, no endpoint) (status: Implemented)
 - `community-ranking-slice.md` - twenty-eighth product slice: community ranking — an anonymous thread up/down vote and derived score, the Trending/Newest/Top sorts (`newest` keyset-paginated, `top`/`trending` bounded score leaderboards), and a live "Recent Comments" rail, as a widened `community` module (status: Implemented)
+- `notification-preferences-slice.md` - twenty-ninth product slice: notification-preferences enforcement — the persisted `emailDispatch`/`systemPush` toggles made to govern delivery at the composition-root producer seams, no new module, table, or endpoint (workstream W1; status: `Proposed`)
+- `thread-saves-slice.md` - thirtieth product slice: saved community threads — an idempotent save/unsave with a viewer-scoped `savedByViewer` flag and a saved-thread filter, as a widened `community` module (workstream W4; status: `Proposed`)
+- `weekly-roundups-slice.md` - thirty-second product slice: the opt-in weekly roundups digest producer, honouring `weeklyRoundups` (default off) and `emailDispatch`, gated on the `ADR-008` scheduler (workstream W1.1; status: `Proposed`)
+- `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI and the choice of an i18n mechanism, delivered strictly last (workstream W3; status: `Proposed`)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
 
-- (none scheduled)
+The next four workstreams are designed and awaiting implementation, in delivery order:
+
+- **W1** — notification-preferences enforcement (the twenty-ninth product slice; [notification-preferences-slice.md](notification-preferences-slice.md))
+- **W4** — saved community threads (the thirtieth product slice; [thread-saves-slice.md](thread-saves-slice.md))
+- **W2** — the `ADR-008` operational-calendar + readiness foundation (the thirty-first workstream; [operational-calendar.md](operational-calendar.md) §10–§12)
+- **W1.1** — the weekly roundups digest (the thirty-second product slice; gated on W2's scheduler; [weekly-roundups-slice.md](weekly-roundups-slice.md))
+- **W3** — Bangla copy localization (the thirty-third product slice; strictly last; [bangla-localization-slice.md](bangla-localization-slice.md))
 
