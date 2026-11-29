@@ -1,0 +1,54 @@
+import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+
+/** The archive theme a member has chosen. A live light rendering is deferred (slice note §4). */
+export type ArchiveTheme = "dark" | "light" | "system";
+
+/**
+ * A member's persisted account preferences. Its identity is `userId`, so it carries no surrogate id.
+ * The display name and email live in `identity` (`UserProfile`) and are edited through identity's
+ * own PATCH; this entity holds only what the `settings` module owns.
+ */
+export type MemberPreferences = {
+  userId: string;
+  theme: ArchiveTheme;
+  /** The preferred base font size in pixels, `12`–`24` (the Stitch "Compact ↔ Spacious" slider). */
+  fontScale: number;
+  emailDispatch: boolean;
+  systemPush: boolean;
+  weeklyRoundups: boolean;
+  screenReaderOptimized: boolean;
+  updatedAt: string;
+};
+
+/**
+ * The acting member, passed into settings use cases as plain data. The module treats it as an
+ * opaque actor; the app layer resolves it from the identity module.
+ */
+export type SettingsActor = {
+  id: string;
+  roles: UserRole[];
+};
+
+/** A partial preference update; absent fields keep their stored value. */
+export type UpdatePreferencesInput = {
+  theme?: ArchiveTheme;
+  fontScale?: number;
+  emailDispatch?: boolean;
+  systemPush?: boolean;
+  weeklyRoundups?: boolean;
+  screenReaderOptimized?: boolean;
+};
+
+export type SettingsRepository = {
+  /** The member's stored preferences, or `undefined` when they have never saved any. */
+  getPreferences(userId: string): Promise<MemberPreferences | undefined>;
+  /**
+   * Writes the member's full preference row, replacing any stored row. Returns the stored row —
+   * the caller always passes the merged, complete preferences.
+   */
+  upsertPreferences(preferences: MemberPreferences): Promise<MemberPreferences>;
+};
+
+export type SettingsStore = {
+  preferences: Map<string, MemberPreferences>;
+};

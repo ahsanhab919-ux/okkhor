@@ -9,6 +9,7 @@ import {
   registerUser,
   requestPasswordReset,
   setEmail,
+  updateProfile,
 } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -226,6 +227,43 @@ describe("auth service", () => {
     });
 
     await expect(setEmail({ id: user.id }, { email: "not-an-email" })).rejects.toMatchObject({
+      code: "AUTH_VALIDATION_FAILED",
+      status: 400,
+    });
+  });
+
+  it("updates the display name and email together, leaving an omitted email untouched", async () => {
+    const { user } = await registerUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+
+    const renamed = await updateProfile({ id: user.id }, { displayName: "Ahsan H. Habib" });
+    expect(renamed.displayName).toBe("Ahsan H. Habib");
+    expect(renamed.email).toBe("member@example.com");
+
+    const both = await updateProfile({ id: user.id }, { displayName: "Ahsan Habib", email: "new@example.com" });
+    expect(both.email).toBe("new@example.com");
+
+    const cleared = await updateProfile({ id: user.id }, { email: "" });
+    expect(cleared.email).toBeUndefined();
+    expect(cleared.displayName).toBe("Ahsan Habib");
+  });
+
+  it("rejects an empty profile update payload", async () => {
+    const { user } = await registerUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+
+    await expect(updateProfile({ id: user.id }, {})).rejects.toMatchObject({
       code: "AUTH_VALIDATION_FAILED",
       status: 400,
     });

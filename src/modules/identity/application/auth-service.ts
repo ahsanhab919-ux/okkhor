@@ -20,6 +20,8 @@ import {
   passwordResetRequestSchema,
   type ProfileEmailUpdateInput,
   profileEmailUpdateSchema,
+  type ProfileUpdateInput,
+  profileUpdateSchema,
   type RegistrationInput,
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
@@ -422,6 +424,35 @@ export async function setEmail(actor: { id: string }, input: ProfileEmailUpdateI
   }
 
   user.email = parsed.email;
+  user.updatedAt = new Date().toISOString();
+  await repository.updateUser(user);
+
+  return sanitizeUser(user);
+}
+
+/**
+ * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): applies a
+ * display name and/or an email in one repository write. Because an empty email clears the field
+ * while an omitted one leaves it untouched, the presence of the key — not its value — decides
+ * whether the email is written.
+ */
+export async function updateProfile(actor: { id: string }, input: ProfileUpdateInput): Promise<UserProfile> {
+  const parsed = parseSchema(profileUpdateSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (parsed.displayName !== undefined) {
+    user.displayName = parsed.displayName;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(parsed, "email")) {
+    user.email = parsed.email;
+  }
+
   user.updatedAt = new Date().toISOString();
   await repository.updateUser(user);
 

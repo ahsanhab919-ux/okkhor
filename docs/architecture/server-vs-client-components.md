@@ -77,6 +77,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/notifications/ui/notification-actions.tsx` | mark-one-read / mark-all-read handlers, `useRouter` | drives `POST /api/notifications/[id]/read` and `/api/notifications/read-all`; exports `MarkReadButton` and `MarkAllReadButton` on `/notifications` |
 | `src/modules/sessions/ui/session-actions.tsx` | going/not-going RSVP `useState`, submit handler, `router.refresh()` | drives `POST /api/sessions/[id]/rsvp`; rendered on `/sessions/[id]` |
 | `src/modules/media/ui/bulk-upload-workbench.tsx` | file-selection state, the direct-to-storage `PUT` loop, mapping edits, and the publish/discard decision, all with `useState` and `useRouter` | drives `POST /api/media/batches`, `PATCH /api/media/assets/[id]`, `POST /api/media/assets/[id]/complete`, `POST /api/media/assets/[id]/upload-url`, and `PATCH /api/media/batches/[id]`; rendered on `/admin/upload` and `/admin/upload/[id]` |
+| `src/modules/settings/ui/settings-workbench.tsx` | the account/appearance/notifications/accessibility form `useState` and one combined Save handler (two `PATCH` feeds) | drives `PATCH /api/auth/profile` (display name + email) and `PATCH /api/settings` (preferences) in one `Promise.all`; rendered on `/settings` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -187,6 +188,16 @@ decision — all local state and browser `fetch`, posting to the media API and c
 (the layout gates the surface) and pass the batch summary/detail down as serializable props. The
 island never holds storage credentials — it receives only short-lived, single-purpose presigned URLs,
 so object storage is signed server-side and no secret reaches the browser.
+
+The settings slice adds **one** island — `settings-workbench.tsx`, the Account / Appearance /
+Notifications / Accessibility form on `/settings`. It owns the display name, email, theme, font
+slider, and toggle state, and on Save fires **two** `PATCH`es in one `Promise.all` — the profile
+route (display name + email) and the settings route (preferences) — then reports the outcome; Discard
+resets the fields to the server-rendered props. `app/settings/layout.tsx` and
+`app/settings/page.tsx` stay server components: the page resolves the viewer (redirecting to
+`/auth?next=/settings` without one) and the preferences server-side and passes them down as
+serializable props. The preference **store** is read and written server-side only; no other member's
+data and no credential ever becomes client state.
 
 ## 6. Import Graph Nuance
 

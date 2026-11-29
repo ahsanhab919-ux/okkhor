@@ -1,0 +1,101 @@
+import { Pool } from "pg";
+
+import type { ArchiveTheme, MemberPreferences, SettingsRepository } from "@/src/modules/settings/domain/settings-types";
+import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+
+type PostgresMemberPreferencesRow = {
+  user_id: string;
+  theme: ArchiveTheme;
+  font_scale: number;
+  email_dispatch: boolean;
+  system_push: boolean;
+  weekly_roundups: boolean;
+  screen_reader_optimized: boolean;
+  updated_at: string;
+};
+
+declare global {
+  var __okkhorSettingsPool: Pool | undefined;
+  var __okkhorPostgresSettingsRepository: SettingsRepository | undefined;
+}
+
+function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences {
+  return {
+    userId: row.user_id,
+    theme: row.theme,
+    fontScale: row.font_scale,
+    emailDispatch: row.email_dispatch,
+    systemPush: row.system_push,
+    weeklyRoundups: row.weekly_roundups,
+    screenReaderOptimized: row.screen_reader_optimized,
+    updatedAt: row.updated_at,
+  };
+}
+
+function getPool() {
+  if (!globalThis.__okkhorSettingsPool) {
+    globalThis.__okkhorSettingsPool = new Pool(getPostgresPoolConfig());
+  }
+
+  return globalThis.__okkhorSettingsPool;
+}
+
+function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
+  return {
+    async getPreferences(userId) {
+      const result = await pool.query<PostgresMemberPreferencesRow>(
+        `
+          SELECT user_id, theme, font_scale, email_dispatch, system_push,
+                 weekly_roundups, screen_reader_optimized, updated_at
+          FROM member_preferences
+          WHERE user_id = $1
+          LIMIT 1
+        `,
+        [userId],
+      );
+
+      return result.rows[0] ? mapPreferencesRow(result.rows[0]) : undefined;
+    },
+    async upsertPreferences(preferences) {
+      const result = await pool.query<PostgresMemberPreferencesRow>(
+        `
+          INSERT INTO member_preferences (
+            user_id, theme, font_scale, email_dispatch, system_push,
+            weekly_roundups, screen_reader_optimized, updated_at
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT (user_id) DO UPDATE SET
+            theme = EXCLUDED.theme,
+            font_scale = EXCLUDED.font_scale,
+            email_dispatch = EXCLUDED.email_dispatch,
+            system_push = EXCLUDED.system_push,
+            weekly_roundups = EXCLUDED.weekly_roundups,
+            screen_reader_optimized = EXCLUDED.screen_reader_optimized,
+            updated_at = EXCLUDED.updated_at
+          RETURNING user_id, theme, font_scale, email_dispatch, system_push,
+                    weekly_roundups, screen_reader_optimized, updated_at
+        `,
+        [
+          preferences.userId,
+          preferences.theme,
+          preferences.fontScale,
+          preferences.emailDispatch,
+          preferences.systemPush,
+          preferences.weeklyRoundups,
+          preferences.screenReaderOptimized,
+          preferences.updatedAt,
+        ],
+      );
+
+      return result.rows[0] ? mapPreferencesRow(result.rows[0]) : preferences;
+    },
+  };
+}
+
+export function getPostgresSettingsRepository(): SettingsRepository {
+  if (!globalThis.__okkhorPostgresSettingsRepository) {
+    globalThis.__okkhorPostgresSettingsRepository = createPostgresSettingsRepository(getPool());
+  }
+
+  return globalThis.__okkhorPostgresSettingsRepository;
+}
