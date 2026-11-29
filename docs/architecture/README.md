@@ -33,6 +33,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `settings-slice.md` - twentieth product slice: member account settings (`/settings`) — an editable display name + email and a persisted `MemberPreferences` record (theme, font size, notification and accessibility toggles), as a new `settings` module (status: Implemented)
 - `feedback-slice.md` - twenty-first product slice: member feedback (`/feedback`) — a category + message + optional contact-email form persisted per member, as a new `feedback` module (status: Implemented)
 - `curriculum-slice.md` - twenty-second product slice: administrator curriculum control (`/admin/curriculum`) — a curatable, draft→published class-level syllabus, as a new `curriculum` module (status: Implemented)
+- `payments-slice.md` - twenty-third product slice: administrator payments & revenue (`/admin/payments`) — a record-then-settle revenue ledger in whole taka, as a new `payments` module (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions

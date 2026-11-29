@@ -80,6 +80,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/settings/ui/settings-workbench.tsx` | the account/appearance/notifications/accessibility form `useState` and one combined Save handler (two `PATCH` feeds) | drives `PATCH /api/auth/profile` (display name + email) and `PATCH /api/settings` (preferences) in one `Promise.all`; rendered on `/settings` |
 | `src/modules/feedback/ui/feedback-form.tsx` | the category/message/email form `useState` and one submit handler | drives `POST /api/feedback`; shows a delivery confirmation and clears the message, no navigation; rendered on `/feedback` |
 | `src/modules/curriculum/ui/curriculum-console.tsx` | the create-unit form `useState` (title/level/subject/summary) and one publish/status toggle handler | drives `POST`/`PATCH /api/curriculum` and calls `router.refresh()`; exports `levelLabel`; rendered on `/admin/curriculum` |
+| `src/modules/payments/ui/payments-console.tsx` | the record-entry form `useState` (label/source/amount) and one settle/reopen handler | drives `POST`/`PATCH /api/payments` and calls `router.refresh()`; renders on `/admin/payments` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -216,6 +217,16 @@ route), then calls `router.refresh()` so the server page re-reads and the hero c
 `app/admin/curriculum/page.tsx` stays a server component: it resolves the viewer, asserts the `admin`
 gate (`canCurate`), reads the roster server-side, and passes the units down as serializable props. The
 unit **store** is read and written server-side only; no credential ever becomes client state.
+
+The payments slice adds **one** island — `payments-console.tsx`, the record-entry form over a ledger of
+entries on `/admin/payments`. It owns the label/source/amount `useState` and, on submit, posts once to
+`/api/payments` (the ledger row's Settle / Reopen control `PATCH`es the same route), then calls
+`router.refresh()` so the server page re-reads and the hero totals update. The shared money/stream
+formatting lives in the server-safe `payment-format.ts` (`formatTaka`, `revenueSourceLabel`), so the
+page's hero totals and the island's rows render identically. `app/admin/payments/page.tsx` stays a
+server component: it resolves the viewer, asserts the `admin` gate (`canManagePayments`), reads the
+ledger server-side, and passes the entries down as serializable props. The revenue **store** is read and
+written server-side only; no credential ever becomes client state.
 
 ## 6. Import Graph Nuance
 
