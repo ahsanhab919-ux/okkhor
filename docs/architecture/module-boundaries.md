@@ -86,6 +86,7 @@ src/modules/identity/
                   credential-auth-panel.tsx, protected-workspace-shell.tsx,
                   profile-card.tsx      (server-safe member header)
                   email-settings-form.tsx (owner-only account-email island on /profile)
+                  security-workbench.tsx (the active-sessions + change-password island on /settings/security)
 ```
 
 `identity` is the reference example for the layering. New modules should follow it.
@@ -397,6 +398,7 @@ src/modules/settings/
                   postgres-settings-repository.ts
   api/            settings-http.ts             (response + error shaping)
   ui/             settings-workbench.tsx        (the account/appearance/notifications/accessibility island)
+                  settings-nav.tsx             (the shared Account | Security sub-nav)
 ```
 
 `settings` owns a member's persisted account preferences (`MemberPreferences`): one row per member in
@@ -745,6 +747,15 @@ Current dependency edges (verified in code):
   resolved in `app/api/communications/communications-actor.ts`, and the publish fan-out joins identity
   and `notifications` in `app/api/communications/broadcast-producers.ts`, so `communications` imports no
   other module ([broadcast-center-slice.md](broadcast-center-slice.md) §7, §8).
+- The **security-settings slice** adds **no new module** and **no new cross-module edge**. It widens
+  `identity` — three `application` use cases (`listActiveSessions`, `revokeSession`, `changePassword`),
+  one domain type (`ActiveSessionSummary`), one schema (`passwordChangeSchema`), two error codes, and
+  one `ui` island (`security-workbench.tsx`) — none of which imports another domain module. It adds one
+  shared `ui` file to `settings` (`settings-nav.tsx`), which also imports no other domain module (it
+  links only). The three endpoints (`app/api/auth/sessions`, `app/api/auth/sessions/[id]`,
+  `app/api/auth/password`) and the `/settings/security` page are composed in `app/**`, with the
+  owner-scoped actor resolved in `app/api/auth/security-actor.ts`, so neither module gains an edge to
+  the other ([security-settings-slice.md](security-settings-slice.md) §7, §8).
 
 Rules that follow:
 

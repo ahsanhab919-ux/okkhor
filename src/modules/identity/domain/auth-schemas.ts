@@ -90,9 +90,20 @@ export const profileUpdateSchema = z
     message: "Provide a display name or an email to update.",
   });
 
+/**
+ * The owner-only password change behind `PATCH /api/auth/password`
+ * (`security-settings-slice.md` §6.3): the current password to prove possession, and a new password
+ * that must satisfy the same policy as registration.
+ */
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1, "Enter your current password."),
+  newPassword: passwordSchema,
+});
+
 export type RegistrationInput = z.infer<typeof registrationSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ProfileEmailUpdateInput = z.infer<typeof profileEmailUpdateSchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;

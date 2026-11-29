@@ -14,6 +14,8 @@ import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToke
 import {
   type LoginInput,
   loginSchema,
+  type PasswordChangeInput,
+  passwordChangeSchema,
   type PasswordResetConfirmInput,
   passwordResetConfirmSchema,
   type PasswordResetRequestInput,
@@ -26,6 +28,7 @@ import {
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
+  ActiveSessionSummary,
   AuthSessionRecord,
   AuthSuccess,
   MemberRosterEntry,
@@ -516,4 +519,94 @@ export async function listScholarRecipients(actor: { id: string; roles: UserRole
   const users = await getAuthRepository().listUsers();
 
   return users.filter((user) => user.roles.includes("scholar")).map(toBroadcastRecipient);
+}
+
+/**
+ * The owner's own active sessions, newest first. A session is active when it is neither revoked nor
+ * expired. `currentSessionId` (from the caller's access token) marks the session the owner is using
+ * now. Returns only the `ActiveSessionSummary` view — never the refresh-token hash
+ * (`security-settings-slice.md` §5, §6.1).
+ */
+export async function listActiveSessions(
+  actor: { id: string },
+  currentSessionId: string,
+): Promise<ActiveSessionSummary[]> {
+  const sessions = await getAuthRepository().listSessionsByUserId(actor.id);
+  const now = Date.now();
+
+  return sessions
+    .filter((session) => !session.revokedAt && new Date(session.expiresAt).getTime() > now)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt,
+      expiresAt: session.expiresAt,
+      isCurrent: session.id === currentSessionId,
+    }));
+}
+
+/**
+ * Revokes one of the caller's **own** sessions (`security-settings-slice.md` §6.2). A session that is
+ * unknown or belongs to someone else both raise `AUTH_SESSION_NOT_FOUND` (404), so the endpoint
+ * reveals nothing about other members' sessions.
+ */
+export async function revokeSession(
+  actor: { id: string },
+  sessionId: string,
+): Promise<{ id: string; revokedAt: string }> {
+  const repository = getAuthRepository();
+  const session = await repository.getSessionById(sessionId);
+
+  if (!session || session.userId !== actor.id) {
+    throw new AuthError("Session not found.", "AUTH_SESSION_NOT_FOUND", 404);
+  }
+
+  const revokedAt = new Date().toISOString();
+  session.revokedAt = revokedAt;
+  await repository.updateSession(session);
+
+  return { id: session.id, revokedAt };
+}
+
+/**
+ * Changes the caller's password (`security-settings-slice.md` §6.3). The current password must match
+ * or the change is refused with `AUTH_PASSWORD_MISMATCH` (400) and nothing is written. On success,
+ * every **other** session is revoked while the caller's current session keeps working — a password
+ * change invalidates other devices without ejecting the person who just changed it.
+ */
+export async function changePassword(
+  actor: { id: string },
+  currentSessionId: string,
+  input: PasswordChangeInput,
+): Promise<{ changed: true }> {
+  const parsed = parseSchema(passwordChangeSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (!(await compare(parsed.currentPassword, user.passwordHash))) {
+    throw new AuthError("Your current password is incorrect.", "AUTH_PASSWORD_MISMATCH", 400);
+  }
+
+  const now = new Date().toISOString();
+  user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
+  user.passwordUpdatedAt = now;
+  user.updatedAt = now;
+  await repository.updateUser(user);
+
+  const sessions = await repository.listSessionsByUserId(user.id);
+
+  await Promise.all(
+    sessions
+      .filter((session) => session.id !== currentSessionId && !session.revokedAt)
+      .map(async (session) => {
+        session.revokedAt = new Date().toISOString();
+        await repository.updateSession(session);
+      }),
+  );
+
+  return { changed: true };
 }

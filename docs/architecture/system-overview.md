@@ -32,6 +32,9 @@ At the current stage the deployed product is intentionally narrow:
 - member profile pages — the owner's `/profile` and a public footprint at `/u/[id]`
 - member account settings (`/settings`) — an editable display name and email plus a persisted
   per-member preferences record (theme, font size, and notification and accessibility toggles)
+- member security settings (`/settings/security`) — the account's active sessions, each revocable on
+  its own, and a change-password form that signs out every other session (see
+  [security-settings-slice.md](security-settings-slice.md))
 - a per-member feedback form (`/feedback`) — a categorised message with an optional contact email,
   persisted per submission and attributed to its author
 - an administrator curriculum console (`/admin/curriculum`) — curate a class-level syllabus unit as a
@@ -245,6 +248,17 @@ have no backing and are omitted rather than faked, and only the two segments the
 every member, and scholars — are offered; the reach figures are live recipient counts
 ([broadcast-center-slice.md](broadcast-center-slice.md) §4, §8, §9).
 
+The **security-settings slice** adds the member Security settings (`/settings/security`), aligned to
+the Stitch "Security Settings" screen that the settings slice deliberately left as an honest omission.
+It adds **no new module and no migration**: everything is backed by the existing `auth_sessions` table
+and identity's existing session reads and writes. The page lists the caller's own active sessions
+(created time, expiry, and a "This device" marker), lets them sign out any other session, and offers a
+change-password form that — on success — revokes every session except the one the member is using.
+Every operation is owner-scoped with no role check, and a foreign or unknown session id returns `404`,
+so the endpoints cannot probe for other members' sessions. Two-factor authentication, per-device
+labels, and a billing section have no backing and are omitted rather than faked
+([security-settings-slice.md](security-settings-slice.md) §4, §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -297,7 +311,7 @@ visibility — only an explicit hide/restore action does
 
 | Module | Location | Responsibility | Status |
 | --- | --- | --- | --- |
-| `identity` | `src/modules/identity/**` | Registration, login, sessions, password reset, route protection | Implemented |
+| `identity` | `src/modules/identity/**` | Registration, login, sessions (owner listing + revocation), password change, password reset, route protection | Implemented |
 | `platform` | `src/modules/platform/**` | Runtime status/highlights, the cross-cutting ephemeral store, and the notification channels (SMS/email/log) | Implemented |
 | `experience` | `src/modules/experience/**` | Public site content and presentational/UI building blocks | Implemented |
 | `content` | `src/modules/content/**` | Research-item comprehension: published list/detail read path | Implemented (read path) |
