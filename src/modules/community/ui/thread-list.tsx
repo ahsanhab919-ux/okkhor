@@ -4,6 +4,7 @@ import React from "react";
 import type { CommunityThreadSummary, ThreadVoteValue } from "@/src/modules/community/domain/community-types";
 import { Icon } from "@/src/modules/experience/ui";
 
+import { ThreadSaveControls } from "./thread-save-controls";
 import { ThreadVoteControls } from "./thread-vote-controls";
 
 function excerpt(body: string) {
@@ -50,7 +51,8 @@ function postedAgo(iso: string) {
  * hidden threads. `authors` is an optional id→display-name map the composition root resolves; the
  * byline is simply omitted on surfaces that do not know it. `viewerVotes` is likewise optional:
  * when the composition root passes it, each card grows the vote column seeded with the viewer's own
- * votes (`community-ranking-slice.md` §9).
+ * votes (`community-ranking-slice.md` §9). `viewerSaves` is the save analogue: when passed, each card
+ * grows the save control seeded with the viewer's own saves (`thread-saves-slice.md` §8).
  */
 export function ThreadList({
   threads,
@@ -59,6 +61,9 @@ export function ThreadList({
   authors,
   viewerVotes,
   canVote = false,
+  viewerSaves,
+  canSave = false,
+  savedView = false,
 }: {
   threads: CommunityThreadSummary[];
   emptyMessage?: string;
@@ -70,6 +75,12 @@ export function ThreadList({
   viewerVotes?: Record<string, ThreadVoteValue>;
   /** Whether the viewer may cast a vote; the arrows render disabled when false. */
   canVote?: boolean;
+  /** When present, each card shows the save control seeded with the viewer's own saves. */
+  viewerSaves?: Record<string, boolean>;
+  /** Whether the viewer may save; a signed-out reader gets a sign-in affordance when false. */
+  canSave?: boolean;
+  /** Whether the list is the `?saved=1` view, so unsaving a thread drops its card out. */
+  savedView?: boolean;
 }) {
   if (threads.length === 0) {
     return <p>{emptyMessage}</p>;
@@ -115,6 +126,14 @@ export function ThreadList({
                     <Icon className="icon-xs" name="community" />
                     {thread.replyCount} {thread.replyCount === 1 ? "reply" : "replies"}
                   </span>
+                  {viewerSaves ? (
+                    <ThreadSaveControls
+                      canSave={canSave}
+                      initialSaved={viewerSaves[thread.id] ?? false}
+                      refreshOnChange={savedView}
+                      threadId={thread.id}
+                    />
+                  ) : null}
                 </div>
               </div>
             </div>

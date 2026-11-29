@@ -10,7 +10,7 @@ Define the data the system owns: the domain types the code speaks in, the Postgr
 that persists them, the in-memory equivalent used in tests, and the optional ephemeral store.
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
-`community_thread_votes`,
+`community_thread_votes`, `community_thread_saves`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
 `media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, `revenue_entries`,
 `video_productions`, and `announcements`,
@@ -250,12 +250,17 @@ Related types: `ModerationState = "visible" | "hidden"`, `ModerationAction = "hi
 `ThreadSort = "newest" | "top" | "trending"`,
 `ThreadVoteInput` (`{ value: ThreadVoteValue | 0 }`, `0` clears),
 `ThreadVoteResult` (`{ threadId, score, myVote }`), and `RecentReply` (`{ reply, thread }`) —
+and the save vocabulary —
+`ThreadSave` (`{ threadId, userId, savedAt }`),
+`ThreadSaveInput` (`{ saved: boolean }`, the intended final state),
+`ThreadSaveResult` (`{ threadId, saved }`) —
 and `CommunityRepository`
 (`listThreads`, `listThreadsByAuthor`, `listDistinctCategories`, `listThreadsByCategory`,
 `getThreadById`, `createThread`, `listRepliesByThreadId`, `createReply`,
 `getReplyById`, `updateThreadModeration`, `updateReplyModeration`,
 `createReport`, `getReportById`, `listReports`, `updateReport`,
-`setThreadVote`, `clearThreadVote`, `getThreadScore`, `listThreadVotesByVoter`, `listRecentReplies`).
+`setThreadVote`, `clearThreadVote`, `getThreadScore`, `listThreadVotesByVoter`, `listRecentReplies`,
+`setThreadSave`, `clearThreadSave`, `listThreadSavesByUser`, `listThreadsSavedByUser`).
 `createReport` is **idempotent per member and item** — the unique triple
 `(reporterId, targetType, targetId)` means a second report by the same member on the same item
 returns the pre-existing report rather than creating a duplicate (`member-reporting-slice.md` §5).
@@ -797,7 +802,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129190000_create_announcements.cjs` (see
 [broadcast-center-slice.md](broadcast-center-slice.md)); and `community_thread_votes` (§3.21) by
 `migrations/20261129200000_create_community_thread_votes.cjs` (see
-[community-ranking-slice.md](community-ranking-slice.md)).
+[community-ranking-slice.md](community-ranking-slice.md)); and `community_thread_saves` (§3.22) by
+`migrations/20261129210000_create_community_thread_saves.cjs` (see
+[thread-saves-slice.md](thread-saves-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1326,7 +1333,32 @@ updated_at = EXCLUDED.updated_at`) and clearing is a plain
 `COALESCE((SELECT SUM(value) …), 0)::int` subquery added to the list/author/category reads. The
 migration creates one brand-new table, so it rewrites no existing row.
 
-### 3.22 Migration Operations
+### 3.22 `community_thread_saves`
+
+A single member's bookmark on a single thread. Created by
+`migrations/20261129210000_create_community_thread_saves.cjs`
+([thread-saves-slice.md](thread-saves-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `thread_id` | `text` | not null |
+| `user_id` | `text` | not null |
+| `saved_at` | `text` | not null |
+
+Composite primary key `(thread_id, user_id)` — the pair is the identity of a save, so one member
+holds at most one bookmark per thread and a duplicate is impossible at the database
+(`thread-saves-slice.md` §5, §9). Index
+`community_thread_saves_user_id_saved_at_thread_id_idx` on `(user_id, saved_at, thread_id)` to
+support the per-user, newest-saved-first read (the hub seeds each card's save state in one query
+rather than one per card, and `?saved=1` reads the same index); the primary key already covers the
+`thread_id` lookup. There is **no cross-table foreign key**: `thread_id` and `user_id` store bare
+ids as `text` (matching `author_id`/`voter_id`), so modules stay decoupled. The save is an
+**idempotent write**
+(`INSERT … ON CONFLICT (thread_id, user_id) DO NOTHING`, so a re-save keeps the original `saved_at`)
+and clearing is a plain `DELETE … WHERE thread_id = $1 AND user_id = $2`. The migration creates one
+brand-new table, so it rewrites no existing row.
+
+### 3.23 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1361,7 +1393,10 @@ drops `revenue_entries` (a single table, no indexes) and touches no other table;
 video-productions migration's `down` drops `video_productions` (a single table, no indexes) and
 touches no other table; and the announcements migration's `down` drops `announcements` (a single
 table, no indexes) and touches no other table; and the community-thread-votes migration's `down`
-drops `community_thread_votes` (and with it its single index) and touches no other table.
+drops `community_thread_votes` (and with it its single index) and touches no other table; and the
+community-thread-saves migration's `down` drops the index
+(`community_thread_saves_user_id_saved_at_thread_id_idx`) then `community_thread_saves`, and
+touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1415,10 +1450,12 @@ turns into a `409`). Like the other stores it is cached on `globalThis`
 ### 4.4 Community store
 
 Defined in `src/modules/community/infrastructure/community-store.ts`. `CommunityStore` holds
-four `Map`s: `threads: Map<string, CommunityThread>`, `replies: Map<string, CommunityReply>`,
-`reports: Map<string, CommunityReport>` keyed by `id`, and
+five `Map`s: `threads: Map<string, CommunityThread>`, `replies: Map<string, CommunityReply>`,
+`reports: Map<string, CommunityReport>` keyed by `id`,
 `threadVotes: Map<string, ThreadVote>` keyed `${threadId}:${voterId}` (so one vote per member per
-thread is structural, mirroring the composite primary key). `listThreads` filters to visible threads unless
+thread is structural, mirroring the composite primary key), and
+`threadSaves: Map<string, ThreadSave>` keyed `${threadId}:${userId}` (one bookmark per member per
+thread, mirroring its composite primary key). `listThreads` filters to visible threads unless
 `includeHidden`, orders by the requested `sort` (`newest` sorts by `createdAt`/`id` descending and
 applies the keyset cursor; `top` and `trending` are bounded leaderboards sorted by derived score
 descending, `trending` also dropping threads older than the 7-day window), derives
@@ -1443,7 +1480,13 @@ mirror the vote path: `setThreadVote` upserts the `${threadId}:${voterId}` entry
 existing `createdAt` when the member already had a vote), `clearThreadVote` deletes it,
 `getThreadScore` sums the thread's votes, `listThreadVotesByVoter` returns the member's votes for
 the given thread ids, and `listRecentReplies` filters to visible replies on visible threads, sorts
-`createdAt`/`id` descending, pairs each with its thread, and truncates to the limit. Like the other stores
+`createdAt`/`id` descending, pairs each with its thread, and truncates to the limit. The save methods
+mirror the bookmark path: `setThreadSave` upserts the `${threadId}:${userId}` entry (preserving the
+existing `savedAt` when the member already had a save, so a repeat is a no-op), `clearThreadSave`
+deletes it, `listThreadSavesByUser` returns the member's saves for the given thread ids (the per-card
+seed), and `listThreadsSavedByUser` filters to the member's saves on **visible** threads, orders by
+`savedAt`/`threadId` descending, derives `replyCount`/`score` for each, and truncates to the limit.
+Like the other stores
 it is cached on `globalThis`
 (`__okkhorCommunityStore`) and replaced between tests by `resetCommunityStoreForTesting()`.
 
@@ -1691,6 +1734,13 @@ upsert `INSERT … ON CONFLICT (thread_id, voter_id) DO UPDATE`, `clearThreadVot
 `getThreadScore` a single `SUM`, `listThreadVotesByVoter` a `voter_id = $1 AND thread_id =
 ANY($2::text[])` select, and `listRecentReplies` a `community_replies ⨝ community_threads` join
 filtered to visible rows on both sides, ordered `created_at DESC, id DESC` and limited.
+The save additions (`thread-saves-slice.md` §9) keep the same shape: `setThreadSave` is the
+idempotent `INSERT … ON CONFLICT (thread_id, user_id) DO NOTHING` (so a re-save keeps the original
+`saved_at`), `clearThreadSave` a plain `DELETE`, `listThreadSavesByUser` a `user_id = $1 AND
+thread_id = ANY($2::text[])` select, and `listThreadsSavedByUser` a
+`community_thread_saves ⨝ community_threads` join filtered to visible threads, ordered
+`saved_at DESC, thread_id DESC` and limited (backed by
+`community_thread_saves_user_id_saved_at_thread_id_idx`).
 
 ### 5.7 Search repository
 
@@ -2047,6 +2097,7 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/community/infrastructure/community-store.ts` — in-memory community store
 - `src/modules/community/infrastructure/postgres-community-repository.ts` — community SQL implementation
 - `migrations/20261129200000_create_community_thread_votes.cjs` — `community_thread_votes` schema of record (thread up/down votes)
+- `migrations/20261129210000_create_community_thread_saves.cjs` — `community_thread_saves` schema of record (member thread bookmarks)
 - `migrations/20261128130000_create_saved_items.cjs` — `saved_items` schema of record
 - `migrations/20261128140000_add_member_author_indexes.cjs` — member-author indexes for the profile reads
 - `migrations/20261128170000_add_topic_browse_indexes.cjs` — GIN tag index on `content_items` and category index on `community_threads` for the browse reads

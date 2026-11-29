@@ -1,6 +1,6 @@
 # Thread Saves Slice
 
-- Status: `Proposed` (thirtieth product slice; decisions recorded in §13)
+- Status: `Implemented` (thirtieth product slice; decisions recorded in §13)
 - Related ADRs: `ADR-001` (Modular Monolith), `ADR-004` (Persistence Driver Selection), `ADR-009` (NB-UX)
 - Related slice notes: `community-ranking-slice.md`, `community-slice.md`, `library-slice.md`
 - Owner: `Engineering Lead`

@@ -15,6 +15,7 @@ import {
   moderateReplySchema,
   moderateThreadSchema,
   resolveReportSchema,
+  threadSaveSchema,
   threadVoteSchema,
 } from "@/src/modules/community/domain/community-schemas";
 import type {
@@ -35,6 +36,8 @@ import type {
   ReportQueueEntry,
   ReportStatus,
   ResolveReportInput,
+  ThreadSaveInput,
+  ThreadSaveResult,
   ThreadSort,
   ThreadVoteInput,
   ThreadVoteResult,
@@ -528,4 +531,68 @@ export async function setThreadVote(
     score: await repository.getThreadScore(threadId),
     myVote: parsed.value,
   };
+}
+
+/**
+ * The acting member's own saves across `threadIds`, keyed by thread id — the hub seeds each card's
+ * saved state from this in one query, mirroring `listViewerThreadVotes`
+ * (`thread-saves-slice.md` §5).
+ */
+export async function listViewerThreadSaves(
+  actor: CommunityActor,
+  threadIds: string[],
+): Promise<Record<string, boolean>> {
+  if (threadIds.length === 0) {
+    return {};
+  }
+
+  const saves = await getCommunityRepository().listThreadSavesByUser(actor.id, threadIds);
+
+  return Object.fromEntries(saves.map((save) => [save.threadId, true]));
+}
+
+/**
+ * Saves or unsaves the member's thread bookmark, then returns the caller's resulting state.
+ * Role-free, like posting; idempotent, because the caller sends the intended final state rather than
+ * a toggle (`thread-saves-slice.md` §5, §6.1).
+ */
+export async function setThreadSave(
+  actor: CommunityActor,
+  threadId: string,
+  input: ThreadSaveInput,
+): Promise<ThreadSaveResult> {
+  const parsed = parseCommunitySchema(threadSaveSchema, input);
+  const repository = getCommunityRepository();
+  const thread = await repository.getThreadById(threadId);
+
+  if (!thread || thread.moderationState === "hidden") {
+    throw new CommunityError("Thread was not found.", "COMMUNITY_THREAD_NOT_FOUND", 404);
+  }
+
+  if (parsed.saved) {
+    await repository.setThreadSave({
+      threadId,
+      userId: actor.id,
+      savedAt: new Date().toISOString(),
+    });
+  } else {
+    await repository.clearThreadSave(threadId, actor.id);
+  }
+
+  return { threadId, saved: parsed.saved };
+}
+
+export type ListSavedThreadsInput = {
+  limit?: number;
+};
+
+/**
+ * The member's saved threads, newest-saved first and visible-only — the `?saved=1` hub read. Called
+ * at the composition root, scoped to the caller (`thread-saves-slice.md` §5, §6.2).
+ */
+export async function listSavedThreads(
+  actor: CommunityActor,
+  input: ListSavedThreadsInput = {},
+): Promise<CommunityThreadSummary[]> {
+  return getCommunityRepository().listThreadsSavedByUser(actor.id, { limit: normalizeLimit(input.limit) });
 }

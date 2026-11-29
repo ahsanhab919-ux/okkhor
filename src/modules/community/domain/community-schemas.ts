@@ -72,6 +72,14 @@ export const threadVoteSchema = z.object({
   }),
 });
 
+/**
+ * The save payload: the member's intended final state, so the write is idempotent. `true` saves the
+ * thread, `false` removes it (`thread-saves-slice.md` §5, §6.1).
+ */
+export const threadSaveSchema = z.object({
+  saved: z.boolean({ message: "A save must be true (save) or false (remove)." }),
+});
+
 export type CreateThreadPayload = z.infer<typeof createThreadSchema>;
 export type CreateReplyPayload = z.infer<typeof createReplySchema>;
 export type ModerateThreadPayload = z.infer<typeof moderateThreadSchema>;
@@ -79,3 +87,4 @@ export type ModerateReplyPayload = z.infer<typeof moderateReplySchema>;
 export type CreateReportPayload = z.infer<typeof createReportSchema>;
 export type ResolveReportPayload = z.infer<typeof resolveReportSchema>;
 export type ThreadVotePayload = z.infer<typeof threadVoteSchema>;
+export type ThreadSavePayload = z.infer<typeof threadSaveSchema>;
