@@ -4048,3 +4048,96 @@ a.tab-row__tab--active {
     padding: 18px;
   }
 }
+
+/* The member feedback surface — the Stitch "Share Your Thoughts" idiom: a category select, a
+   message box and an optional contact email over one submit action, with two informational cards.
+   A submission is validated and persisted per member; nothing consumes the queue yet. */
+.feedback-page {
+  display: grid;
+  gap: 28px;
+}
+
+.feedback-form {
+  display: grid;
+  gap: 20px;
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container-low);
+}
+
+.feedback-form__field {
+  display: grid;
+  gap: 8px;
+}
+
+.feedback-form__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.feedback-form select,
+.feedback-form textarea,
+.feedback-form input {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+}
+
+.feedback-form textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.feedback-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.feedback-form__note {
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.feedback-help {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.feedback-help__card {
+  display: grid;
+  gap: 8px;
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container);
+}
+
+.feedback-help__card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.feedback-help__card p {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.feedback-help__link {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+

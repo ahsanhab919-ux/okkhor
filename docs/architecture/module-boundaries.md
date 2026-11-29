@@ -410,13 +410,39 @@ The acting member is resolved in the composition root (`app/api/settings/setting
 `PATCH /api/auth/profile` route through a new `updateProfile` use case, so the two surfaces join in
 `app/**` and `settings` imports no other domain module ([settings-slice.md](settings-slice.md) §7, §8).
 
+### 5.14 `feedback` — implemented, fully layered
+
+```
+src/modules/feedback/
+  domain/         feedback-types.ts, feedback-errors.ts,
+                  feedback-config.ts           (default category + driver selector)
+                  feedback-schemas.ts           (create-submission schema)
+  application/    feedback-service.ts          (parse + submit use case)
+  infrastructure/ feedback-repository.ts       (driver selector)
+                  feedback-store.ts             (in-memory repository)
+                  postgres-feedback-repository.ts
+  api/            feedback-http.ts             (response + error shaping)
+  ui/             feedback-form.tsx            (the category/message/email island)
+```
+
+`feedback` owns a member's submitted feedback (`FeedbackSubmission`): an **append-only** row per
+submission in its single `feedback_submissions` table, keyed by a surrogate `id` and recording the
+`authorId`, so every submission is attributable to its author but a member may send many. It holds
+only the member's message, the resolved category, and an optional contact email — no credential and no
+attachment. It depends on `platform` for the shared Postgres pool config
+(`postgres-feedback-repository.ts` imports `getPostgresPoolConfig`) — the same leaf edge the other
+storage modules use — and imports identity **types only** (`UserRole`). The acting member is resolved
+in the composition root (`app/api/feedback/feedback-actor.ts`, `app/feedback-session.ts`) and the
+`/feedback` page is composed in `app/**`, so `feedback` imports no other domain module
+([feedback-slice.md](feedback-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, and `settings`.
+  `sessions`, `media`, `settings`, and `feedback`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -566,6 +592,13 @@ Current dependency edges (verified in code):
   the account edit (display name + email) is a **widening of identity's existing**
   `PATCH /api/auth/profile` route (through the new `updateProfile` use case), not a new cross-module
   edge ([settings-slice.md](settings-slice.md) §7, §8).
+- The **feedback slice** adds one new module (`feedback`, §5.14) and one edge: `feedback` depends on
+  `platform` for the shared Postgres pool config (`postgres-feedback-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the `/feedback` page and the one
+  feedback endpoint are composed in `app/**` (`app/feedback-session.ts`, `app/api/feedback/**`), and
+  the actor is resolved in `app/api/feedback/feedback-actor.ts`, so `feedback` imports no other module
+  ([feedback-slice.md](feedback-slice.md) §7, §8).
 
 Rules that follow:
 

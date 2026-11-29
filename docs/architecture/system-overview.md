@@ -32,6 +32,8 @@ At the current stage the deployed product is intentionally narrow:
 - member profile pages — the owner's `/profile` and a public footprint at `/u/[id]`
 - member account settings (`/settings`) — an editable display name and email plus a persisted
   per-member preferences record (theme, font size, and notification and accessibility toggles)
+- a per-member feedback form (`/feedback`) — a categorised message with an optional contact email,
+  persisted per submission and attributed to its author
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
   (`/admin/community/reports`)
@@ -187,11 +189,18 @@ the account display name and email the page edits alongside live in `identity`, 
 persists preferences only, never contact points or credentials, and the `light`/`system` theme
 choices are saved before a live light theme exists ([settings-slice.md](settings-slice.md) §8, §9).
 
+The **feedback slice** adds a member feedback surface (`/feedback`), aligned to the Stitch "Share Your
+Thoughts" screen. The `feedback` module stores one `feedback_submissions` row per submission (an
+append-only table keyed by a surrogate id and recording the `authorId`) behind its own driver variable
+(`FEEDBACK_STORAGE_DRIVER`); a submission carries only the member's message, the resolved category,
+and an optional contact email, so it holds no credential and no attachment, and no surface reads it
+back yet ([feedback-slice.md](feedback-slice.md) §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
    (`/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/admin/:path*`,
-   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`). It
+   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`, `/feedback/:path*`). It
    verifies the access-token cookie at the edge and redirects to `/auth?next=…` when the token
    is missing or invalid.
 2. **Route handler** (`app/api/**/route.ts`) or **server component** (`app/**/page.tsx`)
@@ -248,6 +257,7 @@ visibility — only an explicit hide/restore action does
 | `sessions` | `src/modules/sessions/**` | Journal-club sessions on published research items: host scheduling, edit/cancel, and going/not-going RSVPs | Implemented |
 | `media` | `src/modules/media/**` | Bulk upload & ingestion: media batches, object storage (R2/S3-compatible), presigned direct uploads, upload verification, and asset tagging | Implemented |
 | `settings` | `src/modules/settings/**` | Per-member account preferences for the `/settings` surface: persisted theme, font size, and notification/accessibility toggles | Implemented |
+| `feedback` | `src/modules/feedback/**` | Per-member feedback for the `/feedback` surface: an append-only, author-attributed submission (category, message, optional contact email) | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a
