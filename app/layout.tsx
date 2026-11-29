@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { getLocale } from "./i18n";
+
 import "./globals.css";
 
 // Stitch design system typography: Manrope for headlines, Inter for body/label, Hind Siliguri for Bangla.
@@ -33,11 +35,13 @@ type RootLayoutProps = {
   children: ReactNode;
 };
 
-export default function RootLayout({ children }: RootLayoutProps) {
+export default async function RootLayout({ children }: RootLayoutProps) {
+  const locale = await getLocale();
+
   return (
     <html
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
-      lang="en"
+      lang={locale}
     >
       <body>{children}</body>
     </html>

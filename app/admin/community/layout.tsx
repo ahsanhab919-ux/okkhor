@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import React from "react";
 
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 
 import { getCommunityViewer } from "../../community-session";
 
@@ -26,7 +26,7 @@ export default async function AdminCommunityLayout({ children }: AdminCommunityL
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="COMMUNITY MODERATION" title="Moderation Queue">
+      <WorkspaceShell eyebrow="COMMUNITY MODERATION" title="Moderation Queue">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -40,13 +40,13 @@ export default async function AdminCommunityLayout({ children }: AdminCommunityL
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
   return (
-    <ProtectedWorkspaceShell eyebrow="COMMUNITY MODERATION" title="Moderation Queue">
+    <WorkspaceShell eyebrow="COMMUNITY MODERATION" title="Moderation Queue">
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -5,7 +5,7 @@ import React from "react";
 import { getItemForReview } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
-import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
+import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
 import { ContentReviewDecisionForm } from "@/src/modules/content/ui/content-review";
 import { Icon } from "@/src/modules/experience/ui";
 
@@ -130,7 +130,7 @@ export default async function AdminContentReviewDetailPage({ params }: AdminCont
       <header className="page-hero">
         <div>
           <div className="page-hero__tags">
-            <span className="pill">{CONTENT_STATUS_LABELS[item.status]}</span>
+            <span className="pill">{contentStatusLabel(item.status, "en")}</span>
             {item.submittedAt ? <span className="chip">{`Submitted ${formatStamp(item.submittedAt)}`}</span> : null}
           </div>
           <h1 className="page-hero__title">{item.title}</h1>
@@ -216,6 +216,15 @@ export default async function AdminContentReviewDetailPage({ params }: AdminCont
         <aside className="review-console__rail">
           <ContentReviewDecisionForm
             itemId={item.id}
+            labels={{
+              error: "The decision could not be saved.",
+              decided: "This submission has already been decided.",
+              noteLabel: "Review note (shared with the author on request changes)",
+              start: "Start review",
+              requestChanges: "Request changes",
+              publish: "Publish",
+              saving: "Saving...",
+            }}
             reviewable={reviewable}
             status={item.status}
             updatedAt={item.updatedAt}

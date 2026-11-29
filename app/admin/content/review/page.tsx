@@ -2,7 +2,7 @@ import Link from "next/link";
 import React from "react";
 
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
-import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
+import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
 
 import { getCommunityViewer } from "../../../community-session";
 
@@ -47,7 +47,7 @@ export default async function AdminContentReviewPage() {
             <article key={item.id} className="archive-card">
               <div className="archive-card__body">
                 <div>
-                  <span className="pill">{CONTENT_STATUS_LABELS[item.status]}</span>
+                  <span className="pill">{contentStatusLabel(item.status, "en")}</span>
                 </div>
                 <h3>{item.title}</h3>
                 <p lang="bn">{item.summaryBn}</p>

@@ -5,7 +5,7 @@ import React from "react";
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
-import { MEDIA_BATCH_STATUS_LABELS } from "@/src/modules/media/ui/media-status-labels";
+import { mediaBatchStatusLabel } from "@/src/modules/media/ui/media-status-labels";
 
 import { getCommunityViewer } from "../../../community-session";
 
@@ -41,7 +41,7 @@ export default async function AdminUploadDetailPage({ params }: AdminUploadDetai
       <header className="page-hero">
         <div>
           <div className="page-hero__tags">
-            <span className="pill">{MEDIA_BATCH_STATUS_LABELS[detail.batch.status]}</span>
+            <span className="pill">{mediaBatchStatusLabel(detail.batch.status, "en")}</span>
             <span className="chip">{`Created ${detail.batch.createdAt.slice(0, 10)}`}</span>
           </div>
           <h1 className="page-hero__title">{detail.batch.label}</h1>
@@ -56,7 +56,7 @@ export default async function AdminUploadDetailPage({ params }: AdminUploadDetai
         </div>
       </header>
 
-      <BulkUploadWorkbench assets={detail.assets} batch={detail.batch} />
+      <BulkUploadWorkbench assets={detail.assets} batch={detail.batch} locale="en" />
     </section>
   );
 }

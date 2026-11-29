@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type SessionsLayoutProps = {
  * The `/sessions` shell. The edge middleware already rejects unauthenticated requests; every
  * sessions endpoint re-checks the session defensively (`journal-club-sessions-slice.md` §7, §13.8).
  */
-export default function SessionsLayout({ children }: SessionsLayoutProps) {
+export default async function SessionsLayout({ children }: SessionsLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="LIVE READING" title="Journal Club Sessions">
+    <WorkspaceShell eyebrow={t(locale, "layout.sessions.eyebrow")} title={t(locale, "layout.sessions.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

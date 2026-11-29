@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { canManageMedia } from "@/src/modules/media/domain/media-authorization";
 
 import { getCommunityViewer } from "../../community-session";
@@ -26,7 +26,7 @@ export default async function AdminUploadLayout({ children }: AdminUploadLayoutP
 
   if (!viewer || !canManageMedia(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Bulk Upload & Ingestion">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Bulk Upload & Ingestion">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -40,13 +40,13 @@ export default async function AdminUploadLayout({ children }: AdminUploadLayoutP
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Bulk Upload & Ingestion">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Bulk Upload & Ingestion">
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type FeedbackLayoutProps = {
  * The `/feedback` shell. The edge middleware already rejects unauthenticated requests; the page and
  * the feedback endpoint re-check the session defensively (`feedback-slice.md` §7).
  */
-export default function FeedbackLayout({ children }: FeedbackLayoutProps) {
+export default async function FeedbackLayout({ children }: FeedbackLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="FEEDBACK" title="Share Your Thoughts">
+    <WorkspaceShell eyebrow={t(locale, "layout.feedback.eyebrow")} title={t(locale, "layout.feedback.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -6,10 +6,84 @@ import type { ArchiveTheme, MemberPreferences } from "@/src/modules/settings/dom
 
 type StatusTone = "neutral" | "success" | "error";
 
-const THEME_OPTIONS: { value: ArchiveTheme; label: string }[] = [
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-  { value: "system", label: "System" },
+/** The localized settings-workbench copy, resolved server-side and passed in as plain strings. */
+export type SettingsWorkbenchLabels = {
+  statusDefault: string;
+  statusDiscarded: string;
+  errorProfile: string;
+  errorPreferences: string;
+  statusSaved: string;
+  errorSave: string;
+  fullName: string;
+  fullNamePlaceholder: string;
+  emailAddress: string;
+  emailPlaceholder: string;
+  emailHint: string;
+  appearanceTitle: string;
+  themeLabel: string;
+  themeDark: string;
+  themeLight: string;
+  themeSystem: string;
+  fontScaleLabel: string;
+  fontScaleCompact: string;
+  fontScaleSpacious: string;
+  notificationsTitle: string;
+  emailDispatchLabel: string;
+  emailDispatchDescription: string;
+  systemPushLabel: string;
+  systemPushDescription: string;
+  weeklyRoundupsLabel: string;
+  weeklyRoundupsDescription: string;
+  accessibilityTitle: string;
+  screenReaderLabel: string;
+  screenReaderDescription: string;
+  discard: string;
+  saving: string;
+  save: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: SettingsWorkbenchLabels = {
+  statusDefault: "Update your account details and archive preferences, then save.",
+  statusDiscarded: "Changes discarded.",
+  errorProfile: "Could not update your account details.",
+  errorPreferences: "Could not update your preferences.",
+  statusSaved: "Archive settings saved.",
+  errorSave: "Could not save your settings.",
+  fullName: "Full name",
+  fullNamePlaceholder: "Your name",
+  emailAddress: "Email address",
+  emailPlaceholder: "member@example.com",
+  emailHint:
+    "Your email is only used to send your password-reset code and, when Email Dispatch is on, your archive digests. It is never shown on your public profile.",
+  appearanceTitle: "Appearance",
+  themeLabel: "Archive theme",
+  themeDark: "Dark",
+  themeLight: "Light",
+  themeSystem: "System",
+  fontScaleLabel: "Font size",
+  fontScaleCompact: "Compact",
+  fontScaleSpacious: "Spacious",
+  notificationsTitle: "Notifications",
+  emailDispatchLabel: "Email dispatch",
+  emailDispatchDescription: "Activity reports & archive digests",
+  systemPushLabel: "System push",
+  systemPushDescription: "Real-time alerts in your dashboard",
+  weeklyRoundupsLabel: "Weekly roundups",
+  weeklyRoundupsDescription: "Curated knowledge from the community",
+  accessibilityTitle: "Accessibility",
+  screenReaderLabel: "Screen reader optimization",
+  screenReaderDescription:
+    "Enhance ARIA labels and semantic structure for screen readers and assistive technologies.",
+  discard: "Discard changes",
+  saving: "Saving...",
+  save: "Save archive settings",
+};
+
+const THEME_OPTIONS: { value: ArchiveTheme; labelKey: "themeDark" | "themeLight" | "themeSystem" }[] = [
+  { value: "dark", labelKey: "themeDark" },
+  { value: "light", labelKey: "themeLight" },
+  { value: "system", labelKey: "themeSystem" },
 ];
 
 function ToggleRow({
@@ -54,10 +128,12 @@ export function SettingsWorkbench({
   initialDisplayName,
   initialEmail,
   initialPreferences,
+  labels = DEFAULT_LABELS,
 }: {
   initialDisplayName: string;
   initialEmail?: string;
   initialPreferences: MemberPreferences;
+  labels?: SettingsWorkbenchLabels;
 }) {
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -69,9 +145,7 @@ export function SettingsWorkbench({
   const [screenReaderOptimized, setScreenReaderOptimized] = useState(initialPreferences.screenReaderOptimized);
   const [saving, setSaving] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
-  const [statusMessage, setStatusMessage] = useState(
-    "Update your account details and archive preferences, then save.",
-  );
+  const [statusMessage, setStatusMessage] = useState(labels.statusDefault);
 
   function handleDiscard() {
     setDisplayName(initialDisplayName);
@@ -83,7 +157,7 @@ export function SettingsWorkbench({
     setWeeklyRoundups(initialPreferences.weeklyRoundups);
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
     setStatusTone("neutral");
-    setStatusMessage("Changes discarded.");
+    setStatusMessage(labels.statusDiscarded);
   }
 
   async function handleSave() {
@@ -114,19 +188,19 @@ export function SettingsWorkbench({
 
       if (!profileResponse.ok) {
         const payload = (await profileResponse.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not update your account details.");
+        throw new Error(payload.error?.message || labels.errorProfile);
       }
 
       if (!preferencesResponse.ok) {
         const payload = (await preferencesResponse.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not update your preferences.");
+        throw new Error(payload.error?.message || labels.errorPreferences);
       }
 
       setStatusTone("success");
-      setStatusMessage("Archive settings saved.");
+      setStatusMessage(labels.statusSaved);
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not save your settings.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorSave);
     } finally {
       setSaving(false);
     }
@@ -138,39 +212,36 @@ export function SettingsWorkbench({
         <div className="settings-card">
           <div className="field-grid">
             <label className="field">
-              <span>Full name</span>
+              <span>{labels.fullName}</span>
               <input
                 name="settings-display-name"
                 onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="Your name"
+                placeholder={labels.fullNamePlaceholder}
                 type="text"
                 value={displayName}
               />
             </label>
             <label className="field">
-              <span>Email address</span>
+              <span>{labels.emailAddress}</span>
               <input
                 name="settings-email"
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="member@example.com"
+                placeholder={labels.emailPlaceholder}
                 type="email"
                 value={email}
               />
             </label>
           </div>
-          <p className="settings-hint">
-            Your email is only used to send your password-reset code and, when Email Dispatch is on, your
-            archive digests. It is never shown on your public profile.
-          </p>
+          <p className="settings-hint">{labels.emailHint}</p>
         </div>
       </div>
 
       <div className="settings-grid">
         <section className="settings-section">
-          <h3 className="settings-section__title">Appearance</h3>
+          <h3 className="settings-section__title">{labels.appearanceTitle}</h3>
           <div className="settings-card">
             <div className="settings-field">
-              <span className="settings-field__label">Archive theme</span>
+              <span className="settings-field__label">{labels.themeLabel}</span>
               <div className="settings-theme-grid">
                 {THEME_OPTIONS.map((option) => (
                   <button
@@ -186,7 +257,7 @@ export function SettingsWorkbench({
                       aria-hidden="true"
                       className={`settings-theme-swatch settings-theme-swatch--${option.value}`}
                     />
-                    <span>{option.label}</span>
+                    <span>{labels[option.labelKey]}</span>
                   </button>
                 ))}
               </div>
@@ -194,7 +265,7 @@ export function SettingsWorkbench({
 
             <label className="settings-field">
               <span className="settings-field__head">
-                <span className="settings-field__label">Font size</span>
+                <span className="settings-field__label">{labels.fontScaleLabel}</span>
                 <span className="settings-field__value">{fontScale}px</span>
               </span>
               <input
@@ -206,32 +277,32 @@ export function SettingsWorkbench({
                 value={fontScale}
               />
               <span className="settings-field__hints">
-                <span>Compact</span>
-                <span>Spacious</span>
+                <span>{labels.fontScaleCompact}</span>
+                <span>{labels.fontScaleSpacious}</span>
               </span>
             </label>
           </div>
         </section>
 
         <section className="settings-section">
-          <h3 className="settings-section__title">Notifications</h3>
+          <h3 className="settings-section__title">{labels.notificationsTitle}</h3>
           <div className="settings-card">
             <ToggleRow
               checked={emailDispatch}
-              description="Activity reports & archive digests"
-              label="Email dispatch"
+              description={labels.emailDispatchDescription}
+              label={labels.emailDispatchLabel}
               onChange={setEmailDispatch}
             />
             <ToggleRow
               checked={systemPush}
-              description="Real-time alerts in your dashboard"
-              label="System push"
+              description={labels.systemPushDescription}
+              label={labels.systemPushLabel}
               onChange={setSystemPush}
             />
             <ToggleRow
               checked={weeklyRoundups}
-              description="Curated knowledge from the community"
-              label="Weekly roundups"
+              description={labels.weeklyRoundupsDescription}
+              label={labels.weeklyRoundupsLabel}
               onChange={setWeeklyRoundups}
             />
           </div>
@@ -239,12 +310,12 @@ export function SettingsWorkbench({
       </div>
 
       <section className="settings-section">
-        <h3 className="settings-section__title">Accessibility</h3>
+        <h3 className="settings-section__title">{labels.accessibilityTitle}</h3>
         <div className="settings-card">
           <ToggleRow
             checked={screenReaderOptimized}
-            description="Enhance ARIA labels and semantic structure for screen readers and assistive technologies."
-            label="Screen reader optimization"
+            description={labels.screenReaderDescription}
+            label={labels.screenReaderLabel}
             onChange={setScreenReaderOptimized}
           />
         </div>
@@ -256,10 +327,10 @@ export function SettingsWorkbench({
 
       <div className="settings-actions">
         <button className="button button--ghost" disabled={saving} onClick={handleDiscard} type="button">
-          Discard changes
+          {labels.discard}
         </button>
         <button className="button button--primary" disabled={saving} onClick={handleSave} type="button">
-          {saving ? "Saving..." : "Save archive settings"}
+          {saving ? labels.saving : labels.save}
         </button>
       </div>
     </div>

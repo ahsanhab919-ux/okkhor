@@ -1,9 +1,11 @@
 import React from "react";
 
 import { getPublishedItemsByIds } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
 import { SessionList, type SessionListEntry } from "@/src/modules/sessions/ui/session-list";
 
+import { getLocale } from "../i18n";
 import { getSessionsViewer } from "../sessions-session";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,7 @@ export const dynamic = "force-dynamic";
  * module stores only the bare `researchItemId` (`journal-club-sessions-slice.md` §8).
  */
 export default async function SessionsPage() {
+  const locale = await getLocale();
   const viewer = await getSessionsViewer();
 
   if (!viewer) {
@@ -21,10 +24,10 @@ export default async function SessionsPage() {
       <section className="content-band" role="alert">
         <div className="section-heading">
           <div>
-            <p className="eyebrow eyebrow--blue">Restricted</p>
-            <h2>Sign in to view sessions</h2>
+            <p className="eyebrow eyebrow--blue">{t(locale, "library.sessions.restricted.eyebrow")}</p>
+            <h2>{t(locale, "library.sessions.restricted.title")}</h2>
           </div>
-          <p>Sign in to see the journal-club schedule and to RSVP.</p>
+          <p>{t(locale, "library.sessions.restricted.lead")}</p>
         </div>
       </section>
     );
@@ -43,16 +46,24 @@ export default async function SessionsPage() {
     <section className="content-band">
       <header className="page-hero">
         <div>
-          <p className="eyebrow eyebrow--blue">Live Reading</p>
-          <h1 className="page-hero__title">Journal Club Sessions</h1>
-          <p className="page-hero__lead">
-            Scheduled readings on published research items, soonest first. Open a session to RSVP and see
-            its join details.
-          </p>
+          <p className="eyebrow eyebrow--blue">{t(locale, "library.sessions.hero.eyebrow")}</p>
+          <h1 className="page-hero__title">{t(locale, "library.sessions.hero.title")}</h1>
+          <p className="page-hero__lead">{t(locale, "library.sessions.hero.lead")}</p>
         </div>
       </header>
 
-      <SessionList entries={entries} />
+      <SessionList
+        entries={entries}
+        labels={{
+          emptyLead: t(locale, "library.sessions.list.emptyLead"),
+          emptyLink: t(locale, "library.sessions.list.emptyLink"),
+          emptyTrail: t(locale, "library.sessions.list.emptyTrail"),
+          cancelled: t(locale, "library.sessions.list.cancelled"),
+          on: t(locale, "library.sessions.list.on"),
+          going: t(locale, "library.sessions.list.going"),
+          view: t(locale, "library.sessions.list.view"),
+        }}
+      />
     </section>
   );
 }

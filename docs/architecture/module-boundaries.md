@@ -120,13 +120,18 @@ channel is cross-cutting infrastructure, exactly like the ephemeral store, so it
 ```
 src/modules/experience/
   site-content.ts   (static content model)
+  localize.ts       (per-locale label builders over the catalog)
   ui.tsx            (shared presentational components)
+  i18n/             (locale catalog: locale.ts, index.ts, messages/{en,bn}/*)
+  ui/               (locale-switch.tsx — the one client island)
 ```
 
 `experience` holds the public marketing/presentation content and shared UI building blocks.
 It is currently flat. When it grows real behaviour (data fetching, personalization), it must
 be split into the standard layers; until then a flat module is acceptable because it has no
 application or infrastructure logic to separate.
+
+The **bangla-localization slice** adds the locale catalog and the `t()` helper here, in `i18n/`, co-located with `site-content.ts` (`bangla-localization-slice.md` §8). The catalog is presentation data owned by `experience`; it adds **no new module and no new cross-module edge** — the active locale is read at the composition root (`app/i18n.ts`), and the module still imports `identity` **types only**. Widening `site-content.ts`'s label maps to per-locale maps keeps the render boundary where it was, and the catalog stays server-side.
 
 ### 5.4 `content` — implemented, fully layered
 

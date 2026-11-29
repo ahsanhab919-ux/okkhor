@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type ProfileLayoutProps = {
  * The `/profile` shell. The edge middleware already rejects unauthenticated requests; the page
  * re-checks the session defensively (`member-profile-slice.md` §7).
  */
-export default function ProfileLayout({ children }: ProfileLayoutProps) {
+export default async function ProfileLayout({ children }: ProfileLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="YOUR PROFILE" title="Profile">
+    <WorkspaceShell eyebrow={t(locale, "layout.profile.eyebrow")} title={t(locale, "layout.profile.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

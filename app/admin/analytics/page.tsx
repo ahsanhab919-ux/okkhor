@@ -5,7 +5,7 @@ import React from "react";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { listContentItems, listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 import type { VerificationStatus } from "@/src/modules/verification/domain/verification-types";
 
@@ -40,7 +40,7 @@ export default async function AdminAnalyticsPage() {
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Analytics & Insights">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Analytics & Insights">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -54,7 +54,7 @@ export default async function AdminAnalyticsPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -76,7 +76,7 @@ export default async function AdminAnalyticsPage() {
   const statusMax = statusCounts.reduce((max, entry) => Math.max(max, entry.count), 0);
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Analytics & Insights">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Analytics & Insights">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -182,6 +182,6 @@ export default async function AdminAnalyticsPage() {
           )}
         </section>
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminOverviewPage from "@/app/admin/page";
@@ -23,6 +23,7 @@ import {
   getMemoryVerificationRepository,
   resetVerificationStoreForTesting,
 } from "@/src/modules/verification/infrastructure/verification-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -150,7 +151,7 @@ describe("admin overview page", () => {
   it("renders the restricted screen for a non-administrator", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminOverviewPage());
+    await renderServer(AdminOverviewPage());
 
     expect(await screen.findByText(/Administrator access required/i)).toBeInTheDocument();
     expect(screen.queryByText("Published research")).toBeNull();
@@ -171,7 +172,7 @@ describe("admin overview page", () => {
     await seedApplication("v2", "approved");
     await seedApplication("v3", "rejected");
 
-    render(await AdminOverviewPage());
+    await renderServer(AdminOverviewPage());
 
     expect(await screen.findByText("At a glance")).toBeInTheDocument();
 
@@ -206,7 +207,7 @@ describe("admin overview page", () => {
   it("renders zeroed queues for an empty archive", async () => {
     await signInAs(["admin"]);
 
-    render(await AdminOverviewPage());
+    await renderServer(AdminOverviewPage());
 
     expect(await screen.findByText("At a glance")).toBeInTheDocument();
 

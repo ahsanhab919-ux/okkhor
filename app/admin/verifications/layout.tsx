@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { canReview } from "@/src/modules/verification/domain/verification-authorization";
 
 import { getVerificationViewer } from "../../verification-session";
@@ -26,7 +26,7 @@ export default async function AdminVerificationsLayout({ children }: AdminVerifi
 
   if (!viewer || !canReview(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="VERIFICATION REVIEW" title="Scholar Queue">
+      <WorkspaceShell eyebrow="VERIFICATION REVIEW" title="Scholar Queue">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -40,13 +40,13 @@ export default async function AdminVerificationsLayout({ children }: AdminVerifi
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
   return (
-    <ProtectedWorkspaceShell eyebrow="VERIFICATION REVIEW" title="Scholar Queue">
+    <WorkspaceShell eyebrow="VERIFICATION REVIEW" title="Scholar Queue">
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

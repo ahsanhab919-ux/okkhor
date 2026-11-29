@@ -9,7 +9,7 @@ import {
   PASSWORD_RESET_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { getPlatformHighlights, getRuntimeStatus } from "@/src/modules/platform/domain/runtime-status";
 
 import { getCommunityViewer } from "../../community-session";
@@ -60,7 +60,7 @@ export default async function AdminSettingsPage() {
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="System Configuration">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="System Configuration">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -74,7 +74,7 @@ export default async function AdminSettingsPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -97,7 +97,7 @@ export default async function AdminSettingsPage() {
   });
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="System Configuration">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="System Configuration">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -185,6 +185,6 @@ export default async function AdminSettingsPage() {
           configuration, so every value above is read from the running process rather than stored.
         </p>
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

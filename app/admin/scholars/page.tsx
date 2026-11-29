@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 import { canReview } from "@/src/modules/verification/domain/verification-authorization";
 import type { ScholarVerification } from "@/src/modules/verification/domain/verification-types";
@@ -77,7 +77,7 @@ export default async function AdminScholarsPage({ searchParams }: AdminScholarsP
 
   if (!viewer || !canReview(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Scholar Management">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Scholar Management">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -91,7 +91,7 @@ export default async function AdminScholarsPage({ searchParams }: AdminScholarsP
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -102,7 +102,7 @@ export default async function AdminScholarsPage({ searchParams }: AdminScholarsP
   const pending = roster.length - verified;
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Scholar Management">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Scholar Management">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -190,6 +190,6 @@ export default async function AdminScholarsPage({ searchParams }: AdminScholarsP
           </ul>
         )}
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

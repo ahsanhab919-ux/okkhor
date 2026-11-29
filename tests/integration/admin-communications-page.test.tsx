@@ -11,6 +11,7 @@ import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -81,7 +82,7 @@ function reachCount(label: string): string | undefined {
 }
 
 async function renderCommunications() {
-  return render(await AdminCommunicationsPage());
+  return renderServer(AdminCommunicationsPage());
 }
 
 const draftAnnouncement: Announcement = {

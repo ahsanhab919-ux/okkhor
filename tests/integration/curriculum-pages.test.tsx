@@ -10,6 +10,7 @@ import { CurriculumConsole } from "@/src/modules/curriculum/ui/curriculum-consol
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -74,7 +75,7 @@ describe("curriculum admin page", () => {
   it("hides the console from an anonymous visitor", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 401 })));
 
-    render(await AdminCurriculumPage());
+    await renderServer(AdminCurriculumPage());
 
     expect(await screen.findByText(/Session unavailable/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add unit/i })).toBeNull();
@@ -83,7 +84,7 @@ describe("curriculum admin page", () => {
   it("tells a signed-in non-administrator that administrator access is required", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminCurriculumPage());
+    await renderServer(AdminCurriculumPage());
 
     expect(await screen.findByRole("heading", { name: "Administrator access required" })).toBeInTheDocument();
     expect(screen.getByText(/Only administrators can curate the curriculum/i)).toBeInTheDocument();
@@ -93,7 +94,7 @@ describe("curriculum admin page", () => {
   it("renders the console for an administrator", async () => {
     await signInAs(["admin"]);
 
-    render(await AdminCurriculumPage());
+    await renderServer(AdminCurriculumPage());
 
     expect(
       await screen.findByText(/Curate the class-level syllabus and publish units to the archive/i),
@@ -110,7 +111,7 @@ describe("curriculum admin page", () => {
       { title: "Force and Motion", level: "class-9", subject: "Science" },
     );
 
-    render(await AdminCurriculumPage());
+    await renderServer(AdminCurriculumPage());
 
     expect(await screen.findByText("Force and Motion")).toBeInTheDocument();
     expect(screen.getByText(/Class 9 · Science/)).toBeInTheDocument();

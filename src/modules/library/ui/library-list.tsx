@@ -3,11 +3,26 @@ import React from "react";
 
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import { Icon } from "@/src/modules/experience/ui";
-import { RemoveSavedItemButton } from "@/src/modules/library/ui/save-item-button";
+import {
+  RemoveSavedItemButton,
+  type RemoveSavedItemButtonLabels,
+} from "@/src/modules/library/ui/save-item-button";
 
 export type LibraryEntry = {
   item: ResearchItem;
   savedAt: string;
+};
+
+/** The localized copy the saved-items grid renders, resolved server-side. */
+export type LibraryListLabels = {
+  emptyLead: string;
+  emptyLink: string;
+  emptyTrail: string;
+  badge: string;
+  savedOn: string;
+  readSummary: string;
+  /** Threaded to the remove island each card renders. */
+  remove: RemoveSavedItemButtonLabels;
 };
 
 /**
@@ -15,15 +30,15 @@ export type LibraryEntry = {
  * kind badge and tag chips, the item title, its Bangla summary, and a footer with the read link and
  * the Remove affordance. An empty library shows the empty state. Only real item fields are shown.
  */
-export function LibraryList({ entries }: { entries: LibraryEntry[] }) {
+export function LibraryList({ entries, labels }: { entries: LibraryEntry[]; labels: LibraryListLabels }) {
   if (entries.length === 0) {
     return (
       <p>
-        Nothing saved yet. Browse the{" "}
+        {labels.emptyLead}{" "}
         <Link className="inline-link" href="/content">
-          research archive
+          {labels.emptyLink}
         </Link>{" "}
-        and tap Save on anything you want to read again.
+        {labels.emptyTrail}
       </p>
     );
   }
@@ -33,7 +48,7 @@ export function LibraryList({ entries }: { entries: LibraryEntry[] }) {
       {entries.map(({ item, savedAt }) => (
         <article key={item.id} className="library-card">
           <div className="library-card__top">
-            <span className="discussion-card__badge">Saved</span>
+            <span className="discussion-card__badge">{labels.badge}</span>
             {item.tags.slice(0, 2).map((tag) => (
               <span key={tag} className="pill">
                 {tag}
@@ -53,15 +68,15 @@ export function LibraryList({ entries }: { entries: LibraryEntry[] }) {
 
           <div className="library-card__footer">
             <span className="library-card__meta">
-              {item.sourceLanguage.toUpperCase()} · Saved {savedAt.slice(0, 10)}
+              {item.sourceLanguage.toUpperCase()} · {labels.savedOn.replace("{date}", savedAt.slice(0, 10))}
             </span>
 
             <div className="library-card__actions">
               <Link className="inline-link" href={`/content/${item.id}`}>
-                Read the summary
+                {labels.readSummary}
                 <Icon className="icon-sm" name="arrow-right" />
               </Link>
-              <RemoveSavedItemButton itemId={item.id} />
+              <RemoveSavedItemButton itemId={item.id} labels={labels.remove} />
             </div>
           </div>
         </article>

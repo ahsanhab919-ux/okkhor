@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type CommunityLayoutProps = {
  * The `/community` shell. The edge middleware already rejects unauthenticated requests; every
  * community endpoint re-checks the session defensively (`community-slice.md` §7).
  */
-export default function CommunityLayout({ children }: CommunityLayoutProps) {
+export default async function CommunityLayout({ children }: CommunityLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="SCHOLARLY DISCOURSE" title="Community Hub">
+    <WorkspaceShell eyebrow={t(locale, "layout.community.eyebrow")} title={t(locale, "layout.community.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

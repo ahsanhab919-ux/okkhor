@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminUploadLayout from "@/app/admin/upload/layout";
@@ -10,6 +10,7 @@ import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import type { MediaAsset, MediaAssetKind, MediaBatch, MediaBatchStatus } from "@/src/modules/media/domain/media-types";
 import { getMemoryMediaRepository, resetMediaStoreForTesting } from "@/src/modules/media/infrastructure/media-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -125,15 +126,15 @@ function batchRow(label: string): HTMLElement {
 }
 
 async function renderList() {
-  return render(await AdminUploadPage());
+  return renderServer(AdminUploadPage());
 }
 
 async function renderDetail(id: string) {
-  return render(await AdminUploadDetailPage({ params: Promise.resolve({ id }) }));
+  return renderServer(AdminUploadDetailPage({ params: Promise.resolve({ id }) }));
 }
 
 function renderGate() {
-  return AdminUploadLayout({ children: <div>Ingestion body</div> });
+  return renderServer(AdminUploadLayout({ children: <div>Ingestion body</div> }));
 }
 
 describe("admin upload pages", () => {
@@ -150,7 +151,7 @@ describe("admin upload pages", () => {
   it("gates the layout behind the administrator capability", async () => {
     await signInAs(["learner"]);
 
-    const gate = render(await renderGate());
+    const gate = await renderGate();
 
     expect(gate.queryByText("Ingestion body")).toBeNull();
     expect(await screen.findByText(/Administrator access required/i)).toBeInTheDocument();

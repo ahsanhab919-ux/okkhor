@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import React from "react";
 
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
 
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 import { getStudioViewer } from "./studio-session";
 
 export const dynamic = "force-dynamic";
@@ -22,31 +24,34 @@ type StudioLayoutProps = {
  * server-side check enforces the author role before any authoring UI is rendered (`ADR-001`).
  */
 export default async function StudioLayout({ children }: StudioLayoutProps) {
+  const locale = await getLocale();
   const viewer = await getStudioViewer();
+  const eyebrow = t(locale, "layout.studio.eyebrow");
+  const title = t(locale, "layout.studio.title");
 
   if (!viewer || !canAuthor(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="AUTHORING STUDIO" title="Research Studio">
+      <WorkspaceShell eyebrow={eyebrow} title={title}>
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
-              <p className="eyebrow eyebrow--blue">Restricted</p>
-              <h2>Authoring access required</h2>
+              <p className="eyebrow eyebrow--blue">{t(locale, "layout.restricted.eyebrow")}</p>
+              <h2>{t(locale, "layout.studioGate.title")}</h2>
             </div>
             <p>
               {viewer
-                ? "Only scholars and administrators can author research items."
-                : "Sign in with a scholar or administrator account to open the authoring studio."}
+                ? t(locale, "layout.studioGate.scholarNote")
+                : t(locale, "layout.studioGate.signInNote")}
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
   return (
-    <ProtectedWorkspaceShell eyebrow="AUTHORING STUDIO" title="Research Studio">
+    <WorkspaceShell eyebrow={eyebrow} title={title}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

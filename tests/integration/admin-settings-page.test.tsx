@@ -1,11 +1,12 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminSettingsPage from "@/app/admin/settings/page";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -67,7 +68,7 @@ function configValue(panel: HTMLElement, label: string): string | undefined {
 }
 
 async function renderSettings() {
-  return render(await AdminSettingsPage());
+  return renderServer(AdminSettingsPage());
 }
 
 describe("admin settings page", () => {

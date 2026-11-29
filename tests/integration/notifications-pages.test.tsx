@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import NotificationsLayout from "@/app/notifications/layout";
 import NotificationsPage from "@/app/notifications/page";
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar } from "@/src/modules/experience/ui";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -12,6 +12,7 @@ import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { MarkAllReadButton, MarkReadButton } from "@/src/modules/notifications/ui/notification-actions";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -103,7 +104,7 @@ describe("notifications pages", () => {
   it("renders the inbox inside the session-backed chrome and exposes the nav entry", async () => {
     await signInAs();
 
-    render(NotificationsLayout({ children: <p>Inbox body</p> }));
+    await renderServer(NotificationsLayout({ children: <p>Inbox body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Inbox body")).toBeInTheDocument();
@@ -122,7 +123,7 @@ describe("notifications pages", () => {
       dedupeKey: "content_hidden:t1",
     });
 
-    render(await NotificationsPage());
+    await renderServer(NotificationsPage());
 
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
     expect(screen.getByText("Your thread was hidden")).toBeInTheDocument();
@@ -143,7 +144,7 @@ describe("notifications pages", () => {
       dedupeKey: "reply_posted:reply-1",
     });
 
-    render(await NotificationsPage());
+    await renderServer(NotificationsPage());
 
     expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View/i })).toHaveAttribute("href", "/community/thread-9");
@@ -161,7 +162,7 @@ describe("notifications pages", () => {
       dedupeKey: "verification_approved:app-1:2026-07-01T00:00:00.000Z",
     });
 
-    render(await NotificationsPage());
+    await renderServer(NotificationsPage());
 
     expect(screen.getByText("Your scholar verification was approved")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View/i })).toHaveAttribute("href", "/scholar-verify");
@@ -170,7 +171,7 @@ describe("notifications pages", () => {
   it("shows an empty state when the inbox is empty", async () => {
     await signInAs();
 
-    render(await NotificationsPage());
+    await renderServer(NotificationsPage());
 
     expect(screen.getByText(/You have no notifications yet/i)).toBeInTheDocument();
   });
@@ -212,12 +213,24 @@ describe("notifications pages", () => {
 
   it("hides the sidebar badge at zero and shows the count when unread", () => {
     const { rerender } = render(
-      <AppSidebar items={publicNavItems} activeHref="/community" unreadCount={0} />,
+      <AppSidebar
+        items={publicNavItems("en")}
+        activeHref="/community"
+        unreadCount={0}
+        labels={buildChromeLabels("en")}
+      />,
     );
 
     expect(screen.queryByLabelText(/unread notifications/i)).toBeNull();
 
-    rerender(<AppSidebar items={publicNavItems} activeHref="/community" unreadCount={3} />);
+    rerender(
+      <AppSidebar
+        items={publicNavItems("en")}
+        activeHref="/community"
+        unreadCount={3}
+        labels={buildChromeLabels("en")}
+      />,
+    );
 
     expect(screen.getByLabelText("3 unread notifications")).toHaveTextContent("3");
   });
@@ -225,7 +238,7 @@ describe("notifications pages", () => {
   it("shows the unread badge from the count endpoint inside the workspace chrome", async () => {
     vi.stubGlobal("fetch", unreadFetch(() => 2));
 
-    render(NotificationsLayout({ children: <p>Inbox body</p> }));
+    await renderServer(NotificationsLayout({ children: <p>Inbox body</p> }));
 
     expect(await screen.findByLabelText("2 unread notifications")).toHaveTextContent("2");
   });
@@ -235,7 +248,7 @@ describe("notifications pages", () => {
 
     vi.stubGlobal("fetch", unreadFetch(() => unread));
 
-    render(NotificationsLayout({ children: <p>Inbox body</p> }));
+    await renderServer(NotificationsLayout({ children: <p>Inbox body</p> }));
 
     expect(await screen.findByLabelText("1 unread notifications")).toBeInTheDocument();
 

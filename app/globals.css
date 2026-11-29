@@ -870,6 +870,43 @@ h3 {
   color: var(--color-on-surface);
 }
 
+.app-sidebar__footer {
+  margin-top: auto;
+  display: grid;
+  gap: 12px;
+}
+
+.locale-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container);
+}
+
+.locale-switch__option {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-weight: 600;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.locale-switch__option:hover {
+  color: var(--color-on-surface);
+}
+
+.locale-switch__option--active {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+}
+
 .app-main,
 .verification-main {
   padding: 28px;

@@ -6,6 +6,7 @@ import SecuritySettingsPage from "@/app/settings/security/page";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SecurityWorkbench } from "@/src/modules/identity/ui/security-workbench";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -54,7 +55,7 @@ describe("security page", () => {
   it("lists the member's sessions and the change-password form", async () => {
     await signIn();
 
-    render(await SecuritySettingsPage());
+    await renderServer(SecuritySettingsPage());
 
     expect(screen.getByRole("heading", { name: "Security" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Active sessions" })).toBeInTheDocument();

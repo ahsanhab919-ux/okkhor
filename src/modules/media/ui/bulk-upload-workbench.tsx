@@ -3,17 +3,109 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 import { MEDIA_ASSET_KINDS } from "@/src/modules/media/domain/media-types";
 import type { MediaAsset, MediaAssetKind, MediaBatch, MediaUploadTicket } from "@/src/modules/media/domain/media-types";
 import {
-  MEDIA_ASSET_KIND_LABELS,
-  MEDIA_ASSET_STATUS_LABELS,
-  MEDIA_BATCH_STATUS_LABELS,
+  mediaAssetKindLabel,
+  mediaAssetStatusLabel,
+  mediaBatchStatusLabel,
 } from "@/src/modules/media/ui/media-status-labels";
+
+/** The resolved copy the ingestion workbench renders. Built by the server page. */
+export type BulkUploadWorkbenchLabels = {
+  noticeNoStorage: string;
+  failedFiles: string;
+  errorCreateBatch: string;
+  errorMapping: string;
+  errorUpdateBatch: string;
+  errorUploadUrl: string;
+  noticeNoStorageFile: string;
+  errorUploadFile: string;
+  errorVerifyFile: string;
+  selectTitle: string;
+  selectLead: string;
+  fieldFiles: string;
+  browse: string;
+  noFiles: string;
+  creatingBatch: string;
+  createBatch: string;
+  mappingTitle: string;
+  mappingLead: string;
+  colFileName: string;
+  colKind: string;
+  colTags: string;
+  colSize: string;
+  colStatus: string;
+  colAction: string;
+  kindFor: string;
+  tagsFor: string;
+  tagsPlaceholder: string;
+  uploadFile: string;
+  progressTitle: string;
+  batchMeta: string;
+  meterVerified: string;
+  meterSession: string;
+  decisionTitle: string;
+  decisionPublishable: string;
+  decisionNotReady: string;
+  cancel: string;
+  confirmDiscard: string;
+  discardBatch: string;
+  reviewPublish: string;
+};
+
+/** The English fallback, so the workbench still renders for consumers that pass no `labels`. */
+const DEFAULT_LABELS: BulkUploadWorkbenchLabels = {
+  noticeNoStorage:
+    "Object storage is not configured in this environment, so the files cannot be stored. The batch is recorded and can be discarded, or configure R2 and try again.",
+  failedFiles: "These files could not be stored: {files}.",
+  errorCreateBatch: "The batch could not be created.",
+  errorMapping: "The asset mapping could not be saved.",
+  errorUpdateBatch: "The batch could not be updated.",
+  errorUploadUrl: "A new upload URL could not be issued.",
+  noticeNoStorageFile: "Object storage is not configured, so the file cannot be stored.",
+  errorUploadFile: "{filename} could not be uploaded.",
+  errorVerifyFile: "{filename} could not be verified.",
+  selectTitle: "Select files",
+  selectLead:
+    "Add the resources to ingest. The declared name, type, and size are recorded; the bytes go straight to object storage, never through the application.",
+  fieldFiles: "Files",
+  browse: "Browse files",
+  noFiles: "No files selected yet.",
+  creatingBatch: "Creating batch...",
+  createBatch: "Create batch ({count})",
+  mappingTitle: "Metadata Mapping",
+  mappingLead:
+    "Correct an asset's kind or tags. The mapping is saved as you change it, while the batch is a draft.",
+  colFileName: "File Name",
+  colKind: "Kind",
+  colTags: "Tags",
+  colSize: "Size",
+  colStatus: "Status",
+  colAction: "Action",
+  kindFor: "Kind for {filename}",
+  tagsFor: "Tags for {filename}",
+  tagsPlaceholder: "comma, separated",
+  uploadFile: "Upload file",
+  progressTitle: "Active Progress",
+  batchMeta: "{status} · created {date}",
+  meterVerified: "Verified",
+  meterSession: "Session",
+  decisionTitle: "Batch decision",
+  decisionPublishable: "Every file is verified. Publish the batch, or discard it.",
+  decisionNotReady: "Every file must finish uploading before the batch can be published.",
+  cancel: "Cancel",
+  confirmDiscard: "Confirm discard",
+  discardBatch: "Discard batch",
+  reviewPublish: "Review and Publish",
+};
 
 type BulkUploadWorkbenchProps = {
   batch?: MediaBatch;
   assets?: MediaAsset[];
+  labels?: BulkUploadWorkbenchLabels;
+  locale?: Locale;
 };
 
 type ApiErrorShape = {
@@ -74,8 +166,16 @@ async function readError(response: Response, fallback: string): Promise<string> 
  * The presign endpoint and the object store are the platform's own; when object storage is not
  * configured (the memory driver), the presigned URL is not a real URL, so the workbench records
  * the batch but cannot store the bytes and says so rather than pretending.
+ *
+ * `labels` is optional: the `/admin` consumer resolves the catalog server-side, but the workbench
+ * keeps an English fallback so it stays self-contained where no copy is passed (`ADR-002`).
  */
-export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets }: BulkUploadWorkbenchProps) {
+export function BulkUploadWorkbench({
+  batch: initialBatch,
+  assets: initialAssets,
+  labels = DEFAULT_LABELS,
+  locale = "en",
+}: BulkUploadWorkbenchProps) {
   const router = useRouter();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [batch, setBatch] = useState<MediaBatch | undefined>(initialBatch);
@@ -94,9 +194,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
     const plan = created.assets.map((asset, index) => ({ asset, file: files[index], ticket: created.uploads[index] }));
 
     if (!created.uploads.every((ticket) => isStorableUpload(ticket.uploadUrl))) {
-      setNotice(
-        "Object storage is not configured in this environment, so the files cannot be stored. The batch is recorded and can be discarded, or configure R2 and try again.",
-      );
+      setNotice(labels.noticeNoStorage);
       setProgress({ done: 0, total: created.assets.length });
       return;
     }
@@ -139,7 +237,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
     }
 
     if (failures.length > 0) {
-      setErrorMessage(`These files could not be stored: ${failures.join(", ")}.`);
+      setErrorMessage(labels.failedFiles.replace("{files}", failures.join(", ")));
     }
 
     router.refresh();
@@ -171,7 +269,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
       });
 
       if (!response.ok) {
-        setErrorMessage(await readError(response, "The batch could not be created."));
+        setErrorMessage(await readError(response, labels.errorCreateBatch));
         return;
       }
 
@@ -180,7 +278,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
       setAssets(created.assets);
       await uploadAll(selectedFiles, created);
     } catch {
-      setErrorMessage("The batch could not be created.");
+      setErrorMessage(labels.errorCreateBatch);
     } finally {
       setBusy(false);
     }
@@ -198,14 +296,14 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
       });
 
       if (!response.ok) {
-        setErrorMessage(await readError(response, "The asset mapping could not be saved."));
+        setErrorMessage(await readError(response, labels.errorMapping));
         return;
       }
 
       const body = (await response.json()) as AssetResponse;
       setAssets((current) => current.map((asset) => (asset.id === body.asset.id ? body.asset : asset)));
     } catch {
-      setErrorMessage("The asset mapping could not be saved.");
+      setErrorMessage(labels.errorMapping);
     }
   }
 
@@ -239,7 +337,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
       });
 
       if (!response.ok) {
-        setErrorMessage(await readError(response, "The batch could not be updated."));
+        setErrorMessage(await readError(response, labels.errorUpdateBatch));
         return;
       }
 
@@ -248,7 +346,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
       setConfirmingDiscard(false);
       router.refresh();
     } catch {
-      setErrorMessage("The batch could not be updated.");
+      setErrorMessage(labels.errorUpdateBatch);
     } finally {
       setBusy(false);
     }
@@ -270,21 +368,21 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
         });
 
         if (!response.ok) {
-          setErrorMessage(await readError(response, "A new upload URL could not be issued."));
+          setErrorMessage(await readError(response, labels.errorUploadUrl));
           return;
         }
 
         const body = (await response.json()) as { upload: MediaUploadTicket };
 
         if (!isStorableUpload(body.upload.uploadUrl)) {
-          setNotice("Object storage is not configured, so the file cannot be stored.");
+          setNotice(labels.noticeNoStorageFile);
           return;
         }
 
         const put = await fetch(body.upload.uploadUrl, { method: "PUT", body: file });
 
         if (!put.ok) {
-          setErrorMessage(`${asset.filename} could not be uploaded.`);
+          setErrorMessage(labels.errorUploadFile.replace("{filename}", asset.filename));
           return;
         }
 
@@ -294,7 +392,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
         });
 
         if (!complete.ok) {
-          setErrorMessage(await readError(complete, `${asset.filename} could not be verified.`));
+          setErrorMessage(await readError(complete, labels.errorVerifyFile.replace("{filename}", asset.filename)));
           return;
         }
 
@@ -302,7 +400,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
         setAssets((current) => current.map((entry) => (entry.id === completeBody.asset.id ? completeBody.asset : entry)));
         router.refresh();
       } catch {
-        setErrorMessage(`${asset.filename} could not be uploaded.`);
+        setErrorMessage(labels.errorUploadFile.replace("{filename}", asset.filename));
       } finally {
         setBusy(false);
       }
@@ -323,18 +421,15 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
         <form className="item-editor form-panel" onSubmit={handleCreate}>
           <div className="form-panel__header">
             <div>
-              <h2>Select files</h2>
-              <p>
-                Add the resources to ingest. The declared name, type, and size are recorded; the bytes go
-                straight to object storage, never through the application.
-              </p>
+              <h2>{labels.selectTitle}</h2>
+              <p>{labels.selectLead}</p>
             </div>
           </div>
 
           <label className="field field--full">
-            <span>Files</span>
+            <span>{labels.fieldFiles}</span>
             <span className="upload-button">
-              Browse files
+              {labels.browse}
               <input
                 hidden
                 multiple
@@ -345,7 +440,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
           </label>
 
           {selectedFiles.length === 0 ? (
-            <p>No files selected yet.</p>
+            <p>{labels.noFiles}</p>
           ) : (
             <ul className="meter-list">
               {selectedFiles.map((file, index) => (
@@ -364,7 +459,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
               disabled={busy || selectedFiles.length === 0}
               type="submit"
             >
-              {busy ? "Creating batch..." : `Create batch (${selectedFiles.length})`}
+              {busy ? labels.creatingBatch : labels.createBatch.replace("{count}", String(selectedFiles.length))}
             </button>
           </div>
         </form>
@@ -374,11 +469,8 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
             <section className="form-panel">
               <div className="form-panel__header">
                 <div>
-                  <h2>Metadata Mapping</h2>
-                  <p>
-                    Correct an asset&apos;s kind or tags. The mapping is saved as you change it, while the
-                    batch is a draft.
-                  </p>
+                  <h2>{labels.mappingTitle}</h2>
+                  <p>{labels.mappingLead}</p>
                 </div>
               </div>
 
@@ -386,12 +478,12 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                 <table className="roster-table">
                   <thead>
                     <tr>
-                      <th scope="col">File Name</th>
-                      <th scope="col">Kind</th>
-                      <th scope="col">Tags</th>
-                      <th scope="col">Size</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Action</th>
+                      <th scope="col">{labels.colFileName}</th>
+                      <th scope="col">{labels.colKind}</th>
+                      <th scope="col">{labels.colTags}</th>
+                      <th scope="col">{labels.colSize}</th>
+                      <th scope="col">{labels.colStatus}</th>
+                      <th scope="col">{labels.colAction}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -402,37 +494,37 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                         </td>
                         <td>
                           <select
-                            aria-label={`Kind for ${asset.filename}`}
+                            aria-label={labels.kindFor.replace("{filename}", asset.filename)}
                             disabled={!editable}
                             onChange={(event) => void saveMapping(asset.id, { kind: event.target.value as MediaAssetKind })}
                             value={asset.kind}
                           >
                             {MEDIA_ASSET_KINDS.map((kind) => (
                               <option key={kind} value={kind}>
-                                {MEDIA_ASSET_KIND_LABELS[kind]}
+                                {mediaAssetKindLabel(kind, locale)}
                               </option>
                             ))}
                           </select>
                         </td>
                         <td>
                           <input
-                            aria-label={`Tags for ${asset.filename}`}
+                            aria-label={labels.tagsFor.replace("{filename}", asset.filename)}
                             defaultValue={asset.tags.join(", ")}
                             disabled={!editable}
                             onBlur={(event) => handleTagsCommit(asset, event.target.value)}
-                            placeholder="comma, separated"
+                            placeholder={labels.tagsPlaceholder}
                           />
                         </td>
                         <td className="roster-table__muted">{formatBytes(asset.sizeBytes)}</td>
                         <td>
                           <span className={asset.status === "uploaded" ? "chip chip--accent" : "chip"}>
-                            {MEDIA_ASSET_STATUS_LABELS[asset.status]}
+                            {mediaAssetStatusLabel(asset.status, locale)}
                           </span>
                         </td>
                         <td>
                           {editable && asset.status !== "uploaded" ? (
                             <label className="inline-link">
-                              Upload file
+                              {labels.uploadFile}
                               <input
                                 hidden
                                 onChange={(event) => handleRetry(asset, event.target.files?.[0])}
@@ -455,16 +547,18 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
             <section className="form-panel">
               <div className="form-panel__header">
                 <div>
-                  <h2>Active Progress</h2>
+                  <h2>{labels.progressTitle}</h2>
                   <p>
-                    {MEDIA_BATCH_STATUS_LABELS[batch.status]} · created {batch.createdAt.slice(0, 10)}
+                    {labels.batchMeta
+                      .replace("{status}", mediaBatchStatusLabel(batch.status, locale))
+                      .replace("{date}", batch.createdAt.slice(0, 10))}
                   </p>
                 </div>
               </div>
 
               <ul className="meter-list">
                 <li className="meter-row">
-                  <span className="meter-row__label">Verified</span>
+                  <span className="meter-row__label">{labels.meterVerified}</span>
                   <span className="meter-row__bar">
                     <span style={{ width: `${assets.length === 0 ? 0 : (uploadedCount / assets.length) * 100}%` }} />
                   </span>
@@ -474,7 +568,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                 </li>
                 {progress.total > 0 ? (
                   <li className="meter-row">
-                    <span className="meter-row__label">Session</span>
+                    <span className="meter-row__label">{labels.meterSession}</span>
                     <span className="meter-row__bar">
                       <span style={{ width: `${(progress.done / progress.total) * 100}%` }} />
                     </span>
@@ -490,12 +584,8 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
               <section className="form-panel">
                 <div className="form-panel__header">
                   <div>
-                    <h2>Batch decision</h2>
-                    <p>
-                      {publishable
-                        ? "Every file is verified. Publish the batch, or discard it."
-                        : "Every file must finish uploading before the batch can be published."}
-                    </p>
+                    <h2>{labels.decisionTitle}</h2>
+                    <p>{publishable ? labels.decisionPublishable : labels.decisionNotReady}</p>
                   </div>
                 </div>
 
@@ -507,7 +597,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                       onClick={() => setConfirmingDiscard(false)}
                       type="button"
                     >
-                      Cancel
+                      {labels.cancel}
                     </button>
                     <button
                       className="button button--primary button--large"
@@ -515,7 +605,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                       onClick={() => void decide("discarded")}
                       type="button"
                     >
-                      Confirm discard
+                      {labels.confirmDiscard}
                     </button>
                   </div>
                 ) : (
@@ -526,7 +616,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                       onClick={() => setConfirmingDiscard(true)}
                       type="button"
                     >
-                      Discard batch
+                      {labels.discardBatch}
                     </button>
                     <button
                       className="button button--primary button--large"
@@ -534,7 +624,7 @@ export function BulkUploadWorkbench({ batch: initialBatch, assets: initialAssets
                       onClick={() => void decide("published")}
                       type="button"
                     >
-                      Review and Publish
+                      {labels.reviewPublish}
                     </button>
                   </div>
                 )}

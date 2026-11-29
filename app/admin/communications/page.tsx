@@ -9,7 +9,7 @@ import {
   type SegmentReach,
 } from "@/src/modules/communications/ui/broadcast-center-console";
 import { listMemberRecipients, listScholarRecipients } from "@/src/modules/identity/application/auth-service";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import type { NotificationType } from "@/src/modules/notifications/domain/notification-types";
 import {
   resolveNotificationChannelDriver,
@@ -119,7 +119,7 @@ export default async function AdminCommunicationsPage() {
 
   if (!viewer || !canManageCommunications(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Communications">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Communications">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -133,7 +133,7 @@ export default async function AdminCommunicationsPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -158,7 +158,7 @@ export default async function AdminCommunicationsPage() {
   const outcomes = Object.values(OUTCOMES);
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Communications">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Communications">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -229,6 +229,6 @@ export default async function AdminCommunicationsPage() {
           define. Publishing is real — it delivers one notification per recipient of the segment.
         </p>
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

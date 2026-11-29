@@ -5,12 +5,14 @@ import React from "react";
 import { listThreadsByAuthor } from "@/src/modules/community/application/community-service";
 import { ThreadList } from "@/src/modules/community/ui/thread-list";
 import { listContentItems } from "@/src/modules/content/application/content-service";
-import { ContentItemList } from "@/src/modules/content/ui/content-views";
+import { ContentItemList, type ContentItemListLabels } from "@/src/modules/content/ui/content-views";
+import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { EmailSettingsForm } from "@/src/modules/identity/ui/email-settings-form";
 import { ProfileCard } from "@/src/modules/identity/ui/profile-card";
 import { countSavedItems } from "@/src/modules/library/application/library-service";
 
+import { getLocale } from "../i18n";
 import { getProfileViewer } from "../profile-session";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,7 @@ export default async function ProfilePage() {
   }
 
   const memberId = viewer.user.id;
+  const locale = await getLocale();
   const [profile, allItems, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
     listContentItems(),
@@ -38,46 +41,72 @@ export default async function ProfilePage() {
   // sees a draft (`member-profile-slice.md` §13 decision 4).
   const items = allItems.filter((item) => item.authorId === memberId);
 
+  const contentListLabels: ContentItemListLabels = {
+    empty: t(locale, "content.empty"),
+    readSummary: t(locale, "content.readSummary"),
+    openInStudio: t(locale, "content.openInStudio"),
+  };
+
   return (
     <section className="content-band">
-      <ProfileCard profile={profile} />
+      <ProfileCard labels={{ memberSince: t(locale, "identity.profileCard.memberSince") }} profile={profile} />
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">Account</p>
-          <h2>Account Email</h2>
+          <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.accountEyebrow")}</p>
+          <h2>{t(locale, "identity.profile.accountTitle")}</h2>
         </div>
-        <p>Used only to send your password-reset code. It is never shown on your public profile.</p>
+        <p>{t(locale, "identity.profile.accountLead")}</p>
       </div>
-      <EmailSettingsForm initialEmail={viewer.user.email} />
+      <EmailSettingsForm
+        initialEmail={viewer.user.email}
+        labels={{
+          statusSet: t(locale, "identity.emailForm.statusSet"),
+          statusUnset: t(locale, "identity.emailForm.statusUnset"),
+          errorUpdate: t(locale, "identity.emailForm.errorUpdate"),
+          saved: t(locale, "identity.emailForm.saved"),
+          cleared: t(locale, "identity.emailForm.cleared"),
+          fieldEmail: t(locale, "identity.emailForm.fieldEmail"),
+          saving: t(locale, "identity.emailForm.saving"),
+          save: t(locale, "identity.emailForm.save"),
+        }}
+      />
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">Reading List</p>
-          <h2>My Library</h2>
+          <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.readingListEyebrow")}</p>
+          <h2>{t(locale, "identity.profile.libraryTitle")}</h2>
         </div>
         <p>
           <Link className="inline-link" href="/library">
-            {savedCount} saved {savedCount === 1 ? "item" : "items"}
+            {savedCount === 1
+              ? t(locale, "identity.profile.savedOne", { count: savedCount })
+              : t(locale, "identity.profile.savedOther", { count: savedCount })}
           </Link>
         </p>
       </div>
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">Authored</p>
-          <h2>Research Items</h2>
+          <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.authoredEyebrow")}</p>
+          <h2>{t(locale, "identity.profile.researchItemsTitle")}</h2>
         </div>
       </div>
-      <ContentItemList emptyMessage="You have not authored any research items yet." items={items} showStatus />
+      <ContentItemList
+        emptyMessage={t(locale, "identity.profile.emptyResearch")}
+        items={items}
+        labels={contentListLabels}
+        locale={locale}
+        showStatus
+      />
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">Authored</p>
-          <h2>Community Threads</h2>
+          <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.authoredEyebrow")}</p>
+          <h2>{t(locale, "identity.profile.threadsTitle")}</h2>
         </div>
       </div>
-      <ThreadList emptyMessage="You have not started a thread yet." threads={threads} />
+      <ThreadList emptyMessage={t(locale, "identity.profile.emptyThreads")} threads={threads} />
     </section>
   );
 }

@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { renderServer } from "@/tests/support/render-server";
+
 import CommunityThreadPage from "@/app/community/[id]/page";
 import CommunityLayout from "@/app/community/layout";
 import CommunityPage from "@/app/community/page";
@@ -80,7 +82,7 @@ describe("community pages", () => {
       ),
     );
 
-    render(CommunityLayout({ children: <p>Community body</p> }));
+    await renderServer(CommunityLayout({ children: <p>Community body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Community body")).toBeInTheDocument();
@@ -89,7 +91,7 @@ describe("community pages", () => {
   it("lists persisted threads with a link to open one and to start a new one", async () => {
     await seedThread("t1");
 
-    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("link", { name: /Start a Thread/i })).toHaveAttribute("href", "/community/new");
     expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute("href", "/community/t1");
@@ -99,7 +101,7 @@ describe("community pages", () => {
   it("builds the hub rail from live categories and the contributor prompt", async () => {
     await seedThread("t1");
 
-    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("link", { name: /History of Science/ })).toHaveAttribute(
       "href",
@@ -129,7 +131,7 @@ describe("community pages", () => {
       locked: false,
     });
 
-    render(await CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText(/Posted by/i)).toHaveTextContent("Ahsan Habib");
   });
@@ -145,7 +147,7 @@ describe("community pages", () => {
       moderationState: "visible",
     });
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getByRole("heading", { name: "Indus Valley thread" })).toBeInTheDocument();
     expect(screen.getByText("First reply body")).toBeInTheDocument();

@@ -9,10 +9,38 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
-import { ItemEditorForm } from "@/src/modules/content/ui/item-editor-form";
+import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
+import { t } from "@/src/modules/experience/i18n";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { renderServer } from "@/tests/support/render-server";
+
+const editorLabels: ItemEditorFormLabels = {
+  error: t("en", "content.editor.error"),
+  lockedTitle: t("en", "content.editor.lockedTitle"),
+  lockedLead: t("en", "content.editor.lockedLead"),
+  reviewNote: t("en", "content.editor.reviewNote"),
+  backToStudio: t("en", "content.editor.backToStudio"),
+  headingEdit: t("en", "content.editor.headingEdit"),
+  headingNew: t("en", "content.editor.headingNew"),
+  lead: t("en", "content.editor.lead"),
+  fieldTitle: t("en", "content.editor.title"),
+  sourceLanguage: t("en", "content.editor.sourceLanguage"),
+  status: t("en", "content.editor.status"),
+  optionDraft: t("en", "content.editor.optionDraft"),
+  optionSubmitted: t("en", "content.editor.optionSubmitted"),
+  tags: t("en", "content.editor.tags"),
+  sourceUrl: t("en", "content.editor.sourceUrl"),
+  abstract: t("en", "content.editor.abstract"),
+  summaryBn: t("en", "content.editor.summaryBn"),
+  saving: t("en", "content.editor.saving"),
+  saveChanges: t("en", "content.editor.saveChanges"),
+  create: t("en", "content.editor.create"),
+  previewTitle: t("en", "content.editor.previewTitle"),
+  previewLead: t("en", "content.editor.previewLead"),
+  continueToStudio: t("en", "content.editor.continueToStudio"),
+};
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -92,7 +120,7 @@ describe("studio pages", () => {
   it("lists every item status for the author with a link to create a new one", async () => {
     await getMemoryContentRepository().createItem(studioItem({ id: "a" }));
 
-    render(await StudioPage());
+    await renderServer(StudioPage());
 
     expect(screen.getByRole("heading", { name: /Research Studio/i })).toBeInTheDocument();
     expect(screen.getByText("Seeded draft title")).toBeInTheDocument();
@@ -103,7 +131,7 @@ describe("studio pages", () => {
   it("renders authoring content for a scholar inside the protected workspace", async () => {
     await signInAs(["scholar"]);
 
-    render(await StudioLayout({ children: <p>Authoring body</p> }));
+    await renderServer(StudioLayout({ children: <p>Authoring body</p> }));
 
     expect(await screen.findByText(/Signed in as Dr. Studio Author/i)).toBeInTheDocument();
     expect(screen.getByText("Authoring body")).toBeInTheDocument();
@@ -113,7 +141,7 @@ describe("studio pages", () => {
   it("hides authoring content from a non-author", async () => {
     await signInAs(["learner"]);
 
-    render(await StudioLayout({ children: <p>Authoring body</p> }));
+    await renderServer(StudioLayout({ children: <p>Authoring body</p> }));
 
     expect(await screen.findByText(/Authoring access required/i)).toBeInTheDocument();
     expect(screen.queryByText("Authoring body")).toBeNull();
@@ -130,7 +158,7 @@ describe("studio pages", () => {
       ),
     );
 
-    render(<ItemEditorForm />);
+    render(<ItemEditorForm labels={editorLabels} />);
 
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "New title" } });
     fireEvent.change(screen.getByLabelText(/^Abstract$/i), { target: { value: "Abstract body" } });
@@ -141,7 +169,7 @@ describe("studio pages", () => {
   });
 
   it("no longer requires a Bangla summary in the editor", () => {
-    render(<ItemEditorForm />);
+    render(<ItemEditorForm labels={editorLabels} />);
 
     expect(screen.getByLabelText(/Bangla summary/i)).not.toBeRequired();
   });
@@ -160,7 +188,7 @@ describe("studio pages", () => {
       ),
     );
 
-    render(<ItemEditorForm />);
+    render(<ItemEditorForm labels={editorLabels} />);
 
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "New title" } });
     fireEvent.change(screen.getByLabelText(/^Abstract$/i), { target: { value: "Abstract body" } });

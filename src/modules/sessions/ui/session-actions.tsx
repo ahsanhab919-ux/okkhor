@@ -11,7 +11,7 @@ type ApiErrorShape = {
   };
 };
 
-async function setRsvpRequest(sessionId: string, status: RsvpStatus) {
+async function setRsvpRequest(sessionId: string, status: RsvpStatus, fallbackMessage: string) {
   const response = await fetch(`/api/sessions/${sessionId}/rsvp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,18 +22,28 @@ async function setRsvpRequest(sessionId: string, status: RsvpStatus) {
   if (!response.ok) {
     const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-    throw new Error(payload?.error?.message || "The RSVP could not be saved.");
+    throw new Error(payload?.error?.message || fallbackMessage);
   }
 }
 
-function errorMessageOf(error: unknown) {
-  return error instanceof Error ? error.message : "The RSVP could not be saved.";
+function errorMessageOf(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
 }
+
+/** The localized copy the RSVP island renders, resolved server-side and passed in as plain strings. */
+export type SessionActionsLabels = {
+  cancelled: string;
+  going: string;
+  notGoing: string;
+  error: string;
+};
 
 type SessionActionsProps = {
   sessionId: string;
   status: SessionStatus;
   initialRsvp?: RsvpStatus;
+  /** The localized copy, resolved server-side so the catalog stays off the client boundary. */
+  labels: SessionActionsLabels;
 };
 
 /**
@@ -41,7 +51,7 @@ type SessionActionsProps = {
  * server-rendered page. A cancelled session accepts no RSVP, so it shows a status note instead
  * (`journal-club-sessions-slice.md` §8; `server-vs-client-components.md` §5).
  */
-export function SessionActions({ sessionId, status, initialRsvp }: SessionActionsProps) {
+export function SessionActions({ sessionId, status, initialRsvp, labels }: SessionActionsProps) {
   const router = useRouter();
   const [rsvp, setRsvp] = useState<RsvpStatus | undefined>(initialRsvp);
   const [pending, setPending] = useState(false);
@@ -50,7 +60,7 @@ export function SessionActions({ sessionId, status, initialRsvp }: SessionAction
   if (status === "cancelled") {
     return (
       <p className="session-banner" role="status">
-        This session was cancelled by its host.
+        {labels.cancelled}
       </p>
     );
   }
@@ -64,11 +74,11 @@ export function SessionActions({ sessionId, status, initialRsvp }: SessionAction
     setErrorMessage("");
 
     try {
-      await setRsvpRequest(sessionId, next);
+      await setRsvpRequest(sessionId, next, labels.error);
       setRsvp(next);
       router.refresh();
     } catch (error) {
-      setErrorMessage(errorMessageOf(error));
+      setErrorMessage(errorMessageOf(error, labels.error));
     } finally {
       setPending(false);
     }
@@ -83,7 +93,7 @@ export function SessionActions({ sessionId, status, initialRsvp }: SessionAction
         onClick={() => choose("going")}
         type="button"
       >
-        Going
+        {labels.going}
       </button>
       <button
         aria-pressed={rsvp === "not_going"}
@@ -92,7 +102,7 @@ export function SessionActions({ sessionId, status, initialRsvp }: SessionAction
         onClick={() => choose("not_going")}
         type="button"
       >
-        Not going
+        {labels.notGoing}
       </button>
 
       {errorMessage ? (

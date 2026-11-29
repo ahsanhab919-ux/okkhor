@@ -292,6 +292,16 @@ list on unsave. `app/community/page.tsx` stays a **server component**: it reads 
 `?saved=1`, the viewer's saved threads), seeds the viewer-scoped `savedByViewer` map in one query, and
 passes it down as serializable props. The client inventory therefore grows by exactly one island.
 
+The bangla-localization slice adds **exactly one** island — `locale-switch.tsx`
+(`src/modules/experience/ui/locale-switch.tsx`), the `en`/`bn` language switch in the shared
+chrome. It owns no server data: on pick it calls the server action `setLocaleAction(locale)`
+and then `router.refresh()`, so the server re-renders under the new locale. The message
+catalog (`src/modules/experience/i18n`) and the `t()` helper that reads it stay **server-side**:
+each server page resolves the locale, builds its components' labels with `t(locale, key)`, and
+passes them down as **plain-string props** — the same way every other label already crosses the
+boundary — so the catalog never enters the client bundle and the First Load JS does not grow by
+the copy. The switch itself receives its three labels as plain-string props like every other island.
+
 ## 6. Import Graph Nuance
 
 `src/modules/experience/ui.tsx` has **no** `"use client"` directive and is therefore
