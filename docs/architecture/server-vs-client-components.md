@@ -83,6 +83,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/payments/ui/payments-console.tsx` | the record-entry form `useState` (label/source/amount) and one settle/reopen handler | drives `POST`/`PATCH /api/payments` and calls `router.refresh()`; renders on `/admin/payments` |
 | `src/modules/video/ui/video-studio-console.tsx` | the compose-production form `useState` (title/language/format) and one advance handler | drives `POST`/`PATCH /api/video` and calls `router.refresh()`; renders on `/admin/video` |
 | `src/modules/communications/ui/broadcast-center-console.tsx` | the compose-announcement form `useState` (title/message/segment/channel) and one publish/reopen handler | drives `POST`/`PATCH /api/communications` and calls `router.refresh()`; renders on `/admin/communications` |
+| `src/modules/identity/ui/security-workbench.tsx` | the change-password form `useState` (current/new/confirm) and one sign-out handler per session row | drives `DELETE /api/auth/sessions/[id]` and `PATCH /api/auth/password`, then `router.refresh()`; renders on `/settings/security` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -252,6 +253,15 @@ the announcements and the per-segment reach server-side, and passes them down as
 announcement **store** is read and written server-side only, and the fan-out that delivers one
 notification per recipient happens at the composition root — a delivered `NotificationMessage` never
 becomes client state.
+
+The security-settings slice adds **one** island — `security-workbench.tsx`, the active-sessions list
+and change-password form on `/settings/security`. It owns the current/new/confirm password `useState`
+and, per non-current session row, a sign-out handler that `DELETE`s `/api/auth/sessions/[id]`; the form
+`PATCH`es `/api/auth/password`. Both then call `router.refresh()`, so the server page re-reads the
+sessions and drops the revoked row. `app/settings/security/page.tsx` stays a server component: it
+resolves the viewer, reads the owner's active sessions through `listActiveSessions` server-side, and
+passes them down as serializable props — the session store is read and written server-side only, and
+the refresh-token hash never becomes client state.
 
 ## 6. Import Graph Nuance
 

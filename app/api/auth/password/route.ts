@@ -1,0 +1,26 @@
+import type { NextRequest } from "next/server";
+
+import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
+import { changePassword } from "@/src/modules/identity/application/auth-service";
+
+import { resolveSecurityActor } from "../security-actor";
+
+export const runtime = "nodejs";
+
+/**
+ * The owner-only password change (`security-settings-slice.md` §6.3). The body carries the current
+ * password and a new one that must satisfy the password policy; a wrong current password returns
+ * `AUTH_PASSWORD_MISMATCH` (400) and changes nothing. On success, every session except the caller's
+ * current one is revoked, so a password change signs other devices out.
+ */
+export async function PATCH(request: NextRequest) {
+  try {
+    const actor = await resolveSecurityActor(request);
+    const body = await request.json();
+    const result = await changePassword({ id: actor.id }, actor.sessionId, body);
+
+    return authJson(result);
+  } catch (error) {
+    return authErrorResponse(error);
+  }
+}
