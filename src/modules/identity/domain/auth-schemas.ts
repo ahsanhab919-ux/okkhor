@@ -69,8 +69,30 @@ export const profileEmailUpdateSchema = z.object({
   email: optionalEmailSchema,
 });
 
+const editableDisplayNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Display name must be at least 2 characters.")
+  .max(80, "Display name must be 80 characters or fewer.");
+
+/**
+ * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): either a
+ * display name, an email, or both. Every field is optional but the payload must carry one, and an
+ * empty email string still clears the field (so the presence of the key, not its value, is what
+ * makes the update partial).
+ */
+export const profileUpdateSchema = z
+  .object({
+    displayName: editableDisplayNameSchema.optional(),
+    email: optionalEmailSchema.optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide a display name or an email to update.",
+  });
+
 export type RegistrationInput = z.infer<typeof registrationSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ProfileEmailUpdateInput = z.infer<typeof profileEmailUpdateSchema>;
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

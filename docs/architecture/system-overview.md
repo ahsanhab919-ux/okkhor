@@ -30,6 +30,8 @@ At the current stage the deployed product is intentionally narrow:
 - journal-club sessions (`/sessions`, `/sessions/[id]`) — scholar/admin-scheduled live readings of a
   published research item, with going/not-going RSVPs
 - member profile pages — the owner's `/profile` and a public footprint at `/u/[id]`
+- member account settings (`/settings`) — an editable display name and email plus a persisted
+  per-member preferences record (theme, font size, and notification and accessibility toggles)
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
   (`/admin/community/reports`)
@@ -177,11 +179,19 @@ browser `PUT`s directly to R2. The workflow metadata (batches and assets) persis
 PostgreSQL/memory store as every other domain; only the object bytes live in R2. When the object
 driver is unconfigured the upload surface reports it plainly rather than faking a store.
 
+The **settings slice** adds a persisted, per-member preferences record — the platform's first
+member-editable settings surface (distinct from the read-only `/admin/settings` configuration
+report). The `settings` module stores one `member_preferences` row per member (theme, font size, and
+notification and accessibility toggles) behind its own driver variable (`SETTINGS_STORAGE_DRIVER`);
+the account display name and email the page edits alongside live in `identity`, so the module
+persists preferences only, never contact points or credentials, and the `light`/`system` theme
+choices are saved before a live light theme exists ([settings-slice.md](settings-slice.md) §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
    (`/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/admin/:path*`,
-   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`). It
+   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`). It
    verifies the access-token cookie at the edge and redirects to `/auth?next=…` when the token
    is missing or invalid.
 2. **Route handler** (`app/api/**/route.ts`) or **server component** (`app/**/page.tsx`)
@@ -237,6 +247,7 @@ visibility — only an explicit hide/restore action does
 | `notifications` | `src/modules/notifications/**` | Per-member inbox: persistence + best-effort delivery of moderation/report/reply/verification-decision outcomes | Implemented |
 | `sessions` | `src/modules/sessions/**` | Journal-club sessions on published research items: host scheduling, edit/cancel, and going/not-going RSVPs | Implemented |
 | `media` | `src/modules/media/**` | Bulk upload & ingestion: media batches, object storage (R2/S3-compatible), presigned direct uploads, upload verification, and asset tagging | Implemented |
+| `settings` | `src/modules/settings/**` | Per-member account preferences for the `/settings` surface: persisted theme, font size, and notification/accessibility toggles | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a

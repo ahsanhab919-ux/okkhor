@@ -10,8 +10,9 @@ Define the data the system owns: the domain types the code speaks in, the Postgr
 that persists them, the in-memory equivalent used in tests, and the optional ephemeral store.
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
-`saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, and `media_batches` /
-`media_assets`, and the contract every repository implementation must satisfy.
+`saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
+`media_assets`, and `member_preferences`, and the contract every repository implementation must
+satisfy.
 
 ## 2. Domain Types
 
@@ -19,11 +20,12 @@ Identity types are defined in `src/modules/identity/domain/auth-types.ts` (§2.1
 content types in `src/modules/content/domain/content-types.ts` (§2.6), verification types
 in `src/modules/verification/domain/verification-types.ts` (§2.7), community types in
 `src/modules/community/domain/community-types.ts` (§2.8), library types in
-`src/modules/library/domain/library-types.ts` (§2.11), and media types in
-`src/modules/media/domain/media-types.ts` (§2.15). Types are the shared language;
+`src/modules/library/domain/library-types.ts` (§2.11), media types in
+`src/modules/media/domain/media-types.ts` (§2.15), and settings types in
+`src/modules/settings/domain/settings-types.ts` (§2.16). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
-`LibraryRepository`, `MediaRepository`).
+`LibraryRepository`, `MediaRepository`, `SettingsRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -503,6 +505,39 @@ upload-verification read; `undefined` when absent), `remove(key)` (best-effort),
 `publicUrl(key)`. It is implemented by the in-memory driver and the R2 driver
 ([media-ingestion-slice.md](media-ingestion-slice.md) §5.2, §8).
 
+### 2.16 `MemberPreferences` (settings)
+
+A member's persisted account preferences — the display/behaviour choices the `/settings` page
+edits. Defined in `src/modules/settings/domain/settings-types.ts`. The record stores **only**
+preferences keyed by user id; the display name and email it edits alongside are the identity
+module's (`UserProfile`, §2.1), not duplicated here.
+
+`ArchiveTheme` = `"dark" | "light" | "system"` (the default is `dark`; `light`/`system` are
+persisted but the app still renders the dark chrome — a live light theme is deferred,
+[settings-slice.md](settings-slice.md) §4).
+
+`MemberPreferences`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `userId` | `string` | The owning member; the primary key (a bare id, no foreign key) |
+| `theme` | `ArchiveTheme` | Default `dark` |
+| `fontScale` | `number` | Body font size in px; default `16`, allowed `12`–`24` |
+| `emailDispatch` | `boolean` | Email notifications; default `true` |
+| `systemPush` | `boolean` | In-app push notifications; default `true` |
+| `weeklyRoundups` | `boolean` | Weekly digest; default `false` |
+| `screenReaderOptimized` | `boolean` | Screen-reader mode; default `false` |
+| `updatedAt` | `string` (ISO) | Set on every write |
+
+Related types: `SettingsActor` (`{ id; roles }`, resolved from identity at the composition
+root), `UpdatePreferencesInput` (every preference field optional — a partial the service merges
+over the current record), `SettingsStore` (`{ preferences: Map<string, MemberPreferences> }`,
+keyed by `userId`), and `SettingsRepository` (`getPreferences(userId)`,
+`upsertPreferences(preferences)`). `getPreferences` returns `undefined` for a member who has
+never saved; the service substitutes `createDefaultPreferences` (§2.16 defaults, from
+`settings-config.ts`) so a first read is always a complete record
+([settings-slice.md](settings-slice.md) §5, §9).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -527,9 +562,11 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261128200000_create_notifications.cjs` (see `notifications-slice.md`); and
 `journal_club_sessions`/`session_rsvps` (§3.11–§3.12) by
 `migrations/20261128230000_create_journal_club_sessions.cjs` (see
-`journal-club-sessions-slice.md`); and `media_batches`/`media_assets` (§3.13–§3.14) by
+`journal-club-sessions-slice.md`); `media_batches`/`media_assets` (§3.13–§3.14) by
 `migrations/20261129100000_create_media_tables.cjs` (see
-[media-ingestion-slice.md](media-ingestion-slice.md)).
+[media-ingestion-slice.md](media-ingestion-slice.md)); and `member_preferences` (§3.15) by
+`migrations/20261129120000_create_member_preferences.cjs` (see
+[settings-slice.md](settings-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -885,7 +922,30 @@ b.id`, and `updateBatchIfUnchanged` issues `UPDATE media_batches SET … WHERE i
 $8` (the optimistic-concurrency guard). The file creates two brand-new tables, so the migration
 rewrites no existing row.
 
-### 3.15 Migration Operations
+### 3.15 `member_preferences`
+
+A member's persisted account preferences — one row per member, keyed by the member id. Created by
+`migrations/20261129120000_create_member_preferences.cjs` ([settings-slice.md](settings-slice.md)
+§9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `user_id` | `text` | primary key (bare id, no foreign key) |
+| `theme` | `text` | not null, default `dark` (`dark` \| `light` \| `system`) |
+| `font_scale` | `integer` | not null, default `16` (`12`–`24`) |
+| `email_dispatch` | `boolean` | not null, default `true` |
+| `system_push` | `boolean` | not null, default `true` |
+| `weekly_roundups` | `boolean` | not null, default `false` |
+| `screen_reader_optimized` | `boolean` | not null, default `false` |
+| `updated_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `user_id` stores a bare member id as `text` (matching
+`author_id`/`recipient_id`). The table has a single-column `text` primary key but defines **no
+secondary index** — every read is a primary-key lookup by `user_id`, and the postgres
+`upsertPreferences` issues `INSERT … ON CONFLICT (user_id) DO UPDATE`. The migration creates one
+brand-new table and rewrites no existing row.
+
+### 3.16 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -911,7 +971,8 @@ and the content-review migration's `down` drops `review_note`, `reviewed_by`, `s
 and `reviewed_at` from `content_items` and touches no other column; and the media-ingestion
 migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
 `media_assets_batch_id_idx`, then `media_batches_created_at_idx`), then `media_assets`, then
-`media_batches`.
+`media_batches`; and the member-preferences migration's `down` drops
+`member_preferences` (a single table, no indexes) and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1051,6 +1112,15 @@ concurrency guard). Like the other stores it is cached on `globalThis`
 `simulateUpload(key, size)` / `has(key)` stand-in for the browser's direct `PUT`, cached on
 `globalThis` (`__okkhorMemoryObjectStore`) and cleared by `resetMemoryObjectStoreForTesting()`
 ([media-ingestion-slice.md](media-ingestion-slice.md) §5.2, §9.3).
+
+### 4.10 Settings store
+
+Defined in `src/modules/settings/infrastructure/settings-store.ts`. `SettingsStore` holds a single
+`preferences: Map<string, MemberPreferences>` keyed by `userId`. `getPreferences` is a map lookup
+(returning `undefined` for a member who has never saved) and `upsertPreferences` is a map write
+(the in-memory form of `INSERT … ON CONFLICT (user_id) DO UPDATE`). Like the other stores it is
+cached on `globalThis` (`__okkhorSettingsStore` / `__okkhorMemorySettingsRepository`) and replaced
+between tests by `resetSettingsStoreForTesting()` ([settings-slice.md](settings-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1334,6 +1404,26 @@ hand-rolled SigV4 presigner (`sigv4.ts`) — no `@aws-sdk/*` dependency — and 
 The credentials are read only here, never returned to the caller
 ([media-ingestion-slice.md](media-ingestion-slice.md) §5.2, §7, §9.3).
 
+### 5.14 Settings repository
+
+`src/modules/settings/infrastructure/settings-repository.ts` is the single decision point for the
+`settings` module, using its own driver variable:
+
+```
+SETTINGS_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `SettingsRepository` interface (`getPreferences`,
+`upsertPreferences`). Application code calls `getSettingsRepository()`; the driver is independent
+of the other modules' drivers. Like the `library` module the `auto` fallback **throws** on a
+missing `DATABASE_URL` outside tests rather than silently degrading
+([settings-slice.md](settings-slice.md) §5.14, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1343,6 +1433,7 @@ The credentials are read only here, never returned to the caller
 | `token_hash` (reset) | secret-derived | SHA-256 of the 6-digit code; the plaintext exists only in the delivery call (and the dev-only `log` preview) |
 | `phone_number` | personal | Stored normalized; hashed before use in any rate-limit key |
 | `email` | personal | Stored as-is; a secondary recovery contact, returned only to its owner, never in `PublicProfile` |
+| Member preferences | personal | Stored per member; returned only to their owner (`GET /api/settings`); carry no contact point and no credential |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1413,6 +1504,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/media/infrastructure/postgres-media-repository.ts` — media metadata SQL implementation
 - `src/modules/media/infrastructure/memory-object-store.ts` — in-memory object store (dev/test)
 - `src/modules/media/infrastructure/r2-object-store.ts` — R2 object-storage driver (`ADR-003`)
+- `migrations/20261129120000_create_member_preferences.cjs` — `member_preferences` schema of record
+- `src/modules/settings/domain/settings-types.ts` — settings domain types
+- `src/modules/settings/domain/settings-config.ts` — preference defaults and the driver resolver
+- `src/modules/settings/infrastructure/settings-store.ts` — in-memory settings store
+- `src/modules/settings/infrastructure/postgres-settings-repository.ts` — settings SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`

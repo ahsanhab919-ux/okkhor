@@ -384,13 +384,39 @@ the composition root (`app/api/media/media-actor.ts`, `app/community-session.ts`
 are composed in `app/admin/upload/**`, so the module imports no other domain module
 ([media-ingestion-slice.md](media-ingestion-slice.md) §7, §8).
 
+### 5.13 `settings` — implemented, fully layered
+
+```
+src/modules/settings/
+  domain/         settings-types.ts, settings-errors.ts,
+                  settings-config.ts          (default constants + driver selector + createDefaultPreferences)
+                  settings-schemas.ts          (partial preferences-update schema)
+  application/    settings-service.ts          (get/update preferences use cases)
+  infrastructure/ settings-repository.ts       (driver selector)
+                  settings-store.ts             (in-memory repository)
+                  postgres-settings-repository.ts
+  api/            settings-http.ts             (response + error shaping)
+  ui/             settings-workbench.tsx        (the account/appearance/notifications/accessibility island)
+```
+
+`settings` owns a member's persisted account preferences (`MemberPreferences`): one row per member in
+its single `member_preferences` table, keyed by `user_id` (no surrogate id), holding only the
+member's own display choices — no password, token, contact point, or avatar. It depends on `platform`
+for the shared Postgres pool config (`postgres-settings-repository.ts` imports `getPostgresPoolConfig`)
+— the same leaf edge the other storage modules use — and imports identity **types only** (`UserRole`).
+The acting member is resolved in the composition root (`app/api/settings/settings-actor.ts`,
+`app/settings-session.ts`) and the `/settings` page is composed in `app/**`. The **account edit**
+(display name + email) is not this module's: it is a widening of identity's existing
+`PATCH /api/auth/profile` route through a new `updateProfile` use case, so the two surfaces join in
+`app/**` and `settings` imports no other domain module ([settings-slice.md](settings-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, and `media`.
+  `sessions`, `media`, and `settings`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -532,6 +558,14 @@ Current dependency edges (verified in code):
   no other module. Its `ObjectStore` port is the platform's first **outbound-network** boundary (the
   R2 driver, `ADR-003`), declared in `domain` and implemented in `infrastructure`
   ([media-ingestion-slice.md](media-ingestion-slice.md) §7, §8).
+- The **settings slice** adds one new module (`settings`, §5.13) and one edge: `settings` depends on
+  `platform` for the shared Postgres pool config (`postgres-settings-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the `/settings` page and the two
+  settings endpoints are composed in `app/**` (`app/settings-session.ts`, `app/api/settings/**`), and
+  the account edit (display name + email) is a **widening of identity's existing**
+  `PATCH /api/auth/profile` route (through the new `updateProfile` use case), not a new cross-module
+  edge ([settings-slice.md](settings-slice.md) §7, §8).
 
 Rules that follow:
 

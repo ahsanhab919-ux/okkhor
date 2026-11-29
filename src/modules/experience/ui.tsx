@@ -219,9 +219,9 @@ export function AppSidebar({
         <Link className="sidebar-link" href="/scholar-verify">
           Start Research
         </Link>
-        <a className="sidebar-link" href="#settings">
+        <Link className="sidebar-link" href="/settings">
           Settings
-        </a>
+        </Link>
         <a className="sidebar-link" href="#support">
           Support
         </a>
