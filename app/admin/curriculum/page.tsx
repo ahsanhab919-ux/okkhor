@@ -4,7 +4,7 @@ import React from "react";
 import { listCurriculumUnits } from "@/src/modules/curriculum/application/curriculum-service";
 import { canCurate } from "@/src/modules/curriculum/domain/curriculum-authorization";
 import { CurriculumConsole } from "@/src/modules/curriculum/ui/curriculum-console";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 
 import { getCurriculumViewer } from "../../curriculum-session";
 
@@ -26,7 +26,7 @@ export default async function AdminCurriculumPage() {
 
   if (!viewer || !canCurate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Curriculum Control">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Curriculum Control">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -40,7 +40,7 @@ export default async function AdminCurriculumPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -49,7 +49,7 @@ export default async function AdminCurriculumPage() {
   const drafts = units.length - published;
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Curriculum Control">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Curriculum Control">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -74,6 +74,6 @@ export default async function AdminCurriculumPage() {
 
         <CurriculumConsole units={units} />
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

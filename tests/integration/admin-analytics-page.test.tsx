@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminAnalyticsPage from "@/app/admin/analytics/page";
@@ -23,6 +23,7 @@ import {
   getMemoryVerificationRepository,
   resetVerificationStoreForTesting,
 } from "@/src/modules/verification/infrastructure/verification-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -157,7 +158,7 @@ describe("admin analytics page", () => {
   it("renders the restricted screen for a non-administrator", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminAnalyticsPage());
+    await renderServer(AdminAnalyticsPage());
 
     expect(await screen.findByText(/Administrator access required/i)).toBeInTheDocument();
     expect(screen.queryByText("Intelligence Canvas")).toBeNull();
@@ -180,7 +181,7 @@ describe("admin analytics page", () => {
     await seedApplication("a2", "approved");
     await seedApplication("a3", "submitted");
 
-    render(await AdminAnalyticsPage());
+    await renderServer(AdminAnalyticsPage());
 
     expect(await screen.findByText(/How the archive, the community, and the verification record/i)).toBeInTheDocument();
 
@@ -213,7 +214,7 @@ describe("admin analytics page", () => {
   it("explains each empty distribution for an empty archive", async () => {
     await signInAs(["admin"]);
 
-    render(await AdminAnalyticsPage());
+    await renderServer(AdminAnalyticsPage());
 
     expect(await screen.findByText(/No published research has been tagged yet/i)).toBeInTheDocument();
     expect(screen.getByText(/No discussions have been started yet/i)).toBeInTheDocument();

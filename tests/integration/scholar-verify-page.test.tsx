@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import ScholarVerifyPage from "@/app/scholar-verify/page";
@@ -11,6 +11,7 @@ import {
   saveMyApplication,
 } from "@/src/modules/verification/application/verification-service";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -84,7 +85,7 @@ describe("ScholarVerifyPage", () => {
   it("renders the credentials form for a signed-in applicant with no application yet", async () => {
     await signInAs(["learner"]);
 
-    render(await ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage());
 
     expect(await screen.findByText(/Signed in as Dr. Nadia Islam/i)).toBeInTheDocument();
     expect(
@@ -97,7 +98,7 @@ describe("ScholarVerifyPage", () => {
   it("offers the review queue to an admin", async () => {
     await signInAs(["admin"]);
 
-    render(await ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage());
 
     expect(await screen.findByRole("link", { name: /Open the review queue/i })).toHaveAttribute(
       "href",
@@ -108,7 +109,7 @@ describe("ScholarVerifyPage", () => {
   it("shows the Faculty Privileges card beside the application form", async () => {
     await signInAs(["learner"]);
 
-    render(await ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage());
 
     expect(await screen.findByRole("heading", { name: /Faculty Privileges/i })).toBeInTheDocument();
     expect(screen.getByText(/Publishing Rights/i)).toBeInTheDocument();
@@ -122,7 +123,7 @@ describe("ScholarVerifyPage", () => {
     const created = await createMyApplication(actor, COMPLETE_INPUT);
     await saveMyApplication(actor, { status: "submitted", updatedAt: created.updatedAt });
 
-    render(await ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage());
 
     expect(await screen.findByRole("heading", { name: /Application submitted/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Submit for Review/i })).toBeNull();

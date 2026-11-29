@@ -10,6 +10,7 @@ import {
   type AnnouncementChannel,
   type AnnouncementSegment,
 } from "@/src/modules/communications/domain/announcement-types";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 import {
   announcementStatusLabel,
   channelLabel,
@@ -21,6 +22,70 @@ type StatusTone = "neutral" | "success" | "error";
 /** The live recipient count for each target segment, computed by the server page. */
 export type SegmentReach = Record<AnnouncementSegment, number>;
 
+/** The resolved copy the broadcast center renders. Built by the server page. */
+export type BroadcastCenterConsoleLabels = {
+  statusReady: string;
+  errorSave: string;
+  saved: string;
+  errorUpdate: string;
+  published: string;
+  reopened: string;
+  fieldTitle: string;
+  titlePlaceholder: string;
+  fieldBody: string;
+  bodyPlaceholder: string;
+  fieldSegment: string;
+  fieldChannel: string;
+  saving: string;
+  saveDraft: string;
+  reachPrefix: string;
+  reachSuffix: string;
+  historyAria: string;
+  historyTitle: string;
+  empty: string;
+  colAnnouncement: string;
+  colAudience: string;
+  colChannel: string;
+  colStatus: string;
+  colReach: string;
+  colCreated: string;
+  colActions: string;
+  reopen: string;
+  publish: string;
+};
+
+/** The English fallback, so the console still renders for consumers that pass no `labels`. */
+const DEFAULT_LABELS: BroadcastCenterConsoleLabels = {
+  statusReady: "Compose an announcement, then publish it to reach its segment.",
+  errorSave: "Could not save the announcement.",
+  saved: "Announcement saved as a draft.",
+  errorUpdate: "Could not update the announcement.",
+  published: "Published {title} to {segment}.",
+  reopened: "Reopened {title} as a draft.",
+  fieldTitle: "Announcement title",
+  titlePlaceholder: "Journal club schedule for December",
+  fieldBody: "Message",
+  bodyPlaceholder: "Write the announcement members will receive.",
+  fieldSegment: "Target segment",
+  fieldChannel: "Delivery channel",
+  saving: "Saving...",
+  saveDraft: "Save draft",
+  reachPrefix: "Reaches",
+  reachSuffix: ". A new announcement is saved as a draft and sends nothing until published.",
+  historyAria: "Communication history",
+  historyTitle: "Communication history",
+  empty: "No announcements yet. Compose the first one above.",
+  colAnnouncement: "Announcement",
+  colAudience: "Audience",
+  colChannel: "Channel",
+  colStatus: "Status",
+  colReach: "Reach",
+  colCreated: "Created",
+  colActions: "Actions",
+  reopen: "Reopen",
+  publish: "Publish",
+};
+
 /**
  * The `/admin/communications` console, aligned to the Stitch "Broadcast Center" screen: a composer
  * (title, message, target segment, delivery channel) over a communication history table, each row
@@ -28,13 +93,20 @@ export type SegmentReach = Record<AnnouncementSegment, number>;
  * posting to `POST`/`PATCH /api/communications`; the server page renders it with the announcements
  * and the live per-segment reach it read (`broadcast-center-slice.md` §3, §4, §7). Scheduling, rich
  * text, and open analytics are omitted rather than faked (`ADR-001`).
+ *
+ * `labels` is optional: the `/admin` consumer resolves the catalog server-side, but the console keeps
+ * an English fallback so it stays self-contained where no copy is passed (`ADR-002`).
  */
 export function BroadcastCenterConsole({
   announcements,
   reach,
+  labels = DEFAULT_LABELS,
+  locale = "en",
 }: {
   announcements: Announcement[];
   reach: SegmentReach;
+  labels?: BroadcastCenterConsoleLabels;
+  locale?: Locale;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -44,9 +116,7 @@ export function BroadcastCenterConsole({
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>(undefined);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
-  const [statusMessage, setStatusMessage] = useState(
-    "Compose an announcement, then publish it to reach its segment.",
-  );
+  const [statusMessage, setStatusMessage] = useState(labels.statusReady);
 
   async function handleCompose(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,17 +132,17 @@ export function BroadcastCenterConsole({
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not save the announcement.");
+        throw new Error(payload.error?.message || labels.errorSave);
       }
 
       setStatusTone("success");
-      setStatusMessage("Announcement saved as a draft.");
+      setStatusMessage(labels.saved);
       setTitle("");
       setBody("");
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not save the announcement.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorSave);
     } finally {
       setSaving(false);
     }
@@ -92,19 +162,21 @@ export function BroadcastCenterConsole({
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not update the announcement.");
+        throw new Error(payload.error?.message || labels.errorUpdate);
       }
 
       setStatusTone("success");
       setStatusMessage(
         next === "published"
-          ? `Published ${announcement.title} to ${segmentLabel(announcement.segment).toLowerCase()}.`
-          : `Reopened ${announcement.title} as a draft.`,
+          ? labels.published
+              .replace("{title}", announcement.title)
+              .replace("{segment}", segmentLabel(announcement.segment, locale).toLowerCase())
+          : labels.reopened.replace("{title}", announcement.title),
       );
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not update the announcement.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);
     } finally {
       setBusyId(undefined);
     }
@@ -114,28 +186,28 @@ export function BroadcastCenterConsole({
     <div className="broadcast-console">
       <form className="broadcast-form" onSubmit={handleCompose}>
         <label className="broadcast-form__field broadcast-form__field--wide">
-          <span className="broadcast-form__label">Announcement title</span>
+          <span className="broadcast-form__label">{labels.fieldTitle}</span>
           <input
             name="announcement-title"
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Journal club schedule for December"
+            placeholder={labels.titlePlaceholder}
             value={title}
           />
         </label>
 
         <label className="broadcast-form__field broadcast-form__field--wide">
-          <span className="broadcast-form__label">Message</span>
+          <span className="broadcast-form__label">{labels.fieldBody}</span>
           <textarea
             name="announcement-body"
             onChange={(event) => setBody(event.target.value)}
-            placeholder="Write the announcement members will receive."
+            placeholder={labels.bodyPlaceholder}
             rows={5}
             value={body}
           />
         </label>
 
         <label className="broadcast-form__field">
-          <span className="broadcast-form__label">Target segment</span>
+          <span className="broadcast-form__label">{labels.fieldSegment}</span>
           <select
             name="announcement-segment"
             onChange={(event) => setSegment(event.target.value as AnnouncementSegment)}
@@ -143,14 +215,14 @@ export function BroadcastCenterConsole({
           >
             {ANNOUNCEMENT_SEGMENTS.map((option) => (
               <option key={option} value={option}>
-                {segmentLabel(option)}
+                {segmentLabel(option, locale)}
               </option>
             ))}
           </select>
         </label>
 
         <label className="broadcast-form__field">
-          <span className="broadcast-form__label">Delivery channel</span>
+          <span className="broadcast-form__label">{labels.fieldChannel}</span>
           <select
             name="announcement-channel"
             onChange={(event) => setChannel(event.target.value as AnnouncementChannel)}
@@ -158,7 +230,7 @@ export function BroadcastCenterConsole({
           >
             {ANNOUNCEMENT_CHANNELS.map((option) => (
               <option key={option} value={option}>
-                {channelLabel(option)}
+                {channelLabel(option, locale)}
               </option>
             ))}
           </select>
@@ -166,11 +238,12 @@ export function BroadcastCenterConsole({
 
         <div className="broadcast-form__actions">
           <button className="button button--primary" disabled={saving} type="submit">
-            {saving ? "Saving..." : "Save draft"}
+            {saving ? labels.saving : labels.saveDraft}
           </button>
           <span className="broadcast-form__note">
-            Reaches <strong>{reach[segment]}</strong> {segmentLabel(segment).toLowerCase()}. A new
-            announcement is saved as a draft and sends nothing until published.
+            {labels.reachPrefix} <strong>{reach[segment]}</strong>{" "}
+            {segmentLabel(segment, locale).toLowerCase()}
+            {labels.reachSuffix}
           </span>
         </div>
       </form>
@@ -182,41 +255,41 @@ export function BroadcastCenterConsole({
         {statusMessage}
       </p>
 
-      <section aria-label="Communication history" className="broadcast-history">
-        <h2 className="topic-section__heading">Communication history</h2>
+      <section aria-label={labels.historyAria} className="broadcast-history">
+        <h2 className="topic-section__heading">{labels.historyTitle}</h2>
         {announcements.length === 0 ? (
-          <p className="broadcast-empty">No announcements yet. Compose the first one above.</p>
+          <p className="broadcast-empty">{labels.empty}</p>
         ) : (
           <div className="roster-scroll">
             <table className="roster-table">
               <thead>
                 <tr>
-                  <th scope="col">Announcement</th>
-                  <th scope="col">Audience</th>
-                  <th scope="col">Channel</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Reach</th>
-                  <th scope="col">Created</th>
+                  <th scope="col">{labels.colAnnouncement}</th>
+                  <th scope="col">{labels.colAudience}</th>
+                  <th scope="col">{labels.colChannel}</th>
+                  <th scope="col">{labels.colStatus}</th>
+                  <th scope="col">{labels.colReach}</th>
+                  <th scope="col">{labels.colCreated}</th>
                   <th scope="col" className="roster-table__actions">
-                    Actions
+                    {labels.colActions}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {announcements.map((announcement) => {
                   const published = announcement.status === "published";
-                  const actionLabel = published ? "Reopen" : "Publish";
+                  const actionLabel = published ? labels.reopen : labels.publish;
 
                   return (
                     <tr key={announcement.id}>
                       <td>
                         <span className="roster-table__name">{announcement.title}</span>
                       </td>
-                      <td className="roster-table__muted">{segmentLabel(announcement.segment)}</td>
-                      <td className="roster-table__muted">{channelLabel(announcement.channel)}</td>
+                      <td className="roster-table__muted">{segmentLabel(announcement.segment, locale)}</td>
+                      <td className="roster-table__muted">{channelLabel(announcement.channel, locale)}</td>
                       <td>
                         <span className={published ? "chip chip--accent" : "chip chip--outline"}>
-                          {announcementStatusLabel(announcement.status)}
+                          {announcementStatusLabel(announcement.status, locale)}
                         </span>
                       </td>
                       <td className="roster-table__muted">{reach[announcement.segment]}</td>

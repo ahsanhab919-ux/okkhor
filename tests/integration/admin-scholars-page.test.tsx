@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminScholarsPage from "@/app/admin/scholars/page";
@@ -14,6 +14,7 @@ import {
   getMemoryVerificationRepository,
   resetVerificationStoreForTesting,
 } from "@/src/modules/verification/infrastructure/verification-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -120,7 +121,7 @@ function statValue(card: HTMLElement, label: string): string | undefined {
 }
 
 async function renderRoster(status?: string) {
-  return render(await AdminScholarsPage({ searchParams: Promise.resolve({ status }) }));
+  return renderServer(AdminScholarsPage({ searchParams: Promise.resolve({ status }) }));
 }
 
 describe("admin scholars page", () => {

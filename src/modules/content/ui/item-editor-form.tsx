@@ -6,11 +6,43 @@ import React, { useState } from "react";
 
 import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import type { AuthoringStatus, ResearchItem } from "@/src/modules/content/domain/content-types";
-import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
+import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 import { Icon } from "@/src/modules/experience/ui";
 
 type ItemEditorFormProps = {
   item?: ResearchItem;
+  /** The resolved copy, built by the server parent so the catalog stays off the client boundary. */
+  labels: ItemEditorFormLabels;
+  /** The active locale for the rendered domain status label; defaults to English. */
+  locale?: Locale;
+};
+
+/** The resolved copy the authoring island renders. */
+export type ItemEditorFormLabels = {
+  error: string;
+  lockedTitle: string;
+  lockedLead: string;
+  reviewNote: string;
+  backToStudio: string;
+  headingEdit: string;
+  headingNew: string;
+  lead: string;
+  fieldTitle: string;
+  sourceLanguage: string;
+  status: string;
+  optionDraft: string;
+  optionSubmitted: string;
+  tags: string;
+  sourceUrl: string;
+  abstract: string;
+  summaryBn: string;
+  saving: string;
+  saveChanges: string;
+  create: string;
+  previewTitle: string;
+  previewLead: string;
+  continueToStudio: string;
 };
 
 type ApiErrorShape = {
@@ -42,7 +74,7 @@ function initialAuthoringStatus(item?: ResearchItem): AuthoringStatus {
  * payload, and submitting generates and persists it server-side. A successful submit returns a
  * transient English summary, which is shown here as a read-only preview (it is never stored).
  */
-export function ItemEditorForm({ item }: ItemEditorFormProps) {
+export function ItemEditorForm({ item, labels, locale = "en" }: ItemEditorFormProps) {
   const router = useRouter();
   const [title, setTitle] = useState(item?.title ?? "");
   const [abstract, setAbstract] = useState(item?.abstract ?? "");
@@ -97,7 +129,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
       if (!response.ok) {
         const body = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(body?.error?.message || "The research item could not be saved.");
+        setErrorMessage(body?.error?.message || labels.error);
         return;
       }
 
@@ -112,7 +144,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
 
       goToStudio();
     } catch {
-      setErrorMessage("The research item could not be saved.");
+      setErrorMessage(labels.error);
     } finally {
       setSubmitting(false);
     }
@@ -126,9 +158,9 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
             <div>
               <h2>
                 <Icon name="spark" />
-                AI English summary (preview, not saved)
+                {labels.previewTitle}
               </h2>
-              <p>The Bangla summary was generated and saved with the submitted item.</p>
+              <p>{labels.previewLead}</p>
             </div>
           </div>
 
@@ -136,7 +168,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
 
           <div className="verification-actions">
             <button className="button button--primary button--large" onClick={goToStudio} type="button">
-              Continue to studio
+              {labels.continueToStudio}
             </button>
           </div>
         </div>
@@ -153,22 +185,21 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
           <div>
             <h2>
               <Icon name="shield" />
-              This item is locked
+              {labels.lockedTitle}
             </h2>
             <p>
-              An item with the status {CONTENT_STATUS_LABELS[item.status].toLowerCase()} cannot be edited
-              while it is with the review team. It becomes editable again if changes are requested.
+              {labels.lockedLead.replace("{status}", contentStatusLabel(item.status, locale).toLowerCase())}
             </p>
           </div>
         </div>
 
         {item.reviewNote ? (
-          <p className="session-banner">Review note: {item.reviewNote}</p>
+          <p className="session-banner">{labels.reviewNote.replace("{note}", item.reviewNote)}</p>
         ) : null}
 
         <div className="verification-actions">
           <Link className="button button--ghost button--large" href="/studio">
-            Back to the studio
+            {labels.backToStudio}
           </Link>
         </div>
       </div>
@@ -181,9 +212,9 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
         <div>
           <h2>
             <Icon name="book" />
-            {item ? "Edit research item" : "New research item"}
+            {item ? labels.headingEdit : labels.headingNew}
           </h2>
-          <p>Drafts stay private until you submit them to the review team.</p>
+          <p>{labels.lead}</p>
         </div>
       </div>
 
@@ -195,12 +226,12 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
 
       <div className="field-grid">
         <label className="field field--full">
-          <span>Title</span>
+          <span>{labels.fieldTitle}</span>
           <input name="title" onChange={(event) => setTitle(event.target.value)} required value={title} />
         </label>
 
         <label className="field">
-          <span>Source language</span>
+          <span>{labels.sourceLanguage}</span>
           <input
             name="sourceLanguage"
             onChange={(event) => setSourceLanguage(event.target.value)}
@@ -209,29 +240,29 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
         </label>
 
         <label className="field">
-          <span>Status</span>
+          <span>{labels.status}</span>
           <select
             name="status"
             onChange={(event) => setStatus(event.target.value as AuthoringStatus)}
             value={status}
           >
-            <option value="draft">Draft</option>
-            <option value="submitted">Submit for review</option>
+            <option value="draft">{labels.optionDraft}</option>
+            <option value="submitted">{labels.optionSubmitted}</option>
           </select>
         </label>
 
         <label className="field field--full">
-          <span>Tags (comma separated)</span>
+          <span>{labels.tags}</span>
           <input name="tags" onChange={(event) => setTags(event.target.value)} value={tags} />
         </label>
 
         <label className="field field--full">
-          <span>Source URL</span>
+          <span>{labels.sourceUrl}</span>
           <input name="sourceUrl" onChange={(event) => setSourceUrl(event.target.value)} value={sourceUrl} />
         </label>
 
         <label className="field field--full">
-          <span>Abstract</span>
+          <span>{labels.abstract}</span>
           <textarea
             name="abstract"
             onChange={(event) => setAbstract(event.target.value)}
@@ -242,7 +273,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
         </label>
 
         <label className="field field--full">
-          <span>Bangla summary (auto-generated on submit if left blank)</span>
+          <span>{labels.summaryBn}</span>
           <textarea
             lang="bn"
             name="summaryBn"
@@ -255,7 +286,7 @@ export function ItemEditorForm({ item }: ItemEditorFormProps) {
 
       <div className="verification-actions">
         <button className="button button--primary button--large" disabled={submitting} type="submit">
-          {submitting ? "Saving..." : item ? "Save changes" : "Create item"}
+          {submitting ? labels.saving : item ? labels.saveChanges : labels.create}
         </button>
       </div>
     </form>

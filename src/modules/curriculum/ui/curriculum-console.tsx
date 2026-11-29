@@ -3,23 +3,89 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
-import { CURRICULUM_LEVEL_LABELS, levelLabel } from "@/src/modules/curriculum/domain/curriculum-labels";
+import { levelLabel } from "@/src/modules/curriculum/domain/curriculum-labels";
 import {
   CURRICULUM_LEVELS,
   type CurriculumLevel,
   type CurriculumStatus,
   type CurriculumUnit,
 } from "@/src/modules/curriculum/domain/curriculum-types";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 
 type StatusTone = "neutral" | "success" | "error";
+
+/** The resolved copy the curriculum console renders. Built by the server page. */
+export type CurriculumConsoleLabels = {
+  statusReady: string;
+  errorAdd: string;
+  added: string;
+  errorUpdate: string;
+  published: string;
+  movedToDraft: string;
+  fieldTitle: string;
+  titlePlaceholder: string;
+  fieldLevel: string;
+  fieldSubject: string;
+  subjectPlaceholder: string;
+  fieldSummary: string;
+  summaryPlaceholder: string;
+  adding: string;
+  addUnit: string;
+  note: string;
+  unitsAria: string;
+  unitsTitle: string;
+  empty: string;
+  publishedChip: string;
+  draftChip: string;
+  moveToDraft: string;
+  publish: string;
+};
+
+/** The English fallback, so the console still renders for consumers that pass no `labels`. */
+const DEFAULT_LABELS: CurriculumConsoleLabels = {
+  statusReady: "Curate a unit as a draft, then publish it for learners.",
+  errorAdd: "Could not add the unit.",
+  added: "Unit added as a draft. Publish it when it is ready.",
+  errorUpdate: "Could not update the unit.",
+  published: "Published {title}.",
+  movedToDraft: "Moved {title} back to draft.",
+  fieldTitle: "Unit title",
+  titlePlaceholder: "Physics — Force and Motion",
+  fieldLevel: "Class level",
+  fieldSubject: "Subject",
+  subjectPlaceholder: "Science",
+  fieldSummary: "Summary (optional)",
+  summaryPlaceholder: "A short description of what this unit covers.",
+  adding: "Adding...",
+  addUnit: "Add unit",
+  note: "A new unit starts as a draft.",
+  unitsAria: "Curriculum units",
+  unitsTitle: "Units",
+  empty: "No units yet. Add the first unit above.",
+  publishedChip: "Published",
+  draftChip: "Draft",
+  moveToDraft: "Move to draft",
+  publish: "Publish",
+};
 
 /**
  * The `/admin/curriculum` console, aligned to the Stitch "Curriculum Control" screen: a create form
  * over a roster of units, each with a publish control. It is a `"use client"` leaf holding the form's
  * local state and posting to `POST`/`PATCH /api/curriculum`; the server page renders it with the
  * units it read (`curriculum-slice.md` §7, §8).
+ *
+ * `labels` is optional: the `/admin` consumer resolves the catalog server-side, but the console keeps
+ * an English fallback so it stays self-contained where no copy is passed (`ADR-002`).
  */
-export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
+export function CurriculumConsole({
+  units,
+  labels = DEFAULT_LABELS,
+  locale = "en",
+}: {
+  units: CurriculumUnit[];
+  labels?: CurriculumConsoleLabels;
+  locale?: Locale;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [level, setLevel] = useState<CurriculumLevel>("class-9");
@@ -28,7 +94,7 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>(undefined);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
-  const [statusMessage, setStatusMessage] = useState("Curate a unit as a draft, then publish it for learners.");
+  const [statusMessage, setStatusMessage] = useState(labels.statusReady);
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,18 +110,18 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not add the unit.");
+        throw new Error(payload.error?.message || labels.errorAdd);
       }
 
       setStatusTone("success");
-      setStatusMessage("Unit added as a draft. Publish it when it is ready.");
+      setStatusMessage(labels.added);
       setTitle("");
       setSubject("");
       setSummary("");
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not add the unit.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorAdd);
     } finally {
       setSaving(false);
     }
@@ -75,17 +141,19 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not update the unit.");
+        throw new Error(payload.error?.message || labels.errorUpdate);
       }
 
       setStatusTone("success");
       setStatusMessage(
-        next === "published" ? `Published ${unit.title}.` : `Moved ${unit.title} back to draft.`,
+        next === "published"
+          ? labels.published.replace("{title}", unit.title)
+          : labels.movedToDraft.replace("{title}", unit.title),
       );
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not update the unit.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);
     } finally {
       setBusyId(undefined);
     }
@@ -95,17 +163,17 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
     <div className="curriculum-console">
       <form className="curriculum-form" onSubmit={handleCreate}>
         <label className="curriculum-form__field">
-          <span className="curriculum-form__label">Unit title</span>
+          <span className="curriculum-form__label">{labels.fieldTitle}</span>
           <input
             name="curriculum-title"
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Physics — Force and Motion"
+            placeholder={labels.titlePlaceholder}
             value={title}
           />
         </label>
 
         <label className="curriculum-form__field">
-          <span className="curriculum-form__label">Class level</span>
+          <span className="curriculum-form__label">{labels.fieldLevel}</span>
           <select
             name="curriculum-level"
             onChange={(event) => setLevel(event.target.value as CurriculumLevel)}
@@ -113,28 +181,28 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
           >
             {CURRICULUM_LEVELS.map((option) => (
               <option key={option} value={option}>
-                {CURRICULUM_LEVEL_LABELS[option]}
+                {levelLabel(option, locale)}
               </option>
             ))}
           </select>
         </label>
 
         <label className="curriculum-form__field">
-          <span className="curriculum-form__label">Subject</span>
+          <span className="curriculum-form__label">{labels.fieldSubject}</span>
           <input
             name="curriculum-subject"
             onChange={(event) => setSubject(event.target.value)}
-            placeholder="Science"
+            placeholder={labels.subjectPlaceholder}
             value={subject}
           />
         </label>
 
         <label className="curriculum-form__field">
-          <span className="curriculum-form__label">Summary (optional)</span>
+          <span className="curriculum-form__label">{labels.fieldSummary}</span>
           <textarea
             name="curriculum-summary"
             onChange={(event) => setSummary(event.target.value)}
-            placeholder="A short description of what this unit covers."
+            placeholder={labels.summaryPlaceholder}
             rows={3}
             value={summary}
           />
@@ -142,9 +210,9 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
 
         <div className="curriculum-form__actions">
           <button className="button button--primary" disabled={saving} type="submit">
-            {saving ? "Adding..." : "Add unit"}
+            {saving ? labels.adding : labels.addUnit}
           </button>
-          <span className="curriculum-form__note">A new unit starts as a draft.</span>
+          <span className="curriculum-form__note">{labels.note}</span>
         </div>
       </form>
 
@@ -155,10 +223,10 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
         {statusMessage}
       </p>
 
-      <section aria-label="Curriculum units" className="curriculum-list">
-        <h2 className="topic-section__heading">Units</h2>
+      <section aria-label={labels.unitsAria} className="curriculum-list">
+        <h2 className="topic-section__heading">{labels.unitsTitle}</h2>
         {units.length === 0 ? (
-          <p className="curriculum-empty">No units yet. Add the first unit above.</p>
+          <p className="curriculum-empty">{labels.empty}</p>
         ) : (
           <ul className="curriculum-grid">
             {units.map((unit) => {
@@ -170,11 +238,11 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
                     <div>
                       <h3 className="curriculum-card__title">{unit.title}</h3>
                       <p className="curriculum-card__meta">
-                        {levelLabel(unit.level)} · {unit.subject}
+                        {levelLabel(unit.level, locale)} · {unit.subject}
                       </p>
                     </div>
                     <span className={published ? "chip chip--accent" : "chip chip--outline"}>
-                      {published ? "Published" : "Draft"}
+                      {published ? labels.publishedChip : labels.draftChip}
                     </span>
                   </div>
 
@@ -182,13 +250,13 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
 
                   <div className="curriculum-card__actions">
                     <button
-                      aria-label={`${published ? "Move to draft" : "Publish"} ${unit.title}`}
+                      aria-label={`${published ? labels.moveToDraft : labels.publish} ${unit.title}`}
                       className="button button--ghost"
                       disabled={busyId === unit.id}
                       onClick={() => handleToggleStatus(unit)}
                       type="button"
                     >
-                      {published ? "Move to draft" : "Publish"}
+                      {published ? labels.moveToDraft : labels.publish}
                     </button>
                   </div>
                 </li>

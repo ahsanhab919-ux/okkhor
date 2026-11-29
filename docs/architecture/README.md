@@ -42,13 +42,12 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `notification-preferences-slice.md` - twenty-ninth product slice: notification-preferences enforcement — the persisted `emailDispatch`/`systemPush` toggles made to govern delivery at the composition-root producer seams, no new module, table, or endpoint (workstream W1; status: `Implemented`)
 - `thread-saves-slice.md` - thirtieth product slice: saved community threads — an idempotent save/unsave with a viewer-scoped `savedByViewer` flag and a saved-thread filter, as a widened `community` module (workstream W4; status: `Implemented`)
 - `weekly-roundups-slice.md` - thirty-second product slice: the opt-in weekly roundups digest producer, honouring `weeklyRoundups` (default off) and `emailDispatch`, gated on the `ADR-008` scheduler (workstream W1.1; status: `Partially implemented` — producer delivered, callable but unscheduled)
-- `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI and the choice of an i18n mechanism, delivered strictly last (workstream W3; status: `Proposed`)
+- `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI via an in-repo catalog + t() helper (request-scoped cookie locale, English default), delivered strictly last (workstream W3; status: `Implemented`)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
 
-The remaining workstreams are designed and awaiting implementation, in delivery order:
+The only remaining designed work is wiring the weekly-roundups digest to a scheduler:
 
-- **W1.1** — the weekly roundups digest (the thirty-second product slice; **producer delivered, callable but unscheduled** — the remaining work is wiring the `deliverWeeklyRoundups` hook to W2's operational-calendar scheduler; [weekly-roundups-slice.md](weekly-roundups-slice.md))
-- **W3** — Bangla copy localization (the thirty-third product slice; strictly last; [bangla-localization-slice.md](bangla-localization-slice.md))
+- **W1.1 (remaining)** — wire the delivered `deliverWeeklyRoundups` producer to the `ADR-008` operational-calendar scheduler so the digest actually sends; the producer itself shipped ([weekly-roundups-slice.md](weekly-roundups-slice.md))
 

@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import React from "react";
 
 import { getPublishedItemsByIds } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { getSessionDetail } from "@/src/modules/sessions/application/session-service";
 import { SessionError } from "@/src/modules/sessions/domain/session-errors";
 import { SessionActions } from "@/src/modules/sessions/ui/session-actions";
 
+import { getLocale } from "../../i18n";
 import { getSessionsViewer } from "../../sessions-session";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,7 @@ type SessionPageProps = {
  * identity and never the not-going list (`journal-club-sessions-slice.md` §7, §12).
  */
 export default async function SessionPage({ params }: SessionPageProps) {
+  const locale = await getLocale();
   const { id } = await params;
   const viewer = await getSessionsViewer();
   // An anonymous visitor can never match a stored RSVP, so an empty id resolves no `callerRsvp`.
@@ -44,43 +47,51 @@ export default async function SessionPage({ params }: SessionPageProps) {
     <div className="thread-page">
       <header className="thread-hero">
         <div className="thread-hero__meta">
-          <span className="pill">{cancelled ? "Cancelled" : "Scheduled"}</span>
-          <span className="thread-hero__ago">Scheduled {session.scheduledAt.slice(0, 10)}</span>
+          <span className="pill">
+            {cancelled
+              ? t(locale, "library.session.status.cancelled")
+              : t(locale, "library.session.status.scheduled")}
+          </span>
+          <span className="thread-hero__ago">
+            {t(locale, "library.session.scheduledAt", { date: session.scheduledAt.slice(0, 10) })}
+          </span>
         </div>
         <h1 className="thread-hero__title">{session.title}</h1>
         <Link className="inline-link" href="/sessions">
-          Back to sessions
+          {t(locale, "library.session.back")}
         </Link>
       </header>
 
       <article className="thread-post">
-        <p>{session.description || "No description was added for this session."}</p>
+        <p>{session.description || t(locale, "library.session.noDescription")}</p>
         <dl className="config-list">
           <div className="config-row">
-            <dt>When</dt>
+            <dt>{t(locale, "library.session.when")}</dt>
             <dd>{session.scheduledAt}</dd>
           </div>
           <div className="config-row">
-            <dt>Duration</dt>
-            <dd>{session.durationMinutes} minutes</dd>
+            <dt>{t(locale, "library.session.duration")}</dt>
+            <dd>{t(locale, "library.session.durationValue", { minutes: session.durationMinutes })}</dd>
           </div>
           <div className="config-row">
-            <dt>Location</dt>
+            <dt>{t(locale, "library.session.location")}</dt>
             <dd>{session.location}</dd>
           </div>
           <div className="config-row">
-            <dt>Host</dt>
-            <dd>{host ? host.displayName : "A member"}</dd>
+            <dt>{t(locale, "library.session.host")}</dt>
+            <dd>{host ? host.displayName : t(locale, "library.session.hostFallback")}</dd>
           </div>
           <div className="config-row">
-            <dt>Going</dt>
+            <dt>{t(locale, "library.session.going")}</dt>
             <dd>
-              {session.goingCount} {session.goingCount === 1 ? "member" : "members"}
+              {session.goingCount === 1
+                ? t(locale, "library.session.going.one", { count: session.goingCount })
+                : t(locale, "library.session.going.other", { count: session.goingCount })}
             </dd>
           </div>
           {item ? (
             <div className="config-row">
-              <dt>On</dt>
+              <dt>{t(locale, "library.session.on")}</dt>
               <dd>
                 <Link className="inline-link" href={`/content/${item.id}`}>
                   {item.title}
@@ -92,10 +103,20 @@ export default async function SessionPage({ params }: SessionPageProps) {
       </article>
 
       {viewer ? (
-        <SessionActions initialRsvp={session.callerRsvp} sessionId={session.id} status={session.status} />
+        <SessionActions
+          initialRsvp={session.callerRsvp}
+          sessionId={session.id}
+          status={session.status}
+          labels={{
+            cancelled: t(locale, "library.sessionActions.cancelled"),
+            going: t(locale, "library.sessionActions.going"),
+            notGoing: t(locale, "library.sessionActions.notGoing"),
+            error: t(locale, "library.sessionActions.error"),
+          }}
+        />
       ) : (
         <p className="session-banner" role="status">
-          Sign in to RSVP to this session.
+          {t(locale, "library.session.signInToRsvp")}
         </p>
       )}
     </div>

@@ -59,6 +59,7 @@ export async function createNotification(input: CreateNotificationInput): Promis
     body: input.body,
     href: input.href,
     dedupeKey: input.dedupeKey,
+    params: input.params,
     createdAt: new Date().toISOString(),
   });
 
@@ -191,7 +192,14 @@ export function composeWeeklyDigest(input: ComposeWeeklyDigestInput): WeeklyDige
   const href = sections.find((section) => section.count > 0)?.href ?? "/notifications";
   const body = phrases.length === 0 ? "A quiet week in the archive." : `${joinPhrases(phrases)} this week.`;
 
-  return { weekKey, title: "Your weekly roundup", body, href, sections };
+  return {
+    weekKey,
+    title: "Your weekly roundup",
+    body,
+    href,
+    sections,
+    params: { published: publishedCount, community: communityCount, sessions: sessionCount },
+  };
 }
 
 /**
@@ -214,6 +222,7 @@ export async function createWeeklyDigestNotification(input: {
     body: input.digest.body,
     href: input.digest.href,
     dedupeKey: `weekly_roundup:${input.digest.weekKey}`,
+    params: input.digest.params,
     destination: input.destination,
   });
 }

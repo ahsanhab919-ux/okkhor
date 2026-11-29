@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { renderServer } from "@/tests/support/render-server";
+
 import FeedbackLayout from "@/app/feedback/layout";
 import FeedbackPage from "@/app/feedback/page";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
@@ -84,7 +86,7 @@ describe("feedback pages", () => {
   it("renders the feedback page inside the session-backed workspace chrome", async () => {
     await signInAs();
 
-    render(FeedbackLayout({ children: <p>Feedback body</p> }));
+    await renderServer(FeedbackLayout({ children: <p>Feedback body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Feedback body")).toBeInTheDocument();
@@ -93,7 +95,7 @@ describe("feedback pages", () => {
   it("renders the share-your-thoughts form with the member's email prefilled", async () => {
     await signInAs();
 
-    render(await FeedbackPage());
+    await renderServer(FeedbackPage());
 
     expect(screen.getByRole("heading", { name: "Share Your Thoughts" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Feedback category/i)).toHaveValue("general");
@@ -104,7 +106,7 @@ describe("feedback pages", () => {
   it("points the help cards at real routes", async () => {
     await signInAs();
 
-    render(await FeedbackPage());
+    await renderServer(FeedbackPage());
 
     expect(screen.getByRole("link", { name: /Visit the community/i })).toHaveAttribute("href", "/community");
     expect(screen.getByRole("link", { name: /Browse the archive/i })).toHaveAttribute("href", "/content");

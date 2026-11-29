@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { renderServer } from "@/tests/support/render-server";
+
 import LibraryLayout from "@/app/library/layout";
 import LibraryPage from "@/app/library/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
@@ -98,7 +100,7 @@ describe("library pages", () => {
   it("renders the library inside the session-backed workspace chrome", async () => {
     await signInAs();
 
-    render(LibraryLayout({ children: <p>Library body</p> }));
+    await renderServer(LibraryLayout({ children: <p>Library body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Library body")).toBeInTheDocument();
@@ -110,7 +112,7 @@ describe("library pages", () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
     await saveItem({ id: userId, roles: ["learner"] }, { itemId: "a" });
 
-    render(await LibraryPage());
+    await renderServer(LibraryPage());
 
     expect(screen.getByRole("heading", { name: /My Library/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/a");
@@ -119,7 +121,7 @@ describe("library pages", () => {
   it("shows an empty state when nothing is saved", async () => {
     await signInAs();
 
-    render(await LibraryPage());
+    await renderServer(LibraryPage());
 
     expect(screen.getByText(/Nothing saved yet/i)).toBeInTheDocument();
   });

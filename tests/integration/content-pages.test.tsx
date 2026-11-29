@@ -1,6 +1,8 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
+
+import { renderServer } from "@/tests/support/render-server";
 
 import ContentDetailPage from "@/app/content/[id]/page";
 import ContentListPage from "@/app/content/page";
@@ -52,7 +54,7 @@ describe("content pages", () => {
   it("renders the list page with published items fetched on the server", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
 
-    render(await ContentListPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("heading", { name: /The Knowledge/i })).toBeInTheDocument();
     expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
@@ -67,7 +69,7 @@ describe("content pages", () => {
     );
     await Promise.all(items.map((item) => getMemoryContentRepository().createItem(item)));
 
-    render(await ContentListPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("link", { name: /Load More Archives/i })).toBeInTheDocument();
   });
@@ -75,7 +77,7 @@ describe("content pages", () => {
   it("renders title, abstract, and Bangla summary on the detail page", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
 
-    render(await ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
 
     expect(screen.getByRole("heading", { name: "Sediment cores reveal rapid shifts" })).toBeInTheDocument();
     expect(screen.getByText("Abstract body")).toBeInTheDocument();
@@ -85,7 +87,7 @@ describe("content pages", () => {
   it("offers sign-in to save for an anonymous reader on the detail page", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
 
-    render(await ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
 
     expect(screen.getByRole("link", { name: /Sign in to save/i })).toBeInTheDocument();
   });

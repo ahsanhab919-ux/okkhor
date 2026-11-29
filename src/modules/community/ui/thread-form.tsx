@@ -6,6 +6,38 @@ import React, { useState } from "react";
 
 const DEFAULT_CATEGORY = "General";
 
+/** The localized create-thread copy, resolved server-side and passed in as plain strings. */
+export type ThreadFormLabels = {
+  title: string;
+  titlePlaceholder: string;
+  category: string;
+  categoryAria: string;
+  suggestedAria: string;
+  categoryPlaceholder: string;
+  body: string;
+  bodyPlaceholder: string;
+  cancel: string;
+  posting: string;
+  post: string;
+  error: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: ThreadFormLabels = {
+  title: "Title",
+  titlePlaceholder: "e.g. Rethinking the Bronze Age Collapse...",
+  category: "Category",
+  categoryAria: "Category",
+  suggestedAria: "Suggested categories",
+  categoryPlaceholder: "Or name your own domain",
+  body: "Body",
+  bodyPlaceholder: "Expand your thoughts here. Threads are plain text.",
+  cancel: "Cancel",
+  posting: "Posting...",
+  post: "Post thread",
+  error: "The thread could not be created.",
+};
+
 type ApiErrorShape = {
   error?: {
     message?: string;
@@ -19,7 +51,13 @@ type ApiErrorShape = {
  * server stamps the author from the session. The category stays free text — the chips are only
  * suggestions, so a member can always name a new domain.
  */
-export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?: string[] }) {
+export function ThreadForm({
+  suggestedCategories = [],
+  labels = DEFAULT_LABELS,
+}: {
+  suggestedCategories?: string[];
+  labels?: ThreadFormLabels;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -50,7 +88,7 @@ export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?:
       if (!response.ok) {
         const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(payload?.error?.message || "The thread could not be created.");
+        setErrorMessage(payload?.error?.message || labels.error);
         return;
       }
 
@@ -59,7 +97,7 @@ export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?:
       router.push(`/community/${payload.thread.id}`);
       router.refresh();
     } catch {
-      setErrorMessage("The thread could not be created.");
+      setErrorMessage(labels.error);
     } finally {
       setSubmitting(false);
     }
@@ -74,20 +112,20 @@ export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?:
       ) : null}
 
       <label className="composer__field">
-        <span className="composer__label">Title</span>
+        <span className="composer__label">{labels.title}</span>
         <input
           className="composer__input composer__input--title"
           name="title"
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="e.g. Rethinking the Bronze Age Collapse..."
+          placeholder={labels.titlePlaceholder}
           required
           value={title}
         />
       </label>
 
       <div className="composer__field">
-        <span className="composer__label">Category</span>
-        <div aria-label="Suggested categories" className="composer__chips" role="group">
+        <span className="composer__label">{labels.category}</span>
+        <div aria-label={labels.suggestedAria} className="composer__chips" role="group">
           {categoryOptions.map((option) => (
             <button
               aria-pressed={option === category}
@@ -101,22 +139,22 @@ export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?:
           ))}
         </div>
         <input
-          aria-label="Category"
+          aria-label={labels.categoryAria}
           className="composer__input"
           name="category"
           onChange={(event) => setCategory(event.target.value)}
-          placeholder="Or name your own domain"
+          placeholder={labels.categoryPlaceholder}
           value={category}
         />
       </div>
 
       <label className="composer__field">
-        <span className="composer__label">Body</span>
+        <span className="composer__label">{labels.body}</span>
         <textarea
           className="composer__input composer__input--body"
           name="body"
           onChange={(event) => setBody(event.target.value)}
-          placeholder="Expand your thoughts here. Threads are plain text."
+          placeholder={labels.bodyPlaceholder}
           required
           rows={8}
           value={body}
@@ -125,10 +163,10 @@ export function ThreadForm({ suggestedCategories = [] }: { suggestedCategories?:
 
       <div className="composer__actions">
         <Link className="composer__cancel" href="/community">
-          Cancel
+          {labels.cancel}
         </Link>
         <button className="button button--primary button--large composer__submit" disabled={submitting} type="submit">
-          {submitting ? "Posting..." : "Post thread"}
+          {submitting ? labels.posting : labels.post}
         </button>
       </div>
     </form>

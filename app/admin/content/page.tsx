@@ -5,8 +5,8 @@ import React from "react";
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { RESEARCH_ITEM_STATUSES, type ResearchItemStatus } from "@/src/modules/content/domain/content-types";
-import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
+import { WorkspaceShell } from "@/app/workspace-shell";
 
 import { getCommunityViewer } from "../../community-session";
 
@@ -58,7 +58,7 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Content Register">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Content Register">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -72,7 +72,7 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -92,10 +92,10 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
   const emptyCopy =
     filter === "all"
       ? "No research items have been registered yet."
-      : `No items with the status ${CONTENT_STATUS_LABELS[filter].toLowerCase()} are registered.`;
+      : `No items with the status ${contentStatusLabel(filter, "en").toLowerCase()} are registered.`;
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Content Register">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Content Register">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -187,7 +187,7 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
                     </td>
                     <td>
                       <span className={item.status === "published" ? "chip chip--accent" : "chip"}>
-                        {CONTENT_STATUS_LABELS[item.status]}
+                        {contentStatusLabel(item.status, "en")}
                       </span>
                     </td>
                     <td>
@@ -204,6 +204,6 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
           </div>
         )}
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

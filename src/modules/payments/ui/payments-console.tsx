@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 import {
   REVENUE_SOURCES,
   type RevenueEntry,
@@ -13,13 +14,86 @@ import { formatTaka, revenueSourceLabel } from "@/src/modules/payments/ui/paymen
 
 type StatusTone = "neutral" | "success" | "error";
 
+/** The resolved copy the payments console renders. Built by the server page. */
+export type PaymentsConsoleLabels = {
+  statusReady: string;
+  errorRecord: string;
+  recorded: string;
+  errorUpdate: string;
+  settled: string;
+  reopened: string;
+  fieldLabel: string;
+  labelPlaceholder: string;
+  fieldSource: string;
+  fieldAmount: string;
+  amountPlaceholder: string;
+  recording: string;
+  recordEntry: string;
+  note: string;
+  ledgerAria: string;
+  ledgerTitle: string;
+  empty: string;
+  colEntry: string;
+  colStream: string;
+  colAmount: string;
+  colStatus: string;
+  colRecorded: string;
+  colActions: string;
+  settledChip: string;
+  pendingChip: string;
+  actionReopen: string;
+  actionSettle: string;
+};
+
+/** The English fallback, so the console still renders for consumers that pass no `labels`. */
+const DEFAULT_LABELS: PaymentsConsoleLabels = {
+  statusReady: "Record revenue as it is booked, then settle each entry once the funds clear.",
+  errorRecord: "Could not record the entry.",
+  recorded: "Entry recorded as pending. Settle it once the funds clear.",
+  errorUpdate: "Could not update the entry.",
+  settled: "Settled {label}.",
+  reopened: "Reopened {label}.",
+  fieldLabel: "Entry label",
+  labelPlaceholder: "March subscriptions",
+  fieldSource: "Revenue stream",
+  fieldAmount: "Amount (৳)",
+  amountPlaceholder: "5000",
+  recording: "Recording...",
+  recordEntry: "Record entry",
+  note: "A new entry starts as pending.",
+  ledgerAria: "Revenue ledger",
+  ledgerTitle: "Ledger",
+  empty: "No revenue recorded yet. Record the first entry above.",
+  colEntry: "Entry",
+  colStream: "Stream",
+  colAmount: "Amount",
+  colStatus: "Status",
+  colRecorded: "Recorded",
+  colActions: "Actions",
+  settledChip: "Settled",
+  pendingChip: "Pending",
+  actionReopen: "Reopen",
+  actionSettle: "Settle",
+};
+
 /**
  * The `/admin/payments` console, aligned to the Stitch "Payments & Revenue" screen: a record form
  * over a ledger of revenue entries, each with a settle control. It is a `"use client"` leaf holding
  * the form's local state and posting to `POST`/`PATCH /api/payments`; the server page renders it with
  * the entries it read (`payments-slice.md` §7, §8).
+ *
+ * `labels` is optional: the `/admin` consumer resolves the catalog server-side, but the console keeps
+ * an English fallback so it stays self-contained where no copy is passed (`ADR-002`).
  */
-export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
+export function PaymentsConsole({
+  entries,
+  labels = DEFAULT_LABELS,
+  locale = "en",
+}: {
+  entries: RevenueEntry[];
+  labels?: PaymentsConsoleLabels;
+  locale?: Locale;
+}) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const [source, setSource] = useState<RevenueSource>("subscription");
@@ -27,9 +101,7 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>(undefined);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
-  const [statusMessage, setStatusMessage] = useState(
-    "Record revenue as it is booked, then settle each entry once the funds clear.",
-  );
+  const [statusMessage, setStatusMessage] = useState(labels.statusReady);
 
   async function handleRecord(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,17 +117,17 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not record the entry.");
+        throw new Error(payload.error?.message || labels.errorRecord);
       }
 
       setStatusTone("success");
-      setStatusMessage("Entry recorded as pending. Settle it once the funds clear.");
+      setStatusMessage(labels.recorded);
       setLabel("");
       setAmount("");
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not record the entry.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorRecord);
     } finally {
       setSaving(false);
     }
@@ -75,17 +147,19 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not update the entry.");
+        throw new Error(payload.error?.message || labels.errorUpdate);
       }
 
       setStatusTone("success");
       setStatusMessage(
-        next === "settled" ? `Settled ${entry.label}.` : `Reopened ${entry.label}.`,
+        next === "settled"
+          ? labels.settled.replace("{label}", entry.label)
+          : labels.reopened.replace("{label}", entry.label),
       );
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not update the entry.");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);
     } finally {
       setBusyId(undefined);
     }
@@ -95,17 +169,17 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
     <div className="payments-console">
       <form className="payments-form" onSubmit={handleRecord}>
         <label className="payments-form__field">
-          <span className="payments-form__label">Entry label</span>
+          <span className="payments-form__label">{labels.fieldLabel}</span>
           <input
             name="payments-label"
             onChange={(event) => setLabel(event.target.value)}
-            placeholder="March subscriptions"
+            placeholder={labels.labelPlaceholder}
             value={label}
           />
         </label>
 
         <label className="payments-form__field">
-          <span className="payments-form__label">Revenue stream</span>
+          <span className="payments-form__label">{labels.fieldSource}</span>
           <select
             name="payments-source"
             onChange={(event) => setSource(event.target.value as RevenueSource)}
@@ -113,19 +187,19 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
           >
             {REVENUE_SOURCES.map((option) => (
               <option key={option} value={option}>
-                {revenueSourceLabel(option)}
+                {revenueSourceLabel(option, locale)}
               </option>
             ))}
           </select>
         </label>
 
         <label className="payments-form__field">
-          <span className="payments-form__label">Amount (৳)</span>
+          <span className="payments-form__label">{labels.fieldAmount}</span>
           <input
             min="1"
             name="payments-amount"
             onChange={(event) => setAmount(event.target.value)}
-            placeholder="5000"
+            placeholder={labels.amountPlaceholder}
             type="number"
             value={amount}
           />
@@ -133,9 +207,9 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
 
         <div className="payments-form__actions">
           <button className="button button--primary" disabled={saving} type="submit">
-            {saving ? "Recording..." : "Record entry"}
+            {saving ? labels.recording : labels.recordEntry}
           </button>
-          <span className="payments-form__note">A new entry starts as pending.</span>
+          <span className="payments-form__note">{labels.note}</span>
         </div>
       </form>
 
@@ -146,22 +220,22 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
         {statusMessage}
       </p>
 
-      <section aria-label="Revenue ledger" className="payments-ledger">
-        <h2 className="topic-section__heading">Ledger</h2>
+      <section aria-label={labels.ledgerAria} className="payments-ledger">
+        <h2 className="topic-section__heading">{labels.ledgerTitle}</h2>
         {entries.length === 0 ? (
-          <p className="payments-empty">No revenue recorded yet. Record the first entry above.</p>
+          <p className="payments-empty">{labels.empty}</p>
         ) : (
           <div className="roster-scroll">
             <table className="roster-table">
               <thead>
                 <tr>
-                  <th scope="col">Entry</th>
-                  <th scope="col">Stream</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Recorded</th>
+                  <th scope="col">{labels.colEntry}</th>
+                  <th scope="col">{labels.colStream}</th>
+                  <th scope="col">{labels.colAmount}</th>
+                  <th scope="col">{labels.colStatus}</th>
+                  <th scope="col">{labels.colRecorded}</th>
                   <th scope="col" className="roster-table__actions">
-                    Actions
+                    {labels.colActions}
                   </th>
                 </tr>
               </thead>
@@ -174,23 +248,23 @@ export function PaymentsConsole({ entries }: { entries: RevenueEntry[] }) {
                       <td>
                         <span className="roster-table__name">{entry.label}</span>
                       </td>
-                      <td className="roster-table__muted">{revenueSourceLabel(entry.source)}</td>
-                      <td className="roster-table__muted">{formatTaka(entry.amount)}</td>
+                      <td className="roster-table__muted">{revenueSourceLabel(entry.source, locale)}</td>
+                      <td className="roster-table__muted">{formatTaka(entry.amount, locale)}</td>
                       <td>
                         <span className={settled ? "chip chip--accent" : "chip chip--outline"}>
-                          {settled ? "Settled" : "Pending"}
+                          {settled ? labels.settledChip : labels.pendingChip}
                         </span>
                       </td>
                       <td className="roster-table__muted">{entry.recordedAt.slice(0, 10)}</td>
                       <td className="roster-table__actions">
                         <button
-                          aria-label={`${settled ? "Reopen" : "Settle"} ${entry.label}`}
+                          aria-label={`${settled ? labels.actionReopen : labels.actionSettle} ${entry.label}`}
                           className="button button--ghost"
                           disabled={busyId === entry.id}
                           onClick={() => handleSettle(entry)}
                           type="button"
                         >
-                          {settled ? "Reopen" : "Settle"}
+                          {settled ? labels.actionReopen : labels.actionSettle}
                         </button>
                       </td>
                     </tr>

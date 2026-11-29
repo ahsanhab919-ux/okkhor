@@ -1,8 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AuthPage from "@/app/auth/page";
+import { renderServer } from "@/tests/support/render-server";
 
 const router = {
   push: vi.fn(),
@@ -11,6 +12,10 @@ const router = {
 };
 
 let searchParams = new URLSearchParams();
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -29,7 +34,7 @@ describe("AuthPage", () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AuthPage />);
+    await renderServer(AuthPage());
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -44,7 +49,7 @@ describe("AuthPage", () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AuthPage />);
+    await renderServer(AuthPage());
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -105,7 +110,7 @@ describe("AuthPage", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AuthPage />);
+    await renderServer(AuthPage());
 
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith("/scholar-verify");
@@ -117,7 +122,7 @@ describe("AuthPage", () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AuthPage />);
+    await renderServer(AuthPage());
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -145,7 +150,7 @@ describe("AuthPage", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AuthPage />);
+    await renderServer(AuthPage());
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();

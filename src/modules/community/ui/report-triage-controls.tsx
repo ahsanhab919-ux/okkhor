@@ -3,8 +3,25 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+/** The localized triage copy, resolved server-side and passed in as plain strings. */
+export type ReportTriageControlsLabels = {
+  note: string;
+  resolve: string;
+  dismiss: string;
+  error: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: ReportTriageControlsLabels = {
+  note: "Resolution note (optional)",
+  resolve: "Resolve",
+  dismiss: "Dismiss",
+  error: "The report could not be closed.",
+};
+
 type ReportTriageControlsProps = {
   reportId: string;
+  labels?: ReportTriageControlsLabels;
 };
 
 type ApiErrorShape = {
@@ -18,7 +35,7 @@ type ApiErrorShape = {
  * so the entry leaves the open list. Closing a report never changes the content's visibility —
  * hiding stays a separate moderation action (`member-reporting-slice.md` §6.3, §13 decision 2).
  */
-export function ReportTriageControls({ reportId }: ReportTriageControlsProps) {
+export function ReportTriageControls({ reportId, labels = DEFAULT_LABELS }: ReportTriageControlsProps) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -43,14 +60,14 @@ export function ReportTriageControls({ reportId }: ReportTriageControlsProps) {
       if (!response.ok) {
         const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(payload?.error?.message || "The report could not be closed.");
+        setErrorMessage(payload?.error?.message || labels.error);
         return;
       }
 
       setNote("");
       router.refresh();
     } catch {
-      setErrorMessage("The report could not be closed.");
+      setErrorMessage(labels.error);
     } finally {
       setBusy(false);
     }
@@ -59,7 +76,7 @@ export function ReportTriageControls({ reportId }: ReportTriageControlsProps) {
   return (
     <div className="verification-actions">
       <label className="field field--full">
-        <span>Resolution note (optional)</span>
+        <span>{labels.note}</span>
         <textarea
           name="resolutionNote"
           onChange={(event) => setNote(event.target.value)}
@@ -80,7 +97,7 @@ export function ReportTriageControls({ reportId }: ReportTriageControlsProps) {
         onClick={() => void close("resolve")}
         type="button"
       >
-        Resolve
+        {labels.resolve}
       </button>
       <button
         className="button button--ghost button--large"
@@ -88,7 +105,7 @@ export function ReportTriageControls({ reportId }: ReportTriageControlsProps) {
         onClick={() => void close("dismiss")}
         type="button"
       >
-        Dismiss
+        {labels.dismiss}
       </button>
     </div>
   );

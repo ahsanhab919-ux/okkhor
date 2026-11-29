@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminUsersPage from "@/app/admin/users/page";
@@ -9,6 +9,7 @@ import {
   getMemoryAuthRepository,
   resetAuthStoreForTesting,
 } from "@/src/modules/identity/infrastructure/auth-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -115,7 +116,7 @@ function figureValue(label: string): string | undefined {
 }
 
 async function renderRoster(role?: string) {
-  return render(await AdminUsersPage({ searchParams: Promise.resolve({ role }) }));
+  return renderServer(AdminUsersPage({ searchParams: Promise.resolve({ role }) }));
 }
 
 describe("admin users page", () => {

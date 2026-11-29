@@ -2,6 +2,12 @@ import React from "react";
 
 import type { PublicProfile } from "@/src/modules/identity/domain/auth-types";
 
+/** The localized copy the shared member hero needs, resolved server-side (`ADR-002`). */
+export type ProfileCardLabels = {
+  /** A `{date}`-tagged template for the member-since line. */
+  memberSince: string;
+};
+
 function roleLabel(role: string) {
   return role.charAt(0).toUpperCase() + role.slice(1);
 }
@@ -24,7 +30,7 @@ function initials(name: string) {
  * `/u/[id]`, so a profile has exactly one identity header (`member-profile-slice.md` §8). It renders
  * only the `PublicProfile` view, so it can never show a phone number or password metadata (§7).
  */
-export function ProfileCard({ profile }: { profile: PublicProfile }) {
+export function ProfileCard({ profile, labels }: { profile: PublicProfile; labels: ProfileCardLabels }) {
   return (
     <header className="profile-hero">
       <span aria-hidden="true" className="profile-hero__avatar">
@@ -34,7 +40,9 @@ export function ProfileCard({ profile }: { profile: PublicProfile }) {
       <div className="profile-hero__body">
         <h1 className="profile-hero__name">{profile.displayName}</h1>
         <p className="profile-hero__role">{profile.roles.map(roleLabel).join(" · ")}</p>
-        <p className="profile-hero__since">Member since {profile.createdAt.slice(0, 10)}</p>
+        <p className="profile-hero__since">
+          {labels.memberSince.replace("{date}", profile.createdAt.slice(0, 10))}
+        </p>
       </div>
     </header>
   );

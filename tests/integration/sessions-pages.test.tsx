@@ -6,7 +6,7 @@ import SessionPage from "@/app/sessions/[id]/page";
 import SessionsLayout from "@/app/sessions/layout";
 import SessionsPage from "@/app/sessions/page";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar, Icon } from "@/src/modules/experience/ui";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -14,6 +14,7 @@ import {
   getMemorySessionRepository,
   resetSessionStoreForTesting,
 } from "@/src/modules/sessions/infrastructure/session-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -113,14 +114,14 @@ describe("sessions pages", () => {
   it("renders the sessions surface inside the session-backed workspace chrome", async () => {
     await signInAs();
 
-    render(SessionsLayout({ children: <p>Sessions body</p> }));
+    await renderServer(SessionsLayout({ children: <p>Sessions body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Sessions body")).toBeInTheDocument();
   });
 
   it("shows the restricted screen to an anonymous visitor", async () => {
-    render(await SessionsPage());
+    await renderServer(SessionsPage());
 
     expect(screen.getByRole("heading", { name: /Sign in to view sessions/i })).toBeInTheDocument();
   });
@@ -130,7 +131,7 @@ describe("sessions pages", () => {
     await publishItem("item-1");
     await seedSession("s1");
 
-    render(await SessionsPage());
+    await renderServer(SessionsPage());
 
     expect(screen.getByRole("heading", { name: /Reading the Lothal record/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View session/i })).toHaveAttribute("href", "/sessions/s1");
@@ -151,7 +152,7 @@ describe("sessions pages", () => {
       ),
     );
 
-    render(await SessionPage({ params: Promise.resolve({ id: "s1" }) }));
+    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1" }) }));
 
     expect(screen.getByRole("heading", { name: /Reading the Lothal record/i })).toBeInTheDocument();
 
@@ -193,7 +194,7 @@ describe("sessions pages", () => {
       updatedAt: "2026-02-10T00:00:00.000Z",
     });
 
-    render(await SessionPage({ params: Promise.resolve({ id: "s1" }) }));
+    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1" }) }));
 
     expect(screen.getByText(/1 member/i)).toBeInTheDocument();
     expect(screen.queryByText(/u-going/)).not.toBeInTheDocument();
@@ -201,7 +202,13 @@ describe("sessions pages", () => {
   });
 
   it("renders the Sessions nav entry and the calendar icon", () => {
-    render(<AppSidebar activeHref="/sessions" items={publicNavItems} />);
+    render(
+      <AppSidebar
+        activeHref="/sessions"
+        items={publicNavItems("en")}
+        labels={buildChromeLabels("en")}
+      />,
+    );
 
     expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute("href", "/sessions");
 

@@ -85,6 +85,7 @@ At the current stage the deployed product is intentionally narrow:
 - browse surfaces — a public topics index (`/topics`) with research-by-tag (`/tags/[tag]`)
   and members-only threads-by-category (`/categories/[category]`)
 - JSON APIs for identity and content, and a health probe
+- a **localized member-facing UI** — every member-facing page and island renders in the active locale (`en` or `bn`); the locale is resolved **request-scoped** from the `okkhor_locale` cookie, `app/layout.tsx` sets `<html lang>` from it, and the copy comes from an in-repo catalog at `src/modules/experience/i18n` (see [bangla-localization-slice.md](bangla-localization-slice.md))
 
 Deeper domains named in `ADR-001` (Video Processing, Video Delivery, Search,
 Recommendations, Rules Engine, Localization, Analytics, Operational Intelligence) are
@@ -400,7 +401,7 @@ visibility — only an explicit hide/restore action does
 | --- | --- | --- | --- |
 | `identity` | `src/modules/identity/**` | Registration, login, sessions (owner listing + revocation), password change, password reset, route protection | Implemented |
 | `platform` | `src/modules/platform/**` | Runtime status/highlights, the cross-cutting ephemeral store, and the notification channels (SMS/email/log) | Implemented |
-| `experience` | `src/modules/experience/**` | Public site content and presentational/UI building blocks | Implemented |
+| `experience` | `src/modules/experience/**` | Public site content, the in-repo locale catalog + `t()` helper, and presentational/UI building blocks | Implemented |
 | `content` | `src/modules/content/**` | Research-item comprehension: published list/detail read path | Implemented (read path) |
 | `library` | `src/modules/library/**` | Per-member saved research items ("My Library") | Implemented |
 | `notifications` | `src/modules/notifications/**` | Per-member inbox: persistence + best-effort delivery of moderation/report/reply/verification-decision outcomes | Implemented |

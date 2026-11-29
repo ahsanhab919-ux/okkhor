@@ -5,6 +5,32 @@ import React, { useState } from "react";
 
 import type { ModerationAction, ModerationState } from "@/src/modules/community/domain/community-types";
 
+/** The localized moderation copy, resolved server-side and passed in as plain strings. */
+export type ModerationControlsLabels = {
+  title: string;
+  hidden: string;
+  visible: string;
+  note: string;
+  restore: string;
+  hide: string;
+  unlock: string;
+  lock: string;
+  error: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: ModerationControlsLabels = {
+  title: "Moderation",
+  hidden: "Hidden from members.",
+  visible: "Visible to members.",
+  note: "Moderation note (optional)",
+  restore: "Restore",
+  hide: "Hide",
+  unlock: "Unlock",
+  lock: "Lock",
+  error: "The moderation action could not be saved.",
+};
+
 type ModerationControlsProps = {
   /** Which resource the actions apply to; replies only accept hide/restore. */
   target: "thread" | "reply";
@@ -12,6 +38,7 @@ type ModerationControlsProps = {
   moderationState: ModerationState;
   /** Threads only: a locked thread accepts no further replies. */
   locked?: boolean;
+  labels?: ModerationControlsLabels;
 };
 
 type ApiErrorShape = {
@@ -24,7 +51,13 @@ type ApiErrorShape = {
  * The moderator action island. It posts to the community moderation endpoints and refreshes the
  * server-rendered surface on success, so the state pill and buttons follow the new state.
  */
-export function ModerationControls({ target, id, moderationState, locked = false }: ModerationControlsProps) {
+export function ModerationControls({
+  target,
+  id,
+  moderationState,
+  locked = false,
+  labels = DEFAULT_LABELS,
+}: ModerationControlsProps) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -55,14 +88,14 @@ export function ModerationControls({ target, id, moderationState, locked = false
       if (!response.ok) {
         const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(payload?.error?.message || "The moderation action could not be saved.");
+        setErrorMessage(payload?.error?.message || labels.error);
         return;
       }
 
       setNote("");
       router.refresh();
     } catch {
-      setErrorMessage("The moderation action could not be saved.");
+      setErrorMessage(labels.error);
     } finally {
       setBusy(false);
     }
@@ -72,8 +105,8 @@ export function ModerationControls({ target, id, moderationState, locked = false
     <section className="form-panel">
       <div className="form-panel__header">
         <div>
-          <h2>Moderation</h2>
-          <p>{hidden ? "Hidden from members." : "Visible to members."}</p>
+          <h2>{labels.title}</h2>
+          <p>{hidden ? labels.hidden : labels.visible}</p>
         </div>
       </div>
 
@@ -85,7 +118,7 @@ export function ModerationControls({ target, id, moderationState, locked = false
 
       <div className="field-grid">
         <label className="field field--full">
-          <span>Moderation note (optional)</span>
+          <span>{labels.note}</span>
           <textarea
             name="moderationNote"
             onChange={(event) => setNote(event.target.value)}
@@ -102,7 +135,7 @@ export function ModerationControls({ target, id, moderationState, locked = false
           onClick={() => void apply(hidden ? "restore" : "hide")}
           type="button"
         >
-          {hidden ? "Restore" : "Hide"}
+          {hidden ? labels.restore : labels.hide}
         </button>
         {target === "thread" ? (
           <button
@@ -111,7 +144,7 @@ export function ModerationControls({ target, id, moderationState, locked = false
             onClick={() => void apply(locked ? "unlock" : "lock")}
             type="button"
           >
-            {locked ? "Unlock" : "Lock"}
+            {locked ? labels.unlock : labels.lock}
           </button>
         ) : null}
       </div>

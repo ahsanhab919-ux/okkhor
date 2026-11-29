@@ -1,6 +1,8 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
+
+import { renderServer } from "@/tests/support/render-server";
 
 import CategoryBrowsePage from "@/app/categories/[category]/page";
 import CommunityThreadPage from "@/app/community/[id]/page";
@@ -108,7 +110,7 @@ describe("topic browse pages", () => {
     await content.createItem(publishedItem({ id: "b", tags: ["ai"] }));
     await seedThread("t1", "General");
 
-    render(await TopicsPage());
+    await renderServer(TopicsPage());
 
     expect(screen.getByRole("heading", { name: "Topics" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
@@ -128,7 +130,7 @@ describe("topic browse pages", () => {
     await seedThread("t2", "General");
     await seedThread("t3", "History");
 
-    render(await TopicsPage());
+    await renderServer(TopicsPage());
 
     expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("href", "/categories/General");
     expect(screen.getByText("2 threads")).toBeInTheDocument();
@@ -138,12 +140,12 @@ describe("topic browse pages", () => {
   it("lists published research for a tag and shows an empty state otherwise", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a", tags: ["climate"] }));
 
-    render(await TagBrowsePage({ params: Promise.resolve({ tag: "climate" }) }));
+    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "climate" }) }));
 
     expect(screen.getByRole("heading", { name: "climate" })).toBeInTheDocument();
     expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
 
-    render(await TagBrowsePage({ params: Promise.resolve({ tag: "missing" }) }));
+    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "missing" }) }));
 
     expect(screen.getByText(/No published research carries the "missing" tag yet/i)).toBeInTheDocument();
   });
@@ -152,13 +154,13 @@ describe("topic browse pages", () => {
     await seedThread("t1", "General", "Visible thread");
     await seedThread("t2", "General", "Hidden thread", "hidden");
 
-    render(await CategoryBrowsePage({ params: Promise.resolve({ category: "General" }) }));
+    await renderServer(CategoryBrowsePage({ params: Promise.resolve({ category: "General" }) }));
 
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Visible thread" })).toHaveAttribute("href", "/community/t1");
     expect(screen.queryByText("Hidden thread")).not.toBeInTheDocument();
 
-    render(await CategoryBrowsePage({ params: Promise.resolve({ category: "missing" }) }));
+    await renderServer(CategoryBrowsePage({ params: Promise.resolve({ category: "missing" }) }));
 
     expect(screen.getByText(/No visible discussions in the "missing" category yet/i)).toBeInTheDocument();
   });
@@ -166,14 +168,14 @@ describe("topic browse pages", () => {
   it("links tags on the content detail page and the category on the thread page", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a", tags: ["climate", "ai"] }));
 
-    render(await ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
 
     expect(screen.getByRole("link", { name: "climate" })).toHaveAttribute("href", "/tags/climate");
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
 
     await seedThread("t1", "History of Science");
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getByRole("link", { name: "History of Science" })).toHaveAttribute(
       "href",

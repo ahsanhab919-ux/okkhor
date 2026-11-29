@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminContentPage from "@/app/admin/content/page";
@@ -11,6 +11,7 @@ import {
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -118,7 +119,7 @@ function figureValue(label: string): string | undefined {
 }
 
 async function renderRegister(status?: string) {
-  return render(await AdminContentPage({ searchParams: Promise.resolve({ status }) }));
+  return renderServer(AdminContentPage({ searchParams: Promise.resolve({ status }) }));
 }
 
 describe("admin content register page", () => {

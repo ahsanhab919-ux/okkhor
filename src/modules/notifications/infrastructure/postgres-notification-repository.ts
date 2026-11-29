@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import type {
   CreateNotificationResult,
   Notification,
+  NotificationParams,
   NotificationRepository,
   NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
@@ -18,6 +19,7 @@ type PostgresNotificationRow = {
   dedupe_key: string;
   read_at: string | null;
   created_at: string;
+  params: NotificationParams | null;
 };
 
 declare global {
@@ -34,12 +36,14 @@ function mapNotificationRow(row: PostgresNotificationRow): Notification {
     body: row.body,
     href: row.href,
     dedupeKey: row.dedupe_key,
+    params: row.params ?? undefined,
     readAt: row.read_at ?? undefined,
     createdAt: row.created_at,
   };
 }
 
-const NOTIFICATION_COLUMNS = "id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at";
+const NOTIFICATION_COLUMNS =
+  "id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at, params";
 
 function getPool() {
   if (!globalThis.__okkhorNotificationsPool) {
@@ -63,8 +67,8 @@ function createPostgresNotificationRepository(pool: Pool): NotificationRepositor
     async createNotification(notification): Promise<CreateNotificationResult> {
       const inserted = await pool.query<PostgresNotificationRow>(
         `
-          INSERT INTO notifications (id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          INSERT INTO notifications (id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at, params)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
           ON CONFLICT (recipient_id, dedupe_key) DO NOTHING
           RETURNING ${NOTIFICATION_COLUMNS}
         `,
@@ -78,6 +82,7 @@ function createPostgresNotificationRepository(pool: Pool): NotificationRepositor
           notification.dedupeKey,
           notification.readAt ?? null,
           notification.createdAt,
+          notification.params ? JSON.stringify(notification.params) : null,
         ],
       );
 

@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
+import { getChromeContext } from "@/app/i18n";
 import { listPublishedCurriculumUnits } from "@/src/modules/curriculum/application/curriculum-service";
 import { levelLabel } from "@/src/modules/curriculum/domain/curriculum-labels";
 import {
   CURRICULUM_LEVELS,
   type CurriculumLevel,
 } from "@/src/modules/curriculum/domain/curriculum-types";
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { t } from "@/src/modules/experience/i18n";
 import { PublicTopNav } from "@/src/modules/experience/ui";
 
 export const dynamic = "force-dynamic";
@@ -38,36 +39,34 @@ export default async function LearningPathPage({
   searchParams: Promise<{ level?: string }>;
 }) {
   const { level } = await searchParams;
+  const { locale, labels, navItems } = await getChromeContext();
   const activeLevel = parseLevelFilter(level);
   const units = await listPublishedCurriculumUnits();
   const visible = activeLevel ? units.filter((unit) => unit.level === activeLevel) : units;
 
   return (
     <div className="marketing-shell">
-      <PublicTopNav items={publicNavItems} />
+      <PublicTopNav items={navItems} labels={labels} />
 
       <main className="page-shell page-shell--wide">
         <section className="content-band">
           <header className="page-hero">
             <div>
-              <p className="eyebrow eyebrow--blue">Learning Path</p>
-              <h1 className="page-hero__title">Learning Path</h1>
-              <p className="page-hero__lead">
-                The published syllabus, class by class — from Class 6 through HSC. Every unit here has
-                been curated and published by the archive team.
-              </p>
+              <p className="eyebrow eyebrow--blue">{t(locale, "marketing.learning.eyebrow")}</p>
+              <h1 className="page-hero__title">{t(locale, "marketing.learning.title")}</h1>
+              <p className="page-hero__lead">{t(locale, "marketing.learning.lead")}</p>
             </div>
             <div className="page-hero__actions">
               <span className="page-hero__count">
                 <strong>{units.length}</strong>
-                <span>Published units</span>
+                <span>{t(locale, "marketing.learning.publishedUnits")}</span>
               </span>
             </div>
           </header>
 
-          <nav aria-label="Filter the learning path by class level" className="explore-filters">
+          <nav aria-label={t(locale, "marketing.learning.filterAria")} className="explore-filters">
             <Link className={activeLevel ? "explore-pill" : "explore-pill explore-pill--active"} href="/learning">
-              All Levels
+              {t(locale, "marketing.learning.allLevels")}
             </Link>
             {CURRICULUM_LEVELS.map((option) => (
               <Link
@@ -75,18 +74,18 @@ export default async function LearningPathPage({
                 href={`/learning?level=${option}`}
                 key={option}
               >
-                {levelLabel(option)}
+                {levelLabel(option, locale)}
               </Link>
             ))}
           </nav>
 
           {visible.length === 0 ? (
-            <p className="curriculum-empty">No published units yet.</p>
+            <p className="curriculum-empty">{t(locale, "marketing.learning.empty")}</p>
           ) : (
             CURRICULUM_LEVELS.filter((group) => visible.some((unit) => unit.level === group)).map(
               (group) => (
-                <section aria-label={levelLabel(group)} className="topic-section" key={group}>
-                  <h2 className="topic-section__heading">{levelLabel(group)}</h2>
+                <section aria-label={levelLabel(group, locale)} className="topic-section" key={group}>
+                  <h2 className="topic-section__heading">{levelLabel(group, locale)}</h2>
                   <ul className="curriculum-grid">
                     {visible
                       .filter((unit) => unit.level === group)
@@ -96,7 +95,7 @@ export default async function LearningPathPage({
                             <div>
                               <h3 className="curriculum-card__title">{unit.title}</h3>
                               <p className="curriculum-card__meta">
-                                {levelLabel(unit.level)} · {unit.subject}
+                                {levelLabel(unit.level, locale)} · {unit.subject}
                               </p>
                             </div>
                           </div>

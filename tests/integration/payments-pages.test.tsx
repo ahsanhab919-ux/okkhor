@@ -10,6 +10,7 @@ import { recordRevenueEntry } from "@/src/modules/payments/application/payment-s
 import type { RevenueEntry } from "@/src/modules/payments/domain/payment-types";
 import { resetRevenueStoreForTesting } from "@/src/modules/payments/infrastructure/payment-store";
 import { PaymentsConsole } from "@/src/modules/payments/ui/payments-console";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -85,7 +86,7 @@ describe("payments admin page", () => {
   it("hides the console from an anonymous visitor", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 401 })));
 
-    render(await AdminPaymentsPage());
+    await renderServer(AdminPaymentsPage());
 
     expect(await screen.findByText(/Session unavailable/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Record entry/i })).toBeNull();
@@ -94,7 +95,7 @@ describe("payments admin page", () => {
   it("tells a signed-in non-administrator that administrator access is required", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminPaymentsPage());
+    await renderServer(AdminPaymentsPage());
 
     expect(await screen.findByRole("heading", { name: "Administrator access required" })).toBeInTheDocument();
     expect(screen.getByText(/Only administrators can manage the revenue ledger/i)).toBeInTheDocument();
@@ -104,7 +105,7 @@ describe("payments admin page", () => {
   it("renders the console for an administrator", async () => {
     await signInAs(["admin"]);
 
-    render(await AdminPaymentsPage());
+    await renderServer(AdminPaymentsPage());
 
     expect(await screen.findByText(/record income as it is booked/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Record entry/i })).toBeInTheDocument();
@@ -119,7 +120,7 @@ describe("payments admin page", () => {
       { label: "March subscriptions", source: "subscription", amount: 5000 },
     );
 
-    render(await AdminPaymentsPage());
+    await renderServer(AdminPaymentsPage());
 
     const settleButton = await screen.findByRole("button", { name: "Settle March subscriptions" });
     const row = settleButton.closest("tr");

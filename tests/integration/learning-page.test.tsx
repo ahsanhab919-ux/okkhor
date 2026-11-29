@@ -1,6 +1,8 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderServer } from "@/tests/support/render-server";
 
 import LearningPathPage from "@/app/learning/page";
 import {
@@ -12,6 +14,15 @@ import type {
   CurriculumLevel,
 } from "@/src/modules/curriculum/domain/curriculum-types";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/learning",
+}));
 
 const admin: CurriculumActor = { id: "u-admin", roles: ["admin"] };
 
@@ -34,7 +45,7 @@ describe("learning path page", () => {
     // A draft must never reach the learner surface.
     await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
 
-    render(await LearningPathPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(LearningPathPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("heading", { name: "Learning Path" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Class 9" })).toBeInTheDocument();
@@ -51,7 +62,7 @@ describe("learning path page", () => {
     await publish("Waves", "hsc", "Physics");
     await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
 
-    render(await LearningPathPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(LearningPathPage({ searchParams: Promise.resolve({}) }));
 
     const hero = screen.getByText("Published units").parentElement;
 
@@ -62,7 +73,7 @@ describe("learning path page", () => {
     await publish("Algebra", "class-9", "Math");
     await publish("Waves", "hsc", "Physics");
 
-    render(await LearningPathPage({ searchParams: Promise.resolve({ level: "class-9" }) }));
+    await renderServer(LearningPathPage({ searchParams: Promise.resolve({ level: "class-9" }) }));
 
     expect(screen.getByText("Algebra")).toBeInTheDocument();
     expect(screen.queryByText("Waves")).toBeNull();
@@ -72,7 +83,7 @@ describe("learning path page", () => {
   it("ignores an unsupported level filter and shows the whole path", async () => {
     await publish("Algebra", "class-9", "Math");
 
-    render(await LearningPathPage({ searchParams: Promise.resolve({ level: "class-13" }) }));
+    await renderServer(LearningPathPage({ searchParams: Promise.resolve({ level: "class-13" }) }));
 
     expect(screen.getByText("Algebra")).toBeInTheDocument();
   });
@@ -80,7 +91,7 @@ describe("learning path page", () => {
   it("shows an empty state when nothing is published", async () => {
     await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
 
-    render(await LearningPathPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(LearningPathPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText(/No published units yet/i)).toBeInTheDocument();
   });

@@ -10,18 +10,20 @@ import {
   listViewerThreadSaves,
   listViewerThreadVotes,
 } from "@/src/modules/community/application/community-service";
-import { ThreadList } from "@/src/modules/community/ui/thread-list";
+import { ThreadList, type ThreadListLabels } from "@/src/modules/community/ui/thread-list";
+import { t, type MessageKey } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 
+import { getLocale } from "../i18n";
 import { getCommunityViewer } from "../community-session";
 
 export const dynamic = "force-dynamic";
 
 /** The hub's orderings, in the Stitch tab order: Trending, Newest, Top. */
 const SORT_OPTIONS = [
-  { value: "trending", label: "Trending" },
-  { value: "newest", label: "Newest" },
-  { value: "top", label: "Top" },
+  { value: "trending", labelKey: "community.sort.trending" },
+  { value: "newest", labelKey: "community.sort.newest" },
+  { value: "top", labelKey: "community.sort.top" },
 ] as const;
 
 type SortValue = (typeof SORT_OPTIONS)[number]["value"];
@@ -35,14 +37,40 @@ function parseSort(value: string | undefined): SortValue {
  * The empty message differs per ordering so an empty *leaderboard* is not mistaken for an empty
  * archive: `trending` only ranks the recent window (`community-ranking-slice.md` §13).
  */
-const SORT_EMPTY_MESSAGE: Record<SortValue, string> = {
-  trending: "No discussions are trending in the last 7 days.",
-  newest: "No discussions yet. Start the first thread.",
-  top: "No discussions yet. Start the first thread.",
+const SORT_EMPTY_MESSAGE: Record<SortValue, MessageKey> = {
+  trending: "community.list.emptyTrending",
+  newest: "community.list.empty",
+  top: "community.list.empty",
 };
 
 /** The empty message for the caller's `?saved=1` view. */
-const SAVED_EMPTY_MESSAGE = "You have not saved any discussions yet.";
+const SAVED_EMPTY_MESSAGE: MessageKey = "community.list.emptySaved";
+
+/** Resolves the discussion-card copy the hub threads into `ThreadList` and its save/vote islands. */
+function buildThreadListLabels(locale: Awaited<ReturnType<typeof getLocale>>): ThreadListLabels {
+  return {
+    hidden: t(locale, "community.card.hidden"),
+    locked: t(locale, "community.card.locked"),
+    postedBy: t(locale, "community.card.postedBy"),
+    justNow: t(locale, "community.card.justNow"),
+    minutesAgo: t(locale, "community.card.minutesAgo"),
+    hoursAgo: t(locale, "community.card.hoursAgo"),
+    daysAgo: t(locale, "community.card.daysAgo"),
+    replyCountOne: t(locale, "community.count.replyOne"),
+    replyCountOther: t(locale, "community.count.replyOther"),
+    save: {
+      save: t(locale, "community.save.save"),
+      saved: t(locale, "community.save.saved"),
+      signIn: t(locale, "community.save.signIn"),
+      error: t(locale, "community.save.error"),
+    },
+    vote: {
+      upvote: t(locale, "community.vote.upvote"),
+      downvote: t(locale, "community.vote.downvote"),
+      error: t(locale, "community.vote.error"),
+    },
+  };
+}
 
 /** The activity rail's preview of a reply, trimmed like the thread cards trim their excerpts. */
 function commentExcerpt(body: string) {
@@ -68,6 +96,8 @@ export default async function CommunityPage({
   const { sort, saved } = await searchParams;
   const activeSort = parseSort(sort);
   const savedView = saved === "1";
+  const locale = await getLocale();
+  const threadListLabels = buildThreadListLabels(locale);
 
   const [categories, recentReplies, viewer] = await Promise.all([
     listDistinctCategories(),
@@ -108,37 +138,38 @@ export default async function CommunityPage({
     <div className="hub">
       <section className="community-hero">
         <div>
-          <h2 className="community-hero__title">Community Hub</h2>
-          <p className="community-hero__lead">
-            Connect with scholars, challenge ideas, and debate how research should be translated into living
-            curriculum for South Asian learners.
-          </p>
+          <h2 className="community-hero__title">{t(locale, "community.hero.title")}</h2>
+          <p className="community-hero__lead">{t(locale, "community.hero.lead")}</p>
         </div>
         <Link className="button button--primary" href="/community/new">
-          Start a Thread
+          {t(locale, "community.hero.startThread")}
         </Link>
       </section>
 
       <div className="hub-grid">
         <div className="hub-feed">
           <div className="hub-feed__head">
-            <h3>{savedView ? "Saved Discussions" : "Popular Discussions"}</h3>
+            <h3>{t(locale, savedView ? "community.feed.saved" : "community.feed.popular")}</h3>
             <div className="hub-feed__tools">
               <span>
-                {threads.length} {threads.length === 1 ? "thread" : "threads"}
+                {t(
+                  locale,
+                  threads.length === 1 ? "community.count.threadOne" : "community.count.threadOther",
+                  { count: threads.length },
+                )}
               </span>
               {viewer ? (
-                <nav aria-label="Saved discussions" className="hub-sorts">
+                <nav aria-label={t(locale, "community.feed.savedAria")} className="hub-sorts">
                   <Link
                     aria-current={savedView ? "page" : undefined}
                     className={savedView ? "hub-sort hub-sort--active" : "hub-sort"}
                     href="/community?saved=1"
                   >
-                    Saved
+                    {t(locale, "community.feed.savedLink")}
                   </Link>
                 </nav>
               ) : null}
-              <nav aria-label="Sort discussions" className="hub-sorts">
+              <nav aria-label={t(locale, "community.feed.sortAria")} className="hub-sorts">
                 {SORT_OPTIONS.map((option) => {
                   const href = option.value === "newest" ? "/community" : `/community?sort=${option.value}`;
 
@@ -151,7 +182,7 @@ export default async function CommunityPage({
                       href={href}
                       key={option.value}
                     >
-                      {option.label}
+                      {t(locale, option.labelKey)}
                     </Link>
                   );
                 })}
@@ -162,7 +193,8 @@ export default async function CommunityPage({
             authors={authors}
             canSave={Boolean(viewer)}
             canVote={Boolean(viewer)}
-            emptyMessage={savedView ? SAVED_EMPTY_MESSAGE : SORT_EMPTY_MESSAGE[activeSort]}
+            emptyMessage={t(locale, savedView ? SAVED_EMPTY_MESSAGE : SORT_EMPTY_MESSAGE[activeSort])}
+            labels={threadListLabels}
             savedView={savedView}
             threads={threads}
             viewerSaves={viewerSaves}
@@ -173,12 +205,13 @@ export default async function CommunityPage({
         <aside className="hub-rail">
           {recentReplies.length > 0 ? (
             <section className="hub-card">
-              <p className="hub-card__eyebrow">Recent Comments</p>
+              <p className="hub-card__eyebrow">{t(locale, "community.rail.recentComments")}</p>
               <ul className="activity-list">
                 {recentReplies.map(({ reply, thread }) => (
                   <li className="activity-entry" key={reply.id}>
                     <span>
-                      {authors[reply.authorId] ?? "A member"} in{" "}
+                      {authors[reply.authorId] ?? t(locale, "community.rail.aMember")}{" "}
+                      {t(locale, "community.rail.commentIn")}{" "}
                       <Link className="inline-link" href={`/community/${thread.id}`}>
                         {thread.title}
                       </Link>
@@ -192,7 +225,7 @@ export default async function CommunityPage({
 
           {categories.length > 0 ? (
             <section className="hub-card">
-              <p className="hub-card__eyebrow">Knowledge Domains</p>
+              <p className="hub-card__eyebrow">{t(locale, "community.rail.knowledgeDomains")}</p>
               <div className="hub-tags">
                 {categories.map((entry) => (
                   <Link
@@ -209,14 +242,11 @@ export default async function CommunityPage({
           ) : null}
 
           <section className="hub-card hub-card--cta">
-            <p className="hub-card__eyebrow">Elite Contributor Program</p>
-            <h3>Bring your research to the archive.</h3>
-            <p>
-              Verified scholars publish summaries, review submissions, and shape the curriculum that reaches
-              learners across South Asia.
-            </p>
+            <p className="hub-card__eyebrow">{t(locale, "community.rail.ctaEyebrow")}</p>
+            <h3>{t(locale, "community.rail.ctaTitle")}</h3>
+            <p>{t(locale, "community.rail.ctaBody")}</p>
             <Link className="button button--primary" href="/scholar-verify">
-              Apply Now
+              {t(locale, "community.rail.applyNow")}
             </Link>
           </section>
         </aside>

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type LibraryLayoutProps = {
  * The `/library` shell. The edge middleware already rejects unauthenticated requests; the page and
  * every library endpoint re-check the session defensively (`library-slice.md` §7).
  */
-export default function LibraryLayout({ children }: LibraryLayoutProps) {
+export default async function LibraryLayout({ children }: LibraryLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="YOUR READING LIST" title="My Library">
+    <WorkspaceShell eyebrow={t(locale, "layout.library.eyebrow")} title={t(locale, "layout.library.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

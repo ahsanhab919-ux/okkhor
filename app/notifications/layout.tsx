@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,15 @@ type NotificationsLayoutProps = {
  * The `/notifications` shell. The edge middleware already rejects unauthenticated requests; the page
  * and every notifications endpoint re-check the session defensively (`notifications-slice.md` §7).
  */
-export default function NotificationsLayout({ children }: NotificationsLayoutProps) {
+export default async function NotificationsLayout({ children }: NotificationsLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="YOUR INBOX" title="Notifications">
+    <WorkspaceShell
+      eyebrow={t(locale, "layout.notifications.eyebrow")}
+      title={t(locale, "layout.notifications.title")}
+    >
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }
