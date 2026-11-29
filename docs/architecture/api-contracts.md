@@ -1140,6 +1140,14 @@ Changes the caller's own password. Requires an authenticated session; session-ch
   the policy), `AUTH_PASSWORD_MISMATCH` (400 — the current password is wrong; nothing is written),
   `AUTH_UNAUTHORIZED` (401 — no/invalid session), `AUTH_UNKNOWN` (500).
 
+### 4.71 The `/learning` page (no HTTP endpoint)
+
+The learning-path slice adds **no** HTTP endpoint. `/learning` is a public, server-rendered page that
+reads the curriculum module's `listPublishedCurriculumUnits` use case in-process at the composition
+root — only `published` units are returned, ordered by class level then title — and never round-trips
+through the browser, so there is no new contract to version here. See
+[learning-path-slice.md](learning-path-slice.md) and §7 for the public read.
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1450,6 +1458,13 @@ and renders the restricted notice unless the `admin` gate (`canCurate`) passes (
 the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `CURRICULUM_FORBIDDEN`
 (403) to a non-administrator, because curation is administrator-only. **No middleware change is
 needed** — the route is already inside the `/admin/:path*` matcher.
+
+The learner-facing `/learning` page (the "Learning Path") is intentionally **not** gated: a published
+curriculum unit is public content, matching the public read path, so the page renders for anonymous
+visitors too (see [learning-path-slice.md](learning-path-slice.md) §6–§7). It reads the curriculum
+module's published-only read at the composition root (§4.71), adds **no HTTP endpoint**, and adds
+**no `middleware.ts` change** — the route is deliberately outside every matcher, so a draft unit can
+never be exposed and no session is required.
 
 `/admin/payments` is covered by the existing `/admin/:path*` matcher at the edge; the page (a leaf
 route with its own `ProtectedWorkspaceShell`, like `/admin` and `/admin/curriculum`) resolves the viewer

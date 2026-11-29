@@ -446,7 +446,8 @@ src/modules/curriculum/
                   curriculum-config.ts         (default status + driver selector)
                   curriculum-authorization.ts  (canCurate — the admin gate)
                   curriculum-schemas.ts        (create/update schemas)
-  application/    curriculum-service.ts       (list + parse + create + setStatus use cases)
+                  curriculum-labels.ts         (class-level display labels, shared with /learning)
+  application/    curriculum-service.ts       (list + parse + create + setStatus + published learner read)
   infrastructure/ curriculum-repository.ts    (driver selector)
                   curriculum-store.ts          (in-memory repository)
                   postgres-curriculum-repository.ts
@@ -463,7 +464,10 @@ an optional summary, and its status — no credential, no personal data, and no 
 **types only** (`UserRole`). The acting administrator is resolved in the composition root
 (`app/api/curriculum/curriculum-actor.ts`, `app/curriculum-session.ts`) and the `/admin/curriculum` page
 is composed in `app/**`, so `curriculum` imports no other domain module
-([curriculum-slice.md](curriculum-slice.md) §7, §8).
+([curriculum-slice.md](curriculum-slice.md) §7, §8). The **learning-path slice** adds the module's one
+public read (`listPublishedCurriculumUnits`, ungated and published-only); the learner-facing `/learning`
+page is composed at the root too, so the module's dependency direction is unchanged
+([learning-path-slice.md](learning-path-slice.md) §7, §8).
 
 ### 5.16 `payments` — implemented, fully layered
 
@@ -756,6 +760,12 @@ Current dependency edges (verified in code):
   `app/api/auth/password`) and the `/settings/security` page are composed in `app/**`, with the
   owner-scoped actor resolved in `app/api/auth/security-actor.ts`, so neither module gains an edge to
   the other ([security-settings-slice.md](security-settings-slice.md) §7, §8).
+- The **learning-path slice** adds **no new module** and **no new cross-module edge**. It widens
+  `curriculum` — one `application` use case (`listPublishedCurriculumUnits`, the ungated published-only
+  learner read) and one `domain` file (`curriculum-labels.ts`, the class-level labels the console now
+  shares) — and adds no `ui` file, because the `/learning` page is a server component composed in
+  `app/**`, not a module island. `curriculum` still imports no other domain module
+  ([learning-path-slice.md](learning-path-slice.md) §7, §8).
 
 Rules that follow:
 

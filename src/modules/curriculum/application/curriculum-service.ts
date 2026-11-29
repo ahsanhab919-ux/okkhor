@@ -14,10 +14,25 @@ import {
 import type {
   CreateCurriculumUnitInput,
   CurriculumActor,
+  CurriculumLevel,
   CurriculumUnit,
   UpdateCurriculumUnitInput,
 } from "@/src/modules/curriculum/domain/curriculum-types";
 import { getCurriculumRepository } from "@/src/modules/curriculum/infrastructure/curriculum-repository";
+
+/**
+ * The canonical class-level order, so a learner's path reads Class 6 → HSC rather than whatever order
+ * the rows were written (`learning-path-slice.md` §5).
+ */
+const LEVEL_ORDER: Record<CurriculumLevel, number> = {
+  "class-6": 0,
+  "class-7": 1,
+  "class-8": 2,
+  "class-9": 3,
+  "class-10": 4,
+  ssc: 5,
+  hsc: 6,
+};
 
 function parseCurriculumSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -57,6 +72,22 @@ export async function listCurriculumUnits(actor: CurriculumActor): Promise<Curri
   requireCurator(actor);
 
   return getCurriculumRepository().listUnits();
+}
+
+/**
+ * The published syllabus for learners, ordered by class level then title. Unlike `listCurriculumUnits`
+ * this read is **ungated**: a published unit is public content, so it needs no actor, and only
+ * `published` rows are returned — a draft is never exposed (`learning-path-slice.md` §5, §7).
+ */
+export async function listPublishedCurriculumUnits(): Promise<CurriculumUnit[]> {
+  const units = await getCurriculumRepository().listUnits();
+
+  return units
+    .filter((unit) => unit.status === "published")
+    .sort(
+      (left, right) =>
+        LEVEL_ORDER[left.level] - LEVEL_ORDER[right.level] || left.title.localeCompare(right.title),
+    );
 }
 
 /**

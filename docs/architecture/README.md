@@ -37,6 +37,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `video-studio-slice.md` - twenty-fourth product slice: administrator video studio (`/admin/video`) — a compose-then-advance video production tracker (`queued → in production → published`), as a new `video` module (status: Implemented)
 - `broadcast-center-slice.md` - twenty-fifth product slice: administrator Broadcast Center (`/admin/communications`) — an announcement composer whose publish really fans out one `announcement` notification per segment recipient, as a new `communications` module (status: Implemented)
 - `security-settings-slice.md` - twenty-sixth product slice: member Security settings (`/settings/security`) — the owner's active sessions with per-session sign-out and a change-password form that revokes every other session, backed by the existing `auth_sessions` record with no migration (status: Implemented)
+- `learning-path-slice.md` - twenty-seventh product slice: the learner-facing Learning Path (`/learning`) — the published class-level syllabus grouped Class 6 → HSC with a `?level=` filter, read ungated at the composition root (published-only read, no migration, no endpoint) (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions

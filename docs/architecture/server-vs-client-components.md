@@ -263,6 +263,15 @@ resolves the viewer, reads the owner's active sessions through `listActiveSessio
 passes them down as serializable props — the session store is read and written server-side only, and
 the refresh-token hash never becomes client state.
 
+The learning-path slice adds **no** client island. `/learning` is a server component: it reads
+`listPublishedCurriculumUnits` server-side (published-only, ordered by class level then title), groups
+the units Class 6 → HSC, and renders the class-level filter as plain server-rendered `Link`s against
+`?level=`. An anonymous visitor gets the same published syllabus as a signed-in one — there is nothing
+learner-specific to back a progress ring — so no form state and no interactive island ship, and the
+**client inventory is unchanged**. The class-level label map moved to `curriculum-labels.ts` (a plain
+domain module with no `"use client"`), so the admin console island and this server page now import one
+source instead of two copies.
+
 ## 6. Import Graph Nuance
 
 `src/modules/experience/ui.tsx` has **no** `"use client"` directive and is therefore
