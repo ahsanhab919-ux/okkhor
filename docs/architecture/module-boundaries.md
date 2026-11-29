@@ -436,13 +436,40 @@ in the composition root (`app/api/feedback/feedback-actor.ts`, `app/feedback-ses
 `/feedback` page is composed in `app/**`, so `feedback` imports no other domain module
 ([feedback-slice.md](feedback-slice.md) §7, §8).
 
+### 5.15 `curriculum` — implemented, fully layered
+
+```
+src/modules/curriculum/
+  domain/         curriculum-types.ts, curriculum-errors.ts,
+                  curriculum-config.ts         (default status + driver selector)
+                  curriculum-authorization.ts  (canCurate — the admin gate)
+                  curriculum-schemas.ts        (create/update schemas)
+  application/    curriculum-service.ts       (list + parse + create + setStatus use cases)
+  infrastructure/ curriculum-repository.ts    (driver selector)
+                  curriculum-store.ts          (in-memory repository)
+                  postgres-curriculum-repository.ts
+  api/            curriculum-http.ts          (response + error shaping)
+  ui/             curriculum-console.tsx      (the create-form + roster island)
+```
+
+`curriculum` owns the administrator-curated class-level syllabus (`CurriculumUnit`): one row per unit in
+its single `curriculum_units` table, keyed by a surrogate `id` and recording the `createdBy`, with a
+two-state `draft → published` curation lifecycle. It holds only the unit's title, class level, subject,
+an optional summary, and its status — no credential, no personal data, and no attachment. It depends on
+`platform` for the shared Postgres pool config (`postgres-curriculum-repository.ts` imports
+`getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+**types only** (`UserRole`). The acting administrator is resolved in the composition root
+(`app/api/curriculum/curriculum-actor.ts`, `app/curriculum-session.ts`) and the `/admin/curriculum` page
+is composed in `app/**`, so `curriculum` imports no other domain module
+([curriculum-slice.md](curriculum-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, `settings`, and `feedback`.
+  `sessions`, `media`, `settings`, `feedback`, and `curriculum`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -599,6 +626,13 @@ Current dependency edges (verified in code):
   feedback endpoint are composed in `app/**` (`app/feedback-session.ts`, `app/api/feedback/**`), and
   the actor is resolved in `app/api/feedback/feedback-actor.ts`, so `feedback` imports no other module
   ([feedback-slice.md](feedback-slice.md) §7, §8).
+- The **curriculum slice** adds one new module (`curriculum`, §5.15) and one edge: `curriculum` depends
+  on `platform` for the shared Postgres pool config (`postgres-curriculum-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the `/admin/curriculum` page and
+  the two curriculum endpoints are composed in `app/**` (`app/curriculum-session.ts`,
+  `app/api/curriculum/**`), and the actor is resolved in `app/api/curriculum/curriculum-actor.ts`, so
+  `curriculum` imports no other module ([curriculum-slice.md](curriculum-slice.md) §7, §8).
 
 Rules that follow:
 

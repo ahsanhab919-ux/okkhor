@@ -11,8 +11,8 @@ that persists them, the in-memory equivalent used in tests, and the optional eph
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
-`media_assets`, `member_preferences`, and `feedback_submissions`, and the contract every repository
-implementation must satisfy.
+`media_assets`, `member_preferences`, `feedback_submissions`, and `curriculum_units`, and the contract
+every repository implementation must satisfy.
 
 ## 2. Domain Types
 
@@ -23,10 +23,12 @@ in `src/modules/verification/domain/verification-types.ts` (§2.7), community ty
 `src/modules/library/domain/library-types.ts` (§2.11), media types in
 `src/modules/media/domain/media-types.ts` (§2.15), settings types in
 `src/modules/settings/domain/settings-types.ts` (§2.16), and feedback types in
-`src/modules/feedback/domain/feedback-types.ts` (§2.17). Types are the shared language;
+`src/modules/feedback/domain/feedback-types.ts` (§2.17), and curriculum types in
+`src/modules/curriculum/domain/curriculum-types.ts` (§2.18). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
-`LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`).
+`LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`,
+`CurriculumRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -568,6 +570,41 @@ The service resolves the category default (`DEFAULT_FEEDBACK_CATEGORY`) and reje
 submission with `FEEDBACK_VALIDATION_FAILED` rather than persisting it
 ([feedback-slice.md](feedback-slice.md) §5, §6, §9).
 
+### 2.18 `CurriculumUnit` (curriculum)
+
+A class-level curriculum unit an administrator curates — the syllabus entry behind `/admin/curriculum`
+(§13). Defined in `src/modules/curriculum/domain/curriculum-types.ts`. Like `FeedbackSubmission` (§2.17)
+a single curriculum holds many units, so the record has a surrogate `id` and records its `createdBy`;
+it stores only the unit's title, class level, subject, an optional summary, and its curation status.
+
+`CurriculumLevel` = `"class-6" | "class-7" | "class-8" | "class-9" | "class-10" | "ssc" | "hsc"` (the
+Stitch select's seven class levels).
+
+`CurriculumStatus` = `"draft" | "published"` (a unit is created `draft`; an administrator publishes it).
+
+`CurriculumUnit`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Surrogate id (a fresh `randomUUID` per unit) |
+| `title` | `string` | Required, non-empty, at most 160 characters |
+| `level` | `CurriculumLevel` | The class level (`class_level` in SQL) |
+| `subject` | `string` | Required, non-empty, at most 80 characters |
+| `summary` | `string` (optional) | A short description; absent when left blank |
+| `status` | `CurriculumStatus` | `draft` on create (`DEFAULT_CURRICULUM_STATUS`) |
+| `createdBy` | `string` | The curating administrator (a bare id, no foreign key) |
+| `createdAt` | `string` (ISO) | The create time |
+| `updatedAt` | `string` (ISO) | Set on every write (including a status transition) |
+
+Related types: `CurriculumActor` (`{ id; roles }`, resolved from identity at the composition root),
+`CreateCurriculumUnitInput` (`{ title; level; subject; summary? }` — the create payload as received),
+`UpdateCurriculumUnitInput` (`{ id; status }` — the transition payload as received),
+`CurriculumStore` (`{ units: CurriculumUnit[] }`), and `CurriculumRepository` (`createUnit(unit)`,
+`listUnits()`, `updateUnitStatus(id, status, updatedAt)`). The `canCurate` gate
+(`curriculum-authorization.ts`) admits only the `admin` role, and the service rejects an invalid unit
+with `CURRICULUM_VALIDATION_FAILED` and an unknown id with `CURRICULUM_NOT_FOUND`
+([curriculum-slice.md](curriculum-slice.md) §5, §6, §9).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -598,7 +635,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129120000_create_member_preferences.cjs` (see
 [settings-slice.md](settings-slice.md)); and `feedback_submissions` (§3.16) by
 `migrations/20261129140000_create_feedback_submissions.cjs` (see
-[feedback-slice.md](feedback-slice.md)).
+[feedback-slice.md](feedback-slice.md)); and `curriculum_units` (§3.17) by
+`migrations/20261129160000_create_curriculum_units.cjs` (see
+[curriculum-slice.md](curriculum-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -997,7 +1036,32 @@ There is **no cross-table foreign key**: `author_id` stores a bare member id as 
 secondary index** — the slice has a write path only, and the postgres repository issues a single
 `INSERT … RETURNING *`. The migration creates one brand-new table and rewrites no existing row.
 
-### 3.17 Migration Operations
+### 3.17 `curriculum_units`
+
+A class-level curriculum unit an administrator curates — one row per unit, keyed by a surrogate id.
+Created by `migrations/20261129160000_create_curriculum_units.cjs`
+([curriculum-slice.md](curriculum-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `title` | `text` | not null |
+| `class_level` | `text` | not null (`class-6` \| `class-7` \| `class-8` \| `class-9` \| `class-10` \| `ssc` \| `hsc`) |
+| `subject` | `text` | not null |
+| `summary` | `text` | nullable |
+| `status` | `text` | not null (`draft` \| `published`) |
+| `created_by` | `text` | not null (bare id, no foreign key) |
+| `created_at` | `text` | not null |
+| `updated_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `created_by` stores a bare administrator id as `text`
+(matching `author_id`/`owner_id`). The table has a single-column `text` primary key and defines **no
+secondary index**; the postgres `listUnits` reads the roster newly-created-first
+(`ORDER BY created_at DESC, id DESC`) and the `updateUnitStatus` issues
+`UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
+existing row.
+
+### 3.18 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1026,7 +1090,8 @@ migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
 `media_batches`; and the member-preferences migration's `down` drops
 `member_preferences` (a single table, no indexes) and touches no other table; and the
 feedback-submissions migration's `down` drops `feedback_submissions` (a single table, no indexes)
-and touches no other table.
+and touches no other table; and the curriculum-units migration's `down` drops `curriculum_units`
+(a single table, no indexes) and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1183,6 +1248,16 @@ Defined in `src/modules/feedback/infrastructure/feedback-store.ts`. `FeedbackSto
 record and returns it (the in-memory form of the postgres `INSERT … RETURNING *`). Like the other
 stores it is cached on `globalThis` (`__okkhorFeedbackStore` / `__okkhorMemoryFeedbackRepository`) and
 replaced between tests by `resetFeedbackStoreForTesting()` ([feedback-slice.md](feedback-slice.md) §9).
+
+### 4.12 Curriculum store
+
+Defined in `src/modules/curriculum/infrastructure/curriculum-store.ts`. `CurriculumStore` holds a single
+`units: CurriculumUnit[]`; `createUnit` pushes the record, `listUnits` returns a copy (the in-memory form
+of `ORDER BY created_at DESC, id DESC`), and `updateUnitStatus` finds the matching record, mutates its
+status and update time, and returns `undefined` when no id matches (the in-memory form of
+`UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
+(`__okkhorCurriculumStore` / `__okkhorMemoryCurriculumRepository`) and replaced between tests by
+`resetCurriculumStoreForTesting()` ([curriculum-slice.md](curriculum-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1505,6 +1580,26 @@ code calls `getFeedbackRepository()`; the driver is independent of the other mod
 the `settings` module the `auto` fallback **throws** on a missing `DATABASE_URL` outside tests rather
 than silently degrading ([feedback-slice.md](feedback-slice.md) §5, §9).
 
+### 5.16 Curriculum repository
+
+`src/modules/curriculum/infrastructure/curriculum-repository.ts` is the single decision point for the
+`curriculum` module, using its own driver variable:
+
+```
+CURRICULUM_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `CurriculumRepository` interface (`createUnit`, `listUnits`,
+`updateUnitStatus`). Application code calls `getCurriculumRepository()`; the driver is independent of
+the other modules' drivers. Like the `feedback` module the `auto` fallback **throws** on a missing
+`DATABASE_URL` outside tests rather than silently degrading ([curriculum-slice.md](curriculum-slice.md)
+§5, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1516,6 +1611,7 @@ than silently degrading ([feedback-slice.md](feedback-slice.md) §5, §9).
 | `email` | personal | Stored as-is; a secondary recovery contact, returned only to its owner, never in `PublicProfile` |
 | Member preferences | personal | Stored per member; returned only to their owner (`GET /api/settings`); carry no contact point and no credential |
 | Feedback submissions | personal | Stored per member and attributable to their author; append-only and not readable through any surface this slice adds |
+| Curriculum units | internal | Administrative syllabus content; admin-only at every boundary and attributable to the curating administrator; carry no credential and no personal data |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1596,6 +1692,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/feedback/domain/feedback-config.ts` — the default category and the driver resolver
 - `src/modules/feedback/infrastructure/feedback-store.ts` — in-memory feedback store
 - `src/modules/feedback/infrastructure/postgres-feedback-repository.ts` — feedback SQL implementation
+- `migrations/20261129160000_create_curriculum_units.cjs` — `curriculum_units` schema of record
+- `src/modules/curriculum/domain/curriculum-types.ts` — curriculum domain types
+- `src/modules/curriculum/domain/curriculum-config.ts` — the default status and the driver resolver
+- `src/modules/curriculum/infrastructure/curriculum-store.ts` — in-memory curriculum store
+- `src/modules/curriculum/infrastructure/postgres-curriculum-repository.ts` — curriculum SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`
