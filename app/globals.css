@@ -4327,3 +4327,70 @@ a.tab-row__tab--active {
   color: var(--color-on-surface-variant);
 }
 
+/* The admin video studio console — the Stitch "AI Video Studio" idiom: a compose panel over a
+   roster of productions, each with an advance control. The studio records and tracks productions
+   and does not generate or render video itself; every figure is counted from the production
+   record. The roster reuses the shared `.roster-table` idiom. */
+.video-console {
+  display: grid;
+  gap: 28px;
+}
+
+.video-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  align-items: start;
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container-low);
+}
+
+.video-form__field {
+  display: grid;
+  gap: 8px;
+}
+
+.video-form__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.video-form select,
+.video-form input {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+}
+
+.video-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.video-form__note {
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.video-productions {
+  display: grid;
+  gap: 18px;
+}
+
+.video-empty {
+  color: var(--color-on-surface-variant);
+}
+

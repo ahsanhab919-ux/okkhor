@@ -491,13 +491,42 @@ whole-taka amount, and its status — no credential, no personal data, and no at
 `/admin/payments` page is composed in `app/**`, so `payments` imports no other domain module
 ([payments-slice.md](payments-slice.md) §7, §8).
 
+### 5.17 `video` — implemented, fully layered
+
+```
+src/modules/video/
+  domain/         video-types.ts               (VideoProduction + repository contract)
+                  video-errors.ts
+                  video-config.ts              (default status + driver selector)
+                  video-authorization.ts       (canManageVideo — the admin gate)
+                  video-schemas.ts             (create/advance schemas)
+  application/    video-service.ts             (list + parse + create + setStatus use cases)
+  infrastructure/ video-repository.ts          (driver selector)
+                  video-store.ts               (in-memory repository)
+                  postgres-video-repository.ts
+  api/            video-http.ts                (response + error shaping)
+  ui/             video-format.ts              (status/language/format labels)
+                  video-studio-console.tsx     (the compose-form + productions island)
+```
+
+`video` owns the administrator video production tracker (`VideoProduction`): one row per production in
+its single `video_productions` table, keyed by a surrogate `id` and recording the `createdBy`, with a
+three-state `queued → in_production → published` lifecycle. It holds only the production's title, a
+closed-set narration language, a closed-set distribution format, and its status — no credential, no
+personal data, and no media. It depends on `platform` for the shared Postgres pool config
+(`postgres-video-repository.ts` imports `getPostgresPoolConfig`) — the same leaf edge the other storage
+modules use — and imports identity **types only** (`UserRole`). The acting administrator is resolved in
+the composition root (`app/api/video/video-actor.ts`, and the page reuses `app/community-session.ts`)
+and the `/admin/video` page is composed in `app/**`, so `video` imports no other domain module
+([video-studio-slice.md](video-studio-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, `settings`, `feedback`, `curriculum`, and `payments`.
+  `sessions`, `media`, `settings`, `feedback`, `curriculum`, `payments`, and `video`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -668,6 +697,13 @@ Current dependency edges (verified in code):
   the two payments endpoints are composed in `app/**` (`app/api/payments/**`, and the page reuses
   `app/community-session.ts`), and the actor is resolved in `app/api/payments/payment-actor.ts`, so
   `payments` imports no other module ([payments-slice.md](payments-slice.md) §7, §8).
+- The **video slice** adds one new module (`video`, §5.17) and one edge: `video` depends on
+  `platform` for the shared Postgres pool config (`postgres-video-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the `/admin/video` page and the
+  two video endpoints are composed in `app/**` (`app/api/video/**`, and the page reuses
+  `app/community-session.ts`), and the actor is resolved in `app/api/video/video-actor.ts`, so
+  `video` imports no other module ([video-studio-slice.md](video-studio-slice.md) §7, §8).
 
 Rules that follow:
 

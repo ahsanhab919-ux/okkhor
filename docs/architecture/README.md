@@ -34,6 +34,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `feedback-slice.md` - twenty-first product slice: member feedback (`/feedback`) — a category + message + optional contact-email form persisted per member, as a new `feedback` module (status: Implemented)
 - `curriculum-slice.md` - twenty-second product slice: administrator curriculum control (`/admin/curriculum`) — a curatable, draft→published class-level syllabus, as a new `curriculum` module (status: Implemented)
 - `payments-slice.md` - twenty-third product slice: administrator payments & revenue (`/admin/payments`) — a record-then-settle revenue ledger in whole taka, as a new `payments` module (status: Implemented)
+- `video-studio-slice.md` - twenty-fourth product slice: administrator video studio (`/admin/video`) — a compose-then-advance video production tracker (`queued → in production → published`), as a new `video` module (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
