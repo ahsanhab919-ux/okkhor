@@ -79,6 +79,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/media/ui/bulk-upload-workbench.tsx` | file-selection state, the direct-to-storage `PUT` loop, mapping edits, and the publish/discard decision, all with `useState` and `useRouter` | drives `POST /api/media/batches`, `PATCH /api/media/assets/[id]`, `POST /api/media/assets/[id]/complete`, `POST /api/media/assets/[id]/upload-url`, and `PATCH /api/media/batches/[id]`; rendered on `/admin/upload` and `/admin/upload/[id]` |
 | `src/modules/settings/ui/settings-workbench.tsx` | the account/appearance/notifications/accessibility form `useState` and one combined Save handler (two `PATCH` feeds) | drives `PATCH /api/auth/profile` (display name + email) and `PATCH /api/settings` (preferences) in one `Promise.all`; rendered on `/settings` |
 | `src/modules/feedback/ui/feedback-form.tsx` | the category/message/email form `useState` and one submit handler | drives `POST /api/feedback`; shows a delivery confirmation and clears the message, no navigation; rendered on `/feedback` |
+| `src/modules/curriculum/ui/curriculum-console.tsx` | the create-unit form `useState` (title/level/subject/summary) and one publish/status toggle handler | drives `POST`/`PATCH /api/curriculum` and calls `router.refresh()`; exports `levelLabel`; rendered on `/admin/curriculum` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -207,6 +208,14 @@ own email is prefilled from a server-resolved prop. `app/feedback/layout.tsx` an
 `app/feedback/page.tsx` stay server components: the page resolves the viewer (redirecting to
 `/auth?next=/feedback` without one) server-side. The submission **store** is written server-side only;
 no other member's submission and no credential ever becomes client state.
+
+The curriculum slice adds **one** island — `curriculum-console.tsx`, the create-unit form over a roster
+of unit cards on `/admin/curriculum`. It owns the title/level/subject/summary `useState` and, on submit,
+posts once to `/api/curriculum` (the roster card's Publish / Move-to-draft control `PATCH`es the same
+route), then calls `router.refresh()` so the server page re-reads and the hero counts update.
+`app/admin/curriculum/page.tsx` stays a server component: it resolves the viewer, asserts the `admin`
+gate (`canCurate`), reads the roster server-side, and passes the units down as serializable props. The
+unit **store** is read and written server-side only; no credential ever becomes client state.
 
 ## 6. Import Graph Nuance
 

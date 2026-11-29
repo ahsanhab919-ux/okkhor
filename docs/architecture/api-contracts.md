@@ -985,6 +985,34 @@ caller cannot attribute a submission to another member. See [feedback-slice.md](
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `FEEDBACK_VALIDATION_FAILED` (400 —
   an empty message, an unknown category, or a malformed email), `FEEDBACK_UNKNOWN` (500).
 
+### 4.60 `POST /api/curriculum`
+
+Creates a curriculum unit as a **draft**. Requires an authenticated **administrator** session;
+session-checked from `okkhor_access`. The curator is taken from the session, never from the body.
+See [curriculum-slice.md](curriculum-slice.md) §6.1.
+
+- **Request:** `{ "title": "Physics — Force and Motion", "level": "class-9", "subject": "Science", "summary": "…" }`.
+  `title` is required and non-empty (at most 160 characters); `level` is one of `class-6`, `class-7`,
+  `class-8`, `class-9`, `class-10`, `ssc`, `hsc`; `subject` is required and non-empty (at most 80
+  characters); `summary` is optional (at most 1000 characters) and an empty string is treated as absent.
+  Unknown keys are stripped.
+- **Success** `201`: `{ "unit": { "…CurriculumUnit…" } }` — the stored record, always `status: "draft"`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `CURRICULUM_FORBIDDEN` (403 — not an
+  administrator), `CURRICULUM_VALIDATION_FAILED` (400 — an empty title/subject, an unknown level, or an
+  oversized field), `CURRICULUM_UNKNOWN` (500).
+
+### 4.61 `PATCH /api/curriculum`
+
+Sets a curriculum unit's status (`draft` \| `published`). Requires an authenticated **administrator**
+session; session-checked from `okkhor_access`. See [curriculum-slice.md](curriculum-slice.md) §6.2.
+
+- **Request:** `{ "id": "…", "status": "published" }`. `id` is required and non-empty; `status` is one
+  of `draft`, `published`. Unknown keys are stripped.
+- **Success** `200`: `{ "unit": { "…CurriculumUnit…" } }` — the updated record.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `CURRICULUM_FORBIDDEN` (403 — not an
+  administrator), `CURRICULUM_VALIDATION_FAILED` (400 — a missing id or an unknown status),
+  `CURRICULUM_NOT_FOUND` (404 — an unknown id), `CURRICULUM_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1137,6 +1165,16 @@ The feedback endpoint (§4.59) uses a parallel set of codes, whose executable so
 | `FEEDBACK_VALIDATION_FAILED` | 400 | The submission body failed schema validation (empty message, unknown category, or a malformed email) |
 | `FEEDBACK_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The curriculum endpoints (§4.60–§4.61) use a parallel set of codes, whose executable source of truth is
+`src/modules/curriculum/domain/curriculum-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `CURRICULUM_VALIDATION_FAILED` | 400 | The request body failed schema validation (empty title/subject, unknown level, or unknown status) |
+| `CURRICULUM_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `CURRICULUM_NOT_FOUND` | 404 | The referenced unit id is unknown |
+| `CURRICULUM_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
@@ -1236,6 +1274,14 @@ re-checks the session and redirects to `/auth?next=/feedback` without one (see
 [feedback-slice.md](feedback-slice.md) §6–§7). The feedback endpoint (§4.59) re-checks the session
 defensively and returns `AUTH_UNAUTHORIZED` (401) without one — there is no role requirement, because
 a member submits feedback attributed only to themselves.
+
+`/admin/curriculum` is covered by the existing `/admin/:path*` matcher at the edge; the page (a leaf
+route with its own `ProtectedWorkspaceShell`, like `/admin` and `/admin/scholars`) resolves the viewer
+and renders the restricted notice unless the `admin` gate (`canCurate`) passes (see
+[curriculum-slice.md](curriculum-slice.md) §6–§7). The two curriculum endpoints (§4.60–§4.61) re-check
+the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `CURRICULUM_FORBIDDEN`
+(403) to a non-administrator, because curation is administrator-only. **No middleware change is
+needed** — the route is already inside the `/admin/:path*` matcher.
 
 ## 8. Client Usage
 
