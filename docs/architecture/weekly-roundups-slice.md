@@ -1,7 +1,7 @@
 # Weekly Roundups Slice
 
-- Status: `Partially implemented` (producer delivered; callable but unscheduled — awaiting the ADR-008 scheduler; §4.1, §14)
-- Related ADRs: `ADR-001` (Modular Monolith), `ADR-004` (Persistence Driver Selection), `ADR-008` (Calendar-Aware Predictive Operations — the scheduler this slice is **gated on**)
+- Status: `Implemented` (producer delivered; the ADR-008 scheduler now calls its hook; §4.1, §14)
+- Related ADRs: `ADR-001` (Modular Monolith), `ADR-004` (Persistence Driver Selection), `ADR-008` (Calendar-Aware Predictive Operations — the scheduler this slice was **gated on**)
 - Related slice notes: `settings-slice.md` (the persisted `weeklyRoundups` flag), `notifications-slice.md` (the inbox and delivery fan-out this slice reuses), `broadcast-center-slice.md` (the fan-out precedent), `operational-calendar.md` + `docs/runbooks/regional-readiness.md` (the ADR-008 scheduler model), `unread-badge-slice.md`
 - Owner: `Engineering Lead`
 - Handbook: `ENGINEERING_HANDBOOK.md` §7.2 (Definition of Ready), §7.3 (Definition of Done)
@@ -41,19 +41,21 @@ backing:
 - it is composed at the composition root from reads that already exist (`content`, `community`,
   `sessions`) and delivered through the existing `createNotification` path.
 
-**Hard constraint — this slice is gated on the W2 operational-calendar scheduler.** A weekly digest
-needs a recurring job. **No scheduler exists in this repository today**: there is no `cron`
-dependency, no route-level schedule, and model `ADR-008` deliberately *does not* build a scheduler
-yet ([operational-calendar.md](operational-calendar.md) §7: "no scheduler, recurrence materializer,
-or notification channel"). This slice therefore ships a producer that is **callable but
-unscheduled**; it cannot deliver a real weekly run until the W2 scheduler lands (§4, §13).
+**Hard constraint (now satisfied) — this slice was gated on the W2 operational-calendar scheduler.**
+A weekly digest needs a recurring job. When this slice was written there was **no scheduler in the
+repository**: no `cron` dependency, no route-level schedule, and model `ADR-008` deliberately *did
+not* build a scheduler yet ([operational-calendar.md](operational-calendar.md) §7: "no scheduler,
+recurrence materializer, or notification channel"). The W2 scheduler has since landed
+(`app/scheduler/recurring-job-runner.ts` + `app/scheduler/scheduled-jobs.ts`, started from
+`instrumentation.ts`), and the `weekly-roundups` job calls the producer's idempotent hook once per
+ISO week. The gate is therefore closed (§4.1, §13).
 
 Everything is a proposal until §2 is accepted; the open questions are resolved in §13.
 
-### 1.1 Implementation record (W1.1 producer)
+### 1.1 Implementation record (W1.1 producer + scheduler)
 
-The producer has been implemented and delivered — **callable but unscheduled**, awaiting the W2
-`ADR-008` scheduler (§4.1, §14). Delivered:
+The producer has been implemented and delivered, and the W2 `ADR-008` scheduler now calls its hook
+on a weekly cadence (§4.1, §14). Delivered:
 
 - `isoWeekKey(instant)` in `src/modules/notifications/domain/notification-weeks.ts` (the ISO-8601
   week key).
@@ -74,8 +76,27 @@ The producer has been implemented and delivered — **callable but unscheduled**
 - Unit and integration tests covering the week key, compose, opt-in filter, idempotency, the
   `emailDispatch` mute, and per-member isolation.
 
-**Not delivered** (and the reason the status is not `Implemented`): the scheduler. Nothing calls
-`deliverWeeklyRoundups` on a clock until W2 lands (§4.1, §10, §14).
+**Scheduler (W2) — delivered.** The remaining gap named above is closed:
+
+- `app/scheduler/recurring-job-runner.ts` — the minimal in-repo recurring-job runner. It owns
+  **cadence only**: a fixed tick, a per-job minimum-interval guard, no overlap of the same job, and
+  per-job failure isolation (a failing job is logged and swallowed, never aborting the tick). Its
+  last-attempt map is **process-local and resets on restart** — it is never a correctness guarantee.
+- `app/scheduler/scheduled-jobs.ts` — the composition-root schedule: a single `weekly-roundups` job
+  on a one-ISO-week interval (`ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000`) that calls the producer's
+  hook `deliverWeeklyRoundups(now)`.
+- `instrumentation.ts` — the composition root that starts the runner once per server boot. The whole
+  start sits behind one positive guard whose first term is `process.env.NEXT_RUNTIME === "nodejs"`
+  (so the edge compilation folds it to `false` and never pulls the Node-only producer graph), and is
+  skipped during the production build phase and when `OPERATIONAL_SCHEDULER_ENABLED === "false"`.
+- Unit tests for the runner (interval guard, no-overlap, failure isolation, `stop()`, manual `tick()`,
+  no timer when there are no jobs) and an integration test driving the schedule against the real
+  producer.
+
+**Correctness stays in the producer, not the cadence.** The runner makes no guarantee about *how
+often* a job runs; "one digest per member per ISO week" remains structural through the producer's
+`weekly_roundup:<weekKey>` dedupe key (§9.1), so a restart, a doubled tick, or a missed tick can
+never produce a second digest.
 
 ## 2. Definition of Ready (`§7.2`)
 
@@ -83,12 +104,12 @@ The producer has been implemented and delivered — **callable but unscheduled**
 | --- | --- |
 | Clear business outcome | A member who opted in to `weeklyRoundups` receives one digest per ISO week of the week's published items, community activity, and sessions — in-app, and by email unless they muted email (§3) |
 | Acceptance criteria | Enumerated in §3 |
-| Dependencies identified | The `notifications` module and its `createNotification` persistence + delivery fan-out (already built — `src/modules/notifications/application/notification-service.ts`); the persisted `weeklyRoundups` / `emailDispatch` preferences and their repository (already built — `src/modules/settings/**`); the existing reads the digest composes (`listPublishedItems` in `content`, `listThreads`/`listRecentReplies` in `community`, `listSessions` in `sessions`); the recipient destination resolver (`getNotificationDestinationById`) and the member-recipient reader (`listMemberRecipients`) in `identity`; **the W2 operational-calendar scheduler — which does not exist yet (`ADR-008`, §4)** |
-| Risk level understood | **Low–Medium** — the slice adds no table and reuses the proven fan-out, but a digest must be idempotent per member per ISO week, must never email a member who muted email, and must never fail its (future) scheduling run (§11, §12) |
+| Dependencies identified | The `notifications` module and its `createNotification` persistence + delivery fan-out (already built — `src/modules/notifications/application/notification-service.ts`); the persisted `weeklyRoundups` / `emailDispatch` preferences and their repository (already built — `src/modules/settings/**`); the existing reads the digest composes (`listPublishedItems` in `content`, `listThreads`/`listRecentReplies` in `community`, `listSessions` in `sessions`); the recipient destination resolver (`getNotificationDestinationById`) and the member-recipient reader (`listMemberRecipients`) in `identity`; **the W2 operational-calendar scheduler — delivered (`app/scheduler/**` + `instrumentation.ts`, `ADR-008`, §4)** |
+| Risk level understood | **Low–Medium** — the slice adds no table and reuses the proven fan-out, but a digest must be idempotent per member per ISO week, must never email a member who muted email, and must never fail its scheduling run (§11, §12) |
 | Design/architecture note | This document |
 
-Do not start implementation until this section is accepted. **Do not start until the W2 scheduler
-has landed** (§4, §13) — this producer has nothing to run it until then.
+Do not start implementation until this section is accepted. The W2 scheduler this slice was gated
+on **has landed**, so the gate is satisfied (§4, §13).
 
 ## 3. Business Outcome and Acceptance Criteria
 
@@ -102,31 +123,31 @@ nothing.
 
 Acceptance criteria:
 
-- [ ] A member whose `weeklyRoundups` is **off (the default)** receives **no** digest; the producer
+- [x] A member whose `weeklyRoundups` is **off (the default)** receives **no** digest; the producer
       skips them entirely.
-- [ ] A member whose `weeklyRoundups` is **on** receives **exactly one** `weekly_roundup`
+- [x] A member whose `weeklyRoundups` is **on** receives **exactly one** `weekly_roundup`
       notification per ISO week, regardless of how many times the producer runs that week.
-- [ ] The digest is **idempotent per member per ISO week**: a second run in the same ISO week
+- [x] The digest is **idempotent per member per ISO week**: a second run in the same ISO week
       creates no second row and sends no second email (the `dedupeKey` in §9).
-- [ ] The digest row is composed from the week's activity — the newly published research items, the
+- [x] The digest row is composed from the week's activity — the newly published research items, the
       week's community threads/replies, and the week's sessions — each with a working link; the
       counts are real, never invented.
-- [ ] Delivery **honours `emailDispatch`**: when it is `true` the digest is (best-effort) emailed;
+- [x] Delivery **honours `emailDispatch`**: when it is `true` the digest is (best-effort) emailed;
       when it is `false` **no outbound email is sent** and the in-app row still stands.
-- [ ] The digest **never fails the run**: a compose error, a scope error for one member, or a
+- [x] The digest **never fails the run**: a compose error, a scope error for one member, or a
       delivery failure for one member is logged and swallowed, and every other member's digest is
       still attempted.
-- [ ] The digest is delivered through the **existing** `createNotification` persistence + channel
+- [x] The digest is delivered through the **existing** `createNotification` persistence + channel
       fan-out; **no** new channel, transport, or channel configuration is added.
-- [ ] The new `weekly_roundup` value is accepted by the `NotificationType` union, and the
+- [x] The new `weekly_roundup` value is accepted by the `NotificationType` union, and the
       compile-time `Record<NotificationType, …>` maps (`app/admin/communications/page.tsx`) compile
       with a label for it.
-- [ ] **No migration** is added and **no new table** is created — the digest is a `notifications`
+- [x] **No migration** is added and **no new table** is created — the digest is a `notifications`
       row (§9).
-- [ ] Unit tests cover the opt-in filter, the ISO-week dedupe key, the `emailDispatch` mute, the
+- [x] Unit tests cover the opt-in filter, the ISO-week dedupe key, the `emailDispatch` mute, the
       compose-from-existing-reads step, and the per-member failure isolation; integration tests
       cover the producer run against the notification store.
-- [ ] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` all pass.
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` all pass.
 
 ## 4. Scope
 
@@ -138,8 +159,8 @@ Acceptance criteria:
 - a **composition-root producer** (e.g. `app/api/notifications/roundup-producers.ts`, mirroring
   `app/api/communications/broadcast-producers.ts`) that resolves the opt-in members, composes each
   digest from existing reads, and creates one notification per member per ISO week;
-- a **scheduling hook** — a single documented, idempotent entry point the future W2 scheduler calls
-  once a week; the producer is **callable but unscheduled** until the scheduler exists;
+- a **scheduling hook** — a single documented, idempotent entry point the W2 scheduler calls once a
+  week; the producer is callable standalone, and the W2 scheduler (`app/scheduler/**`) now calls it;
 - one new **settings** read to enumerate the opt-in members (`weeklyRoundups = true`) with their
   `emailDispatch`, so the composition root can decide per member whether to deliver email (the
   settings repository today reads one member by id only — §5, §9).
@@ -147,10 +168,9 @@ Acceptance criteria:
 **Explicitly out of scope (honest omissions, `ADR-001`):**
 
 - **the scheduler itself** — this slice builds **no** cron, scheduler, recurrence materializer, or
-  job runner. Those are `ADR-008` Steps 3–6 and are explicitly **not built yet**
+  job runner. Those are `ADR-008` Steps 3–6 and are delivered separately by W2
   ([operational-calendar.md](operational-calendar.md) §7, §10). The digest is **gated on the W2
-  scheduler** (§4.1, §13). Without it, the producer exists and is unit-testable but never runs on a
-  clock.
+  scheduler** (§4.1, §13), which has now landed and calls the producer's hook.
 - **a per-member personalised feed** — a digest scoped to "threads *you* replied to" or "items *you*
   saved" needs a per-member activity read that does not exist. The honest digest is a
   **platform-weekly** summary (the same week's activity for every opted-in member); personalisation
@@ -167,15 +187,14 @@ Acceptance criteria:
 - **changing the settings screen** — `weeklyRoundups` is already exposed on `/settings`
   ([settings-slice.md](settings-slice.md) §3); this slice adds no UI there.
 
-### 4.1 Composition and sequencing (the gating constraint)
+### 4.1 Composition and sequencing (the gating constraint — now satisfied)
 
-This slice has one ordering dependency, and it is explicit:
+This slice had one ordering dependency, and it was explicit; it is now met:
 
-1. **W2 (the `ADR-008` operational-calendar scheduler) must land first.** The digest is a
-   **scheduled** behaviour; the scheduler is the thing that decides *when* a weekly job runs. Until
-   W2 exists there is no trigger, so **this slice must not be considered "done" until the scheduler
-   calls its hook** (§14). The producer is written and tested **standalone** (a function taking a
-   reference instant), so it is ready the moment the scheduler exists.
+1. **W2 (the `ADR-008` operational-calendar scheduler) landed first.** The digest is a **scheduled**
+   behaviour; the scheduler is the thing that decides *when* a weekly job runs. The producer was
+   written and tested **standalone** (a function taking a reference instant), so it was ready the
+   moment the scheduler existed — and the `weekly-roundups` job now calls its hook (§14).
 2. **The scheduler composes *after* the producer is available.** The W2 integration is a single
    call from the scheduler's weekly schedule into the producer's hook — the composition order is
    producer → hook → scheduler, never the reverse. The producer does not know the scheduler exists;
@@ -290,6 +309,13 @@ src/modules/settings/
                   settings-store.ts               (change: + the in-memory enumeration)
 app/
   api/notifications/roundup-producers.ts        (new: the composition-root digest producer + hook)
+  scheduler/recurring-job-runner.ts             (new: the minimal in-repo recurring-job runner —
+                                                 cadence only: tick, interval guard, no overlap,
+                                                 failure isolation; owned by W2/`ADR-008`)
+  scheduler/scheduled-jobs.ts                   (new: the `weekly-roundups` job on a one-ISO-week
+                                                 interval calling the producer's hook)
+instrumentation.ts                              (new: starts the runner once per server boot,
+                                                 Node-runtime + non-build + enabled guarded)
 app/admin/communications/page.tsx              (change: + a `weekly_roundup` label in the
                                                 exhaustive OUTCOMES Record<NotificationType, …>)
 ```
@@ -309,9 +335,10 @@ app/admin/communications/page.tsx              (change: + a `weekly_roundup` lab
   `/notifications` inbox; no island, page, or matcher is added
   ([server-vs-client-components.md](server-vs-client-components.md) §5).
 - **The scheduling hook is the seam.** The producer exports one idempotent entry point (a function
-  taking the reference instant) for the W2 scheduler; nothing in this slice *calls* it. This keeps
-  the `ADR-008` boundary intact: the scheduler owns scheduling, the producer owns composition
-  (§4.1, §10).
+  taking the reference instant) that the W2 scheduler calls. The scheduler lives in `app/**` (the
+  composition root, `app/scheduler/**`) and imports the producer's hook by public function — the
+  producer never imports the scheduler. This keeps the `ADR-008` boundary intact: the scheduler owns
+  scheduling, the producer owns composition (§4.1, §10).
 
 ## 9. Persistence and Migration
 
@@ -371,10 +398,10 @@ only new persistence code in the slice.**
   (and an in-memory map in tests).
 - **`ADR-006` (Qdrant)** — the digest is a recency summary, not semantic search.
 - **`ADR-007` (offline)** — the inbox is online-only.
-- **`ADR-008`** — this slice **builds no scheduler**: it is *gated on* the W2 `ADR-008` scheduler but
-  adds no calendar model, no recurrence materializer, and no job runner (those are Steps 3–6,
-  [operational-calendar.md](operational-calendar.md) §7). It only exposes the hook the scheduler will
-  call.
+- **`ADR-008`** — this slice **builds no scheduler of its own**: it is *gated on* the W2 `ADR-008`
+  scheduler but adds no calendar model, no recurrence materializer, and no job runner of its own
+  (those live in W2, [operational-calendar.md](operational-calendar.md) §7). It only exposes the hook
+  the scheduler calls.
 
 Uses only `ADR-004` (no new table — the existing `notifications` row) and the already-built
 `platform`, `notifications`, and `settings` surfaces.
@@ -399,7 +426,16 @@ Uses only `ADR-004` (no new table — the existing `notifications` row) and the 
 - **Integration:** a producer run against the notification store creates the expected
   `weekly_roundup` rows; the recipient set is exactly the opted-in members; a second run is a no-op;
   a member who muted email has a row and no delivered message.
-- **Manual (once the scheduler exists, §4.1):** with `SETTINGS_STORAGE_DRIVER=memory` and
+- **Unit (scheduler runner):** `startRecurringJobs` runs a job on the first tick, skips it until its
+  interval elapses, and re-runs it after; a failing job is logged and swallowed and is not retried
+  until its next interval; other jobs keep running when one fails; the same job never overlaps
+  itself; `stop()` clears the timer; a manual `tick()` runs due jobs; and no timer is created when
+  there are no jobs. (Injectable `now` clock + fake timers.)
+- **Integration (scheduler → producer):** the `scheduledJobs` schedule registers a `weekly-roundups`
+  job with `intervalMs === ONE_WEEK_MS`, and driving `startRecurringJobs(...).tick()` against the real
+  producer creates one digest per opted-in member (none for opted-out, the email dispatched when
+  `emailDispatch` is on), with a second tick idempotent.
+- **Manual:** with `SETTINGS_STORAGE_DRIVER=memory`, `NOTIFICATIONS_STORAGE_DRIVER=memory`, and
   `NOTIFICATION_CHANNEL_DRIVER=log`, opt a member in, invoke the hook for a fixed week, and confirm
   the inbox row, the logged email when `emailDispatch` is on, its absence when off, and the no-op on
   a second invocation.
@@ -408,7 +444,8 @@ Uses only `ADR-004` (no new table — the existing `notifications` row) and the 
 
 | Risk | Level | Mitigation |
 | --- | --- | --- |
-| The slice is **shipped as "done" with no scheduler**, so no digest ever sends | **High** | §4.1 and §14 make the gating explicit: the slice is not done until the W2 scheduler calls the hook; the producer is delivered callable-but-unscheduled and labelled so |
+| The slice is **shipped as "done" with no scheduler**, so no digest ever sends | **High** | §4.1 and §14 make the gating explicit, and the gate is now **closed**: the W2 scheduler (`app/scheduler/**` + `instrumentation.ts`) calls `deliverWeeklyRoundups` on a weekly cadence, and an integration test drives the schedule end to end |
+| The **scheduler** becomes a second source of correctness (a doubled or missed tick) | Medium | The runner owns **cadence only**; "one digest per member per week" stays structural in the producer's `weekly_roundup:<weekKey>` dedupe key, so cadence can never cause a duplicate (§9.1) |
 | A member is **emailed after muting email** | **High** | The composition root passes a `destination` only when `emailDispatch` is `true`; with no destination `createNotification` skips delivery entirely; a test asserts the muted path sends nothing (§5, §9.3, §11) |
 | A member receives **two digests for one week** (a re-run or a doubled schedule) | Medium | The `(recipient_id, dedupe_key)` unique index with `weekly_roundup:<weekKey>` makes it structural; delivery happens only on first insert (§9.1) |
 | The digest **leaks hidden/unpublished** content | Medium | It is composed only from public reads (published items, visible threads/replies, listed sessions); a test asserts hidden rows are excluded (§7, §11) |
@@ -429,10 +466,9 @@ Uses only `ADR-004` (no new table — the existing `notifications` row) and the 
    member's `emailDispatch` is `true`; otherwise no destination is passed and
    `createNotification` still persists the in-app row but delivers nothing — so a muted member gets
    the **in-app row only** (§5, §9.3).
-3. **Gated on the W2 scheduler — until it exists, the producer is callable but unscheduled.** The
-   digest is a scheduled behaviour; no scheduler exists in the repo (`ADR-008` Step 2 defers it,
-   [operational-calendar.md](operational-calendar.md) §7). This slice delivers the producer and its
-   hook and marks the slice **not done until the scheduler calls it** (§4.1, §10, §14).
+3. **Gated on the W2 scheduler — the gate is now closed.** The digest is a scheduled behaviour; the
+   W2 scheduler (`app/scheduler/**` + `instrumentation.ts`) has landed and its `weekly-roundups` job
+   calls the producer's hook once per ISO week, so the slice is `Implemented` (§4.1, §10, §14).
 4. **No new module, no new table.** The digest is a widening of `notifications`; it is an ordinary
    `notifications` row, composed at the composition root from reads that already exist
    (`content`/`community`/`sessions`) and created through `createNotification` — no schema change,
@@ -443,24 +479,24 @@ Uses only `ADR-004` (no new table — the existing `notifications` row) and the 
 
 **Open questions (flagged, not asserted):**
 
-- **O1 — the email-only path.** `createNotification` fans out to **every** configured channel (SMS
-  and email) when a destination is present (`notification-service.ts`). A weekly digest arguably
-  wants **email + in-app, not SMS**. Whether the digest reuses the generic fan-out (and may also
-  SMS where SMS is configured), or the notifications module gains an email-only delivery variant, is
-  **undecided**. This document assumes the generic fan-out (no new delivery code) and flags the SMS
-  side-effect as a question to confirm.
+- **O1 — the email-only path — RESOLVED: reuse the generic fan-out.** `createNotification` fans out
+  to **every** configured channel (SMS and email) when a destination is present
+  (`notification-service.ts`). The confirmed decision is to **reuse that generic fan-out** and add
+  **no new delivery code**: the digest may therefore also reach SMS where SMS is configured, which is
+  accepted as intended behaviour rather than building an email-only variant.
 - **O2 — the `emailDispatch` mute's owner.** The settings slice deferred preference-driven
   suppression ([settings-slice.md](settings-slice.md) §4), and no "notification-preferences" slice
-  exists in the repository today. Whether this slice reads `emailDispatch` **itself** (as §5/§9
-  assume, via `listWeeklyRoundupRecipients`) or depends on a separate notification-preferences
-  workstream that centralises muting is **undecided**; the design here does not require that
-  workstream to exist.
+  exists in the repository today. This slice reads `emailDispatch` **itself** (via
+  `listWeeklyRoundupRecipients`), so it does not depend on a separate notification-preferences
+  workstream; whether that workstream later centralises muting is **undecided**.
 - **O3 — personalisation.** Whether the digest stays a platform-weekly summary or becomes
   member-scoped (only threads a member participated in, items they saved) is **undecided**; the
   scoped reads do not exist today (§4).
-- **O4 — the trigger surface.** The scheduler is W2's to build; whether the hook is invoked by a
-  cron runner, a queue consumer, or an `ADR-008` readiness job, and whether a **manual/test trigger
-  route** is wanted, is **undecided** and left to W2 (§4.1, §8).
+- **O4 — the trigger surface — RESOLVED: an in-repo recurring-job runner.** The hook is invoked by
+  the W2 in-repo scheduler (`app/scheduler/recurring-job-runner.ts`, driven by `instrumentation.ts`
+  once per server boot), not a cron dependency or a queue consumer. No manual/test trigger route is
+  exposed — the producer remains a server-side callable, tested through the runner's `tick()` (§4.1,
+  §8).
 
 ## 14. Definition of Done (`§7.3`)
 
@@ -472,13 +508,12 @@ types, and the `listWeeklyRoundupRecipients` settings read), [module-boundaries.
 (the `notifications` module's widened application surface, the new settings read, and the
 composition-root producer with no new edge), [system-overview.md](system-overview.md) (the digest
 surface bullet), and the [index](README.md) entry are updated; **and the W2 `ADR-008` scheduler
-calls the producer's hook** — until that call exists, the slice is delivered
-callable-but-unscheduled and its status stays `Proposed`/partial, never `Implemented`, because no
-digest can actually send (§4.1, §13).
+calls the producer's hook** — this call now exists (`app/scheduler/scheduled-jobs.ts` →
+`deliverWeeklyRoundups`), so the slice is `Implemented` (§4.1, §13).
 
 ## 15. Recommended Implementation Order
 
-On acceptance — **and after the W2 scheduler has landed (§4.1)** — the order is: the notifications
+The order that was followed — **after the W2 scheduler landed (§4.1)** — is: the notifications
 domain (`"weekly_roundup"` on `NotificationType`, the `WeeklyDigest` types, and `isoWeekKey`) → the
 application (`composeWeeklyDigest` as a pure function, then `createWeeklyDigestNotification`
 reusing `createNotification`) → the settings read (`listWeeklyRoundupRecipients` in memory, then the
@@ -486,6 +521,7 @@ driver selector and the PostgreSQL enumeration) → the composition-root produce
 (`app/api/notifications/roundup-producers.ts`: resolve recipients → compose → create per member,
 with the `emailDispatch` destination gate and per-member isolation) → the exhaustive
 `Record<NotificationType, …>` label (`app/admin/communications/page.tsx`) → the single idempotent
-**scheduling hook** the W2 scheduler will call → tests → docs update. Follow the order used by the
+**scheduling hook** the W2 scheduler calls → the W2 scheduler wiring (`app/scheduler/**` +
+`instrumentation.ts`) → tests → docs update. Follow the order used by the
 broadcast and notifications slices ([broadcast-center-slice.md](broadcast-center-slice.md) §15,
 [notifications-slice.md](notifications-slice.md) §15).

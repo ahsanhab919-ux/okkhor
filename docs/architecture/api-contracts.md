@@ -702,7 +702,8 @@ that session's member. See [notifications-slice.md](notifications-slice.md) §6.
 > an in-app row of a new `Notification.type` value (`weekly_roundup`, see
 > [data-models.md](data-models.md) §2.13) through the same `createNotification` path, so the existing
 > `GET /api/notifications` (§4.37) and `GET /api/notifications/unread-count` (§4.40) read it like any
-> other type. The producer is callable but unscheduled — it exposes no HTTP endpoint
+> other type. The producer still exposes no HTTP endpoint of its own; it is called by the in-repo
+> `ADR-008` scheduler (`app/scheduler/**`, started from `instrumentation.ts`) on a weekly cadence
 > ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §14).
 
 - **Query:** `?limit=` — page size, default `20`, clamped to `[1, 50]`.
