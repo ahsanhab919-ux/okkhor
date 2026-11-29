@@ -62,9 +62,20 @@ export const resolveReportSchema = z.object({
   note: moderationNoteSchema,
 });
 
+/**
+ * The vote payload: the member's intended final state, so the write is idempotent. `1` is an
+ * up-vote, `-1` a down-vote, and `0` clears the member's vote (`community-ranking-slice.md` §5).
+ */
+export const threadVoteSchema = z.object({
+  value: z.union([z.literal(1), z.literal(-1), z.literal(0)], {
+    message: "A vote must be 1 (up), -1 (down), or 0 (clear).",
+  }),
+});
+
 export type CreateThreadPayload = z.infer<typeof createThreadSchema>;
 export type CreateReplyPayload = z.infer<typeof createReplySchema>;
 export type ModerateThreadPayload = z.infer<typeof moderateThreadSchema>;
 export type ModerateReplyPayload = z.infer<typeof moderateReplySchema>;
 export type CreateReportPayload = z.infer<typeof createReportSchema>;
 export type ResolveReportPayload = z.infer<typeof resolveReportSchema>;
+export type ThreadVotePayload = z.infer<typeof threadVoteSchema>;

@@ -384,9 +384,14 @@ Approve or reject a submitted application. Requires the `admin` role.
 List discussion threads, newest first. Requires an authenticated session (any role). See
 [community-slice.md](community-slice.md).
 
-- **Query:** `?limit=&cursor=`
+- **Query:** `?limit=&cursor=&sort=`
   - `limit` — page size, default `20`, clamped to `[1, 50]`.
-  - `cursor` — opaque keyset cursor returned as `nextCursor` by a previous page.
+  - `cursor` — opaque keyset cursor returned as `nextCursor` by a previous page. Honored **only**
+    by the `newest` sort.
+  - `sort` — `newest` (default) \| `top` \| `trending` ([community-ranking-slice.md](community-ranking-slice.md)).
+    `top` ranks by score all-time and `trending` by score within the last 7 days; both are bounded
+    leaderboards that ignore `cursor` and return no `nextCursor`. An unrecognised value falls back
+    to `newest`.
 - **Success** `200`:
 
   ```json
@@ -396,8 +401,9 @@ List discussion threads, newest first. Requires an authenticated session (any ro
   }
   ```
 
-  Each summary is a `CommunityThread` plus a derived `replyCount`. `nextCursor` is present only
-  when a further page exists. Threads moderated to `hidden` are omitted, and `replyCount` counts
+  Each summary is a `CommunityThread` plus a derived `replyCount` and a derived `score` (the sum
+  of the thread's votes; `community-ranking-slice.md` §5). `nextCursor` is present only when a
+  further page exists. Threads moderated to `hidden` are omitted, and `replyCount` counts
   only visible replies ([community-moderation-slice.md](community-moderation-slice.md)).
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `COMMUNITY_INVALID_CURSOR` (400)
   when `cursor` is malformed, `COMMUNITY_UNKNOWN` (500).
@@ -1147,6 +1153,29 @@ reads the curriculum module's `listPublishedCurriculumUnits` use case in-process
 root — only `published` units are returned, ordered by class level then title — and never round-trips
 through the browser, so there is no new contract to version here. See
 [learning-path-slice.md](learning-path-slice.md) and §7 for the public read.
+
+### 4.72 `POST /api/community/threads/[id]/vote`
+
+Records, changes, or clears the caller's vote on a thread. Requires an authenticated session (any
+role). See [community-ranking-slice.md](community-ranking-slice.md).
+
+- **Request:** `{ "value": 1 | -1 | 0 }`. `1` is an up-vote, `-1` a down-vote, and `0` clears the
+  caller's vote. The write is **idempotent** — the body carries the member's intended final state,
+  never a delta — so clicking the arrow a member already holds sends `0` and clears it. The voter
+  is stamped from the session; the body never supplies an identity, and a member holds at most one
+  vote per thread.
+- **Success** `200`:
+
+  ```json
+  { "vote": { "threadId": "…", "score": 12, "myVote": 1 } }
+  ```
+
+  `score` is the thread's recomputed score after the write (the sum of its votes); `myVote` is the
+  caller's resulting vote (`1`, `-1`, or `0`). Votes are **anonymous**: the score is public, but who
+  voted is never returned.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `COMMUNITY_VALIDATION_FAILED` (400 — an unknown `value`),
+  `COMMUNITY_THREAD_NOT_FOUND` (404 — unknown or hidden thread), `COMMUNITY_UNKNOWN` (500). No new
+  error codes are introduced; the vote reuses the existing community codes.
 
 ## 5. Rate Limiting
 

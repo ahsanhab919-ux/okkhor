@@ -17,6 +17,8 @@ type IconProps = SVGProps<SVGSVGElement> & {
     | "support"
     | "logout"
     | "arrow-right"
+    | "arrow-up"
+    | "arrow-down"
     | "shield"
     | "check"
     | "plus"
@@ -104,6 +106,20 @@ export function Icon({ name, ...props }: IconProps) {
         <svg aria-hidden="true" {...shared} {...props}>
           <path d="M5 12h14" />
           <path d="m13 6 6 6-6 6" />
+        </svg>
+      );
+    case "arrow-up":
+      return (
+        <svg aria-hidden="true" {...shared} {...props}>
+          <path d="M12 19V5" />
+          <path d="m6 11 6-6 6 6" />
+        </svg>
+      );
+    case "arrow-down":
+      return (
+        <svg aria-hidden="true" {...shared} {...props}>
+          <path d="M12 5v14" />
+          <path d="m6 13 6 6 6-6" />
         </svg>
       );
     case "shield":

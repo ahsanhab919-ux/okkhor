@@ -15,6 +15,7 @@ import {
   moderateReplySchema,
   moderateThreadSchema,
   resolveReportSchema,
+  threadVoteSchema,
 } from "@/src/modules/community/domain/community-schemas";
 import type {
   CategoryCount,
@@ -30,9 +31,14 @@ import type {
   ModerateReplyInput,
   ModerateThreadInput,
   ModerationAction,
+  RecentReply,
   ReportQueueEntry,
   ReportStatus,
   ResolveReportInput,
+  ThreadSort,
+  ThreadVoteInput,
+  ThreadVoteResult,
+  ThreadVoteValue,
 } from "@/src/modules/community/domain/community-types";
 import { getCommunityRepository } from "@/src/modules/community/infrastructure/community-repository";
 
@@ -63,6 +69,8 @@ function normalizeLimit(limit?: number) {
 export type ListThreadsInput = {
   limit?: number;
   cursor?: string;
+  /** The hub's ordering. `newest` is paginated; `top` and `trending` return a bounded leaderboard. */
+  sort?: ThreadSort;
 };
 
 /**
@@ -78,6 +86,7 @@ export async function listThreads(input: ListThreadsInput = {}): Promise<ThreadP
   const result = await getCommunityRepository().listThreads({
     limit: normalizeLimit(input.limit),
     cursor: input.cursor ? decodeThreadCursor(input.cursor) : undefined,
+    sort: input.sort,
   });
 
   return {
@@ -450,4 +459,73 @@ export async function resolveReport(
   await repository.updateReport(updated);
 
   return updated;
+}
+
+export const DEFAULT_RECENT_COMMENTS = 5;
+
+/**
+ * The hub's activity rail: the newest visible replies across visible threads, newest first, each
+ * paired with its thread so the rail can link back. Hidden replies and replies on hidden threads
+ * are omitted (`community-ranking-slice.md` §5).
+ */
+export async function listRecentReplies(limit: number = DEFAULT_RECENT_COMMENTS): Promise<RecentReply[]> {
+  return getCommunityRepository().listRecentReplies(normalizeLimit(limit));
+}
+
+/**
+ * The acting member's own votes across `threadIds`, keyed by thread id — the hub seeds each card's
+ * arrow state from this so it never issues one query per card (`community-ranking-slice.md` §9).
+ */
+export async function listViewerThreadVotes(
+  actor: CommunityActor,
+  threadIds: string[],
+): Promise<Record<string, ThreadVoteValue>> {
+  if (threadIds.length === 0) {
+    return {};
+  }
+
+  const votes = await getCommunityRepository().listThreadVotesByVoter(actor.id, threadIds);
+
+  return Object.fromEntries(votes.map((vote) => [vote.threadId, vote.value]));
+}
+
+/**
+ * Records, changes, or clears the member's vote on a thread, then returns the thread's recomputed
+ * score and the member's resulting vote. Role-free, like posting; idempotent, because the caller
+ * sends the intended final state rather than a delta (`community-ranking-slice.md` §5).
+ */
+export async function setThreadVote(
+  actor: CommunityActor,
+  threadId: string,
+  input: ThreadVoteInput,
+): Promise<ThreadVoteResult> {
+  const parsed = parseCommunitySchema(threadVoteSchema, input);
+  const repository = getCommunityRepository();
+  const thread = await repository.getThreadById(threadId);
+
+  if (!thread || thread.moderationState === "hidden") {
+    throw new CommunityError("Thread was not found.", "COMMUNITY_THREAD_NOT_FOUND", 404);
+  }
+
+  if (parsed.value === 0) {
+    await repository.clearThreadVote(threadId, actor.id);
+  } else {
+    const now = new Date().toISOString();
+    const [existing] = await repository.listThreadVotesByVoter(actor.id, [threadId]);
+
+    await repository.setThreadVote({
+      threadId,
+      voterId: actor.id,
+      value: parsed.value,
+      // A changed mind keeps the original vote instant so the row's `createdAt` stays meaningful.
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+  }
+
+  return {
+    threadId,
+    score: await repository.getThreadScore(threadId),
+    myVote: parsed.value,
+  };
 }

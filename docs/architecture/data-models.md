@@ -10,6 +10,7 @@ Define the data the system owns: the domain types the code speaks in, the Postgr
 that persists them, the in-memory equivalent used in tests, and the optional ephemeral store.
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
+`community_thread_votes`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
 `media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, `revenue_entries`,
 `video_productions`, and `announcements`,
@@ -234,7 +235,7 @@ The member-filed report about a thread or reply, and its triage record. Defined 
 
 Related types: `ModerationState = "visible" | "hidden"`, `ModerationAction = "hide" | "restore" |
 "lock" | "unlock"`, `ModerateThreadInput`, `ModerateReplyInput`, `CommunityThreadSummary`
-(`CommunityThread & { replyCount }`, derived on the list read), `CommunityThreadDetail`
+(`CommunityThread & { replyCount; score }`, both derived on the list read), `CommunityThreadDetail`
 (`{ thread, replies }`), `CommunityActor` (`{ id, roles }`), `CreateThreadInput`,
 `CreateReplyInput`, `CommunityCursor = { createdAt, id }`, `ListThreadsOptions`,
 `ListThreadsByCategoryOptions` (`{ limit?; cursor? }`), `TagCount`-style `CategoryCount`
@@ -244,11 +245,17 @@ Related types: `ModerationState = "visible" | "hidden"`, `ModerationAction = "hi
 `CreateReportInput` (`{ targetType, targetId, reason, detail? }`),
 `ResolveReportInput` (`{ action: "resolve" | "dismiss"; note? }`),
 `ReportQueueEntry` (`{ report, thread, reply? }`, the joined triage read),
-`ListReportsOptions` (`{ status?; limit }`), and `CommunityRepository`
+`ListReportsOptions` (`{ status?; limit }`), the ranking vocabulary —
+`ThreadVoteValue = 1 | -1`, `ThreadVote` (`{ threadId, voterId, value, createdAt, updatedAt }`),
+`ThreadSort = "newest" | "top" | "trending"`,
+`ThreadVoteInput` (`{ value: ThreadVoteValue | 0 }`, `0` clears),
+`ThreadVoteResult` (`{ threadId, score, myVote }`), and `RecentReply` (`{ reply, thread }`) —
+and `CommunityRepository`
 (`listThreads`, `listThreadsByAuthor`, `listDistinctCategories`, `listThreadsByCategory`,
 `getThreadById`, `createThread`, `listRepliesByThreadId`, `createReply`,
 `getReplyById`, `updateThreadModeration`, `updateReplyModeration`,
-`createReport`, `getReportById`, `listReports`, `updateReport`).
+`createReport`, `getReportById`, `listReports`, `updateReport`,
+`setThreadVote`, `clearThreadVote`, `getThreadScore`, `listThreadVotesByVoter`, `listRecentReplies`).
 `createReport` is **idempotent per member and item** — the unique triple
 `(reporterId, targetType, targetId)` means a second report by the same member on the same item
 returns the pre-existing report rather than creating a duplicate (`member-reporting-slice.md` §5).
@@ -263,7 +270,11 @@ always visible-only. `listDistinctCategories` and `listThreadsByCategory` are th
 returns one category's visible threads `createdAt` descending with keyset pagination — **both
 are always visible-only**, so a hidden thread can never leak through a category count or list.
 `replyCount` is derived, never stored — a correlated subquery in PostgreSQL, a scan over the
-replies map in memory.
+replies map in memory. `score` is derived the same way (`community-ranking-slice.md` §5): the sum
+of a thread's vote rows, a correlated `SUM(value)` subquery in PostgreSQL and a scan over the
+`threadVotes` map in memory. The vote is **idempotent per member and thread** — one row per
+`(threadId, voterId)`, so a change of mind overwrites rather than accumulating, and a repeated vote
+request is a no-op (`community-ranking-slice.md` §5, §9).
 **Moderation visibility is a repository rule** (`community-moderation-slice.md` §5):
 `listThreads`/`listRepliesByThreadId` take an `includeHidden?` flag that only the moderator
 surfaces pass, so the member list, the thread detail, the profile list, and the derived
@@ -784,7 +795,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129180000_create_video_productions.cjs` (see
 [video-studio-slice.md](video-studio-slice.md)); and `announcements` (§3.20) by
 `migrations/20261129190000_create_announcements.cjs` (see
-[broadcast-center-slice.md](broadcast-center-slice.md)).
+[broadcast-center-slice.md](broadcast-center-slice.md)); and `community_thread_votes` (§3.21) by
+`migrations/20261129200000_create_community_thread_votes.cjs` (see
+[community-ranking-slice.md](community-ranking-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1285,7 +1298,35 @@ this table has **no numeric column**. The table has a single-column `text` prima
 `UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
 existing row.
 
-### 3.21 Migration Operations
+### 3.21 `community_thread_votes`
+
+A single member's vote on a single thread. Created by
+`migrations/20261129200000_create_community_thread_votes.cjs`
+([community-ranking-slice.md](community-ranking-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `thread_id` | `text` | not null |
+| `voter_id` | `text` | not null |
+| `value` | `integer` | not null (`1` or `-1`) |
+| `created_at` | `text` | not null |
+| `updated_at` | `text` | not null |
+
+Composite primary key `(thread_id, voter_id)` — the pair is the identity of a vote, so one member
+holds at most one vote per thread and a duplicate is impossible at the database
+(`community-ranking-slice.md` §5, §9). Index `community_thread_votes_voter_id_idx` on
+`(voter_id, thread_id)` to support the per-voter read (the hub seeds each card's arrow state in one
+query rather than one per card); the primary key already covers the `thread_id` lookup the score
+aggregation uses. There is **no cross-table foreign key**: `thread_id` and `voter_id` store bare ids
+as `text` (matching `author_id`/`moderated_by`), so modules stay decoupled. The write is an
+**idempotent upsert**
+(`INSERT … ON CONFLICT (thread_id, voter_id) DO UPDATE SET value = EXCLUDED.value,
+updated_at = EXCLUDED.updated_at`) and clearing is a plain
+`DELETE … WHERE thread_id = $1 AND voter_id = $2`; the thread's `score` is the correlated
+`COALESCE((SELECT SUM(value) …), 0)::int` subquery added to the list/author/category reads. The
+migration creates one brand-new table, so it rewrites no existing row.
+
+### 3.22 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1319,7 +1360,8 @@ and touches no other table; and the curriculum-units migration's `down` drops `c
 drops `revenue_entries` (a single table, no indexes) and touches no other table; and the
 video-productions migration's `down` drops `video_productions` (a single table, no indexes) and
 touches no other table; and the announcements migration's `down` drops `announcements` (a single
-table, no indexes) and touches no other table.
+table, no indexes) and touches no other table; and the community-thread-votes migration's `down`
+drops `community_thread_votes` (and with it its single index) and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1373,24 +1415,35 @@ turns into a `409`). Like the other stores it is cached on `globalThis`
 ### 4.4 Community store
 
 Defined in `src/modules/community/infrastructure/community-store.ts`. `CommunityStore` holds
-three `Map`s keyed by `id`: `threads: Map<string, CommunityThread>`,
-`replies: Map<string, CommunityReply>`, and `reports: Map<string, CommunityReport>`. `listThreads` filters to visible threads unless
-`includeHidden`, sorts by `createdAt`/`id` descending, applies the keyset cursor, derives
-`replyCount` by scanning the replies map, and slices to the requested limit (returning a
+four `Map`s: `threads: Map<string, CommunityThread>`, `replies: Map<string, CommunityReply>`,
+`reports: Map<string, CommunityReport>` keyed by `id`, and
+`threadVotes: Map<string, ThreadVote>` keyed `${threadId}:${voterId}` (so one vote per member per
+thread is structural, mirroring the composite primary key). `listThreads` filters to visible threads unless
+`includeHidden`, orders by the requested `sort` (`newest` sorts by `createdAt`/`id` descending and
+applies the keyset cursor; `top` and `trending` are bounded leaderboards sorted by derived score
+descending, `trending` also dropping threads older than the 7-day window), derives
+`replyCount` by scanning the replies map, derives each thread's `score` by summing the votes map
+(skipping the cursor and the `nextCursor` for the leaderboard sorts), and slices to the requested
+limit (returning a
 `nextCursor` while a further page remains). `listRepliesByThreadId` filters by `threadId` and
 sorts ascending, omitting hidden replies unless `includeHidden`; `listThreadsByAuthor` filters
 to one author's **visible** threads sorted by `createdAt`/`id` descending and derives
-`replyCount` for each; `listDistinctCategories` counts **visible** threads per category and
+`replyCount` and `score` for each; `listDistinctCategories` counts **visible** threads per category and
 returns `CategoryCount`s sorted by count descending then category ascending;
 `listThreadsByCategory` returns one category's **visible** threads sorted by `createdAt`/`id`
-descending with the same keyset cursor and derived `replyCount`. `getReplyById` returns a reply
+descending with the same keyset cursor and derived `replyCount`/`score`. `getReplyById` returns a reply
 in any state; `updateThreadModeration` and
 `updateReplyModeration` overwrite the stored row's moderation columns. The reporting methods
 mirror the persistence path: `createReport` scans the `reports` map for a matching
 `(reporterId, targetType, targetId)` and returns the existing report if found (the in-memory
 form of the unique index), `getReportById` looks a report up by id, `listReports` filters by
 `status` (the queue passes `open`) and sorts by `createdAt`/`id` descending before slicing to
-the limit, and `updateReport` overwrites the stored row's triage columns. Like the other stores
+the limit, and `updateReport` overwrites the stored row's triage columns. The ranking methods
+mirror the vote path: `setThreadVote` upserts the `${threadId}:${voterId}` entry (preserving the
+existing `createdAt` when the member already had a vote), `clearThreadVote` deletes it,
+`getThreadScore` sums the thread's votes, `listThreadVotesByVoter` returns the member's votes for
+the given thread ids, and `listRecentReplies` filters to visible replies on visible threads, sorts
+`createdAt`/`id` descending, pairs each with its thread, and truncates to the limit. Like the other stores
 it is cached on `globalThis`
 (`__okkhorCommunityStore`) and replaced between tests by `resetCommunityStoreForTesting()`.
 
@@ -1629,6 +1682,15 @@ added by `topic-browse-slice.md` are always visible-only: the category list
 (`WHERE moderation_state = 'visible' AND category = $1`, with the same keyset cursor and
 correlated visible `replyCount` subquery, backed by `community_threads_category_created_at_idx`)
 and the distinct-category rollup (`WHERE moderation_state = 'visible' GROUP BY category`).
+The ranking additions (`community-ranking-slice.md` §9) keep the same shape: the list/author/
+category reads now select the derived `score` via a correlated
+`COALESCE((SELECT SUM(value) FROM community_thread_votes WHERE thread_id = t.id), 0)::int`
+subquery alongside `reply_count`, `listThreads` orders by score descending for the `top` sort (and
+adds `t.created_at >= $n` for the `trending` window), while `setThreadVote` is the idempotent
+upsert `INSERT … ON CONFLICT (thread_id, voter_id) DO UPDATE`, `clearThreadVote` a plain `DELETE`,
+`getThreadScore` a single `SUM`, `listThreadVotesByVoter` a `voter_id = $1 AND thread_id =
+ANY($2::text[])` select, and `listRecentReplies` a `community_replies ⨝ community_threads` join
+filtered to visible rows on both sides, ordered `created_at DESC, id DESC` and limited.
 
 ### 5.7 Search repository
 
@@ -1984,6 +2046,7 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/community/domain/community-types.ts` — community domain types
 - `src/modules/community/infrastructure/community-store.ts` — in-memory community store
 - `src/modules/community/infrastructure/postgres-community-repository.ts` — community SQL implementation
+- `migrations/20261129200000_create_community_thread_votes.cjs` — `community_thread_votes` schema of record (thread up/down votes)
 - `migrations/20261128130000_create_saved_items.cjs` — `saved_items` schema of record
 - `migrations/20261128140000_add_member_author_indexes.cjs` — member-author indexes for the profile reads
 - `migrations/20261128170000_add_topic_browse_indexes.cjs` — GIN tag index on `content_items` and category index on `community_threads` for the browse reads

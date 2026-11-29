@@ -43,13 +43,52 @@ export type CommunityReply = {
   moderationNote?: string;
 };
 
-/** A thread as it appears in the list read, carrying its derived reply count. */
-export type CommunityThreadSummary = CommunityThread & { replyCount: number };
+/** A thread as it appears in the list read, carrying its derived reply count and vote score. */
+export type CommunityThreadSummary = CommunityThread & { replyCount: number; score: number };
 
 /** A thread together with its replies, for the detail read. */
 export type CommunityThreadDetail = {
   thread: CommunityThread;
   replies: CommunityReply[];
+};
+
+/**
+ * The direction of a member's vote on a thread. A member holds at most one row per thread, so a
+ * change of mind updates the row rather than adding a second one (`community-ranking-slice.md` §5).
+ */
+export type ThreadVoteValue = 1 | -1;
+
+/** A single member's vote on a single thread. The thread's score is the sum of its rows. */
+export type ThreadVote = {
+  threadId: string;
+  voterId: string;
+  value: ThreadVoteValue;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/**
+ * How the hub orders its threads. `newest` is the keyset-paginated default; `top` ranks by score
+ * all-time and `trending` ranks by score within a recent window (`community-ranking-slice.md` §13).
+ */
+export type ThreadSort = "newest" | "top" | "trending";
+
+/** A thread's score plus how the requesting member voted on it, returned by the vote write. */
+export type ThreadVoteResult = {
+  threadId: string;
+  score: number;
+  myVote: ThreadVoteValue | 0;
+};
+
+/** The vote write's input: the member's intended final state, where `0` clears the vote. */
+export type ThreadVoteInput = {
+  value: ThreadVoteValue | 0;
+};
+
+/** A recent reply together with its thread, so the hub's activity rail can render it. */
+export type RecentReply = {
+  reply: CommunityReply;
+  thread: CommunityThread;
 };
 
 /**
@@ -153,6 +192,8 @@ export type ListThreadsOptions = {
   cursor?: CommunityCursor;
   /** The moderator queue reads hidden rows; every member-facing read omits them. */
   includeHidden?: boolean;
+  /** The hub's ordering. Defaults to `newest`, the only sort that honors a keyset cursor. */
+  sort?: ThreadSort;
 };
 
 export type ListRepliesOptions = {
@@ -211,10 +252,31 @@ export type CommunityRepository = {
   listReports(options: ListReportsOptions): Promise<CommunityReport[]>;
   /** Persists the triage columns of an existing report. */
   updateReport(report: CommunityReport): Promise<void>;
+  /**
+   * Inserts or updates the member's vote on a thread — one row per `(threadId, voterId)`, so a
+   * changed mind overwrites rather than accumulating (`community-ranking-slice.md` §5, §9).
+   */
+  setThreadVote(vote: ThreadVote): Promise<void>;
+  /** Removes the member's vote on a thread; a no-op when there is none. */
+  clearThreadVote(threadId: string, voterId: string): Promise<void>;
+  /** The thread's score: the sum of its vote values. Zero when it has no votes. */
+  getThreadScore(threadId: string): Promise<number>;
+  /**
+   * The acting member's own votes across `threadIds`, so the hub can seed each card's arrow state
+   * without one query per card.
+   */
+  listThreadVotesByVoter(voterId: string, threadIds: string[]): Promise<ThreadVote[]>;
+  /**
+   * The newest visible replies on visible threads, newest first, truncated to `limit` — the hub's
+   * activity rail. Hidden replies and replies on hidden threads are omitted.
+   */
+  listRecentReplies(limit: number): Promise<RecentReply[]>;
 };
 
 export type CommunityStore = {
   threads: Map<string, CommunityThread>;
   replies: Map<string, CommunityReply>;
   reports: Map<string, CommunityReport>;
+  /** Keyed by `${threadId}:${voterId}`, enforcing one vote per member per thread. */
+  threadVotes: Map<string, ThreadVote>;
 };
