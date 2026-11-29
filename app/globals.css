@@ -1,3 +1,19 @@
+/*
+ * Legacy design layer.
+ *
+ * This sheet predates the okhor-new Tailwind 4 foundation and is consumed by every existing
+ * route. The shell foundation (`app/(okhor)/theme.css`) imports Tailwind, whose preflight and
+ * utilities live in `@layer base` / `@layer utilities`. Unlayered CSS always outranks layered
+ * CSS, so without this wrapper the element rules below (`h1…h3`, `a`, `button`) would override
+ * every Tailwind utility inside the new shell.
+ *
+ * Wrapping the whole sheet in one named layer keeps the existing routes byte-for-byte identical
+ * (a single-layer document cascades exactly like an unlayered one) while letting Tailwind's
+ * layers win on shell routes. Layer order is fixed by first declaration — `okkhor-legacy` is
+ * declared here in the root layout, which is emitted first — so it sits below Tailwind's
+ * `theme` / `base` / `components` / `utilities`.
+ */
+@layer okkhor-legacy {
 :root {
   color-scheme: dark;
 
@@ -4716,4 +4732,6 @@ a.tab-row__tab--active {
 .broadcast-empty {
   color: var(--color-on-surface-variant);
 }
+
+} /* end @layer okkhor-legacy */
 
