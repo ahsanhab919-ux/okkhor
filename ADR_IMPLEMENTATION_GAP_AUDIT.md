@@ -118,6 +118,12 @@ documentation (ADR-001, ADR-002) and the first recorded step of ADR-008.
   `docs/architecture/operational-calendar.md`, and the operating procedure is
   `docs/runbooks/regional-readiness.md`. Per the ADR's rollout Step 2, no scheduler, table, or
   automation was built.
+- Gate opened (`2026-11-29`): the build gate for Steps 3–6 is now **OPENED**. It was
+  procedurally blocked on (a) a named calendar owner and a named readiness process owner, and
+  (b) a concrete operational workload trigger; both now exist (`Engineering Lead` holds both
+  roles; the platform's live production workload plus the recurring regional demand events in the
+  model are the trigger). Steps 3–6 are therefore authorized and are in delivery as workstream
+  **W2**. See `docs/architecture/operational-calendar.md` §12.
 
 ### ADR-009 — Phone-first identity and icon-driven NBU UX
 
@@ -178,4 +184,14 @@ chosen: pick it up only when its trigger appears.
 
 Until one of those triggers exists, implementation work would violate the decisions. The only
 work that remains safe without a trigger is routine maintenance.
+
+> **Update (`2026-11-29`) — the ADR-008 gate is now OPENED.** Both conditions named above are now
+> satisfied: the calendar owner and the readiness process owner are both `Engineering Lead`, and a
+> concrete operational workload trigger exists — the platform's live production workload (28
+> shipped product slices including live R2 media ingestion, payments, journal-club sessions,
+> community, and broadcast fan-out to real recipients) plus the recurring regional demand events
+> already in the model (Eid, exam season, Friday evening shifts). The `ADR-008` build steps
+> (Steps 3–6) are therefore no longer gated and are in delivery as workstream **W2**.
+> `ADR-003`, `ADR-006`, and `ADR-007` remain gated as listed. See
+> `docs/architecture/operational-calendar.md` §12 and `docs/runbooks/regional-readiness.md` §3.
 
