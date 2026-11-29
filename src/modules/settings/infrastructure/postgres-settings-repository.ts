@@ -1,6 +1,11 @@
 import { Pool } from "pg";
 
-import type { ArchiveTheme, MemberPreferences, SettingsRepository } from "@/src/modules/settings/domain/settings-types";
+import type {
+  ArchiveTheme,
+  MemberPreferences,
+  SettingsRepository,
+  WeeklyRoundupRecipient,
+} from "@/src/modules/settings/domain/settings-types";
 import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresMemberPreferencesRow = {
@@ -12,6 +17,11 @@ type PostgresMemberPreferencesRow = {
   weekly_roundups: boolean;
   screen_reader_optimized: boolean;
   updated_at: string;
+};
+
+type PostgresWeeklyRoundupRecipientRow = {
+  user_id: string;
+  email_dispatch: boolean;
 };
 
 declare global {
@@ -29,6 +39,15 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     weeklyRoundups: row.weekly_roundups,
     screenReaderOptimized: row.screen_reader_optimized,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapWeeklyRoundupRecipientRow(
+  row: PostgresWeeklyRoundupRecipientRow,
+): WeeklyRoundupRecipient {
+  return {
+    userId: row.user_id,
+    emailDispatch: row.email_dispatch,
   };
 }
 
@@ -88,6 +107,17 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
       );
 
       return result.rows[0] ? mapPreferencesRow(result.rows[0]) : preferences;
+    },
+    async listWeeklyRoundupRecipients() {
+      const result = await pool.query<PostgresWeeklyRoundupRecipientRow>(
+        `
+          SELECT user_id, email_dispatch
+          FROM member_preferences
+          WHERE weekly_roundups = true
+        `,
+      );
+
+      return result.rows.map(mapWeeklyRoundupRecipientRow);
     },
   };
 }

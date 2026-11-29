@@ -3,14 +3,22 @@ import { randomUUID } from "node:crypto";
 import { NotificationError } from "@/src/modules/notifications/domain/notification-errors";
 import { listNotificationsSchema } from "@/src/modules/notifications/domain/notification-schemas";
 import type {
+  ComposeWeeklyDigestInput,
   CreateNotificationInput,
   CreateNotificationResult,
   ListNotificationsInput,
   Notification,
   NotificationActor,
+  WeeklyDigest,
+  WeeklyDigestSection,
 } from "@/src/modules/notifications/domain/notification-types";
+import { isoWeekKey } from "@/src/modules/notifications/domain/notification-weeks";
 import { getNotificationRepository } from "@/src/modules/notifications/infrastructure/notification-repository";
-import type { NotificationChannel, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
+import type {
+  NotificationChannel,
+  NotificationDestination,
+  NotificationMessage,
+} from "@/src/modules/platform/domain/notification-types";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
 
 /**
@@ -105,4 +113,107 @@ export async function markAllNotificationsRead(actor: NotificationActor): Promis
  */
 export async function countUnreadNotifications(actor: NotificationActor): Promise<number> {
   return getNotificationRepository().countUnread(actor.id);
+}
+
+/** `"1 item"` / `"3 items"` — a count with a pluralised noun. */
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** Joins phrases as a plain-English list: `"a"`, `"a and b"`, or `"a, b, and c"`. */
+function joinPhrases(phrases: string[]): string {
+  if (phrases.length <= 1) {
+    return phrases[0] ?? "";
+  }
+
+  if (phrases.length === 2) {
+    return `${phrases[0]} and ${phrases[1]}`;
+  }
+
+  return `${phrases.slice(0, -1).join(", ")}, and ${phrases[phrases.length - 1]}`;
+}
+
+/** Whether an ISO instant string belongs to `weekKey`; a missing or unparseable instant never does. */
+function isInIsoWeek(instant: string | undefined, weekKey: string): boolean {
+  if (!instant) {
+    return false;
+  }
+
+  const parsed = new Date(instant);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+
+  return isoWeekKey(parsed) === weekKey;
+}
+
+/**
+ * Composes one member's weekly digest from the supplied week's activity. **Pure** — it depends only
+ * on its inputs (no repository, no I/O), so it is unit-testable without a database
+ * (`weekly-roundups-slice.md` §5, §8). It keeps only activity whose own instant
+ * (`publishedAt`/`createdAt`/`scheduledAt`) falls in the same ISO week as `input.now`, builds exactly
+ * three sections with **real** counts (never fabricated, `ADR-001`), and never throws — an empty week
+ * yields a valid digest whose body is `"A quiet week in the archive."` (§3, §11).
+ */
+export function composeWeeklyDigest(input: ComposeWeeklyDigestInput): WeeklyDigest {
+  const weekKey = isoWeekKey(input.now);
+  const { activity } = input;
+
+  const publishedCount = activity.publishedItems.filter((item) => isInIsoWeek(item.publishedAt, weekKey)).length;
+  const threadCount = activity.threads.filter((thread) => isInIsoWeek(thread.createdAt, weekKey)).length;
+  const replyCount = activity.replies.filter((reply) => isInIsoWeek(reply.createdAt, weekKey)).length;
+  const sessionCount = activity.sessions.filter(
+    (session) => session.status !== "cancelled" && isInIsoWeek(session.scheduledAt, weekKey),
+  ).length;
+
+  const communityCount = threadCount + replyCount;
+  const sections: WeeklyDigestSection[] = [
+    { heading: "Newly published research", count: publishedCount, href: "/content" },
+    { heading: "Community activity", count: communityCount, href: "/community" },
+    { heading: "Journal club sessions", count: sessionCount, href: "/sessions" },
+  ];
+
+  const phrases: string[] = [];
+
+  if (publishedCount > 0) {
+    phrases.push(pluralize(publishedCount, "new item"));
+  }
+
+  if (communityCount > 0) {
+    phrases.push(pluralize(communityCount, "community post"));
+  }
+
+  if (sessionCount > 0) {
+    phrases.push(pluralize(sessionCount, "session"));
+  }
+
+  const href = sections.find((section) => section.count > 0)?.href ?? "/notifications";
+  const body = phrases.length === 0 ? "A quiet week in the archive." : `${joinPhrases(phrases)} this week.`;
+
+  return { weekKey, title: "Your weekly roundup", body, href, sections };
+}
+
+/**
+ * Persists one member's weekly digest through `createNotification` — the same persist-then-deliver
+ * path every other outcome uses. The `dedupeKey` is `weekly_roundup:<weekKey>`, so the existing
+ * `(recipientId, dedupeKey)` unique index makes a second run in the same ISO week a no-op for both
+ * the row and the email (`weekly-roundups-slice.md` §5, §9.1, §9.3). `destination` is passed through
+ * unchanged for delivery only; when it is `undefined` the row is still persisted and delivery is
+ * skipped entirely — the "in-app only" path a member who muted email takes (§5, §9.3).
+ */
+export async function createWeeklyDigestNotification(input: {
+  recipientId: string;
+  digest: WeeklyDigest;
+  destination?: NotificationDestination;
+}): Promise<CreateNotificationResult> {
+  return createNotification({
+    recipientId: input.recipientId,
+    type: "weekly_roundup",
+    title: input.digest.title,
+    body: input.digest.body,
+    href: input.digest.href,
+    dedupeKey: `weekly_roundup:${input.digest.weekKey}`,
+    destination: input.destination,
+  });
 }

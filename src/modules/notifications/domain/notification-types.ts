@@ -16,7 +16,8 @@ export type NotificationType =
   | "session_confirmed"
   | "session_updated"
   | "session_cancelled"
-  | "announcement";
+  | "announcement"
+  | "weekly_roundup";
 
 /**
  * A single member notification. It records an *outcome* — a title, a body, and a link — never a copy
@@ -90,4 +91,50 @@ export type NotificationRepository = {
 
 export type NotificationStore = {
   notifications: Map<string, Notification>;
+};
+
+/**
+ * One composed block of a weekly digest — a heading, the real count of the week's activity it
+ * summarises, and the in-app link it points at (`weekly-roundups-slice.md` §5).
+ */
+export type WeeklyDigestSection = {
+  heading: string;
+  count: number;
+  href: string;
+};
+
+/**
+ * The plain-data activity the composition root injects into `composeWeeklyDigest`. It carries only
+ * the fields the digest reads (an id, its own instant, and a small title), so the `notifications`
+ * module never imports `content`, `community`, or `sessions` and the composition stays pure
+ * (`weekly-roundups-slice.md` §5, §8).
+ */
+export type WeeklyDigestActivity = {
+  publishedItems: { id: string; title: string; publishedAt?: string }[];
+  threads: { id: string; title: string; createdAt: string }[];
+  replies: { id: string; threadId: string; createdAt: string }[];
+  sessions: { id: string; title: string; scheduledAt: string; status: string }[];
+};
+
+/**
+ * A composed weekly digest and its resulting copy. `weekKey` is the ISO-8601 week identity (e.g.
+ * `2026-W48`) and becomes the notification's `dedupeKey`, so one member receives at most one digest
+ * per ISO week (`weekly-roundups-slice.md` §5, §9.1).
+ */
+export type WeeklyDigest = {
+  weekKey: string;
+  title: string;
+  body: string;
+  href: string;
+  sections: WeeklyDigestSection[];
+};
+
+/**
+ * The input to `composeWeeklyDigest`: the recipient, the reference instant the digest is composed
+ * for, and the week's activity injected as plain data by the composition root.
+ */
+export type ComposeWeeklyDigestInput = {
+  userId: string;
+  now: Date;
+  activity: WeeklyDigestActivity;
 };

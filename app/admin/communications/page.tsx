@@ -100,6 +100,10 @@ const OUTCOMES: Record<NotificationType, { label: string; description: string }>
     label: "Announcement",
     description: "An administrator published an announcement to a segment the member belongs to.",
   },
+  weekly_roundup: {
+    label: "Weekly roundup",
+    description: "A member who opted in received their weekly digest of the week's activity.",
+  },
 };
 
 /**

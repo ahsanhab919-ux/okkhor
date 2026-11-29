@@ -47,6 +47,18 @@ export type SettingsRepository = {
    * the caller always passes the merged, complete preferences.
    */
   upsertPreferences(preferences: MemberPreferences): Promise<MemberPreferences>;
+  /**
+   * The members whose **stored** `weeklyRoundups` is `true`, each with their `emailDispatch` — the
+   * weekly-roundups fan-out's recipient set. A member with no stored row is excluded (only an
+   * explicit opt-in counts, `weekly-roundups-slice.md` §9.2).
+   */
+  listWeeklyRoundupRecipients(): Promise<WeeklyRoundupRecipient[]>;
+};
+
+/** One opted-in weekly-roundups recipient: the member id and their email-dispatch choice. */
+export type WeeklyRoundupRecipient = {
+  userId: string;
+  emailDispatch: boolean;
 };
 
 export type SettingsStore = {
