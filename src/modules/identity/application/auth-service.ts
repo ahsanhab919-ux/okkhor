@@ -474,3 +474,46 @@ export async function getNotificationDestinationById(id: string): Promise<Notifi
 
   return { phoneNumber: user.phoneNumber, email: user.email };
 }
+
+/**
+ * A broadcast recipient: the member's id and their delivery target. `destination` is the same
+ * contact-point pair `getNotificationDestinationById` returns and is never persisted
+ * (`broadcast-center-slice.md` §5, §8).
+ */
+export type BroadcastRecipient = {
+  id: string;
+  destination: NotificationDestination;
+};
+
+function toBroadcastRecipient(user: UserRecord): BroadcastRecipient {
+  return { id: user.id, destination: { phoneNumber: user.phoneNumber, email: user.email } };
+}
+
+/**
+ * Every member's delivery target, for the composition root's broadcast fan-out. Administrator-only,
+ * and the check is re-applied here so the fan-out cannot be driven by an unprivileged caller
+ * (`broadcast-center-slice.md` §5, §7).
+ */
+export async function listMemberRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
+  if (!actor.roles.includes("admin")) {
+    throw new AuthError("Only administrators can list member recipients.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const users = await getAuthRepository().listUsers();
+
+  return users.map(toBroadcastRecipient);
+}
+
+/**
+ * Every member holding the `scholar` role, for the composition root's scholar-segment fan-out.
+ * Administrator-only, re-checked here (`broadcast-center-slice.md` §5, §7).
+ */
+export async function listScholarRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
+  if (!actor.roles.includes("admin")) {
+    throw new AuthError("Only administrators can list scholar recipients.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const users = await getAuthRepository().listUsers();
+
+  return users.filter((user) => user.roles.includes("scholar")).map(toBroadcastRecipient);
+}

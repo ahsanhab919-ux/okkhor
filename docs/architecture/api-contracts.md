@@ -1069,6 +1069,41 @@ authenticated **administrator** session; session-checked from `okkhor_access`. S
   administrator), `VIDEO_VALIDATION_FAILED` (400 — a missing id or an unknown status),
   `VIDEO_NOT_FOUND` (404 — an unknown id), `VIDEO_UNKNOWN` (500).
 
+### 4.66 `POST /api/communications`
+
+Composes an announcement as a **draft**. Requires an authenticated **administrator** session;
+session-checked from `okkhor_access`. The creator is taken from the session, never from the body.
+See [broadcast-center-slice.md](broadcast-center-slice.md) §6.1.
+
+- **Request:** `{ "title": "December schedule", "body": "…", "segment": "all", "channel": "in_app" }`.
+  `title` is required and non-empty (at most 160 characters); `body` is required and non-empty (at most
+  2000 characters); `segment` is one of `all`, `scholars`; `channel` is one of `in_app`, `email`.
+  Unknown keys are stripped.
+- **Success** `201`: `{ "announcement": { "…Announcement…" } }` — the stored record, always
+  `status: "draft"`. **No notification is delivered on create** — a draft reaches nobody.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `COMMUNICATIONS_FORBIDDEN` (403 — not an
+  administrator), `COMMUNICATIONS_VALIDATION_FAILED` (400 — an empty title or body, an unsupported
+  segment or channel, or an oversized field), `COMMUNICATIONS_UNKNOWN` (500).
+
+### 4.67 `PATCH /api/communications`
+
+Sets an announcement's status (`draft` \| `published`). Requires an authenticated **administrator**
+session; session-checked from `okkhor_access`. See [broadcast-center-slice.md](broadcast-center-slice.md)
+§6.2.
+
+- **Request:** `{ "id": "…", "status": "published" }`. `id` is required and non-empty; `status` is one
+  of `draft`, `published`. Unknown keys are stripped.
+- **Success** `200`: `{ "announcement": { "…Announcement…" } }` — the updated record.
+- **Behaviour:** when the result is `published`, the route **additionally delivers** the announcement
+  after the write commits: one `announcement` notification per member in the target segment, created
+  through the composition-root helper (`app/api/communications/broadcast-producers.ts`), best-effort.
+  The response is **unchanged** by delivery, and a delivery failure is logged and swallowed — it can
+  never fail the request (§7). The delivery is **idempotent per announcement**: the notification's
+  `dedupeKey` is `announcement:<id>`, so reopening and republishing does **not** notify a member twice.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `COMMUNICATIONS_FORBIDDEN` (403 — not an
+  administrator), `COMMUNICATIONS_VALIDATION_FAILED` (400 — a missing id or an unknown status),
+  `COMMUNICATIONS_NOT_FOUND` (404 — an unknown id), `COMMUNICATIONS_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1251,6 +1286,16 @@ The video endpoints (§4.64–§4.65) use a parallel set of codes, whose executa
 | `VIDEO_NOT_FOUND` | 404 | The referenced production id is unknown |
 | `VIDEO_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The communications endpoints (§4.66–§4.67) use a parallel set of codes, whose executable source of truth
+is `src/modules/communications/domain/announcement-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `COMMUNICATIONS_VALIDATION_FAILED` | 400 | The request body failed schema validation (empty title or body, unsupported segment or channel, or unknown status) |
+| `COMMUNICATIONS_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `COMMUNICATIONS_NOT_FOUND` | 404 | The referenced announcement id is unknown |
+| `COMMUNICATIONS_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
@@ -1374,6 +1419,14 @@ and renders the restricted notice unless the `admin` gate (`canManageVideo`) pas
 the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `VIDEO_FORBIDDEN` (403) to
 a non-administrator, because production administration is administrator-only. **No middleware change
 is needed** — the route is already inside the `/admin/:path*` matcher.
+
+`/admin/communications` is covered by the existing `/admin/:path*` matcher at the edge; the page (a leaf
+route with its own `ProtectedWorkspaceShell`, like `/admin` and `/admin/video`) resolves the viewer and
+renders the restricted notice unless the `admin` gate (`canManageCommunications`) passes (see
+[broadcast-center-slice.md](broadcast-center-slice.md) §6–§7). The two communications endpoints
+(§4.66–§4.67) re-check the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and
+`COMMUNICATIONS_FORBIDDEN` (403) to a non-administrator, because broadcasting is administrator-only.
+**No middleware change is needed** — the route is already inside the `/admin/:path*` matcher.
 
 ## 8. Client Usage
 

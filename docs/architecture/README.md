@@ -35,6 +35,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `curriculum-slice.md` - twenty-second product slice: administrator curriculum control (`/admin/curriculum`) — a curatable, draft→published class-level syllabus, as a new `curriculum` module (status: Implemented)
 - `payments-slice.md` - twenty-third product slice: administrator payments & revenue (`/admin/payments`) — a record-then-settle revenue ledger in whole taka, as a new `payments` module (status: Implemented)
 - `video-studio-slice.md` - twenty-fourth product slice: administrator video studio (`/admin/video`) — a compose-then-advance video production tracker (`queued → in production → published`), as a new `video` module (status: Implemented)
+- `broadcast-center-slice.md` - twenty-fifth product slice: administrator Broadcast Center (`/admin/communications`) — an announcement composer whose publish really fans out one `announcement` notification per segment recipient, as a new `communications` module (status: Implemented)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions

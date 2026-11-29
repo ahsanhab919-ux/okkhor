@@ -4394,3 +4394,81 @@ a.tab-row__tab--active {
   color: var(--color-on-surface-variant);
 }
 
+/* The admin Broadcast Center — the Stitch "Telecommunication" idiom: a composer (title, message,
+   target segment, delivery channel) over a communication-history table. Publishing is real; the
+   reach figure is a live recipient count and the history shows that count, not an open rate. The
+   history reuses the shared `.roster-table` idiom. */
+.broadcast-console {
+  display: grid;
+  gap: 28px;
+}
+
+.broadcast-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  align-items: start;
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container-low);
+}
+
+.broadcast-form__field {
+  display: grid;
+  gap: 8px;
+}
+
+.broadcast-form__field--wide {
+  grid-column: 1 / -1;
+}
+
+.broadcast-form__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.broadcast-form select,
+.broadcast-form input,
+.broadcast-form textarea {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: inherit;
+}
+
+.broadcast-form textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.broadcast-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.broadcast-form__note {
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.broadcast-history {
+  display: grid;
+  gap: 18px;
+}
+
+.broadcast-empty {
+  color: var(--color-on-surface-variant);
+}
+
