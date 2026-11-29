@@ -14,6 +14,7 @@ This directory stores Architecture Decision Records.
 - `ADR-007-adopt-offline-first-where-client-context-requires-it.md`
 - `ADR-008-adopt-calendar-aware-predictive-operations.md`
 - `ADR-009-adopt-phone-first-identity-and-icon-driven-nbu-ux.md`
+- `ADR-010-adopt-tailwind-4-scoped-design-foundation.md`
 
 ## Naming Convention
 
