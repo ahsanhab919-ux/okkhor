@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { CURRICULUM_LEVEL_LABELS, levelLabel } from "@/src/modules/curriculum/domain/curriculum-labels";
 import {
   CURRICULUM_LEVELS,
   type CurriculumLevel,
@@ -11,21 +12,6 @@ import {
 } from "@/src/modules/curriculum/domain/curriculum-types";
 
 type StatusTone = "neutral" | "success" | "error";
-
-const LEVEL_LABELS: Record<CurriculumLevel, string> = {
-  "class-6": "Class 6",
-  "class-7": "Class 7",
-  "class-8": "Class 8",
-  "class-9": "Class 9",
-  "class-10": "Class 10",
-  ssc: "SSC",
-  hsc: "HSC",
-};
-
-/** The human label for a class level, shared by the create select and the roster cards. */
-export function levelLabel(level: CurriculumLevel): string {
-  return LEVEL_LABELS[level];
-}
 
 /**
  * The `/admin/curriculum` console, aligned to the Stitch "Curriculum Control" screen: a create form
@@ -127,7 +113,7 @@ export function CurriculumConsole({ units }: { units: CurriculumUnit[] }) {
           >
             {CURRICULUM_LEVELS.map((option) => (
               <option key={option} value={option}>
-                {LEVEL_LABELS[option]}
+                {CURRICULUM_LEVEL_LABELS[option]}
               </option>
             ))}
           </select>

@@ -609,6 +609,12 @@ Related types: `CurriculumActor` (`{ id; roles }`, resolved from identity at the
 with `CURRICULUM_VALIDATION_FAILED` and an unknown id with `CURRICULUM_NOT_FOUND`
 ([curriculum-slice.md](curriculum-slice.md) §5, §6, §9).
 
+The **learning-path slice** adds no type, no column, and no repository method: the learner-facing
+`/learning` page reads the same `CurriculumUnit` through a new **ungated** `listPublishedCurriculumUnits`
+use case, which filters `listUnits()` to `status === "published"` and orders by class level then title
+([learning-path-slice.md](learning-path-slice.md) §5–§6). The display labels (`CURRICULUM_LEVEL_LABELS`,
+`levelLabel`) live in `curriculum-labels.ts` so the console and the page share one source.
+
 ### 2.19 `RevenueEntry` (payments)
 
 A revenue entry an administrator books in the ledger — the income record behind `/admin/payments`

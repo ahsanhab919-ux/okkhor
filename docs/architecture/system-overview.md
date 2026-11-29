@@ -39,6 +39,8 @@ At the current stage the deployed product is intentionally narrow:
   persisted per submission and attributed to its author
 - an administrator curriculum console (`/admin/curriculum`) — curate a class-level syllabus unit as a
   draft and publish it (see [curriculum-slice.md](curriculum-slice.md))
+- a learner-facing Learning Path (`/learning`) — the published class-level syllabus grouped Class 6 →
+  HSC, with a class-level filter (see [learning-path-slice.md](learning-path-slice.md))
 - an administrator payments console (`/admin/payments`) — record a revenue entry as pending, then
   settle it (see [payments-slice.md](payments-slice.md))
 - an administrator video studio (`/admin/video`) — compose a video production and advance it through
@@ -259,6 +261,15 @@ so the endpoints cannot probe for other members' sessions. Two-factor authentica
 labels, and a billing section have no backing and are omitted rather than faked
 ([security-settings-slice.md](security-settings-slice.md) §4, §8, §9).
 
+The **learning-path slice** adds the learner-facing Learning Path (`/learning`) — the published-syllabus
+read the curriculum slice deferred. It adds **no new module, no table, and no endpoint**: the page reads
+the `curriculum` module's new ungated `listPublishedCurriculumUnits` use case at the composition root,
+returning only `published` units, ordered by class level then title. The page groups them Class 6 → HSC
+and narrows with a `?level=` filter (server-rendered links). It is public — a published unit is public
+content, so the route sits outside every middleware matcher and no session is required — so no draft is
+ever exposed. The Stitch screen's per-learner progress and completion rings have no backing record and
+are omitted rather than faked ([learning-path-slice.md](learning-path-slice.md) §1, §4, §7).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -321,7 +332,7 @@ visibility — only an explicit hide/restore action does
 | `media` | `src/modules/media/**` | Bulk upload & ingestion: media batches, object storage (R2/S3-compatible), presigned direct uploads, upload verification, and asset tagging | Implemented |
 | `settings` | `src/modules/settings/**` | Per-member account preferences for the `/settings` surface: persisted theme, font size, and notification/accessibility toggles | Implemented |
 | `feedback` | `src/modules/feedback/**` | Per-member feedback for the `/feedback` surface: an append-only, author-attributed submission (category, message, optional contact email) | Implemented |
-| `curriculum` | `src/modules/curriculum/**` | Administrator curriculum control for the `/admin/curriculum` surface: a curatable class-level syllabus unit with a `draft → published` lifecycle | Implemented |
+| `curriculum` | `src/modules/curriculum/**` | Administrator curriculum control for the `/admin/curriculum` surface: a curatable class-level syllabus unit with a `draft → published` lifecycle, plus the public published-only learner read behind `/learning` | Implemented |
 | `payments` | `src/modules/payments/**` | Administrator payments & revenue for the `/admin/payments` surface: a whole-taka revenue ledger with a `pending → settled` lifecycle | Implemented |
 | `video` | `src/modules/video/**` | Administrator video studio for the `/admin/video` surface: a video production tracker with a `queued → in_production → published` lifecycle | Implemented |
 | `communications` | `src/modules/communications/**` | Administrator Broadcast Center for the `/admin/communications` surface: an announcement composer with a `draft → published` lifecycle whose publish fans out one notification per segment recipient | Implemented |
