@@ -1904,6 +1904,7 @@ code {
 
 .explore-card__summary {
   display: -webkit-box;
+  line-clamp: 3;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
@@ -2342,6 +2343,7 @@ code {
   font-size: 0.95rem;
   line-height: 1.7;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
 }
 
