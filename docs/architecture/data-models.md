@@ -11,8 +11,8 @@ that persists them, the in-memory equivalent used in tests, and the optional eph
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
-`media_assets`, and `member_preferences`, and the contract every repository implementation must
-satisfy.
+`media_assets`, `member_preferences`, and `feedback_submissions`, and the contract every repository
+implementation must satisfy.
 
 ## 2. Domain Types
 
@@ -21,11 +21,12 @@ content types in `src/modules/content/domain/content-types.ts` (§2.6), verifica
 in `src/modules/verification/domain/verification-types.ts` (§2.7), community types in
 `src/modules/community/domain/community-types.ts` (§2.8), library types in
 `src/modules/library/domain/library-types.ts` (§2.11), media types in
-`src/modules/media/domain/media-types.ts` (§2.15), and settings types in
-`src/modules/settings/domain/settings-types.ts` (§2.16). Types are the shared language;
+`src/modules/media/domain/media-types.ts` (§2.15), settings types in
+`src/modules/settings/domain/settings-types.ts` (§2.16), and feedback types in
+`src/modules/feedback/domain/feedback-types.ts` (§2.17). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
-`LibraryRepository`, `MediaRepository`, `SettingsRepository`).
+`LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -538,6 +539,35 @@ never saved; the service substitutes `createDefaultPreferences` (§2.16 defaults
 `settings-config.ts`) so a first read is always a complete record
 ([settings-slice.md](settings-slice.md) §5, §9).
 
+### 2.17 `FeedbackSubmission` (feedback)
+
+A member's submitted feedback — a message the archive team can triage. Defined in
+`src/modules/feedback/domain/feedback-types.ts`. Unlike `MemberPreferences` (one row per member,
+§2.16), a member may send many submissions, so the record has a surrogate `id` and records its
+`authorId`; it stores only the member's message, the resolved category, and an optional contact email.
+
+`FeedbackCategory` = `"bug" | "feature" | "general" | "accuracy"` (the Stitch "Share Your Thoughts"
+select's four options; an omitted category defaults to `general`).
+
+`FeedbackSubmission`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Surrogate id (a fresh `randomUUID` per submission) |
+| `authorId` | `string` | The submitting member (a bare id, no foreign key) |
+| `category` | `FeedbackCategory` | Defaults to `general` |
+| `message` | `string` | Required, non-empty, at most 5000 characters |
+| `contactEmail` | `string` (optional) | The contact address the member supplied; absent when left blank |
+| `createdAt` | `string` (ISO) | The submit time |
+
+Related types: `FeedbackActor` (`{ id; roles }`, resolved from identity at the composition root),
+`CreateFeedbackInput` (`{ message; category?; email? }` — the payload as received; the wire field is
+`email`, the stored field `contactEmail`), `FeedbackStore` (`{ submissions: FeedbackSubmission[] }`,
+an append-only list), and `FeedbackRepository` (`createSubmission(submission)` — append and return).
+The service resolves the category default (`DEFAULT_FEEDBACK_CATEGORY`) and rejects an invalid
+submission with `FEEDBACK_VALIDATION_FAILED` rather than persisting it
+([feedback-slice.md](feedback-slice.md) §5, §6, §9).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -564,9 +594,11 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261128230000_create_journal_club_sessions.cjs` (see
 `journal-club-sessions-slice.md`); `media_batches`/`media_assets` (§3.13–§3.14) by
 `migrations/20261129100000_create_media_tables.cjs` (see
-[media-ingestion-slice.md](media-ingestion-slice.md)); and `member_preferences` (§3.15) by
+[media-ingestion-slice.md](media-ingestion-slice.md)); `member_preferences` (§3.15) by
 `migrations/20261129120000_create_member_preferences.cjs` (see
-[settings-slice.md](settings-slice.md)).
+[settings-slice.md](settings-slice.md)); and `feedback_submissions` (§3.16) by
+`migrations/20261129140000_create_feedback_submissions.cjs` (see
+[feedback-slice.md](feedback-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -945,7 +977,27 @@ secondary index** — every read is a primary-key lookup by `user_id`, and the p
 `upsertPreferences` issues `INSERT … ON CONFLICT (user_id) DO UPDATE`. The migration creates one
 brand-new table and rewrites no existing row.
 
-### 3.16 Migration Operations
+### 3.16 `feedback_submissions`
+
+A member's submitted feedback — one row per submission, keyed by a surrogate id. Created by
+`migrations/20261129140000_create_feedback_submissions.cjs`
+([feedback-slice.md](feedback-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `author_id` | `text` | not null (bare id, no foreign key) |
+| `category` | `text` | not null (`bug` \| `feature` \| `general` \| `accuracy`) |
+| `message` | `text` | not null |
+| `contact_email` | `text` | nullable |
+| `created_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `author_id` stores a bare member id as `text` (matching
+`author_id`/`recipient_id`). The table has a single-column `text` primary key and defines **no
+secondary index** — the slice has a write path only, and the postgres repository issues a single
+`INSERT … RETURNING *`. The migration creates one brand-new table and rewrites no existing row.
+
+### 3.17 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -972,7 +1024,9 @@ and `reviewed_at` from `content_items` and touches no other column; and the medi
 migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
 `media_assets_batch_id_idx`, then `media_batches_created_at_idx`), then `media_assets`, then
 `media_batches`; and the member-preferences migration's `down` drops
-`member_preferences` (a single table, no indexes) and touches no other table.
+`member_preferences` (a single table, no indexes) and touches no other table; and the
+feedback-submissions migration's `down` drops `feedback_submissions` (a single table, no indexes)
+and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1121,6 +1175,14 @@ Defined in `src/modules/settings/infrastructure/settings-store.ts`. `SettingsSto
 (the in-memory form of `INSERT … ON CONFLICT (user_id) DO UPDATE`). Like the other stores it is
 cached on `globalThis` (`__okkhorSettingsStore` / `__okkhorMemorySettingsRepository`) and replaced
 between tests by `resetSettingsStoreForTesting()` ([settings-slice.md](settings-slice.md) §9).
+
+### 4.11 Feedback store
+
+Defined in `src/modules/feedback/infrastructure/feedback-store.ts`. `FeedbackStore` holds a single
+`submissions: FeedbackSubmission[]` — an **append-only** list — and `createSubmission` pushes the
+record and returns it (the in-memory form of the postgres `INSERT … RETURNING *`). Like the other
+stores it is cached on `globalThis` (`__okkhorFeedbackStore` / `__okkhorMemoryFeedbackRepository`) and
+replaced between tests by `resetFeedbackStoreForTesting()` ([feedback-slice.md](feedback-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1424,6 +1486,25 @@ of the other modules' drivers. Like the `library` module the `auto` fallback **t
 missing `DATABASE_URL` outside tests rather than silently degrading
 ([settings-slice.md](settings-slice.md) §5.14, §9).
 
+### 5.15 Feedback repository
+
+`src/modules/feedback/infrastructure/feedback-repository.ts` is the single decision point for the
+`feedback` module, using its own driver variable:
+
+```
+FEEDBACK_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `FeedbackRepository` interface (`createSubmission`). Application
+code calls `getFeedbackRepository()`; the driver is independent of the other modules' drivers. Like
+the `settings` module the `auto` fallback **throws** on a missing `DATABASE_URL` outside tests rather
+than silently degrading ([feedback-slice.md](feedback-slice.md) §5, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1434,6 +1515,7 @@ missing `DATABASE_URL` outside tests rather than silently degrading
 | `phone_number` | personal | Stored normalized; hashed before use in any rate-limit key |
 | `email` | personal | Stored as-is; a secondary recovery contact, returned only to its owner, never in `PublicProfile` |
 | Member preferences | personal | Stored per member; returned only to their owner (`GET /api/settings`); carry no contact point and no credential |
+| Feedback submissions | personal | Stored per member and attributable to their author; append-only and not readable through any surface this slice adds |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1509,6 +1591,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/settings/domain/settings-config.ts` — preference defaults and the driver resolver
 - `src/modules/settings/infrastructure/settings-store.ts` — in-memory settings store
 - `src/modules/settings/infrastructure/postgres-settings-repository.ts` — settings SQL implementation
+- `migrations/20261129140000_create_feedback_submissions.cjs` — `feedback_submissions` schema of record
+- `src/modules/feedback/domain/feedback-types.ts` — feedback domain types
+- `src/modules/feedback/domain/feedback-config.ts` — the default category and the driver resolver
+- `src/modules/feedback/infrastructure/feedback-store.ts` — in-memory feedback store
+- `src/modules/feedback/infrastructure/postgres-feedback-repository.ts` — feedback SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`
