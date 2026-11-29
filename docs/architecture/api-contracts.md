@@ -839,6 +839,99 @@ the `admin` role.
   `CONTENT_CONFLICT` (409 — a stale `updatedAt`, or a decision on an item that is no longer in
   review), `CONTENT_UNKNOWN` (500).
 
+### 4.50 `GET /api/media/batches`
+
+The ingestion-batch register — every batch, newest-created first, each with its derived
+`assetCount`/`uploadedCount`. Requires the `admin` role (media ingestion writes to shared object
+storage). See [media-ingestion-slice.md](media-ingestion-slice.md).
+
+- **Success** `200`: `{ "batches": [ { "…MediaBatchSummary…" } ] }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_UNKNOWN` (500).
+
+### 4.51 `POST /api/media/batches`
+
+Create a batch and return **one presigned `PUT` per file**; the bytes are uploaded straight to
+object storage, never through the app (`ADR-003`). Requires the `admin` role.
+
+- **Request:**
+
+  ```json
+  {
+    "label": "Week 2 clips",
+    "files": [
+      { "filename": "clip.mp4", "contentType": "video/mp4", "sizeBytes": 4096 },
+      { "filename": "scan.png", "contentType": "image/png", "sizeBytes": 2048 }
+    ]
+  }
+  ```
+
+  `label` is optional (defaults to `Ingestion · <n> files`); `files` is 1–200 entries of declared
+  metadata only.
+
+- **Success** `201`: `{ "batch": { "…MediaBatch…" }, "assets": [ { "…MediaAsset…" } ], "uploads":
+  [ { "…MediaUploadTicket…" } ] }` — one ticket per asset, in input order.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_VALIDATION_FAILED` (400 — an
+  empty batch, more than 200 files, or a file over the size ceiling), `MEDIA_UNKNOWN` (500).
+
+### 4.52 `GET /api/media/batches/[id]`
+
+One batch with its assets — the workbench detail read. Requires the `admin` role.
+
+- **Success** `200`: `{ "batch": { "…MediaBatch…" }, "assets": [ { "…MediaAsset…" } ] }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_BATCH_NOT_FOUND` (404),
+  `MEDIA_UNKNOWN` (500).
+
+### 4.53 `PATCH /api/media/batches/[id]`
+
+The batch lifecycle decision: `published` (accept the uploaded assets) or `discarded` (abandon the
+batch). Requires the `admin` role.
+
+- **Request:**
+
+  ```json
+  { "status": "published", "updatedAt": "2026-11-29T10:00:00.000Z" }
+  ```
+
+  `updatedAt` is the client's last-read value and is **required** — the optimistic-concurrency token.
+
+- **Success** `200`: `{ "batch": { "…MediaBatch…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_VALIDATION_FAILED` (400 — a
+  missing `updatedAt`, or a status other than `published`/`discarded`), `MEDIA_BATCH_NOT_FOUND` (404),
+  `MEDIA_UPLOAD_INCOMPLETE` (409 — a publish while an asset is unverified), `MEDIA_CONFLICT` (409 — a
+  non-draft batch or a stale `updatedAt`), `MEDIA_UNKNOWN` (500).
+
+### 4.54 `PATCH /api/media/assets/[id]`
+
+Correct an asset's mapping — its kind and tags — while the batch is a draft. Requires the `admin`
+role.
+
+- **Request:** `{ "kind": "video", "tags": ["week-2", "intro"] }` — at least one field.
+- **Success** `200`: `{ "asset": { "…MediaAsset…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_VALIDATION_FAILED` (400 —
+  neither field present, or an unknown kind), `MEDIA_ASSET_NOT_FOUND` (404), `MEDIA_CONFLICT` (409 —
+  the batch is no longer a draft), `MEDIA_UNKNOWN` (500).
+
+### 4.55 `POST /api/media/assets/[id]/complete`
+
+Verify a direct-to-storage upload: the object is read back via `head` and the asset is marked
+`uploaded` (with the stored size) or `failed`. Requires the `admin` role.
+
+- **Request:** no body.
+- **Success** `200`: `{ "asset": { "…MediaAsset…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_ASSET_NOT_FOUND` (404),
+  `MEDIA_OBJECT_MISSING` (404 — the object is absent; the asset is marked `failed` first),
+  `MEDIA_CONFLICT` (409 — the batch is no longer a draft), `MEDIA_UNKNOWN` (500).
+
+### 4.56 `POST /api/media/assets/[id]/upload-url`
+
+Re-issue a presigned `PUT` for an asset whose upload stalled or failed, so the browser can retry in
+place. Requires the `admin` role.
+
+- **Request:** no body.
+- **Success** `200`: `{ "upload": { "…MediaUploadTicket…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_ASSET_NOT_FOUND` (404),
+  `MEDIA_CONFLICT` (409 — the batch is no longer a draft), `MEDIA_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -960,6 +1053,20 @@ is `src/modules/sessions/domain/session-errors.ts`:
 | `SESSION_FORBIDDEN` | 403 | The caller does not hold a host role (schedule), or is neither the session's host nor an `admin` (edit/cancel) |
 | `SESSION_NOT_FOUND` | 404 | The session id is unknown |
 | `SESSION_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
+The media-ingestion endpoints (§4.50–§4.56) use a parallel set of codes, whose executable source of
+truth is `src/modules/media/domain/media-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `MEDIA_VALIDATION_FAILED` | 400 | The request failed schema validation, exceeded the per-file size ceiling, or carried an invalid status |
+| `MEDIA_FORBIDDEN` | 403 | The caller does not hold the `admin` role |
+| `MEDIA_BATCH_NOT_FOUND` | 404 | The batch id is unknown |
+| `MEDIA_ASSET_NOT_FOUND` | 404 | The asset id is unknown |
+| `MEDIA_OBJECT_MISSING` | 404 | The uploaded object was not found in storage (the asset is marked `failed` first) |
+| `MEDIA_CONFLICT` | 409 | A non-draft batch was changed, or the `updatedAt` was stale |
+| `MEDIA_UPLOAD_INCOMPLETE` | 409 | A publish was attempted while an asset had not finished uploading |
+| `MEDIA_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
 ## 7. Route Protection (non-API)
 

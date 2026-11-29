@@ -1,0 +1,293 @@
+import { randomUUID } from "node:crypto";
+
+import { ZodError } from "zod";
+
+import { canManageMedia } from "@/src/modules/media/domain/media-authorization";
+import { resolveMediaMaxUploadBytes, resolveMediaUploadUrlTtlSeconds } from "@/src/modules/media/domain/media-config";
+import { MediaError } from "@/src/modules/media/domain/media-errors";
+import { createBatchSchema, updateAssetSchema } from "@/src/modules/media/domain/media-schemas";
+import { buildObjectKey, classifyContentType, isBatchPublishable } from "@/src/modules/media/domain/media-state";
+import type {
+  CreateBatchInput,
+  CreateBatchResult,
+  MediaActor,
+  MediaAsset,
+  MediaBatch,
+  MediaBatchDetail,
+  MediaBatchSummary,
+  MediaUploadTicket,
+  UpdateAssetInput,
+} from "@/src/modules/media/domain/media-types";
+import { getMediaRepository } from "@/src/modules/media/infrastructure/media-repository";
+import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
+
+function parseMediaSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
+  try {
+    return schema.parse(value);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      const detail = error.issues[0]?.message || "Media request failed validation.";
+      throw new MediaError(detail, "MEDIA_VALIDATION_FAILED", 400);
+    }
+
+    throw error;
+  }
+}
+
+function assertCanManage(actor: MediaActor) {
+  if (!canManageMedia(actor.roles)) {
+    throw new MediaError("Only administrators can manage media ingestion.", "MEDIA_FORBIDDEN", 403);
+  }
+}
+
+function conflict(message: string) {
+  return new MediaError(message, "MEDIA_CONFLICT", 409);
+}
+
+async function getBatchOrThrow(batchId: string): Promise<MediaBatch> {
+  const batch = await getMediaRepository().getBatchById(batchId);
+
+  if (!batch) {
+    throw new MediaError("Media batch was not found.", "MEDIA_BATCH_NOT_FOUND", 404);
+  }
+
+  return batch;
+}
+
+async function getAssetOrThrow(assetId: string): Promise<MediaAsset> {
+  const asset = await getMediaRepository().getAssetById(assetId);
+
+  if (!asset) {
+    throw new MediaError("Media asset was not found.", "MEDIA_ASSET_NOT_FOUND", 404);
+  }
+
+  return asset;
+}
+
+/** Only a `draft` batch may be changed; `published` and `discarded` are terminal. */
+function assertBatchDraft(batch: MediaBatch) {
+  if (batch.status !== "draft") {
+    throw conflict(`A ${batch.status} batch can no longer be changed.`);
+  }
+}
+
+/** Issues the presigned `PUT` instruction for one asset. */
+async function issueUploadTicket(asset: MediaAsset): Promise<MediaUploadTicket> {
+  const { url, expiresIn } = await getObjectStore().presignPut({
+    key: asset.objectKey,
+    contentType: asset.contentType,
+    expiresInSeconds: resolveMediaUploadUrlTtlSeconds(),
+  });
+
+  return { assetId: asset.id, objectKey: asset.objectKey, uploadUrl: url, expiresIn };
+}
+
+/**
+ * Creates a batch and its pending assets, then issues one presigned `PUT` per asset. The bytes go
+ * directly from the browser to object storage; the application only ever holds metadata
+ * (`ADR-003`). Administrators only.
+ */
+export async function createBatch(actor: MediaActor, input: CreateBatchInput): Promise<CreateBatchResult> {
+  assertCanManage(actor);
+
+  const parsed = parseMediaSchema(createBatchSchema, input);
+  const maxUploadBytes = resolveMediaMaxUploadBytes();
+  const oversized = parsed.files.find((file) => file.sizeBytes > maxUploadBytes);
+
+  if (oversized) {
+    throw new MediaError(
+      `${oversized.filename} exceeds the ${maxUploadBytes} byte upload limit.`,
+      "MEDIA_VALIDATION_FAILED",
+      400,
+    );
+  }
+
+  const now = new Date().toISOString();
+  const batchId = randomUUID();
+  const batch: MediaBatch = {
+    id: batchId,
+    ownerId: actor.id,
+    label: parsed.label ?? `Ingestion · ${parsed.files.length} files`,
+    status: "draft",
+    createdAt: now,
+    updatedAt: now,
+    publishedAt: undefined,
+  };
+
+  const assets: MediaAsset[] = parsed.files.map((file) => {
+    const assetId = randomUUID();
+
+    return {
+      id: assetId,
+      batchId,
+      filename: file.filename,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      objectKey: buildObjectKey(batchId, assetId, file.filename),
+      kind: classifyContentType(file.contentType, file.filename),
+      tags: [],
+      status: "pending",
+      createdAt: now,
+    };
+  });
+
+  await getMediaRepository().createBatch(batch, assets);
+
+  const uploads = await Promise.all(assets.map((asset) => issueUploadTicket(asset)));
+
+  return { batch, assets, uploads };
+}
+
+/**
+ * Re-issues a presigned `PUT` for an asset whose upload stalled or failed, so the browser can try
+ * again without starting a new batch. Administrators only.
+ */
+export async function reissueAssetUpload(actor: MediaActor, assetId: string): Promise<MediaUploadTicket> {
+  assertCanManage(actor);
+
+  const asset = await getAssetOrThrow(assetId);
+  const batch = await getBatchOrThrow(asset.batchId);
+  assertBatchDraft(batch);
+
+  return issueUploadTicket(asset);
+}
+
+/**
+ * Confirms that an asset's bytes have landed in storage: the object is read back via `head` and,
+ * when present, the asset is marked `uploaded` with the verified size. When the object is absent
+ * the asset is marked `failed` and the caller is told, so the client can retry within the URL's
+ * lifetime. Administrators only.
+ */
+export async function completeAssetUpload(actor: MediaActor, assetId: string): Promise<MediaAsset> {
+  assertCanManage(actor);
+
+  const asset = await getAssetOrThrow(assetId);
+  const batch = await getBatchOrThrow(asset.batchId);
+  assertBatchDraft(batch);
+
+  const metadata = await getObjectStore().head(asset.objectKey);
+
+  if (!metadata) {
+    await getMediaRepository().updateAsset({ ...asset, status: "failed", uploadedAt: undefined });
+
+    throw new MediaError("The uploaded object was not found in storage.", "MEDIA_OBJECT_MISSING", 404);
+  }
+
+  const uploaded: MediaAsset = {
+    ...asset,
+    // The stored object is the source of truth for size; the client's declaration is only a hint.
+    sizeBytes: metadata.sizeBytes > 0 ? metadata.sizeBytes : asset.sizeBytes,
+    status: "uploaded",
+    uploadedAt: new Date().toISOString(),
+  };
+
+  await getMediaRepository().updateAsset(uploaded);
+
+  return uploaded;
+}
+
+/** Corrects an asset's mapping — its kind and tags — while the batch is still a draft. */
+export async function updateAssetMapping(
+  actor: MediaActor,
+  assetId: string,
+  input: UpdateAssetInput,
+): Promise<MediaAsset> {
+  assertCanManage(actor);
+
+  const parsed = parseMediaSchema(updateAssetSchema, input);
+  const asset = await getAssetOrThrow(assetId);
+  const batch = await getBatchOrThrow(asset.batchId);
+  assertBatchDraft(batch);
+
+  const updated: MediaAsset = {
+    ...asset,
+    kind: parsed.kind ?? asset.kind,
+    tags: parsed.tags ?? asset.tags,
+  };
+
+  await getMediaRepository().updateAsset(updated);
+
+  return updated;
+}
+
+/** Every batch, newest-created first, each with its asset counts. Administrators only. */
+export async function listBatches(actor: MediaActor): Promise<MediaBatchSummary[]> {
+  assertCanManage(actor);
+
+  return getMediaRepository().listBatches();
+}
+
+/** One batch together with its assets — the workbench detail read. Administrators only. */
+export async function getBatchDetail(actor: MediaActor, batchId: string): Promise<MediaBatchDetail> {
+  assertCanManage(actor);
+
+  const batch = await getBatchOrThrow(batchId);
+  const assets = await getMediaRepository().listAssetsByBatchId(batch.id);
+
+  return { batch, assets };
+}
+
+/**
+ * Publishes a draft batch once every asset has finished uploading. The write is guarded by the
+ * client's last-read `updatedAt`; a batch changed elsewhere is refused. Administrators only.
+ */
+export async function publishBatch(
+  actor: MediaActor,
+  batchId: string,
+  expectedUpdatedAt: string,
+): Promise<MediaBatch> {
+  assertCanManage(actor);
+
+  const batch = await getBatchOrThrow(batchId);
+  assertBatchDraft(batch);
+
+  const assets = await getMediaRepository().listAssetsByBatchId(batch.id);
+
+  if (!isBatchPublishable(assets)) {
+    throw new MediaError(
+      "Every asset must finish uploading before the batch can be published.",
+      "MEDIA_UPLOAD_INCOMPLETE",
+      409,
+    );
+  }
+
+  const now = new Date().toISOString();
+  const updated: MediaBatch = { ...batch, status: "published", publishedAt: now, updatedAt: now };
+  const written = await getMediaRepository().updateBatchIfUnchanged(updated, expectedUpdatedAt);
+
+  if (!written) {
+    throw conflict("The batch was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * Discards a draft batch and best-effort removes its objects from storage. The lifecycle write is
+ * guarded by the client's last-read `updatedAt`; objects are removed only after it succeeds.
+ * Administrators only.
+ */
+export async function discardBatch(
+  actor: MediaActor,
+  batchId: string,
+  expectedUpdatedAt: string,
+): Promise<MediaBatch> {
+  assertCanManage(actor);
+
+  const batch = await getBatchOrThrow(batchId);
+  assertBatchDraft(batch);
+
+  const updated: MediaBatch = { ...batch, status: "discarded", updatedAt: new Date().toISOString() };
+  const written = await getMediaRepository().updateBatchIfUnchanged(updated, expectedUpdatedAt);
+
+  if (!written) {
+    throw conflict("The batch was changed elsewhere. Reload it and try again.");
+  }
+
+  const objectStore = getObjectStore();
+  const assets = await getMediaRepository().listAssetsByBatchId(batch.id);
+
+  await Promise.all(assets.map((asset) => objectStore.remove(asset.objectKey)));
+
+  return updated;
+}

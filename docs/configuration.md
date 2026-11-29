@@ -18,6 +18,7 @@
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
 16. Notification delivery (your password-reset code, and moderation/report/session outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
+17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2.
 
 ## Local PostgreSQL
 
@@ -125,11 +126,63 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `SESSIONS_STORAGE_DRIVER`
 
 - supported values: `auto`, `memory`, `postgres`
-- selects the `sessions` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, and `NOTIFICATIONS_STORAGE_DRIVER`
+- selects the `sessions` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, `NOTIFICATIONS_STORAGE_DRIVER`, and `MEDIA_STORAGE_DRIVER`
 - `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
 - `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
 - outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+
+### `MEDIA_STORAGE_DRIVER`
+
+- supported values: `auto`, `memory`, `postgres`
+- selects the `media` module's batch/asset metadata repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, `NOTIFICATIONS_STORAGE_DRIVER`, and `SESSIONS_STORAGE_DRIVER`
+- `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
+- `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
+- `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
+- outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+- this selects the workflow metadata store only; the object bytes are selected separately by `MEDIA_OBJECT_DRIVER`
+
+### `MEDIA_OBJECT_DRIVER`
+
+- supported values: `auto`, `memory`, `r2`
+- selects the `media` module's object store — where the uploaded **bytes** live — independently of `MEDIA_STORAGE_DRIVER`
+- `memory` forces the in-memory object store, whose presigned URLs are `memory://…` and not actually storable: an upload attempted against it is reported as unconfigured rather than faked (valid for local work and tests)
+- `r2` forces the Cloudflare R2 (S3-compatible) store and requires a complete R2 configuration (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`); when incomplete the selector fails loudly
+- `auto` (the default) uses `memory` when `NODE_ENV=test` or when no complete R2 configuration is present, and R2 otherwise
+- the R2 driver is the platform's first **outbound-network** object store: it signs a `HEAD` (to verify an upload) and a `DELETE` (to remove an object); the file bytes never pass through the application
+
+### `MEDIA_MAX_UPLOAD_BYTES`
+
+- the per-file size ceiling the ingestion workbench enforces; a declared file above it is rejected with `MEDIA_VALIDATION_FAILED` (400)
+- default: `2147483648` (2 GiB), matching the size the workbench advertises
+
+### `MEDIA_UPLOAD_URL_TTL_SECONDS`
+
+- how long a presigned upload ticket stays valid
+- default: `900` (15 minutes)
+
+### `R2_ACCOUNT_ID`
+
+- the Cloudflare account id whose R2 endpoint the `r2` object driver signs against
+- when any of the required R2 values is missing, the complete set does not resolve, so `MEDIA_OBJECT_DRIVER=auto` falls back to the memory store and `MEDIA_OBJECT_DRIVER=r2` fails loudly
+
+### `R2_ACCESS_KEY_ID`
+
+- the R2 (S3-compatible) access key id used to sign presigned upload URLs and the `HEAD`/`DELETE` calls
+
+### `R2_SECRET_ACCESS_KEY`
+
+- the R2 secret access key paired with `R2_ACCESS_KEY_ID`; server-side only, never sent to the browser
+- the browser receives only the short-lived, single-purpose presigned URL, never these credentials
+
+### `R2_BUCKET`
+
+- the name of the R2 bucket the objects are written to
+
+### `R2_PUBLIC_BASE_URL`
+
+- optional: the public/CDN base URL when the bucket is fronted for public delivery
+- when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
 ### `AI_SUMMARY_DRIVER`
 

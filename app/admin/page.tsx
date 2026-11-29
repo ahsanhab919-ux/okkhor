@@ -9,6 +9,7 @@ import {
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { listBatches } from "@/src/modules/media/application/media-service";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 
 import { getCommunityViewer } from "../community-session";
@@ -50,11 +51,12 @@ export default async function AdminOverviewPage() {
     );
   }
 
-  const [items, categories, reports, applications] = await Promise.all([
+  const [items, categories, reports, applications, batches] = await Promise.all([
     listContentItems(),
     listDistinctCategories(),
     listModerationReports(viewer.actor, { limit: 50 }),
     listApplicationsForReview(viewer.actor),
+    listBatches(viewer.actor),
   ]);
 
   const published = items.filter((item) => item.status === "published").length;
@@ -102,6 +104,12 @@ export default async function AdminOverviewPage() {
       count: awaitingReview,
       unit: "awaiting review",
     },
+    {
+      href: "/admin/upload",
+      label: "Ingestion queue",
+      count: batches.filter((batch) => batch.status === "draft").length,
+      unit: "draft batches",
+    },
   ];
 
   return (
@@ -119,6 +127,9 @@ export default async function AdminOverviewPage() {
           <div className="page-hero__actions">
             <Link className="inline-link" href="/admin/content">
               Content
+            </Link>
+            <Link className="inline-link" href="/admin/upload">
+              Bulk Upload
             </Link>
             <Link className="inline-link" href="/admin/analytics">
               Analytics
