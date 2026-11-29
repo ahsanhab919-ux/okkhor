@@ -1041,6 +1041,34 @@ session; session-checked from `okkhor_access`. See [payments-slice.md](payments-
   administrator), `PAYMENT_VALIDATION_FAILED` (400 — a missing id or an unknown status),
   `PAYMENT_NOT_FOUND` (404 — an unknown id), `PAYMENT_UNKNOWN` (500).
 
+### 4.64 `POST /api/video`
+
+Composes a video production as **queued**. Requires an authenticated **administrator** session;
+session-checked from `okkhor_access`. The creator is taken from the session, never from the body.
+See [video-studio-slice.md](video-studio-slice.md) §6.1.
+
+- **Request:** `{ "title": "Quantum states, explained", "language": "bn", "format": "landscape" }`.
+  `title` is required and non-empty (at most 160 characters); `language` is one of `bn`, `en`;
+  `format` is one of `landscape`, `portrait`, `square`. Unknown keys are stripped.
+- **Success** `201`: `{ "production": { "…VideoProduction…" } }` — the stored record, always
+  `status: "queued"`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `VIDEO_FORBIDDEN` (403 — not an
+  administrator), `VIDEO_VALIDATION_FAILED` (400 — an empty title, an unsupported language or format,
+  or an oversized field), `VIDEO_UNKNOWN` (500).
+
+### 4.65 `PATCH /api/video`
+
+Sets a video production's status (`queued` \| `in_production` \| `published`). Requires an
+authenticated **administrator** session; session-checked from `okkhor_access`. See
+[video-studio-slice.md](video-studio-slice.md) §6.2.
+
+- **Request:** `{ "id": "…", "status": "in_production" }`. `id` is required and non-empty; `status`
+  is one of `queued`, `in_production`, `published`. Unknown keys are stripped.
+- **Success** `200`: `{ "production": { "…VideoProduction…" } }` — the updated record.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `VIDEO_FORBIDDEN` (403 — not an
+  administrator), `VIDEO_VALIDATION_FAILED` (400 — a missing id or an unknown status),
+  `VIDEO_NOT_FOUND` (404 — an unknown id), `VIDEO_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1213,6 +1241,16 @@ The payments endpoints (§4.62–§4.63) use a parallel set of codes, whose exec
 | `PAYMENT_NOT_FOUND` | 404 | The referenced entry id is unknown |
 | `PAYMENT_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The video endpoints (§4.64–§4.65) use a parallel set of codes, whose executable source of truth is
+`src/modules/video/domain/video-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `VIDEO_VALIDATION_FAILED` | 400 | The request body failed schema validation (empty title, unsupported language or format, or unknown status) |
+| `VIDEO_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `VIDEO_NOT_FOUND` | 404 | The referenced production id is unknown |
+| `VIDEO_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
@@ -1328,6 +1366,14 @@ and renders the restricted notice unless the `admin` gate (`canManagePayments`) 
 session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `PAYMENT_FORBIDDEN` (403) to a
 non-administrator, because ledger administration is administrator-only. **No middleware change is
 needed** — the route is already inside the `/admin/:path*` matcher.
+
+`/admin/video` is covered by the existing `/admin/:path*` matcher at the edge; the page (a leaf
+route with its own `ProtectedWorkspaceShell`, like `/admin` and `/admin/payments`) resolves the viewer
+and renders the restricted notice unless the `admin` gate (`canManageVideo`) passes (see
+[video-studio-slice.md](video-studio-slice.md) §6–§7). The two video endpoints (§4.64–§4.65) re-check
+the session defensively and return `AUTH_UNAUTHORIZED` (401) without one and `VIDEO_FORBIDDEN` (403) to
+a non-administrator, because production administration is administrator-only. **No middleware change
+is needed** — the route is already inside the `/admin/:path*` matcher.
 
 ## 8. Client Usage
 

@@ -11,7 +11,8 @@ that persists them, the in-memory equivalent used in tests, and the optional eph
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
-`media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, and `revenue_entries`,
+`media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, `revenue_entries`,
+and `video_productions`,
 and the contract every repository implementation must satisfy.
 
 ## 2. Domain Types
@@ -25,11 +26,12 @@ in `src/modules/verification/domain/verification-types.ts` (§2.7), community ty
 `src/modules/settings/domain/settings-types.ts` (§2.16), and feedback types in
 `src/modules/feedback/domain/feedback-types.ts` (§2.17), curriculum types in
 `src/modules/curriculum/domain/curriculum-types.ts` (§2.18), and payments types in
-`src/modules/payments/domain/payment-types.ts` (§2.19). Types are the shared language;
+`src/modules/payments/domain/payment-types.ts` (§2.19), and video types in
+`src/modules/video/domain/video-types.ts` (§2.20). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
 `LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`,
-`CurriculumRepository`, `RevenueRepository`).
+`CurriculumRepository`, `RevenueRepository`, `VideoRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -640,6 +642,43 @@ Related types: `PaymentActor` (`{ id; roles }`, resolved from identity at the co
 with `PAYMENT_VALIDATION_FAILED` and an unknown id with `PAYMENT_NOT_FOUND`
 ([payments-slice.md](payments-slice.md) §5, §6, §9).
 
+### 2.20 `VideoProduction` (video)
+
+A video production an administrator composes and tracks — the production record behind `/admin/video`.
+Defined in `src/modules/video/domain/video-types.ts`. Like `RevenueEntry` (§2.19) the studio holds many
+productions, so the record has a surrogate `id` and records its `createdBy`; it stores only a title, a
+narration language, a distribution format, and its production status.
+
+`VideoLanguage` = `"bn" | "en"` (the narration languages a production is made in).
+
+`VideoFormat` = `"landscape" | "portrait" | "square"` (the distribution formats a production is
+delivered in).
+
+`VideoStatus` = `"queued" | "in_production" | "published"` (a production is created `queued`; an
+administrator advances it through production, and reopens a published one back to `queued`).
+
+`VideoProduction`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Surrogate id (a fresh `randomUUID` per production) |
+| `title` | `string` | Required, non-empty, at most 160 characters |
+| `language` | `VideoLanguage` | The narration language (`language` in SQL) |
+| `format` | `VideoFormat` | The distribution format (`format` in SQL) |
+| `status` | `VideoStatus` | `queued` on compose (`DEFAULT_VIDEO_STATUS`) |
+| `createdBy` | `string` | The composing administrator (a bare id, no foreign key) |
+| `createdAt` | `string` (ISO) | The create time |
+| `updatedAt` | `string` (ISO) | Set on every write (including a status transition) |
+
+Related types: `VideoActor` (`{ id; roles }`, resolved from identity at the composition root),
+`CreateProductionInput` (`{ title; language; format }` — the compose payload as received),
+`AdvanceProductionInput` (`{ id; status }` — the transition payload as received),
+`VideoStore` (`{ productions: VideoProduction[] }`), and `VideoRepository` (`createProduction(production)`,
+`listProductions()`, `updateProductionStatus(id, status, updatedAt)`). The `canManageVideo` gate
+(`video-authorization.ts`) admits only the `admin` role, and the service rejects an invalid production
+with `VIDEO_VALIDATION_FAILED` and an unknown id with `VIDEO_NOT_FOUND`
+([video-studio-slice.md](video-studio-slice.md) §5, §6, §9).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -674,7 +713,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129160000_create_curriculum_units.cjs` (see
 [curriculum-slice.md](curriculum-slice.md)); and `revenue_entries` (§3.18) by
 `migrations/20261129170000_create_revenue_entries.cjs` (see
-[payments-slice.md](payments-slice.md)).
+[payments-slice.md](payments-slice.md)); and `video_productions` (§3.19) by
+`migrations/20261129180000_create_video_productions.cjs` (see
+[video-studio-slice.md](video-studio-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1124,7 +1165,32 @@ index**; the postgres `listEntries` reads the ledger newest-recorded-first
 `UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
 existing row.
 
-### 3.19 Migration Operations
+### 3.19 `video_productions`
+
+A video production an administrator tracks — one row per production, keyed by a surrogate id.
+Created by `migrations/20261129180000_create_video_productions.cjs`
+([video-studio-slice.md](video-studio-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `title` | `text` | not null |
+| `language` | `text` | not null (`bn` \| `en`) |
+| `format` | `text` | not null (`landscape` \| `portrait` \| `square`) |
+| `status` | `text` | not null (`queued` \| `in_production` \| `published`) |
+| `created_by` | `text` | not null (bare id, no foreign key) |
+| `created_at` | `text` | not null |
+| `updated_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `created_by` stores a bare administrator id as `text`
+(matching `created_by`/`author_id`). Every column is `text`, matching the ISO-`text` convention —
+this table has **no numeric column**. The table has a single-column `text` primary key and defines
+**no secondary index**; the postgres `listProductions` reads the roster newest-created-first
+(`ORDER BY created_at DESC, id DESC`) and the `updateProductionStatus` issues
+`UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
+existing row.
+
+### 3.20 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1155,7 +1221,9 @@ migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
 feedback-submissions migration's `down` drops `feedback_submissions` (a single table, no indexes)
 and touches no other table; and the curriculum-units migration's `down` drops `curriculum_units`
 (a single table, no indexes) and touches no other table; and the revenue-entries migration's `down`
-drops `revenue_entries` (a single table, no indexes) and touches no other table.
+drops `revenue_entries` (a single table, no indexes) and touches no other table; and the
+video-productions migration's `down` drops `video_productions` (a single table, no indexes) and
+touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1332,6 +1400,16 @@ mutates its status and update time, and returns `undefined` when no id matches (
 `UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
 (`__okkhorRevenueStore` / `__okkhorMemoryRevenueRepository`) and replaced between tests by
 `resetRevenueStoreForTesting()` ([payments-slice.md](payments-slice.md) §9).
+
+### 4.14 Video store
+
+Defined in `src/modules/video/infrastructure/video-store.ts`. `VideoStore` holds a single
+`productions: VideoProduction[]`; `createProduction` pushes the record, `listProductions` returns a
+copy (the in-memory form of `ORDER BY created_at DESC, id DESC`), and `updateProductionStatus` finds
+the matching record, mutates its status and update time, and returns `undefined` when no id matches
+(the in-memory form of `UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
+(`__okkhorVideoStore` / `__okkhorMemoryVideoRepository`) and replaced between tests by
+`resetVideoStoreForTesting()` ([video-studio-slice.md](video-studio-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1694,6 +1772,26 @@ the other modules' drivers. Like the `curriculum` module the `auto` fallback **t
 `DATABASE_URL` outside tests rather than silently degrading ([payments-slice.md](payments-slice.md)
 §5, §9).
 
+### 5.18 Video repository
+
+`src/modules/video/infrastructure/video-repository.ts` is the single decision point for the
+`video` module, using its own driver variable:
+
+```
+VIDEO_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `VideoRepository` interface (`createProduction`, `listProductions`,
+`updateProductionStatus`). Application code calls `getVideoRepository()`; the driver is independent of
+the other modules' drivers. Like the `payments` module the `auto` fallback **throws** on a missing
+`DATABASE_URL` outside tests rather than silently degrading ([video-studio-slice.md](video-studio-slice.md)
+§5, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1707,6 +1805,7 @@ the other modules' drivers. Like the `curriculum` module the `auto` fallback **t
 | Feedback submissions | personal | Stored per member and attributable to their author; append-only and not readable through any surface this slice adds |
 | Curriculum units | internal | Administrative syllabus content; admin-only at every boundary and attributable to the curating administrator; carry no credential and no personal data |
 | Revenue entries | internal | Administrative financial records; admin-only at every boundary and attributable to the recording administrator; carry no credential and no personal data |
+| Video productions | internal | Administrative production records; admin-only at every boundary and attributable to the composing administrator; carry no credential, no personal data, and no media |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1797,6 +1896,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/payments/domain/payment-config.ts` — the default status and the driver resolver
 - `src/modules/payments/infrastructure/payment-store.ts` — in-memory revenue store
 - `src/modules/payments/infrastructure/postgres-payment-repository.ts` — revenue SQL implementation
+- `migrations/20261129180000_create_video_productions.cjs` — `video_productions` schema of record
+- `src/modules/video/domain/video-types.ts` — video domain types
+- `src/modules/video/domain/video-config.ts` — the default status and the driver resolver
+- `src/modules/video/infrastructure/video-store.ts` — in-memory video store
+- `src/modules/video/infrastructure/postgres-video-repository.ts` — video SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`

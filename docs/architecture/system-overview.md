@@ -38,6 +38,8 @@ At the current stage the deployed product is intentionally narrow:
   draft and publish it (see [curriculum-slice.md](curriculum-slice.md))
 - an administrator payments console (`/admin/payments`) — record a revenue entry as pending, then
   settle it (see [payments-slice.md](payments-slice.md))
+- an administrator video studio (`/admin/video`) — compose a video production and advance it through
+  queued → in production → published (see [video-studio-slice.md](video-studio-slice.md))
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
   (`/admin/community/reports`)
@@ -217,6 +219,16 @@ The Stitch revenue-over-time chart and payout schedule have no backing and are o
 reports only the two totals the ledger produces — Settled and Pending
 ([payments-slice.md](payments-slice.md) §4, §8, §9).
 
+The **video slice** adds an administrator video studio (`/admin/video`), aligned to the Stitch "AI Video
+Studio - Okkhor Admin" screen. The `video` module stores one `video_productions` row per production (a
+surrogate id and the `createdBy`, with a `queued → in_production → published` lifecycle, and the
+narration language and distribution format as closed sets) behind its own driver variable
+(`VIDEO_STORAGE_DRIVER`); a production carries only a title, a language, a format, and its status, so it
+holds no credential, no personal data, and no media. The Stitch studio's generation controls and playback
+surface have no encoder or provider behind them and are therefore omitted rather than faked; the surface
+is stated to be a production **tracker** — it records and advances productions, it does not generate or
+render them ([video-studio-slice.md](video-studio-slice.md) §4, §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -281,8 +293,9 @@ visibility — only an explicit hide/restore action does
 | `feedback` | `src/modules/feedback/**` | Per-member feedback for the `/feedback` surface: an append-only, author-attributed submission (category, message, optional contact email) | Implemented |
 | `curriculum` | `src/modules/curriculum/**` | Administrator curriculum control for the `/admin/curriculum` surface: a curatable class-level syllabus unit with a `draft → published` lifecycle | Implemented |
 | `payments` | `src/modules/payments/**` | Administrator payments & revenue for the `/admin/payments` surface: a whole-taka revenue ledger with a `pending → settled` lifecycle | Implemented |
+| `video` | `src/modules/video/**` | Administrator video studio for the `/admin/video` surface: a video production tracker with a `queued → in_production → published` lifecycle | Implemented |
 
-Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
+Planned domains (Search, Recommendations, Localization, Analytics, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a
 triggering workload. See `ADR_IMPLEMENTATION_GAP_AUDIT.md` for the current per-ADR status.
 
