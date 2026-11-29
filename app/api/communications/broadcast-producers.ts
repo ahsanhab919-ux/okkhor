@@ -1,3 +1,4 @@
+import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
 import type {
   Announcement,
   AnnouncementActor,
@@ -15,6 +16,8 @@ import { createNotification } from "@/src/modules/notifications/application/noti
  * them importing another. The publish route calls this **after** the announcement write has
  * committed; every failure is logged and swallowed so a delivery can never fail the publish, and the
  * `announcement:<id>` dedupe key makes a re-publish idempotent (`broadcast-center-slice.md` §6, §8).
+ * Each recipient's delivery is gated on their own `MemberPreferences` through
+ * `resolveNotificationDelivery` (`notification-preferences-slice.md` §8).
  */
 
 /** The recipients a segment resolves to — every member, or every member holding the `scholar` role. */
@@ -51,6 +54,12 @@ export async function broadcastAnnouncement(
   await Promise.all(
     recipients.map(async (recipient) => {
       try {
+        const delivery = await resolveNotificationDelivery(recipient.id, recipient.destination);
+
+        if (!delivery.deliver) {
+          return;
+        }
+
         await createNotification({
           recipientId: recipient.id,
           type: "announcement",
@@ -58,7 +67,7 @@ export async function broadcastAnnouncement(
           body: announcement.body,
           href: "/notifications",
           dedupeKey: `announcement:${announcement.id}`,
-          destination: recipient.destination,
+          destination: delivery.destination,
         });
       } catch (error) {
         console.error("[notification] Failed to create an announcement notification.", error);

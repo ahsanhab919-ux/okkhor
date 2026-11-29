@@ -39,7 +39,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `security-settings-slice.md` - twenty-sixth product slice: member Security settings (`/settings/security`) — the owner's active sessions with per-session sign-out and a change-password form that revokes every other session, backed by the existing `auth_sessions` record with no migration (status: Implemented)
 - `learning-path-slice.md` - twenty-seventh product slice: the learner-facing Learning Path (`/learning`) — the published class-level syllabus grouped Class 6 → HSC with a `?level=` filter, read ungated at the composition root (published-only read, no migration, no endpoint) (status: Implemented)
 - `community-ranking-slice.md` - twenty-eighth product slice: community ranking — an anonymous thread up/down vote and derived score, the Trending/Newest/Top sorts (`newest` keyset-paginated, `top`/`trending` bounded score leaderboards), and a live "Recent Comments" rail, as a widened `community` module (status: Implemented)
-- `notification-preferences-slice.md` - twenty-ninth product slice: notification-preferences enforcement — the persisted `emailDispatch`/`systemPush` toggles made to govern delivery at the composition-root producer seams, no new module, table, or endpoint (workstream W1; status: `Proposed`)
+- `notification-preferences-slice.md` - twenty-ninth product slice: notification-preferences enforcement — the persisted `emailDispatch`/`systemPush` toggles made to govern delivery at the composition-root producer seams, no new module, table, or endpoint (workstream W1; status: `Implemented`)
 - `thread-saves-slice.md` - thirtieth product slice: saved community threads — an idempotent save/unsave with a viewer-scoped `savedByViewer` flag and a saved-thread filter, as a widened `community` module (workstream W4; status: `Proposed`)
 - `weekly-roundups-slice.md` - thirty-second product slice: the opt-in weekly roundups digest producer, honouring `weeklyRoundups` (default off) and `emailDispatch`, gated on the `ADR-008` scheduler (workstream W1.1; status: `Proposed`)
 - `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI and the choice of an i18n mechanism, delivered strictly last (workstream W3; status: `Proposed`)
@@ -47,9 +47,8 @@ Store system design, module contracts, failure handling, and architecture-specif
 
 ## Expected Future Additions
 
-The next four workstreams are designed and awaiting implementation, in delivery order:
+The remaining workstreams are designed and awaiting implementation, in delivery order:
 
-- **W1** — notification-preferences enforcement (the twenty-ninth product slice; [notification-preferences-slice.md](notification-preferences-slice.md))
 - **W4** — saved community threads (the thirtieth product slice; [thread-saves-slice.md](thread-saves-slice.md))
 - **W2** — the `ADR-008` operational-calendar + readiness foundation (the thirty-first workstream; [operational-calendar.md](operational-calendar.md) §10–§12)
 - **W1.1** — the weekly roundups digest (the thirty-second product slice; gated on W2's scheduler; [weekly-roundups-slice.md](weekly-roundups-slice.md))

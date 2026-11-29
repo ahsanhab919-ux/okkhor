@@ -285,6 +285,19 @@ replies and replies on hidden threads); the Stitch "Archive Pulse" statistics an
 "Share Artifact" actions have no backing and are omitted rather than faked
 ([community-ranking-slice.md](community-ranking-slice.md) §4, §5, §13).
 
+The **notification-preferences slice** gives the persisted `MemberPreferences` toggles real teeth
+without a new module, table, or endpoint. A single composition-root helper
+(`app/api/notification-preferences.ts`) reads a recipient's preferences through `settings`' public
+`getPreferences` and returns the decision the producers act on: `systemPush: false` creates **no**
+in-app row, and — because a notification is persisted *before* it is delivered — no external send
+either; `emailDispatch: false` keeps the in-app row but drops the `email` contact point, so the SMS
+channel still goes out. All five notification producers — community moderation, content review,
+verification decisions, journal-club sessions, and the Broadcast Center fan-out — route through the
+same gate, so the `settings`↔`notifications` join stays in `app/**` and neither module imports the
+other. A preferences-read failure is logged and swallowed, failing **open** to normal delivery, so a
+store blip can never silently drop a notification
+([notification-preferences-slice.md](notification-preferences-slice.md) §3, §8, §13).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -313,7 +326,11 @@ replies and replies on hidden threads); the Stitch "Archive Pulse" statistics an
    response ([notifications-slice.md](notifications-slice.md) §7, §8;
    [reply-notifications-slice.md](reply-notifications-slice.md) §6, §7;
    [verification-notifications-slice.md](verification-notifications-slice.md) §7, §8;
-   [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8).
+   [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7, §8). Every such producer now
+   gates delivery on the recipient's persisted `MemberPreferences` through the shared composition-root
+   helper `app/api/notification-preferences.ts`: `systemPush: false` skips the write entirely, and
+   `emailDispatch: false` keeps the row but drops the email contact point (see §5,
+   [notification-preferences-slice.md](notification-preferences-slice.md) §7, §8).
 8. A media upload splits into a **direct-to-storage** step: an admin registers a batch (metadata only)
    through the media API, then asks for a **presigned upload ticket** per file — the route handler
    mints a short-lived URL through the `ObjectStore` and returns it, and the browser `PUT`s the bytes
