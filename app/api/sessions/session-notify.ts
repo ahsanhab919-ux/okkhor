@@ -1,3 +1,4 @@
+import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
 import { getNotificationDestinationById } from "@/src/modules/identity/application/auth-service";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
 import type { NotificationType } from "@/src/modules/notifications/domain/notification-types";
@@ -8,7 +9,8 @@ import type { JournalClubSession } from "@/src/modules/sessions/domain/session-t
  * Composition-root helper: joins `sessions` and `notifications` without either module importing the
  * other. The producer routes call these **after** the session/RSVP write has committed; every
  * failure is logged and swallowed so a notification can never fail the action it reports on
- * (`journal-club-sessions-slice.md` §7, §8).
+ * (`journal-club-sessions-slice.md` §7, §8). Delivery is gated on the recipient's
+ * `MemberPreferences` through `resolveNotificationDelivery` (`notification-preferences-slice.md` §8).
  */
 
 type DeliverInput = {
@@ -24,6 +26,11 @@ type DeliverInput = {
 async function deliver(input: DeliverInput): Promise<void> {
   try {
     const destination = await getNotificationDestinationById(input.recipientId);
+    const delivery = await resolveNotificationDelivery(input.recipientId, destination);
+
+    if (!delivery.deliver) {
+      return;
+    }
 
     await createNotification({
       recipientId: input.recipientId,
@@ -32,7 +39,7 @@ async function deliver(input: DeliverInput): Promise<void> {
       body: input.body,
       href: input.href,
       dedupeKey: input.dedupeKey,
-      destination,
+      destination: delivery.destination,
     });
   } catch (error) {
     console.error(`[notification] Failed to create a ${input.type} notification.`, error);

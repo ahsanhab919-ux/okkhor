@@ -26,12 +26,12 @@ The calendar **model** (event fields, trigger rule, checklist content) is define
 
 | Role | Responsibility | Named person |
 | --- | --- | --- |
-| Calendar owner | Keeps the event current; confirms the window and impact | `To be assigned` |
-| Readiness owner | Runs this runbook and signs off exit criteria | `To be assigned` |
+| Calendar owner | Keeps the event current; confirms the window and impact | `Engineering Lead` |
+| Readiness owner | Runs this runbook and signs off exit criteria | `Engineering Lead` |
 | On-call | Handles incidents during the window (unchanged by prediction) | per on-call rota |
 
-Until owners are assigned, this runbook is not yet operational; the assignment is an open
-obligation from `ADR-008` Step 5.
+The owners are assigned (as of `2026-11-29`), so this runbook is now operational; the
+assignment was the open obligation from `ADR-008` Step 5.
 
 ## 4. Readiness Timeline
 

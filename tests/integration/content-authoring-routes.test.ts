@@ -9,6 +9,10 @@ import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { listNotifications } from "@/src/modules/notifications/application/notification-service";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import {
+  getMemorySettingsRepository,
+  resetSettingsStoreForTesting,
+} from "@/src/modules/settings/infrastructure/settings-store";
 
 import { PATCH as updateItemRoute } from "@/app/api/content/items/[id]/route";
 import { POST as createItemRoute } from "@/app/api/content/items/route";
@@ -185,6 +189,7 @@ describe("content review routes", () => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
     resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
   });
 
   async function submitItem(title: string) {
@@ -313,6 +318,31 @@ describe("content review routes", () => {
     );
 
     expect(await listNotifications({ id: admin.user.id })).toHaveLength(0);
+  });
+
+  it("does not notify the author when they turned system push off", async () => {
+    const { authorId, itemId, updatedAt } = await submitItem("Muted author");
+    const adminToken = await accessTokenFor(["admin"], "01712345679");
+
+    await getMemorySettingsRepository().upsertPreferences({
+      userId: authorId,
+      theme: "dark",
+      fontScale: 16,
+      emailDispatch: true,
+      systemPush: false,
+      weeklyRoundups: false,
+      screenReaderOptimized: false,
+      updatedAt: "2026-11-29T00:00:00.000Z",
+    });
+
+    const response = await reviewItemRoute(
+      jsonRequest("PATCH", { status: "published", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),
+      itemContext(itemId),
+    );
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as ItemPayload).item.status).toBe("published");
+    expect(await listNotifications({ id: authorId })).toHaveLength(0);
   });
 
   it("rejects a decision on an item that is no longer in review with 409", async () => {

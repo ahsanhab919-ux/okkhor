@@ -2,7 +2,7 @@
 
 - Status: `Active`
 - Related ADR: `ADR-008` (Adopt Calendar-Aware Predictive Operations)
-- Owner: `To be assigned` (calendar owner — see §9)
+- Owner: `Engineering Lead` (calendar owner — see §9, assigned `2026-11-29`)
 - Handbook: `ENGINEERING_HANDBOOK.md` §13.1–13.3
 
 ## 1. Purpose
@@ -151,17 +151,32 @@ Everything else — especially anything that changes user-facing behaviour or sh
 path — is human-decided and recorded. Automation runs under least privilege and must not be
 able to bypass authorization or mutate user data.
 
-## 7. What Is Explicitly Not Built Yet
+## 7. Deferral History and the Opened Gate
 
-Per `ADR-008` Step 2, the following are **deferred** until the first workload lands:
+Per `ADR-008` Step 2, the following were **deferred** until the first workload lands:
 
 - no `Operational Intelligence` module
 - no `PostgreSQL` table or migration for calendar events
 - no scheduler, recurrence materializer, or notification channel
 - no automated cache/manifest warming tooling
 
-Building any of these now would contradict the ADR. `ADR_IMPLEMENTATION_GAP_AUDIT.md` records
-this as "deferred by design".
+Building any of these at that time would have contradicted the ADR.
+`ADR_IMPLEMENTATION_GAP_AUDIT.md` recorded this as "deferred by design".
+
+> **Gate opened `2026-11-29`.** The `ADR-008` gate is now **OPENED**: a named calendar owner and a
+> named readiness process owner exist (both `Engineering Lead`, §9) and the first real operational
+> workload has landed (§12). Steps 3–6 are therefore **authorized** and are being delivered as
+> workstream **W2**. The historical deferral above is retained as context; it is no longer the
+> current state.
+
+Step 3–6 will create:
+
+- the `operational-calendar` module (working name `src/modules/operational-calendar/**`)
+- the `operational_calendar_events` `PostgreSQL` table (§10)
+- the readiness view derived from the trigger rule (§4)
+- reversible, human-confirmed preparation actions (§6)
+- the operating runbook (`docs/runbooks/regional-readiness.md`)
+- tests for event windows, timezone handling, and the readiness checklist steps
 
 ## 8. Illustrative Entries
 
@@ -177,21 +192,44 @@ Provided for shape only; not authoritative dates.
 
 ## 9. Ownership
 
-`ADR-008` requires the calendar and the readiness process to have a **named owner**. Until
-assigned, this is an open obligation:
+`ADR-008` requires the calendar and the readiness process to have a **named owner**. As of
+`2026-11-29` both roles are assigned:
 
-- Calendar owner: `To be assigned`
-- Readiness process owner: `To be assigned`
+- Calendar owner: `Engineering Lead`
+- Readiness process owner: `Engineering Lead`
 
 The owner keeps entries current, corrects stale ones, and confirms the checklist was run
 before each known event.
 
-## 10. Storage Plan (when the first workload lands)
+## 10. Storage Plan (gate open — Steps 3–6 in delivery)
 
-Descriptive only — nothing is created now. `ADR-008` Step 3 states the calendar will be stored
-in `PostgreSQL` with `window`, `region`, `recurrence`, `confidence`, and `expected impact`,
-exposed through a simple readiness view. Steps 4–6 cover pre-approved reversible actions,
-the runbook, and tests for event windows, timezone handling, and checklist steps.
+Descriptive only — nothing is created by this document. `ADR-008` Step 3 states the calendar will
+be stored in `PostgreSQL` with `window`, `region`, `recurrence`, `confidence`, and
+`expected impact`, exposed through a simple readiness view. Steps 4–6 cover pre-approved
+reversible actions, the runbook, and tests for event windows, timezone handling, and checklist
+steps.
+
+### 10.1 Opened gate and planned deliverables
+
+The `ADR-008` gate is **open** (§7, §12), so the Step 3–6 deliverables below are now planned and
+in delivery as workstream **W2**:
+
+- **Module** — a new `operational-calendar` module (working name
+  `src/modules/operational-calendar/**`). This is a genuine new module following the `ADR-001`
+  layering, not an extension of an existing one.
+- **Table** — `operational_calendar_events` in `PostgreSQL` (`ADR-004`), one column per field in
+  the §3 field table: `id`, `name`, `window_start`, `window_end`, `timezone`, `region`,
+  `recurrence`, `recurrence_rule`, `confidence`, `expected_impact`, `critical_paths`,
+  `expires_at`, `owner`, `notes`.
+- **Readiness view** — derived from the trigger rule in §4
+  (`readinessStart = windowStart - leadTime(...)`, floor 24 hours).
+- **Actions** — reversible, pre-approved preparation actions, each behind explicit human
+  confirmation (§6).
+- **Runbook** — the operating procedure in `docs/runbooks/regional-readiness.md`.
+- **Tests** — covering event windows, timezone handling, and the readiness checklist steps.
+
+Migrations follow the repo's `migrations/<timestamp>_<name>.cjs` convention; the next free
+timestamp slot is after `20261129200000`.
 
 ## 11. Validation Metrics
 
@@ -204,3 +242,25 @@ Per `ADR-008`:
 - automated preparation actions are always reversible and always recorded
 - no automated action degrades a user-facing surface without a recorded human decision
 - readiness work is executed from a documented checklist, not improvised
+
+## 12. Gate Decision Record
+
+Recorded `2026-11-29`.
+
+- **Decision:** the `ADR-008` rollout gate is **OPENED**.
+- **Calendar owner:** `Engineering Lead`.
+- **Readiness process owner:** `Engineering Lead`.
+- **Workload trigger:** the platform's live production workload — 28 shipped product slices
+  including live R2 media ingestion (`ADR-003`), payments, journal-club sessions, community, and
+  broadcast fan-out to real recipients — plus the recurring regional demand events already in the
+  model (Eid, exam season, Friday evening shifts).
+- **Date:** `2026-11-29`.
+- **Authorization scope:** opening the gate authorizes `ADR-008` rollout Steps 3–6 (the calendar
+  module, the `operational_calendar_events` table, the readiness view, the reversible actions, the
+  runbook, and the tests), delivered as workstream **W2**. Step 3 onward must remain consistent
+  with §6 (Automation Boundary): automation is limited to safe, reversible, human-confirmed
+  preparation actions only — no autonomous user-visible degradation and no shedding of critical
+  paths.
+
+This decision is also recorded in `docs/runbooks/regional-readiness.md` §3 and in
+`ADR_IMPLEMENTATION_GAP_AUDIT.md` §4 (ADR-008) and §7.

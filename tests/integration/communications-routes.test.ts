@@ -17,6 +17,10 @@ import {
   getLogNotificationChannel,
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
+import {
+  getMemorySettingsRepository,
+  resetSettingsStoreForTesting,
+} from "@/src/modules/settings/infrastructure/settings-store";
 
 const COMMUNICATIONS_URL = "http://localhost/api/communications";
 const NOTIFICATIONS_URL = "http://localhost/api/notifications";
@@ -95,6 +99,7 @@ describe("communications routes", () => {
     resetAnnouncementStoreForTesting();
     resetNotificationStoreForTesting();
     resetLogNotificationChannelForTesting();
+    resetSettingsStoreForTesting();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -229,6 +234,30 @@ describe("communications routes", () => {
 
     expect(response.status).toBe(403);
     expect(((await response.json()) as ErrorPayload).error.code).toBe("COMMUNICATIONS_FORBIDDEN");
+  });
+
+  it("skips a recipient who turned system push off while still reaching the others", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const muted = await persona("01710000002", ["learner"]);
+    const other = await persona("01710000003", ["scholar"]);
+
+    await getMemorySettingsRepository().upsertPreferences({
+      userId: muted.userId,
+      theme: "dark",
+      fontScale: 16,
+      emailDispatch: true,
+      systemPush: false,
+      weeklyRoundups: false,
+      screenReaderOptimized: false,
+      updatedAt: "2026-11-29T00:00:00.000Z",
+    });
+
+    const { announcement } = await composeFor(admin.token);
+    const response = await setStatusFor(admin.token, announcement.id, "published");
+
+    expect(response.status).toBe(200);
+    expect((await listInbox(muted.token)).notifications).toEqual([]);
+    expect((await listInbox(other.token)).notifications).toHaveLength(1);
   });
 
   it("keeps the publish response when announcement delivery fails", async () => {

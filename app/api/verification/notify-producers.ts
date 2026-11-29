@@ -1,3 +1,4 @@
+import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
 import { getNotificationDestinationById } from "@/src/modules/identity/application/auth-service";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
 import type { ScholarVerification } from "@/src/modules/verification/domain/verification-types";
@@ -7,7 +8,9 @@ import type { ScholarVerification } from "@/src/modules/verification/domain/veri
  * the other. The decision route calls this **after** the decision has committed (and after the
  * approval grant); every failure is logged and swallowed so a notification can never fail the
  * decision it reports on, and an administrator is never messaged about their own decision
- * (`notifications-slice.md` §7, §8; `verification-notifications-slice.md` §7, §8).
+ * (`notifications-slice.md` §7, §8; `verification-notifications-slice.md` §7, §8). Delivery is gated
+ * on the recipient's `MemberPreferences` through `resolveNotificationDelivery`
+ * (`notification-preferences-slice.md` §8).
  */
 
 /**
@@ -36,6 +39,11 @@ export async function notifyVerificationDecision(
 
   try {
     const destination = await getNotificationDestinationById(application.applicantId);
+    const delivery = await resolveNotificationDelivery(application.applicantId, destination);
+
+    if (!delivery.deliver) {
+      return;
+    }
 
     await createNotification({
       recipientId: application.applicantId,
@@ -48,7 +56,7 @@ export async function notifyVerificationDecision(
         : "An administrator reviewed your scholar verification and did not approve it. You can update and resubmit your application.",
       href: "/scholar-verify",
       dedupeKey: `${isApproved ? "verification_approved" : "verification_rejected"}:${application.id}:${application.reviewedAt}`,
-      destination,
+      destination: delivery.destination,
     });
   } catch (error) {
     console.error("[notification] Failed to create a verification-decision notification.", error);

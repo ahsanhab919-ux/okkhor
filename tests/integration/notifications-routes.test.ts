@@ -25,6 +25,10 @@ import {
   getLogNotificationChannel,
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
+import {
+  getMemorySettingsRepository,
+  resetSettingsStoreForTesting,
+} from "@/src/modules/settings/infrastructure/settings-store";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
 
 const THREADS_URL = "http://localhost/api/community/threads";
@@ -69,6 +73,24 @@ async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   });
 
   return { token: result.tokens.accessToken, userId: result.user.id };
+}
+
+/** Saves a member's notification preferences in the settings module's store. */
+async function setPreferencesFor(
+  userId: string,
+  overrides: { emailDispatch?: boolean; systemPush?: boolean } = {},
+) {
+  await getMemorySettingsRepository().upsertPreferences({
+    userId,
+    theme: "dark",
+    fontScale: 16,
+    emailDispatch: true,
+    systemPush: true,
+    weeklyRoundups: false,
+    screenReaderOptimized: false,
+    updatedAt: "2026-11-29T00:00:00.000Z",
+    ...overrides,
+  });
 }
 
 async function createThreadFor(token: string, title = "A thread") {
@@ -129,6 +151,7 @@ describe("notification routes", () => {
     resetCommunityStoreForTesting();
     resetNotificationStoreForTesting();
     resetLogNotificationChannelForTesting();
+    resetSettingsStoreForTesting();
     resetVerificationStoreForTesting();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -687,5 +710,86 @@ describe("notification routes", () => {
     // The notification was persisted before delivery, so the applicant's inbox still records it.
     expect((await listInbox(applicant.token)).notifications).toHaveLength(1);
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it("creates no notification when the recipient turned system push off", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const member = await persona("01712345678");
+    const threadId = await createThreadFor(member.token, "Muted push thread");
+
+    await setPreferencesFor(member.userId, { systemPush: false });
+
+    const hidden = await moderateThreadRoute(
+      jsonRequest("POST", { action: "hide" }, admin.token),
+      idContext(threadId),
+    );
+
+    expect(hidden.status).toBe(200);
+    expect((await listInbox(member.token)).notifications).toEqual([]);
+    expect(getLastNotificationMessageForTesting()).toBeUndefined();
+  });
+
+  it("keeps the in-app row but drops the email contact point when email dispatch is off", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const registered = await registerUser({
+      phoneNumber: "01712345678",
+      displayName: "Community Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+    const member = { token: registered.tokens.accessToken, userId: registered.user.id };
+    const threadId = await createThreadFor(member.token, "Muted email thread");
+
+    await setPreferencesFor(member.userId, { emailDispatch: false });
+
+    const hidden = await moderateThreadRoute(
+      jsonRequest("POST", { action: "hide" }, admin.token),
+      idContext(threadId),
+    );
+
+    expect(hidden.status).toBe(200);
+    expect((await listInbox(member.token)).notifications).toHaveLength(1);
+
+    const delivered = getLastNotificationMessageForTesting();
+
+    expect(delivered?.destination.phoneNumber).toContain("1712345678");
+    expect(delivered?.destination.email).toBeUndefined();
+  });
+
+  it("delivers as normal when the recipient's preferences cannot be read", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const member = await persona("01712345678");
+    const threadId = await createThreadFor(member.token, "Resilient preferences");
+
+    vi.spyOn(getMemorySettingsRepository(), "getPreferences").mockRejectedValue(new Error("store down"));
+
+    const hidden = await moderateThreadRoute(
+      jsonRequest("POST", { action: "hide" }, admin.token),
+      idContext(threadId),
+    );
+
+    expect(hidden.status).toBe(200);
+    expect(
+      ((await hidden.json()) as { thread: { moderationState: string } }).thread.moderationState,
+    ).toBe("hidden");
+
+    // Best-effort: the read failure is logged and swallowed, and the notification is still delivered.
+    expect((await listInbox(member.token)).notifications).toHaveLength(1);
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("creates no verification notification when the applicant turned system push off", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const applicant = await persona("01712345678");
+    const applicationId = await submitApplicationFor(applicant.token);
+
+    await setPreferencesFor(applicant.userId, { systemPush: false });
+
+    const response = await decideFor(admin.token, applicationId, { status: "approved" });
+
+    expect(response.status).toBe(200);
+    expect((await listInbox(applicant.token)).notifications).toEqual([]);
   });
 });

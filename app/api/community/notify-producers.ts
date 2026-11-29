@@ -1,3 +1,4 @@
+import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
 import { getThread } from "@/src/modules/community/application/community-service";
 import type {
   CommunityReport,
@@ -13,7 +14,8 @@ import type { NotificationType } from "@/src/modules/notifications/domain/notifi
  * the other. The producer routes call these **after** the community write has committed; every
  * failure is logged and swallowed so a notification can never fail the action it reports on, and a
  * member is never messaged about their own action (`notifications-slice.md` §7, §8;
- * `reply-notifications-slice.md` §7, §8).
+ * `reply-notifications-slice.md` §7, §8). Delivery is gated on the recipient's `MemberPreferences`
+ * through `resolveNotificationDelivery` (`notification-preferences-slice.md` §8).
  */
 
 type NotifyInput = {
@@ -34,6 +36,11 @@ async function notify(input: NotifyInput): Promise<void> {
 
   try {
     const destination = await getNotificationDestinationById(input.recipientId);
+    const delivery = await resolveNotificationDelivery(input.recipientId, destination);
+
+    if (!delivery.deliver) {
+      return;
+    }
 
     await createNotification({
       recipientId: input.recipientId,
@@ -42,7 +49,7 @@ async function notify(input: NotifyInput): Promise<void> {
       body: input.body,
       href: input.href,
       dedupeKey: input.dedupeKey,
-      destination,
+      destination: delivery.destination,
     });
   } catch (error) {
     console.error(`[notification] Failed to create a ${input.type} notification.`, error);
