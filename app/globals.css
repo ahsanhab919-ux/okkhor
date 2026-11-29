@@ -4261,3 +4261,69 @@ a.tab-row__tab--active {
   justify-content: flex-end;
 }
 
+/* The admin payments console — the Stitch "Payments & Revenue" idiom: a record form over a ledger of
+   revenue entries, each with a settle control. Every figure is counted from the ledger record;
+   nothing decorative is invented. The ledger reuses the shared `.roster-table` idiom. */
+.payments-console {
+  display: grid;
+  gap: 28px;
+}
+
+.payments-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  align-items: start;
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-container-low);
+}
+
+.payments-form__field {
+  display: grid;
+  gap: 8px;
+}
+
+.payments-form__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.payments-form select,
+.payments-form input {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+}
+
+.payments-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.payments-form__note {
+  color: var(--color-on-surface-variant);
+  font-size: 0.85rem;
+}
+
+.payments-ledger {
+  display: grid;
+  gap: 18px;
+}
+
+.payments-empty {
+  color: var(--color-on-surface-variant);
+}
+

@@ -11,8 +11,8 @@ that persists them, the in-memory equivalent used in tests, and the optional eph
 This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
-`media_assets`, `member_preferences`, `feedback_submissions`, and `curriculum_units`, and the contract
-every repository implementation must satisfy.
+`media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, and `revenue_entries`,
+and the contract every repository implementation must satisfy.
 
 ## 2. Domain Types
 
@@ -23,12 +23,13 @@ in `src/modules/verification/domain/verification-types.ts` (§2.7), community ty
 `src/modules/library/domain/library-types.ts` (§2.11), media types in
 `src/modules/media/domain/media-types.ts` (§2.15), settings types in
 `src/modules/settings/domain/settings-types.ts` (§2.16), and feedback types in
-`src/modules/feedback/domain/feedback-types.ts` (§2.17), and curriculum types in
-`src/modules/curriculum/domain/curriculum-types.ts` (§2.18). Types are the shared language;
+`src/modules/feedback/domain/feedback-types.ts` (§2.17), curriculum types in
+`src/modules/curriculum/domain/curriculum-types.ts` (§2.18), and payments types in
+`src/modules/payments/domain/payment-types.ts` (§2.19). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
 `LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`,
-`CurriculumRepository`).
+`CurriculumRepository`, `RevenueRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -605,6 +606,40 @@ Related types: `CurriculumActor` (`{ id; roles }`, resolved from identity at the
 with `CURRICULUM_VALIDATION_FAILED` and an unknown id with `CURRICULUM_NOT_FOUND`
 ([curriculum-slice.md](curriculum-slice.md) §5, §6, §9).
 
+### 2.19 `RevenueEntry` (payments)
+
+A revenue entry an administrator books in the ledger — the income record behind `/admin/payments`
+(§13). Defined in `src/modules/payments/domain/payment-types.ts`. Like `CurriculumUnit` (§2.18) a
+ledger holds many entries, so the record has a surrogate `id` and records its `recordedBy`; it stores
+only a label, a revenue stream, a whole-taka amount, and its settlement status.
+
+`RevenueSource` = `"subscription" | "episode" | "sponsorship" | "licensing"` (the Stitch screen's four
+income streams).
+
+`RevenueStatus` = `"pending" | "settled"` (an entry is recorded `pending`; an administrator settles it).
+
+`RevenueEntry`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Surrogate id (a fresh `randomUUID` per entry) |
+| `label` | `string` | Required, non-empty, at most 160 characters |
+| `source` | `RevenueSource` | The revenue stream (`source` in SQL) |
+| `amount` | `number` | A positive whole number of BDT taka (`integer` in SQL — see §3.18) |
+| `status` | `RevenueStatus` | `pending` on record (`DEFAULT_REVENUE_STATUS`) |
+| `recordedBy` | `string` | The recording administrator (a bare id, no foreign key) |
+| `recordedAt` | `string` (ISO) | The record time |
+| `updatedAt` | `string` (ISO) | Set on every write (including a status transition) |
+
+Related types: `PaymentActor` (`{ id; roles }`, resolved from identity at the composition root),
+`RecordRevenueInput` (`{ label; source; amount }` — the record payload as received),
+`SettleRevenueInput` (`{ id; status }` — the transition payload as received),
+`RevenueStore` (`{ entries: RevenueEntry[] }`), and `RevenueRepository` (`createEntry(entry)`,
+`listEntries()`, `updateEntryStatus(id, status, updatedAt)`). The `canManagePayments` gate
+(`payment-authorization.ts`) admits only the `admin` role, and the service rejects an invalid entry
+with `PAYMENT_VALIDATION_FAILED` and an unknown id with `PAYMENT_NOT_FOUND`
+([payments-slice.md](payments-slice.md) §5, §6, §9).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -637,7 +672,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129140000_create_feedback_submissions.cjs` (see
 [feedback-slice.md](feedback-slice.md)); and `curriculum_units` (§3.17) by
 `migrations/20261129160000_create_curriculum_units.cjs` (see
-[curriculum-slice.md](curriculum-slice.md)).
+[curriculum-slice.md](curriculum-slice.md)); and `revenue_entries` (§3.18) by
+`migrations/20261129170000_create_revenue_entries.cjs` (see
+[payments-slice.md](payments-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1061,7 +1098,33 @@ secondary index**; the postgres `listUnits` reads the roster newly-created-first
 `UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
 existing row.
 
-### 3.18 Migration Operations
+### 3.18 `revenue_entries`
+
+A revenue entry an administrator books in the ledger — one row per entry, keyed by a surrogate id.
+Created by `migrations/20261129170000_create_revenue_entries.cjs`
+([payments-slice.md](payments-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `label` | `text` | not null |
+| `source` | `text` | not null (`subscription` \| `episode` \| `sponsorship` \| `licensing`) |
+| `amount` | `integer` | not null (whole BDT taka, positive) |
+| `status` | `text` | not null (`pending` \| `settled`) |
+| `recorded_by` | `text` | not null (bare id, no foreign key) |
+| `recorded_at` | `text` | not null |
+| `updated_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `recorded_by` stores a bare administrator id as `text`
+(matching `created_by`/`author_id`). `amount` is the one deliberate deviation from the ISO-`text`
+convention — whole taka is naturally an integer, so the column is numeric rather than `text`; every
+other column is `text`. The table has a single-column `text` primary key and defines **no secondary
+index**; the postgres `listEntries` reads the ledger newest-recorded-first
+(`ORDER BY recorded_at DESC, id DESC`) and the `updateEntryStatus` issues
+`UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
+existing row.
+
+### 3.19 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1091,7 +1154,8 @@ migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
 `member_preferences` (a single table, no indexes) and touches no other table; and the
 feedback-submissions migration's `down` drops `feedback_submissions` (a single table, no indexes)
 and touches no other table; and the curriculum-units migration's `down` drops `curriculum_units`
-(a single table, no indexes) and touches no other table.
+(a single table, no indexes) and touches no other table; and the revenue-entries migration's `down`
+drops `revenue_entries` (a single table, no indexes) and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1258,6 +1322,16 @@ status and update time, and returns `undefined` when no id matches (the in-memor
 `UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
 (`__okkhorCurriculumStore` / `__okkhorMemoryCurriculumRepository`) and replaced between tests by
 `resetCurriculumStoreForTesting()` ([curriculum-slice.md](curriculum-slice.md) §9).
+
+### 4.13 Revenue store
+
+Defined in `src/modules/payments/infrastructure/payment-store.ts`. `RevenueStore` holds a single
+`entries: RevenueEntry[]`; `createEntry` pushes the record, `listEntries` returns a copy (the in-memory
+form of `ORDER BY recorded_at DESC, id DESC`), and `updateEntryStatus` finds the matching record,
+mutates its status and update time, and returns `undefined` when no id matches (the in-memory form of
+`UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
+(`__okkhorRevenueStore` / `__okkhorMemoryRevenueRepository`) and replaced between tests by
+`resetRevenueStoreForTesting()` ([payments-slice.md](payments-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1600,6 +1674,26 @@ the other modules' drivers. Like the `feedback` module the `auto` fallback **thr
 `DATABASE_URL` outside tests rather than silently degrading ([curriculum-slice.md](curriculum-slice.md)
 §5, §9).
 
+### 5.17 Revenue repository
+
+`src/modules/payments/infrastructure/payment-repository.ts` is the single decision point for the
+`payments` module, using its own driver variable:
+
+```
+PAYMENTS_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `RevenueRepository` interface (`createEntry`, `listEntries`,
+`updateEntryStatus`). Application code calls `getRevenueRepository()`; the driver is independent of
+the other modules' drivers. Like the `curriculum` module the `auto` fallback **throws** on a missing
+`DATABASE_URL` outside tests rather than silently degrading ([payments-slice.md](payments-slice.md)
+§5, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1612,6 +1706,7 @@ the other modules' drivers. Like the `feedback` module the `auto` fallback **thr
 | Member preferences | personal | Stored per member; returned only to their owner (`GET /api/settings`); carry no contact point and no credential |
 | Feedback submissions | personal | Stored per member and attributable to their author; append-only and not readable through any surface this slice adds |
 | Curriculum units | internal | Administrative syllabus content; admin-only at every boundary and attributable to the curating administrator; carry no credential and no personal data |
+| Revenue entries | internal | Administrative financial records; admin-only at every boundary and attributable to the recording administrator; carry no credential and no personal data |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1697,6 +1792,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/curriculum/domain/curriculum-config.ts` — the default status and the driver resolver
 - `src/modules/curriculum/infrastructure/curriculum-store.ts` — in-memory curriculum store
 - `src/modules/curriculum/infrastructure/postgres-curriculum-repository.ts` — curriculum SQL implementation
+- `migrations/20261129170000_create_revenue_entries.cjs` — `revenue_entries` schema of record
+- `src/modules/payments/domain/payment-types.ts` — payments domain types
+- `src/modules/payments/domain/payment-config.ts` — the default status and the driver resolver
+- `src/modules/payments/infrastructure/payment-store.ts` — in-memory revenue store
+- `src/modules/payments/infrastructure/postgres-payment-repository.ts` — revenue SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`

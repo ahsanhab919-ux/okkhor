@@ -463,13 +463,41 @@ an optional summary, and its status — no credential, no personal data, and no 
 is composed in `app/**`, so `curriculum` imports no other domain module
 ([curriculum-slice.md](curriculum-slice.md) §7, §8).
 
+### 5.16 `payments` — implemented, fully layered
+
+```
+src/modules/payments/
+  domain/         payment-types.ts, payment-errors.ts,
+                  payment-config.ts            (default status + driver selector)
+                  payment-authorization.ts     (canManagePayments — the admin gate)
+                  payment-schemas.ts           (record/settle schemas)
+  application/    payment-service.ts           (list + parse + record + setStatus use cases)
+  infrastructure/ payment-repository.ts        (driver selector)
+                  payment-store.ts             (in-memory repository)
+                  postgres-payment-repository.ts
+  api/            payment-http.ts              (response + error shaping)
+  ui/             payment-format.ts            (taka + stream-label formatting)
+                  payments-console.tsx         (the record-form + ledger island)
+```
+
+`payments` owns the administrator-booked revenue ledger (`RevenueEntry`): one row per entry in its
+single `revenue_entries` table, keyed by a surrogate `id` and recording the `recordedBy`, with a
+two-state `pending → settled` settlement lifecycle. It holds only the entry's label, revenue stream, a
+whole-taka amount, and its status — no credential, no personal data, and no attachment. It depends on
+`platform` for the shared Postgres pool config (`postgres-payment-repository.ts` imports
+`getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+**types only** (`UserRole`). The acting administrator is resolved in the composition root
+(`app/api/payments/payment-actor.ts`, and the page reuses `app/community-session.ts`) and the
+`/admin/payments` page is composed in `app/**`, so `payments` imports no other domain module
+([payments-slice.md](payments-slice.md) §7, §8).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, `settings`, `feedback`, and `curriculum`.
+  `sessions`, `media`, `settings`, `feedback`, `curriculum`, and `payments`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -633,6 +661,13 @@ Current dependency edges (verified in code):
   the two curriculum endpoints are composed in `app/**` (`app/curriculum-session.ts`,
   `app/api/curriculum/**`), and the actor is resolved in `app/api/curriculum/curriculum-actor.ts`, so
   `curriculum` imports no other module ([curriculum-slice.md](curriculum-slice.md) §7, §8).
+- The **payments slice** adds one new module (`payments`, §5.16) and one edge: `payments` depends
+  on `platform` for the shared Postgres pool config (`postgres-payment-repository.ts` imports
+  `getPostgresPoolConfig`) — the same leaf edge the other storage modules use — and imports identity
+  **types only** (`UserRole`). It adds no edge to any domain module: the `/admin/payments` page and
+  the two payments endpoints are composed in `app/**` (`app/api/payments/**`, and the page reuses
+  `app/community-session.ts`), and the actor is resolved in `app/api/payments/payment-actor.ts`, so
+  `payments` imports no other module ([payments-slice.md](payments-slice.md) §7, §8).
 
 Rules that follow:
 

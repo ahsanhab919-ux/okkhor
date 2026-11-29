@@ -36,6 +36,8 @@ At the current stage the deployed product is intentionally narrow:
   persisted per submission and attributed to its author
 - an administrator curriculum console (`/admin/curriculum`) — curate a class-level syllabus unit as a
   draft and publish it (see [curriculum-slice.md](curriculum-slice.md))
+- an administrator payments console (`/admin/payments`) — record a revenue entry as pending, then
+  settle it (see [payments-slice.md](payments-slice.md))
 - an administrator moderation console (`/admin/community`) over the discussion surface
 - a member report path over threads and replies, with an administrator triage queue
   (`/admin/community/reports`)
@@ -206,6 +208,15 @@ optional summary, and its status, so it holds no credential and no personal data
 charts and subject heatmaps have no backing and are omitted, so the console reports only the two figures
 the record produces — Published and Drafts ([curriculum-slice.md](curriculum-slice.md) §4, §8, §9).
 
+The **payments slice** adds an administrator payments console (`/admin/payments`), aligned to the Stitch
+"Payments & Revenue" screen. The `payments` module stores one `revenue_entries` row per entry (a
+surrogate id and the `recordedBy`, with a `pending → settled` settlement lifecycle, and the amount as a
+whole-taka `integer`) behind its own driver variable (`PAYMENTS_STORAGE_DRIVER`); an entry carries only
+a label, a revenue stream, an amount, and its status, so it holds no credential and no personal data.
+The Stitch revenue-over-time chart and payout schedule have no backing and are omitted, so the console
+reports only the two totals the ledger produces — Settled and Pending
+([payments-slice.md](payments-slice.md) §4, §8, §9).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -269,6 +280,7 @@ visibility — only an explicit hide/restore action does
 | `settings` | `src/modules/settings/**` | Per-member account preferences for the `/settings` surface: persisted theme, font size, and notification/accessibility toggles | Implemented |
 | `feedback` | `src/modules/feedback/**` | Per-member feedback for the `/feedback` surface: an append-only, author-attributed submission (category, message, optional contact email) | Implemented |
 | `curriculum` | `src/modules/curriculum/**` | Administrator curriculum control for the `/admin/curriculum` surface: a curatable class-level syllabus unit with a `draft → published` lifecycle | Implemented |
+| `payments` | `src/modules/payments/**` | Administrator payments & revenue for the `/admin/payments` surface: a whole-taka revenue ledger with a `pending → settled` lifecycle | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Video, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a
