@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
-import { canModerate } from "@/src/modules/community/domain/community-authorization";
+import { listAnnouncements } from "@/src/modules/communications/application/announcement-service";
+import { canManageCommunications } from "@/src/modules/communications/domain/announcement-authorization";
+import {
+  BroadcastCenterConsole,
+  type SegmentReach,
+} from "@/src/modules/communications/ui/broadcast-center-console";
+import { listMemberRecipients, listScholarRecipients } from "@/src/modules/identity/application/auth-service";
 import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
 import type { NotificationType } from "@/src/modules/notifications/domain/notification-types";
 import {
@@ -18,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Communications | Okkhor",
-  description: "The delivery channels a notification resolves to, and the outcomes the platform sends members.",
+  description: "The Broadcast Center: compose announcements, publish them, and read the delivery channels.",
 };
 
 const DRIVER_LABELS: Record<NotificationChannelDriver, string> = {
@@ -90,21 +96,24 @@ const OUTCOMES: Record<NotificationType, { label: string; description: string }>
     label: "Session cancelled",
     description: "A journal-club session a member is going to was cancelled.",
   },
+  announcement: {
+    label: "Announcement",
+    description: "An administrator published an announcement to a segment the member belongs to.",
+  },
 };
 
 /**
- * The `/admin/communications` surface — the honest reading of the Stitch "Communications" screen.
- * That screen is a "Broadcast Center": a segmented composer (title, body, target segment, delivery
- * channel, live preview, send) over a communication history table. The product backs none of it —
- * there is no broadcast, no segment, and no composer, and members are notified only about outcomes
- * that touch them. What the platform genuinely does is deliver individual outcome notifications
- * through the `notifications` module, so this view reports the channels a send would resolve to and
- * the outcomes the platform produces, and invents no message to compose (`ADR-001`).
+ * The `/admin/communications` surface — the Broadcast Center, aligned to the Stitch "Telecommunication
+ * - Okkhor Archive" screen. An administrator composes an announcement (title, message, target
+ * segment, delivery channel) and the platform **really delivers** one `announcement` notification per
+ * recipient when it is published, through the `notifications` module. Scheduling, open/delivery
+ * analytics, rich text, and the unbacked segments have no backing and are omitted (`ADR-001`); the
+ * reach figures are live recipient counts, never invented.
  */
 export default async function AdminCommunicationsPage() {
   const viewer = await getCommunityViewer();
 
-  if (!viewer || !canModerate(viewer.user.roles)) {
+  if (!viewer || !canManageCommunications(viewer.user.roles)) {
     return (
       <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Communications">
         <section className="content-band" role="alert">
@@ -115,8 +124,8 @@ export default async function AdminCommunicationsPage() {
             </div>
             <p>
               {viewer
-                ? "Only administrators can open the communications console."
-                : "Sign in with an administrator account to open the communications console."}
+                ? "Only administrators can open the Broadcast Center."
+                : "Sign in with an administrator account to open the Broadcast Center."}
             </p>
           </div>
         </section>
@@ -124,6 +133,14 @@ export default async function AdminCommunicationsPage() {
     );
   }
 
+  const [announcements, members, scholars] = await Promise.all([
+    listAnnouncements(viewer.actor),
+    listMemberRecipients(viewer.actor),
+    listScholarRecipients(viewer.actor),
+  ]);
+
+  const reach: SegmentReach = { all: members.length, scholars: scholars.length };
+  const published = announcements.filter((announcement) => announcement.status === "published").length;
   const kinds = resolveNotificationChannelKinds();
 
   const delivery = [
@@ -142,22 +159,32 @@ export default async function AdminCommunicationsPage() {
         <header className="page-hero">
           <div>
             <p className="eyebrow eyebrow--blue">Administration</p>
-            <h1 className="page-hero__title">Communications</h1>
+            <h1 className="page-hero__title">Broadcast Center</h1>
             <p className="page-hero__lead">
-              The channels a member notification would resolve to, and the outcomes the platform sends.
-              Every value is read from the running configuration and the notification records.
+              Compose an announcement, save it as a draft, and publish it to deliver one notification to
+              every member of its segment. Every figure is counted from the member records.
             </p>
           </div>
           <div className="page-hero__actions">
+            <span className="page-hero__count">
+              <strong>{reach.all}</strong>
+              <span>All members</span>
+            </span>
+            <span className="page-hero__count">
+              <strong>{reach.scholars}</strong>
+              <span>Scholars</span>
+            </span>
+            <span className="page-hero__count">
+              <strong>{published}</strong>
+              <span>Published</span>
+            </span>
             <Link className="inline-link" href="/admin">
               Console
             </Link>
-            <Link className="inline-link" href="/admin/settings">
-              Settings
-            </Link>
-            <span className="chip chip--outline">Read-only</span>
           </div>
         </header>
+
+        <BroadcastCenterConsole announcements={announcements} reach={reach} />
 
         <div className="config-grid">
           <section className="config-panel" aria-label="Delivery channels">
@@ -193,9 +220,9 @@ export default async function AdminCommunicationsPage() {
         </div>
 
         <p className="config-note">
-          This surface is read-only. The platform has no broadcast or segment composer — members are
-          notified individually about the outcomes that touch them — so this view reports the delivery
-          channels and the outcomes, and offers no message to send.
+          Scheduling, open/delivery analytics, and rich-text formatting are not backed by the platform
+          and are omitted rather than simulated; the segments offered are the two the platform can
+          define. Publishing is real — it delivers one notification per recipient of the segment.
         </p>
       </section>
     </ProtectedWorkspaceShell>

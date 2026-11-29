@@ -15,7 +15,8 @@ export type NotificationType =
   | "verification_rejected"
   | "session_confirmed"
   | "session_updated"
-  | "session_cancelled";
+  | "session_cancelled"
+  | "announcement";
 
 /**
  * A single member notification. It records an *outcome* — a title, a body, and a link — never a copy

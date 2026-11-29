@@ -82,6 +82,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/curriculum/ui/curriculum-console.tsx` | the create-unit form `useState` (title/level/subject/summary) and one publish/status toggle handler | drives `POST`/`PATCH /api/curriculum` and calls `router.refresh()`; exports `levelLabel`; rendered on `/admin/curriculum` |
 | `src/modules/payments/ui/payments-console.tsx` | the record-entry form `useState` (label/source/amount) and one settle/reopen handler | drives `POST`/`PATCH /api/payments` and calls `router.refresh()`; renders on `/admin/payments` |
 | `src/modules/video/ui/video-studio-console.tsx` | the compose-production form `useState` (title/language/format) and one advance handler | drives `POST`/`PATCH /api/video` and calls `router.refresh()`; renders on `/admin/video` |
+| `src/modules/communications/ui/broadcast-center-console.tsx` | the compose-announcement form `useState` (title/message/segment/channel) and one publish/reopen handler | drives `POST`/`PATCH /api/communications` and calls `router.refresh()`; renders on `/admin/communications` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -238,6 +239,19 @@ format labels live in the server-safe `video-format.ts` (`videoStatusLabel`, `vi
 `app/admin/video/page.tsx` stays a server component: it resolves the viewer, asserts the `admin` gate
 (`canManageVideo`), reads the productions server-side, and passes them down as serializable props. The
 video **store** is read and written server-side only; no credential ever becomes client state.
+
+The broadcast-center slice adds **one** island — `broadcast-center-console.tsx`, the
+compose-announcement form over a delivery history on `/admin/communications`. It owns the
+title/message/segment/channel `useState` and, on submit, posts once to `/api/communications` (each
+history row's Publish / Reopen control `PATCH`es the same route), then calls `router.refresh()` so the
+server page re-reads and the hero counts update. The shared segment/channel/status labels live in the
+server-safe `announcement-format.ts` (`segmentLabel`, `channelLabel`, `announcementStatusLabel`), so the
+page's hero counts and the island's rows render identically. `app/admin/communications/page.tsx` stays a
+server component: it resolves the viewer, asserts the `admin` gate (`canManageCommunications`), reads
+the announcements and the per-segment reach server-side, and passes them down as serializable props. The
+announcement **store** is read and written server-side only, and the fan-out that delivers one
+notification per recipient happens at the composition root — a delivered `NotificationMessage` never
+becomes client state.
 
 ## 6. Import Graph Nuance
 

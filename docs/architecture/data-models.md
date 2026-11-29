@@ -12,7 +12,7 @@ This is the schema of record for the `auth_*` tables, `content_items`,
 `scholar_verifications`, `community_threads`, `community_replies`, `community_reports`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
 `media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, `revenue_entries`,
-and `video_productions`,
+`video_productions`, and `announcements`,
 and the contract every repository implementation must satisfy.
 
 ## 2. Domain Types
@@ -27,11 +27,12 @@ in `src/modules/verification/domain/verification-types.ts` (§2.7), community ty
 `src/modules/feedback/domain/feedback-types.ts` (§2.17), curriculum types in
 `src/modules/curriculum/domain/curriculum-types.ts` (§2.18), and payments types in
 `src/modules/payments/domain/payment-types.ts` (§2.19), and video types in
-`src/modules/video/domain/video-types.ts` (§2.20). Types are the shared language;
+`src/modules/video/domain/video-types.ts` (§2.20), and communications types in
+`src/modules/communications/domain/announcement-types.ts` (§2.21). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
 `LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`,
-`CurriculumRepository`, `RevenueRepository`, `VideoRepository`).
+`CurriculumRepository`, `RevenueRepository`, `VideoRepository`, `AnnouncementRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -679,6 +680,48 @@ Related types: `VideoActor` (`{ id; roles }`, resolved from identity at the comp
 with `VIDEO_VALIDATION_FAILED` and an unknown id with `VIDEO_NOT_FOUND`
 ([video-studio-slice.md](video-studio-slice.md) §5, §6, §9).
 
+### 2.21 `Announcement` (communications)
+
+An announcement an administrator composes and publishes to a member segment — the record behind the
+Broadcast Center (`/admin/communications`). Defined in
+`src/modules/communications/domain/announcement-types.ts`. Like `VideoProduction` (§2.20) the center
+holds many announcements, so the record has a surrogate `id` and records its `createdBy`; it stores
+only a title, a body, a target segment, a delivery channel, and its lifecycle status.
+
+`AnnouncementSegment` = `"all" | "scholars"` (the member segment an announcement targets).
+
+`AnnouncementChannel` = `"in_app" | "email"` (the delivery channel the announcement names).
+
+`AnnouncementStatus` = `"draft" | "published"` (an announcement is created `draft`; publishing fans it
+out, and reopening a published one returns it to `draft`).
+
+`Announcement`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Surrogate id (a fresh `randomUUID` per announcement) |
+| `title` | `string` | Required, non-empty, at most 160 characters |
+| `body` | `string` | Required, non-empty, at most 2000 characters |
+| `segment` | `AnnouncementSegment` | The target segment (`segment` in SQL) |
+| `channel` | `AnnouncementChannel` | The named delivery channel (`channel` in SQL) |
+| `status` | `AnnouncementStatus` | `draft` on compose (`DEFAULT_ANNOUNCEMENT_STATUS`) |
+| `createdBy` | `string` | The composing administrator (a bare id, no foreign key) |
+| `createdAt` | `string` (ISO) | The create time |
+| `updatedAt` | `string` (ISO) | Set on every write (including a status transition) |
+
+Related types: `AnnouncementActor` (`{ id; roles }`, resolved from identity at the composition root),
+`CreateAnnouncementInput` (`{ title; body; segment; channel }` — the compose payload as received),
+`AdvanceAnnouncementInput` (`{ id; status }` — the transition payload as received),
+`AnnouncementStore` (`{ announcements: Announcement[] }`), and `AnnouncementRepository`
+(`createAnnouncement(announcement)`, `listAnnouncements()`,
+`updateAnnouncementStatus(id, status, updatedAt)`). The `canManageCommunications` gate
+(`announcement-authorization.ts`) admits only the `admin` role, and the service rejects an invalid
+announcement with `COMMUNICATIONS_VALIDATION_FAILED` and an unknown id with `COMMUNICATIONS_NOT_FOUND`
+([broadcast-center-slice.md](broadcast-center-slice.md) §5, §6, §9). Publishing additionally delivers
+one `announcement` `Notification` per recipient in the target segment (de-duplicated by
+`dedupeKey: announcement:<id>`), created at the composition root — the `communications` module itself
+imports no other domain module.
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -715,7 +758,9 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129170000_create_revenue_entries.cjs` (see
 [payments-slice.md](payments-slice.md)); and `video_productions` (§3.19) by
 `migrations/20261129180000_create_video_productions.cjs` (see
-[video-studio-slice.md](video-studio-slice.md)).
+[video-studio-slice.md](video-studio-slice.md)); and `announcements` (§3.20) by
+`migrations/20261129190000_create_announcements.cjs` (see
+[broadcast-center-slice.md](broadcast-center-slice.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1190,7 +1235,33 @@ this table has **no numeric column**. The table has a single-column `text` prima
 `UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
 existing row.
 
-### 3.20 Migration Operations
+### 3.20 `announcements`
+
+An announcement an administrator tracks — one row per announcement, keyed by a surrogate id.
+Created by `migrations/20261129190000_create_announcements.cjs`
+([broadcast-center-slice.md](broadcast-center-slice.md) §9).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `title` | `text` | not null |
+| `body` | `text` | not null |
+| `segment` | `text` | not null (`all` \| `scholars`) |
+| `channel` | `text` | not null (`in_app` \| `email`) |
+| `status` | `text` | not null (`draft` \| `published`) |
+| `created_by` | `text` | not null (bare id, no foreign key) |
+| `created_at` | `text` | not null |
+| `updated_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `created_by` stores a bare administrator id as `text`
+(matching `created_by`/`author_id`). Every column is `text`, matching the ISO-`text` convention —
+this table has **no numeric column**. The table has a single-column `text` primary key and defines
+**no secondary index**; the postgres `listAnnouncements` reads the history newest-created-first
+(`ORDER BY created_at DESC, id DESC`) and the `updateAnnouncementStatus` issues
+`UPDATE … WHERE id = $1 RETURNING …`. The migration creates one brand-new table and rewrites no
+existing row.
+
+### 3.21 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1223,7 +1294,8 @@ and touches no other table; and the curriculum-units migration's `down` drops `c
 (a single table, no indexes) and touches no other table; and the revenue-entries migration's `down`
 drops `revenue_entries` (a single table, no indexes) and touches no other table; and the
 video-productions migration's `down` drops `video_productions` (a single table, no indexes) and
-touches no other table.
+touches no other table; and the announcements migration's `down` drops `announcements` (a single
+table, no indexes) and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1410,6 +1482,17 @@ the matching record, mutates its status and update time, and returns `undefined`
 (the in-memory form of `UPDATE … RETURNING`). Like the other stores it is cached on `globalThis`
 (`__okkhorVideoStore` / `__okkhorMemoryVideoRepository`) and replaced between tests by
 `resetVideoStoreForTesting()` ([video-studio-slice.md](video-studio-slice.md) §9).
+
+### 4.15 Communications store
+
+Defined in `src/modules/communications/infrastructure/announcement-store.ts`. `AnnouncementStore`
+holds a single `announcements: Announcement[]`; `createAnnouncement` pushes the record,
+`listAnnouncements` returns a copy (the in-memory form of `ORDER BY created_at DESC, id DESC`), and
+`updateAnnouncementStatus` finds the matching record, mutates its status and update time, and returns
+`undefined` when no id matches (the in-memory form of `UPDATE … RETURNING`). Like the other stores it
+is cached on `globalThis` (`__okkhorAnnouncementStore` / `__okkhorMemoryAnnouncementRepository`) and
+replaced between tests by `resetAnnouncementStoreForTesting()`
+([broadcast-center-slice.md](broadcast-center-slice.md) §9).
 
 ## 5. Persistence Driver Selection
 
@@ -1792,6 +1875,26 @@ the other modules' drivers. Like the `payments` module the `auto` fallback **thr
 `DATABASE_URL` outside tests rather than silently degrading ([video-studio-slice.md](video-studio-slice.md)
 §5, §9).
 
+### 5.19 Communications repository
+
+`src/modules/communications/infrastructure/announcement-repository.ts` is the single decision point for
+the `communications` module, using its own driver variable:
+
+```
+COMMUNICATIONS_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `AnnouncementRepository` interface (`createAnnouncement`,
+`listAnnouncements`, `updateAnnouncementStatus`). Application code calls
+`getAnnouncementRepository()`; the driver is independent of the other modules' drivers. Like the
+`video` module the `auto` fallback **throws** on a missing `DATABASE_URL` outside tests rather than
+silently degrading ([broadcast-center-slice.md](broadcast-center-slice.md) §5, §9).
+
 ## 6. Data Classification and Handling
 
 | Data | Classification | Handling rule |
@@ -1806,6 +1909,7 @@ the other modules' drivers. Like the `payments` module the `auto` fallback **thr
 | Curriculum units | internal | Administrative syllabus content; admin-only at every boundary and attributable to the curating administrator; carry no credential and no personal data |
 | Revenue entries | internal | Administrative financial records; admin-only at every boundary and attributable to the recording administrator; carry no credential and no personal data |
 | Video productions | internal | Administrative production records; admin-only at every boundary and attributable to the composing administrator; carry no credential, no personal data, and no media |
+| Announcements | internal | Administrative broadcast records; admin-only at every boundary and attributable to the composing administrator; publishing delivers a notification to each segment recipient, so a member sees only the announcement text addressed to them, never the roster of recipients |
 | Rate-limit identifiers | personal | SHA-256 before entering the keyspace |
 
 Raw refresh/reset codes and passwords are never written to durable storage, logs, or response
@@ -1901,6 +2005,11 @@ Automatic retention jobs are future work, not a current behaviour.
 - `src/modules/video/domain/video-config.ts` — the default status and the driver resolver
 - `src/modules/video/infrastructure/video-store.ts` — in-memory video store
 - `src/modules/video/infrastructure/postgres-video-repository.ts` — video SQL implementation
+- `migrations/20261129190000_create_announcements.cjs` — `announcements` schema of record
+- `src/modules/communications/domain/announcement-types.ts` — communications domain types
+- `src/modules/communications/domain/announcement-config.ts` — the default status and the driver resolver
+- `src/modules/communications/infrastructure/announcement-store.ts` — in-memory announcement store
+- `src/modules/communications/infrastructure/postgres-announcement-repository.ts` — announcement SQL implementation
 - `docs/configuration.md` — connection env vars and migration commands
 - `docs/adr/ADR-004-adopt-postgresql-as-primary-source-of-truth.md`
 - `docs/adr/ADR-005-adopt-redis-for-cache-and-ephemeral-state.md`
