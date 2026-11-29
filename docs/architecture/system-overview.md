@@ -338,8 +338,12 @@ gains a `weekly_roundup` outcome plus a pure ISO-week composer (`composeWeeklyDi
 `app/api/notifications/roundup-producers.ts` `deliverWeeklyRoundups(now?)`, joins the week's real
 activity from content/community/sessions with the opted-in recipients from settings and writes one
 in-app digest per member per ISO week, delivering an outbound email only when the member's
-`emailDispatch` is on. Like every producer it is best-effort and per-recipient isolated, but it is
-callable **unscheduled** — no cron, no scheduler, no route — awaiting the `ADR-008` scheduler.
+`emailDispatch` is on. Like every producer it is best-effort and per-recipient isolated, and it is
+now **scheduled**: the `ADR-008` runner (`app/scheduler/recurring-job-runner.ts` — cadence only, with a
+per-job interval guard, no overlap, and per-job failure isolation) is wired from
+`app/scheduler/scheduled-jobs.ts` and started once per server boot by `instrumentation.ts`, calling
+`deliverWeeklyRoundups` on a one-ISO-week interval. One digest per member per week stays structural in
+the producer's dedupe key, not in the cadence.
 Honest omission (`ADR-001`): the digest counts only activity it can actually read and never invents
 a figure ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §8, §14).
 
@@ -447,8 +451,9 @@ triggering workload. See `ADR_IMPLEMENTATION_GAP_AUDIT.md` for the current per-A
 
 The next architectural work should follow the triggers recorded per ADR rather than
 speculation. `ADR-008`'s rollout Steps 3–6 are now realised — the `operational-calendar` module
-(workstream W2) closes its opened gate — and the weekly-roundups digest (workstream W1.1) now has
-its producer delivered (callable but **unscheduled**); the remaining work is to wire that hook to
-the `ADR-008` scheduler. `ADR-003`'s storage boundary is now realised (the `media` slice), so only
+(workstream W2) closes its opened gate — and the weekly-roundups digest (workstream W1.1) is now
+**scheduled**: the in-repo `ADR-008` runner (`app/scheduler/**`, started from `instrumentation.ts`)
+calls the producer's hook on a weekly cadence, so W1.1 is `Implemented`.
+`ADR-003`'s storage boundary is now realised (the `media` slice), so only
 its transcoding/CDN layers wait on their workloads; keep `ADR-006` / `ADR-007` deferred until their
 workloads appear.

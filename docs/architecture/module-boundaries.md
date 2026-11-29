@@ -364,7 +364,8 @@ threads and replies (`community`), and sessions (`sessions`), lists the opted-in
 (`settings` `listWeeklyRoundupRecipients`), resolves each recipient's contact point through
 identity's `getNotificationDestinationById` when their `emailDispatch` is on, and calls the module's
 public writer once per recipient — exporting one documented, idempotent hook (`deliverWeeklyRoundups`)
-that a future `ADR-008` scheduler will call. It adds no new module, no new table, no new endpoint, and
+that the `ADR-008` scheduler calls (`app/scheduler/scheduled-jobs.ts`, started from
+`instrumentation.ts`). It adds no new module, no new table, no new endpoint, and
 no new module edge; like the other producers it is best-effort and per-recipient isolated
 ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §6, §9).
 
@@ -895,8 +896,10 @@ Current dependency edges (verified in code):
   `listWeeklyRoundupRecipients`, and identity `getNotificationDestinationById`, then calls the
   notifications public writer once per opted-in recipient — so the `content`/`community`/`sessions`/
   `settings`↔`notifications` joins all live in `app/**` and no module imports another. The producer is
-  callable but **unscheduled** — no cron, no scheduler, and no route — awaiting the `ADR-008`
-  scheduler ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4.1, §14).
+  **scheduled**: the W2 `ADR-008` runner (`app/scheduler/recurring-job-runner.ts` +
+  `app/scheduler/scheduled-jobs.ts`, started from `instrumentation.ts`) calls the hook on a weekly
+  cadence — the runner lives in `app/**` too, so no cron dependency and no module edge is added
+  ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4.1, §14).
 
 Rules that follow:
 
