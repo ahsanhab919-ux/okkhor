@@ -9,9 +9,86 @@ import type {
   VerificationDegree,
 } from "@/src/modules/verification/domain/verification-types";
 
+/** The resolved copy the scholar application island renders. Built by the server page. */
+export type VerificationFormLabels = {
+  errorSave: string;
+  updateApplication: string;
+  step1: string;
+  title: string;
+  lead: string;
+  identityTitle: string;
+  identityLead: string;
+  fieldDisplayName: string;
+  degreesTitle: string;
+  degreesLead: string;
+  addDegree: string;
+  fieldDegreeType: string;
+  fieldInstitution: string;
+  fieldYear: string;
+  fieldEvidence: string;
+  removeDegree: string;
+  affiliationsTitle: string;
+  affiliationsLead: string;
+  addAffiliation: string;
+  noAffiliations: string;
+  fieldRole: string;
+  fieldSince: string;
+  fieldOrganization: string;
+  removeRole: string;
+  portfolioTitle: string;
+  portfolioLead: string;
+  fieldPortfolio: string;
+  specializationTitle: string;
+  specializationLead: string;
+  fieldSpecializations: string;
+  fieldLanguages: string;
+  saving: string;
+  saveDraft: string;
+  submit: string;
+};
+
+/** The English fallback, so the island still renders for consumers that pass no `labels`. */
+const DEFAULT_LABELS: VerificationFormLabels = {
+  errorSave: "The application could not be saved.",
+  updateApplication: "Update application",
+  step1: "Step 1 of 4",
+  title: "Credentials",
+  lead: "Provide verifiable evidence of academic and professional authority. Every profile is reviewed by the Okkhor scholarly committee before publication.",
+  identityTitle: "Identity",
+  identityLead: "Confirm how learners should recognize you.",
+  fieldDisplayName: "Display name",
+  degreesTitle: "Academic Degrees",
+  degreesLead: "List your highest relevant degree and supporting evidence.",
+  addDegree: "Add Another Degree",
+  fieldDegreeType: "Degree Type",
+  fieldInstitution: "Institution",
+  fieldYear: "Year",
+  fieldEvidence: "Evidence link",
+  removeDegree: "Remove degree",
+  affiliationsTitle: "Professional Affiliations",
+  affiliationsLead: "Show the roles and institutions that establish present authority.",
+  addAffiliation: "Add Historical Role",
+  noAffiliations: "No affiliations added yet.",
+  fieldRole: "Current Role",
+  fieldSince: "Since",
+  fieldOrganization: "Organization",
+  removeRole: "Remove role",
+  portfolioTitle: "Research Portfolio",
+  portfolioLead: "Link the work that learners should trust first.",
+  fieldPortfolio: "Selected publications or documentary work",
+  specializationTitle: "Specialization",
+  specializationLead: "Declare research areas, languages, and teaching strength.",
+  fieldSpecializations: "Research specializations (comma separated)",
+  fieldLanguages: "Languages (comma separated)",
+  saving: "Saving...",
+  saveDraft: "Save Draft",
+  submit: "Submit for Review",
+};
+
 type VerificationFormProps = {
   application: ScholarVerification | null;
   defaultDisplayName: string;
+  labels?: VerificationFormLabels;
 };
 
 type ApiErrorShape = {
@@ -34,8 +111,11 @@ function splitList(value: string) {
  * The applicant island. It creates the draft with `POST /api/verification/application`, or
  * saves/submits an existing one with `PATCH /api/verification/application`. The stored
  * `updatedAt` is sent back so the server can reject a stale write with `409`.
+ *
+ * `labels` is optional: the studio consumer resolves the catalog server-side, but the island keeps
+ * an English fallback so it stays self-contained where no copy is passed (`ADR-002`).
  */
-export function VerificationForm({ application, defaultDisplayName }: VerificationFormProps) {
+export function VerificationForm({ application, defaultDisplayName, labels = DEFAULT_LABELS }: VerificationFormProps) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(application?.displayName || defaultDisplayName);
   const [degrees, setDegrees] = useState<VerificationDegree[]>(
@@ -100,13 +180,13 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
       if (!response.ok) {
         const body = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(body?.error?.message || "The application could not be saved.");
+        setErrorMessage(body?.error?.message || labels.errorSave);
         return;
       }
 
       router.refresh();
     } catch {
-      setErrorMessage("The application could not be saved.");
+      setErrorMessage(labels.errorSave);
     } finally {
       setBusy(false);
     }
@@ -115,12 +195,9 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
   return (
     <div className="verification-main verification-main--embedded">
       <section className="verification-card">
-        <p className="eyebrow eyebrow--blue">{application ? "Update application" : "Step 1 of 4"}</p>
-        <h1>Credentials</h1>
-        <p className="verification-card__lead">
-          Provide verifiable evidence of academic and professional authority. Every profile is reviewed by the
-          Okkhor scholarly committee before publication.
-        </p>
+        <p className="eyebrow eyebrow--blue">{application ? labels.updateApplication : labels.step1}</p>
+        <h1>{labels.title}</h1>
+        <p className="verification-card__lead">{labels.lead}</p>
 
         {errorMessage ? (
           <p className="session-banner session-banner--error" role="alert">
@@ -131,13 +208,13 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Identity</h2>
-              <p>Confirm how learners should recognize you.</p>
+              <h2>{labels.identityTitle}</h2>
+              <p>{labels.identityLead}</p>
             </div>
           </div>
           <div className="field-grid">
             <label className="field field--full">
-              <span>Display name</span>
+              <span>{labels.fieldDisplayName}</span>
               <input name="displayName" onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
             </label>
           </div>
@@ -146,22 +223,22 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Academic Degrees</h2>
-              <p>List your highest relevant degree and supporting evidence.</p>
+              <h2>{labels.degreesTitle}</h2>
+              <p>{labels.degreesLead}</p>
             </div>
             <button
               className="button button--ghost button--small"
               onClick={() => setDegrees((current) => [...current, { ...EMPTY_DEGREE }])}
               type="button"
             >
-              Add Another Degree
+              {labels.addDegree}
             </button>
           </div>
 
           {degrees.map((degree, index) => (
             <div className="field-grid" key={`degree-${index}`}>
               <label className="field">
-                <span>Degree Type</span>
+                <span>{labels.fieldDegreeType}</span>
                 <input
                   name={`degreeType-${index}`}
                   onChange={(event) => updateDegree(index, { degreeType: event.target.value })}
@@ -169,7 +246,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                 />
               </label>
               <label className="field">
-                <span>Institution</span>
+                <span>{labels.fieldInstitution}</span>
                 <input
                   name={`institution-${index}`}
                   onChange={(event) => updateDegree(index, { institution: event.target.value })}
@@ -177,7 +254,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                 />
               </label>
               <label className="field">
-                <span>Year</span>
+                <span>{labels.fieldYear}</span>
                 <input
                   name={`year-${index}`}
                   onChange={(event) => updateDegree(index, { year: event.target.value })}
@@ -185,7 +262,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                 />
               </label>
               <label className="field">
-                <span>Evidence link</span>
+                <span>{labels.fieldEvidence}</span>
                 <input
                   name={`degreeEvidence-${index}`}
                   onChange={(event) => updateDegree(index, { evidenceUrl: event.target.value })}
@@ -198,7 +275,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                   onClick={() => setDegrees((current) => current.filter((_, i) => i !== index))}
                   type="button"
                 >
-                  Remove degree
+                  {labels.removeDegree}
                 </button>
               ) : null}
             </div>
@@ -208,25 +285,25 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Professional Affiliations</h2>
-              <p>Show the roles and institutions that establish present authority.</p>
+              <h2>{labels.affiliationsTitle}</h2>
+              <p>{labels.affiliationsLead}</p>
             </div>
             <button
               className="button button--ghost button--small"
               onClick={() => setAffiliations((current) => [...current, { ...EMPTY_AFFILIATION }])}
               type="button"
             >
-              Add Historical Role
+              {labels.addAffiliation}
             </button>
           </div>
 
           {affiliations.length === 0 ? (
-            <p>No affiliations added yet.</p>
+            <p>{labels.noAffiliations}</p>
           ) : (
             affiliations.map((entry, index) => (
               <div className="field-grid" key={`affiliation-${index}`}>
                 <label className="field">
-                  <span>Current Role</span>
+                  <span>{labels.fieldRole}</span>
                   <input
                     name={`role-${index}`}
                     onChange={(event) => updateAffiliation(index, { role: event.target.value })}
@@ -234,7 +311,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                   />
                 </label>
                 <label className="field">
-                  <span>Since</span>
+                  <span>{labels.fieldSince}</span>
                   <input
                     name={`since-${index}`}
                     onChange={(event) => updateAffiliation(index, { since: event.target.value })}
@@ -242,7 +319,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                   />
                 </label>
                 <label className="field field--full">
-                  <span>Organization</span>
+                  <span>{labels.fieldOrganization}</span>
                   <input
                     name={`organization-${index}`}
                     onChange={(event) => updateAffiliation(index, { organization: event.target.value })}
@@ -250,7 +327,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                   />
                 </label>
                 <label className="field">
-                  <span>Evidence link</span>
+                  <span>{labels.fieldEvidence}</span>
                   <input
                     name={`affiliationEvidence-${index}`}
                     onChange={(event) => updateAffiliation(index, { evidenceUrl: event.target.value })}
@@ -262,7 +339,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
                   onClick={() => setAffiliations((current) => current.filter((_, i) => i !== index))}
                   type="button"
                 >
-                  Remove role
+                  {labels.removeRole}
                 </button>
               </div>
             ))
@@ -272,13 +349,13 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Research Portfolio</h2>
-              <p>Link the work that learners should trust first.</p>
+              <h2>{labels.portfolioTitle}</h2>
+              <p>{labels.portfolioLead}</p>
             </div>
           </div>
           <div className="field-grid">
             <label className="field field--full">
-              <span>Selected publications or documentary work</span>
+              <span>{labels.fieldPortfolio}</span>
               <textarea
                 name="portfolio"
                 onChange={(event) => setPortfolio(event.target.value)}
@@ -292,13 +369,13 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Specialization</h2>
-              <p>Declare research areas, languages, and teaching strength.</p>
+              <h2>{labels.specializationTitle}</h2>
+              <p>{labels.specializationLead}</p>
             </div>
           </div>
           <div className="field-grid">
             <label className="field">
-              <span>Research specializations (comma separated)</span>
+              <span>{labels.fieldSpecializations}</span>
               <input
                 name="specializations"
                 onChange={(event) => setSpecializations(event.target.value)}
@@ -306,7 +383,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
               />
             </label>
             <label className="field">
-              <span>Languages (comma separated)</span>
+              <span>{labels.fieldLanguages}</span>
               <input name="languages" onChange={(event) => setLanguages(event.target.value)} value={languages} />
             </label>
           </div>
@@ -319,7 +396,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
             onClick={() => void persist("draft")}
             type="button"
           >
-            {busy ? "Saving..." : "Save Draft"}
+            {busy ? labels.saving : labels.saveDraft}
           </button>
           <button
             className="button button--primary button--large"
@@ -327,7 +404,7 @@ export function VerificationForm({ application, defaultDisplayName }: Verificati
             onClick={() => void persist("submitted")}
             type="button"
           >
-            Submit for Review
+            {labels.submit}
           </button>
         </div>
       </section>

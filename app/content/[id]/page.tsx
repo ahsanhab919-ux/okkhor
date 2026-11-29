@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import React from "react";
 
+import { getChromeContext } from "@/app/i18n";
 import {
   getPublishedItem,
   listPublishedItems,
@@ -10,7 +11,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ContentItemDetail } from "@/src/modules/content/ui/content-views";
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { t } from "@/src/modules/experience/i18n";
 import { Icon, PublicTopNav } from "@/src/modules/experience/ui";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -25,23 +26,17 @@ export const metadata: Metadata = {
   title: "Research Item | Okkhor",
 };
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  learner: "Member",
-  scholar: "Scholar",
-  admin: "Admin",
-};
-
 /** The most senior role the author holds, shown as the expert-card subtitle. */
-function roleLabel(roles: UserRole[]) {
+function roleLabel(roles: UserRole[], labels: Record<UserRole, string>) {
   if (roles.includes("admin")) {
-    return ROLE_LABELS.admin;
+    return labels.admin;
   }
 
   if (roles.includes("scholar")) {
-    return ROLE_LABELS.scholar;
+    return labels.scholar;
   }
 
-  return ROLE_LABELS.learner;
+  return labels.learner;
 }
 
 type ContentDetailPageProps = {
@@ -60,10 +55,17 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
   // An optional viewer: anonymous readers still get the page, with a sign-in affordance instead of
   // a save toggle (`library-slice.md` §8).
   const viewer = await getLibraryViewer();
-  const [initialSaved, authorProfile] = await Promise.all([
+  const [initialSaved, authorProfile, { locale, labels, navItems }] = await Promise.all([
     viewer ? isItemSaved(viewer.actor, item.id) : Promise.resolve(false),
     item.authorId ? getPublicProfile(item.authorId) : Promise.resolve(undefined),
+    getChromeContext(),
   ]);
+
+  const roleLabels: Record<UserRole, string> = {
+    learner: t(locale, "content.role.member"),
+    scholar: t(locale, "content.role.scholar"),
+    admin: t(locale, "content.role.admin"),
+  };
 
   // The rail mirrors Stitch's "Expand Your Horizons": the item's own tag first, topped up by the
   // newest items, and never including the item being read.
@@ -73,12 +75,16 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
     : (await listPublishedItems({ limit: 6 })).items;
   const relatedItems = relatedCandidates.filter((candidate) => candidate.id !== item.id).slice(0, 3);
   const author = authorProfile
-    ? { id: authorProfile.id, displayName: authorProfile.displayName, roleLabel: roleLabel(authorProfile.roles) }
+    ? {
+        id: authorProfile.id,
+        displayName: authorProfile.displayName,
+        roleLabel: roleLabel(authorProfile.roles, roleLabels),
+      }
     : undefined;
 
   return (
     <div className="marketing-shell">
-      <PublicTopNav items={publicNavItems} />
+      <PublicTopNav items={navItems} labels={labels} />
 
       <main className="page-shell page-shell--wide">
         <ContentItemDetail
@@ -86,12 +92,24 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
           item={item}
           relatedItems={relatedItems}
           saveAction={<SaveItemButton authenticated={Boolean(viewer)} initialSaved={initialSaved} itemId={item.id} />}
+          labels={{
+            categoryFallback: t(locale, "content.categoryFallback"),
+            unpublished: t(locale, "content.unpublished"),
+            readTime: t(locale, "content.detail.readTime"),
+            published: t(locale, "content.detail.published"),
+            viewSource: t(locale, "content.detail.viewSource"),
+            overview: t(locale, "content.detail.overview"),
+            abstract: t(locale, "content.detail.abstract"),
+            expertContext: t(locale, "content.detail.expertContext"),
+            viewProfile: t(locale, "content.detail.viewProfile"),
+            related: t(locale, "content.detail.related"),
+          }}
         />
 
         <p>
           <Link className="inline-link inline-link--featured" href="/content">
             <Icon className="icon-sm" name="arrow-right" />
-            Back to the archive
+            {t(locale, "content.backToArchive")}
           </Link>
         </p>
       </main>

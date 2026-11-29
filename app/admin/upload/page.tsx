@@ -4,7 +4,7 @@ import React from "react";
 
 import { listBatches } from "@/src/modules/media/application/media-service";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
-import { MEDIA_BATCH_STATUS_LABELS } from "@/src/modules/media/ui/media-status-labels";
+import { mediaBatchStatusLabel } from "@/src/modules/media/ui/media-status-labels";
 
 import { getCommunityViewer } from "../../community-session";
 
@@ -75,7 +75,7 @@ export default async function AdminUploadPage() {
         ))}
       </div>
 
-      <BulkUploadWorkbench />
+      <BulkUploadWorkbench locale="en" />
 
       <section className="topic-section">
         <div className="section-heading">
@@ -110,7 +110,7 @@ export default async function AdminUploadPage() {
                     </td>
                     <td>
                       <span className={batch.status === "published" ? "chip chip--accent" : "chip"}>
-                        {MEDIA_BATCH_STATUS_LABELS[batch.status]}
+                        {mediaBatchStatusLabel(batch.status, "en")}
                       </span>
                     </td>
                     <td className="roster-table__muted">{batch.assetCount}</td>

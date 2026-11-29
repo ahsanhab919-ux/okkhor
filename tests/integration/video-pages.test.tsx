@@ -10,6 +10,7 @@ import { createVideoProduction } from "@/src/modules/video/application/video-ser
 import type { VideoProduction } from "@/src/modules/video/domain/video-types";
 import { resetVideoStoreForTesting } from "@/src/modules/video/infrastructure/video-store";
 import { VideoStudioConsole } from "@/src/modules/video/ui/video-studio-console";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -85,7 +86,7 @@ describe("video admin page", () => {
   it("hides the console from an anonymous visitor", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 401 })));
 
-    render(await AdminVideoPage());
+    await renderServer(AdminVideoPage());
 
     expect(await screen.findByText(/Session unavailable/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create production/i })).toBeNull();
@@ -94,7 +95,7 @@ describe("video admin page", () => {
   it("tells a signed-in non-administrator that administrator access is required", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminVideoPage());
+    await renderServer(AdminVideoPage());
 
     expect(await screen.findByRole("heading", { name: "Administrator access required" })).toBeInTheDocument();
     expect(screen.getByText(/Only administrators can manage video productions/i)).toBeInTheDocument();
@@ -104,7 +105,7 @@ describe("video admin page", () => {
   it("renders the console for an administrator", async () => {
     await signInAs(["admin"]);
 
-    render(await AdminVideoPage());
+    await renderServer(AdminVideoPage());
 
     expect(await screen.findByText(/Compose a video production and track it/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Create production/i })).toBeInTheDocument();
@@ -119,7 +120,7 @@ describe("video admin page", () => {
       { title: "Quantum states, explained", language: "bn", format: "landscape" },
     );
 
-    render(await AdminVideoPage());
+    await renderServer(AdminVideoPage());
 
     const advanceButton = await screen.findByRole("button", { name: "Start production Quantum states, explained" });
     const row = advanceButton.closest("tr");

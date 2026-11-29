@@ -9,7 +9,6 @@ import { Icon } from "@/src/modules/experience/ui";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import {
   formatCountdown,
-  getOtpStatusMessage,
   isValidBangladeshPhone,
   isValidOtpCode,
   maskPhoneNumber,
@@ -20,12 +19,58 @@ import {
 const RESEND_SECONDS = 30;
 const DEMO_OTP = "246810";
 
+/** The localized copy the OTP island needs, resolved server-side (`ADR-002`). */
+export type PhoneAuthFlowLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  trustOtp: string;
+  trustLogout: string;
+  trustBangla: string;
+  tipsTitle: string;
+  tip1: string;
+  tip2: string;
+  tip3: string;
+  step1: string;
+  step2: string;
+  stepComplete: string;
+  loginConfirmed: string;
+  secureSignIn: string;
+  quickLogout: string;
+  statusPhoneEntry: string;
+  statusOtpEntry: string;
+  statusSuccess: string;
+  errorInvalidPhone: string;
+  errorOtpLength: string;
+  errorOtpMismatch: string;
+  fieldPhone: string;
+  numberReady: string;
+  numberRequired: string;
+  defaultCountryNote: string;
+  sendOtp: string;
+  codeSent: string;
+  fieldOtp: string;
+  placeholderOtp: string;
+  demoOtp: string;
+  resendIn: string;
+  resendNow: string;
+  verifyContinue: string;
+  resendOtp: string;
+  changeNumber: string;
+  loginSuccessful: string;
+  successNote: string;
+  continueToSignIn: string;
+  requestedDestination: string;
+};
+
 export function PhoneAuthFlow({
   credentialPanelId,
   onOtpVerified,
+  labels,
 }: {
   credentialPanelId?: string;
   onOtpVerified?: (phoneNumber: string) => void;
+  labels: PhoneAuthFlowLabels;
 }) {
   const searchParams = useSearchParams();
   const requestedNextPath = searchParams.get("next");
@@ -39,6 +84,14 @@ export function PhoneAuthFlow({
   const normalizedPhone = useMemo(() => normalizeBangladeshPhone(phoneInput), [phoneInput]);
   const phoneValid = isValidBangladeshPhone(phoneInput);
   const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
+
+  const statusMessage =
+    errorMessage ||
+    (flowState === "phone-entry"
+      ? labels.statusPhoneEntry
+      : flowState === "otp-entry"
+        ? labels.statusOtpEntry.replace("{phone}", maskPhoneNumber(normalizedPhone))
+        : labels.statusSuccess);
 
   useEffect(() => {
     if (flowState !== "otp-entry" || countdown <= 0) {
@@ -54,7 +107,7 @@ export function PhoneAuthFlow({
 
   function handleRequestOtp() {
     if (!phoneValid) {
-      setErrorMessage("Enter a valid Bangladesh mobile number, for example 017XXXXXXXX.");
+      setErrorMessage(labels.errorInvalidPhone);
       setStatusTone("error");
       return;
     }
@@ -67,13 +120,13 @@ export function PhoneAuthFlow({
 
   function handleVerifyOtp() {
     if (!isValidOtpCode(otpInput)) {
-      setErrorMessage("Enter the 6-digit OTP sent to your phone.");
+      setErrorMessage(labels.errorOtpLength);
       setStatusTone("error");
       return;
     }
 
     if (otpInput !== DEMO_OTP) {
-      setErrorMessage("The code did not match. Use 246810 in this demo flow or request a new OTP.");
+      setErrorMessage(labels.errorOtpMismatch);
       setStatusTone("error");
       return;
     }
@@ -102,34 +155,31 @@ export function PhoneAuthFlow({
   return (
     <div className="auth-shell">
       <section className="auth-hero-panel">
-        <p className="eyebrow eyebrow--blue">Phone-First Access</p>
-        <h1>Sign in with your mobile number, not a complicated account stack.</h1>
-        <p className="lead">
-          Okkhor uses a Bangla-first, trust-building sign-in flow designed for shared devices, unstable networks, and
-          first-time digital users.
-        </p>
+        <p className="eyebrow eyebrow--blue">{labels.eyebrow}</p>
+        <h1>{labels.title}</h1>
+        <p className="lead">{labels.lead}</p>
 
         <div className="auth-proof-grid">
           <div className="trust-chip">
             <Icon className="icon-sm" name="shield" />
-            <span>OTP confirmations stay visible and explicit.</span>
+            <span>{labels.trustOtp}</span>
           </div>
           <div className="trust-chip">
             <Icon className="icon-sm" name="community" />
-            <span>Quick logout protects privacy on shared household devices.</span>
+            <span>{labels.trustLogout}</span>
           </div>
           <div className="trust-chip">
             <Icon className="icon-sm" name="book" />
-            <span>Bangla-first copy explains each step in plain language.</span>
+            <span>{labels.trustBangla}</span>
           </div>
         </div>
 
         <div className="auth-tips">
-          <h2>Trust and safety reminders</h2>
+          <h2>{labels.tipsTitle}</h2>
           <ul>
-            <li>Never share your OTP with another person, shop, or support agent.</li>
-            <li>Always confirm the masked phone destination before entering the code.</li>
-            <li>Use Quick Logout when handing the device to another family member.</li>
+            <li>{labels.tip1}</li>
+            <li>{labels.tip2}</li>
+            <li>{labels.tip3}</li>
           </ul>
         </div>
       </section>
@@ -138,13 +188,17 @@ export function PhoneAuthFlow({
         <div className="auth-card__header">
           <div>
             <p className="eyebrow eyebrow--blue">
-              {flowState === "phone-entry" ? "Step 1 of 2" : flowState === "otp-entry" ? "Step 2 of 2" : "Complete"}
+              {flowState === "phone-entry"
+                ? labels.step1
+                : flowState === "otp-entry"
+                  ? labels.step2
+                  : labels.stepComplete}
             </p>
-            <h2>{flowState === "success" ? "Login confirmed" : "Secure mobile sign-in"}</h2>
+            <h2>{flowState === "success" ? labels.loginConfirmed : labels.secureSignIn}</h2>
           </div>
           <button className="quick-logout quick-logout--inline" type="button">
             <Icon className="icon-sm" name="logout" />
-            Quick Logout
+            {labels.quickLogout}
           </button>
         </div>
 
@@ -152,13 +206,13 @@ export function PhoneAuthFlow({
           className={`auth-status auth-status--${statusTone}`}
           role={statusTone === "error" ? "alert" : "status"}
         >
-          {errorMessage || getOtpStatusMessage(flowState, normalizedPhone)}
+          {statusMessage}
         </p>
 
         {flowState === "phone-entry" ? (
           <div className="auth-form">
             <label className="field field--full">
-              <span>Phone number</span>
+              <span>{labels.fieldPhone}</span>
               <input
                 autoComplete="tel"
                 inputMode="tel"
@@ -171,13 +225,13 @@ export function PhoneAuthFlow({
 
             <div className="auth-support-row">
               <span className={`validation-pill${phoneValid ? " validation-pill--valid" : ""}`}>
-                {phoneValid ? "Number looks ready" : "Bangladesh mobile number required"}
+                {phoneValid ? labels.numberReady : labels.numberRequired}
               </span>
-              <span className="muted-copy">Default country context keeps the flow fast for local learners.</span>
+              <span className="muted-copy">{labels.defaultCountryNote}</span>
             </div>
 
             <button className="button button--primary button--large" onClick={handleRequestOtp} type="button">
-              Send OTP
+              {labels.sendOtp}
             </button>
           </div>
         ) : null}
@@ -185,33 +239,36 @@ export function PhoneAuthFlow({
         {flowState === "otp-entry" ? (
           <div className="auth-form">
             <div className="auth-proof-card">
-              <strong>Code sent</strong>
+              <strong>{labels.codeSent}</strong>
               <span>{maskPhoneNumber(normalizedPhone)}</span>
             </div>
 
             <label className="field field--full">
-              <span>One-time password</span>
+              <span>{labels.fieldOtp}</span>
               <input
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 maxLength={6}
                 name="otp"
                 onChange={(event) => setOtpInput(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="Enter 6-digit OTP"
+                placeholder={labels.placeholderOtp}
                 value={otpInput}
               />
             </label>
 
             <div className="auth-support-row">
-              <span className="validation-pill">Demo OTP: {DEMO_OTP}</span>
+              <span className="validation-pill">{labels.demoOtp.replace("{code}", DEMO_OTP)}</span>
               <span className="muted-copy">
-                Resend available in {countdown > 0 ? formatCountdown(countdown) : "now"}.
+                {labels.resendIn.replace(
+                  "{time}",
+                  countdown > 0 ? formatCountdown(countdown) : labels.resendNow,
+                )}
               </span>
             </div>
 
             <div className="hero-actions hero-actions--stackable">
               <button className="button button--primary button--large" onClick={handleVerifyOtp} type="button">
-                Verify and Continue
+                {labels.verifyContinue}
               </button>
               <button
                 className="button button--ghost button--large"
@@ -219,10 +276,10 @@ export function PhoneAuthFlow({
                 onClick={handleResend}
                 type="button"
               >
-                Resend OTP
+                {labels.resendOtp}
               </button>
               <button className="button button--ghost button--large" onClick={handleReset} type="button">
-                Change Number
+                {labels.changeNumber}
               </button>
             </div>
           </div>
@@ -233,19 +290,18 @@ export function PhoneAuthFlow({
             <div className="auth-proof-card auth-proof-card--success">
               <Icon className="icon-sm" name="check" />
               <div>
-                <strong>Login successful</strong>
-                <span>
-                  {maskPhoneNumber(normalizedPhone)} passed the OTP demo. Continue below to create the real protected
-                  session.
-                </span>
+                <strong>{labels.loginSuccessful}</strong>
+                <span>{labels.successNote.replace("{phone}", maskPhoneNumber(normalizedPhone))}</span>
               </div>
             </div>
 
             <div className="auth-next-actions">
               <Link className="button button--primary button--large" href={credentialPanelId ? `#${credentialPanelId}` : "#"}>
-                Continue to Backend Sign-In
+                {labels.continueToSignIn}
               </Link>
-              <span className="validation-pill">Requested destination after sign-in: {nextPath}</span>
+              <span className="validation-pill">
+                {labels.requestedDestination.replace("{path}", nextPath)}
+              </span>
             </div>
           </div>
         ) : null}

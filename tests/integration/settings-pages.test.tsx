@@ -10,6 +10,7 @@ import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/
 import { createDefaultPreferences } from "@/src/modules/settings/domain/settings-config";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { SettingsWorkbench } from "@/src/modules/settings/ui/settings-workbench";
+import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -81,7 +82,7 @@ describe("settings pages", () => {
   it("renders the settings workbench inside the session-backed workspace chrome", async () => {
     await signInAs();
 
-    render(SettingsLayout({ children: <p>Settings body</p> }));
+    await renderServer(SettingsLayout({ children: <p>Settings body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Settings body")).toBeInTheDocument();
@@ -90,7 +91,7 @@ describe("settings pages", () => {
   it("renders the four sections with the member's current values", async () => {
     await signInAs();
 
-    render(await SettingsPage());
+    await renderServer(SettingsPage());
 
     expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();

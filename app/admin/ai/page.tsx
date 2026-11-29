@@ -4,7 +4,7 @@ import React from "react";
 
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import {
   resolveAiSummaryDriver,
   resolveSummaryModel,
@@ -56,7 +56,7 @@ export default async function AdminAiPage() {
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="AI Summarization">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="AI Summarization">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -70,7 +70,7 @@ export default async function AdminAiPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -96,7 +96,7 @@ export default async function AdminAiPage() {
   ];
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="AI Summarization">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="AI Summarization">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -162,6 +162,6 @@ export default async function AdminAiPage() {
           offers no pipeline to run.
         </p>
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

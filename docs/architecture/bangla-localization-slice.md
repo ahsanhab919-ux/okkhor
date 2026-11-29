@@ -1,6 +1,6 @@
 # Bangla Localization Slice
 
-- Status: `Proposed` (workstream W3 — **strictly last**; decisions and open questions in §13)
+- Status: `Implemented` (workstream W3 — **strictly last**; the confirmed mechanism and its choice are recorded in §13)
 - Related ADRs: `ADR-001` (Modular Monolith), `ADR-002` (Server-First Rendering), `ADR-009` (NB-UX)
 - Related slice notes: `settings-slice.md` (the per-member preference surface a locale could join), `notifications-slice.md` (system-authored English copy stored at rest), `broadcast-center-slice.md` (admin-authored English copy stored at rest), `ai-summarization-slice.md` (the existing English + Bangla dual-language precedent), `nbu-ux-and-phone-first-identity.md`, `content-review-slice.md` (the human-authored `review_note`), `weekly-roundups-slice.md` (workstream W1.1, an upstream producer of English copy)
 - Owner: `Engineering Lead`
@@ -324,10 +324,11 @@ Uses only `ADR-002` (server-first rendering — the catalog must not bloat the c
 
 ## 13. Resolved Decisions and Open Questions
 
-> **Nothing in this section is settled.** Every mechanism decision below is a **recommendation
-> needing confirmation**; the questions not recommended are listed as open.
+> **Settled.** The mechanism and the four load-bearing choices were confirmed before implementation
+> and are recorded below; the one deferred question is listed last. §13.1 keeps the evaluation that
+> drove the confirmed mechanism.
 
-### 13.1 The i18n mechanism — evaluation (recommendation needing confirmation)
+### 13.1 The i18n mechanism — confirmed
 
 No i18n framework exists today (§1). Three options were evaluated:
 
@@ -337,12 +338,12 @@ No i18n framework exists today (§1). Three options were evaluated:
 | **(b) A library such as `next-intl`** | **+** App-Router-native (routing, locale negotiation, formatting), battle-tested, ICU messages; **−** a new runtime dependency and a routing/segment model the app does not use today, more surface than a small copy set needs, and it can pull copy client-side | Viable, but heavier than the need |
 | **(c) Extending the per-module `*-labels.ts` convention** | **+** reuses an existing pattern (`curriculum-labels.ts`, `media-status-labels.ts`, `content-status-labels.ts`) with no new abstraction; **−** copy stays **scattered** per module with no single catalog, and cross-cutting chrome (`experience/site-content.ts`) has no natural module home, so it does not scale to the ~700-node surface | Insufficient alone |
 
-**Recommendation: (a) — a minimal in-repo message catalog plus a `t()` helper, with **no** new
-dependency — seeded by the (c) convention (the existing `*-labels.ts` / `*-format.ts` maps widen to
+**Confirmed: (a) — a minimal in-repo message catalog plus a `t()` helper, with **no** new
+dependency — seeded by the (c) convention (the existing `*-labels.ts` / `*-format.ts` maps widened to
 per-locale maps rather than being replaced).** The app is server-first on a small dependency set for
 low-bandwidth users (`ADR-002`), the copy set is bounded, and a dependency-free seam keeps the
 client bundle small and the change reviewable. If the surface or the language count grows, (b)
-becomes the better fit — this is the decision to **confirm before implementation**.
+becomes the better fit.
 
 ### 13.2 The surface (what localizes)
 

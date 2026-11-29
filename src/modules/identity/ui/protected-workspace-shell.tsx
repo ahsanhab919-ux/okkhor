@@ -4,17 +4,22 @@ import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import type { ChromeLabels, NavItem } from "@/src/modules/experience/site-content";
 import { AppSidebar, AppTopBar } from "@/src/modules/experience/ui";
 import { ensureSession, getUserInitials, logoutSession, type SessionPayload } from "@/src/modules/identity/client/session-client";
 
 type ProtectedWorkspaceShellProps = {
+  /** The area's eyebrow/title, already resolved in the active locale by the rendering layout. */
   eyebrow: string;
   title: string;
+  /** The shared chrome copy in the active locale (resolved server-side; the catalog never ships). */
+  labels: ChromeLabels;
+  /** The workspace nav in the active locale (resolved server-side). */
+  items: NavItem[];
   children: React.ReactNode;
 };
 
-export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedWorkspaceShellProps) {
+export function ProtectedWorkspaceShell({ eyebrow, title, labels, items, children }: ProtectedWorkspaceShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [session, setSession] = useState<SessionPayload | null>(null);
@@ -41,7 +46,7 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
           return;
         }
 
-        setErrorMessage("Session could not be restored. Redirecting to sign-in.");
+        setErrorMessage(labels.restoreFailed);
         router.replace(`/auth?next=${encodeURIComponent(pathname || "/community")}`);
       } finally {
         if (active) {
@@ -55,7 +60,7 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
     return () => {
       active = false;
     };
-  }, [pathname, router]);
+  }, [labels.restoreFailed, pathname, router]);
 
   useEffect(() => {
     if (!session) {
@@ -120,18 +125,18 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
         <aside className="app-sidebar">
           <div className="brand-mark">
             <span className="brand-mark__orb" aria-hidden="true" />
-            <span>Okkhor</span>
+            <span>{labels.brandName}</span>
           </div>
           <div className="workspace-loading">
-            <p className="eyebrow eyebrow--blue">Restoring Session</p>
-            <h2>Loading protected workspace...</h2>
-            <p>We are validating your access token and restoring your working context.</p>
+            <p className="eyebrow eyebrow--blue">{labels.restoringEyebrow}</p>
+            <h2>{labels.restoringTitle}</h2>
+            <p>{labels.restoringLead}</p>
           </div>
         </aside>
         <main className="app-main">
           <section className="session-banner">
-            <strong>Authenticated workspace loading</strong>
-            <span>Please wait while we verify your identity.</span>
+            <strong>{labels.loadingBanner}</strong>
+            <span>{labels.loadingWait}</span>
           </section>
         </main>
       </div>
@@ -144,13 +149,13 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
         <aside className="app-sidebar">
           <div className="brand-mark">
             <span className="brand-mark__orb" aria-hidden="true" />
-            <span>Okkhor</span>
+            <span>{labels.brandName}</span>
           </div>
         </aside>
         <main className="app-main">
           <section className="session-banner session-banner--error" role="alert">
-            <strong>Session unavailable</strong>
-            <span>{errorMessage || "Redirecting to sign-in."}</span>
+            <strong>{labels.unavailableTitle}</strong>
+            <span>{errorMessage || labels.redirecting}</span>
           </section>
         </main>
       </div>
@@ -161,7 +166,8 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
     <div className="app-shell">
       <AppSidebar
         activeHref={pathname || "/community"}
-        items={publicNavItems}
+        items={items}
+        labels={labels}
         onLogout={handleLogout}
         unreadCount={unreadCount}
       />
@@ -169,6 +175,7 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
       <main className="app-main">
         <AppTopBar
           eyebrow={eyebrow}
+          labels={labels}
           title={title}
           user={{
             ...session.user,
@@ -178,16 +185,16 @@ export function ProtectedWorkspaceShell({ eyebrow, title, children }: ProtectedW
 
         <section className="session-banner">
           <div>
-            <strong>Signed in as {session.user.displayName}</strong>
+            <strong>{labels.signedInAs.replace("{name}", session.user.displayName)}</strong>
             <span>
               {session.user.phoneNumber} · {sessionRoleLabel} · Session {session.sessionId.slice(0, 8)}
             </span>
           </div>
           <div className="session-banner__actions">
-            <span className="validation-pill validation-pill--valid">Protected workspace</span>
+            <span className="validation-pill validation-pill--valid">{labels.protectedWorkspace}</span>
             <span className="validation-pill">{getUserInitials(session.user.displayName)}</span>
             <button className="button button--ghost button--small" disabled={loggingOut} onClick={handleLogout} type="button">
-              {loggingOut ? "Signing Out..." : "Logout"}
+              {loggingOut ? labels.signingOut : labels.logout}
             </button>
           </div>
         </section>

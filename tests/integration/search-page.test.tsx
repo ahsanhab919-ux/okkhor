@@ -6,11 +6,17 @@ import SearchLayout from "@/app/search/layout";
 import SearchPage from "@/app/search/page";
 import { getMemoryCommunityRepository, resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import { t } from "@/src/modules/experience/i18n";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SearchForm } from "@/src/modules/search/ui/search-form";
+import { renderServer } from "@/tests/support/render-server";
 
 const { pushMock, refreshMock } = vi.hoisted(() => ({ pushMock: vi.fn(), refreshMock: vi.fn() }));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: refreshMock }),
@@ -100,7 +106,7 @@ describe("search pages", () => {
       ),
     );
 
-    render(SearchLayout({ children: <p>Search body</p> }));
+    await renderServer(SearchLayout({ children: <p>Search body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Search body")).toBeInTheDocument();
@@ -109,7 +115,7 @@ describe("search pages", () => {
   it("renders unified hits linking to research and community detail pages", async () => {
     await seed();
 
-    render(await SearchPage({ searchParams: Promise.resolve({ q: "climate" }) }));
+    await renderServer(SearchPage({ searchParams: Promise.resolve({ q: "climate" }) }));
 
     expect(screen.getByRole("link", { name: /Climate adaptation in Bengal/i })).toHaveAttribute("href", "/content/i1");
     expect(screen.getByRole("link", { name: /Policy debate/i })).toHaveAttribute("href", "/community/t1");
@@ -117,14 +123,14 @@ describe("search pages", () => {
   });
 
   it("reflects the current query in the form and shows an empty state", async () => {
-    render(await SearchPage({ searchParams: Promise.resolve({ q: "lothal" }) }));
+    await renderServer(SearchPage({ searchParams: Promise.resolve({ q: "lothal" }) }));
 
     expect(screen.getByLabelText(/^Query$/i)).toHaveValue("lothal");
     expect(screen.getByText(/No results matched your search/i)).toBeInTheDocument();
   });
 
   it("prompts for a query before searching", async () => {
-    render(await SearchPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(SearchPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText(/Enter a query to search/i)).toBeInTheDocument();
   });
@@ -134,6 +140,24 @@ describe("search pages", () => {
       <SearchForm
         authors={[]}
         initial={{ q: "", kind: "all", tag: "", category: "", author: "", sort: "relevance" }}
+        labels={{
+          heading: t("en", "search.form.heading"),
+          lead: t("en", "search.form.lead"),
+          queryLabel: t("en", "search.form.queryLabel"),
+          placeholder: t("en", "search.form.placeholder"),
+          kindLabel: t("en", "search.form.kindLabel"),
+          kindAll: t("en", "search.form.kindAll"),
+          kindResearch: t("en", "search.form.kindResearch"),
+          kindThread: t("en", "search.form.kindThread"),
+          sortLabel: t("en", "search.form.sortLabel"),
+          sortRelevance: t("en", "search.form.sortRelevance"),
+          sortNewest: t("en", "search.form.sortNewest"),
+          tagLabel: t("en", "search.form.tagLabel"),
+          categoryLabel: t("en", "search.form.categoryLabel"),
+          authorLabel: t("en", "search.form.authorLabel"),
+          anyAuthor: t("en", "search.form.anyAuthor"),
+          submit: t("en", "search.form.submit"),
+        }}
       />,
     );
 

@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { renderServer } from "@/tests/support/render-server";
+
 import AdminCommunityLayout from "@/app/admin/community/layout";
 import AdminCommunityReportsPage from "@/app/admin/community/reports/page";
 import CommunityThreadPage from "@/app/community/[id]/page";
@@ -105,7 +107,7 @@ describe("community report pages", () => {
   it("renders the restricted screen for a non-administrator", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminCommunityLayout({ children: <p>Report queue body</p> }));
+    await renderServer(AdminCommunityLayout({ children: <p>Report queue body</p> }));
 
     expect(await screen.findByText(/Administrator access required/i)).toBeInTheDocument();
     expect(screen.queryByText("Report queue body")).toBeNull();
@@ -116,7 +118,7 @@ describe("community report pages", () => {
     await seedThread("t1", "Indus Valley thread");
     await seedReport("rep-1", "t1", "u-reporter");
 
-    render(await AdminCommunityReportsPage());
+    await renderServer(AdminCommunityReportsPage());
 
     expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute(
       "href",
@@ -134,7 +136,7 @@ describe("community report pages", () => {
   it("renders the report control for a signed-in member and not for a guest", async () => {
     await seedThread("t1");
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
   });
@@ -143,7 +145,7 @@ describe("community report pages", () => {
     await signInAs(["learner"]);
     await seedThread("t1");
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getAllByRole("button", { name: "Report" }).length).toBeGreaterThan(0);
   });

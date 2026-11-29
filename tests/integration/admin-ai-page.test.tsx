@@ -1,8 +1,9 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminAiPage from "@/app/admin/ai/page";
+import { renderServer } from "@/tests/support/render-server";
 import type { ResearchItem, ResearchItemStatus } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -87,7 +88,7 @@ function configValue(panel: HTMLElement, label: string): string | undefined {
 }
 
 async function renderAi() {
-  return render(await AdminAiPage());
+  return renderServer(AdminAiPage());
 }
 
 describe("admin AI summarization page", () => {

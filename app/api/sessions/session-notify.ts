@@ -1,7 +1,10 @@
 import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
 import { getNotificationDestinationById } from "@/src/modules/identity/application/auth-service";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
-import type { NotificationType } from "@/src/modules/notifications/domain/notification-types";
+import type {
+  NotificationParams,
+  NotificationType,
+} from "@/src/modules/notifications/domain/notification-types";
 import { listGoingRsvpsBySessionId } from "@/src/modules/sessions/application/session-service";
 import type { JournalClubSession } from "@/src/modules/sessions/domain/session-types";
 
@@ -20,6 +23,8 @@ type DeliverInput = {
   body: string;
   href: string;
   dedupeKey: string;
+  /** The values the render layer interpolates into the localized copy; omitted when copy is static. */
+  params?: NotificationParams;
 };
 
 /** Persists one notification and attempts delivery, swallowing any failure. */
@@ -39,6 +44,7 @@ async function deliver(input: DeliverInput): Promise<void> {
       body: input.body,
       href: input.href,
       dedupeKey: input.dedupeKey,
+      params: input.params,
       destination: delivery.destination,
     });
   } catch (error) {
@@ -94,6 +100,7 @@ export async function notifySessionUpdated(actorId: string, session: JournalClub
           body: `The session "${session.title}" is now scheduled for ${session.scheduledAt}.`,
           href: `/sessions/${session.id}`,
           dedupeKey: `session_updated:${session.id}:${session.scheduledAt}`,
+          params: { title: session.title, scheduledAt: session.scheduledAt },
         }),
       ),
     );
@@ -120,6 +127,7 @@ export async function notifySessionCancelled(actorId: string, session: JournalCl
           body: `The session "${session.title}" was cancelled by its host.`,
           href: `/sessions/${session.id}`,
           dedupeKey: `session_cancelled:${session.id}`,
+          params: { title: session.title },
         }),
       ),
     );

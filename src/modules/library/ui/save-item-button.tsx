@@ -10,7 +10,7 @@ type ApiErrorShape = {
   };
 };
 
-async function callLibrary(method: string, url: string, body?: unknown) {
+async function callLibrary(method: string, url: string, fallbackMessage: string, body?: unknown) {
   const response = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -21,18 +21,43 @@ async function callLibrary(method: string, url: string, body?: unknown) {
   if (!response.ok) {
     const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-    throw new Error(payload?.error?.message || "The request could not be completed.");
+    throw new Error(payload?.error?.message || fallbackMessage);
   }
 }
 
-function errorMessageOf(error: unknown) {
-  return error instanceof Error ? error.message : "The request could not be completed.";
+function errorMessageOf(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
 }
+
+/** The localized copy the save island renders, resolved server-side and passed in as plain strings. */
+export type SaveItemButtonLabels = {
+  signIn: string;
+  save: string;
+  saved: string;
+  error: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: SaveItemButtonLabels = {
+  signIn: "Sign in to save",
+  save: "Save",
+  saved: "Saved",
+  error: "The request could not be completed.",
+};
+
+/** The localized copy the remove island renders, resolved server-side. */
+export type RemoveSavedItemButtonLabels = {
+  remove: string;
+  removing: string;
+  error: string;
+};
 
 type SaveItemButtonProps = {
   itemId: string;
   initialSaved: boolean;
   authenticated: boolean;
+  /** The localized copy, resolved server-side so the catalog stays off the client boundary. */
+  labels?: SaveItemButtonLabels;
 };
 
 /**
@@ -40,7 +65,7 @@ type SaveItemButtonProps = {
  * `POST /api/library/items` or `DELETE /api/library/items/[id]`, then refreshes the server-rendered
  * page. An anonymous visitor gets a sign-in affordance that returns to the item afterwards.
  */
-export function SaveItemButton({ itemId, initialSaved, authenticated }: SaveItemButtonProps) {
+export function SaveItemButton({ itemId, initialSaved, authenticated, labels = DEFAULT_LABELS }: SaveItemButtonProps) {
   const router = useRouter();
   const [saved, setSaved] = useState(initialSaved);
   const [pending, setPending] = useState(false);
@@ -49,7 +74,7 @@ export function SaveItemButton({ itemId, initialSaved, authenticated }: SaveItem
   if (!authenticated) {
     return (
       <Link className="button button--ghost" href={`/auth?next=${encodeURIComponent(`/content/${itemId}`)}`}>
-        Sign in to save
+        {labels.signIn}
       </Link>
     );
   }
@@ -64,16 +89,16 @@ export function SaveItemButton({ itemId, initialSaved, authenticated }: SaveItem
 
     try {
       if (saved) {
-        await callLibrary("DELETE", `/api/library/items/${itemId}`);
+        await callLibrary("DELETE", `/api/library/items/${itemId}`, labels.error);
         setSaved(false);
       } else {
-        await callLibrary("POST", "/api/library/items", { itemId });
+        await callLibrary("POST", "/api/library/items", labels.error, { itemId });
         setSaved(true);
       }
 
       router.refresh();
     } catch (error) {
-      setErrorMessage(errorMessageOf(error));
+      setErrorMessage(errorMessageOf(error, labels.error));
     } finally {
       setPending(false);
     }
@@ -82,7 +107,7 @@ export function SaveItemButton({ itemId, initialSaved, authenticated }: SaveItem
   return (
     <div className="library-save">
       <button className="button button--primary" disabled={pending} onClick={toggle} type="button">
-        {saved ? "Saved" : "Save"}
+        {saved ? labels.saved : labels.save}
       </button>
 
       {errorMessage ? (
@@ -95,7 +120,7 @@ export function SaveItemButton({ itemId, initialSaved, authenticated }: SaveItem
 }
 
 /** The library-page remove island. It deletes the save and refreshes the list. */
-export function RemoveSavedItemButton({ itemId }: { itemId: string }) {
+export function RemoveSavedItemButton({ itemId, labels }: { itemId: string; labels: RemoveSavedItemButtonLabels }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -109,10 +134,10 @@ export function RemoveSavedItemButton({ itemId }: { itemId: string }) {
     setErrorMessage("");
 
     try {
-      await callLibrary("DELETE", `/api/library/items/${itemId}`);
+      await callLibrary("DELETE", `/api/library/items/${itemId}`, labels.error);
       router.refresh();
     } catch (error) {
-      setErrorMessage(errorMessageOf(error));
+      setErrorMessage(errorMessageOf(error, labels.error));
     } finally {
       setPending(false);
     }
@@ -121,7 +146,7 @@ export function RemoveSavedItemButton({ itemId }: { itemId: string }) {
   return (
     <span className="library-remove">
       <button className="button button--ghost button--small" disabled={pending} onClick={remove} type="button">
-        {pending ? "Removing..." : "Remove"}
+        {pending ? labels.removing : labels.remove}
       </button>
 
       {errorMessage ? (

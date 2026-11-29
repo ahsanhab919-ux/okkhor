@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import React from "react";
 
 import { canReviewContent } from "@/src/modules/content/domain/content-authorization";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 
 import { getCommunityViewer } from "../../../community-session";
 
@@ -27,7 +27,7 @@ export default async function AdminContentReviewLayout({ children }: AdminConten
 
   if (!viewer || !canReviewContent(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Submission Review">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Submission Review">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -41,13 +41,13 @@ export default async function AdminContentReviewLayout({ children }: AdminConten
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Submission Review">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Submission Review">
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

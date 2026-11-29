@@ -1,6 +1,8 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
+
+import { renderServer } from "@/tests/support/render-server";
 
 import ProfileLayout from "@/app/profile/layout";
 import ProfilePage from "@/app/profile/page";
@@ -106,7 +108,7 @@ describe("member profile pages", () => {
   it("renders the profile inside the session-backed workspace chrome", async () => {
     await signInAs();
 
-    render(ProfileLayout({ children: <p>Profile body</p> }));
+    await renderServer(ProfileLayout({ children: <p>Profile body</p> }));
 
     expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
     expect(screen.getByText("Profile body")).toBeInTheDocument();
@@ -136,7 +138,7 @@ describe("member profile pages", () => {
     });
     await saveItem({ id: memberId, roles: ["learner"] }, { itemId: "published" });
 
-    render(await ProfilePage());
+    await renderServer(ProfilePage());
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByText(/Member since \d{4}-\d{2}-\d{2}/)).toBeInTheDocument();
@@ -152,7 +154,7 @@ describe("member profile pages", () => {
   it("shows an empty authored state for a member with no items or threads", async () => {
     await signInAs();
 
-    render(await ProfilePage());
+    await renderServer(ProfilePage());
 
     expect(screen.getByText(/You have not authored any research items/i)).toBeInTheDocument();
     expect(screen.getByText(/You have not started a thread/i)).toBeInTheDocument();
@@ -180,7 +182,7 @@ describe("member profile pages", () => {
       locked: false,
     });
 
-    render(await MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/published");
@@ -206,7 +208,7 @@ describe("member profile pages", () => {
       locked: false,
     });
 
-    render(await MemberProfilePage({ params: Promise.resolve({ id: viewerId }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: viewerId }) }));
 
     expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
   });
@@ -220,7 +222,7 @@ describe("member profile pages", () => {
   it("shows the owner their account-email island with the current email", async () => {
     await signInAs("member@example.com");
 
-    render(await ProfilePage());
+    await renderServer(ProfilePage());
 
     expect(screen.getByRole("heading", { name: "Account Email" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Email address/i)).toHaveValue("member@example.com");
@@ -236,7 +238,7 @@ describe("member profile pages", () => {
       email: "member@example.com",
     });
 
-    render(await MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.queryByText("member@example.com")).not.toBeInTheDocument();

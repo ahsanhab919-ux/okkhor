@@ -1,26 +1,29 @@
 import Link from "next/link";
 import React from "react";
 
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { getChromeContext } from "@/app/i18n";
+import { t } from "@/src/modules/experience/i18n";
 import { PublicTopNav } from "@/src/modules/experience/ui";
 
-export default function MemberProfileNotFound() {
+export default async function MemberProfileNotFound() {
+  const { locale, labels, navItems } = await getChromeContext();
+
   return (
     <div className="marketing-shell">
-      <PublicTopNav items={publicNavItems} />
+      <PublicTopNav items={navItems} labels={labels} />
 
       <main className="page-shell">
         <section className="content-band">
           <div className="section-heading">
             <div>
-              <p className="eyebrow eyebrow--blue">Not Found</p>
-              <h1>This member profile is unavailable</h1>
+              <p className="eyebrow eyebrow--blue">{t(locale, "identity.memberNotFound.eyebrow")}</p>
+              <h1>{t(locale, "identity.memberNotFound.title")}</h1>
             </div>
-            <p>We could not find a member with that identifier.</p>
+            <p>{t(locale, "identity.memberNotFound.lead")}</p>
           </div>
 
           <Link className="inline-link inline-link--featured" href="/content">
-            Back to the archive
+            {t(locale, "identity.memberNotFound.backToArchive")}
           </Link>
         </section>
       </main>

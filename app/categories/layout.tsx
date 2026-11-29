@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +22,12 @@ type CategoriesLayoutProps = {
  * category pages sit inside the same protected workspace as `/community` (`topic-browse-slice.md`
  * §8).
  */
-export default function CategoriesLayout({ children }: CategoriesLayoutProps) {
+export default async function CategoriesLayout({ children }: CategoriesLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="COMMUNITY CATEGORIES" title="Browse by Category">
+    <WorkspaceShell eyebrow={t(locale, "layout.categories.eyebrow")} title={t(locale, "layout.categories.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import React from "react";
 
-import { Icon, StepRail } from "@/src/modules/experience/ui";
+import { WorkspaceShell } from "@/app/workspace-shell";
+import { t, type Locale } from "@/src/modules/experience/i18n";
+import { buildStepRailLabels } from "@/src/modules/experience/localize";
 import type { VerificationStep } from "@/src/modules/experience/site-content";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { Icon, StepRail } from "@/src/modules/experience/ui";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";
 import type {
   ScholarVerification,
@@ -11,45 +13,63 @@ import type {
 } from "@/src/modules/verification/domain/verification-types";
 import { VerificationForm } from "@/src/modules/verification/ui/verification-form";
 
+import { getLocale } from "../i18n";
 import { getVerificationViewer } from "../verification-session";
 
 export const dynamic = "force-dynamic";
 
-const STEP_TITLES = [
-  { title: "Identity", description: "Confirm who you are and how learners should recognize you." },
-  { title: "Credentials", description: "Share verifiable academic and professional evidence." },
-  { title: "Specialization", description: "Declare research areas, languages, and teaching strength." },
-  { title: "Verification", description: "Final review by the Okkhor scholarly committee." },
-];
+/** The four verification stages in the active locale. */
+function buildStepTitles(locale: Locale) {
+  return [
+    {
+      title: t(locale, "identity.scholarVerify.step.identity.title"),
+      description: t(locale, "identity.scholarVerify.step.identity.description"),
+    },
+    {
+      title: t(locale, "identity.scholarVerify.step.credentials.title"),
+      description: t(locale, "identity.scholarVerify.step.credentials.description"),
+    },
+    {
+      title: t(locale, "identity.scholarVerify.step.specialization.title"),
+      description: t(locale, "identity.scholarVerify.step.specialization.description"),
+    },
+    {
+      title: t(locale, "identity.scholarVerify.step.verification.title"),
+      description: t(locale, "identity.scholarVerify.step.verification.description"),
+    },
+  ];
+}
 
 const FACULTY_PRIVILEGES = [
   {
     icon: "book",
-    title: "Publishing Rights",
-    description: "Publish research items through the authoring studio once your scholar status is active.",
+    titleKey: "identity.scholarVerify.privilegePublishingTitle",
+    descriptionKey: "identity.scholarVerify.privilegePublishingDescription",
   },
   {
     icon: "calendar",
-    title: "Journal Club Hosting",
-    description: "Schedule live journal-club sessions on published research items for the community.",
+    titleKey: "identity.scholarVerify.privilegeClubTitle",
+    descriptionKey: "identity.scholarVerify.privilegeClubDescription",
   },
   {
     icon: "scholar",
-    title: "Verified Standing",
-    description: "A verified scholar badge beside your name across research and discussion.",
+    titleKey: "identity.scholarVerify.privilegeStandingTitle",
+    descriptionKey: "identity.scholarVerify.privilegeStandingDescription",
   },
 ] as const;
 
 /** Derives the four-step rail from the real application state instead of static mocks. */
-function buildSteps(status?: VerificationStatus): VerificationStep[] {
+function buildSteps(status: VerificationStatus | undefined, locale: Locale): VerificationStep[] {
+  const titles = buildStepTitles(locale);
+
   if (status === "approved") {
-    return STEP_TITLES.map((step) => ({ ...step, status: "completed" }));
+    return titles.map((step) => ({ ...step, status: "completed" }));
   }
 
   const activeIndex = status === undefined ? 0 : status === "draft" ? 1 : 3;
   const completedCount = status === undefined ? 0 : status === "draft" ? 1 : 3;
 
-  return STEP_TITLES.map((step, index) => ({
+  return titles.map((step, index) => ({
     ...step,
     status: index < completedCount ? "completed" : index === activeIndex ? "active" : "upcoming",
   }));
@@ -60,23 +80,23 @@ function buildSteps(status?: VerificationStatus): VerificationStep[] {
  * only: it describes what an approved scholar status unlocks, using only capabilities that already
  * exist in the product (`/studio`, journal-club sessions, the verified-scholar badge).
  */
-function FacultyPrivileges() {
+function FacultyPrivileges({ locale }: { locale: Locale }) {
   return (
     <aside aria-labelledby="faculty-privileges-title" className="faculty-privileges">
       <div className="form-panel__header">
         <div>
-          <h2 id="faculty-privileges-title">Faculty Privileges</h2>
-          <p>What an approved scholar status unlocks.</p>
+          <h2 id="faculty-privileges-title">{t(locale, "identity.scholarVerify.privilegesTitle")}</h2>
+          <p>{t(locale, "identity.scholarVerify.privilegesLead")}</p>
         </div>
       </div>
 
       <ul className="faculty-privileges__list">
         {FACULTY_PRIVILEGES.map((privilege) => (
-          <li className="faculty-privileges__item" key={privilege.title}>
+          <li className="faculty-privileges__item" key={privilege.titleKey}>
             <Icon className="icon-sm" name={privilege.icon} />
             <div>
-              <strong>{privilege.title}</strong>
-              <p>{privilege.description}</p>
+              <strong>{t(locale, privilege.titleKey)}</strong>
+              <p>{t(locale, privilege.descriptionKey)}</p>
             </div>
           </li>
         ))}
@@ -85,23 +105,27 @@ function FacultyPrivileges() {
   );
 }
 
-function FrozenApplication({ application }: { application: ScholarVerification }) {
+function FrozenApplication({ application, locale }: { application: ScholarVerification; locale: Locale }) {
+  const approved = application.status === "approved";
+
   return (
     <div className="verification-main verification-main--embedded">
       <section className="verification-card">
-        <p className="eyebrow eyebrow--blue">{application.status === "approved" ? "Approved" : "In review"}</p>
-        <h1>{application.status === "approved" ? "Verification complete" : "Application submitted"}</h1>
+        <p className="eyebrow eyebrow--blue">
+          {t(locale, approved ? "identity.scholarVerify.approved" : "identity.scholarVerify.inReview")}
+        </p>
+        <h1>
+          {t(locale, approved ? "identity.scholarVerify.completeTitle" : "identity.scholarVerify.submittedTitle")}
+        </h1>
         <p className="verification-card__lead">
-          {application.status === "approved"
-            ? "Your scholar status is active, so the authoring studio is now open to you."
-            : "The Okkhor scholarly committee is reviewing your credentials. You cannot edit the application while it is under review."}
+          {t(locale, approved ? "identity.scholarVerify.completeLead" : "identity.scholarVerify.reviewLead")}
         </p>
 
         {application.reviewNote ? (
           <section className="form-panel">
             <div className="form-panel__header">
               <div>
-                <h2>Committee note</h2>
+                <h2>{t(locale, "identity.scholarVerify.committeeNote")}</h2>
                 <p>{application.reviewNote}</p>
               </div>
             </div>
@@ -111,7 +135,7 @@ function FrozenApplication({ application }: { application: ScholarVerification }
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Identity</h2>
+              <h2>{t(locale, "identity.scholarVerify.identityHeading")}</h2>
               <p>{application.displayName}</p>
             </div>
           </div>
@@ -120,11 +144,11 @@ function FrozenApplication({ application }: { application: ScholarVerification }
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Academic Degrees</h2>
+              <h2>{t(locale, "identity.scholarVerify.academicDegrees")}</h2>
             </div>
           </div>
           {application.degrees.length === 0 ? (
-            <p>No degrees recorded.</p>
+            <p>{t(locale, "identity.scholarVerify.noDegrees")}</p>
           ) : (
             <ul>
               {application.degrees.map((degree, index) => (
@@ -139,16 +163,17 @@ function FrozenApplication({ application }: { application: ScholarVerification }
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Professional Affiliations</h2>
+              <h2>{t(locale, "identity.scholarVerify.professionalAffiliations")}</h2>
             </div>
           </div>
           {application.affiliations.length === 0 ? (
-            <p>No affiliations recorded.</p>
+            <p>{t(locale, "identity.scholarVerify.noAffiliations")}</p>
           ) : (
             <ul>
               {application.affiliations.map((entry, index) => (
                 <li key={`affiliation-${index}`}>
-                  {entry.role} · {entry.organization} · since {entry.since}
+                  {entry.role} · {entry.organization} ·{" "}
+                  {t(locale, "identity.scholarVerify.affiliationSince", { date: entry.since })}
                 </li>
               ))}
             </ul>
@@ -158,8 +183,8 @@ function FrozenApplication({ application }: { application: ScholarVerification }
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Research Portfolio</h2>
-              <p>{application.portfolio || "No portfolio provided."}</p>
+              <h2>{t(locale, "identity.scholarVerify.researchPortfolio")}</h2>
+              <p>{application.portfolio || t(locale, "identity.scholarVerify.noPortfolio")}</p>
             </div>
           </div>
         </section>
@@ -167,9 +192,15 @@ function FrozenApplication({ application }: { application: ScholarVerification }
         <section className="form-panel">
           <div className="form-panel__header">
             <div>
-              <h2>Specialization</h2>
-              <p>Specializations: {application.specializations.join(", ") || "None"}</p>
-              <p>Languages: {application.languages.join(", ") || "None"}</p>
+              <h2>{t(locale, "identity.scholarVerify.specializationHeading")}</h2>
+              <p>
+                {t(locale, "identity.scholarVerify.specializationsLabel")}{" "}
+                {application.specializations.join(", ") || t(locale, "identity.scholarVerify.none")}
+              </p>
+              <p>
+                {t(locale, "identity.scholarVerify.languagesLabel")}{" "}
+                {application.languages.join(", ") || t(locale, "identity.scholarVerify.none")}
+              </p>
             </div>
           </div>
         </section>
@@ -180,20 +211,24 @@ function FrozenApplication({ application }: { application: ScholarVerification }
 
 export default async function ScholarVerifyPage() {
   const viewer = await getVerificationViewer();
+  const locale = await getLocale();
 
   if (!viewer) {
     return (
-      <ProtectedWorkspaceShell eyebrow="SCHOLAR VERIFICATION" title="Credentials Review">
+      <WorkspaceShell
+        eyebrow={t(locale, "identity.scholarVerify.eyebrow")}
+        title={t(locale, "identity.scholarVerify.title")}
+      >
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
-              <p className="eyebrow eyebrow--blue">Restricted</p>
-              <h2>Sign in to verify your credentials</h2>
+              <p className="eyebrow eyebrow--blue">{t(locale, "identity.scholarVerify.restrictedEyebrow")}</p>
+              <h2>{t(locale, "identity.scholarVerify.gateTitle")}</h2>
             </div>
-            <p>Sign in to start or review your scholar verification application.</p>
+            <p>{t(locale, "identity.scholarVerify.gateLead")}</p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -204,27 +239,30 @@ export default async function ScholarVerifyPage() {
   const isAdmin = viewer.user.roles.includes("admin");
 
   return (
-    <ProtectedWorkspaceShell eyebrow="SCHOLAR VERIFICATION" title="Credentials Review">
+    <WorkspaceShell
+      eyebrow={t(locale, "identity.scholarVerify.eyebrow")}
+      title={t(locale, "identity.scholarVerify.title")}
+    >
       {isAdmin ? (
         <div className="section-heading">
           <div />
           <Link className="inline-link" href="/admin/verifications">
-            Open the review queue
+            {t(locale, "identity.scholarVerify.openReviewQueue")}
           </Link>
         </div>
       ) : null}
 
       <div className="verification-shell verification-shell--embedded verification-shell--with-aside">
-        <StepRail steps={buildSteps(status)} />
+        <StepRail labels={buildStepRailLabels(locale)} steps={buildSteps(status, locale)} />
 
         {application && reviewable ? (
-          <FrozenApplication application={application} />
+          <FrozenApplication application={application} locale={locale} />
         ) : (
           <VerificationForm application={application} defaultDisplayName={viewer.user.displayName} />
         )}
 
-        <FacultyPrivileges />
+        <FacultyPrivileges locale={locale} />
       </div>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

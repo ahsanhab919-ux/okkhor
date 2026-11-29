@@ -8,7 +8,7 @@ import {
 } from "@/src/modules/community/application/community-service";
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { listBatches } from "@/src/modules/media/application/media-service";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 
@@ -33,7 +33,7 @@ export default async function AdminOverviewPage() {
 
   if (!viewer || !canModerate(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="System Overview">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="System Overview">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -47,7 +47,7 @@ export default async function AdminOverviewPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -113,7 +113,7 @@ export default async function AdminOverviewPage() {
   ];
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="System Overview">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="System Overview">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -191,6 +191,6 @@ export default async function AdminOverviewPage() {
           </ul>
         </div>
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -3,10 +3,17 @@ import React from "react";
 
 export type SettingsSectionKey = "account" | "security";
 
-const SECTIONS: { key: SettingsSectionKey; href: string; label: string }[] = [
-  { key: "account", href: "/settings", label: "Account" },
-  { key: "security", href: "/settings/security", label: "Security" },
+const SECTIONS: { key: SettingsSectionKey; href: string; labelKey: "account" | "security" }[] = [
+  { key: "account", href: "/settings", labelKey: "account" },
+  { key: "security", href: "/settings/security", labelKey: "security" },
 ];
+
+/** The localized settings sub-nav copy, resolved server-side and passed in as plain strings. */
+export type SettingsNavLabels = {
+  ariaLabel: string;
+  account: string;
+  security: string;
+};
 
 /**
  * The settings sub-nav shared by `/settings` and `/settings/security`, aligned to the Stitch member
@@ -14,9 +21,9 @@ const SECTIONS: { key: SettingsSectionKey; href: string; label: string }[] = [
  * Notifications and Appearance are sections of the Account page and Billing has no payments provider
  * behind it, so only the two real destinations appear (`security-settings-slice.md` §4, §13).
  */
-export function SettingsNav({ active }: { active: SettingsSectionKey }) {
+export function SettingsNav({ active, labels }: { active: SettingsSectionKey; labels: SettingsNavLabels }) {
   return (
-    <nav aria-label="Settings sections" className="settings-nav">
+    <nav aria-label={labels.ariaLabel} className="settings-nav">
       {SECTIONS.map((section) => (
         <Link
           aria-current={section.key === active ? "page" : undefined}
@@ -24,7 +31,7 @@ export function SettingsNav({ active }: { active: SettingsSectionKey }) {
           href={section.href}
           key={section.key}
         >
-          {section.label}
+          {labels[section.labelKey]}
         </Link>
       ))}
     </nav>

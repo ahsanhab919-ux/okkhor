@@ -3,7 +3,10 @@ import React from "react";
 
 import { Icon } from "@/src/modules/experience/ui";
 import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
-import { MarkReadButton } from "@/src/modules/notifications/ui/notification-actions";
+import {
+  MarkReadButton,
+  type MarkReadButtonLabels,
+} from "@/src/modules/notifications/ui/notification-actions";
 
 /** The icon a notification's real `type` renders in its tile (Stitch draws one glyph per kind). */
 const TYPE_ICON: Record<
@@ -30,6 +33,19 @@ type NotificationGroup = {
   items: Notification[];
 };
 
+/** The localized copy the inbox stream renders, resolved server-side. */
+export type NotificationListLabels = {
+  emptyLead: string;
+  emptyLink: string;
+  emptyTrail: string;
+  groupToday: string;
+  groupYesterday: string;
+  groupEarlier: string;
+  view: string;
+  /** Threaded to the per-item mark-read island each card renders. */
+  markRead: MarkReadButtonLabels;
+};
+
 const DAY_MS = 86_400_000;
 
 function startOfDay(value: Date): number {
@@ -41,12 +57,16 @@ function startOfDay(value: Date): number {
  * bucket from the notification's real `createdAt`. Empty buckets are dropped; the input order
  * (newest first) is preserved within each group.
  */
-function groupByRecency(notifications: Notification[], now: Date): NotificationGroup[] {
+function groupByRecency(
+  notifications: Notification[],
+  now: Date,
+  labels: NotificationListLabels,
+): NotificationGroup[] {
   const today = startOfDay(now);
   const groups: NotificationGroup[] = [
-    { label: "Today", items: [] },
-    { label: "Yesterday", items: [] },
-    { label: "Earlier", items: [] },
+    { label: labels.groupToday, items: [] },
+    { label: labels.groupYesterday, items: [] },
+    { label: labels.groupEarlier, items: [] },
   ];
 
   for (const notification of notifications) {
@@ -70,21 +90,26 @@ function groupByRecency(notifications: Notification[], now: Date): NotificationG
  * notification fields. Unread entries carry the primary left edge and a dot; the per-item mark-read
  * affordance is kept (`notifications-slice.md` §3, §13 decision 4).
  */
-export function NotificationList({ notifications }: { notifications: Notification[] }) {
+export function NotificationList({
+  notifications,
+  labels,
+}: {
+  notifications: Notification[];
+  labels: NotificationListLabels;
+}) {
   if (notifications.length === 0) {
     return (
       <p>
-        You have no notifications yet. When a moderator acts on your community content, or a report
-        you filed is closed, the outcome appears here. Head to the{" "}
+        {labels.emptyLead}{" "}
         <Link className="inline-link" href="/community">
-          community
+          {labels.emptyLink}
         </Link>{" "}
-        to join the discussion.
+        {labels.emptyTrail}
       </p>
     );
   }
 
-  const groups = groupByRecency(notifications, new Date());
+  const groups = groupByRecency(notifications, new Date(), labels);
 
   return (
     <div className="notification-stream">
@@ -116,10 +141,12 @@ export function NotificationList({ notifications }: { notifications: Notificatio
 
                     <div className="notification-card__actions">
                       <Link className="inline-link" href={notification.href}>
-                        View
+                        {labels.view}
                         <Icon className="icon-sm" name="arrow-right" />
                       </Link>
-                      {notification.readAt ? null : <MarkReadButton notificationId={notification.id} />}
+                      {notification.readAt ? null : (
+                        <MarkReadButton notificationId={notification.id} labels={labels.markRead} />
+                      )}
                     </div>
                   </div>
                 </div>

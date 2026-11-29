@@ -20,6 +20,13 @@ export type NotificationType =
   | "weekly_roundup";
 
 /**
+ * The interpolation values a system-authored notification carries so its copy can be resolved to
+ * the active locale at render time (`bangla-localization-slice.md` §5, §8, §9, §13.3(3)). The
+ * stable key is the notification's own `type`; `params` fills the catalog entry's `{name}` tokens.
+ */
+export type NotificationParams = Record<string, string | number>;
+
+/**
  * A single member notification. It records an *outcome* — a title, a body, and a link — never a copy
  * of the hidden content, the moderation note, or the report's detail.
  */
@@ -32,6 +39,11 @@ export type Notification = {
   href: string;
   /** The item this notification is about; `(recipientId, dedupeKey)` is the idempotency identity. */
   dedupeKey: string;
+  /**
+   * The values the render layer interpolates into the localized copy. Absent for copy that does not
+   * interpolate (and for every legacy row), in which case the stored `title`/`body` are used as-is.
+   */
+  params?: NotificationParams;
   readAt?: string;
   createdAt: string;
 };
@@ -55,6 +67,8 @@ export type CreateNotificationInput = {
   body: string;
   href: string;
   dedupeKey: string;
+  /** The interpolation values the localized copy needs; omitted for copy without placeholders. */
+  params?: NotificationParams;
   destination?: NotificationDestination;
 };
 
@@ -127,6 +141,8 @@ export type WeeklyDigest = {
   body: string;
   href: string;
   sections: WeeklyDigestSection[];
+  /** The week's real section counts, interpolated into the digest copy at render time. */
+  params: NotificationParams;
 };
 
 /**

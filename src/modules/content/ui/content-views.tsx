@@ -3,7 +3,8 @@ import React from "react";
 import type { ReactNode } from "react";
 
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
-import { CONTENT_STATUS_LABELS } from "@/src/modules/content/ui/content-status-labels";
+import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
 import { Icon } from "@/src/modules/experience/ui";
 
 /** The author label the detail page resolves from identity before handing it to the view. */
@@ -29,18 +30,31 @@ function ItemTags({ tags }: { tags: string[] }) {
   );
 }
 
+/** The resolved copy the server parent hands the list so no catalog enters the client boundary. */
+export type ContentItemListLabels = {
+  empty: string;
+  readSummary: string;
+  openInStudio: string;
+};
+
 export function ContentItemList({
   items,
   showStatus = false,
-  emptyMessage = "No published research items are available yet.",
+  emptyMessage,
+  labels,
+  locale = "en",
 }: {
   items: ResearchItem[];
   /** Shows the lifecycle-status pill and links a non-published item to the Studio instead of the public page. */
   showStatus?: boolean;
+  /** A caller-resolved empty message (may be dynamic); falls back to the catalog-backed default. */
   emptyMessage?: string;
+  labels: ContentItemListLabels;
+  /** The active locale for the status pill; defaults to English. */
+  locale?: Locale;
 }) {
   if (items.length === 0) {
-    return <p>{emptyMessage}</p>;
+    return <p>{emptyMessage ?? labels.empty}</p>;
   }
 
   return (
@@ -54,13 +68,13 @@ export function ContentItemList({
               <ItemTags tags={item.tags} />
               {showStatus ? (
                 <div>
-                  <span className="pill">{CONTENT_STATUS_LABELS[item.status]}</span>
+                  <span className="pill">{contentStatusLabel(item.status, locale)}</span>
                 </div>
               ) : null}
               <h3>{item.title}</h3>
               <p lang="bn">{item.summaryBn}</p>
               <Link className="inline-link" href={isPublished ? `/content/${item.id}` : `/studio/${item.id}`}>
-                {isPublished ? "Read the summary" : "Open in Studio"}
+                {isPublished ? labels.readSummary : labels.openInStudio}
                 <Icon className="icon-sm" name="arrow-right" />
               </Link>
             </div>
@@ -94,9 +108,25 @@ function exploreCover(seed: string) {
   return EXPLORE_COVER_GRADIENTS[hash % EXPLORE_COVER_GRADIENTS.length];
 }
 
-function ExploreCard({ feature = false, item }: { feature?: boolean; item: ResearchItem }) {
-  const category = item.tags[0] ?? "Research";
-  const published = item.publishedAt ? item.publishedAt.slice(0, 10) : "New";
+/** The resolved copy the archive grid hands each card (kept off the client boundary). */
+export type ContentExploreGridLabels = {
+  empty: string;
+  categoryFallback: string;
+  newLabel: string;
+  readAria: string;
+};
+
+function ExploreCard({
+  feature = false,
+  item,
+  labels,
+}: {
+  feature?: boolean;
+  item: ResearchItem;
+  labels: ContentExploreGridLabels;
+}) {
+  const category = item.tags[0] ?? labels.categoryFallback;
+  const published = item.publishedAt ? item.publishedAt.slice(0, 10) : labels.newLabel;
 
   return (
     <article className={`explore-card${feature ? " explore-card--feature" : ""}`}>
@@ -115,7 +145,7 @@ function ExploreCard({ feature = false, item }: { feature?: boolean; item: Resea
         <div className="explore-card__meta">
           <span>{published}</span>
           <Link
-            aria-label={`Read the summary of ${item.title}`}
+            aria-label={labels.readAria.replace("{title}", item.title)}
             className="explore-card__cta"
             href={`/content/${item.id}`}
           >
@@ -133,22 +163,22 @@ function ExploreCard({ feature = false, item }: { feature?: boolean; item: Resea
  */
 export function ContentExploreGrid({
   items,
-  emptyMessage = "No published research items are available yet.",
+  labels,
 }: {
   items: ResearchItem[];
-  emptyMessage?: string;
+  labels: ContentExploreGridLabels;
 }) {
   if (items.length === 0) {
-    return <p>{emptyMessage}</p>;
+    return <p>{labels.empty}</p>;
   }
 
   const [feature, ...rest] = items;
 
   return (
     <div className="explore-grid">
-      <ExploreCard feature item={feature} />
+      <ExploreCard feature item={feature} labels={labels} />
       {rest.map((item) => (
-        <ExploreCard item={item} key={item.id} />
+        <ExploreCard item={item} key={item.id} labels={labels} />
       ))}
     </div>
   );
@@ -172,6 +202,20 @@ function estimateReadMinutes(text: string) {
   return Math.max(1, Math.round(words / 200));
 }
 
+/** The resolved copy the item detail view needs (kept off the client boundary). */
+export type ContentItemDetailLabels = {
+  categoryFallback: string;
+  unpublished: string;
+  readTime: string;
+  published: string;
+  viewSource: string;
+  overview: string;
+  abstract: string;
+  expertContext: string;
+  viewProfile: string;
+  related: string;
+};
+
 /**
  * The item detail view, modelled on the Stitch screen "Research Episode Detail": a cover hero with
  * the title and author, an overlapping action bar, a two-column body (Bangla overview beside the
@@ -183,15 +227,17 @@ export function ContentItemDetail({
   author,
   relatedItems = [],
   saveAction,
+  labels,
 }: {
   item: ResearchItem;
   author?: ContentDetailAuthor;
   relatedItems?: ResearchItem[];
   /** The client-side save island, injected by the page. */
   saveAction?: ReactNode;
+  labels: ContentItemDetailLabels;
 }) {
-  const category = item.tags[0] ?? "Research";
-  const publishedLabel = item.publishedAt ? item.publishedAt.slice(0, 10) : "Unpublished";
+  const category = item.tags[0] ?? labels.categoryFallback;
+  const publishedLabel = item.publishedAt ? item.publishedAt.slice(0, 10) : labels.unpublished;
   const readMinutes = estimateReadMinutes(`${item.abstract} ${item.summaryBn}`);
 
   return (
@@ -204,7 +250,7 @@ export function ContentItemDetail({
             <span className="detail-pill">{category}</span>
             <span className="detail-hero__read">
               <Icon className="icon-sm" name="book" />
-              {readMinutes} min read
+              {labels.readTime.replace("{minutes}", String(readMinutes))}
             </span>
           </div>
 
@@ -213,7 +259,7 @@ export function ContentItemDetail({
           <div className="detail-hero__meta">
             <span>{item.sourceLanguage.toUpperCase()}</span>
             <span aria-hidden="true">&middot;</span>
-            <span>Published {publishedLabel}</span>
+            <span>{labels.published.replace("{date}", publishedLabel)}</span>
           </div>
 
           {author ? (
@@ -235,7 +281,7 @@ export function ContentItemDetail({
           {saveAction ? <div className="detail-actions__primary">{saveAction}</div> : null}
           {item.sourceUrl ? (
             <a className="detail-actions__link" href={item.sourceUrl} rel="noreferrer" target="_blank">
-              View the original source
+              {labels.viewSource}
               <Icon className="icon-sm" name="arrow-right" />
             </a>
           ) : null}
@@ -245,14 +291,14 @@ export function ContentItemDetail({
       <section className="detail-grid">
         <div className="detail-main">
           <div className="detail-section">
-            <h2 className="detail-section__title">Research Overview</h2>
+            <h2 className="detail-section__title">{labels.overview}</h2>
             <p className="detail-summary" lang="bn">
               {item.summaryBn}
             </p>
           </div>
 
           <div className="detail-section">
-            <h2 className="detail-section__title detail-section__title--muted">Source Abstract</h2>
+            <h2 className="detail-section__title detail-section__title--muted">{labels.abstract}</h2>
             <p className="detail-abstract" lang={item.sourceLanguage}>
               {item.abstract}
             </p>
@@ -264,14 +310,14 @@ export function ContentItemDetail({
         {author ? (
           <aside className="detail-aside">
             <div className="detail-expert">
-              <p className="detail-expert__eyebrow">Expert Context</p>
+              <p className="detail-expert__eyebrow">{labels.expertContext}</p>
               <span aria-hidden="true" className="detail-avatar detail-avatar--lg">
                 {initials(author.displayName)}
               </span>
               <h3 className="detail-expert__name">{author.displayName}</h3>
               <p className="detail-expert__role">{author.roleLabel}</p>
               <Link className="detail-expert__link" href={`/u/${author.id}`}>
-                View full profile
+                {labels.viewProfile}
               </Link>
             </div>
           </aside>
@@ -280,7 +326,7 @@ export function ContentItemDetail({
 
       {relatedItems.length > 0 ? (
         <section className="detail-related">
-          <h2 className="detail-related__title">Expand Your Horizons</h2>
+          <h2 className="detail-related__title">{labels.related}</h2>
           <div className="detail-related__rail">
             {relatedItems.map((related) => (
               <Link className="detail-related__card" href={`/content/${related.id}`} key={related.id}>

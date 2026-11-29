@@ -7,6 +7,51 @@ import type { ActiveSessionSummary } from "@/src/modules/identity/domain/auth-ty
 
 type StatusTone = "neutral" | "success" | "error";
 
+/** The localized copy the security workbench island needs, resolved server-side (`ADR-002`). */
+export type SecurityWorkbenchLabels = {
+  statusIntro: string;
+  sessionSignedOut: string;
+  sessionSignOutFailed: string;
+  passwordMismatch: string;
+  passwordChangeFailed: string;
+  passwordChanged: string;
+  activeSessions: string;
+  started: string;
+  expires: string;
+  thisDevice: string;
+  signOut: string;
+  changePasswordTitle: string;
+  fieldCurrentPassword: string;
+  fieldNewPassword: string;
+  fieldConfirmPassword: string;
+  passwordHint: string;
+  working: string;
+  changePassword: string;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: SecurityWorkbenchLabels = {
+  statusIntro: "Review the devices signed in to your account, then change your password if you need to.",
+  sessionSignedOut: "That session has been signed out.",
+  sessionSignOutFailed: "Could not sign that session out.",
+  passwordMismatch: "The new passwords do not match.",
+  passwordChangeFailed: "Could not change your password.",
+  passwordChanged: "Your password has been changed. Other devices have been signed out.",
+  activeSessions: "Active sessions",
+  started: "Started {date}",
+  expires: "Expires {date}",
+  thisDevice: "This device",
+  signOut: "Sign out",
+  changePasswordTitle: "Change password",
+  fieldCurrentPassword: "Current password",
+  fieldNewPassword: "New password",
+  fieldConfirmPassword: "Confirm new password",
+  passwordHint:
+    "At least 8 characters, including a letter and a number. Changing your password signs out every other session.",
+  working: "Working...",
+  changePassword: "Change password",
+};
+
 function formatDay(iso: string) {
   return iso.slice(0, 10);
 }
@@ -18,16 +63,21 @@ function formatDay(iso: string) {
  * changing the password calls `PATCH /api/auth/password`, which also signs out the other sessions.
  * Both refresh the server page afterwards (`security-settings-slice.md` §6, §8).
  */
-export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary[] }) {
+export function SecurityWorkbench({
+  sessions,
+  labels = DEFAULT_LABELS,
+}: {
+  sessions: ActiveSessionSummary[];
+  /** The localized workbench copy, resolved server-side. */
+  labels?: SecurityWorkbenchLabels;
+}) {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
-  const [statusMessage, setStatusMessage] = useState(
-    "Review the devices signed in to your account, then change your password if you need to.",
-  );
+  const [statusMessage, setStatusMessage] = useState(labels.statusIntro);
 
   async function handleRevoke(sessionId: string) {
     setBusy(true);
@@ -40,15 +90,15 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not sign that session out.");
+        throw new Error(payload.error?.message || labels.sessionSignOutFailed);
       }
 
       setStatusTone("success");
-      setStatusMessage("That session has been signed out.");
+      setStatusMessage(labels.sessionSignedOut);
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not sign that session out.");
+      setStatusMessage(error instanceof Error ? error.message : labels.sessionSignOutFailed);
     } finally {
       setBusy(false);
     }
@@ -59,7 +109,7 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
 
     if (newPassword !== confirmPassword) {
       setStatusTone("error");
-      setStatusMessage("The new passwords do not match.");
+      setStatusMessage(labels.passwordMismatch);
       return;
     }
 
@@ -75,18 +125,18 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: { message?: string } };
-        throw new Error(payload.error?.message || "Could not change your password.");
+        throw new Error(payload.error?.message || labels.passwordChangeFailed);
       }
 
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setStatusTone("success");
-      setStatusMessage("Your password has been changed. Other devices have been signed out.");
+      setStatusMessage(labels.passwordChanged);
       router.refresh();
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : "Could not change your password.");
+      setStatusMessage(error instanceof Error ? error.message : labels.passwordChangeFailed);
     } finally {
       setBusy(false);
     }
@@ -95,17 +145,17 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
   return (
     <div className="settings-workbench">
       <section className="settings-section">
-        <h3 className="settings-section__title">Active sessions</h3>
+        <h3 className="settings-section__title">{labels.activeSessions}</h3>
         <div className="settings-card">
           <ul className="session-list">
             {sessions.map((session) => (
               <li className="session-row" key={session.id}>
                 <div className="session-row__text">
-                  <strong>Started {formatDay(session.createdAt)}</strong>
-                  <span>Expires {formatDay(session.expiresAt)}</span>
+                  <strong>{labels.started.replace("{date}", formatDay(session.createdAt))}</strong>
+                  <span>{labels.expires.replace("{date}", formatDay(session.expiresAt))}</span>
                 </div>
                 {session.isCurrent ? (
-                  <span className="chip chip--accent">This device</span>
+                  <span className="chip chip--accent">{labels.thisDevice}</span>
                 ) : (
                   <button
                     className="button button--ghost"
@@ -113,7 +163,7 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
                     onClick={() => handleRevoke(session.id)}
                     type="button"
                   >
-                    Sign out
+                    {labels.signOut}
                   </button>
                 )}
               </li>
@@ -123,11 +173,11 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
       </section>
 
       <section className="settings-section">
-        <h3 className="settings-section__title">Change password</h3>
+        <h3 className="settings-section__title">{labels.changePasswordTitle}</h3>
         <form className="settings-card" onSubmit={handleChangePassword}>
           <div className="field-grid">
             <label className="field">
-              <span>Current password</span>
+              <span>{labels.fieldCurrentPassword}</span>
               <input
                 autoComplete="current-password"
                 name="current-password"
@@ -137,7 +187,7 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
               />
             </label>
             <label className="field">
-              <span>New password</span>
+              <span>{labels.fieldNewPassword}</span>
               <input
                 autoComplete="new-password"
                 name="new-password"
@@ -147,7 +197,7 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
               />
             </label>
             <label className="field">
-              <span>Confirm new password</span>
+              <span>{labels.fieldConfirmPassword}</span>
               <input
                 autoComplete="new-password"
                 name="confirm-password"
@@ -157,13 +207,10 @@ export function SecurityWorkbench({ sessions }: { sessions: ActiveSessionSummary
               />
             </label>
           </div>
-          <p className="settings-hint">
-            At least 8 characters, including a letter and a number. Changing your password signs out every
-            other session.
-          </p>
+          <p className="settings-hint">{labels.passwordHint}</p>
           <div className="settings-actions">
             <button className="button button--primary" disabled={busy} type="submit">
-              {busy ? "Working..." : "Change password"}
+              {busy ? labels.working : labels.changePassword}
             </button>
           </div>
         </form>

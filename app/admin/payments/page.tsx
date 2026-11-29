@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 import { canManagePayments } from "@/src/modules/payments/domain/payment-authorization";
 import { formatTaka } from "@/src/modules/payments/ui/payment-format";
@@ -27,7 +27,7 @@ export default async function AdminPaymentsPage() {
 
   if (!viewer || !canManagePayments(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Payments & Revenue">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Payments & Revenue">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -41,7 +41,7 @@ export default async function AdminPaymentsPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -54,7 +54,7 @@ export default async function AdminPaymentsPage() {
     .reduce((total, entry) => total + entry.amount, 0);
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Payments & Revenue">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Payments & Revenue">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -67,18 +67,18 @@ export default async function AdminPaymentsPage() {
           </div>
           <div className="page-hero__actions">
             <span className="page-hero__count">
-              <strong>{formatTaka(settledTotal)}</strong>
+              <strong>{formatTaka(settledTotal, "en")}</strong>
               <span>Settled</span>
             </span>
             <span className="page-hero__count">
-              <strong>{formatTaka(pendingTotal)}</strong>
+              <strong>{formatTaka(pendingTotal, "en")}</strong>
               <span>Pending</span>
             </span>
           </div>
         </header>
 
-        <PaymentsConsole entries={entries} />
+        <PaymentsConsole entries={entries} locale="en" />
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 import { listVideoProductions } from "@/src/modules/video/application/video-service";
 import { canManageVideo } from "@/src/modules/video/domain/video-authorization";
 import { VideoStudioConsole } from "@/src/modules/video/ui/video-studio-console";
@@ -27,7 +27,7 @@ export default async function AdminVideoPage() {
 
   if (!viewer || !canManageVideo(viewer.user.roles)) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Video Studio">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="Video Studio">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -41,7 +41,7 @@ export default async function AdminVideoPage() {
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -50,7 +50,7 @@ export default async function AdminVideoPage() {
   const published = productions.filter((production) => production.status === "published").length;
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="Video Studio">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="Video Studio">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -75,6 +75,6 @@ export default async function AdminVideoPage() {
 
         <VideoStudioConsole productions={productions} />
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

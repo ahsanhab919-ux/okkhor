@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
+import { getChromeContext } from "@/app/i18n";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
-import { publicNavItems } from "@/src/modules/experience/site-content";
+import { t } from "@/src/modules/experience/i18n";
 import { PublicTopNav } from "@/src/modules/experience/ui";
 
 import { getCommunityViewer } from "../community-session";
@@ -22,29 +23,27 @@ export const metadata: Metadata = {
  * signed-in viewer and is replaced by a sign-in prompt otherwise.
  */
 export default async function TopicsPage() {
+  const { locale, labels, navItems } = await getChromeContext();
   const tags = await listDistinctPublishedTags();
   const viewer = await getCommunityViewer();
   const categories = viewer ? await listDistinctCategories() : [];
 
   return (
     <div className="marketing-shell">
-      <PublicTopNav items={publicNavItems} />
+      <PublicTopNav items={navItems} labels={labels} />
 
       <main className="page-shell page-shell--wide">
         <section className="content-band">
           <header className="page-hero">
             <div>
-              <p className="eyebrow eyebrow--blue">Discovery</p>
-              <h1 className="page-hero__title">Topics</h1>
-              <p className="page-hero__lead">
-                Every research tag in the archive with the number of published items filed under it.
-                Choose a topic to read everything about it.
-              </p>
+              <p className="eyebrow eyebrow--blue">{t(locale, "marketing.topics.eyebrow")}</p>
+              <h1 className="page-hero__title">{t(locale, "marketing.topics.title")}</h1>
+              <p className="page-hero__lead">{t(locale, "marketing.topics.lead")}</p>
             </div>
           </header>
 
           {tags.length === 0 ? (
-            <p>No research topics yet.</p>
+            <p>{t(locale, "marketing.topics.empty")}</p>
           ) : (
             <ul className="topic-grid">
               {tags.map((topic) => (
@@ -53,7 +52,9 @@ export default async function TopicsPage() {
                     {topic.tag}
                   </Link>
                   <span className="topic-card__count">
-                    {topic.count} {topic.count === 1 ? "item" : "items"}
+                    {t(locale, topic.count === 1 ? "marketing.topics.itemCount" : "marketing.topics.itemsCount", {
+                      count: topic.count,
+                    })}
                   </span>
                 </li>
               ))}
@@ -61,12 +62,12 @@ export default async function TopicsPage() {
           )}
 
           <section className="topic-section">
-            <p className="eyebrow eyebrow--blue">Community</p>
-            <h2 className="topic-section__heading">Categories</h2>
+            <p className="eyebrow eyebrow--blue">{t(locale, "marketing.topics.communityEyebrow")}</p>
+            <h2 className="topic-section__heading">{t(locale, "marketing.topics.categoriesTitle")}</h2>
 
             {viewer ? (
               categories.length === 0 ? (
-                <p>No community categories yet.</p>
+                <p>{t(locale, "marketing.topics.categoriesEmpty")}</p>
               ) : (
                 <ul className="topic-grid">
                   {categories.map((topic) => (
@@ -78,7 +79,9 @@ export default async function TopicsPage() {
                         {topic.category}
                       </Link>
                       <span className="topic-card__count">
-                        {topic.count} {topic.count === 1 ? "thread" : "threads"}
+                        {t(locale, topic.count === 1 ? "marketing.topics.threadCount" : "marketing.topics.threadsCount", {
+                          count: topic.count,
+                        })}
                       </span>
                     </li>
                   ))}
@@ -87,9 +90,9 @@ export default async function TopicsPage() {
             ) : (
               <p>
                 <Link className="inline-link" href={`/auth?next=${encodeURIComponent("/topics")}`}>
-                  Sign in
+                  {t(locale, "marketing.topics.signIn")}
                 </Link>{" "}
-                to browse community categories.
+                {t(locale, "marketing.topics.signInSuffix")}
               </p>
             )}
           </section>

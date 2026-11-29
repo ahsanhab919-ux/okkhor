@@ -22,13 +22,35 @@ export type SearchFormAuthor = {
 type SearchFormProps = {
   initial: SearchFormValues;
   authors: SearchFormAuthor[];
+  /** The resolved copy, built by the server parent so the catalog stays off the client boundary. */
+  labels: SearchFormLabels;
+};
+
+/** The resolved copy the discovery form island renders. */
+export type SearchFormLabels = {
+  heading: string;
+  lead: string;
+  queryLabel: string;
+  placeholder: string;
+  kindLabel: string;
+  kindAll: string;
+  kindResearch: string;
+  kindThread: string;
+  sortLabel: string;
+  sortRelevance: string;
+  sortNewest: string;
+  tagLabel: string;
+  categoryLabel: string;
+  authorLabel: string;
+  anyAuthor: string;
+  submit: string;
 };
 
 /**
  * The discovery island. It owns the query and filters and navigates to `/search` with the
  * chosen values, leaving ranking and rendering to the server component.
  */
-export function SearchForm({ initial, authors }: SearchFormProps) {
+export function SearchForm({ initial, authors, labels }: SearchFormProps) {
   const router = useRouter();
   const [q, setQ] = useState(initial.q);
   const [kind, setKind] = useState<string>(initial.kind);
@@ -82,53 +104,53 @@ export function SearchForm({ initial, authors }: SearchFormProps) {
   return (
     <form className="filter-panel" onSubmit={handleSubmit}>
       <div className="filter-panel__head">
-        <h2>Search the corpus</h2>
-        <p>Search published research and community threads, then narrow by kind, tag, or author.</p>
+        <h2>{labels.heading}</h2>
+        <p>{labels.lead}</p>
       </div>
 
       <div className="filter-panel__grid">
         <label className="field field--full filter-panel__query">
-          <span>Query</span>
+          <span>{labels.queryLabel}</span>
           <input
             name="q"
             onChange={(event) => setQ(event.target.value)}
-            placeholder="Deep search manuscripts, phonetics, or era…"
+            placeholder={labels.placeholder}
             required
             value={q}
           />
         </label>
 
         <label className="field">
-          <span>Kind</span>
+          <span>{labels.kindLabel}</span>
           <select name="kind" onChange={(event) => setKind(event.target.value)} value={kind}>
-            <option value="all">Research and community</option>
-            <option value="research">Research only</option>
-            <option value="thread">Community only</option>
+            <option value="all">{labels.kindAll}</option>
+            <option value="research">{labels.kindResearch}</option>
+            <option value="thread">{labels.kindThread}</option>
           </select>
         </label>
 
         <label className="field">
-          <span>Sort</span>
+          <span>{labels.sortLabel}</span>
           <select name="sort" onChange={(event) => setSort(event.target.value)} value={sort}>
-            <option value="relevance">Most relevant</option>
-            <option value="newest">Newest first</option>
+            <option value="relevance">{labels.sortRelevance}</option>
+            <option value="newest">{labels.sortNewest}</option>
           </select>
         </label>
 
         <label className="field">
-          <span>Research tag</span>
+          <span>{labels.tagLabel}</span>
           <input name="tag" onChange={(event) => setTag(event.target.value)} value={tag} />
         </label>
 
         <label className="field">
-          <span>Thread category</span>
+          <span>{labels.categoryLabel}</span>
           <input name="category" onChange={(event) => setCategory(event.target.value)} value={category} />
         </label>
 
         <label className="field">
-          <span>Author</span>
+          <span>{labels.authorLabel}</span>
           <select name="author" onChange={(event) => setAuthor(event.target.value)} value={author}>
-            <option value="">Any author</option>
+            <option value="">{labels.anyAuthor}</option>
             {authors.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.displayName}
@@ -140,7 +162,7 @@ export function SearchForm({ initial, authors }: SearchFormProps) {
 
       <div className="filter-panel__actions">
         <button className="button button--primary button--large" disabled={submitting} type="submit">
-          Search
+          {labels.submit}
         </button>
       </div>
     </form>

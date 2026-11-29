@@ -4,17 +4,42 @@ import React, { useState } from "react";
 
 import type { ReportReason, ReportTargetType } from "@/src/modules/community/domain/community-types";
 
-const REASONS: { value: ReportReason; label: string }[] = [
-  { value: "spam", label: "Spam" },
-  { value: "harassment", label: "Harassment" },
-  { value: "misinformation", label: "Misinformation" },
-  { value: "off-topic", label: "Off topic" },
-  { value: "other", label: "Other" },
-];
+const REASONS: ReportReason[] = ["spam", "harassment", "misinformation", "off-topic", "other"];
+
+/** The localized report-control copy, resolved server-side and passed in as plain strings. */
+export type ReportControlsLabels = {
+  report: string;
+  reason: string;
+  detail: string;
+  submit: string;
+  cancel: string;
+  confirmed: string;
+  error: string;
+  reasons: Record<ReportReason, string>;
+};
+
+/** English fallbacks, so a surface that has not threaded labels through still renders copy. */
+const DEFAULT_LABELS: ReportControlsLabels = {
+  report: "Report",
+  reason: "Reason",
+  detail: "Detail (optional)",
+  submit: "Submit report",
+  cancel: "Cancel",
+  confirmed: "Reported. Thank you — a moderator will review it.",
+  error: "The report could not be submitted.",
+  reasons: {
+    spam: "Spam",
+    harassment: "Harassment",
+    misinformation: "Misinformation",
+    "off-topic": "Off topic",
+    other: "Other",
+  },
+};
 
 type ReportControlsProps = {
   target: ReportTargetType;
   id: string;
+  labels?: ReportControlsLabels;
 };
 
 type ApiErrorShape = {
@@ -27,7 +52,7 @@ type ApiErrorShape = {
  * The member report island. It posts to `/api/community/reports` and, on success, confirms inline —
  * a report never changes what the member sees (`member-reporting-slice.md` §6.1, §13 decision 3).
  */
-export function ReportControls({ target, id }: ReportControlsProps) {
+export function ReportControls({ target, id, labels = DEFAULT_LABELS }: ReportControlsProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReportReason>("spam");
   const [detail, setDetail] = useState("");
@@ -59,7 +84,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
       if (!response.ok) {
         const payload = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(payload?.error?.message || "The report could not be submitted.");
+        setErrorMessage(payload?.error?.message || labels.error);
         return;
       }
 
@@ -67,7 +92,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
       setReported(true);
       setOpen(false);
     } catch {
-      setErrorMessage("The report could not be submitted.");
+      setErrorMessage(labels.error);
     } finally {
       setBusy(false);
     }
@@ -76,7 +101,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
   if (reported) {
     return (
       <p className="inline-action" role="status">
-        Reported. Thank you — a moderator will review it.
+        {labels.confirmed}
       </p>
     );
   }
@@ -84,7 +109,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
   if (!open) {
     return (
       <button className="inline-link" onClick={() => setOpen(true)} type="button">
-        Report
+        {labels.report}
       </button>
     );
   }
@@ -93,21 +118,21 @@ export function ReportControls({ target, id }: ReportControlsProps) {
     <div className="form-panel">
       <div className="field-grid">
         <label className="field">
-          <span>Reason</span>
+          <span>{labels.reason}</span>
           <select
             name="reportReason"
             onChange={(event) => setReason(event.target.value as ReportReason)}
             value={reason}
           >
-            {REASONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            {REASONS.map((value) => (
+              <option key={value} value={value}>
+                {labels.reasons[value]}
               </option>
             ))}
           </select>
         </label>
         <label className="field field--full">
-          <span>Detail (optional)</span>
+          <span>{labels.detail}</span>
           <textarea
             name="reportDetail"
             onChange={(event) => setDetail(event.target.value)}
@@ -130,7 +155,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
           onClick={() => void submit()}
           type="button"
         >
-          Submit report
+          {labels.submit}
         </button>
         <button
           className="button button--ghost button--large"
@@ -138,7 +163,7 @@ export function ReportControls({ target, id }: ReportControlsProps) {
           onClick={() => setOpen(false)}
           type="button"
         >
-          Cancel
+          {labels.cancel}
         </button>
       </div>
     </div>

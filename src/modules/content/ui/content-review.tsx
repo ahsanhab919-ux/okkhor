@@ -10,6 +10,19 @@ type ContentReviewDecisionFormProps = {
   status: ResearchItemStatus;
   updatedAt: string;
   reviewable: boolean;
+  /** The resolved copy, built by the server parent so the catalog stays off the client boundary. */
+  labels: ContentReviewDecisionFormLabels;
+};
+
+/** The resolved copy the reviewer decision island renders. */
+export type ContentReviewDecisionFormLabels = {
+  error: string;
+  decided: string;
+  noteLabel: string;
+  start: string;
+  requestChanges: string;
+  publish: string;
+  saving: string;
 };
 
 type ApiErrorShape = {
@@ -29,6 +42,7 @@ export function ContentReviewDecisionForm({
   status,
   updatedAt,
   reviewable,
+  labels,
 }: ContentReviewDecisionFormProps) {
   const router = useRouter();
   const [reviewNote, setReviewNote] = useState("");
@@ -54,20 +68,20 @@ export function ContentReviewDecisionForm({
       if (!response.ok) {
         const body = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
-        setErrorMessage(body?.error?.message || "The decision could not be saved.");
+        setErrorMessage(body?.error?.message || labels.error);
         return;
       }
 
       router.refresh();
     } catch {
-      setErrorMessage("The decision could not be saved.");
+      setErrorMessage(labels.error);
     } finally {
       setBusy(false);
     }
   }
 
   if (!reviewable) {
-    return <p className="session-banner">This submission has already been decided.</p>;
+    return <p className="session-banner">{labels.decided}</p>;
   }
 
   return (
@@ -80,7 +94,7 @@ export function ContentReviewDecisionForm({
 
       <div className="field-grid">
         <label className="field field--full">
-          <span>Review note (shared with the author on request changes)</span>
+          <span>{labels.noteLabel}</span>
           <textarea
             name="reviewNote"
             onChange={(event) => setReviewNote(event.target.value)}
@@ -98,7 +112,7 @@ export function ContentReviewDecisionForm({
             onClick={() => void decide("under_review")}
             type="button"
           >
-            {busy ? "Saving..." : "Start review"}
+            {busy ? labels.saving : labels.start}
           </button>
         ) : null}
         <button
@@ -107,7 +121,7 @@ export function ContentReviewDecisionForm({
           onClick={() => void decide("changes_requested")}
           type="button"
         >
-          {busy ? "Saving..." : "Request changes"}
+          {busy ? labels.saving : labels.requestChanges}
         </button>
         <button
           className="button button--primary button--large"
@@ -115,7 +129,7 @@ export function ContentReviewDecisionForm({
           onClick={() => void decide("published")}
           type="button"
         >
-          {busy ? "Saving..." : "Publish"}
+          {busy ? labels.saving : labels.publish}
         </button>
       </div>
     </section>

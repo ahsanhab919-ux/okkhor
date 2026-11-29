@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
+import { WorkspaceShell } from "../workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +21,12 @@ type SettingsLayoutProps = {
  * The `/settings` shell. The edge middleware already rejects unauthenticated requests; the page and
  * the settings endpoint re-check the session defensively (`settings-slice.md` §7).
  */
-export default function SettingsLayout({ children }: SettingsLayoutProps) {
+export default async function SettingsLayout({ children }: SettingsLayoutProps) {
+  const locale = await getLocale();
+
   return (
-    <ProtectedWorkspaceShell eyebrow="YOUR SETTINGS" title="Settings">
+    <WorkspaceShell eyebrow={t(locale, "layout.settings.eyebrow")} title={t(locale, "layout.settings.title")}>
       {children}
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

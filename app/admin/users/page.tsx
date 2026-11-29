@@ -4,7 +4,7 @@ import React from "react";
 
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import type { MemberRosterEntry, UserRole } from "@/src/modules/identity/domain/auth-types";
-import { ProtectedWorkspaceShell } from "@/src/modules/identity/ui/protected-workspace-shell";
+import { WorkspaceShell } from "@/app/workspace-shell";
 
 import { getCommunityViewer } from "../../community-session";
 
@@ -51,7 +51,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
     return (
-      <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="User Management">
+      <WorkspaceShell eyebrow="ADMINISTRATION" title="User Management">
         <section className="content-band" role="alert">
           <div className="section-heading">
             <div>
@@ -65,7 +65,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
             </p>
           </div>
         </section>
-      </ProtectedWorkspaceShell>
+      </WorkspaceShell>
     );
   }
 
@@ -81,7 +81,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
   ];
 
   return (
-    <ProtectedWorkspaceShell eyebrow="ADMINISTRATION" title="User Management">
+    <WorkspaceShell eyebrow="ADMINISTRATION" title="User Management">
       <section className="content-band">
         <header className="page-hero">
           <div>
@@ -172,6 +172,6 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
           </div>
         )}
       </section>
-    </ProtectedWorkspaceShell>
+    </WorkspaceShell>
   );
 }

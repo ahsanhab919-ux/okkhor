@@ -2,6 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { renderServer } from "@/tests/support/render-server";
+
 import AdminCommunityLayout from "@/app/admin/community/layout";
 import AdminCommunityPage from "@/app/admin/community/page";
 import AdminCommunityThreadPage from "@/app/admin/community/[id]/page";
@@ -97,7 +99,7 @@ describe("community moderation pages", () => {
   it("renders the restricted screen for a non-administrator", async () => {
     await signInAs(["learner"]);
 
-    render(await AdminCommunityLayout({ children: <p>Queue body</p> }));
+    await renderServer(AdminCommunityLayout({ children: <p>Queue body</p> }));
 
     expect(await screen.findByText(/Administrator access required/i)).toBeInTheDocument();
     expect(screen.queryByText("Queue body")).toBeNull();
@@ -108,7 +110,7 @@ describe("community moderation pages", () => {
     await seedThread("t1", "Visible thread");
     await seedThread("t2", "Hidden thread", "hidden");
 
-    render(await AdminCommunityPage());
+    await renderServer(AdminCommunityPage());
 
     expect(screen.getByRole("link", { name: /Visible thread/i })).toHaveAttribute(
       "href",
@@ -134,7 +136,7 @@ describe("community moderation pages", () => {
       moderationState: "hidden",
     });
 
-    render(await AdminCommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(AdminCommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getByText("Hidden reply body")).toBeInTheDocument();
     expect(screen.getByText("Hidden")).toBeInTheDocument();
@@ -144,7 +146,7 @@ describe("community moderation pages", () => {
     await signInAs(["learner"]);
     await seedThread("t1", "Locked thread", "visible", true);
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getByText(/This thread is locked/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Post reply/i })).toBeNull();
@@ -163,7 +165,7 @@ describe("community moderation pages", () => {
       moderationState: "visible",
     });
 
-    render(await CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
 
     expect(screen.getByRole("button", { name: "Lock" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Hide" })).toHaveLength(2);
