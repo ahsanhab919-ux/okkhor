@@ -185,6 +185,25 @@ Steps 3–6 are now **implemented** as workstream **W2**:
   **done** (`tests/unit/operational-calendar-readiness.test.ts`,
   `tests/integration/operational-calendar-routes.test.ts`)
 
+Steps 3–6 above concern the **calendar** itself. Separately, W2 also delivered the minimal **recurring
+job runner** the `ADR-008` model implies — the scheduling seam that lets an advisory, opt-in
+behaviour run on a clock. It lives in the composition root, **not** in the `operational-calendar`
+module (which stays API-only and untouched):
+
+- `app/scheduler/recurring-job-runner.ts` — cadence only: a fixed tick, a per-job interval guard, no
+  overlap of the same job, and per-job failure isolation; the last-attempt map is in-memory and resets
+  on restart, so it is never a correctness guarantee.
+- `app/scheduler/scheduled-jobs.ts` — the schedule; currently one job, `weekly-roundups`, on a
+  one-ISO-week interval.
+- `instrumentation.ts` — starts the runner once per server boot, behind one positive guard whose first
+  term is `process.env.NEXT_RUNTIME === "nodejs"` (so the edge compilation dead-code-eliminates the
+  Node-only producer graph) and skipped during the production build phase or when
+  `OPERATIONAL_SCHEDULER_ENABLED = false`.
+
+The runner makes **no** user-visible change on its own and performs **no** autonomous action — it
+only triggers the opt-in weekly digest producer (W1.1). It does not warm a cache, warm a manifest, or
+reduce jobs; those remain the human-confirmed, reversible actions above.
+
 ## 8. Illustrative Entries
 
 Provided for shape only; not authoritative dates.

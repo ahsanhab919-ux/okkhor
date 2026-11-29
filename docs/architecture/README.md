@@ -41,13 +41,26 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `community-ranking-slice.md` - twenty-eighth product slice: community ranking — an anonymous thread up/down vote and derived score, the Trending/Newest/Top sorts (`newest` keyset-paginated, `top`/`trending` bounded score leaderboards), and a live "Recent Comments" rail, as a widened `community` module (status: Implemented)
 - `notification-preferences-slice.md` - twenty-ninth product slice: notification-preferences enforcement — the persisted `emailDispatch`/`systemPush` toggles made to govern delivery at the composition-root producer seams, no new module, table, or endpoint (workstream W1; status: `Implemented`)
 - `thread-saves-slice.md` - thirtieth product slice: saved community threads — an idempotent save/unsave with a viewer-scoped `savedByViewer` flag and a saved-thread filter, as a widened `community` module (workstream W4; status: `Implemented`)
-- `weekly-roundups-slice.md` - thirty-second product slice: the opt-in weekly roundups digest producer, honouring `weeklyRoundups` (default off) and `emailDispatch`, gated on the `ADR-008` scheduler (workstream W1.1; status: `Partially implemented` — producer delivered, callable but unscheduled)
+- `weekly-roundups-slice.md` - thirty-second product slice: the opt-in weekly roundups digest producer, honouring `weeklyRoundups` (default off) and `emailDispatch`, scheduled by the `ADR-008` in-repo runner (workstream W1.1; status: `Implemented`)
 - `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI via an in-repo catalog + t() helper (request-scoped cookie locale, English default), delivered strictly last (workstream W3; status: `Implemented`)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 
 ## Expected Future Additions
 
-The only remaining designed work is wiring the weekly-roundups digest to a scheduler:
+No designed workstream remains. **W1.1 — the weekly-roundups digest — is now `Implemented`**: the
+`ADR-008` in-repo runner (`app/scheduler/**`, started from `instrumentation.ts`) calls the delivered
+`deliverWeeklyRoundups` producer on a weekly cadence, so the digest actually sends
+([weekly-roundups-slice.md](weekly-roundups-slice.md)).
 
-- **W1.1 (remaining)** — wire the delivered `deliverWeeklyRoundups` producer to the `ADR-008` operational-calendar scheduler so the digest actually sends; the producer itself shipped ([weekly-roundups-slice.md](weekly-roundups-slice.md))
+What is left is the set of **honest omissions** named *inside* individual slices, each gated on a
+trigger rather than scheduled work — they are not queued here:
+
+- **Timed session reminders** (journal-club-sessions-slice.md §4, §10) — now unblocked in principle
+  by the runner, but not designed as a slice.
+- **Scheduled/timed publication** (content-review-slice.md §4) — needs the same kind of schedule.
+- **Broadcast scheduling / segmentation** (broadcast-center-slice.md §4) — deferred.
+- **Per-type notification preferences** beyond `emailDispatch` (notifications-slice.md,
+  notification-preferences-slice.md §4) — a general per-type model is deferred.
+- **Per-member personalised digests** (weekly-roundups-slice.md §4, §13 O3) — needs per-member
+  activity reads that do not exist.
 

@@ -371,6 +371,15 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - how long a single email send may run before it is aborted
 - default: `10000`
 
+### `OPERATIONAL_SCHEDULER_ENABLED`
+
+- supported values: anything other than the literal string `false` enables the scheduler; the literal `false` disables it
+- gates the in-repo `ADR-008` recurring-job runner started from `instrumentation.ts` once per server boot
+- when disabled, no recurring job is registered and no timer is created — the weekly-roundups digest producer is simply never called
+- the runner only ever reaches the composition root (`app/scheduler/**`); it warms no cache, warms no manifest, and reduces no jobs — it triggers the opt-in weekly digest producer ([weekly-roundups-slice.md](architecture/weekly-roundups-slice.md), [operational-calendar.md](architecture/operational-calendar.md) §7)
+- the start is also skipped during the production build phase and when `NEXT_RUNTIME` is not `nodejs` (so the edge compilation never pulls the Node-only producer graph); there is no separate variable for those — they are runtime phases, not configuration
+- default: unset (enabled)
+
 ## Migration Operations
 
 - apply migrations: `npm run db:migrate`
