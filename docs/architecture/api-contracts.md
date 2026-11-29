@@ -1104,6 +1104,42 @@ session; session-checked from `okkhor_access`. See [broadcast-center-slice.md](b
   administrator), `COMMUNICATIONS_VALIDATION_FAILED` (400 — a missing id or an unknown status),
   `COMMUNICATIONS_NOT_FOUND` (404 — an unknown id), `COMMUNICATIONS_UNKNOWN` (500).
 
+### 4.68 `GET /api/auth/sessions`
+
+Lists the caller's **own** active sessions, newest first. Requires an authenticated session;
+session-checked from `okkhor_access`. See [security-settings-slice.md](security-settings-slice.md) §6.1.
+
+- **Success** `200`: `{ "sessions": [ { "id", "createdAt", "expiresAt", "isCurrent" } ] }`. Only
+  sessions that are neither revoked nor expired are listed; `isCurrent` marks the session the caller is
+  using (from their access token). The response never carries the refresh-token hash or the user id, and
+  another member's session can never appear.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `AUTH_UNKNOWN` (500).
+
+### 4.69 `DELETE /api/auth/sessions/[id]`
+
+Revokes one of the caller's **own** sessions. Requires an authenticated session; session-checked from
+`okkhor_access`. See [security-settings-slice.md](security-settings-slice.md) §6.2.
+
+- **Success** `200`: `{ "session": { "id", "revokedAt" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `AUTH_SESSION_NOT_FOUND` (404 — the id is
+  unknown **or** owned by another member; the two are indistinguishable so the endpoint cannot be used
+  to probe for foreign session ids), `AUTH_UNKNOWN` (500).
+
+### 4.70 `PATCH /api/auth/password`
+
+Changes the caller's own password. Requires an authenticated session; session-checked from
+`okkhor_access`. See [security-settings-slice.md](security-settings-slice.md) §6.3.
+
+- **Request:** `{ "currentPassword": "…", "newPassword": "…" }`. `currentPassword` is required and
+  non-empty; `newPassword` must meet the same policy as registration (at least 8 characters, with a
+  letter and a number). Unknown keys are stripped.
+- **Success** `200`: `{ "changed": true }`. On success the route **revokes every session except the
+  caller's current one**, so a password change signs other devices out without ejecting the person who
+  just changed it.
+- **Errors:** `AUTH_VALIDATION_FAILED` (400 — a missing current password or a new password that fails
+  the policy), `AUTH_PASSWORD_MISMATCH` (400 — the current password is wrong; nothing is written),
+  `AUTH_UNAUTHORIZED` (401 — no/invalid session), `AUTH_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1137,7 +1173,9 @@ request). See [data-models.md](data-models.md) §5.2 and `docs/configuration.md`
 | `AUTH_TOKEN_INVALID` | 401 | Refresh token invalid |
 | `AUTH_TOKEN_EXPIRED` | 401 | Token expired |
 | `AUTH_RESET_INVALID` | 400 | Reset token unknown, used, or expired |
+| `AUTH_PASSWORD_MISMATCH` | 400 | The supplied current password is incorrect (`PATCH /api/auth/password`) |
 | `AUTH_FORBIDDEN` | 403 | Authenticated user lacks the required role (e.g. a non-admin role grant) |
+| `AUTH_SESSION_NOT_FOUND` | 404 | The session id is unknown or not owned by the caller |
 | `AUTH_RATE_LIMITED` | 429 | Rate-limit budget exceeded |
 | `AUTH_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
@@ -1388,6 +1426,15 @@ re-checks the session and redirects to `/auth?next=/settings` without one (see
 session defensively and return `AUTH_UNAUTHORIZED` (401) without one — there is no role
 requirement, because a member edits only their own preferences. The Account section reuses
 `PATCH /api/auth/profile` (§4.33) to edit the display name and email.
+
+`/settings/security` is covered by the same `/settings/:path*` matcher at the edge; the page resolves
+the viewer and redirects to `/auth?next=/settings/security` without one (see
+[security-settings-slice.md](security-settings-slice.md) §6–§7). The three security endpoints
+(§4.68–§4.70) re-check the session defensively and return `AUTH_UNAUTHORIZED` (401) without one — there
+is **no role requirement**, because a member manages only their own sessions and password, and there is
+no administrator path into another member's sessions. A foreign or unknown session id returns
+`AUTH_SESSION_NOT_FOUND` (404). **No middleware change is needed** — the route is already inside the
+`/settings/:path*` matcher.
 
 `/feedback` is covered by the `/feedback/:path*` matcher at the edge; the layout additionally
 resolves the session and renders the page inside the protected workspace chrome, and the page

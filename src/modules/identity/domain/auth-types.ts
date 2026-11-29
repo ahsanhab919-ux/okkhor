@@ -63,6 +63,18 @@ export type AuthSessionRecord = {
   revokedAt?: string;
 };
 
+/**
+ * A session as its owner sees it on the Security settings screen: never the refresh-token hash or
+ * the user id, just when the session started, when it expires, and whether it is the one the owner
+ * is currently using (`security-settings-slice.md` §5).
+ */
+export type ActiveSessionSummary = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+};
+
 export type PasswordResetRecord = {
   id: string;
   userId: string;

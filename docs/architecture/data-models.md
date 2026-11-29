@@ -17,7 +17,7 @@ and the contract every repository implementation must satisfy.
 
 ## 2. Domain Types
 
-Identity types are defined in `src/modules/identity/domain/auth-types.ts` (§2.1–§2.5),
+Identity types are defined in `src/modules/identity/domain/auth-types.ts` (§2.1–§2.5, §2.22),
 content types in `src/modules/content/domain/content-types.ts` (§2.6), verification types
 in `src/modules/verification/domain/verification-types.ts` (§2.7), community types in
 `src/modules/community/domain/community-types.ts` (§2.8), library types in
@@ -721,6 +721,24 @@ announcement with `COMMUNICATIONS_VALIDATION_FAILED` and an unknown id with `COM
 one `announcement` `Notification` per recipient in the target segment (de-duplicated by
 `dedupeKey: announcement:<id>`), created at the composition root — the `communications` module itself
 imports no other domain module.
+
+### 2.22 `ActiveSessionSummary` (identity)
+
+A session as its **owner** sees it on the Security settings screen — the read model behind
+`GET /api/auth/sessions` and `/settings/security`. Like `PublicProfile` (§2.1) it is a projection of a
+stored record, not a stored record itself: it is derived from the owner's own `AuthSessionRecord`s and
+deliberately drops the refresh-token hash and the user id, so no token material or ownership key ever
+reaches the client.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | The `AuthSessionRecord.id` |
+| `createdAt` | `string` (ISO) | When the session started |
+| `expiresAt` | `string` (ISO) | The refresh-token lifetime |
+| `isCurrent` | `boolean` | `true` for the session the owner is using (from their access token) |
+
+`listActiveSessions` returns only sessions that are neither revoked nor expired, newest first
+([security-settings-slice.md](security-settings-slice.md) §5, §6.1).
 
 ## 3. PostgreSQL Schema
 
