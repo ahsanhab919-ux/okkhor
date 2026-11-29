@@ -784,6 +784,19 @@ Current dependency edges (verified in code):
   hub's sort tabs and "Recent Comments" rail are composed in `app/community/page.tsx`, the only
   composition root. `community` still imports identity **types only** and no other domain module
   ([community-ranking-slice.md](community-ranking-slice.md) §7, §8).
+- The **notification-preferences slice** adds **no new module** and **no new cross-module edge**. It
+  adds one composition-root helper, `app/api/notification-preferences.ts`, whose
+  `resolveNotificationDelivery(recipientId, destination)` reads the recipient's `MemberPreferences`
+  through `settings`' existing public `getPreferences` use case (with a minimal `SettingsActor`
+  `{ id, roles: [] }`) and returns the delivery decision — a `deliver` boolean gate plus a possibly
+  email-stripped `NotificationDestination`. The five existing producers
+  (`app/api/community/notify-producers.ts`, `app/api/content/notify-producers.ts`,
+  `app/api/verification/notify-producers.ts`, `app/api/sessions/session-notify.ts`, and
+  `app/api/communications/broadcast-producers.ts`) each call it immediately before their
+  `createNotification`, so the `settings`↔`notifications` join lives only at the composition root:
+  `settings` never imports `notifications` and vice versa, and neither the `notifications` nor the
+  `platform` module changes ([notification-preferences-slice.md](notification-preferences-slice.md)
+  §8, §13).
 
 Rules that follow:
 

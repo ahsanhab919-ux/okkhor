@@ -1,6 +1,6 @@
 # Notification Preferences Slice
 
-- Status: `Proposed` (twenty-ninth product slice; decisions recorded in §13)
+- Status: `Implemented` (twenty-ninth product slice; decisions recorded in §13)
 - Related ADRs: `ADR-001` (Modular Monolith), `ADR-002` (Next.js App Router), `ADR-004` (Persistence Driver Selection), `ADR-009` (NB-UX)
 - Related slice notes: `settings-slice.md`, `notifications-slice.md`, `reply-notifications-slice.md`, `verification-notifications-slice.md`, `broadcast-center-slice.md`, `journal-club-sessions-slice.md`
 - Owner: `Engineering Lead`

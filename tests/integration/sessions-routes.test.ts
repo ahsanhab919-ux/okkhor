@@ -19,6 +19,10 @@ import {
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
 import type { JournalClubSession } from "@/src/modules/sessions/domain/session-types";
 import { resetSessionStoreForTesting } from "@/src/modules/sessions/infrastructure/session-store";
+import {
+  getMemorySettingsRepository,
+  resetSettingsStoreForTesting,
+} from "@/src/modules/settings/infrastructure/settings-store";
 
 const SESSIONS_URL = "http://localhost/api/sessions";
 const FUTURE = "2030-01-01T09:00:00.000Z";
@@ -100,6 +104,7 @@ describe("sessions routes", () => {
     resetSessionStoreForTesting();
     resetNotificationStoreForTesting();
     resetLogNotificationChannelForTesting();
+    resetSettingsStoreForTesting();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -275,6 +280,69 @@ describe("sessions routes", () => {
     const inbox = await listNotifications({ id: learner.userId });
 
     expect(inbox.filter((notification) => notification.type === "session_cancelled")).toHaveLength(1);
+  });
+
+  it("creates no confirmation when the member turned system push off", async () => {
+    await publishItem("item-1");
+    const scholar = await persona("01710000001", ["scholar"]);
+    const learner = await persona("01712345678");
+
+    const { body } = await scheduleFor(scholar.token);
+    const sessionId = body.session.id;
+
+    await getMemorySettingsRepository().upsertPreferences({
+      userId: learner.userId,
+      theme: "dark",
+      fontScale: 16,
+      emailDispatch: true,
+      systemPush: false,
+      weeklyRoundups: false,
+      screenReaderOptimized: false,
+      updatedAt: "2026-11-29T00:00:00.000Z",
+    });
+
+    expect(await rsvpFor(learner.token, sessionId, "going")).toBe(200);
+    expect(await listNotifications({ id: learner.userId })).toHaveLength(0);
+    expect(getLastNotificationMessageForTesting()).toBeUndefined();
+  });
+
+  it("keeps the confirmation but drops the email contact point when email dispatch is off", async () => {
+    await publishItem("item-1");
+    const scholar = await persona("01710000001", ["scholar"]);
+    const registered = await registerUser({
+      phoneNumber: "01712345678",
+      displayName: "Session Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "learner@example.com",
+    });
+    const learner = { token: registered.tokens.accessToken, userId: registered.user.id };
+
+    const { body } = await scheduleFor(scholar.token);
+    const sessionId = body.session.id;
+
+    await getMemorySettingsRepository().upsertPreferences({
+      userId: learner.userId,
+      theme: "dark",
+      fontScale: 16,
+      emailDispatch: false,
+      systemPush: true,
+      weeklyRoundups: false,
+      screenReaderOptimized: false,
+      updatedAt: "2026-11-29T00:00:00.000Z",
+    });
+
+    expect(await rsvpFor(learner.token, sessionId, "going")).toBe(200);
+
+    const inbox = await listNotifications({ id: learner.userId });
+
+    expect(inbox.filter((notification) => notification.type === "session_confirmed")).toHaveLength(1);
+
+    const delivered = getLastNotificationMessageForTesting();
+
+    expect(delivered?.destination.phoneNumber).toContain("1712345678");
+    expect(delivered?.destination.email).toBeUndefined();
   });
 
   it("keeps the session response when notification delivery fails", async () => {
