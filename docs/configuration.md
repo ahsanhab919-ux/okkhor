@@ -25,6 +25,7 @@
 21. Set `PAYMENTS_STORAGE_DRIVER=postgres` (the example default) for durable revenue entries (the `/admin/payments` console); use `memory` only for non-durable local work.
 22. Set `VIDEO_STORAGE_DRIVER=postgres` (the example default) for durable video productions (the `/admin/video` studio); use `memory` only for non-durable local work.
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
+24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
 
 ## Local PostgreSQL
 
@@ -207,6 +208,16 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
 - outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
 - it selects the announcement store only (`/admin/communications`); Broadcast Center administration is administrator-only and announcements carry no credential and no personal data. Publishing fans out through the `notifications` module, so notification delivery is governed by the notification channel variables above
+
+### `OPERATIONAL_CALENDAR_STORAGE_DRIVER`
+
+- supported values: `auto`, `memory`, `postgres`
+- selects the `operational-calendar` module's repository only; it is independent of `AUTH_STORAGE_DRIVER`, `CONTENT_STORAGE_DRIVER`, `VERIFICATION_STORAGE_DRIVER`, `COMMUNITY_STORAGE_DRIVER`, `SEARCH_STORAGE_DRIVER`, `LIBRARY_STORAGE_DRIVER`, `NOTIFICATIONS_STORAGE_DRIVER`, `SESSIONS_STORAGE_DRIVER`, `MEDIA_STORAGE_DRIVER`, `SETTINGS_STORAGE_DRIVER`, `FEEDBACK_STORAGE_DRIVER`, `CURRICULUM_STORAGE_DRIVER`, `PAYMENTS_STORAGE_DRIVER`, `VIDEO_STORAGE_DRIVER`, and `COMMUNICATIONS_STORAGE_DRIVER`
+- `postgres` forces the PostgreSQL repository and requires `DATABASE_URL`; this is the example default
+- `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
+- `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
+- outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+- it selects the operational-calendar event store and its recorded preparation actions only (`/api/operational-calendar/**`); calendar administration is administrator-only, entries carry no personal data (region is geographical only), and a recorded action is a human-confirmed, reversible record — the platform does not itself warm a cache, warm a manifest, or reduce jobs
 
 ### `MEDIA_OBJECT_DRIVER`
 

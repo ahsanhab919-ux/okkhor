@@ -579,14 +579,47 @@ resolved in the composition root (`app/api/communications/communications-actor.t
 mirroring `app/api/community/notify-producers.ts`, so `communications` imports no other domain module
 ([broadcast-center-slice.md](broadcast-center-slice.md) §7, §8).
 
+### 5.19 `operational-calendar` — implemented, fully layered (API-only)
+
+```
+src/modules/operational-calendar/
+  domain/         calendar-types.ts             (CalendarEvent + readiness/action types + repository contract)
+                  calendar-config.ts            (timezone/lead-time constants + driver selector)
+                  calendar-checklist.ts         (the fixed readiness checklist + action definitions)
+                  calendar-readiness.ts         (the pure readiness engine — the trigger rule, §4)
+                  calendar-errors.ts
+                  calendar-authorization.ts     (canManageCalendar — the admin gate)
+                  calendar-schemas.ts           (create-event / record-action schemas)
+  application/    calendar-service.ts           (list + parse + create + readiness + record use cases)
+  infrastructure/ calendar-repository.ts        (driver selector)
+                  calendar-store.ts             (in-memory repository)
+                  postgres-calendar-repository.ts
+  api/            calendar-http.ts              (response + error shaping)
+```
+
+`operational-calendar` owns the `ADR-008` operational calendar: one row per event in its
+`operational_calendar_events` table (the fourteen §3 fields) plus a recorded-action row per
+human-confirmed, reversible preparation action in `operational_calendar_actions`, and a pure
+readiness view derived from the §4 trigger rule (`readinessStart = windowStart - leadTime(...)`,
+floor 24 hours). It is deliberately **API-only** — no `ui` island and no page — because it exposes
+internal operational data rather than a member-facing surface
+([operational-calendar.md](operational-calendar.md) §6). It depends on `platform` for the shared
+Postgres pool config (`postgres-calendar-repository.ts` imports `getPostgresPoolConfig`) — the same
+leaf edge the other storage modules use — and imports identity **types only** (`UserRole`). It adds
+no edge to any other domain module: the `/api/operational-calendar/**` routes are composed in
+`app/**` and the actor is resolved in `app/api/operational-calendar/calendar-actor.ts`, so
+`operational-calendar` imports no other module. A recorded action is a **record of a
+human-confirmed decision**, never an automation — the module does not warm a cache, warm a
+manifest, or reduce jobs itself ([operational-calendar.md](operational-calendar.md) §6, §10).
+
 ## 6. Cross-Module Rules
 
 Current dependency edges (verified in code):
 
 - `app/**` (routes, pages) depends on `identity`, `platform`, `experience`, `content`,
   `verification`, `community`, `search`, `summarization`, `library`, `notifications`,
-  `sessions`, `media`, `settings`, `feedback`, `curriculum`, `payments`, `video`, and
-  `communications`.
+  `sessions`, `media`, `settings`, `feedback`, `curriculum`, `payments`, `video`,
+  `communications`, and `operational-calendar`.
 - `identity` depends on `platform` for the ephemeral store (`auth-rate-limit.ts` imports
   `getEphemeralStore`) and for the notification port (the password-reset use case imports
   `getNotificationChannels`). Both are the same existing `identity → platform` edge; the slice
@@ -814,6 +847,15 @@ Current dependency edges (verified in code):
   `settings` never imports `notifications` and vice versa, and neither the `notifications` nor the
   `platform` module changes ([notification-preferences-slice.md](notification-preferences-slice.md)
   §8, §13).
+- The **operational-calendar workstream (W2)** adds one new module (`operational-calendar`,
+  §5.19) and one edge: `operational-calendar` depends on `platform` for the shared Postgres pool
+  config (`postgres-calendar-repository.ts` imports `getPostgresPoolConfig`) — the same leaf edge
+  the other storage modules use — and imports identity **types only** (`UserRole`). It adds no edge
+  to any domain module: the `/api/operational-calendar/**` routes are composed in `app/**`, and the
+  actor is resolved in `app/api/operational-calendar/calendar-actor.ts`, so `operational-calendar`
+  imports no other module. It ships no `ui` island (the surface is API-only), and a recorded
+  preparation action is a human-confirmed, reversible record — the module never warms a cache, warms
+  a manifest, or reduces jobs itself ([operational-calendar.md](operational-calendar.md) §6, §10).
 
 Rules that follow:
 

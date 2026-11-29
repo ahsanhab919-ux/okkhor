@@ -311,6 +311,23 @@ other. A preferences-read failure is logged and swallowed, failing **open** to n
 store blip can never silently drop a notification
 ([notification-preferences-slice.md](notification-preferences-slice.md) §3, §8, §13).
 
+The **operational-calendar workstream (W2)** delivers `ADR-008`'s rollout Steps 3–6 as a genuine new
+module (`operational-calendar`), API-only with no page or island. It stores one
+`operational_calendar_events` row per known regional demand event — exactly the fourteen §3 fields,
+from `windowStart`/`windowEnd` and an explicit IANA `timezone` through `confidence`, `expectedImpact`,
+`criticalPaths`, and an `expiresAt` required for every ad-hoc (`recurrence: none`) entry — behind its
+own driver variable (`OPERATIONAL_CALENDAR_STORAGE_DRIVER`). A pure readiness engine
+(`calendar-readiness.ts`) applies the §4 trigger rule — `readinessStart = windowStart − leadTime`, with
+the handbook's 24-hour floor and impact-scaled lead times (`high` = 72h) — to classify each event as
+`scheduled`, `watching`, `open`, `in_window`, `closed`, or `expired`, and the readiness view surfaces
+the fixed §5 checklist beside the open events. The only write beyond an event is a **recorded
+preparation action**: `GET`/`POST /api/operational-calendar/actions` records a human-confirmed,
+reversible action (`warm_cache`, `warm_manifest`, or `reduce_background_jobs`) in
+`operational_calendar_actions`. The module never itself warms a cache, warms a manifest, or reduces a
+job — that would be autonomous user-visible degradation, which `ADR-008` §6 forbids — so it records
+the human decision and leaves execution to the operator
+([operational-calendar.md](operational-calendar.md) §4, §6, §10).
+
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
@@ -381,6 +398,7 @@ visibility — only an explicit hide/restore action does
 | `payments` | `src/modules/payments/**` | Administrator payments & revenue for the `/admin/payments` surface: a whole-taka revenue ledger with a `pending → settled` lifecycle | Implemented |
 | `video` | `src/modules/video/**` | Administrator video studio for the `/admin/video` surface: a video production tracker with a `queued → in_production → published` lifecycle | Implemented |
 | `communications` | `src/modules/communications/**` | Administrator Broadcast Center for the `/admin/communications` surface: an announcement composer with a `draft → published` lifecycle whose publish fans out one notification per segment recipient | Implemented |
+| `operational-calendar` | `src/modules/operational-calendar/**` | `ADR-008` operational calendar for the `/api/operational-calendar/**` surface (API-only): durable regional demand events, a readiness view derived from the 24-hour trigger rule, and recorded reversible preparation actions | Implemented |
 
 Planned domains (Search, Recommendations, Localization, Analytics, Rules
 Engine, Operational Intelligence) do not exist yet and must not be simulated ahead of a
@@ -413,7 +431,8 @@ triggering workload. See `ADR_IMPLEMENTATION_GAP_AUDIT.md` for the current per-A
 ## 10. Recommended Next Step
 
 The next architectural work should follow the triggers recorded per ADR rather than
-speculation: adopt `ADR-008`'s first recorded step (calendar model + readiness checklist) as
-the next planning artifact. `ADR-003`'s storage boundary is now realised (the `media` slice), so
-only its transcoding/CDN layers wait on their workloads; keep `ADR-006` / `ADR-007` deferred until
-their workloads appear.
+speculation. `ADR-008`'s rollout Steps 3–6 are now realised — the `operational-calendar` module
+(workstream W2) closes its opened gate — so the next planning artifact is the weekly-roundups
+digest (workstream W1.1), whose scheduler foundation that module now provides. `ADR-003`'s storage
+boundary is now realised (the `media` slice), so only its transcoding/CDN layers wait on their
+workloads; keep `ADR-006` / `ADR-007` deferred until their workloads appear.

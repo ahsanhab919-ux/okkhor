@@ -9,7 +9,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `api-contracts.md` - the HTTP surface, request/response shapes, error envelope, and cookies
 - `data-models.md` - domain types, PostgreSQL schema, in-memory store, and driver selection
 - `server-vs-client-components.md` - server-first rendering rules and the client-island inventory (`ADR-002`)
-- `operational-calendar.md` - calendar model and readiness checklist for regional demand events (`ADR-008`; gate opened `2026-11-29` — Steps 3–6 in delivery as workstream W2)
+- `operational-calendar.md` - thirty-first workstream: the `ADR-008` operational-calendar module — a durable calendar of known regional demand events, a readiness view derived from the 24-hour trigger rule, and reversible human-confirmed preparation actions (workstream W2; status: `Implemented`)
 - `authentication-backend-slice.md` - auth domain flow, persistence behavior, migration workflow, and validation notes
 - `content-comprehension-slice.md` - first product slice: research-item read path (status: Implemented; read path only)
 - `content-authoring-slice.md` - second product slice: create/edit/publish research items (status: Implemented)
@@ -49,7 +49,6 @@ Store system design, module contracts, failure handling, and architecture-specif
 
 The remaining workstreams are designed and awaiting implementation, in delivery order:
 
-- **W2** — the `ADR-008` operational-calendar + readiness foundation (the thirty-first workstream; [operational-calendar.md](operational-calendar.md) §10–§12)
-- **W1.1** — the weekly roundups digest (the thirty-second product slice; gated on W2's scheduler; [weekly-roundups-slice.md](weekly-roundups-slice.md))
+- **W1.1** — the weekly roundups digest (the thirty-second product slice; its scheduler foundation now exists in W2's operational-calendar module; [weekly-roundups-slice.md](weekly-roundups-slice.md))
 - **W3** — Bangla copy localization (the thirty-third product slice; strictly last; [bangla-localization-slice.md](bangla-localization-slice.md))
 

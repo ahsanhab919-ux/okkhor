@@ -1205,6 +1205,98 @@ See [thread-saves-slice.md](thread-saves-slice.md).
   `COMMUNITY_UNKNOWN` (500). No new error codes are introduced; the save reuses the existing
   community codes.
 
+### 4.74 `GET` / `POST /api/operational-calendar/events`
+
+Lists the operational-calendar events, or creates one. Both require an authenticated session holding
+the `admin` role (the calendar is administrator-only internal operational data). See
+[operational-calendar.md](operational-calendar.md).
+
+- **`GET /api/operational-calendar/events`** returns every stored event, ordered by `windowStart`
+  ascending. **Success** `200`:
+
+  ```json
+  { "events": [ { "id": "…", "name": "Eid-ul-Fitr 2027", "windowStart": "…", "windowEnd": "…", "timezone": "Asia/Dhaka", "region": "BD", "recurrence": "annual", "recurrenceRule": "per-year lunar date", "confidence": "high", "expectedImpact": "high", "criticalPaths": ["auth", "playback"], "expiresAt": "…", "owner": "Engineering Lead", "notes": "…" } ] }
+  ```
+
+- **`POST /api/operational-calendar/events`** creates one event. **Request** (the §3 fields beyond
+  `id`, all camelCase):
+
+  ```json
+  {
+    "name": "Eid-ul-Fitr 2027",
+    "windowStart": "2027-03-19T00:00:00.000Z",
+    "windowEnd": "2027-03-21T00:00:00.000Z",
+    "timezone": "Asia/Dhaka",
+    "region": "BD",
+    "recurrence": "annual",
+    "recurrenceRule": "per-year lunar date",
+    "confidence": "high",
+    "expectedImpact": "high",
+    "criticalPaths": ["auth", "playback"],
+    "expiresAt": "2027-03-25T00:00:00.000Z",
+    "owner": "Engineering Lead",
+    "notes": "prior-year observation"
+  }
+  ```
+
+  `timezone` must be a valid IANA zone; `windowEnd` must be after `windowStart`; a recurring
+  (`recurrence != "none"`) event must carry `recurrenceRule`; an ad-hoc (`recurrence: "none"`) event
+  must carry `expiresAt`. `criticalPaths` defaults to `[]`. **Success** `201`:
+
+  ```json
+  { "event": { "id": "…", "name": "Eid-ul-Fitr 2027" } }
+  ```
+
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `CALENDAR_FORBIDDEN` (403 — the caller does not hold the
+  `admin` role), `CALENDAR_VALIDATION_FAILED` (400), `CALENDAR_UNKNOWN` (500).
+
+### 4.75 `GET /api/operational-calendar/readiness`
+
+Returns the readiness view: every event paired with its resolved readiness state and the fixed §5
+checklist. Requires an authenticated session holding the `admin` role. See
+[operational-calendar.md](operational-calendar.md) §4.
+
+- **Success** `200`:
+
+  ```json
+  { "view": [ { "event": { "id": "…" }, "readiness": { "state": "open", "readinessStart": "…", "leadTimeHours": 72, "hoursUntilWindow": 24 }, "checklist": { "preWindow": ["…"], "twentyFourHour": ["…"], "duringWindow": ["…"], "exitCriteria": ["…"] }, "actions": [ { "kind": "warm_cache", "label": "…", "description": "…", "reversible": true, "rollback": "…" } ] } ] }
+  ```
+
+  `state` is one of `scheduled`, `watching`, `open`, `in_window`, `closed`, or `expired`. Events in
+  `open`/`in_window` are ordered first, then by `windowStart` ascending.
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `CALENDAR_FORBIDDEN` (403), `CALENDAR_UNKNOWN` (500).
+
+### 4.76 `GET` / `POST /api/operational-calendar/actions`
+
+Records a human-confirmed, reversible preparation action, or lists the actions recorded for one
+event. Both require an authenticated session holding the `admin` role. See
+[operational-calendar.md](operational-calendar.md) §6.
+
+- **`GET /api/operational-calendar/actions?eventId=<id>`** lists the actions recorded for the event,
+  ordered by `createdAt` ascending. **Success** `200`:
+
+  ```json
+  { "actions": [ { "id": "…", "eventId": "…", "kind": "warm_cache", "confirmedBy": "…", "note": "…", "createdAt": "…" } ] }
+  ```
+
+- **`POST /api/operational-calendar/actions`** records one action. **Request:**
+
+  ```json
+  { "eventId": "…", "kind": "warm_cache", "note": "operator confirmed" }
+  ```
+
+  `kind` is one of `warm_cache`, `warm_manifest`, or `reduce_background_jobs`; `note` is optional.
+  The action is **recorded only** — the platform does not itself warm a cache or manifest, or reduce
+  jobs — and `confirmedBy` is stamped from the session. **Success** `201`:
+
+  ```json
+  { "action": { "id": "…", "eventId": "…", "kind": "warm_cache", "confirmedBy": "…", "note": "…", "createdAt": "…" } }
+  ```
+
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `CALENDAR_FORBIDDEN` (403), `CALENDAR_VALIDATION_FAILED`
+  (400 — an unknown action `kind`), `CALENDAR_NOT_FOUND` (404 — the `eventId` is unknown),
+  `CALENDAR_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1398,6 +1490,16 @@ is `src/modules/communications/domain/announcement-errors.ts`:
 | `COMMUNICATIONS_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
 | `COMMUNICATIONS_NOT_FOUND` | 404 | The referenced announcement id is unknown |
 | `COMMUNICATIONS_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
+The operational-calendar endpoints (§4.74–§4.76) use a parallel set of codes, whose executable source
+of truth is `src/modules/operational-calendar/domain/calendar-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `CALENDAR_VALIDATION_FAILED` | 400 | The request body failed schema validation (bad IANA timezone, `windowEnd` not after `windowStart`, a recurring event without `recurrenceRule`, an ad-hoc event without `expiresAt`, or an unknown action `kind`) |
+| `CALENDAR_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `CALENDAR_NOT_FOUND` | 404 | The referenced event id is unknown |
+| `CALENDAR_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
 ## 7. Route Protection (non-API)
 

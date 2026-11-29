@@ -1,0 +1,174 @@
+import { Pool } from "pg";
+
+import type {
+  CalendarConfidence,
+  CalendarEvent,
+  CalendarImpact,
+  CalendarRecurrence,
+  CalendarRepository,
+  PreparationAction,
+  PreparationActionKind,
+} from "@/src/modules/operational-calendar/domain/calendar-types";
+import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+
+type PostgresCalendarEventRow = {
+  id: string;
+  name: string;
+  window_start: string;
+  window_end: string;
+  timezone: string;
+  region: string;
+  recurrence: CalendarRecurrence;
+  recurrence_rule: string | null;
+  confidence: CalendarConfidence;
+  expected_impact: CalendarImpact;
+  critical_paths: string[];
+  expires_at: string | null;
+  owner: string;
+  notes: string | null;
+};
+
+type PostgresCalendarActionRow = {
+  id: string;
+  event_id: string;
+  kind: PreparationActionKind;
+  confirmed_by: string;
+  note: string | null;
+  created_at: string;
+};
+
+const EVENT_COLUMNS =
+  "id, name, window_start, window_end, timezone, region, recurrence, recurrence_rule, confidence, expected_impact, critical_paths, expires_at, owner, notes";
+
+const ACTION_COLUMNS = "id, event_id, kind, confirmed_by, note, created_at";
+
+declare global {
+  var __okkhorOperationalCalendarPool: Pool | undefined;
+  var __okkhorPostgresCalendarRepository: CalendarRepository | undefined;
+}
+
+function mapEventRow(row: PostgresCalendarEventRow): CalendarEvent {
+  return {
+    id: row.id,
+    name: row.name,
+    windowStart: row.window_start,
+    windowEnd: row.window_end,
+    timezone: row.timezone,
+    region: row.region,
+    recurrence: row.recurrence,
+    recurrenceRule: row.recurrence_rule ?? undefined,
+    confidence: row.confidence,
+    expectedImpact: row.expected_impact,
+    criticalPaths: row.critical_paths ?? [],
+    expiresAt: row.expires_at ?? undefined,
+    owner: row.owner,
+    notes: row.notes ?? undefined,
+  };
+}
+
+function mapActionRow(row: PostgresCalendarActionRow): PreparationAction {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    kind: row.kind,
+    confirmedBy: row.confirmed_by,
+    note: row.note ?? undefined,
+    createdAt: row.created_at,
+  };
+}
+
+function getPool() {
+  if (!globalThis.__okkhorOperationalCalendarPool) {
+    globalThis.__okkhorOperationalCalendarPool = new Pool(getPostgresPoolConfig());
+  }
+
+  return globalThis.__okkhorOperationalCalendarPool;
+}
+
+function createPostgresCalendarRepository(pool: Pool): CalendarRepository {
+  return {
+    async createEvent(event) {
+      const result = await pool.query<PostgresCalendarEventRow>(
+        `
+          INSERT INTO operational_calendar_events (${EVENT_COLUMNS})
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+          RETURNING ${EVENT_COLUMNS}
+        `,
+        [
+          event.id,
+          event.name,
+          event.windowStart,
+          event.windowEnd,
+          event.timezone,
+          event.region,
+          event.recurrence,
+          event.recurrenceRule ?? null,
+          event.confidence,
+          event.expectedImpact,
+          event.criticalPaths,
+          event.expiresAt ?? null,
+          event.owner,
+          event.notes ?? null,
+        ],
+      );
+
+      return result.rows[0] ? mapEventRow(result.rows[0]) : event;
+    },
+    async listEvents() {
+      const result = await pool.query<PostgresCalendarEventRow>(
+        `
+          SELECT ${EVENT_COLUMNS}
+          FROM operational_calendar_events
+          ORDER BY window_start ASC, id ASC
+        `,
+      );
+
+      return result.rows.map(mapEventRow);
+    },
+    async findEventById(id) {
+      const result = await pool.query<PostgresCalendarEventRow>(
+        `
+          SELECT ${EVENT_COLUMNS}
+          FROM operational_calendar_events
+          WHERE id = $1
+        `,
+        [id],
+      );
+
+      return result.rows[0] ? mapEventRow(result.rows[0]) : undefined;
+    },
+    async createAction(action) {
+      const result = await pool.query<PostgresCalendarActionRow>(
+        `
+          INSERT INTO operational_calendar_actions (${ACTION_COLUMNS})
+          VALUES ($1, $2, $3, $4, $5, $6)
+          RETURNING ${ACTION_COLUMNS}
+        `,
+        [action.id, action.eventId, action.kind, action.confirmedBy, action.note ?? null, action.createdAt],
+      );
+
+      return result.rows[0] ? mapActionRow(result.rows[0]) : action;
+    },
+    async listActionsByEvent(eventId) {
+      const result = await pool.query<PostgresCalendarActionRow>(
+        `
+          SELECT ${ACTION_COLUMNS}
+          FROM operational_calendar_actions
+          WHERE event_id = $1
+          ORDER BY created_at ASC, id ASC
+        `,
+        [eventId],
+      );
+
+      return result.rows.map(mapActionRow);
+    },
+  };
+}
+
+export function getPostgresCalendarRepository(): CalendarRepository {
+  if (!globalThis.__okkhorPostgresCalendarRepository) {
+    globalThis.__okkhorPostgresCalendarRepository = createPostgresCalendarRepository(getPool());
+  }
+
+  return globalThis.__okkhorPostgresCalendarRepository;
+}
