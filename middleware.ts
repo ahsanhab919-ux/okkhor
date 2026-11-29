@@ -40,5 +40,6 @@ export const config = {
     "/library/:path*",
     "/notifications/:path*",
     "/profile/:path*",
+    "/settings/:path*",
   ],
 };

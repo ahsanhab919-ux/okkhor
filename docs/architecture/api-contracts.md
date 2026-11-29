@@ -30,8 +30,9 @@ route files.
   with status `500`. The content endpoints reuse the same envelope with their own `CONTENT_*`
   codes (see §4.9–§4.12 and §6), the verification endpoints with their own `VERIFICATION_*`
   codes (see §4.13–§4.18 and §6), the community endpoints with their own `COMMUNITY_*`
-  codes (see §4.19–§4.22 and §4.29–§4.32 and §6), and the library endpoints with their own
-  `LIBRARY_*` codes (see §4.25–§4.27 and §6).
+  codes (see §4.19–§4.22 and §4.29–§4.32 and §6), the library endpoints with their own
+  `LIBRARY_*` codes (see §4.25–§4.27 and §6), and the settings endpoints with their own
+  `SETTINGS_*` codes (see §4.57–§4.58 and §6).
 - **Validation:** request bodies are validated with Zod schemas in
   `src/modules/identity/domain/auth-schemas.ts`. The first validation issue message becomes
   the `AUTH_VALIDATION_FAILED` message (`400`). Content writes use
@@ -42,7 +43,9 @@ route files.
   `src/modules/community/domain/community-schemas.ts`, yielding
   `COMMUNITY_VALIDATION_FAILED` (`400`); library writes use
   `src/modules/library/domain/library-schemas.ts`, yielding
-  `LIBRARY_VALIDATION_FAILED` (`400`).
+  `LIBRARY_VALIDATION_FAILED` (`400`); settings writes use
+  `src/modules/settings/domain/settings-schemas.ts`, yielding
+  `SETTINGS_VALIDATION_FAILED` (`400`).
 
 ## 3. Cookie Contract
 
@@ -610,16 +613,21 @@ Apply a reply moderation action. Requires the `admin` role.
 
 ### 4.33 `PATCH /api/auth/profile`
 
-The owner-only account-email edit. Requires an authenticated session (any role); session-checked
-from `okkhor_access`. See [password-reset-delivery-slice.md](password-reset-delivery-slice.md) §6.
+The owner-only account edit — the display name and/or the account email. Requires an authenticated
+session (any role); session-checked from `okkhor_access`. Introduced as the email edit
+([password-reset-delivery-slice.md](password-reset-delivery-slice.md) §6) and widened by the
+settings slice to also carry the display name ([settings-slice.md](settings-slice.md) §6).
 
-- **Request:** `{ "email": "member@example.com" }` to set it, or `{ "email": "" }` to clear it.
-  `email` is optional in the account and validated when present (≤ 160 chars); it is a secondary
-  recovery contact, not an identifier — it is **not unique** and never appears in `PublicProfile`.
+- **Request:** `{ "displayName": "…", "email": "member@example.com" }` — at least one field. A
+  `displayName` (trimmed, 2–80 chars) sets the name; `email` sets the recovery contact, and an
+  empty `email` string clears it. `email` is optional in the account and validated when present
+  (≤ 160 chars); it is a secondary recovery contact, not an identifier — it is **not unique** and
+  never appears in `PublicProfile`. Sending a key with a value does the write; sending an empty
+  body is a `400`.
 - **Success** `200`: `{ "user": { "…UserProfile…" } }` — the updated profile (with `email` present
   only when one is set).
 - **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `AUTH_VALIDATION_FAILED` (400 — a
-  malformed email).
+  malformed email, a display name outside 2–80 characters, or an empty body).
 
 ### 4.34 `POST /api/community/reports`
 
@@ -932,6 +940,33 @@ place. Requires the `admin` role.
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `MEDIA_FORBIDDEN` (403), `MEDIA_ASSET_NOT_FOUND` (404),
   `MEDIA_CONFLICT` (409 — the batch is no longer a draft), `MEDIA_UNKNOWN` (500).
 
+### 4.57 `GET /api/settings`
+
+The caller's own account preferences. Requires an authenticated session (any role);
+session-checked from `okkhor_access`. See [settings-slice.md](settings-slice.md) §6.1.
+
+- **Request:** no body.
+- **Success** `200`: `{ "preferences": { "…MemberPreferences…" } }` — the stored preferences, or the
+  module defaults when the member has never saved any. The endpoint never returns `404` for a
+  member with no record.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `SETTINGS_UNKNOWN` (500).
+
+### 4.58 `PATCH /api/settings`
+
+The owner-only preferences edit. The body is a **partial** `MemberPreferences`; absent fields keep
+their current value (or the default, on a first write). Requires an authenticated session (any
+role); session-checked from `okkhor_access`. The endpoint edits only the session's own member.
+See [settings-slice.md](settings-slice.md) §6.2.
+
+- **Request:** `{ "theme": "light", "fontScale": 18, "emailDispatch": false }` — at least one field.
+  `theme` is one of `dark`, `light`, `system`; `fontScale` is a whole number of pixels in `12`–`24`;
+  `emailDispatch`/`systemPush`/`weeklyRoundups`/`screenReaderOptimized` are booleans. Unknown keys
+  are stripped and an empty body is a `400`.
+- **Success** `200`: `{ "preferences": { "…MemberPreferences…" } }` — the stored, complete
+  preferences after the merge.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `SETTINGS_VALIDATION_FAILED` (400 —
+  an empty body, an unknown theme, or a font size outside `12`–`24`), `SETTINGS_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1068,11 +1103,19 @@ truth is `src/modules/media/domain/media-errors.ts`:
 | `MEDIA_UPLOAD_INCOMPLETE` | 409 | A publish was attempted while an asset had not finished uploading |
 | `MEDIA_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The settings endpoints (§4.57–§4.58) use a parallel set of codes, whose executable source of truth
+is `src/modules/settings/domain/settings-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `SETTINGS_VALIDATION_FAILED` | 400 | The preferences body failed schema validation (empty, unknown theme, or a font size outside `12`–`24`) |
+| `SETTINGS_UNKNOWN` | 500 | Unhandled failure (fallback) |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
 
-- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`
+- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`
 - behaviour: verify `okkhor_access` at the edge; on missing/invalid token redirect to
   `/auth?next=<original-path>`.
 
@@ -1123,8 +1166,8 @@ sign-in affordance that returns to the item (`/auth?next=/content/[id]`).
 resolves the session and renders the page inside the protected workspace chrome, and the page
 re-checks the session and redirects to `/auth?next=/profile` without one
 (see [member-profile-slice.md](member-profile-slice.md)). The `PATCH /api/auth/profile` endpoint
-(§4.33), which edits the owner's account email, also re-checks the session from `okkhor_access`
-and returns `AUTH_UNAUTHORIZED` (401) without one — it has no role requirement
+(§4.33), which edits the owner's display name and account email, also re-checks the session from
+`okkhor_access` and returns `AUTH_UNAUTHORIZED` (401) without one — it has no role requirement
 ([password-reset-delivery-slice.md](password-reset-delivery-slice.md) §7).
 
 `/u/[id]` is intentionally **not** gated: a member's public footprint (display name, role
@@ -1152,6 +1195,14 @@ list or an RSVP island. The six sessions endpoints (§4.41–§4.46) re-check th
 and return `AUTH_UNAUTHORIZED` (401) without one; scheduling additionally asserts the host role and
 editing/cancelling the host-or-admin rule in the application layer (see
 [journal-club-sessions-slice.md](journal-club-sessions-slice.md) §7).
+
+`/settings` is covered by the `/settings/:path*` matcher at the edge; the layout additionally
+resolves the session and renders the page inside the protected workspace chrome, and the page
+re-checks the session and redirects to `/auth?next=/settings` without one (see
+[settings-slice.md](settings-slice.md) §6–§7). The two settings endpoints (§4.57–§4.58) re-check the
+session defensively and return `AUTH_UNAUTHORIZED` (401) without one — there is no role
+requirement, because a member edits only their own preferences. The Account section reuses
+`PATCH /api/auth/profile` (§4.33) to edit the display name and email.
 
 ## 8. Client Usage
 

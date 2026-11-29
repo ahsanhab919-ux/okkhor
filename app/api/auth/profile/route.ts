@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
-import { getSessionFromAccessToken, setEmail } from "@/src/modules/identity/application/auth-service";
+import { getSessionFromAccessToken, updateProfile } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 
@@ -21,15 +21,16 @@ async function resolveActor(request: NextRequest) {
 }
 
 /**
- * The owner-only email edit (`password-reset-delivery-slice.md` §6). The body is
- * `{ "email": "…" }` to set it or `{ "email": "" }` to clear it; the response returns the updated
- * `UserProfile`. The endpoint edits only the session's own user and has no role requirement.
+ * The owner-only profile edit (`password-reset-delivery-slice.md` §6, widened by
+ * `settings-slice.md` §6). The body carries a `displayName` and/or an `email` to set; an empty
+ * email string clears the email. The response returns the updated `UserProfile`. The endpoint edits
+ * only the session's own user and has no role requirement.
  */
 export async function PATCH(request: NextRequest) {
   try {
     const actor = await resolveActor(request);
     const body = await request.json();
-    const user = await setEmail(actor, body);
+    const user = await updateProfile(actor, body);
 
     return authJson({ user });
   } catch (error) {
