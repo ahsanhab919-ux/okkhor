@@ -13,7 +13,8 @@ This is the schema of record for the `auth_*` tables, `content_items`,
 `community_thread_votes`, `community_thread_saves`,
 `saved_items`, `notifications`, `journal_club_sessions`, `session_rsvps`, `media_batches` /
 `media_assets`, `member_preferences`, `feedback_submissions`, `curriculum_units`, `revenue_entries`,
-`video_productions`, and `announcements`,
+`video_productions`, `announcements`, `operational_calendar_events`, and
+`operational_calendar_actions`,
 and the contract every repository implementation must satisfy.
 
 ## 2. Domain Types
@@ -29,11 +30,13 @@ in `src/modules/verification/domain/verification-types.ts` (§2.7), community ty
 `src/modules/curriculum/domain/curriculum-types.ts` (§2.18), and payments types in
 `src/modules/payments/domain/payment-types.ts` (§2.19), and video types in
 `src/modules/video/domain/video-types.ts` (§2.20), and communications types in
-`src/modules/communications/domain/announcement-types.ts` (§2.21). Types are the shared language;
+`src/modules/communications/domain/announcement-types.ts` (§2.21), and operational-calendar types in
+`src/modules/operational-calendar/domain/calendar-types.ts` (§2.23). Types are the shared language;
 storage is an implementation detail behind each module's repository interface
 (`AuthRepository`, `ContentRepository`, `VerificationRepository`, `CommunityRepository`,
 `LibraryRepository`, `MediaRepository`, `SettingsRepository`, `FeedbackRepository`,
-`CurriculumRepository`, `RevenueRepository`, `VideoRepository`, `AnnouncementRepository`).
+`CurriculumRepository`, `RevenueRepository`, `VideoRepository`, `AnnouncementRepository`,
+`CalendarRepository`).
 
 ### 2.1 `UserProfile`
 
@@ -762,6 +765,48 @@ reaches the client.
 `listActiveSessions` returns only sessions that are neither revoked nor expired, newest first
 ([security-settings-slice.md](security-settings-slice.md) §5, §6.1).
 
+### 2.23 `CalendarEvent` (operational-calendar)
+
+A known regional demand event the operational calendar tracks — the record behind the `ADR-008`
+operational calendar (`/api/operational-calendar/**`). Defined in
+`src/modules/operational-calendar/domain/calendar-types.ts`. It carries exactly the fourteen §3 fields
+and holds no personal data: `region` is geographical only and is never derived from user tracking.
+
+`CalendarRecurrence` = `"none" | "annual" | "monthly" | "weekly" | "custom"`.
+
+`CalendarConfidence` = `"low" | "medium" | "high"`, and `CalendarImpact` = `"low" | "medium" | "high"`.
+
+`CalendarEvent`:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | `string` | Stable identifier (a fresh `randomUUID` per event) |
+| `name` | `string` | Human label, e.g. `Eid-ul-Fitr 2027` |
+| `windowStart` | `string` (ISO) | Start of the expected demand window |
+| `windowEnd` | `string` (ISO) | End of the window; must be after `windowStart` |
+| `timezone` | `string` | An explicit IANA zone (default `Asia/Dhaka`), recorded not implied |
+| `region` | `string` | Geographic scope, e.g. `BD`; never derived from user tracking |
+| `recurrence` | `CalendarRecurrence` | |
+| `recurrenceRule` | `string`, optional | Required when `recurrence != "none"` |
+| `confidence` | `CalendarConfidence` | |
+| `expectedImpact` | `CalendarImpact` | Scales the readiness lead time (`operational-calendar.md` §4) |
+| `criticalPaths` | `string[]` | Defaults to `[]` |
+| `expiresAt` | `string` (ISO), optional | Required for every ad-hoc (`recurrence: "none"`) event |
+| `owner` | `string` | Who maintains the entry |
+| `notes` | `string`, optional | Context / prior-year observations |
+
+Related types: `OperationalCalendarActor` (`{ id; roles }`, resolved from identity at the composition
+root), `CreateCalendarEventInput` (the §3 fields beyond `id`), `PreparationActionKind` =
+`"warm_cache" | "warm_manifest" | "reduce_background_jobs"`, `PreparationAction` (`{ id; eventId; kind;
+confirmedBy; note?; createdAt }` — a **record of a human-confirmed, reversible decision**, not an
+automation), `RecordPreparationActionInput` (`{ eventId; kind; note? }`), `CalendarStore` (`{ events;
+actions }`), and `CalendarRepository` (`createEvent`, `listEvents`, `findEventById`, `createAction`,
+`listActionsByEvent`). `canManageCalendar` (`calendar-authorization.ts`) admits only the `admin` role.
+The service rejects an invalid event with `CALENDAR_VALIDATION_FAILED` and an unknown id with
+`CALENDAR_NOT_FOUND`. The readiness engine (`calendar-readiness.ts`) is not a stored record: it derives
+each event's state from the §4 trigger rule (`readinessStart = windowStart − leadTime`, floor 24
+hours) ([operational-calendar.md](operational-calendar.md) §3, §4, §5).
+
 ## 3. PostgreSQL Schema
 
 The `auth_*` tables (§3.1–§3.3) are created by
@@ -804,7 +849,10 @@ nullable `auth_users.email` column (§3.1) by
 `migrations/20261129200000_create_community_thread_votes.cjs` (see
 [community-ranking-slice.md](community-ranking-slice.md)); and `community_thread_saves` (§3.22) by
 `migrations/20261129210000_create_community_thread_saves.cjs` (see
-[thread-saves-slice.md](thread-saves-slice.md)).
+[thread-saves-slice.md](thread-saves-slice.md)); and `operational_calendar_events` /
+`operational_calendar_actions` (§3.23–§3.24) by
+`migrations/20261129220000_create_operational_calendar.cjs` (see
+[operational-calendar.md](operational-calendar.md)).
 Timestamps are stored as ISO-8601
 `text` (not `timestamptz`) because the domain deals in ISO strings and SQLite-free
 portability is preferred over database-side timezone arithmetic; `roles`, `tags`, `degrees`,
@@ -1358,7 +1406,59 @@ ids as `text` (matching `author_id`/`voter_id`), so modules stay decoupled. The 
 and clearing is a plain `DELETE … WHERE thread_id = $1 AND user_id = $2`. The migration creates one
 brand-new table, so it rewrites no existing row.
 
-### 3.23 Migration Operations
+### 3.23 `operational_calendar_events`
+
+A known regional demand event on the `ADR-008` operational calendar — one row per event, keyed by a
+surrogate id, one column per §3 field. Created by
+`migrations/20261129220000_create_operational_calendar.cjs`
+([operational-calendar.md](operational-calendar.md) §3, §10).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `name` | `text` | not null |
+| `window_start` | `text` | not null |
+| `window_end` | `text` | not null |
+| `timezone` | `text` | not null (an explicit IANA zone) |
+| `region` | `text` | not null (geographical only) |
+| `recurrence` | `text` | not null (`none` \| `annual` \| `monthly` \| `weekly` \| `custom`) |
+| `recurrence_rule` | `text` | nullable (required when `recurrence != 'none'`) |
+| `confidence` | `text` | not null (`low` \| `medium` \| `high`) |
+| `expected_impact` | `text` | not null (`low` \| `medium` \| `high`) |
+| `critical_paths` | `text[]` | not null, default `'{}'` |
+| `expires_at` | `text` | nullable (required for an ad-hoc event) |
+| `owner` | `text` | not null |
+| `notes` | `text` | nullable |
+
+There is **no cross-table foreign key**: the calendar is internal operational data and holds no
+personal data. Every column is `text` except `critical_paths`, which is a `text[]` (the one array
+column in the schema, matching the domain's `string[]`). Index
+`operational_calendar_events_window_start_idx` on `(window_start)` backs the list read's
+`ORDER BY window_start ASC, id ASC`. The migration creates one brand-new table and rewrites no
+existing row.
+
+### 3.24 `operational_calendar_actions`
+
+A recorded, human-confirmed, reversible preparation action taken for one calendar event (a
+cache/manifest warm or a background-job reduction). Created by the same migration as §3.23
+([operational-calendar.md](operational-calendar.md) §6, §10).
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `text` | primary key |
+| `event_id` | `text` | not null |
+| `kind` | `text` | not null (`warm_cache` \| `warm_manifest` \| `reduce_background_jobs`) |
+| `confirmed_by` | `text` | not null (the administrator who confirmed it; bare id, no foreign key) |
+| `note` | `text` | nullable |
+| `created_at` | `text` | not null |
+
+There is **no cross-table foreign key**: `event_id` and `confirmed_by` store bare ids as `text`, so
+modules stay decoupled. Every column is `text`. Index `operational_calendar_actions_event_id_idx` on
+`(event_id)` backs the per-event read's `WHERE event_id = $1 ORDER BY created_at ASC, id ASC`. A row
+is a **record** of a decision, never an automation — the platform does not itself warm a cache or
+manifest, or reduce jobs. The migration creates one brand-new table and rewrites no existing row.
+
+### 3.25 Migration Operations
 
 Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
 `docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
@@ -1396,7 +1496,9 @@ table, no indexes) and touches no other table; and the community-thread-votes mi
 drops `community_thread_votes` (and with it its single index) and touches no other table; and the
 community-thread-saves migration's `down` drops the index
 (`community_thread_saves_user_id_saved_at_thread_id_idx`) then `community_thread_saves`, and
-touches no other table.
+touches no other table; and the operational-calendar migration's `down` drops both indexes
+(`operational_calendar_actions_event_id_idx` then `operational_calendar_events_window_start_idx`),
+then `operational_calendar_actions`, then `operational_calendar_events`, and touches no other table.
 
 ## 4. In-Memory Store
 
@@ -1613,6 +1715,18 @@ holds a single `announcements: Announcement[]`; `createAnnouncement` pushes the 
 is cached on `globalThis` (`__okkhorAnnouncementStore` / `__okkhorMemoryAnnouncementRepository`) and
 replaced between tests by `resetAnnouncementStoreForTesting()`
 ([broadcast-center-slice.md](broadcast-center-slice.md) §9).
+
+### 4.16 Operational calendar store
+
+Defined in `src/modules/operational-calendar/infrastructure/calendar-store.ts`. `CalendarStore` holds
+two arrays, `events: CalendarEvent[]` and `actions: PreparationAction[]`; `createEvent` pushes an
+event, `listEvents` returns `events` sorted by `windowStart` then `id` ascending (the in-memory form
+of `ORDER BY window_start ASC, id ASC`), `findEventById` returns the match or `undefined` (the
+in-memory form of the lookup the record-action use case needs), `createAction` pushes an action, and
+`listActionsByEvent` returns the matching actions sorted by `createdAt` then `id` ascending. Like the
+other stores it is cached on `globalThis` (`__okkhorOperationalCalendarStore` /
+`__okkhorMemoryOperationalCalendarRepository`) and replaced between tests by
+`resetOperationalCalendarStoreForTesting()` ([operational-calendar.md](operational-calendar.md) §10).
 
 ## 5. Persistence Driver Selection
 
@@ -2030,6 +2144,26 @@ Both implementations satisfy the `AnnouncementRepository` interface (`createAnno
 `getAnnouncementRepository()`; the driver is independent of the other modules' drivers. Like the
 `video` module the `auto` fallback **throws** on a missing `DATABASE_URL` outside tests rather than
 silently degrading ([broadcast-center-slice.md](broadcast-center-slice.md) §5, §9).
+
+### 5.20 Operational calendar repository
+
+`src/modules/operational-calendar/infrastructure/calendar-repository.ts` is the single decision point
+for the `operational-calendar` module, using its own driver variable:
+
+```
+OPERATIONAL_CALENDAR_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
+  memory   → memory repository
+  postgres → postgres repository
+  auto     → NODE_ENV === "test"        → memory
+             else DATABASE_URL present  → postgres
+             else                       → throw (misconfiguration)
+```
+
+Both implementations satisfy the `CalendarRepository` interface (`createEvent`, `listEvents`,
+`findEventById`, `createAction`, `listActionsByEvent`). Application code calls
+`getOperationalCalendarRepository()`; the driver is independent of the other modules' drivers. Like
+the other storage modules the `auto` fallback **throws** on a missing `DATABASE_URL` outside tests
+rather than silently degrading ([operational-calendar.md](operational-calendar.md) §10).
 
 ## 6. Data Classification and Handling
 

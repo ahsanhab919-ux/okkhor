@@ -1,6 +1,6 @@
 # Operational Calendar Model and Readiness Checklist
 
-- Status: `Active`
+- Status: `Implemented`
 - Related ADR: `ADR-008` (Adopt Calendar-Aware Predictive Operations)
 - Owner: `Engineering Lead` (calendar owner — see §9, assigned `2026-11-29`)
 - Handbook: `ENGINEERING_HANDBOOK.md` §13.1–13.3
@@ -169,14 +169,21 @@ Building any of these at that time would have contradicted the ADR.
 > workstream **W2**. The historical deferral above is retained as context; it is no longer the
 > current state.
 
-Step 3–6 will create:
+Steps 3–6 are now **implemented** as workstream **W2**:
 
-- the `operational-calendar` module (working name `src/modules/operational-calendar/**`)
-- the `operational_calendar_events` `PostgreSQL` table (§10)
-- the readiness view derived from the trigger rule (§4)
-- reversible, human-confirmed preparation actions (§6)
-- the operating runbook (`docs/runbooks/regional-readiness.md`)
-- tests for event windows, timezone handling, and the readiness checklist steps
+- the `operational-calendar` module at `src/modules/operational-calendar/**` (layered
+  `domain → application → infrastructure → api` per `ADR-001`; API-only, so it has no `ui`
+  island or page) — **done**
+- the `operational_calendar_events` and `operational_calendar_actions` `PostgreSQL` tables
+  (§10) — **done** (migration `20261129220000_create_operational_calendar.cjs`)
+- the readiness view derived from the trigger rule (§4), served at
+  `GET /api/operational-calendar/readiness` — **done**
+- reversible, human-confirmed preparation actions (§6), served at
+  `GET`/`POST /api/operational-calendar/actions` — **done**
+- the operating runbook (`docs/runbooks/regional-readiness.md`) — already recorded
+- tests for event windows, timezone handling, and the readiness checklist steps —
+  **done** (`tests/unit/operational-calendar-readiness.test.ts`,
+  `tests/integration/operational-calendar-routes.test.ts`)
 
 ## 8. Illustrative Entries
 
@@ -201,35 +208,37 @@ Provided for shape only; not authoritative dates.
 The owner keeps entries current, corrects stale ones, and confirms the checklist was run
 before each known event.
 
-## 10. Storage Plan (gate open — Steps 3–6 in delivery)
+## 10. Storage (implemented — Steps 3–6)
 
-Descriptive only — nothing is created by this document. `ADR-008` Step 3 states the calendar will
-be stored in `PostgreSQL` with `window`, `region`, `recurrence`, `confidence`, and
-`expected impact`, exposed through a simple readiness view. Steps 4–6 cover pre-approved
-reversible actions, the runbook, and tests for event windows, timezone handling, and checklist
-steps.
+`ADR-008` Step 3 states the calendar is stored in `PostgreSQL` with `window`, `region`,
+`recurrence`, `confidence`, and `expected impact`, exposed through a simple readiness view.
+Steps 4–6 cover pre-approved reversible actions, the runbook, and tests for event windows,
+timezone handling, and checklist steps. All of these are now built (workstream W2); the
+sections below record what shipped.
 
-### 10.1 Opened gate and planned deliverables
+### 10.1 Delivered deliverables
 
-The `ADR-008` gate is **open** (§7, §12), so the Step 3–6 deliverables below are now planned and
-in delivery as workstream **W2**:
-
-- **Module** — a new `operational-calendar` module (working name
-  `src/modules/operational-calendar/**`). This is a genuine new module following the `ADR-001`
+- **Module** — the new `operational-calendar` module at
+  `src/modules/operational-calendar/**`. This is a genuine new module following the `ADR-001`
   layering, not an extension of an existing one.
 - **Table** — `operational_calendar_events` in `PostgreSQL` (`ADR-004`), one column per field in
   the §3 field table: `id`, `name`, `window_start`, `window_end`, `timezone`, `region`,
   `recurrence`, `recurrence_rule`, `confidence`, `expected_impact`, `critical_paths`,
-  `expires_at`, `owner`, `notes`.
+  `expires_at`, `owner`, `notes`; plus `operational_calendar_actions` recording each recorded
+  reversible action (§6).
 - **Readiness view** — derived from the trigger rule in §4
-  (`readinessStart = windowStart - leadTime(...)`, floor 24 hours).
+  (`readinessStart = windowStart - leadTime(...)`, floor 24 hours), served at
+  `GET /api/operational-calendar/readiness`.
 - **Actions** — reversible, pre-approved preparation actions, each behind explicit human
-  confirmation (§6).
+  confirmation (§6), served at `GET`/`POST /api/operational-calendar/actions`.
 - **Runbook** — the operating procedure in `docs/runbooks/regional-readiness.md`.
-- **Tests** — covering event windows, timezone handling, and the readiness checklist steps.
+- **Tests** — covering event windows, timezone handling, and the readiness checklist steps
+  (`tests/unit/operational-calendar-readiness.test.ts`,
+  `tests/integration/operational-calendar-routes.test.ts`).
 
-Migrations follow the repo's `migrations/<timestamp>_<name>.cjs` convention; the next free
-timestamp slot is after `20261129200000`.
+The migration shipped as `migrations/20261129220000_create_operational_calendar.cjs`, following
+the repo's `migrations/<timestamp>_<name>.cjs` convention (the next free timestamp slot after
+`20261129200000`).
 
 ## 11. Validation Metrics
 
