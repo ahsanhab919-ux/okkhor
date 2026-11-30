@@ -41,6 +41,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
+      data-scroll-behavior="smooth"
       lang={locale}
     >
       <body>{children}</body>

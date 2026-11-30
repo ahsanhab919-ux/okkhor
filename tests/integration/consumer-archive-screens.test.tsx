@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import ArchiveEpisodeDetailPage from "@/app/(okhor)/archive/[id]/page";
-import MasterArchivePage from "@/app/(okhor)/archive/page";
+import EpisodesPage from "@/app/(okhor)/archive/page";
 import HomeScreenPage from "@/app/(okhor)/home/page";
 import ScholarsDirectoryPage from "@/app/(okhor)/scholars/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
@@ -52,7 +52,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     vi.unstubAllGlobals();
   });
 
-  it("renders Master Archive, Episode Detail, Scholars Directory, and Learner Home with real backend data", async () => {
+  it("renders All Episodes, Episode Detail, Scholars Directory, and Learner Home with real backend data", async () => {
     const admin = await registerUser({
       phoneNumber: "01715550001",
       displayName: "Prof. Nabila Chowdhury",
@@ -76,20 +76,20 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
       updatedAt: item.updatedAt,
     });
 
-    // 1. Public Master Archive
+    // 1. Public All Episodes
     state.pathname = "/archive";
-    const archiveRender = await renderServer(MasterArchivePage({}));
+    const archiveRender = await renderServer(EpisodesPage({}));
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     archiveRender.unmount();
 
-    // 2. Public Episode Detail with bilingual reader
+    // 2. Public title page — video-first, with the bilingual copy behind the tabs
     state.pathname = `/archive/${item.id}`;
     const detailRender = await renderServer(
       ArchiveEpisodeDetailPage({ params: Promise.resolve({ id: item.id }) }),
     );
     expect(screen.getByRole("heading", { name: "Monsoon Sediment Stratigraphy" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Paper" }));
     expect(screen.getByText(/বঙ্গীয় অববাহিকার/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "English Abstract" }));
     detailRender.unmount();
 
     // 3. Public Scholars Directory

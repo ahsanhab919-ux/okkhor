@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { resolveResearchCover } from "./cover-art";
-import type { ArchiveCardItem } from "./master-archive-screen";
+import type { ArchiveCardItem } from "./catalog-types";
 
 export type HomeSessionItem = {
   id: string;
@@ -62,7 +62,7 @@ export function ConsumerHomeScreen({
               href="/archive"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
             >
-              Explore Master Archive
+              Explore Watch
             </Link>
             <Link
               href="/scholars"

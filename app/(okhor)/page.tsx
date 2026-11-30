@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
-import { MasterArchiveScreen, type ArchiveCardItem } from "@/src/modules/experience/ui/consumer";
+import {
+  ArchiveLandingScreen,
+  type ArchiveCardItem,
+} from "@/src/modules/experience/ui/consumer";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 
 import { getSettingsViewer } from "../settings-session";
@@ -18,17 +21,13 @@ export const metadata = {
 
 /**
  * Root entry point (`/`): signed-in members land directly on their personal reading desk (`/home`),
- * while public visitors experience the full Consumer Archive inside the Tailwind 4 Okkhor shell.
+ * while public visitors get the cinematic Archive landing — a featured-research hero, curated
+ * research episodes, the scholarly ecosystem overview, and the institutional inquiry desk.
  */
-export default async function RootArchiveHomePage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ q?: string; tag?: string }>;
-}) {
-  const [viewer, publishedPage, params] = await Promise.all([
+export default async function RootArchiveHomePage() {
+  const [viewer, publishedPage] = await Promise.all([
     getSettingsViewer(),
-    listPublishedItems({ limit: 50 }),
-    searchParams ?? Promise.resolve({} as { q?: string; tag?: string }),
+    listPublishedItems({ limit: 12 }),
   ]);
 
   if (viewer) {
@@ -57,13 +56,7 @@ export default async function RootArchiveHomePage({
 
   return (
     <ConsumerShellServer>
-      <MasterArchiveScreen
-        initialQuery={params?.q}
-        initialSavedIds={[]}
-        initialTag={params?.tag}
-        isAuthenticated={false}
-        items={items}
-      />
+      <ArchiveLandingScreen items={items} />
     </ConsumerShellServer>
   );
 }

@@ -67,7 +67,7 @@ describe("RootArchiveHomePage (/)", () => {
       updatedAt: draft.updatedAt,
     });
 
-    await renderServer(RootArchiveHomePage({}));
+    await renderServer(RootArchiveHomePage());
 
     expect(screen.getAllByText(/The Quantum Revolution in Bengali Computation/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Sign In/i })).toHaveAttribute("href", "/auth?next=%2Fhome");
@@ -84,6 +84,6 @@ describe("RootArchiveHomePage (/)", () => {
     });
     state.accessToken = member.tokens.accessToken;
 
-    await expect(RootArchiveHomePage({})).rejects.toThrow("NEXT_REDIRECT:/home");
+    await expect(RootArchiveHomePage()).rejects.toThrow("NEXT_REDIRECT:/home");
   });
 });
