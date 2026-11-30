@@ -1,7 +1,7 @@
 # Watch — video-first player for the All Episodes surface
 
 - **Date:** 2026-12-01
-- **Status:** Draft — awaiting spec review
+- **Status:** Approved — 2026-12-01
 - **Author:** brainstorming session (user-directed)
 - **Scope:** consumer-facing episode surfaces only
 
