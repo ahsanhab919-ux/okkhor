@@ -24,6 +24,7 @@ export async function setLocaleAction(locale: Locale): Promise<void> {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
   });
 
   // Re-render the whole tree so the new locale's chrome and page copy resolve server-side.

@@ -1,5 +1,6 @@
 import type { ResearchItem } from "../src/modules/content/domain/content-types";
 import { getContentRepository } from "../src/modules/content/infrastructure/content-repository";
+import { closeSharedPostgresPool } from "../src/modules/platform/infrastructure/postgres-config";
 
 const now = new Date().toISOString();
 
@@ -78,8 +79,12 @@ async function main() {
   console.log(`Seeded ${seedItems.length} content items (${published} published).`);
 }
 
-main().catch((error: unknown) => {
-  console.error("Content seed failed.");
-  console.error(error);
-  process.exitCode = 1;
-});
+main()
+  .catch((error: unknown) => {
+    console.error("Content seed failed.");
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await closeSharedPostgresPool();
+  });
