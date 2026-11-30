@@ -18,7 +18,7 @@ export default function OkhorNotFound() {
             href="/archive"
             className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold"
           >
-            Browse Master Archive
+            Go to Watch
           </Link>
           <Link
             href="/home"

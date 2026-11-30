@@ -18,8 +18,8 @@ export default function OkhorError({
           Something went wrong
         </h1>
         <p className="text-sm text-on-surface-variant">
-          We hit an unexpected issue loading this Okkhor workspace view. Try again or return to the
-          Master Archive.
+          We hit an unexpected issue loading this Okkhor workspace view. Try again or return to
+          Watch.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
           <button
@@ -33,7 +33,7 @@ export default function OkhorError({
             href="/archive"
             className="px-4 py-2 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary"
           >
-            Open Master Archive
+            Back to Watch
           </Link>
         </div>
       </div>
