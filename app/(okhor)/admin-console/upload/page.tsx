@@ -1,0 +1,29 @@
+import { AdminUploadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import { listBatches } from "@/src/modules/media/application/media-service";
+
+import { getSettingsViewer } from "../../../settings-session";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminConsoleUploadPage() {
+  const viewer = await getSettingsViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return null;
+  }
+
+  const batches = await listBatches({ id: viewer.user.id, roles: viewer.user.roles });
+
+  return (
+    <AdminUploadConsoleScreen
+      batches={batches.map((batch) => ({
+        id: batch.id,
+        label: batch.label,
+        status: batch.status,
+        assetCount: batch.assetCount,
+        uploadedCount: batch.uploadedCount,
+        updatedAt: batch.updatedAt,
+      }))}
+    />
+  );
+}

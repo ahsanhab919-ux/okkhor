@@ -30,6 +30,7 @@ function redirectToAuth(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/home/:path*",
     "/search/:path*",
     "/community/:path*",
     "/sessions/:path*",
@@ -37,6 +38,7 @@ export const config = {
     "/scholar-verify/:path*",
     "/studio/:path*",
     "/admin/:path*",
+    "/admin-console/:path*",
     "/library/:path*",
     "/notifications/:path*",
     "/profile/:path*",

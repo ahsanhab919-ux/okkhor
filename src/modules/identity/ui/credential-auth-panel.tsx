@@ -87,13 +87,14 @@ export function CredentialAuthPanel({
   const requestedNextPath = searchParams.get("next");
   const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
 
+  const isProd = process.env.NODE_ENV === "production";
   const [mode, setMode] = useState<CredentialMode>("login");
-  const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber || "01712345678");
-  const [displayName, setDisplayName] = useState("Ahsan Habib");
+  const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber || (isProd ? "" : "01712345678"));
+  const [displayName, setDisplayName] = useState(isProd ? "" : "Ahsan Habib");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("Okkhor2026");
+  const [password, setPassword] = useState(isProd ? "" : "Okkhor2026");
   const [resetToken, setResetToken] = useState("");
-  const [newPassword, setNewPassword] = useState("Okkhor3030");
+  const [newPassword, setNewPassword] = useState(isProd ? "" : "Okkhor3030");
   const [statusMessage, setStatusMessage] = useState(labels.statusInitial);
   const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
   const [loading, setLoading] = useState(false);

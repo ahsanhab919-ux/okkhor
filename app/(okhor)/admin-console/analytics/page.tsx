@@ -1,0 +1,53 @@
+import { listDistinctCategories } from "@/src/modules/community/application/community-service";
+import { listItemsForReview } from "@/src/modules/content/application/content-service";
+import { AdminAnalyticsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
+
+import { getSettingsViewer } from "../../../settings-session";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminConsoleAnalyticsPage() {
+  const viewer = await getSettingsViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return null;
+  }
+
+  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const [items, categories, applications] = await Promise.all([
+    listItemsForReview(actor),
+    listDistinctCategories(),
+    listApplicationsForReview(actor),
+  ]);
+
+  const statusMap = new Map<string, number>();
+  const tagMap = new Map<string, number>();
+
+  for (const item of items) {
+    statusMap.set(item.status, (statusMap.get(item.status) ?? 0) + 1);
+    for (const tag of item.tags) {
+      tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
+    }
+  }
+
+  const verMap = new Map<string, number>();
+  for (const app of applications) {
+    verMap.set(app.status, (verMap.get(app.status) ?? 0) + 1);
+  }
+
+  return (
+    <AdminAnalyticsConsoleScreen
+      communityCategories={categories.map((c) => ({ category: c.category, count: c.count }))}
+      contentByStatus={Array.from(statusMap.entries()).map(([label, count]) => ({ label, count }))}
+      topTags={Array.from(tagMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12)
+        .map(([tag, count]) => ({ tag, count }))}
+      verificationByStatus={Array.from(verMap.entries()).map(([label, count]) => ({
+        label,
+        count,
+      }))}
+    />
+  );
+}

@@ -192,9 +192,17 @@ export function ProtectedWorkspaceShell({ eyebrow, title, labels, items, childre
             </span>
           </div>
           <div className="session-banner__actions">
+            <Link className="button button--ghost button--small" href="/archive">
+              Master Archive
+            </Link>
             {(session.user.roles.includes("scholar") || session.user.roles.includes("admin")) && (
               <Link className="button button--primary button--small" href="/scholar-os">
                 Scholar OS
+              </Link>
+            )}
+            {session.user.roles.includes("admin") && (
+              <Link className="button button--ghost button--small" href="/admin-console">
+                Admin Console
               </Link>
             )}
             <span className="validation-pill validation-pill--valid">{labels.protectedWorkspace}</span>
