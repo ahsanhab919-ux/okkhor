@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -191,6 +192,11 @@ export function ProtectedWorkspaceShell({ eyebrow, title, labels, items, childre
             </span>
           </div>
           <div className="session-banner__actions">
+            {(session.user.roles.includes("scholar") || session.user.roles.includes("admin")) && (
+              <Link className="button button--primary button--small" href="/scholar-os">
+                Scholar OS
+              </Link>
+            )}
             <span className="validation-pill validation-pill--valid">{labels.protectedWorkspace}</span>
             <span className="validation-pill">{getUserInitials(session.user.displayName)}</span>
             <button className="button button--ghost button--small" disabled={loggingOut} onClick={handleLogout} type="button">

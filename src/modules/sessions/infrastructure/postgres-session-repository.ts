@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   JournalClubSession,
@@ -7,7 +7,7 @@ import type {
   SessionStatus,
   SessionSummary,
 } from "@/src/modules/sessions/domain/session-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresSessionRow = {
   id: string;
@@ -38,7 +38,6 @@ type PostgresRsvpRow = {
 };
 
 declare global {
-  var __okkhorSessionPool: Pool | undefined;
   var __okkhorPostgresSessionRepository: SessionRepository | undefined;
 }
 
@@ -74,11 +73,7 @@ const SESSION_COLUMNS =
   "id, host_id, research_item_id, title, description, scheduled_at, duration_minutes, location, status, created_at, updated_at, cancelled_at";
 
 function getPool() {
-  if (!globalThis.__okkhorSessionPool) {
-    globalThis.__okkhorSessionPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorSessionPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresSessionRepository(pool: Pool): SessionRepository {

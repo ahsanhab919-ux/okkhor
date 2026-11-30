@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   CalendarConfidence,
@@ -9,7 +9,7 @@ import type {
   PreparationAction,
   PreparationActionKind,
 } from "@/src/modules/operational-calendar/domain/calendar-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresCalendarEventRow = {
   id: string;
@@ -43,7 +43,6 @@ const EVENT_COLUMNS =
 const ACTION_COLUMNS = "id, event_id, kind, confirmed_by, note, created_at";
 
 declare global {
-  var __okkhorOperationalCalendarPool: Pool | undefined;
   var __okkhorPostgresCalendarRepository: CalendarRepository | undefined;
 }
 
@@ -78,11 +77,7 @@ function mapActionRow(row: PostgresCalendarActionRow): PreparationAction {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorOperationalCalendarPool) {
-    globalThis.__okkhorOperationalCalendarPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorOperationalCalendarPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresCalendarRepository(pool: Pool): CalendarRepository {

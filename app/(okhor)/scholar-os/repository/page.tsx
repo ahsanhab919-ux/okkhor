@@ -1,5 +1,65 @@
-import { ScholarOsScreenPlaceholder } from "../scholar-os-screen-placeholder";
+import { listContentItems } from "@/src/modules/content/application/content-service";
+import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
+import {
+  ScholarOsRepositoryScreen,
+  type ScholarOsMediaBatchRow,
+  type ScholarOsRepositoryItem,
+} from "@/src/modules/experience/ui/scholar-os";
+import { listBatches } from "@/src/modules/media/application/media-service";
 
-export default function RepositoryScreenPage() {
-  return <ScholarOsScreenPlaceholder screen="repository" />;
+import { getLocale } from "../../../i18n";
+import { getSettingsViewer } from "../../../settings-session";
+
+import { repositoryLabels } from "../scholar-os-copy";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The Research Vault / Repository screen (`ADR-010`). Resolves the scholar's own manuscripts (or
+ * all manuscripts + R2 media ingestion batches for administrators) server-side.
+ */
+export default async function RepositoryScreenPage() {
+  const [locale, viewer, allItems] = await Promise.all([
+    getLocale(),
+    getSettingsViewer(),
+    listContentItems(),
+  ]);
+
+  const isAdmin = viewer?.user.roles.includes("admin") ?? false;
+  const scopedItems = viewer
+    ? allItems.filter((item) => isAdmin || item.authorId === viewer.user.id)
+    : [];
+
+  const initialItems: ScholarOsRepositoryItem[] = scopedItems.map((item) => ({
+    id: item.id,
+    title: item.title,
+    status: item.status,
+    tags: item.tags,
+    hasBanglaSummary: Boolean(item.summaryBn.trim()),
+    updatedAt: item.updatedAt,
+    canEdit: canAuthorEdit(item.status),
+  }));
+
+  let mediaBatches: ScholarOsMediaBatchRow[] = [];
+
+  if (viewer && isAdmin) {
+    const batches = await listBatches({ id: viewer.user.id, roles: viewer.user.roles });
+    mediaBatches = batches.map((batch) => ({
+      id: batch.id,
+      label: batch.label,
+      status: batch.status,
+      assetCount: batch.assetCount,
+      uploadedCount: batch.uploadedCount,
+      updatedAt: batch.updatedAt,
+    }));
+  }
+
+  return (
+    <ScholarOsRepositoryScreen
+      initialItems={initialItems}
+      isAdmin={isAdmin}
+      labels={repositoryLabels(locale)}
+      mediaBatches={mediaBatches}
+    />
+  );
 }

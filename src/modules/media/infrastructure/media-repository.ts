@@ -27,7 +27,9 @@ export function getMediaRepository(): MediaRepository {
     return getPostgresMediaRepository();
   }
 
-  return getMemoryMediaRepository();
+  throw new Error(
+    "Media storage misconfiguration: DATABASE_URL is required outside tests unless MEDIA_STORAGE_DRIVER=memory is explicitly set.",
+  );
 }
 
 export function resetMediaRepositoryForTesting() {

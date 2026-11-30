@@ -43,7 +43,17 @@ export function getObjectStore(): ObjectStore {
 
   const config = resolveR2Config();
 
-  return config ? getR2ObjectStore(config) : getMemoryObjectStore();
+  if (config) {
+    return getR2ObjectStore(config);
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Media object storage misconfiguration: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET are required in production.",
+    );
+  }
+
+  return getMemoryObjectStore();
 }
 
 export function resetObjectStoreForTesting() {

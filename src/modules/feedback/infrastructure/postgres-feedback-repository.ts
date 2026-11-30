@@ -1,7 +1,7 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type { FeedbackCategory, FeedbackRepository, FeedbackSubmission } from "@/src/modules/feedback/domain/feedback-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresFeedbackSubmissionRow = {
   id: string;
@@ -13,7 +13,6 @@ type PostgresFeedbackSubmissionRow = {
 };
 
 declare global {
-  var __okkhorFeedbackPool: Pool | undefined;
   var __okkhorPostgresFeedbackRepository: FeedbackRepository | undefined;
 }
 
@@ -29,11 +28,7 @@ function mapSubmissionRow(row: PostgresFeedbackSubmissionRow): FeedbackSubmissio
 }
 
 function getPool() {
-  if (!globalThis.__okkhorFeedbackPool) {
-    globalThis.__okkhorFeedbackPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorFeedbackPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresFeedbackRepository(pool: Pool): FeedbackRepository {

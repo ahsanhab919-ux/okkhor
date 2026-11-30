@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   CurriculumLevel,
@@ -6,7 +6,7 @@ import type {
   CurriculumStatus,
   CurriculumUnit,
 } from "@/src/modules/curriculum/domain/curriculum-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresCurriculumUnitRow = {
   id: string;
@@ -23,7 +23,6 @@ type PostgresCurriculumUnitRow = {
 const UNIT_COLUMNS = "id, title, class_level, subject, summary, status, created_by, created_at, updated_at";
 
 declare global {
-  var __okkhorCurriculumPool: Pool | undefined;
   var __okkhorPostgresCurriculumRepository: CurriculumRepository | undefined;
 }
 
@@ -42,11 +41,7 @@ function mapUnitRow(row: PostgresCurriculumUnitRow): CurriculumUnit {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorCurriculumPool) {
-    globalThis.__okkhorCurriculumPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorCurriculumPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresCurriculumRepository(pool: Pool): CurriculumRepository {

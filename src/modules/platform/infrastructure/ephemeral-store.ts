@@ -23,7 +23,10 @@ type MemoryCounter = {
 declare global {
   var __okkhorMemoryEphemeralStore: EphemeralStore | undefined;
   var __okkhorRedisClient: ReturnType<typeof createClient> | undefined;
+  var __okkhorRedisConnectPromise: Promise<unknown> | undefined;
 }
+
+const MEMORY_COUNTER_PRUNE_THRESHOLD = 1000;
 
 function getDriver(): EphemeralStorageDriver {
   const driver = process.env.EPHEMERAL_STORAGE_DRIVER;
@@ -38,9 +41,22 @@ function getDriver(): EphemeralStorageDriver {
 function createMemoryCounterStore(): EphemeralStore {
   const counters = new Map<string, MemoryCounter>();
 
+  function pruneExpired(now: number) {
+    for (const [entryKey, entry] of counters) {
+      if (entry.expiresAt <= now) {
+        counters.delete(entryKey);
+      }
+    }
+  }
+
   return {
     async increment(key, windowSeconds) {
       const now = Date.now();
+
+      if (counters.size >= MEMORY_COUNTER_PRUNE_THRESHOLD) {
+        pruneExpired(now);
+      }
+
       const existing = counters.get(key);
 
       if (!existing || existing.expiresAt <= now) {
@@ -83,29 +99,43 @@ async function getRedisClient() {
         reconnectStrategy: (retries) => Math.min(retries * 100, 2000),
       },
     });
-    // Errors are surfaced per call so the rate limiter can degrade instead of failing the request.
-    client.on("error", () => {});
+    client.on("error", (error) => {
+      console.error("[redis] Ephemeral store client error.", error);
+    });
     globalThis.__okkhorRedisClient = client;
   }
 
   if (!client.isOpen) {
-    await client.connect();
+    if (!globalThis.__okkhorRedisConnectPromise) {
+      globalThis.__okkhorRedisConnectPromise = client.connect().finally(() => {
+        globalThis.__okkhorRedisConnectPromise = undefined;
+      });
+    }
+
+    await globalThis.__okkhorRedisConnectPromise;
   }
 
   return client;
 }
 
+const ATOMIC_INCR_EXPIRE_LUA = `
+local current = redis.call("INCR", KEYS[1])
+if current == 1 then
+  redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return current
+`;
+
 function createRedisEphemeralStore(): EphemeralStore {
   return {
     async increment(key, windowSeconds) {
       const client = await getRedisClient();
-      const count = await client.incr(key);
+      const count = await client.eval(ATOMIC_INCR_EXPIRE_LUA, {
+        keys: [key],
+        arguments: [String(windowSeconds)],
+      });
 
-      if (count === 1) {
-        await client.expire(key, windowSeconds);
-      }
-
-      return count;
+      return Number(count);
     },
   };
 }

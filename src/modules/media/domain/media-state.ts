@@ -61,8 +61,10 @@ export function isBatchPublishable(assets: readonly MediaAsset[]): boolean {
 export function buildObjectKey(batchId: string, assetId: string, filename: string): string {
   const sanitized = filename
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^[.-]+|[.-]+$/g, "")
     .slice(0, 120);
 
-  return `media/${batchId}/${assetId}/${sanitized || "file"}`;
+  const safeName = !sanitized || sanitized === "." || sanitized === ".." ? "file" : sanitized;
+
+  return `media/${batchId}/${assetId}/${safeName}`;
 }

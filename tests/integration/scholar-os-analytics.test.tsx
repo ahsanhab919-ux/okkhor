@@ -36,7 +36,7 @@ async function signInAs(): Promise<string> {
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["learner"],
+    roles: ["scholar"],
   });
 
   state.accessToken = result.tokens.accessToken;
@@ -66,10 +66,11 @@ describe("Scholar OS Analytics screen", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the screen copy with the default range preset", async () => {
+  it("renders the screen copy, live telemetry strip, and default range preset", async () => {
     await renderAnalytics();
 
     expect(screen.getByText("Dashboard Overview")).toBeInTheDocument();
+    expect(screen.getByTestId("scholar-os-live-telemetry")).toBeInTheDocument();
     expect(screen.getByText("Total Watch Time")).toBeInTheDocument();
     // The default range is 30d, so its figures show rather than the 7d preset's.
     expect(screen.getByText("482.4k hrs")).toBeInTheDocument();

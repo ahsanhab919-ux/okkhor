@@ -23,7 +23,7 @@ export default function OkhorLayout({ children }: { children: ReactNode }) {
         precedence="default"
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       />
-      <div className="okhor-shell dark min-h-screen bg-surface font-body text-on-surface antialiased">
+      <div className="okhor-shell-root min-h-screen font-body antialiased">
         {children}
       </div>
     </>

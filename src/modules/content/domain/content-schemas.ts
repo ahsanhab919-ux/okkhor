@@ -21,6 +21,24 @@ const summaryBnSchema = z
   .min(1, "The Bangla summary cannot be blank.")
   .max(5000, "The Bangla summary is too long.");
 
+const safeSourceUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => {
+    if (value.length === 0) {
+      return true;
+    }
+
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Source URL must use http:// or https://.")
+  .optional();
+
 /**
  * The authoring payload. `title` and `abstract` are required and non-empty; `summaryBn` may be
  * omitted (stored as `""`) and is filled on submit; `tags` defaults to `[]`, `sourceLanguage`
@@ -33,7 +51,7 @@ export const createItemSchema = z.object({
   summaryBn: summaryBnSchema.default(""),
   sourceLanguage: z.string().trim().min(2).max(20).default("en"),
   tags: tagsSchema.default([]),
-  sourceUrl: z.string().trim().max(2048).optional(),
+  sourceUrl: safeSourceUrlSchema,
   status: authoringStatusSchema.default("draft"),
 });
 
@@ -47,7 +65,7 @@ export const updateItemSchema = z.object({
   summaryBn: summaryBnSchema.optional(),
   sourceLanguage: z.string().trim().min(2).max(20).optional(),
   tags: tagsSchema.optional(),
-  sourceUrl: z.string().trim().max(2048).optional(),
+  sourceUrl: safeSourceUrlSchema,
   status: authoringStatusSchema.optional(),
   updatedAt: z.string().trim().min(1).optional(),
 });

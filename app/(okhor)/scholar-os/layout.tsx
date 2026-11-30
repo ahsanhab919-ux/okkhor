@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { t, type MessageKey } from "@/src/modules/experience/i18n";
 import {
   SCHOLAR_OS_SCREENS,
@@ -53,8 +55,7 @@ function initialsOf(displayName: string): string {
 /**
  * The Scholar OS shell's composition root (`ADR-010` rollout step 5). It resolves everything the
  * chrome needs — the member, their unread count, their archive theme, and the localized copy — and
- * hands the client island plain values, so no session object or catalog crosses the boundary
- * (`ADR-002`).
+ * gates the workspace to verified scholars and administrators (`canAuthor`).
  */
 export default async function ScholarOsLayout({ children }: { children: ReactNode }) {
   const viewer = await getSettingsViewer();
@@ -68,6 +69,46 @@ export default async function ScholarOsLayout({ children }: { children: ReactNod
     getPreferences(viewer.actor),
     countUnreadNotifications({ id: viewer.user.id }),
   ]);
+
+  const resolvedTheme = preferences.theme === "light" ? "light" : "dark";
+
+  if (!canAuthor(viewer.user.roles)) {
+    return (
+      <div
+        className={`${resolvedTheme === "dark" ? "dark " : ""}okhor-shell min-h-screen bg-surface text-on-surface flex items-center justify-center p-6`}
+      >
+        <section
+          role="alert"
+          className="max-w-lg w-full p-8 rounded-2xl bg-surface-container border border-outline-variant/25 shadow-xl space-y-4"
+        >
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
+            <span className="material-symbols-outlined text-sm">verified_user</span>
+            {t(locale, "shell.scholarOs.gate.eyebrow")}
+          </span>
+          <h1 className="font-headline text-2xl font-extrabold text-on-surface">
+            {t(locale, "shell.scholarOs.gate.title")}
+          </h1>
+          <p className="text-sm text-on-surface-variant leading-relaxed">
+            {t(locale, "shell.scholarOs.gate.lead")}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Link
+              href="/scholar-verify"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+            >
+              {t(locale, "shell.scholarOs.gate.apply")}
+            </Link>
+            <Link
+              href="/"
+              className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface"
+            >
+              {t(locale, "shell.scholarOs.gate.back")}
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const navItems: ScholarOsNavItem[] = SCHOLAR_OS_SCREENS.map((screen) => ({
     screen,
@@ -109,7 +150,7 @@ export default async function ScholarOsLayout({ children }: { children: ReactNod
       labels={labels}
       navItems={navItems}
       tabs={tabs}
-      theme={preferences.theme === "light" ? "light" : "dark"}
+      theme={resolvedTheme}
       unreadCount={unreadCount}
       viewer={{
         name: viewer.user.displayName,

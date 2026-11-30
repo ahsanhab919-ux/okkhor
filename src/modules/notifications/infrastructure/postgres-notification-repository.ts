@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   CreateNotificationResult,
@@ -7,7 +7,7 @@ import type {
   NotificationRepository,
   NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresNotificationRow = {
   id: string;
@@ -23,7 +23,6 @@ type PostgresNotificationRow = {
 };
 
 declare global {
-  var __okkhorNotificationsPool: Pool | undefined;
   var __okkhorPostgresNotificationRepository: NotificationRepository | undefined;
 }
 
@@ -46,11 +45,7 @@ const NOTIFICATION_COLUMNS =
   "id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at, params";
 
 function getPool() {
-  if (!globalThis.__okkhorNotificationsPool) {
-    globalThis.__okkhorNotificationsPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorNotificationsPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresNotificationRepository(pool: Pool): NotificationRepository {

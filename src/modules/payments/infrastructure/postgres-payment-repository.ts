@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   RevenueEntry,
@@ -6,7 +6,7 @@ import type {
   RevenueSource,
   RevenueStatus,
 } from "@/src/modules/payments/domain/payment-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresRevenueEntryRow = {
   id: string;
@@ -22,7 +22,6 @@ type PostgresRevenueEntryRow = {
 const ENTRY_COLUMNS = "id, label, source, amount, status, recorded_by, recorded_at, updated_at";
 
 declare global {
-  var __okkhorPaymentsPool: Pool | undefined;
   var __okkhorPostgresRevenueRepository: RevenueRepository | undefined;
 }
 
@@ -40,11 +39,7 @@ function mapEntryRow(row: PostgresRevenueEntryRow): RevenueEntry {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorPaymentsPool) {
-    globalThis.__okkhorPaymentsPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorPaymentsPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
