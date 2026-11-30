@@ -288,6 +288,23 @@ export async function listMembers(actor: { id: string; roles: UserRole[] }): Pro
   }));
 }
 
+/**
+ * Public-safe verified scholar directory projection: returns only `PublicProfile` fields (never
+ * phone numbers, emails, or password metadata) for accounts holding the `scholar` or `admin` role.
+ */
+export async function listVerifiedScholars(): Promise<PublicProfile[]> {
+  const users = await getAuthRepository().listUsers();
+
+  return users
+    .filter((user) => user.roles.includes("scholar") || user.roles.includes("admin"))
+    .map((user) => ({
+      id: user.id,
+      displayName: user.displayName,
+      roles: user.roles,
+      createdAt: user.createdAt,
+    }));
+}
+
 export async function refreshUserSession(refreshToken: string): Promise<AuthSuccess> {
   const payload = await verifyRefreshToken(refreshToken);
   const repository = getAuthRepository();

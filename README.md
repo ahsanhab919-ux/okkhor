@@ -6,9 +6,9 @@ Okkhor powers Journal Club Asia, a knowledge platform focused on research compre
 
 - Visibility: public
 - Default branch: `main`
-- Stack baseline: `Next.js App Router`, `TypeScript`, `Vitest`, `GitHub Actions`
-- Architecture direction: `Modular Monolith`
-- UI baseline: `Okkhor premium archive landing`, `Community Hub`, `Scholar verification flow`
+- Stack baseline: `Next.js 15 App Router`, `React 19`, `TypeScript`, `PostgreSQL`, `Redis`, `Cloudflare R2`, `Tailwind 4 (scoped)`, `Vitest`, `GitHub Actions`
+- Architecture direction: `Modular Monolith` (20 domain modules, 26 PostgreSQL migrations, `ADR-001`–`ADR-010`)
+- UI surfaces: `Consumer Archive & Learner Home (/home, /archive, /scholars)`, `Scholar OS (/scholar-os/*)`, `Admin Governance Console (/admin-console/*)`, plus legacy compatibility routes
 
 ## Getting Started
 
@@ -21,10 +21,13 @@ Open `http://localhost:3000` and verify the health endpoint at `http://localhost
 
 ## Primary Routes
 
-- `/` - premium archive landing and scholar conversion surface
-- `/auth` - phone-number-first UI plus credential-backed backend auth flow
-- `/community` - discussion-led community hub, now middleware-protected
-- `/scholar-verify` - multi-step scholar verification credentials flow, now middleware-protected
+- `/` - public landing surface
+- `/home` - authenticated learner dashboard (middleware-protected)
+- `/archive` & `/archive/[id]` - Master Archive library and bilingual EN/BN research reader with BibTeX/HTML/Markdown exports
+- `/scholars` & `/u/[id]` - verified Scholars & Experts directory and public researcher profiles
+- `/scholar-os/*` - verified Scholar OS workspace (`analytics`, `creator-studio`, `repository`, `revenue`, `wallet`, `permissions`)
+- `/admin-console/*` - unified Administrator Governance Console (11 screens including `users`, `scholars`, `content`, `upload`, `payments`, `analytics`, `communications`, `tasks`, `permissions`, `settings`)
+- `/community`, `/sessions`, `/library`, `/notifications`, `/profile`, `/settings`, `/scholar-verify`, `/auth` - member workflows
 - `/api/health` - runtime health endpoint
 
 ## Authentication Slice
