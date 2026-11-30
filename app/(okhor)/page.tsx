@@ -8,9 +8,11 @@ import {
 } from "@/src/modules/experience/ui/consumer";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 
+import { getLocale } from "../i18n";
 import { getSettingsViewer } from "../settings-session";
 
 import { ConsumerShellServer } from "./consumer-shell-server";
+import { getGuestHeroLabels } from "./okhor-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +31,9 @@ export default async function RootArchiveHomePage({
 }: {
   searchParams?: Promise<{ q?: string; tag?: string }>;
 }) {
-  const [viewer, publishedPage, params] = await Promise.all([
+  const [viewer, locale, publishedPage, params] = await Promise.all([
     getSettingsViewer(),
+    getLocale(),
     listPublishedItems({ limit: 50 }),
     searchParams ?? Promise.resolve({} as { q?: string; tag?: string }),
   ]);
@@ -61,7 +64,7 @@ export default async function RootArchiveHomePage({
 
   return (
     <ConsumerShellServer>
-      <GuestLandingHero publishedCount={items.length} />
+      <GuestLandingHero labels={getGuestHeroLabels(locale)} publishedCount={items.length} />
       <MasterArchiveScreen
         embeddedBelowHero
         initialQuery={params?.q}

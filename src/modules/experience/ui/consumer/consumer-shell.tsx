@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import type { ConsumerShellLabels } from "@/app/(okhor)/okhor-copy";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
+import { LocaleSwitch } from "@/src/modules/experience/ui/locale-switch";
+
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
@@ -43,11 +47,15 @@ export function OkkhorConsumerShell({
   viewer,
   unreadCount,
   theme: initialTheme,
+  locale = "en",
+  labels,
   children,
 }: {
   viewer?: ConsumerShellViewer;
   unreadCount: number;
   theme: "dark" | "light";
+  locale?: Locale;
+  labels?: ConsumerShellLabels;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -198,7 +206,7 @@ export function OkkhorConsumerShell({
               </span>
             </div>
             <span className="font-headline font-extrabold text-base sm:text-lg tracking-tight text-primary truncate">
-              Okkhor
+              {labels?.brand ?? "Okkhor"}
             </span>
           </Link>
 
@@ -215,7 +223,7 @@ export function OkkhorConsumerShell({
                       : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
-                  {item.label}
+                  {labels?.nav[item.href] ?? item.label}
                 </Link>
               );
             })}
@@ -230,7 +238,7 @@ export function OkkhorConsumerShell({
             aria-label="Open global search"
           >
             <span className="material-symbols-outlined text-base">search</span>
-            <span className="hidden md:inline">Search archive…</span>
+            <span className="hidden md:inline">{labels?.searchPlaceholder ?? "Search archive…"}</span>
             <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
               {isApplePlatform ? "⌘K" : "Ctrl K"}
             </kbd>
@@ -242,7 +250,7 @@ export function OkkhorConsumerShell({
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 text-primary text-xs font-bold hover:bg-primary/25 transition-colors"
             >
               <span className="material-symbols-outlined text-base">terminal</span>
-              <span>Scholar OS</span>
+              <span>{labels?.scholarOs ?? "Scholar OS"}</span>
             </Link>
           )}
 
@@ -252,9 +260,17 @@ export function OkkhorConsumerShell({
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold hover:bg-tertiary/25 transition-colors"
             >
               <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-              <span>Admin</span>
+              <span>{labels?.admin ?? "Admin"}</span>
             </Link>
           )}
+
+          <div className="hidden sm:block">
+            <LocaleSwitch
+              current={locale}
+              labels={labels?.localeSwitch ?? { label: "Language", en: "EN", bn: "বাংলা" }}
+              variant="okhor"
+            />
+          </div>
 
           <button
             type="button"
@@ -300,7 +316,7 @@ export function OkkhorConsumerShell({
               href="/auth?next=%2Fhome"
               className="px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 whitespace-nowrap"
             >
-              Sign In
+              {labels?.signIn ?? "Sign In"}
             </Link>
           )}
         </div>
@@ -317,7 +333,9 @@ export function OkkhorConsumerShell({
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <span className="font-headline font-extrabold text-primary">Okkhor</span>
+              <span className="font-headline font-extrabold text-primary">
+                {labels?.brand ?? "Okkhor"}
+              </span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -325,6 +343,13 @@ export function OkkhorConsumerShell({
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
+            </div>
+            <div className="mb-2">
+              <LocaleSwitch
+                current={locale}
+                labels={labels?.localeSwitch ?? { label: "Language", en: "EN", bn: "বাংলা" }}
+                variant="okhor"
+              />
             </div>
             {NAV_LINKS.filter((item) => !item.requiresAuth || Boolean(viewer)).map((item) => (
               <Link
@@ -334,7 +359,7 @@ export function OkkhorConsumerShell({
                 className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                <span>{item.label}</span>
+                <span>{labels?.nav[item.href] ?? item.label}</span>
               </Link>
             ))}
             {isScholar && (

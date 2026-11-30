@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -170,11 +171,13 @@ export function MasterArchiveScreen({
       {/* Hero Spotlight or Empty-DB Archive Header */}
       {featured ? (
         <section className="relative rounded-3xl overflow-hidden border border-outline-variant/25 mb-8 bg-surface-container min-h-[320px] flex items-end">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src={resolveResearchCover(featured)}
             alt={featured.title}
-            className="absolute inset-0 w-full h-full object-cover opacity-40"
+            fill
+            priority={!embeddedBelowHero}
+            sizes="100vw"
+            className="object-cover opacity-40"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/80 to-transparent" />
 
@@ -363,11 +366,12 @@ export function MasterArchiveScreen({
                 className="group rounded-2xl bg-surface-container border border-outline-variant/20 overflow-hidden flex flex-col hover:border-primary/40 transition-all"
               >
                 <div className="relative h-44 overflow-hidden bg-surface-container-low">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src={resolveResearchCover(item)}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                   <div className="absolute top-3 right-3 flex items-center gap-1.5">

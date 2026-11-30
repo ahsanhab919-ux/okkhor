@@ -26,9 +26,11 @@ export type LocaleSwitchLabels = {
 export function LocaleSwitch({
   current,
   labels,
+  variant = "legacy",
 }: {
   current: Locale;
   labels: LocaleSwitchLabels;
+  variant?: "legacy" | "okhor";
 }) {
   const router = useRouter();
 
@@ -41,16 +43,29 @@ export function LocaleSwitch({
     router.refresh();
   }
 
+  const isOkhor = variant === "okhor";
+  const groupClass = isOkhor
+    ? "inline-flex items-center rounded-xl bg-surface-container border border-outline-variant/25 p-0.5 text-[11px] font-bold shrink-0"
+    : "locale-switch";
+  const optionClass = (active: boolean) =>
+    isOkhor
+      ? `px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+          active
+            ? "bg-primary/15 text-primary"
+            : "text-on-surface-variant hover:text-on-surface"
+        }`
+      : `locale-switch__option${active ? " locale-switch__option--active" : ""}`;
+
   return (
     <div
       aria-label={labels.label}
-      className="locale-switch"
+      className={groupClass}
       data-testid="locale-switch"
       role="radiogroup"
     >
       <button
         aria-checked={current === "en"}
-        className={`locale-switch__option${current === "en" ? " locale-switch__option--active" : ""}`}
+        className={optionClass(current === "en")}
         data-testid="locale-option-en"
         onClick={() => {
           void choose("en");
@@ -62,7 +77,7 @@ export function LocaleSwitch({
       </button>
       <button
         aria-checked={current === "bn"}
-        className={`locale-switch__option${current === "bn" ? " locale-switch__option--active" : ""}`}
+        className={optionClass(current === "bn")}
         data-testid="locale-option-bn"
         onClick={() => {
           void choose("bn");

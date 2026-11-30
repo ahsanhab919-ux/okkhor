@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 
 import { resolveResearchCover } from "./cover-art";
@@ -129,10 +130,11 @@ export function ConsumerHomeScreen({
                 href={`/archive/${item.id}`}
                 className="p-4 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors flex items-center gap-4"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={resolveResearchCover(item)}
                   alt={item.title}
+                  width={64}
+                  height={64}
                   className="w-16 h-16 rounded-xl object-cover shrink-0"
                 />
                 <div className="min-w-0">
@@ -171,12 +173,13 @@ export function ConsumerHomeScreen({
                   href={`/archive/${item.id}`}
                   className="group rounded-2xl bg-surface-container border border-outline-variant/20 overflow-hidden hover:border-primary/40 transition-all flex flex-col"
                 >
-                  <div className="h-36 overflow-hidden bg-surface-container-low">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                  <div className="relative h-36 overflow-hidden bg-surface-container-low">
+                    <Image
                       src={resolveResearchCover(item)}
                       alt={item.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between gap-2">

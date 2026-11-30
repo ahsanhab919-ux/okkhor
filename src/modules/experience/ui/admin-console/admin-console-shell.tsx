@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
+import type { AdminShellLabels } from "@/app/(okhor)/okhor-copy";
+import type { Locale } from "@/src/modules/experience/i18n/locale";
+import { LocaleSwitch } from "@/src/modules/experience/ui/locale-switch";
+
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
@@ -36,11 +40,15 @@ export function AdminConsoleShell({
   viewerName,
   viewerInitials,
   theme: initialTheme,
+  locale = "en",
+  labels,
   children,
 }: {
   viewerName: string;
   viewerInitials: string;
   theme: "dark" | "light";
+  locale?: Locale;
+  labels?: AdminShellLabels;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -96,10 +104,10 @@ export function AdminConsoleShell({
           </div>
           <div className="min-w-0">
             <div className="text-base font-extrabold font-headline text-on-surface leading-none truncate">
-              Okkhor Admin
+              {labels?.brandTitle ?? "Okkhor Admin"}
             </div>
             <div className="text-[10px] uppercase tracking-widest text-tertiary font-bold mt-1 truncate">
-              Governance Console
+              {labels?.brandSubtitle ?? "Governance Console"}
             </div>
           </div>
         </Link>
@@ -124,7 +132,7 @@ export function AdminConsoleShell({
                 >
                   {item.icon}
                 </span>
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{labels?.nav[item.href] ?? item.label}</span>
               </Link>
             );
           })}
@@ -136,14 +144,14 @@ export function AdminConsoleShell({
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-primary"
           >
             <span className="material-symbols-outlined text-lg">terminal</span>
-            <span>Scholar OS</span>
+            <span>{labels?.scholarOs ?? "Scholar OS"}</span>
           </Link>
           <Link
             href="/archive"
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
           >
             <span className="material-symbols-outlined text-lg">auto_stories</span>
-            <span>Master Archive</span>
+            <span>{labels?.masterArchive ?? "Master Archive"}</span>
           </Link>
         </div>
       </aside>
@@ -159,7 +167,9 @@ export function AdminConsoleShell({
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="font-headline font-extrabold text-primary">Okkhor Admin</span>
+              <span className="font-headline font-extrabold text-primary">
+                {labels?.brandTitle ?? "Okkhor Admin"}
+              </span>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
@@ -180,7 +190,7 @@ export function AdminConsoleShell({
                 }`}
               >
                 <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                <span>{item.label}</span>
+                <span>{labels?.nav[item.href] ?? item.label}</span>
               </Link>
             ))}
           </div>
@@ -200,16 +210,21 @@ export function AdminConsoleShell({
               <span className="material-symbols-outlined">menu</span>
             </button>
             <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
-              Live Production Governance
+              {labels?.liveBadge ?? "Live Production Governance"}
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <LocaleSwitch
+              current={locale}
+              labels={labels?.localeSwitch ?? { label: "Language", en: "EN", bn: "বাংলা" }}
+              variant="okhor"
+            />
             <Link
               href="/admin"
               className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant/25 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
             >
-              Legacy Admin
+              {labels?.legacyAdmin ?? "Legacy Admin"}
             </Link>
             <button
               type="button"
@@ -228,7 +243,7 @@ export function AdminConsoleShell({
               <div className="hidden sm:block text-right">
                 <p className="text-xs font-bold text-on-surface leading-none">{viewerName}</p>
                 <p className="text-[10px] text-tertiary font-bold mt-0.5 uppercase tracking-wider">
-                  Administrator
+                  {labels?.roleBadge ?? "Administrator"}
                 </p>
               </div>
               <ScholarAvatar name={viewerName} initials={viewerInitials} size="sm" />

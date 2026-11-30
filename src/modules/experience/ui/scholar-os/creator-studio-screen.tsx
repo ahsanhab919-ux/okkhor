@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -28,7 +29,7 @@ const VISIBILITY_OPTIONS: readonly { value: ScholarOsCreatorStudioVisibility; ic
   { value: "Private", icon: "lock" },
 ];
 
-const PREVIEW_COVER_SRC = "/images/scholar-os-cover.jpg";
+const PREVIEW_COVER_SRC = "/images/scholar-os-cover.webp";
 
 export function ScholarOsCreatorStudioScreen({
   labels,
@@ -477,12 +478,12 @@ export function ScholarOsCreatorStudioScreen({
             </div>
             <div className="rounded-xl overflow-hidden border border-outline-variant/20 bg-surface-container-lowest">
               <div className="relative h-32">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={PREVIEW_COVER_SRC}
                   alt="Research Preview Cover"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  fill
+                  sizes="360px"
+                  className="object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                 <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">

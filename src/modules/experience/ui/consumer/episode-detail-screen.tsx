@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -113,11 +114,13 @@ export function EpisodeDetailScreen({
       {/* Hero Banner */}
       <section className="relative rounded-3xl overflow-hidden border border-outline-variant/25 mb-8 bg-surface-container">
         <div className="relative h-56 sm:h-64">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src={resolveResearchCover(item)}
             alt={item.title}
-            className="w-full h-full object-cover opacity-50"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover opacity-50"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-surface-container via-surface-container/60 to-transparent" />
         </div>

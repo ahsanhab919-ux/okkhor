@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { AdminConsoleShell } from "@/src/modules/experience/ui/admin-console";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 
+import { getLocale } from "../../i18n";
 import { getSettingsViewer } from "../../settings-session";
+import { getAdminShellLabels } from "../okhor-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,7 @@ function initialsOf(displayName: string): string {
 
 /** Strict admin-only composition root for the unified `okhor-new` Admin Console (`ADR-010`). */
 export default async function AdminConsoleLayout({ children }: { children: ReactNode }) {
-  const viewer = await getSettingsViewer();
+  const [viewer, locale] = await Promise.all([getSettingsViewer(), getLocale()]);
 
   if (!viewer) {
     redirect("/auth?next=%2Fadmin-console");
@@ -30,6 +32,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
 
   const preferences = await getPreferences(viewer.actor);
   const theme = preferences.theme === "light" ? "light" : "dark";
+  const labels = getAdminShellLabels(locale);
 
   if (!viewer.user.roles.includes("admin")) {
     return (
@@ -42,20 +45,18 @@ export default async function AdminConsoleLayout({ children }: { children: React
         >
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-error/15 text-error text-[11px] font-bold uppercase tracking-wider">
             <span className="material-symbols-outlined text-sm">lock</span>
-            Restricted · Administrators Only
+            {labels.gateBadge}
           </span>
           <h1 className="font-headline text-2xl font-extrabold text-on-surface">
-            Administrator access required
+            {labels.gateTitle}
           </h1>
-          <p className="text-sm text-on-surface-variant">
-            The Okkhor Governance Console is restricted to platform administrators.
-          </p>
+          <p className="text-sm text-on-surface-variant">{labels.gateDescription}</p>
           <div className="flex flex-wrap gap-3 pt-2">
             <Link
               href="/archive"
               className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
             >
-              Return to Master Archive
+              {labels.gateCta}
             </Link>
           </div>
         </section>
@@ -65,6 +66,8 @@ export default async function AdminConsoleLayout({ children }: { children: React
 
   return (
     <AdminConsoleShell
+      labels={labels}
+      locale={locale}
       theme={theme}
       viewerInitials={initialsOf(viewer.user.displayName)}
       viewerName={viewer.user.displayName}

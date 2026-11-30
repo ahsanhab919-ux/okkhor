@@ -4,7 +4,9 @@ import { OkkhorConsumerShell, type ConsumerShellViewer } from "@/src/modules/exp
 import { countUnreadNotifications } from "@/src/modules/notifications/application/notification-service";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 
+import { getLocale } from "../i18n";
 import { getSettingsViewer } from "../settings-session";
+import { getConsumerShellLabels } from "./okhor-copy";
 
 function initialsOf(displayName: string): string {
   const letters = displayName
@@ -18,7 +20,7 @@ function initialsOf(displayName: string): string {
 
 /** Server composition wrapper for the `okhor-new` Consumer Archive routes. */
 export async function ConsumerShellServer({ children }: { children: ReactNode }) {
-  const viewer = await getSettingsViewer();
+  const [viewer, locale] = await Promise.all([getSettingsViewer(), getLocale()]);
 
   let unreadCount = 0;
   let theme: "dark" | "light" = "dark";
@@ -41,7 +43,13 @@ export async function ConsumerShellServer({ children }: { children: ReactNode })
   }
 
   return (
-    <OkkhorConsumerShell theme={theme} unreadCount={unreadCount} viewer={shellViewer}>
+    <OkkhorConsumerShell
+      labels={getConsumerShellLabels(locale)}
+      locale={locale}
+      theme={theme}
+      unreadCount={unreadCount}
+      viewer={shellViewer}
+    >
       {children}
     </OkkhorConsumerShell>
   );
