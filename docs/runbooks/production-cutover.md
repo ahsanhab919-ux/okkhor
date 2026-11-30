@@ -1,0 +1,62 @@
+# Production Cutover & `v0.1.0` Release Runbook
+
+This runbook covers deploying Okkhor with **PostgreSQL 17**, **Redis 7**, and **Cloudflare R2**, and tagging the initial `v0.1.0` release on `main`.
+
+## 1. Required Production Secrets
+
+Populate these environment variables in your deployment platform (or `.env.production` for Docker Compose):
+
+| Variable | Requirement |
+|---|---|
+| `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`) |
+| `DATABASE_URL` | Managed PostgreSQL 17 connection string (`DB_SSL=true` in managed cloud) |
+| `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2`) |
+| `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator account (run once; script is idempotent) |
+| `GEMINI_API_KEY` *(optional)* | Enables AI Bangla auto-summarization (`AI_SUMMARY_DRIVER=auto`) |
+
+## 2. Database Migration & Admin Bootstrap
+
+Run migrations **before** routing traffic to the new container:
+
+```bash
+# Option A — directly from CI/release runner
+npm run db:migrate
+npm run db:verify:postgres
+npm run db:bootstrap-admin
+
+# Option B — inside the built Docker image
+docker run --rm --env-file .env.production okkhor:v0.1.0 \
+  node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs
+```
+
+## 3. Launch Production Stack
+
+```bash
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+## 4. Cutover Health Verification
+
+```bash
+curl -fsS https://okkhor.org/api/health/ready
+# Expected: {"status":"ready","database":"connected","checkedAt":"..."}
+
+curl -fsSI https://okkhor.org/robots.txt
+curl -fsSI https://okkhor.org/sitemap.xml
+curl -fsSI https://okkhor.org/manifest.webmanifest
+curl -fsSI https://okkhor.org/favicon.ico
+```
+
+## 5. Promote & Tag `v0.1.0`
+
+After PRs merge to `development` and the promotion PR merges to `main`:
+
+```bash
+git checkout main
+git pull --ff-only origin main
+git tag -a v0.1.0 -m "Release v0.1.0 — Okkhor Bilingual Research Archive, Scholar OS & Admin Console"
+git push origin v0.1.0
+gh release create v0.1.0 --generate-notes --title "v0.1.0 — Okkhor Launch Release"
+```
