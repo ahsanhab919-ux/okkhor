@@ -47,11 +47,11 @@ export type VerificationStepKey = {
 
 export const PUBLIC_NAV_ITEMS: NavItemKey[] = [
   { labelKey: "nav.allEpisodes", href: "/" },
-  { labelKey: "nav.research", href: "/content" },
+  { labelKey: "nav.research", href: "/archive" },
   { labelKey: "nav.learningPath", href: "/learning" },
   { labelKey: "nav.topics", href: "/topics" },
   { labelKey: "nav.search", href: "/search" },
-  { labelKey: "nav.scholars", href: "/scholar-verify" },
+  { labelKey: "nav.scholars", href: "/scholars" },
   { labelKey: "nav.community", href: "/community" },
   { labelKey: "nav.sessions", href: "/sessions" },
   { labelKey: "nav.library", href: "/library" },

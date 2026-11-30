@@ -11,7 +11,18 @@ import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemer
  */
 export const AUTH_RATE_LIMITS = {
   login: { keyPrefix: "okkhor:ratelimit:auth:login", limit: 10, windowSeconds: 300 },
+  loginAccount: { keyPrefix: "okkhor:ratelimit:auth:login-account", limit: 10, windowSeconds: 300 },
   register: { keyPrefix: "okkhor:ratelimit:auth:register", limit: 5, windowSeconds: 3600 },
+  passwordChange: {
+    keyPrefix: "okkhor:ratelimit:auth:password-change",
+    limit: 5,
+    windowSeconds: 900,
+  },
+  refresh: {
+    keyPrefix: "okkhor:ratelimit:auth:refresh",
+    limit: 30,
+    windowSeconds: 300,
+  },
   passwordResetRequest: {
     keyPrefix: "okkhor:ratelimit:auth:password-reset",
     limit: 5,

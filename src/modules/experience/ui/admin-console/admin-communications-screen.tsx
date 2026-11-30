@@ -23,9 +23,10 @@ export function AdminCommunicationsConsoleScreen({
   const [announcements, setAnnouncements] = useState(initialAnnouncements);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [segment, setSegment] = useState<"all" | "scholars" | "learners">("all");
-  const [channel, setChannel] = useState<"inbox" | "email" | "sms">("inbox");
+  const [segment, setSegment] = useState<"all" | "scholars">("all");
+  const [channel, setChannel] = useState<"in_app" | "email">("in_app");
   const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
@@ -43,12 +44,16 @@ export function AdminCommunicationsConsoleScreen({
         body: JSON.stringify({ title: title.trim(), body: body.trim(), segment, channel }),
       });
 
+      const payload = (await response.json().catch(() => ({}))) as {
+        announcement?: AdminAnnouncementRow;
+        error?: { message?: string };
+      };
+
       if (!response.ok) {
-        showToast("Could not create announcement draft.", "warning");
+        showToast(payload.error?.message || "Could not create announcement draft.", "warning");
         return;
       }
 
-      const payload = (await response.json()) as { announcement?: AdminAnnouncementRow };
       if (payload.announcement) {
         setAnnouncements((prev) => [payload.announcement!, ...prev]);
       }
@@ -63,6 +68,11 @@ export function AdminCommunicationsConsoleScreen({
   }
 
   async function publish(row: AdminAnnouncementRow) {
+    if (busyId === row.id) {
+      return;
+    }
+
+    setBusyId(row.id);
     try {
       const response = await fetch("/api/communications", {
         method: "PATCH",
@@ -71,8 +81,12 @@ export function AdminCommunicationsConsoleScreen({
         body: JSON.stringify({ id: row.id, status: "published" }),
       });
 
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+
       if (!response.ok) {
-        showToast("Could not publish announcement.", "warning");
+        showToast(payload.error?.message || "Could not publish announcement.", "warning");
         return;
       }
 
@@ -82,6 +96,8 @@ export function AdminCommunicationsConsoleScreen({
       showToast(`Broadcast "${row.title}" published.`, "success");
     } catch {
       showToast("Network error while publishing broadcast.", "warning");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -95,7 +111,7 @@ export function AdminCommunicationsConsoleScreen({
           Platform Communications
         </h1>
         <p className="text-sm text-on-surface-variant mt-1">
-          Draft and publish announcements to learners and scholars over inbox, email, or SMS
+          Draft and publish announcements to all members or scholars over in-app inbox and email
           channels.
         </p>
       </div>
@@ -114,23 +130,21 @@ export function AdminCommunicationsConsoleScreen({
           />
           <select
             value={segment}
-            onChange={(event) => setSegment(event.target.value as "all" | "scholars" | "learners")}
+            onChange={(event) => setSegment(event.target.value as "all" | "scholars")}
             aria-label="Audience segment"
             className="md:col-span-3 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface"
           >
             <option value="all">All Members</option>
             <option value="scholars">Scholars Only</option>
-            <option value="learners">Learners Only</option>
           </select>
           <select
             value={channel}
-            onChange={(event) => setChannel(event.target.value as "inbox" | "email" | "sms")}
+            onChange={(event) => setChannel(event.target.value as "in_app" | "email")}
             aria-label="Delivery channel"
             className="md:col-span-3 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface"
           >
-            <option value="inbox">In-App Inbox</option>
+            <option value="in_app">In-App Inbox</option>
             <option value="email">Email</option>
-            <option value="sms">SMS</option>
           </select>
         </div>
 
@@ -181,10 +195,11 @@ export function AdminCommunicationsConsoleScreen({
               {row.status === "draft" && (
                 <button
                   type="button"
+                  disabled={busyId === row.id}
                   onClick={() => void publish(row)}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 shrink-0"
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 disabled:opacity-50 shrink-0"
                 >
-                  Publish Now
+                  {busyId === row.id ? "Publishing…" : "Publish Now"}
                 </button>
               )}
             </article>

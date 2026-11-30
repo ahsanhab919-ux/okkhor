@@ -124,6 +124,8 @@ export type AuthRepository = {
   listProfilesByIds(ids: string[]): Promise<UserProfileLabel[]>;
   /** Every member, newest first. The administrator roster reads this; it never returns credentials. */
   listUsers(): Promise<UserRecord[]>;
+  /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
+  listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   createUser(user: UserRecord): Promise<void>;
   updateUser(user: UserRecord): Promise<void>;
   getSessionById(id: string): Promise<AuthSessionRecord | undefined>;

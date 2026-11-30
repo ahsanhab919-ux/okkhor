@@ -156,11 +156,8 @@ describe("Scholar OS shell", () => {
     expect(activeLink.className.split(" ")).toContain("text-primary");
     expect(inactiveLink.className.split(" ")).not.toContain("text-primary");
 
-    fireEvent.click(screen.getByRole("button", { name: /Support/ }));
-
-    expect(
-      screen.getByText("Scholar OS documentation & enterprise support desk ready."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Support/ })).toHaveAttribute("href", "/feedback");
+    expect(screen.getByRole("link", { name: /Master Archive/ })).toHaveAttribute("href", "/archive");
   });
 
   it("persists the archive theme when the toggle is used", () => {

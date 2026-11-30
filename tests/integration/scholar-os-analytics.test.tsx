@@ -105,6 +105,6 @@ describe("Scholar OS Analytics screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Explore Selected Topic in Archive/ }));
 
-    expect(state.push).toHaveBeenCalledWith("/search?q=Quantum");
+    expect(state.push).toHaveBeenCalledWith("/archive?q=Quantum");
   });
 });

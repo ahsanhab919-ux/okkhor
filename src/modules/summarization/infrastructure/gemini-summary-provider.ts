@@ -63,14 +63,17 @@ export function createGeminiSummaryProvider(): SummaryProvider {
     async summarize(input) {
       const apiKey = process.env.GEMINI_API_KEY;
       const model = resolveSummaryModel();
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey ?? ""}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), resolveSummaryTimeoutMs());
 
       try {
         const response = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey ?? "",
+          },
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: buildPrompt(input) }] }],

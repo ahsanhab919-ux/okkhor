@@ -69,6 +69,10 @@ export async function updateAdminTask(actor: TaskActor, input: UpdateTaskInput):
 
   const updated: AdminTask = {
     ...existing,
+    title: parsed.title ?? existing.title,
+    description: parsed.description ?? existing.description,
+    category: parsed.category ?? existing.category,
+    dueAt: parsed.dueAt !== undefined ? parsed.dueAt : existing.dueAt,
     status: parsed.status ?? existing.status,
     priority: parsed.priority ?? existing.priority,
     assigneeId: parsed.assigneeId !== undefined ? parsed.assigneeId || undefined : existing.assigneeId,

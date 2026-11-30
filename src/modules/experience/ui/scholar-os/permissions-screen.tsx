@@ -66,7 +66,7 @@ export function ScholarOsPermissionsScreen({
           </Link>
           {isAdmin && (
             <Link
-              href="/admin"
+              href="/admin-console"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-base">admin_panel_settings</span>
@@ -150,7 +150,7 @@ export function ScholarOsPermissionsScreen({
                     <td key={idx} className="py-3 px-4 text-center">
                       <span
                         className={`material-symbols-outlined text-lg ${
-                          allowed ? "text-emerald-400" : "text-outline-variant"
+                          allowed ? "text-emerald-700 dark:text-emerald-400" : "text-outline-variant"
                         }`}
                       >
                         {allowed ? "check_circle" : "remove"}

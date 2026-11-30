@@ -141,10 +141,10 @@ const RANGE_ORDER: ScholarOsAnalyticsRange[] = ["7d", "30d", "quarter"];
 
 function cohortCellTone(value: number): string {
   if (value >= 95) return "bg-primary text-on-primary-container";
-  if (value >= 80) return "bg-primary/65 text-on-surface";
-  if (value >= 70) return "bg-primary/40 text-on-surface";
+  if (value >= 80) return "bg-primary/65 text-on-primary-container";
+  if (value >= 70) return "bg-primary/35 text-on-surface";
 
-  return "bg-primary/20 text-on-surface-variant";
+  return "bg-primary/15 text-on-surface-variant";
 }
 
 export function ScholarOsAnalyticsScreen({
@@ -157,7 +157,32 @@ export function ScholarOsAnalyticsScreen({
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
   const [range, setRange] = useState<ScholarOsAnalyticsRange>("30d");
-  const [selectedTopicId, setSelectedTopicId] = useState<string>("topic-ai");
+
+  const hasLiveTopics = Boolean(liveMetrics && liveMetrics.topTags.length > 0);
+  const maxTagCount = hasLiveTopics
+    ? Math.max(1, ...liveMetrics!.topTags.map((entry) => entry.count))
+    : 1;
+  const heatmapTopics = hasLiveTopics
+    ? liveMetrics!.topTags.slice(0, 5).map((entry) => ({
+        id: `live-tag-${entry.tag}`,
+        label: entry.tag,
+        articles: entry.count,
+        intensity: Math.max(20, Math.round((entry.count / maxTagCount) * 100)),
+        growth: "Live",
+        href: `/archive?tag=${encodeURIComponent(entry.tag)}`,
+      }))
+    : TRENDING_TOPICS.map((topic) => ({
+        id: topic.id,
+        label: labels.topics[topic.nameKey],
+        articles: topic.articles,
+        intensity: topic.intensity,
+        growth: `${topic.growth} ${labels.heatmap.growthWord}`,
+        href: `/archive?q=${encodeURIComponent(topic.query)}`,
+      }));
+
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(
+    heatmapTopics[0]?.id ?? "topic-ai",
+  );
 
   const preset = RANGE_PRESETS[range];
   const rangeLabel = labels.rangeLabels[range];
@@ -265,6 +290,18 @@ export function ScholarOsAnalyticsScreen({
         </div>
       )}
 
+      {/* Telemetry preview disclaimer for simulated engagement series */}
+      <div className="mb-4 px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/20 flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+        <span>
+          Archive counts and topic distribution above are live from PostgreSQL; watch-time,
+          cohort, and funnel panels display reference benchmarks until clickstream telemetry is
+          connected.
+        </span>
+        <span className="px-2 py-0.5 rounded-md bg-tertiary/15 text-tertiary text-[10px] font-bold uppercase shrink-0">
+          Benchmark Preview
+        </span>
+      </div>
+
       {/* 4 KPI Bento Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         {kpiCards.map((kpi) => (
@@ -284,7 +321,7 @@ export function ScholarOsAnalyticsScreen({
               <span className="font-headline text-2xl sm:text-3xl font-extrabold text-on-surface">
                 {kpi.value}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[11px] font-bold">
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
                 {kpi.delta}
               </span>
             </div>
@@ -350,7 +387,7 @@ export function ScholarOsAnalyticsScreen({
             </div>
 
             <div className="space-y-3">
-              {TRENDING_TOPICS.map((topic) => {
+              {heatmapTopics.map((topic) => {
                 const selected = topic.id === selectedTopicId;
 
                 return (
@@ -366,10 +403,10 @@ export function ScholarOsAnalyticsScreen({
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-headline font-bold text-sm text-on-surface">
-                        {labels.topics[topic.nameKey]}
+                        {topic.label}
                       </span>
-                      <span className="text-xs font-extrabold text-emerald-400">
-                        {topic.growth} {labels.heatmap.growthWord}
+                      <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                        {topic.growth}
                       </span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden mb-1.5">
@@ -395,9 +432,10 @@ export function ScholarOsAnalyticsScreen({
           <button
             type="button"
             onClick={() => {
-              const active = TRENDING_TOPICS.find((topic) => topic.id === selectedTopicId);
+              const active =
+                heatmapTopics.find((topic) => topic.id === selectedTopicId) ?? heatmapTopics[0];
 
-              router.push(`/search?q=${encodeURIComponent(active?.query ?? "")}`);
+              router.push(active?.href ?? "/archive");
             }}
             className="mt-4 w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-primary hover:bg-primary/10 transition-colors flex items-center justify-center gap-1.5"
           >
@@ -485,7 +523,7 @@ export function ScholarOsAnalyticsScreen({
       <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <span className="material-symbols-outlined text-xl">monitoring</span>
             </div>
             <div>
@@ -501,7 +539,7 @@ export function ScholarOsAnalyticsScreen({
               <div className="text-[10px] uppercase tracking-wider font-bold text-on-surface-variant">
                 {labels.vitality.uptime}
               </div>
-              <div className="font-headline text-lg font-extrabold text-emerald-400">99.998%</div>
+              <div className="font-headline text-lg font-extrabold text-emerald-700 dark:text-emerald-400">99.998%</div>
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider font-bold text-on-surface-variant">

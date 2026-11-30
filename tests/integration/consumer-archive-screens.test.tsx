@@ -78,7 +78,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 1. Public Master Archive
     state.pathname = "/archive";
-    const archiveRender = await renderServer(MasterArchivePage());
+    const archiveRender = await renderServer(MasterArchivePage({}));
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     archiveRender.unmount();
 

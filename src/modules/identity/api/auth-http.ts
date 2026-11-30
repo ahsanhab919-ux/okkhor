@@ -52,22 +52,36 @@ export function authJson(data: unknown, init?: ResponseInit) {
 }
 
 /**
- * Derives a stable identifier for abuse controls from the request. It prefers the
- * client address that a reverse proxy forwards, and falls back to a constant so the
- * limiter still applies in environments without proxy headers.
+ * Derives a stable identifier for abuse controls from the request. Prefers edge-injected headers
+ * (`cf-connecting-ip`, `x-real-ip`) and falls back to the rightmost `x-forwarded-for` hop added
+ * by the trusted reverse proxy so clients cannot trivially spoof the leftmost entry.
  */
 export function getClientIdentifier(request: NextRequest) {
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) {
+    return cfIp;
+  }
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) {
+    return realIp;
+  }
+
   const forwarded = request.headers.get("x-forwarded-for");
 
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
+    const hops = forwarded
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const rightmost = hops[hops.length - 1];
 
-    if (first) {
-      return first;
+    if (rightmost) {
+      return rightmost;
     }
   }
 
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  return "unknown";
 }
 
 export function authErrorResponse(error: unknown) {
@@ -82,6 +96,20 @@ export function authErrorResponse(error: unknown) {
       { status: error.status },
     );
   }
+
+  if (error instanceof SyntaxError) {
+    return authJson(
+      {
+        error: {
+          code: "AUTH_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  console.error("[auth] Unexpected authentication failure.", error);
 
   return authJson(
     {

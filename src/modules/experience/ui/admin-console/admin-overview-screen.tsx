@@ -28,9 +28,9 @@ export function AdminOverviewConsoleScreen({ metrics }: { metrics: AdminOverview
     { label: "Pending Scholar Verifications", count: metrics.pendingVerifications, href: "/admin-console/scholars", icon: "badge", tone: "text-primary" },
     { label: "Editorial Content Reviews", count: metrics.pendingContentReviews, href: "/admin-console/content", icon: "fact_check", tone: "text-tertiary" },
     { label: "Open Community Reports", count: metrics.openReports, href: "/admin/community/reports", icon: "flag", tone: "text-error" },
-    { label: "Open Operational Tasks", count: metrics.openTasks, href: "/admin-console/tasks", icon: "task_alt", tone: "text-emerald-400" },
+    { label: "Open Operational Tasks", count: metrics.openTasks, href: "/admin-console/tasks", icon: "task_alt", tone: "text-emerald-700 dark:text-emerald-400" },
     { label: "R2 Media Ingestion Batches", count: metrics.mediaBatches, href: "/admin-console/upload", icon: "cloud_upload", tone: "text-primary" },
-    { label: "Operational Calendar Events", count: metrics.readinessEvents, href: "/admin-console/settings", icon: "calendar_month", tone: "text-indigo-400" },
+    { label: "Operational Calendar Events", count: metrics.readinessEvents, href: "/admin-console/settings", icon: "calendar_month", tone: "text-indigo-700 dark:text-indigo-400" },
   ];
 
   return (
