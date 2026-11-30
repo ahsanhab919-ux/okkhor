@@ -1,0 +1,123 @@
+import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { t, type MessageKey } from "@/src/modules/experience/i18n";
+import {
+  SCHOLAR_OS_SCREENS,
+  SCHOLAR_OS_SCREEN_ICONS,
+  SCHOLAR_OS_SIDEBAR_ICON,
+  ScholarOsShell,
+  type ScholarOsNavItem,
+  type ScholarOsShellLabels,
+  type ScholarOsTab,
+} from "@/src/modules/experience/ui/scholar-os";
+import { countUnreadNotifications } from "@/src/modules/notifications/application/notification-service";
+import { getPreferences } from "@/src/modules/settings/application/settings-service";
+
+import { getLocale } from "../../i18n";
+import { getSettingsViewer } from "../../settings-session";
+
+import {
+  SCREEN_LABEL_KEYS,
+  SCREEN_SHORT_LABEL_KEYS,
+  SCREEN_TAB_KEYS,
+  screenHref,
+} from "./scholar-os-copy";
+
+export const dynamic = "force-dynamic";
+
+/** The badge under the member's name: their highest granted role, in the shell's voice. */
+function resolveTierKey(roles: readonly string[]): MessageKey {
+  if (roles.includes("admin")) {
+    return "shell.scholarOs.tier.admin";
+  }
+
+  if (roles.includes("scholar")) {
+    return "shell.scholarOs.tier.scholar";
+  }
+
+  return "shell.scholarOs.tier.learner";
+}
+
+/** The avatar mark for a display name — the first letters of its first two words. */
+function initialsOf(displayName: string): string {
+  const letters = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "");
+
+  return letters.join("") || "?";
+}
+
+/**
+ * The Scholar OS shell's composition root (`ADR-010` rollout step 5). It resolves everything the
+ * chrome needs — the member, their unread count, their archive theme, and the localized copy — and
+ * hands the client island plain values, so no session object or catalog crosses the boundary
+ * (`ADR-002`).
+ */
+export default async function ScholarOsLayout({ children }: { children: ReactNode }) {
+  const viewer = await getSettingsViewer();
+
+  if (!viewer) {
+    redirect("/auth?next=%2Fscholar-os");
+  }
+
+  const locale = await getLocale();
+  const [preferences, unreadCount] = await Promise.all([
+    getPreferences(viewer.actor),
+    countUnreadNotifications({ id: viewer.user.id }),
+  ]);
+
+  const navItems: ScholarOsNavItem[] = SCHOLAR_OS_SCREENS.map((screen) => ({
+    screen,
+    href: screenHref(screen),
+    label: t(locale, SCREEN_LABEL_KEYS[screen]),
+    shortLabel: t(locale, SCREEN_SHORT_LABEL_KEYS[screen]),
+    icon: SCHOLAR_OS_SCREEN_ICONS[screen],
+  }));
+
+  const tabs: ScholarOsTab[] = SCHOLAR_OS_SCREENS.map((screen) => ({
+    screen,
+    href: screenHref(screen),
+    label: t(locale, SCREEN_TAB_KEYS[screen]),
+  }));
+
+  const labels: ScholarOsShellLabels = {
+    sidebarTitle: t(locale, "shell.scholarOs.sidebarTitle"),
+    sidebarSubtitle: t(locale, "shell.scholarOs.sidebarSubtitle"),
+    brand: t(locale, "shell.scholarOs.brand"),
+    sidebarIcon: SCHOLAR_OS_SIDEBAR_ICON,
+    returnToArchiveTitle: t(locale, "shell.scholarOs.returnToArchiveTitle"),
+    newUpload: t(locale, "shell.scholarOs.newUpload"),
+    masterArchive: t(locale, "shell.scholarOs.masterArchive"),
+    support: t(locale, "shell.scholarOs.support"),
+    exit: t(locale, "shell.scholarOs.exit"),
+    backToArchive: t(locale, "shell.scholarOs.backToArchive"),
+    openMenu: t(locale, "shell.scholarOs.openMenu"),
+    toggleTheme: t(locale, "shell.scholarOs.toggleTheme"),
+    toggleThemeTitle: t(locale, "shell.scholarOs.toggleThemeTitle"),
+    notifications: t(locale, "shell.scholarOs.notifications"),
+    settings: t(locale, "shell.scholarOs.settings"),
+    openProfile: t(locale, "shell.scholarOs.openProfile"),
+    dismissToast: t(locale, "shell.scholarOs.dismissToast"),
+    supportToast: t(locale, "shell.scholarOs.supportToast"),
+  };
+
+  return (
+    <ScholarOsShell
+      labels={labels}
+      navItems={navItems}
+      tabs={tabs}
+      theme={preferences.theme === "light" ? "light" : "dark"}
+      unreadCount={unreadCount}
+      viewer={{
+        name: viewer.user.displayName,
+        initials: initialsOf(viewer.user.displayName),
+        tierBadge: t(locale, resolveTierKey(viewer.user.roles)),
+      }}
+    >
+      {children}
+    </ScholarOsShell>
+  );
+}

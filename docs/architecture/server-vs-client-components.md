@@ -86,6 +86,8 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/identity/ui/security-workbench.tsx` | the change-password form `useState` (current/new/confirm) and one sign-out handler per session row | drives `DELETE /api/auth/sessions/[id]` and `PATCH /api/auth/password`, then `router.refresh()`; renders on `/settings/security` |
 | `src/modules/community/ui/thread-vote-controls.tsx` | the up/down vote `useState` (score + the member's own vote) and a busy flag | drives `POST /api/community/threads/[id]/vote`; applies the server's recomputed score in place, no navigation; rendered per card by `thread-list.tsx` |
 | `src/modules/community/ui/thread-save-controls.tsx` | one save `useState` (boolean) and a busy flag | drives `POST /api/community/threads/[id]/save`; applies the server's returned `saved` in place, and refreshes the list only on the `?saved=1` view; rendered per card by `thread-list.tsx` |
+| `src/modules/experience/ui/scholar-os/scholar-os-shell.tsx` | the Scholar OS chrome: `usePathname` plus local state for the mobile drawer, the archive theme, and the toast queue | the okhor-new `ScholarOsShell` ported to `next/link` routes; receives the nav/tabs/labels/viewer/unread/theme as serializable props from `app/(okhor)/scholar-os/layout.tsx` |
+| `src/modules/experience/ui/scholar-os/toast-container.tsx` | renders the shell's toast queue and its dismiss button | a dumb leaf that owns no state — it takes `toasts` + `onDismiss` as props (the okhor-new `ToastContainer`) |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -301,6 +303,24 @@ each server page resolves the locale, builds its components' labels with `t(loca
 passes them down as **plain-string props** — the same way every other label already crosses the
 boundary — so the catalog never enters the client bundle and the First Load JS does not grow by
 the copy. The switch itself receives its three labels as plain-string props like every other island.
+
+The Tailwind 4 design-foundation slice adds **two** islands under
+`src/modules/experience/ui/scholar-os/` — `scholar-os-shell.tsx` (the okhor-new `ScholarOsShell`,
+the chrome for the whole `/scholar-os` subtree) and its `toast-container.tsx` leaf. The shell owns
+the mobile drawer's open flag, the member's archive theme, and the toast queue, and it reads
+`usePathname()` to mark the active nav item; the prototype's `AppContext.navigate()` hash router
+becomes `next/link` over real `/scholar-os/*` routes, its `AppContext` member/unread/theme reads
+become plain props, and its global `showToast` becomes local state (this shell was its only
+consumer). `app/(okhor)/scholar-os/layout.tsx` is the composition root: it resolves the viewer
+(redirecting to `/auth?next=%2Fscholar-os` without one), the unread count, and the archive theme
+server-side and passes them down as serializable props, so the `theme.css` catalog and the session
+object never reach the client. `scholar-avatar.tsx` carries **no** `"use client"` — it is a
+server-safe presentational leaf (initials-only, since `UserProfile` has no portrait) that compiles
+into the client bundle only through the shell's import (§6). Each `/scholar-os/<screen>` page is a
+server component rendering the shared `ScholarOsScreenPlaceholder`, which resolves the screen title
+and copy server-side; the ported screens replace these placeholders one slice at a time, and until
+then the shell's notifications/settings/profile affordances still point at the existing legacy
+routes.
 
 ## 6. Import Graph Nuance
 
