@@ -7,7 +7,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
+    "dev:webpack": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -23,6 +24,7 @@
     "db:verify:postgres": "node --env-file-if-exists=.env.local --import tsx ./scripts/verify-postgres-auth.ts",
     "db:bootstrap-admin": "node --env-file-if-exists=.env.local --import tsx ./scripts/bootstrap-admin.ts",
     "db:seed:content": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-content.ts",
+    "db:seed-demo": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-demo.ts",
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build"
   },
   "dependencies": {

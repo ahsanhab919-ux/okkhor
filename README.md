@@ -13,11 +13,16 @@ Okkhor powers Journal Club Asia, a knowledge platform focused on research compre
 ## Getting Started
 
 ```bash
+cp .env.example .env.local          # set AUTH_JWT_SECRET (>=32 chars)
+docker compose up -d postgres       # start local PostgreSQL 17 (add `redis` if needed)
 npm install
-npm run dev
+npm run db:migrate                  # apply all PostgreSQL migrations
+npm run db:bootstrap-admin          # optional: create initial admin account
+npm run db:seed-demo                # optional: load 12 sample monographs, 3 scholars & sessions
+npm run dev                         # starts Next.js with --turbopack
 ```
 
-Open `http://localhost:3000` and verify the health endpoint at `http://localhost:3000/api/health`.
+Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/health/ready`.
 
 ## Primary Routes
 

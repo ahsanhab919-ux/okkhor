@@ -10,7 +10,9 @@
  * This file is imported by `app/(okhor)/layout.tsx` only. The 46 legacy routes load
  * `app/globals.css` (wrapped in `@layer okkhor-legacy`) and never see Tailwind's preflight.
  */
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../src/modules/experience/ui";
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
