@@ -27,14 +27,14 @@ ENV HOSTNAME=0.0.0.0
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
 
+# Copy full production node_modules first so release hooks (node-pg-migrate + glob/jiti/yargs)
+# resolve cleanly inside the container, then overlay Next.js standalone output.
+COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-# Include migration assets & production node-pg-migrate runner for release hooks.
 COPY --from=builder /app/migrations ./migrations
 COPY --from=builder /app/node-pg-migrate.config.cjs ./node-pg-migrate.config.cjs
-COPY --from=prod-deps /app/node_modules/node-pg-migrate ./node_modules/node-pg-migrate
 
 USER nextjs
 EXPOSE 3000
