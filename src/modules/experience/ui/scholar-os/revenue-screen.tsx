@@ -94,7 +94,7 @@ export function ScholarOsRevenueScreen({
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 {labels.netBalance}
               </span>
-              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-xs font-bold">
+              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
                 BDT
               </span>
             </div>
@@ -232,7 +232,7 @@ export function ScholarOsRevenueScreen({
               >
                 <div className="min-w-0">
                   <Link
-                    href={`/content/${item.id}`}
+                    href={`/archive/${item.id}`}
                     className="font-semibold text-sm text-on-surface hover:text-primary transition-colors"
                   >
                     {item.title}

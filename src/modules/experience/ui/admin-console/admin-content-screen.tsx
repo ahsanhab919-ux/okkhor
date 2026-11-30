@@ -156,7 +156,7 @@ export function AdminContentConsoleScreen({ initialItems }: { initialItems: Admi
                       type="button"
                       disabled={busyId === item.id}
                       onClick={() => void review(item, "published")}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-bold disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold disabled:opacity-50"
                     >
                       Publish
                     </button>

@@ -21,6 +21,8 @@ export type PresignS3Input = {
   accessKeyId: string;
   secretAccessKey: string;
   expiresInSeconds: number;
+  /** Optional Content-Type to bind into SigV4 signed headers (recommended for PUT uploads). */
+  contentType?: string;
   now?: Date;
 };
 
@@ -75,27 +77,31 @@ export function presignS3Url(input: PresignS3Input): string {
   const credentialScope = `${dateStamp}/${input.region}/${SERVICE}/aws4_request`;
   const host = new URL(input.endpoint).host;
   const canonicalUri = `/${encodeRfc3986(input.bucket)}/${encodePath(input.key)}`;
+  const normalizedContentType = input.contentType?.trim();
+  const signedHeaders = normalizedContentType ? "content-type;host" : "host";
+  const canonicalHeaders = normalizedContentType
+    ? `content-type:${normalizedContentType}\nhost:${host}\n`
+    : `host:${host}\n`;
 
   const queryParams: [string, string][] = [
     ["X-Amz-Algorithm", ALGORITHM],
     ["X-Amz-Credential", `${input.accessKeyId}/${credentialScope}`],
     ["X-Amz-Date", amzDate],
     ["X-Amz-Expires", String(input.expiresInSeconds)],
-    ["X-Amz-SignedHeaders", "host"],
+    ["X-Amz-SignedHeaders", signedHeaders],
   ];
   const canonicalQueryString = queryParams
     .map(([name, value]) => [encodeRfc3986(name), encodeRfc3986(value)] as const)
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([name, value]) => `${name}=${value}`)
     .join("&");
-  const canonicalHeaders = `host:${host}\n`;
 
   const canonicalRequest = [
     input.method,
     canonicalUri,
     canonicalQueryString,
     canonicalHeaders,
-    "host",
+    signedHeaders,
     UNSIGNED_PAYLOAD,
   ].join("\n");
 

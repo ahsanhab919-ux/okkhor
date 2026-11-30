@@ -1,4 +1,4 @@
-export function resolveSafeNextPath(nextPath?: string | null, fallback = "/community") {
+export function resolveSafeNextPath(nextPath?: string | null, fallback = "/home") {
   const candidate = nextPath?.trim();
 
   if (!candidate) {

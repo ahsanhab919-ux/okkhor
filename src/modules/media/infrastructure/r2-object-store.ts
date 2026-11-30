@@ -17,7 +17,12 @@ const R2_REGION = "auto";
 export function createR2ObjectStore(config: R2Config): ObjectStore {
   const endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
 
-  function presign(method: "GET" | "PUT" | "HEAD" | "DELETE", key: string, expiresInSeconds: number): string {
+  function presign(
+    method: "GET" | "PUT" | "HEAD" | "DELETE",
+    key: string,
+    expiresInSeconds: number,
+    contentType?: string,
+  ): string {
     return presignS3Url({
       method,
       endpoint,
@@ -27,13 +32,14 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
       expiresInSeconds,
+      contentType,
     });
   }
 
   return {
     async presignPut(input: PresignedUploadInput): Promise<PresignedUrl> {
       return {
-        url: presign("PUT", input.key, input.expiresInSeconds),
+        url: presign("PUT", input.key, input.expiresInSeconds, input.contentType),
         expiresIn: input.expiresInSeconds,
       };
     },

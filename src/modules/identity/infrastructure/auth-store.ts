@@ -43,6 +43,13 @@ function createMemoryAuthRepository(): AuthRepository {
         b.createdAt.localeCompare(a.createdAt),
       );
     },
+    async listUsersByRole(role, options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+      return Array.from(getAuthStore().usersById.values())
+        .filter((user) => user.roles.includes(role))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit);
+    },
     async createUser(user) {
       const store = getAuthStore();
       store.usersById.set(user.id, user);

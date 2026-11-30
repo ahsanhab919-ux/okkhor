@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
+import { TaskError } from "../domain/task-schemas";
 import {
   TASK_PRIORITIES,
   TASK_STATUSES,
@@ -103,14 +104,26 @@ function createPostgresTaskRepository(pool: Pool): TaskRepository {
     },
 
     async updateTask(task) {
-      await pool.query(
+      const result = await pool.query(
         `
           UPDATE admin_tasks
-          SET status = $2, priority = $3, assignee_id = $4, assignee_name = $5, updated_at = $6
+          SET title = $2,
+              description = $3,
+              category = $4,
+              due_at = $5,
+              status = $6,
+              priority = $7,
+              assignee_id = $8,
+              assignee_name = $9,
+              updated_at = $10
           WHERE id = $1
         `,
         [
           task.id,
+          task.title,
+          task.description,
+          task.category,
+          task.dueAt ?? null,
           task.status,
           task.priority,
           task.assigneeId ?? null,
@@ -118,6 +131,10 @@ function createPostgresTaskRepository(pool: Pool): TaskRepository {
           task.updatedAt,
         ],
       );
+
+      if ((result.rowCount ?? 0) === 0) {
+        throw new TaskError("Operational task was not found.", "TASK_NOT_FOUND", 404);
+      }
 
       return task;
     },

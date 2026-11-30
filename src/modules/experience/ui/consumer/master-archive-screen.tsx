@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
@@ -33,17 +33,36 @@ export function MasterArchiveScreen({
   items,
   initialSavedIds,
   isAuthenticated,
+  initialQuery = "",
+  initialTag = "ALL",
 }: {
   items: ArchiveCardItem[];
   initialSavedIds: string[];
   isAuthenticated: boolean;
+  initialQuery?: string;
+  initialTag?: string;
 }) {
   const { showToast } = useScholarOsChrome();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedTag, setSelectedTag] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [selectedTag, setSelectedTag] = useState(initialTag || "ALL");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set(initialSavedIds));
   const [previewItem, setPreviewItem] = useState<ArchiveCardItem | null>(null);
+
+  useEffect(() => {
+    if (!previewItem) {
+      return;
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPreviewItem(null);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewItem]);
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -52,14 +71,17 @@ export function MasterArchiveScreen({
         counts.set(tag, (counts.get(tag) ?? 0) + 1);
       }
     }
-    return [
-      "ALL",
-      ...Array.from(counts.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 12)
-        .map(([tag]) => tag),
-    ];
-  }, [items]);
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([tag]) => tag);
+
+    if (selectedTag !== "ALL" && !sorted.includes(selectedTag)) {
+      sorted.unshift(selectedTag);
+    }
+
+    return ["ALL", ...sorted];
+  }, [items, selectedTag]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -92,15 +114,15 @@ export function MasterArchiveScreen({
     }
 
     const currentlySaved = savedIds.has(item.id);
-    const next = new Set(savedIds);
-
-    if (currentlySaved) {
-      next.delete(item.id);
-    } else {
-      next.add(item.id);
-    }
-
-    setSavedIds(next);
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (currentlySaved) {
+        next.delete(item.id);
+      } else {
+        next.add(item.id);
+      }
+      return next;
+    });
 
     try {
       const response = currentlySaved
@@ -126,7 +148,15 @@ export function MasterArchiveScreen({
         "success",
       );
     } catch {
-      setSavedIds(savedIds);
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (currentlySaved) {
+          next.add(item.id);
+        } else {
+          next.delete(item.id);
+        }
+        return next;
+      });
       showToast("Could not update your library right now.", "warning");
     }
   }

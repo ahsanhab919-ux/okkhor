@@ -23,7 +23,10 @@ export const metadata: Metadata = {
 
 const RATE_LIMIT_LABELS: Record<keyof typeof AUTH_RATE_LIMITS, string> = {
   login: "Sign in",
+  loginAccount: "Sign in (account)",
   register: "Registration",
+  passwordChange: "Password change",
+  refresh: "Session refresh",
   passwordResetRequest: "Reset request",
   passwordResetConfirm: "Reset confirmation",
 };

@@ -120,7 +120,7 @@ export function AdminScholarsConsoleScreen({
                         type="button"
                         disabled={busyId === app.id}
                         onClick={() => void decide(app, "approved")}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 disabled:opacity-50"
                       >
                         Approve
                       </button>

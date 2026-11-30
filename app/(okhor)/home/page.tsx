@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 
 import { listThreads } from "@/src/modules/community/application/community-service";
-import { listPublishedItems } from "@/src/modules/content/application/content-service";
+import {
+  getPublishedItemsByIds,
+  listPublishedItems,
+} from "@/src/modules/content/application/content-service";
 import {
   ConsumerHomeScreen,
   type ArchiveCardItem,
@@ -37,14 +40,21 @@ export default async function HomeScreenPage() {
     listThreads({ limit: 8, sort: "trending" }),
   ]);
   const published = publishedPage.items;
+  const publishedIds = new Set(published.map((item) => item.id));
+  const missingSavedIds = savedRows
+    .map((row) => row.itemId)
+    .filter((id) => !publishedIds.has(id));
+  const extraSavedPublished =
+    missingSavedIds.length > 0 ? await getPublishedItemsByIds(missingSavedIds) : [];
 
-  const authorIds = published
+  const allHydrated = [...published, ...extraSavedPublished];
+  const authorIds = allHydrated
     .map((item) => item.authorId)
     .filter((id): id is string => Boolean(id));
   const profiles = authorIds.length > 0 ? await getUserProfilesByIds(authorIds) : [];
   const authorMap = new Map(profiles.map((p) => [p.id, p.displayName]));
 
-  const latestItems: ArchiveCardItem[] = published.map((item) => ({
+  const toCard = (item: (typeof allHydrated)[number]): ArchiveCardItem => ({
     id: item.id,
     title: item.title,
     abstract: item.abstract,
@@ -55,9 +65,10 @@ export default async function HomeScreenPage() {
     authorName: (item.authorId && authorMap.get(item.authorId)) || "Okkhor Editorial Fellow",
     publishedAt: item.publishedAt ?? item.createdAt,
     sourceUrl: item.sourceUrl,
-  }));
+  });
 
-  const byId = new Map(latestItems.map((item) => [item.id, item]));
+  const latestItems: ArchiveCardItem[] = published.map(toCard);
+  const byId = new Map(allHydrated.map((item) => [item.id, toCard(item)]));
   const savedItems = savedRows
     .map((row) => byId.get(row.itemId))
     .filter((item): item is ArchiveCardItem => Boolean(item));

@@ -36,9 +36,25 @@ function errorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return NextResponse.json(
+      { error: { code: "TASK_VALIDATION_FAILED", message: "Request body must be valid JSON." } },
+      { status: 400 },
+    );
+  }
+
+  console.error("[tasks] Unexpected task management failure.", error);
+
   return NextResponse.json(
     { error: { code: "TASK_UNKNOWN", message: "Unexpected task management failure." } },
     { status: 500 },
+  );
+}
+
+function unauthorizedResponse() {
+  return NextResponse.json(
+    { error: { code: "AUTH_UNAUTHORIZED", message: "Authentication is required." } },
+    { status: 401 },
   );
 }
 
@@ -46,10 +62,7 @@ export async function GET(request: NextRequest) {
   const actor = await resolveActor(request);
 
   if (!actor) {
-    return NextResponse.json(
-      { error: { code: "TASK_UNAUTHORIZED", message: "Authentication is required." } },
-      { status: 401 },
-    );
+    return unauthorizedResponse();
   }
 
   try {
@@ -64,10 +77,7 @@ export async function POST(request: NextRequest) {
   const actor = await resolveActor(request);
 
   if (!actor) {
-    return NextResponse.json(
-      { error: { code: "TASK_UNAUTHORIZED", message: "Authentication is required." } },
-      { status: 401 },
-    );
+    return unauthorizedResponse();
   }
 
   try {
@@ -83,10 +93,7 @@ export async function PATCH(request: NextRequest) {
   const actor = await resolveActor(request);
 
   if (!actor) {
-    return NextResponse.json(
-      { error: { code: "TASK_UNAUTHORIZED", message: "Authentication is required." } },
-      { status: 401 },
-    );
+    return unauthorizedResponse();
   }
 
   try {
@@ -102,10 +109,7 @@ export async function DELETE(request: NextRequest) {
   const actor = await resolveActor(request);
 
   if (!actor) {
-    return NextResponse.json(
-      { error: { code: "TASK_UNAUTHORIZED", message: "Authentication is required." } },
-      { status: 401 },
-    );
+    return unauthorizedResponse();
   }
 
   try {

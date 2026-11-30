@@ -1,5 +1,6 @@
 import { listThreads } from "@/src/modules/community/application/community-service";
 import { listContentItems } from "@/src/modules/content/application/content-service";
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ScholarOsAnalyticsScreen } from "@/src/modules/experience/ui/scholar-os";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
 
@@ -16,18 +17,22 @@ export const dynamic = "force-dynamic";
  * (`ADR-002`).
  */
 export default async function AnalyticsScreenPage() {
-  const [locale, viewer, allItems, threads, sessions] = await Promise.all([
-    getLocale(),
-    getSettingsViewer(),
+  const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return null;
+  }
+
+  const [allItems, threads, sessions] = await Promise.all([
     listContentItems(),
     listThreads({ limit: 50 }),
     listSessions({ limit: 50 }),
   ]);
 
-  const isAdmin = viewer?.user.roles.includes("admin") ?? false;
+  const isAdmin = viewer.user.roles.includes("admin");
   const scopedItems = isAdmin
     ? allItems
-    : allItems.filter((item) => item.authorId === viewer?.user.id || item.status === "published");
+    : allItems.filter((item) => item.authorId === viewer.user.id || item.status === "published");
 
   const tagCounts = new Map<string, number>();
 

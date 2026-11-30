@@ -36,6 +36,10 @@ export type CreateTaskInput = {
 
 export type UpdateTaskInput = {
   id: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  dueAt?: string;
   status?: TaskStatus;
   priority?: TaskPriority;
   assigneeId?: string;

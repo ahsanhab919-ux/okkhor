@@ -30,7 +30,8 @@ import type { ScholarOsNavItem, ScholarOsShellLabels, ScholarOsTab, ScholarOsVie
 const NOTIFICATIONS_HREF = "/notifications";
 const SETTINGS_HREF = "/settings";
 const PROFILE_HREF = "/profile";
-const ARCHIVE_HREF = "/";
+const ARCHIVE_HREF = "/archive";
+const SUPPORT_HREF = "/feedback";
 
 /** How long a toast stays before it dismisses itself, matching the prototype's feel. */
 const TOAST_DURATION_MS = 4000;
@@ -175,14 +176,13 @@ export function ScholarOsShell({
             <span>{labels.masterArchive}</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => showToast(labels.supportToast, "info")}
+          <Link
+            href={SUPPORT_HREF}
             className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-headline text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-left"
           >
             <span className="material-symbols-outlined text-xl">help_outline</span>
             <span>{labels.support}</span>
-          </button>
+          </Link>
         </nav>
 
         <div className="pt-3 border-t border-outline-variant/15">

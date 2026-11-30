@@ -1,4 +1,5 @@
 import { listContentItems } from "@/src/modules/content/application/content-service";
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import {
   ScholarOsRepositoryScreen,
@@ -19,16 +20,15 @@ export const dynamic = "force-dynamic";
  * all manuscripts + R2 media ingestion batches for administrators) server-side.
  */
 export default async function RepositoryScreenPage() {
-  const [locale, viewer, allItems] = await Promise.all([
-    getLocale(),
-    getSettingsViewer(),
-    listContentItems(),
-  ]);
+  const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  const isAdmin = viewer?.user.roles.includes("admin") ?? false;
-  const scopedItems = viewer
-    ? allItems.filter((item) => isAdmin || item.authorId === viewer.user.id)
-    : [];
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return null;
+  }
+
+  const allItems = await listContentItems();
+  const isAdmin = viewer.user.roles.includes("admin");
+  const scopedItems = allItems.filter((item) => isAdmin || item.authorId === viewer.user.id);
 
   const initialItems: ScholarOsRepositoryItem[] = scopedItems.map((item) => ({
     id: item.id,

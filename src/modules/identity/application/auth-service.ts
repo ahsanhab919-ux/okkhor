@@ -167,11 +167,15 @@ export async function registerUser(input: RegistrationInput): Promise<AuthSucces
   return createSessionForUser(user);
 }
 
+const DUMMY_PASSWORD_HASH =
+  "$2a$04$invalidinvalidinvalidu8R8m0t1Q2w3e4r5t6y7u8i9o0p1a2s3d4f5";
+
 export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
   const parsed = parseSchema(loginSchema, input);
   const user = await getUserByPhone(parsed.phoneNumber);
 
   if (!user) {
+    await compare(parsed.password, DUMMY_PASSWORD_HASH).catch(() => false);
     throw new AuthError("Invalid phone number or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
@@ -223,11 +227,49 @@ export async function grantUserRole(
   const user = await repository.getUserById(userId);
 
   if (!user) {
-    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+    throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
   }
 
   if (!user.roles.includes(role)) {
     user.roles = [...user.roles, role];
+    user.updatedAt = new Date().toISOString();
+    await repository.updateUser(user);
+  }
+
+  return sanitizeUser(user);
+}
+
+/**
+ * Revokes a role from a user. Only administrators may revoke roles, `learner` cannot be revoked,
+ * and an administrator cannot revoke their own `admin` role to prevent accidental lockout.
+ */
+export async function revokeUserRole(
+  actor: { id: string; roles: UserRole[] },
+  userId: string,
+  role: UserRole,
+): Promise<UserProfile> {
+  if (!actor.roles.includes("admin")) {
+    throw new AuthError("Only administrators can revoke roles.", "AUTH_FORBIDDEN", 403);
+  }
+
+  if (role === "learner") {
+    throw new AuthError("The base learner role cannot be revoked.", "AUTH_VALIDATION_FAILED", 400);
+  }
+
+  if (actor.id === userId && role === "admin") {
+    throw new AuthError("Administrators cannot revoke their own admin role.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
+  }
+
+  if (user.roles.includes(role)) {
+    const remaining = user.roles.filter((item) => item !== role);
+    user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
   }
@@ -289,20 +331,19 @@ export async function listMembers(actor: { id: string; roles: UserRole[] }): Pro
 }
 
 /**
- * Public-safe verified scholar directory projection: returns only `PublicProfile` fields (never
- * phone numbers, emails, or password metadata) for accounts holding the `scholar` or `admin` role.
+ * Public-safe verified scholar directory projection: queries only accounts holding the `scholar`
+ * role via a bounded repository query and strips any internal `admin` badge so unauthenticated
+ * visitors cannot scan all users or enumerate platform administrators.
  */
-export async function listVerifiedScholars(): Promise<PublicProfile[]> {
-  const users = await getAuthRepository().listUsers();
+export async function listVerifiedScholars(limit = 100): Promise<PublicProfile[]> {
+  const scholars = await getAuthRepository().listUsersByRole("scholar", { limit });
 
-  return users
-    .filter((user) => user.roles.includes("scholar") || user.roles.includes("admin"))
-    .map((user) => ({
-      id: user.id,
-      displayName: user.displayName,
-      roles: user.roles,
-      createdAt: user.createdAt,
-    }));
+  return scholars.map((user) => ({
+    id: user.id,
+    displayName: user.displayName,
+    roles: ["scholar"],
+    createdAt: user.createdAt,
+  }));
 }
 
 export async function refreshUserSession(refreshToken: string): Promise<AuthSuccess> {
