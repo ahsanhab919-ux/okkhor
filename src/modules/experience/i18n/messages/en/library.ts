@@ -98,4 +98,19 @@ export const libraryMessages = {
   "library.notifications.marking": "Marking...",
   "library.notifications.markAllRead": "Mark all read",
   "library.notifications.error": "The request could not be completed.",
+
+  // app/(okhor)/inbox — the okhor-new Notification Center screen (`ADR-010`).
+  "library.inbox.title": "Notification Center",
+  "library.inbox.unread": "{count} Unread Alerts",
+  "library.inbox.allCaughtUp": "All Caught Up",
+  "library.inbox.markAllRead": "Mark all as read",
+  "library.inbox.marking": "Marking...",
+  "library.inbox.error": "The request could not be completed.",
+  "library.inbox.unreadDot": "Unread",
+  "library.inbox.group.today": "Today",
+  "library.inbox.group.earlierThisWeek": "Earlier This Week",
+  "library.inbox.group.archiveUpdates": "Archive Updates",
+  "library.inbox.empty.title": "You are all caught up",
+  "library.inbox.empty.lead":
+    "No notifications yet. Outcomes from moderation, publishing, and journal-club sessions appear here.",
 } as const;
