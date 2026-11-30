@@ -86,8 +86,10 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/identity/ui/security-workbench.tsx` | the change-password form `useState` (current/new/confirm) and one sign-out handler per session row | drives `DELETE /api/auth/sessions/[id]` and `PATCH /api/auth/password`, then `router.refresh()`; renders on `/settings/security` |
 | `src/modules/community/ui/thread-vote-controls.tsx` | the up/down vote `useState` (score + the member's own vote) and a busy flag | drives `POST /api/community/threads/[id]/vote`; applies the server's recomputed score in place, no navigation; rendered per card by `thread-list.tsx` |
 | `src/modules/community/ui/thread-save-controls.tsx` | one save `useState` (boolean) and a busy flag | drives `POST /api/community/threads/[id]/save`; applies the server's returned `saved` in place, and refreshes the list only on the `?saved=1` view; rendered per card by `thread-list.tsx` |
-| `src/modules/experience/ui/scholar-os/scholar-os-shell.tsx` | the Scholar OS chrome: `usePathname` plus local state for the mobile drawer, the archive theme, and the toast queue | the okhor-new `ScholarOsShell` ported to `next/link` routes; receives the nav/tabs/labels/viewer/unread/theme as serializable props from `app/(okhor)/scholar-os/layout.tsx` |
+| `src/modules/experience/ui/scholar-os/scholar-os-shell.tsx` | the Scholar OS chrome: `usePathname` plus local state for the mobile drawer, the archive theme, and the toast queue | the okhor-new `ScholarOsShell` ported to `next/link` routes; receives the nav/tabs/labels/viewer/unread/theme as serializable props from `app/(okhor)/scholar-os/layout.tsx`, and publishes its `showToast` as `ScholarOsChromeProvider` |
 | `src/modules/experience/ui/scholar-os/toast-container.tsx` | renders the shell's toast queue and its dismiss button | a dumb leaf that owns no state — it takes `toasts` + `onDismiss` as props (the okhor-new `ToastContainer`) |
+| `src/modules/experience/ui/scholar-os/scholar-os-chrome.tsx` | provides the shell's imperative affordances to the screen islands it wraps | a tiny context (`ScholarOsChromeProvider` + `useScholarOsChrome`) so a screen can raise a toast without the layout threading callbacks through the server tree; the provider itself lives inside the pre-existing shell island, so no new server boundary appears |
+| `src/modules/experience/ui/scholar-os/analytics-screen.tsx` | the Analytics dashboard body: range `useState`, the selected-topic `useState`, `useRouter`, and the export handler | receives `ScholarOsAnalyticsLabels` as plain-string props from `app/(okhor)/scholar-os/analytics/page.tsx`; reads the shell's toast affordance via `useScholarOsChrome()` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -321,6 +323,20 @@ server component rendering the shared `ScholarOsScreenPlaceholder`, which resolv
 and copy server-side; the ported screens replace these placeholders one slice at a time, and until
 then the shell's notifications/settings/profile affordances still point at the existing legacy
 routes.
+
+The Scholar OS Analytics slice adds **two** islands (or rather, one island plus the seam that serves
+it) under `src/modules/experience/ui/scholar-os/`. `analytics-screen.tsx` is the ported
+`ScholarAnalyticsDashboardScreen` body: it owns the range and selected-topic `useState` and reads the
+shell's toast affordance through `useScholarOsChrome()`. `scholar-os-chrome.tsx` is the seam itself —
+a small context (`ScholarOsChromeProvider` + `useScholarOsChrome`) that the **shell** provides around
+its page-content slot, so a screen island can raise a toast without the layout threading a callback
+through the server tree; the provider lives inside the pre-existing shell island, so no server
+component gains a client boundary. `app/(okhor)/scholar-os/analytics/page.tsx` stays a server
+component: it resolves the locale, builds `ScholarOsAnalyticsLabels` via `analyticsLabels(locale)`,
+and passes plain strings down. The CSV builder (`analytics-report.ts`) is a **client-safe helper
+module** with no React dependency and no `"use client"` (like `session-client.ts` above); it uses only
+browser APIs (`Blob`, `URL`, `document`). The figures are still the prototype's constants — wiring
+them to real telemetry is a later slice.
 
 ## 6. Import Graph Nuance
 

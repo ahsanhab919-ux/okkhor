@@ -87,3 +87,70 @@ export type ScholarOsViewer = {
   initials: string;
   tierBadge: string;
 };
+
+/** The Analytics dashboard's range presets (okhor-new `AnalyticsRange`). */
+export type ScholarOsAnalyticsRange = "7d" | "30d" | "quarter";
+
+/** The trending-topic ids the Analytics heatmap keys its localized names by. */
+export type ScholarOsAnalyticsTopicId = "ai" | "linguistics" | "economics";
+
+/**
+ * The Analytics screen's copy, resolved in the active locale at the composition root. Every value is
+ * a plain string (or a record of plain strings), so the catalog never reaches the client (`ADR-002`);
+ * the two `…Template` fields carry a `{range}` placeholder the island fills with the active preset.
+ */
+export type ScholarOsAnalyticsLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  rangeLabels: Record<ScholarOsAnalyticsRange, string>;
+  exportReport: string;
+  exportedToastTemplate: string;
+  kpi: {
+    watchTime: string;
+    completionRate: string;
+    churnRate: string;
+    activeEngagement: string;
+  };
+  trends: {
+    title: string;
+    subtitleTemplate: string;
+    views: string;
+    completions: string;
+  };
+  heatmap: {
+    title: string;
+    subtitle: string;
+    growthWord: string;
+    manuscriptsWord: string;
+    indexWord: string;
+    explore: string;
+  };
+  cohort: {
+    title: string;
+    subtitle: string;
+    window: string;
+    cohort: string;
+    scholars: string;
+    week1: string;
+    week2: string;
+    week3: string;
+    week4: string;
+  };
+  funnel: {
+    title: string;
+    subtitle: string;
+    impressions: string;
+    opened: string;
+    deepReading: string;
+    download: string;
+  };
+  vitality: {
+    title: string;
+    subtitle: string;
+    uptime: string;
+    latency: string;
+    errorRate: string;
+  };
+  topics: Record<ScholarOsAnalyticsTopicId, string>;
+};

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ScholarAvatar } from "./scholar-avatar";
+import { ScholarOsChromeProvider } from "./scholar-os-chrome";
 import { ScholarOsToastContainer } from "./toast-container";
 import type { ScholarOsToast, ScholarOsToastTone } from "./toast-container";
 import type { ScholarOsNavItem, ScholarOsShellLabels, ScholarOsTab, ScholarOsViewer } from "./types";
@@ -18,8 +19,9 @@ import type { ScholarOsNavItem, ScholarOsShellLabels, ScholarOsTab, ScholarOsVie
  *   shell's nav is crawlable, shareable, and survives a reload.
  * - `AppContext`'s member/unread/theme reads become plain props resolved server-side at the
  *   composition root (`app/(okhor)/scholar-os/layout.tsx`), per `ADR-002`.
- * - `showToast` was global app state with a single consumer (this shell), so the toast queue is
- *   local state here instead of a context.
+ * - the toast queue lives here (the shell is its only renderer) but is published through
+ *   `ScholarOsChromeProvider`, so a screen island can raise one via `useScholarOsChrome()` exactly as
+ *   the prototype's `useApp().showToast` did.
  *
  * The notifications / settings / profile affordances keep pointing at the existing legacy routes
  * until those screens are ported into the shell; only the six workspace screens have their own
@@ -74,17 +76,20 @@ export function ScholarOsShell({
   const studioHref =
     navItems.find((item) => item.screen === "creator-studio")?.href ?? homeHref;
 
-  function showToast(message: string, tone: ScholarOsToastTone) {
-    toastId.current += 1;
-    const id = toastId.current;
-
-    setToasts((current) => [...current, { id, message, tone }]);
-    setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
-  }
-
-  function dismissToast(id: number) {
+  const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
-  }
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, tone: ScholarOsToastTone) => {
+      toastId.current += 1;
+      const id = toastId.current;
+
+      setToasts((current) => [...current, { id, message, tone }]);
+      setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
+    },
+    [dismissToast],
+  );
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -342,7 +347,9 @@ export function ScholarOsShell({
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+          <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
+        </main>
       </div>
 
       {/* Mobile Bottom Navigation */}

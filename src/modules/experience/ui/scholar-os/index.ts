@@ -3,6 +3,9 @@ export type { ScholarAvatarSize } from "./scholar-avatar";
 export { ScholarOsToastContainer } from "./toast-container";
 export type { ScholarOsToast, ScholarOsToastTone } from "./toast-container";
 export { ScholarOsShell } from "./scholar-os-shell";
+export { ScholarOsChromeProvider, useScholarOsChrome } from "./scholar-os-chrome";
+export { ScholarOsAnalyticsScreen } from "./analytics-screen";
+export { downloadAnalyticsReportCsv } from "./analytics-report";
 export {
   SCHOLAR_OS_SCREENS,
   SCHOLAR_OS_SCREEN_ICONS,
@@ -10,6 +13,9 @@ export {
   isScholarOsScreen,
 } from "./types";
 export type {
+  ScholarOsAnalyticsLabels,
+  ScholarOsAnalyticsRange,
+  ScholarOsAnalyticsTopicId,
   ScholarOsNavItem,
   ScholarOsScreen,
   ScholarOsShellLabels,

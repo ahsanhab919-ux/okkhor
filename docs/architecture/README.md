@@ -45,6 +45,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `bangla-localization-slice.md` - thirty-third product slice: Bangla copy localization of the member-facing UI via an in-repo catalog + t() helper (request-scoped cookie locale, English default), delivered strictly last (workstream W3; status: `Implemented`)
 - `nbu-ux-and-phone-first-identity.md` - NBU UX rules and phone-first identity implementation guidance
 - `scholar-os-shell-slice.md` - `ADR-010` rollout step 5: the ported okhor-new Scholar OS chrome under `app/(okhor)/scholar-os` over six real `/scholar-os/*` routes (screens still placeholders; status: `Implemented`)
+- `scholar-os-analytics-slice.md` - `ADR-010` rollout step 5, first screen: the okhor-new Analytics dashboard ported into `/scholar-os/analytics` (range switch, CSV export toast, topic→search jump), the first placeholder replaced (status: `Implemented`)
 
 ## Expected Future Additions
 
