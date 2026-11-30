@@ -1,0 +1,120 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
+
+import CreatorStudioScreenPage from "@/app/(okhor)/scholar-os/creator-studio/page";
+import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
+import { renderServer } from "@/tests/support/render-server";
+
+const state = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  pathname: "/scholar-os/creator-studio",
+  push: vi.fn(),
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (state.accessToken ? { name, value: state.accessToken } : undefined),
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.pathname,
+  useRouter: () => ({ push: state.push }),
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+}));
+
+async function signInAs(): Promise<string> {
+  const result = await registerUser({
+    phoneNumber: "01712345678",
+    displayName: "Ahsan Habib",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: ["scholar"],
+  });
+
+  state.accessToken = result.tokens.accessToken;
+
+  return result.user.id;
+}
+
+/** Renders the Creator Studio page inside the real shell, the way the route group composes it. */
+async function renderCreatorStudio() {
+  await signInAs();
+
+  return renderServer(ScholarOsLayout({ children: <CreatorStudioScreenPage /> }));
+}
+
+describe("Scholar OS Creator Studio screen", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetSettingsStoreForTesting();
+    resetNotificationStoreForTesting();
+    state.accessToken = undefined;
+    state.pathname = "/scholar-os/creator-studio";
+    state.push.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("renders the publish form with the seeded manuscript and viewer name", async () => {
+    await renderCreatorStudio();
+
+    expect(screen.getByText("Publish New Research")).toBeInTheDocument();
+    expect(screen.getByText("Core Media Asset")).toBeInTheDocument();
+    expect(screen.getByText("Quantum_Entanglement_Lecture_4K.mp4")).toBeInTheDocument();
+    // The name renders once in the shell chrome and again in the preview card footer.
+    expect(screen.getAllByText("Ahsan Habib").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("swaps the dropzone for the stream URL field when YouTube Link is chosen", async () => {
+    await renderCreatorStudio();
+
+    fireEvent.click(screen.getByRole("button", { name: "YouTube Link" }));
+
+    expect(screen.getByText("Unlisted YouTube or Institutional Stream URL")).toBeInTheDocument();
+    expect(screen.queryByText("Drop encrypted lecture or click to browse")).not.toBeInTheDocument();
+  });
+
+  it("flips the live preview to open access when paid downloads are disabled", async () => {
+    await renderCreatorStudio();
+
+    expect(screen.queryByText("Open Access")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("switch"));
+
+    expect(screen.getByText("Open Access")).toBeInTheDocument();
+  });
+
+  it("discards the draft and routes back to the repository", async () => {
+    await renderCreatorStudio();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard Draft" }));
+
+    expect(screen.getByText("Draft discarded.")).toBeInTheDocument();
+    expect(state.push).toHaveBeenCalledWith("/scholar-os/repository");
+  });
+
+  it("warns instead of publishing when the title is cleared", async () => {
+    await renderCreatorStudio();
+
+    fireEvent.change(screen.getByPlaceholderText("Enter research paper or lecture title..."), {
+      target: { value: "   " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
+
+    expect(
+      screen.getByText("Please enter a research title before publishing."),
+    ).toBeInTheDocument();
+    expect(state.push).not.toHaveBeenCalled();
+  });
+});

@@ -1,5 +1,9 @@
 import { t, type Locale, type MessageKey } from "@/src/modules/experience/i18n";
-import type { ScholarOsAnalyticsLabels, ScholarOsScreen } from "@/src/modules/experience/ui/scholar-os";
+import type {
+  ScholarOsAnalyticsLabels,
+  ScholarOsCreatorStudioLabels,
+  ScholarOsScreen,
+} from "@/src/modules/experience/ui/scholar-os";
 
 /**
  * The Scholar OS shell's copy keys and routes, shared by the shell layout and the screen pages so
@@ -106,6 +110,96 @@ export function analyticsLabels(locale: Locale): ScholarOsAnalyticsLabels {
       ai: t(locale, "shell.scholarOs.analytics.topic.ai"),
       linguistics: t(locale, "shell.scholarOs.analytics.topic.linguistics"),
       economics: t(locale, "shell.scholarOs.analytics.topic.economics"),
+    },
+  };
+}
+
+/**
+ * Resolves the Creator Studio screen's copy in the active locale. The `{tag}`, `{name}`, `{price}`
+ * and `{count}` placeholders in the `…Template` fields are filled client-side, once the member's
+ * live form values are known.
+ */
+export function creatorStudioLabels(locale: Locale): ScholarOsCreatorStudioLabels {
+  return {
+    secureVault: t(locale, "shell.scholarOs.creatorStudio.secureVault"),
+    encryption: t(locale, "shell.scholarOs.creatorStudio.encryption"),
+    title: t(locale, "shell.scholarOs.creatorStudio.title"),
+    lead: t(locale, "shell.scholarOs.creatorStudio.lead"),
+    discard: t(locale, "shell.scholarOs.creatorStudio.discard"),
+    publish: t(locale, "shell.scholarOs.creatorStudio.publish"),
+    media: {
+      title: t(locale, "shell.scholarOs.creatorStudio.media.title"),
+      lead: t(locale, "shell.scholarOs.creatorStudio.media.lead"),
+      native: t(locale, "shell.scholarOs.creatorStudio.media.native"),
+      youtube: t(locale, "shell.scholarOs.creatorStudio.media.youtube"),
+      dropTitle: t(locale, "shell.scholarOs.creatorStudio.media.dropTitle"),
+      dropHint: t(locale, "shell.scholarOs.creatorStudio.media.dropHint"),
+      youtubeLabel: t(locale, "shell.scholarOs.creatorStudio.media.youtubeLabel"),
+    },
+    metadata: {
+      title: t(locale, "shell.scholarOs.creatorStudio.metadata.title"),
+      badge: t(locale, "shell.scholarOs.creatorStudio.metadata.badge"),
+      englishTitle: t(locale, "shell.scholarOs.creatorStudio.metadata.englishTitle"),
+      banglaTitle: t(locale, "shell.scholarOs.creatorStudio.metadata.banglaTitle"),
+      abstract: t(locale, "shell.scholarOs.creatorStudio.metadata.abstract"),
+      tags: t(locale, "shell.scholarOs.creatorStudio.metadata.tags"),
+      addTag: t(locale, "shell.scholarOs.creatorStudio.metadata.addTag"),
+      addTagConfirm: t(locale, "shell.scholarOs.creatorStudio.metadata.addTagConfirm"),
+      removeTagTemplate: t(locale, "shell.scholarOs.creatorStudio.metadata.removeTag"),
+    },
+    assets: {
+      title: t(locale, "shell.scholarOs.creatorStudio.assets.title"),
+      lead: t(locale, "shell.scholarOs.creatorStudio.assets.lead"),
+      addFile: t(locale, "shell.scholarOs.creatorStudio.assets.addFile"),
+      paidBundleItem: t(locale, "shell.scholarOs.creatorStudio.assets.paidBundleItem"),
+      attach: t(locale, "shell.scholarOs.creatorStudio.assets.attach"),
+      paidLabelTemplate: t(locale, "shell.scholarOs.creatorStudio.assets.paidLabel"),
+      free: t(locale, "shell.scholarOs.creatorStudio.assets.free"),
+      removeFileTemplate: t(locale, "shell.scholarOs.creatorStudio.assets.removeFile"),
+    },
+    pricing: {
+      title: t(locale, "shell.scholarOs.creatorStudio.pricing.title"),
+      allowPaid: t(locale, "shell.scholarOs.creatorStudio.pricing.allowPaid"),
+      hint: t(locale, "shell.scholarOs.creatorStudio.pricing.hint"),
+      priceLabel: t(locale, "shell.scholarOs.creatorStudio.pricing.priceLabel"),
+      creatorNet: t(locale, "shell.scholarOs.creatorStudio.pricing.creatorNet"),
+      perLicense: t(locale, "shell.scholarOs.creatorStudio.pricing.perLicense"),
+    },
+    visibility: {
+      title: t(locale, "shell.scholarOs.creatorStudio.visibility.title"),
+      options: {
+        Public: {
+          title: t(locale, "shell.scholarOs.creatorStudio.visibility.public.title"),
+          desc: t(locale, "shell.scholarOs.creatorStudio.visibility.public.desc"),
+        },
+        Subscriber: {
+          title: t(locale, "shell.scholarOs.creatorStudio.visibility.subscriber.title"),
+          desc: t(locale, "shell.scholarOs.creatorStudio.visibility.subscriber.desc"),
+        },
+        Private: {
+          title: t(locale, "shell.scholarOs.creatorStudio.visibility.private.title"),
+          desc: t(locale, "shell.scholarOs.creatorStudio.visibility.private.desc"),
+        },
+      },
+      labels: {
+        Public: t(locale, "shell.scholarOs.creatorStudio.visibility.public.label"),
+        Subscriber: t(locale, "shell.scholarOs.creatorStudio.visibility.subscriber.label"),
+        Private: t(locale, "shell.scholarOs.creatorStudio.visibility.private.label"),
+      },
+    },
+    preview: {
+      title: t(locale, "shell.scholarOs.creatorStudio.preview.title"),
+      nativeBadge: t(locale, "shell.scholarOs.creatorStudio.preview.nativeBadge"),
+      streamBadge: t(locale, "shell.scholarOs.creatorStudio.preview.streamBadge"),
+      openAccess: t(locale, "shell.scholarOs.creatorStudio.preview.openAccess"),
+      untitled: t(locale, "shell.scholarOs.creatorStudio.preview.untitled"),
+      filesCountTemplate: t(locale, "shell.scholarOs.creatorStudio.preview.files"),
+    },
+    toast: {
+      fileAttachedTemplate: t(locale, "shell.scholarOs.creatorStudio.toast.fileAttached"),
+      attachmentAddedTemplate: t(locale, "shell.scholarOs.creatorStudio.toast.attachmentAdded"),
+      discarded: t(locale, "shell.scholarOs.creatorStudio.toast.discarded"),
+      missingTitle: t(locale, "shell.scholarOs.creatorStudio.toast.missingTitle"),
     },
   };
 }

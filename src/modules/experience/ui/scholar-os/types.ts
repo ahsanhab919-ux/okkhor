@@ -154,3 +154,78 @@ export type ScholarOsAnalyticsLabels = {
   };
   topics: Record<ScholarOsAnalyticsTopicId, string>;
 };
+
+/** The archive visibility a creator picks for a new manuscript (okhor-new `VaultPermissionLevel`). */
+export type ScholarOsCreatorStudioVisibility = "Public" | "Subscriber" | "Private";
+
+/**
+ * The Creator Studio screen's copy, resolved in the active locale at the composition root. Every
+ * value is a plain string (or a record of plain strings), so the catalog never reaches the client
+ * (`ADR-002`). The `…Template` fields carry a single `{…}` placeholder the island fills with live
+ * form values (a tag, a filename, an attachment count).
+ */
+export type ScholarOsCreatorStudioLabels = {
+  secureVault: string;
+  encryption: string;
+  title: string;
+  lead: string;
+  discard: string;
+  publish: string;
+  media: {
+    title: string;
+    lead: string;
+    native: string;
+    youtube: string;
+    dropTitle: string;
+    dropHint: string;
+    youtubeLabel: string;
+  };
+  metadata: {
+    title: string;
+    badge: string;
+    englishTitle: string;
+    banglaTitle: string;
+    abstract: string;
+    tags: string;
+    addTag: string;
+    addTagConfirm: string;
+    removeTagTemplate: string;
+  };
+  assets: {
+    title: string;
+    lead: string;
+    addFile: string;
+    paidBundleItem: string;
+    attach: string;
+    paidLabelTemplate: string;
+    free: string;
+    removeFileTemplate: string;
+  };
+  pricing: {
+    title: string;
+    allowPaid: string;
+    hint: string;
+    priceLabel: string;
+    creatorNet: string;
+    perLicense: string;
+  };
+  visibility: {
+    title: string;
+    options: Record<ScholarOsCreatorStudioVisibility, { title: string; desc: string }>;
+    labels: Record<ScholarOsCreatorStudioVisibility, string>;
+  };
+  preview: {
+    title: string;
+    nativeBadge: string;
+    streamBadge: string;
+    openAccess: string;
+    untitled: string;
+    filesCountTemplate: string;
+  };
+  toast: {
+    fileAttachedTemplate: string;
+    attachmentAddedTemplate: string;
+    discarded: string;
+    missingTitle: string;
+  };
+};

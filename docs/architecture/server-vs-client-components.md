@@ -90,6 +90,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/experience/ui/scholar-os/toast-container.tsx` | renders the shell's toast queue and its dismiss button | a dumb leaf that owns no state — it takes `toasts` + `onDismiss` as props (the okhor-new `ToastContainer`) |
 | `src/modules/experience/ui/scholar-os/scholar-os-chrome.tsx` | provides the shell's imperative affordances to the screen islands it wraps | a tiny context (`ScholarOsChromeProvider` + `useScholarOsChrome`) so a screen can raise a toast without the layout threading callbacks through the server tree; the provider itself lives inside the pre-existing shell island, so no new server boundary appears |
 | `src/modules/experience/ui/scholar-os/analytics-screen.tsx` | the Analytics dashboard body: range `useState`, the selected-topic `useState`, `useRouter`, and the export handler | receives `ScholarOsAnalyticsLabels` as plain-string props from `app/(okhor)/scholar-os/analytics/page.tsx`; reads the shell's toast affordance via `useScholarOsChrome()` |
+| `src/modules/experience/ui/scholar-os/creator-studio-screen.tsx` | the Creator Studio publish form: `useState` for the media source, both titles, the abstract, the tags, the attachments, the pricing, and the visibility, plus `useRouter` | receives `ScholarOsCreatorStudioLabels` + the viewer's display name as plain-string props from `app/(okhor)/scholar-os/creator-studio/page.tsx`; reads the shell's toast affordance via `useScholarOsChrome()` |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -337,6 +338,17 @@ and passes plain strings down. The CSV builder (`analytics-report.ts`) is a **cl
 module** with no React dependency and no `"use client"` (like `session-client.ts` above); it uses only
 browser APIs (`Blob`, `URL`, `document`). The figures are still the prototype's constants — wiring
 them to real telemetry is a later slice.
+
+The Scholar OS Creator Studio slice adds **one** island, `creator-studio-screen.tsx` — the ported
+`ContentCreatorStudioScreen` body. It owns the whole publish form's `useState` (the media source, the
+bilingual titles, the abstract, the tag list, the attachment list, the pricing, and the visibility),
+raises its toasts through the same `useScholarOsChrome()` seam the Analytics island uses (no new seam
+is added), and drives the two repository navigations with `useRouter()`. `app/(okhor)/scholar-os/creator-studio/page.tsx`
+stays a server component: it resolves the locale **and** the member's display name via the
+composition-root helper `getSettingsViewer()`, builds `ScholarOsCreatorStudioLabels` via
+`creatorStudioLabels(locale)`, and passes plain strings down. The prototype's `publishCreatorResearch`
+action has no backend here, so publishing validates the title and routes to the repository without
+persisting — a documented deferral, not a silent one.
 
 ## 6. Import Graph Nuance
 
