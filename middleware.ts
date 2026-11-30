@@ -42,5 +42,6 @@ export const config = {
     "/profile/:path*",
     "/settings/:path*",
     "/feedback/:path*",
+    "/scholar-os/:path*",
   ],
 };
