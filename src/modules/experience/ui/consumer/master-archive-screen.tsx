@@ -35,12 +35,14 @@ export function MasterArchiveScreen({
   isAuthenticated,
   initialQuery = "",
   initialTag = "ALL",
+  embeddedBelowHero = false,
 }: {
   items: ArchiveCardItem[];
   initialSavedIds: string[];
   isAuthenticated: boolean;
   initialQuery?: string;
   initialTag?: string;
+  embeddedBelowHero?: boolean;
 }) {
   const { showToast } = useScholarOsChrome();
   const [searchQuery, setSearchQuery] = useState(initialQuery);
@@ -106,6 +108,8 @@ export function MasterArchiveScreen({
   }, [items, searchQuery, selectedTag]);
 
   const featured = filteredItems[0] ?? items[0];
+  const hasActiveFilter = searchQuery.trim().length > 0 || selectedTag !== "ALL";
+  const FeaturedHeading = embeddedBelowHero ? "h2" : "h1";
 
   async function toggleSave(item: ArchiveCardItem) {
     if (!isAuthenticated) {
@@ -162,9 +166,9 @@ export function MasterArchiveScreen({
   }
 
   return (
-    <>
-      {/* Hero Spotlight */}
-      {featured && (
+    <div id="archive-catalog" className="scroll-mt-20">
+      {/* Hero Spotlight or Empty-DB Archive Header */}
+      {featured ? (
         <section className="relative rounded-3xl overflow-hidden border border-outline-variant/25 mb-8 bg-surface-container min-h-[320px] flex items-end">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -189,9 +193,9 @@ export function MasterArchiveScreen({
               </span>
             </div>
 
-            <h1 className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface leading-tight">
+            <FeaturedHeading className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface leading-tight">
               {featured.title}
-            </h1>
+            </FeaturedHeading>
             <p className="text-sm sm:text-base text-on-surface-variant mt-3 line-clamp-3">
               {featured.abstract}
             </p>
@@ -225,7 +229,20 @@ export function MasterArchiveScreen({
             </div>
           </div>
         </section>
-      )}
+      ) : !embeddedBelowHero ? (
+        <section className="rounded-3xl border border-outline-variant/20 bg-surface-container editorial-grid p-6 sm:p-8 mb-8">
+          <span className="inline-block px-2.5 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider mb-3">
+            Illuminated Master Archive
+          </span>
+          <h1 className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface leading-tight">
+            Master Research Archive
+          </h1>
+          <p className="text-sm sm:text-base text-on-surface-variant mt-2 max-w-2xl">
+            Explore peer-reviewed bilingual research monographs, multispectral philology notes, and
+            Bangla comprehension guides.
+          </p>
+        </section>
+      ) : null}
 
       {/* Search, Tags & View Switcher */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
@@ -295,14 +312,46 @@ export function MasterArchiveScreen({
 
       {/* Catalog Grid / List */}
       {filteredItems.length === 0 ? (
-        <section className="p-12 rounded-2xl bg-surface-container border border-outline-variant/20 text-center">
+        <section className="p-10 sm:p-12 rounded-2xl bg-surface-container border border-outline-variant/20 text-center">
           <span className="material-symbols-outlined text-4xl text-primary mb-2">auto_stories</span>
-          <h2 className="font-headline text-lg font-bold text-on-surface">
-            No published monographs match your filter
-          </h2>
-          <p className="text-xs text-on-surface-variant mt-1">
-            Try clearing your search or selecting another discipline tag.
-          </p>
+          {hasActiveFilter ? (
+            <>
+              <h2 className="font-headline text-lg font-bold text-on-surface">
+                No published monographs match your filter
+              </h2>
+              <p className="text-xs text-on-surface-variant mt-1">
+                Try clearing your search or selecting another discipline tag.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedTag("ALL");
+                }}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary/15 border border-primary/30 text-xs font-bold text-primary hover:bg-primary/25 transition-colors"
+              >
+                <span className="material-symbols-outlined text-sm">restart_alt</span>
+                <span>Clear filters</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className="font-headline text-lg font-bold text-on-surface">
+                No published monographs in the archive yet
+              </h2>
+              <p className="text-xs text-on-surface-variant mt-1 max-w-md mx-auto">
+                Peer-reviewed research monographs and Bangla comprehension guides will appear here
+                once published.
+              </p>
+              <Link
+                href="/scholars"
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-sm text-primary">school</span>
+                <span>Explore Verified Scholars</span>
+              </Link>
+            </>
+          )}
         </section>
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -533,6 +582,6 @@ export function MasterArchiveScreen({
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -129,17 +129,24 @@ Idempotent. Body ignored; the refresh token is read from the cookie.
 
 ### 4.5 `GET /api/auth/session`
 
-Resolve the current user from the access-token cookie.
+Resolve the current user from the access-token cookie without producing noisy `401` browser
+console errors on guest pages.
 
-- **Request:** no body. Uses `okkhor_access`.
-- **Success** `200`:
+- **Request:** no body. Uses `okkhor_access` (and inspects `okkhor_refresh` presence for `canRefresh`).
+- **Authenticated** `200`:
 
   ```json
-  { "user": { "…UserProfile…" }, "sessionId": "…" }
+  { "authenticated": true, "user": { "…UserProfile…" }, "sessionId": "…" }
   ```
 
-- **Errors:** `AUTH_UNAUTHORIZED` (401) when the cookie is missing, the token is invalid, or
-  the user no longer exists.
+- **Unauthenticated / expired access token** `200`:
+
+  ```json
+  { "authenticated": false, "user": null, "sessionId": null, "canRefresh": false }
+  ```
+
+  `canRefresh` is `true` only when a refresh-token cookie (`okkhor_refresh`) is present, allowing
+  clients to skip `POST /api/auth/refresh` on guest visits.
 
 ### 4.6 `POST /api/auth/password-reset/request`
 

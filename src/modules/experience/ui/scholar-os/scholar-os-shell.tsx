@@ -27,7 +27,7 @@ import type { ScholarOsNavItem, ScholarOsShellLabels, ScholarOsTab, ScholarOsVie
  * until those screens are ported into the shell; only the six workspace screens have their own
  * `/scholar-os/*` routes today.
  */
-const NOTIFICATIONS_HREF = "/notifications";
+const NOTIFICATIONS_HREF = "/inbox";
 const SETTINGS_HREF = "/settings";
 const PROFILE_HREF = "/profile";
 const ARCHIVE_HREF = "/archive";

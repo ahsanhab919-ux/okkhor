@@ -6,7 +6,7 @@ const compat = new FlatCompat({
 
 const config = [
   {
-    ignores: ["coverage/**", ".next/**", "node_modules/**", "shothik-verification/**"],
+    ignores: ["coverage/**", ".next/**", "node_modules/**", "shothik-verification/**", ".agents/**"],
   },
   ...compat.extends("next/core-web-vitals"),
 ];

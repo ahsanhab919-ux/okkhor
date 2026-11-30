@@ -7,11 +7,28 @@ export type SessionPayload = {
   sessionId: string;
 };
 
+type SessionProbeResponse = {
+  authenticated?: boolean;
+  user?: UserProfile | null;
+  sessionId?: string | null;
+  canRefresh?: boolean;
+};
+
 type ApiErrorShape = {
   error?: {
     message?: string;
   };
 };
+
+class SessionLookupError extends Error {
+  readonly canRefresh: boolean;
+
+  constructor(message: string, canRefresh: boolean) {
+    super(message);
+    this.name = "SessionLookupError";
+    this.canRefresh = canRefresh;
+  }
+}
 
 async function parseJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
@@ -26,10 +43,22 @@ export async function fetchSession(): Promise<SessionPayload> {
 
   if (!response.ok) {
     const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
-    throw new Error(payload?.error?.message || "Session lookup failed.");
+    throw new SessionLookupError(
+      payload?.error?.message || "Session lookup failed.",
+      response.status === 401,
+    );
   }
 
-  return parseJson<SessionPayload>(response);
+  const payload = await parseJson<SessionProbeResponse>(response);
+
+  if (!payload.user || !payload.sessionId) {
+    throw new SessionLookupError("No active session.", Boolean(payload.canRefresh));
+  }
+
+  return {
+    user: payload.user,
+    sessionId: payload.sessionId,
+  };
 }
 
 export async function refreshSession(): Promise<boolean> {
@@ -44,7 +73,11 @@ export async function refreshSession(): Promise<boolean> {
 export async function ensureSession(): Promise<SessionPayload> {
   try {
     return await fetchSession();
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionLookupError && !error.canRefresh) {
+      throw error;
+    }
+
     const refreshed = await refreshSession();
 
     if (!refreshed) {

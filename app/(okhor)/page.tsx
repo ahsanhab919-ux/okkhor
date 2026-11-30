@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
-import { MasterArchiveScreen, type ArchiveCardItem } from "@/src/modules/experience/ui/consumer";
+import {
+  GuestLandingHero,
+  MasterArchiveScreen,
+  type ArchiveCardItem,
+} from "@/src/modules/experience/ui/consumer";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 
 import { getSettingsViewer } from "../settings-session";
@@ -18,7 +22,7 @@ export const metadata = {
 
 /**
  * Root entry point (`/`): signed-in members land directly on their personal reading desk (`/home`),
- * while public visitors experience the full Consumer Archive inside the Tailwind 4 Okkhor shell.
+ * while public visitors experience the Okkhor landing hero and Consumer Archive inside the Tailwind 4 shell.
  */
 export default async function RootArchiveHomePage({
   searchParams,
@@ -57,7 +61,9 @@ export default async function RootArchiveHomePage({
 
   return (
     <ConsumerShellServer>
+      <GuestLandingHero publishedCount={items.length} />
       <MasterArchiveScreen
+        embeddedBelowHero
         initialQuery={params?.q}
         initialSavedIds={[]}
         initialTag={params?.tag}

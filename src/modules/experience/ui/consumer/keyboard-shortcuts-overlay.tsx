@@ -1,14 +1,15 @@
 "use client";
 
-const SHORTCUTS = [
-  { keys: ["⌘ / Ctrl", "K"], description: "Open global archive search" },
-  { keys: ["?"], description: "Toggle keyboard shortcuts reference" },
-  { keys: ["G", "A"], description: "Jump to Master Archive" },
-  { keys: ["G", "H"], description: "Jump to Learner Home" },
-  { keys: ["G", "S"], description: "Jump to Scholars Directory" },
-  { keys: ["G", "C"], description: "Jump to Community Hub" },
-  { keys: ["Esc"], description: "Close open modal or drawer" },
-] as const;
+import { useEffect, useState } from "react";
+
+function detectApplePlatform(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
+  return /Mac|iPhone|iPad|iPod/i.test(platform);
+}
 
 export function KeyboardShortcutsOverlay({
   open,
@@ -17,9 +18,25 @@ export function KeyboardShortcutsOverlay({
   open: boolean;
   onClose: () => void;
 }) {
+  const [isApple, setIsApple] = useState(false);
+
+  useEffect(() => {
+    setIsApple(detectApplePlatform());
+  }, []);
+
   if (!open) {
     return null;
   }
+
+  const shortcuts = [
+    { keys: [isApple ? "⌘" : "Ctrl", "K"], description: "Open global archive search" },
+    { keys: ["?"], description: "Toggle keyboard shortcuts reference" },
+    { keys: ["G", "A"], description: "Jump to Master Archive" },
+    { keys: ["G", "H"], description: "Jump to Learner Home" },
+    { keys: ["G", "S"], description: "Jump to Scholars Directory" },
+    { keys: ["G", "C"], description: "Jump to Community Hub" },
+    { keys: ["Esc"], description: "Close open modal or drawer" },
+  ] as const;
 
   return (
     <div
@@ -51,7 +68,7 @@ export function KeyboardShortcutsOverlay({
         </div>
 
         <div className="divide-y divide-outline-variant/15">
-          {SHORTCUTS.map((shortcut) => (
+          {shortcuts.map((shortcut) => (
             <div key={shortcut.description} className="py-2.5 flex items-center justify-between gap-4">
               <span className="text-xs text-on-surface-variant">{shortcut.description}</span>
               <div className="flex items-center gap-1 shrink-0">

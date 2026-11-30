@@ -38,6 +38,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.iml
+.agents/
 
 # Runtime and cache files
 tmp/

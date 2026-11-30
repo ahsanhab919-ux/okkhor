@@ -56,6 +56,7 @@ export function OkkhorConsumerShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [isApplePlatform, setIsApplePlatform] = useState(false);
   const [toasts, setToasts] = useState<ScholarOsToast[]>([]);
   const toastId = useRef(0);
   const gPrefixRef = useRef(false);
@@ -63,6 +64,12 @@ export function OkkhorConsumerShell({
   const isScholar =
     viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
   const isAdmin = viewer?.roles.includes("admin") || false;
+
+  useEffect(() => {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = nav.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
+    setIsApplePlatform(/Mac|iPhone|iPad|iPod/i.test(platform));
+  }, []);
 
   useEffect(() => {
     if (viewer) {
@@ -173,24 +180,24 @@ export function OkkhorConsumerShell({
       className={`${theme === "dark" ? "dark " : ""}okhor-shell min-h-screen bg-surface text-on-surface flex flex-col`}
     >
       {/* Top Glassmorphic Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/90 backdrop-blur-md border-b border-outline-variant/20 px-4 lg:px-8 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
+      <header className="sticky top-0 z-40 h-16 bg-surface/90 backdrop-blur-md border-b border-outline-variant/20 px-3 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Open navigation menu"
-            className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+            className="lg:hidden p-1.5 sm:p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high shrink-0"
           >
             <span className="material-symbols-outlined">menu</span>
           </button>
 
-          <Link href={viewer ? "/home" : "/"} className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-container to-primary flex items-center justify-center shadow-md shadow-primary/20">
+          <Link href={viewer ? "/home" : "/"} className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-container to-primary flex items-center justify-center shadow-md shadow-primary/20 shrink-0">
               <span className="material-symbols-outlined material-symbols-filled text-on-primary-container text-lg">
                 auto_stories
               </span>
             </div>
-            <span className="font-headline font-extrabold text-lg tracking-tight text-primary">
+            <span className="font-headline font-extrabold text-base sm:text-lg tracking-tight text-primary truncate">
               Okkhor
             </span>
           </Link>
@@ -215,17 +222,17 @@ export function OkkhorConsumerShell({
           </nav>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
+            className="flex items-center gap-2 p-2 md:px-3 md:py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
             aria-label="Open global search"
           >
             <span className="material-symbols-outlined text-base">search</span>
             <span className="hidden md:inline">Search archive…</span>
             <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
-              ⌘K
+              {isApplePlatform ? "⌘K" : "Ctrl K"}
             </kbd>
           </button>
 
@@ -281,14 +288,17 @@ export function OkkhorConsumerShell({
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-tertiary" />
                 )}
               </Link>
-              <Link href="/profile" className="flex items-center gap-2 pl-2 border-l border-outline-variant/25">
+              <Link
+                href="/profile"
+                className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-outline-variant/25"
+              >
                 <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
               </Link>
             </>
           ) : (
             <Link
               href="/auth?next=%2Fhome"
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+              className="px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 whitespace-nowrap"
             >
               Sign In
             </Link>

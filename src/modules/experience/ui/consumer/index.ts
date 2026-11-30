@@ -1,5 +1,6 @@
 export { OkkhorConsumerShell } from "./consumer-shell";
 export type { ConsumerShellViewer } from "./consumer-shell";
+export { GuestLandingHero } from "./guest-landing-hero";
 export { MasterArchiveScreen } from "./master-archive-screen";
 export type { ArchiveCardItem } from "./master-archive-screen";
 export { EpisodeDetailScreen } from "./episode-detail-screen";
