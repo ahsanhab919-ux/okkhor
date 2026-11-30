@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   ScholarVerification,
@@ -7,7 +7,7 @@ import type {
   VerificationRepository,
   VerificationStatus,
 } from "@/src/modules/verification/domain/verification-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresVerificationRow = {
   id: string;
@@ -28,7 +28,6 @@ type PostgresVerificationRow = {
 };
 
 declare global {
-  var __okkhorVerificationPool: Pool | undefined;
   var __okkhorPostgresVerificationRepository: VerificationRepository | undefined;
 }
 
@@ -53,11 +52,7 @@ function mapVerificationRow(row: PostgresVerificationRow): ScholarVerification {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorVerificationPool) {
-    globalThis.__okkhorVerificationPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorVerificationPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresVerificationRepository(pool: Pool): VerificationRepository {

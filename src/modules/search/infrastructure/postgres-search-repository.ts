@@ -1,6 +1,6 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 import type { SearchDocument, SearchQuery, SearchRepository } from "@/src/modules/search/domain/search-types";
 
 type PostgresResearchRow = {
@@ -23,16 +23,11 @@ type PostgresThreadRow = {
 };
 
 declare global {
-  var __okkhorSearchPool: Pool | undefined;
   var __okkhorPostgresSearchRepository: SearchRepository | undefined;
 }
 
 function getPool() {
-  if (!globalThis.__okkhorSearchPool) {
-    globalThis.__okkhorSearchPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorSearchPool;
+  return getSharedPostgresPool();
 }
 
 /** A `%token%` pattern with LIKE metacharacters escaped, so a token is a literal substring. */
@@ -147,15 +142,20 @@ async function searchThreads(pool: Pool, query: SearchQuery): Promise<SearchDocu
 function createPostgresSearchRepository(pool: Pool): SearchRepository {
   return {
     async searchDocuments(query) {
-      const includesResearch = query.kind !== "thread" && !(query.tags && query.tags.length > 0);
-      const includesThreads = query.kind !== "research" && !query.category;
+      const includesResearch = query.kind !== "thread" && !query.category;
+      const includesThreads = query.kind !== "research" && !(query.tags && query.tags.length > 0);
 
       const [research, threads] = await Promise.all([
         includesResearch ? searchResearch(pool, query) : Promise.resolve<SearchDocument[]>([]),
         includesThreads ? searchThreads(pool, query) : Promise.resolve<SearchDocument[]>([]),
       ]);
 
-      return [...research, ...threads].slice(0, query.limit);
+      return [...research, ...threads]
+        .sort((a, b) => {
+          const timeDiff = b.createdAt.localeCompare(a.createdAt);
+          return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
+        })
+        .slice(0, query.limit);
     },
   };
 }

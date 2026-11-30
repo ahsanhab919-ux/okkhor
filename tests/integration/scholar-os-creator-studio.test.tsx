@@ -117,4 +117,23 @@ describe("Scholar OS Creator Studio screen", () => {
     ).toBeInTheDocument();
     expect(state.push).not.toHaveBeenCalled();
   });
+
+  it("persists a new research item via POST /api/content/items and routes to the repository", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ item: { id: "new-item-1" } }), { status: 201 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderCreatorStudio();
+
+    fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/content/items",
+        expect.objectContaining({ method: "POST", credentials: "include" }),
+      );
+      expect(state.push).toHaveBeenCalledWith("/scholar-os/repository");
+    });
+  });
 });

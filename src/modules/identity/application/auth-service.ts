@@ -43,7 +43,7 @@ import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-re
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
 
-const PASSWORD_SALT_ROUNDS = 12;
+const PASSWORD_SALT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
 
 function toIsoDate(secondsFromNow: number) {
   return new Date(Date.now() + secondsFromNow * 1000).toISOString();
@@ -186,6 +186,12 @@ export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
 
 export async function getSessionFromAccessToken(accessToken: string) {
   const payload = await verifyAccessToken(accessToken);
+  const session = await getSessionOrThrow(payload.sessionId);
+
+  if (session.userId !== payload.sub) {
+    throw new AuthError("Session is invalid or expired.", "AUTH_UNAUTHORIZED", 401);
+  }
+
   const user = await getAuthRepository().getUserById(payload.sub);
 
   if (!user) {

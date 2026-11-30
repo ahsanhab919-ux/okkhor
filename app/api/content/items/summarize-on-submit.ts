@@ -1,6 +1,8 @@
 import { createContentItem, getContentItem, updateContentItem } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
+import { createItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
+import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import type {
   ContentAuthor,
   CreateItemInput,
@@ -9,6 +11,7 @@ import type {
 } from "@/src/modules/content/domain/content-types";
 import { summarizeResearchItem } from "@/src/modules/summarization/application/summarization-service";
 import type { SummaryResult } from "@/src/modules/summarization/domain/summarization-types";
+import { ZodError } from "zod";
 
 /**
  * Composition-root helper (lives in `app/**`): it owns the ordering of the AI summarization call
@@ -35,10 +38,17 @@ function assertCanAuthor(actor: ContentAuthor) {
   }
 }
 
-function readString(body: AuthoringBody, key: string): string | undefined {
-  const value = body[key];
+function validateBeforeSummarize<T>(schema: { parse: (value: unknown) => T }, body: AuthoringBody): T {
+  try {
+    return schema.parse(body);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      const detail = error.issues[0]?.message || "Content request failed validation.";
+      throw new ContentError(detail, "CONTENT_VALIDATION_FAILED", 400);
+    }
 
-  return typeof value === "string" ? value : undefined;
+    throw error;
+  }
 }
 
 /**
@@ -49,8 +59,6 @@ async function summarizeOnSubmit(
   isSubmitTransition: boolean,
   input: { title: string; abstract: string; sourceLanguage: string },
 ): Promise<SummaryResult | undefined> {
-  // A missing title/abstract means the content schema will reject the write with a 400; skip
-  // generation so the caller gets that rather than a misleading 502.
   if (!isSubmitTransition || !input.title || !input.abstract) {
     return undefined;
   }
@@ -62,12 +70,13 @@ async function summarizeOnSubmit(
 export async function createItemWithSummary(actor: ContentAuthor, body: AuthoringBody): Promise<AuthoringResult> {
   assertCanAuthor(actor);
 
-  const isSubmitTransition = body.status === "submitted";
-  const providedSummaryBn = readString(body, "summaryBn")?.trim() ?? "";
+  const validated = validateBeforeSummarize(createItemSchema, body);
+  const isSubmitTransition = validated.status === "submitted";
+  const providedSummaryBn = validated.summaryBn.trim();
   const summary = await summarizeOnSubmit(isSubmitTransition, {
-    title: readString(body, "title")?.trim() ?? "",
-    abstract: readString(body, "abstract")?.trim() ?? "",
-    sourceLanguage: readString(body, "sourceLanguage")?.trim() || "en",
+    title: validated.title,
+    abstract: validated.abstract,
+    sourceLanguage: validated.sourceLanguage,
   });
 
   // The author's summary wins; the AI's Bangla summary is used only to fill a blank one.
@@ -79,8 +88,8 @@ export async function createItemWithSummary(actor: ContentAuthor, body: Authorin
 }
 
 /**
- * PATCH `/api/content/items/[id]`: read the item first so the effective status and summary are
- * known, then generate-and-inject on the draft → submitted transition.
+ * PATCH `/api/content/items/[id]`: read and authorize the item first so the effective status and
+ * summary are known, then generate-and-inject on the draft → submitted transition.
  */
 export async function updateItemWithSummary(
   actor: ContentAuthor,
@@ -89,15 +98,33 @@ export async function updateItemWithSummary(
 ): Promise<AuthoringResult> {
   assertCanAuthor(actor);
 
+  const validated = validateBeforeSummarize(updateItemSchema, body);
   const existing = await getContentItem(id);
-  const nextStatus = body.status === "submitted" || body.status === "draft" ? body.status : existing.status;
+
+  if (!actor.roles.includes("admin") && existing.authorId !== actor.id) {
+    throw new ContentError(
+      "You can only edit research items that you authored.",
+      "CONTENT_FORBIDDEN",
+      403,
+    );
+  }
+
+  if (!canAuthorEdit(existing.status)) {
+    throw new ContentError(
+      "An item that is in review or published cannot be edited.",
+      "CONTENT_CONFLICT",
+      409,
+    );
+  }
+
+  const nextStatus = validated.status ?? existing.status;
   const isSubmitTransition = nextStatus === "submitted" && existing.status !== "submitted";
-  const providedSummaryBn = readString(body, "summaryBn")?.trim();
+  const providedSummaryBn = validated.summaryBn?.trim();
   const effectiveSummaryBn = providedSummaryBn !== undefined ? providedSummaryBn : existing.summaryBn;
   const summary = await summarizeOnSubmit(isSubmitTransition, {
-    title: readString(body, "title")?.trim() || existing.title,
-    abstract: readString(body, "abstract")?.trim() || existing.abstract,
-    sourceLanguage: readString(body, "sourceLanguage")?.trim() || existing.sourceLanguage,
+    title: validated.title ?? existing.title,
+    abstract: validated.abstract ?? existing.abstract,
+    sourceLanguage: validated.sourceLanguage ?? existing.sourceLanguage,
   });
 
   const payload =

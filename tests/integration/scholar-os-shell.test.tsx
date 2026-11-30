@@ -80,13 +80,13 @@ const SHELL_LABELS: ScholarOsShellLabels = {
   supportToast: "Scholar OS documentation & enterprise support desk ready.",
 };
 
-async function signInAs(): Promise<string> {
+async function signInAs(roles: ("learner" | "scholar" | "admin")[] = ["scholar"]): Promise<string> {
   const result = await registerUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["learner"],
+    roles,
   });
 
   state.accessToken = result.tokens.accessToken;
@@ -113,8 +113,17 @@ describe("Scholar OS shell", () => {
     );
   });
 
-  it("resolves the workspace chrome for a signed-in member", async () => {
-    await signInAs();
+  it("gates a signed-in learner behind the Scholar Verification CTA", async () => {
+    await signInAs(["learner"]);
+
+    await renderServer(ScholarOsLayout({ children: <p>Workspace body</p> }));
+
+    expect(screen.getByText("Verified Scholar access required")).toBeInTheDocument();
+    expect(screen.queryByText("Workspace body")).not.toBeInTheDocument();
+  });
+
+  it("resolves the workspace chrome for a verified scholar", async () => {
+    await signInAs(["scholar"]);
 
     await renderServer(ScholarOsLayout({ children: <p>Workspace body</p> }));
 

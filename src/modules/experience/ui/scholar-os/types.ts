@@ -222,10 +222,145 @@ export type ScholarOsCreatorStudioLabels = {
     untitled: string;
     filesCountTemplate: string;
   };
+  publishing: string;
   toast: {
     fileAttachedTemplate: string;
     attachmentAddedTemplate: string;
     discarded: string;
     missingTitle: string;
+    publishedTemplate: string;
+    publishFailed: string;
   };
+};
+
+/** Live archive metrics passed from the server composition root into Analytics. */
+export type ScholarOsAnalyticsLiveMetrics = {
+  publishedCount: number;
+  inReviewCount: number;
+  draftCount: number;
+  threadCount: number;
+  sessionCount: number;
+  topTags: { tag: string; count: number }[];
+};
+
+/** Serializable manuscript row handed to the Repository client island. */
+export type ScholarOsRepositoryItem = {
+  id: string;
+  title: string;
+  status: "draft" | "submitted" | "under_review" | "published" | "changes_requested";
+  tags: string[];
+  hasBanglaSummary: boolean;
+  updatedAt: string;
+  canEdit: boolean;
+};
+
+/** Serializable R2 media batch summary handed to admin viewers in Repository. */
+export type ScholarOsMediaBatchRow = {
+  id: string;
+  label: string;
+  status: string;
+  assetCount: number;
+  uploadedCount: number;
+  updatedAt: string;
+};
+
+export type ScholarOsRepositoryLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  activeCountTemplate: string;
+  searchPlaceholder: string;
+  filterAll: string;
+  newResearch: string;
+  bulkUpload: string;
+  colTitle: string;
+  colStatus: string;
+  colTags: string;
+  colUpdated: string;
+  colActions: string;
+  openArchive: string;
+  editStudio: string;
+  submitReview: string;
+  submittedToastTemplate: string;
+  submitFailedToast: string;
+  emptyTitle: string;
+  emptyLead: string;
+  summaryTitle: string;
+  mediaBatchesTitle: string;
+  mediaBatchesEmpty: string;
+  statusLabels: Record<ScholarOsRepositoryItem["status"], string>;
+};
+
+export type ScholarOsRevenuePortfolioItem = {
+  id: string;
+  title: string;
+  tags: string[];
+  publishedAt: string;
+};
+
+export type ScholarOsRevenueLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  rangeLabels: Record<"realtime" | "30d" | "yearly", string>;
+  netBalance: string;
+  pendingNoteTemplate: string;
+  withdraw: string;
+  newAsset: string;
+  publishedCount: string;
+  payoutMethods: string;
+  railReady: string;
+  railNotice: string;
+  portfolioTitle: string;
+  filterAllCategories: string;
+  emptyPortfolio: string;
+};
+
+export type ScholarOsLedgerRow = {
+  id: string;
+  label: string;
+  source: string;
+  amount: number;
+  status: "pending" | "settled";
+  recordedAt: string;
+};
+
+export type ScholarOsWalletLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  exportCsv: string;
+  exportStatement: string;
+  exportedCsvToast: string;
+  exportedHtmlToast: string;
+  available: string;
+  pending: string;
+  lifetime: string;
+  payoutRailTitle: string;
+  payoutRailNotice: string;
+  ledgerTitle: string;
+  searchPlaceholder: string;
+  filterAll: string;
+  filterSettled: string;
+  filterPending: string;
+  emptyLedger: string;
+};
+
+export type ScholarOsPermissionsLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  rolesTitle: string;
+  sessionsTitle: string;
+  sessionsCountTemplate: string;
+  manageSecurity: string;
+  verificationTitle: string;
+  verificationNone: string;
+  openVerification: string;
+  openAdmin: string;
+  matrixTitle: string;
+  colCapability: string;
+  colLearner: string;
+  colScholar: string;
+  colAdmin: string;
 };

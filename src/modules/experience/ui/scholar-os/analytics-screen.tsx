@@ -7,6 +7,7 @@ import { downloadAnalyticsReportCsv } from "./analytics-report";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
   ScholarOsAnalyticsLabels,
+  ScholarOsAnalyticsLiveMetrics,
   ScholarOsAnalyticsRange,
   ScholarOsAnalyticsTopicId,
 } from "./types";
@@ -146,7 +147,13 @@ function cohortCellTone(value: number): string {
   return "bg-primary/20 text-on-surface-variant";
 }
 
-export function ScholarOsAnalyticsScreen({ labels }: { labels: ScholarOsAnalyticsLabels }) {
+export function ScholarOsAnalyticsScreen({
+  labels,
+  liveMetrics,
+}: {
+  labels: ScholarOsAnalyticsLabels;
+  liveMetrics?: ScholarOsAnalyticsLiveMetrics;
+}) {
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
   const [range, setRange] = useState<ScholarOsAnalyticsRange>("30d");
@@ -226,6 +233,37 @@ export function ScholarOsAnalyticsScreen({ labels }: { labels: ScholarOsAnalytic
           </button>
         </div>
       </div>
+
+      {/* Live Archive Telemetry Strip */}
+      {liveMetrics && (
+        <div
+          className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6"
+          data-testid="scholar-os-live-telemetry"
+        >
+          {[
+            { label: "Published", value: liveMetrics.publishedCount, icon: "verified" },
+            { label: "In Review", value: liveMetrics.inReviewCount, icon: "rate_review" },
+            { label: "Drafts", value: liveMetrics.draftCount, icon: "edit_note" },
+            { label: "Discussions", value: liveMetrics.threadCount, icon: "forum" },
+            { label: "Sessions", value: liveMetrics.sessionCount, icon: "event" },
+          ].map((metric) => (
+            <div
+              key={metric.label}
+              className="px-4 py-3 rounded-xl bg-surface-container border border-outline-variant/20 flex items-center justify-between gap-2"
+            >
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+                  {metric.label}
+                </div>
+                <div className="font-headline text-xl font-extrabold text-on-surface">
+                  {metric.value}
+                </div>
+              </div>
+              <span className="material-symbols-outlined text-primary text-lg">{metric.icon}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 4 KPI Bento Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">

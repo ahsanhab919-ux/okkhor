@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import {
   MEDIA_ASSET_KINDS,
@@ -11,7 +11,7 @@ import {
   type MediaBatchSummary,
   type MediaRepository,
 } from "@/src/modules/media/domain/media-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresMediaBatchRow = {
   id: string;
@@ -30,7 +30,7 @@ type PostgresMediaAssetRow = {
   batch_id: string;
   filename: string;
   content_type: string;
-  size_bytes: number;
+  size_bytes: string | number;
   object_key: string;
   kind: string;
   tags: string[];
@@ -57,7 +57,6 @@ function mapAssetKind(kind: string): MediaAssetKind {
 }
 
 declare global {
-  var __okkhorMediaPool: Pool | undefined;
   var __okkhorPostgresMediaRepository: MediaRepository | undefined;
 }
 
@@ -76,8 +75,8 @@ function mapBatchRow(row: PostgresMediaBatchRow): MediaBatch {
 function mapBatchSummaryRow(row: PostgresMediaBatchRow): MediaBatchSummary {
   return {
     ...mapBatchRow(row),
-    assetCount: row.asset_count ?? 0,
-    uploadedCount: row.uploaded_count ?? 0,
+    assetCount: Number(row.asset_count ?? 0),
+    uploadedCount: Number(row.uploaded_count ?? 0),
   };
 }
 
@@ -87,7 +86,7 @@ function mapAssetRow(row: PostgresMediaAssetRow): MediaAsset {
     batchId: row.batch_id,
     filename: row.filename,
     contentType: row.content_type,
-    sizeBytes: row.size_bytes,
+    sizeBytes: Number(row.size_bytes),
     objectKey: row.object_key,
     kind: mapAssetKind(row.kind),
     tags: row.tags,
@@ -98,11 +97,7 @@ function mapAssetRow(row: PostgresMediaAssetRow): MediaAsset {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorMediaPool) {
-    globalThis.__okkhorMediaPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorMediaPool;
+  return getSharedPostgresPool();
 }
 
 const BATCH_COLUMNS = `id, owner_id, label, status, created_at, updated_at, published_at`;

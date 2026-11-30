@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import { getThreadCursor, trendingCutoffIso } from "@/src/modules/community/domain/community-pagination";
 import type {
@@ -15,7 +15,7 @@ import type {
   ThreadSave,
   ThreadVote,
 } from "@/src/modules/community/domain/community-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 /**
  * The derived vote score, shared by every thread-list query. `COALESCE` keeps a vote-less thread at
@@ -120,7 +120,6 @@ type PostgresRecentReplyRow = {
 };
 
 declare global {
-  var __okkhorCommunityPool: Pool | undefined;
   var __okkhorPostgresCommunityRepository: CommunityRepository | undefined;
 }
 
@@ -220,11 +219,7 @@ function mapRecentReplyRow(row: PostgresRecentReplyRow): RecentReply {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorCommunityPool) {
-    globalThis.__okkhorCommunityPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorCommunityPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresCommunityRepository(pool: Pool): CommunityRepository {

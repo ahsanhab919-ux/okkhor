@@ -1,7 +1,7 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type { LibraryRepository, SavedItem } from "@/src/modules/library/domain/library-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresSavedItemRow = {
   user_id: string;
@@ -10,7 +10,6 @@ type PostgresSavedItemRow = {
 };
 
 declare global {
-  var __okkhorLibraryPool: Pool | undefined;
   var __okkhorPostgresLibraryRepository: LibraryRepository | undefined;
 }
 
@@ -23,11 +22,7 @@ function mapSavedItemRow(row: PostgresSavedItemRow): SavedItem {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorLibraryPool) {
-    globalThis.__okkhorLibraryPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorLibraryPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresLibraryRepository(pool: Pool): LibraryRepository {

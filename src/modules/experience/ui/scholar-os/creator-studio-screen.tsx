@@ -61,9 +61,7 @@ const VISIBILITY_OPTIONS: readonly { value: ScholarOsCreatorStudioVisibility; ic
  * (`IMAGES.quantum`) that does not exist in this repo, so the port requests an illustrative cover
  * from the IDE image endpoint instead, keeping the card's proportions and overlay.
  */
-const PREVIEW_COVER_SRC = `/api/ide/v1/text_to_image?image_size=landscape_4_3&prompt=${encodeURIComponent(
-  "Abstract editorial cover for a quantum phonetics research monograph, glowing entangled particle lattice over an aged palm-leaf manuscript, deep indigo and emerald palette, cinematic lighting, high detail",
-)}`;
+const PREVIEW_COVER_SRC = "/images/scholar-os-cover.jpg";
 
 export function ScholarOsCreatorStudioScreen({
   labels,
@@ -102,6 +100,7 @@ export function ScholarOsCreatorStudioScreen({
   const [paidDownloads, setPaidDownloads] = useState<boolean>(true);
   const [priceUsd, setPriceUsd] = useState<number>(25);
   const [visibility, setVisibility] = useState<ScholarOsCreatorStudioVisibility>("Public");
+  const [publishing, setPublishing] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -173,13 +172,47 @@ export function ScholarOsCreatorStudioScreen({
     router.push("/scholar-os/repository");
   };
 
-  const handlePublish = () => {
-    if (!englishTitle.trim()) {
+  const handlePublish = async () => {
+    const trimmedTitle = englishTitle.trim();
+
+    if (!trimmedTitle) {
       showToast(labels.toast.missingTitle, "warning");
       return;
     }
 
-    router.push("/scholar-os/repository");
+    const trimmedAbstract = abstractText.trim() || trimmedTitle;
+    const trimmedBangla = banglaTitle.trim();
+    const trimmedSourceUrl = mediaSource === "youtube" ? youtubeUrl.trim() : "";
+
+    setPublishing(true);
+
+    try {
+      const response = await fetch("/api/content/items", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          abstract: trimmedAbstract,
+          ...(trimmedBangla ? { summaryBn: trimmedBangla } : {}),
+          tags,
+          ...(trimmedSourceUrl ? { sourceUrl: trimmedSourceUrl } : {}),
+          status: visibility === "Private" ? "draft" : "submitted",
+        }),
+      });
+
+      if (!response.ok) {
+        showToast(labels.toast.publishFailed, "warning");
+        return;
+      }
+
+      showToast(fillTemplate(labels.toast.publishedTemplate, { title: trimmedTitle }), "success");
+      router.push("/scholar-os/repository");
+    } catch {
+      showToast(labels.toast.publishFailed, "warning");
+    } finally {
+      setPublishing(false);
+    }
   };
 
   return (
@@ -207,17 +240,19 @@ export function ScholarOsCreatorStudioScreen({
           <button
             type="button"
             onClick={handleDiscard}
-            className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface-variant hover:text-on-surface transition-colors"
+            disabled={publishing}
+            className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors"
           >
             {labels.discard}
           </button>
           <button
             type="button"
-            onClick={handlePublish}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-95 active:scale-[0.98] transition-all flex items-center gap-1.5"
+            onClick={() => void handlePublish()}
+            disabled={publishing}
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-all flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-base">publish</span>
-            <span>{labels.publish}</span>
+            <span>{publishing ? labels.publishing : labels.publish}</span>
           </button>
         </div>
       </div>

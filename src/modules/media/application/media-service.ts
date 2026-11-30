@@ -82,6 +82,28 @@ async function issueUploadTicket(asset: MediaAsset): Promise<MediaUploadTicket> 
   return { assetId: asset.id, objectKey: asset.objectKey, uploadUrl: url, expiresIn };
 }
 
+const BLOCKED_MEDIA_MIME_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "application/javascript",
+  "text/javascript",
+]);
+
+function isBlockedContentType(contentType: string, filename: string): boolean {
+  const normalizedType = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const ext = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+
+  return (
+    BLOCKED_MEDIA_MIME_TYPES.has(normalizedType) ||
+    ext === "html" ||
+    ext === "htm" ||
+    ext === "svg" ||
+    ext === "js" ||
+    ext === "mjs"
+  );
+}
+
 /**
  * Creates a batch and its pending assets, then issues one presigned `PUT` per asset. The bytes go
  * directly from the browser to object storage; the application only ever holds metadata
@@ -91,6 +113,16 @@ export async function createBatch(actor: MediaActor, input: CreateBatchInput): P
   assertCanManage(actor);
 
   const parsed = parseMediaSchema(createBatchSchema, input);
+  const blocked = parsed.files.find((file) => isBlockedContentType(file.contentType, file.filename));
+
+  if (blocked) {
+    throw new MediaError(
+      `${blocked.filename} uses a disallowed active content type (${blocked.contentType}).`,
+      "MEDIA_VALIDATION_FAILED",
+      400,
+    );
+  }
+
   const maxUploadBytes = resolveMediaMaxUploadBytes();
   const oversized = parsed.files.find((file) => file.sizeBytes > maxUploadBytes);
 
@@ -165,7 +197,8 @@ export async function completeAssetUpload(actor: MediaActor, assetId: string): P
   const batch = await getBatchOrThrow(asset.batchId);
   assertBatchDraft(batch);
 
-  const metadata = await getObjectStore().head(asset.objectKey);
+  const objectStore = getObjectStore();
+  const metadata = await objectStore.head(asset.objectKey);
 
   if (!metadata) {
     await getMediaRepository().updateAsset({ ...asset, status: "failed", uploadedAt: undefined });
@@ -173,10 +206,24 @@ export async function completeAssetUpload(actor: MediaActor, assetId: string): P
     throw new MediaError("The uploaded object was not found in storage.", "MEDIA_OBJECT_MISSING", 404);
   }
 
+  const maxUploadBytes = resolveMediaMaxUploadBytes();
+  const actualSizeBytes = metadata.sizeBytes > 0 ? metadata.sizeBytes : asset.sizeBytes;
+
+  if (actualSizeBytes > maxUploadBytes) {
+    await objectStore.remove(asset.objectKey);
+    await getMediaRepository().updateAsset({ ...asset, status: "failed", uploadedAt: undefined });
+
+    throw new MediaError(
+      `${asset.filename} exceeds the ${maxUploadBytes} byte upload limit.`,
+      "MEDIA_VALIDATION_FAILED",
+      400,
+    );
+  }
+
   const uploaded: MediaAsset = {
     ...asset,
     // The stored object is the source of truth for size; the client's declaration is only a hint.
-    sizeBytes: metadata.sizeBytes > 0 ? metadata.sizeBytes : asset.sizeBytes,
+    sizeBytes: actualSizeBytes,
     status: "uploaded",
     uploadedAt: new Date().toISOString(),
   };

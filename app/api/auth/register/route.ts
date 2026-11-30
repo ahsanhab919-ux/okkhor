@@ -11,7 +11,11 @@ export async function POST(request: NextRequest) {
     await enforceAuthRateLimit("register", getClientIdentifier(request));
 
     const body = await request.json();
-    const result = await registerUser(body);
+    const publicPayload =
+      body && typeof body === "object" && !Array.isArray(body)
+        ? { ...(body as Record<string, unknown>), roles: ["learner"] }
+        : body;
+    const result = await registerUser(publicPayload);
     const response = authJson({
       user: result.user,
       tokenMeta: {
