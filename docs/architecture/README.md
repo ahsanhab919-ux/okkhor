@@ -47,6 +47,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `scholar-os-shell-slice.md` - `ADR-010` rollout step 5: the ported okhor-new Scholar OS chrome under `app/(okhor)/scholar-os` over six real `/scholar-os/*` routes (screens still placeholders; status: `Implemented`)
 - `scholar-os-analytics-slice.md` - `ADR-010` rollout step 5, first screen: the okhor-new Analytics dashboard ported into `/scholar-os/analytics` (range switch, CSV export toast, topic→search jump), the first placeholder replaced (status: `Implemented`)
 - `scholar-os-creator-studio-slice.md` - `ADR-010` rollout step 5, second screen: the okhor-new Creator Studio publish form ported into `/scholar-os/creator-studio` (media source toggle, bilingual metadata, assets, pricing, visibility, live preview; publish validates + routes, persistence deferred), the second placeholder replaced (status: `Implemented`)
+- `consumer-inbox-slice.md` - `ADR-010` rollout step 5, consumer shell: the okhor-new Notification Center ported into a new `/inbox` route under `OkkhorConsumerShell` (status line, mark-all, Today / Earlier This Week / Archive Updates groups, unread highlight; row click marks read then follows the stored `href`), backed by the real `notifications` module — the legacy `/notifications` route is untouched and the shell's bell now targets `/inbox` (status: `Implemented`)
 
 ## Expected Future Additions
 

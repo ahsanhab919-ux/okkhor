@@ -272,7 +272,7 @@ export function OkkhorConsumerShell({
           {viewer ? (
             <>
               <Link
-                href="/notifications"
+                href="/inbox"
                 aria-label="Notifications"
                 className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >

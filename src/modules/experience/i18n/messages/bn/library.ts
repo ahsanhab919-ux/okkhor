@@ -95,4 +95,19 @@ export const libraryMessagesBn: Record<LibraryKey, string> = {
   "library.notifications.marking": "চিহ্নিত করা হচ্ছে...",
   "library.notifications.markAllRead": "সব পঠিত হিসেবে চিহ্নিত করুন",
   "library.notifications.error": "অনুরোধটি সম্পন্ন করা যায়নি।",
+
+  // app/(okhor)/inbox — the okhor-new Notification Center screen (`ADR-010`).
+  "library.inbox.title": "নোটিফিকেশন কেন্দ্র",
+  "library.inbox.unread": "{count} টি অপঠিত সতর্কতা",
+  "library.inbox.allCaughtUp": "সব পড়া হয়ে গেছে",
+  "library.inbox.markAllRead": "সবগুলো পঠিত হিসেবে চিহ্নিত করুন",
+  "library.inbox.marking": "চিহ্নিত করা হচ্ছে...",
+  "library.inbox.error": "অনুরোধটি সম্পন্ন করা যায়নি।",
+  "library.inbox.unreadDot": "অপঠিত",
+  "library.inbox.group.today": "আজ",
+  "library.inbox.group.earlierThisWeek": "এই সপ্তাহের আগে",
+  "library.inbox.group.archiveUpdates": "আর্কাইভ আপডেট",
+  "library.inbox.empty.title": "সব পড়া হয়ে গেছে",
+  "library.inbox.empty.lead":
+    "এখনও কোনো নোটিফিকেশন নেই। মডারেশন, প্রকাশনা এবং জার্নাল-ক্লাব সেশনের ফলাফল এখানে দেখা যাবে।",
 };

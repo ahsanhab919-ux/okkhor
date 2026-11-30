@@ -91,6 +91,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 | `src/modules/experience/ui/scholar-os/scholar-os-chrome.tsx` | provides the shell's imperative affordances to the screen islands it wraps | a tiny context (`ScholarOsChromeProvider` + `useScholarOsChrome`) so a screen can raise a toast without the layout threading callbacks through the server tree; the provider itself lives inside the pre-existing shell island, so no new server boundary appears |
 | `src/modules/experience/ui/scholar-os/analytics-screen.tsx` | the Analytics dashboard body: range `useState`, the selected-topic `useState`, `useRouter`, and the export handler | receives `ScholarOsAnalyticsLabels` as plain-string props from `app/(okhor)/scholar-os/analytics/page.tsx`; reads the shell's toast affordance via `useScholarOsChrome()` |
 | `src/modules/experience/ui/scholar-os/creator-studio-screen.tsx` | the Creator Studio publish form: `useState` for the media source, both titles, the abstract, the tags, the attachments, the pricing, and the visibility, plus `useRouter` | receives `ScholarOsCreatorStudioLabels` + the viewer's display name as plain-string props from `app/(okhor)/scholar-os/creator-studio/page.tsx`; reads the shell's toast affordance via `useScholarOsChrome()` |
+| `src/modules/experience/ui/consumer/notification-center-screen.tsx` | the ported okhor-new Notification Center feed: one `useState` busy flag, the mark-all-read handler, and the per-row open handler, plus `useRouter` | receives `ConsumerInboxItem[]` + `ConsumerInboxLabels` as plain-string props from `app/(okhor)/inbox/page.tsx`; drives `POST /api/notifications/read-all` (then `router.refresh()`) and, per row, `POST /api/notifications/[id]/read` (then `router.push(href)`) |
 
 `src/modules/identity/client/session-client.ts` is also `"use client"` but is a **helper
 module**, not a component: it wraps `fetch` against the auth API with
@@ -349,6 +350,21 @@ composition-root helper `getSettingsViewer()`, builds `ScholarOsCreatorStudioLab
 `creatorStudioLabels(locale)`, and passes plain strings down. The prototype's `publishCreatorResearch`
 action has no backend here, so publishing validates the title and routes to the repository without
 persisting — a documented deferral, not a silent one.
+
+The consumer-inbox slice adds **one** island, `notification-center-screen.tsx` — the ported
+okhor-new `NotificationCenterScreen` feed. It receives the already-reduced inbox
+(`ConsumerInboxItem[]` — localized title/body, `href`, `read`, a locale-formatted timestamp, an
+icon, an accent, and its recency `group`) plus its copy (`ConsumerInboxLabels`) as plain-string
+props from `app/(okhor)/inbox/page.tsx`, and owns only a `useState` busy flag. It drives two
+pre-existing endpoints: `POST /api/notifications/read-all` (then `router.refresh()`) and, per row,
+a best-effort `POST /api/notifications/[id]/read` before `router.push(href)`. The page stays a
+server component: it resolves the viewer (redirecting to `/auth?next=%2Finbox` without one), reads
+the inbox with `listNotifications`, and resolves each stored row's copy with the shared
+`resolveNotificationCopy` — so the message catalog and the notification store never reach the
+browser. The consumer shell's bell was repointed from the legacy `/notifications` to `/inbox`; the
+legacy route and its own island are untouched. (The consumer shell itself, and the sibling consumer
+islands that arrived with the Consumer Archive port, are `"use client"` too — see
+`consumer-inbox-slice.md` for the port rule that keeps each new screen on a free URL.)
 
 ## 6. Import Graph Nuance
 
