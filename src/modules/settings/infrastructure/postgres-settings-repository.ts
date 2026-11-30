@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   ArchiveTheme,
@@ -6,7 +6,7 @@ import type {
   SettingsRepository,
   WeeklyRoundupRecipient,
 } from "@/src/modules/settings/domain/settings-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresMemberPreferencesRow = {
   user_id: string;
@@ -25,7 +25,6 @@ type PostgresWeeklyRoundupRecipientRow = {
 };
 
 declare global {
-  var __okkhorSettingsPool: Pool | undefined;
   var __okkhorPostgresSettingsRepository: SettingsRepository | undefined;
 }
 
@@ -52,11 +51,7 @@ function mapWeeklyRoundupRecipientRow(
 }
 
 function getPool() {
-  if (!globalThis.__okkhorSettingsPool) {
-    globalThis.__okkhorSettingsPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorSettingsPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresSettingsRepository(pool: Pool): SettingsRepository {

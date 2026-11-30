@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   VideoFormat,
@@ -7,7 +7,7 @@ import type {
   VideoRepository,
   VideoStatus,
 } from "@/src/modules/video/domain/video-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresVideoProductionRow = {
   id: string;
@@ -23,7 +23,6 @@ type PostgresVideoProductionRow = {
 const PRODUCTION_COLUMNS = "id, title, language, format, status, created_by, created_at, updated_at";
 
 declare global {
-  var __okkhorVideoPool: Pool | undefined;
   var __okkhorPostgresVideoRepository: VideoRepository | undefined;
 }
 
@@ -41,11 +40,7 @@ function mapProductionRow(row: PostgresVideoProductionRow): VideoProduction {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorVideoPool) {
-    globalThis.__okkhorVideoPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorVideoPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresVideoRepository(pool: Pool): VideoRepository {

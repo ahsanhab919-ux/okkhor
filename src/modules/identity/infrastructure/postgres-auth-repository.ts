@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   AuthRepository,
@@ -7,7 +7,7 @@ import type {
   UserRole,
   UserRecord,
 } from "@/src/modules/identity/domain/auth-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresUserRow = {
   id: string;
@@ -42,7 +42,6 @@ type PostgresPasswordResetRow = {
 };
 
 declare global {
-  var __okkhorAuthPool: Pool | undefined;
   var __okkhorPostgresAuthRepository: AuthRepository | undefined;
 }
 
@@ -85,11 +84,7 @@ function mapPasswordResetRow(row: PostgresPasswordResetRow): PasswordResetRecord
 }
 
 function getPool() {
-  if (!globalThis.__okkhorAuthPool) {
-    globalThis.__okkhorAuthPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorAuthPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresAuthRepository(pool: Pool): AuthRepository {

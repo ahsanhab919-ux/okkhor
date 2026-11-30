@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
 import {
@@ -8,7 +8,7 @@ import {
   type ResearchItemStatus,
   type TagCount,
 } from "@/src/modules/content/domain/content-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresContentItemRow = {
   id: string;
@@ -43,7 +43,6 @@ type PostgresTagCountRow = {
 };
 
 declare global {
-  var __okkhorContentPool: Pool | undefined;
   var __okkhorPostgresContentRepository: ContentRepository | undefined;
 }
 
@@ -70,11 +69,7 @@ function mapContentItemRow(row: PostgresContentItemRow): ResearchItem {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorContentPool) {
-    globalThis.__okkhorContentPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorContentPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresContentRepository(pool: Pool): ContentRepository {

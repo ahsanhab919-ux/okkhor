@@ -2,7 +2,11 @@ import { t, type Locale, type MessageKey } from "@/src/modules/experience/i18n";
 import type {
   ScholarOsAnalyticsLabels,
   ScholarOsCreatorStudioLabels,
+  ScholarOsPermissionsLabels,
+  ScholarOsRepositoryLabels,
+  ScholarOsRevenueLabels,
   ScholarOsScreen,
+  ScholarOsWalletLabels,
 } from "@/src/modules/experience/ui/scholar-os";
 
 /**
@@ -195,11 +199,117 @@ export function creatorStudioLabels(locale: Locale): ScholarOsCreatorStudioLabel
       untitled: t(locale, "shell.scholarOs.creatorStudio.preview.untitled"),
       filesCountTemplate: t(locale, "shell.scholarOs.creatorStudio.preview.files"),
     },
+    publishing: t(locale, "shell.scholarOs.creatorStudio.publishing"),
     toast: {
       fileAttachedTemplate: t(locale, "shell.scholarOs.creatorStudio.toast.fileAttached"),
       attachmentAddedTemplate: t(locale, "shell.scholarOs.creatorStudio.toast.attachmentAdded"),
       discarded: t(locale, "shell.scholarOs.creatorStudio.toast.discarded"),
       missingTitle: t(locale, "shell.scholarOs.creatorStudio.toast.missingTitle"),
+      publishedTemplate: t(locale, "shell.scholarOs.creatorStudio.toast.published"),
+      publishFailed: t(locale, "shell.scholarOs.creatorStudio.toast.publishFailed"),
     },
+  };
+}
+
+export function repositoryLabels(locale: Locale): ScholarOsRepositoryLabels {
+  return {
+    eyebrow: t(locale, "shell.scholarOs.repository.eyebrow"),
+    title: t(locale, "shell.scholarOs.repository.title"),
+    lead: t(locale, "shell.scholarOs.repository.lead"),
+    activeCountTemplate: t(locale, "shell.scholarOs.repository.activeCount"),
+    searchPlaceholder: t(locale, "shell.scholarOs.repository.searchPlaceholder"),
+    filterAll: t(locale, "shell.scholarOs.repository.filterAll"),
+    newResearch: t(locale, "shell.scholarOs.repository.newResearch"),
+    bulkUpload: t(locale, "shell.scholarOs.repository.bulkUpload"),
+    colTitle: t(locale, "shell.scholarOs.repository.colTitle"),
+    colStatus: t(locale, "shell.scholarOs.repository.colStatus"),
+    colTags: t(locale, "shell.scholarOs.repository.colTags"),
+    colUpdated: t(locale, "shell.scholarOs.repository.colUpdated"),
+    colActions: t(locale, "shell.scholarOs.repository.colActions"),
+    openArchive: t(locale, "shell.scholarOs.repository.openArchive"),
+    editStudio: t(locale, "shell.scholarOs.repository.editStudio"),
+    submitReview: t(locale, "shell.scholarOs.repository.submitReview"),
+    submittedToastTemplate: t(locale, "shell.scholarOs.repository.submittedToast"),
+    submitFailedToast: t(locale, "shell.scholarOs.repository.submitFailedToast"),
+    emptyTitle: t(locale, "shell.scholarOs.repository.emptyTitle"),
+    emptyLead: t(locale, "shell.scholarOs.repository.emptyLead"),
+    summaryTitle: t(locale, "shell.scholarOs.repository.summaryTitle"),
+    mediaBatchesTitle: t(locale, "shell.scholarOs.repository.mediaBatchesTitle"),
+    mediaBatchesEmpty: t(locale, "shell.scholarOs.repository.mediaBatchesEmpty"),
+    statusLabels: {
+      draft: t(locale, "shell.scholarOs.repository.status.draft"),
+      submitted: t(locale, "shell.scholarOs.repository.status.submitted"),
+      under_review: t(locale, "shell.scholarOs.repository.status.under_review"),
+      published: t(locale, "shell.scholarOs.repository.status.published"),
+      changes_requested: t(locale, "shell.scholarOs.repository.status.changes_requested"),
+    },
+  };
+}
+
+export function revenueLabels(locale: Locale): ScholarOsRevenueLabels {
+  return {
+    eyebrow: t(locale, "shell.scholarOs.revenue.eyebrow"),
+    title: t(locale, "shell.scholarOs.revenue.title"),
+    lead: t(locale, "shell.scholarOs.revenue.lead"),
+    rangeLabels: {
+      realtime: t(locale, "shell.scholarOs.revenue.range.realtime"),
+      "30d": t(locale, "shell.scholarOs.revenue.range.30d"),
+      yearly: t(locale, "shell.scholarOs.revenue.range.yearly"),
+    },
+    netBalance: t(locale, "shell.scholarOs.revenue.netBalance"),
+    pendingNoteTemplate: t(locale, "shell.scholarOs.revenue.pendingNote"),
+    withdraw: t(locale, "shell.scholarOs.revenue.withdraw"),
+    newAsset: t(locale, "shell.scholarOs.revenue.newAsset"),
+    publishedCount: t(locale, "shell.scholarOs.revenue.publishedCount"),
+    payoutMethods: t(locale, "shell.scholarOs.revenue.payoutMethods"),
+    railReady: t(locale, "shell.scholarOs.revenue.railReady"),
+    railNotice: t(locale, "shell.scholarOs.revenue.railNotice"),
+    portfolioTitle: t(locale, "shell.scholarOs.revenue.portfolioTitle"),
+    filterAllCategories: t(locale, "shell.scholarOs.revenue.filterAllCategories"),
+    emptyPortfolio: t(locale, "shell.scholarOs.revenue.emptyPortfolio"),
+  };
+}
+
+export function walletLabels(locale: Locale): ScholarOsWalletLabels {
+  return {
+    eyebrow: t(locale, "shell.scholarOs.wallet.eyebrow"),
+    title: t(locale, "shell.scholarOs.wallet.title"),
+    lead: t(locale, "shell.scholarOs.wallet.lead"),
+    exportCsv: t(locale, "shell.scholarOs.wallet.exportCsv"),
+    exportStatement: t(locale, "shell.scholarOs.wallet.exportStatement"),
+    exportedCsvToast: t(locale, "shell.scholarOs.wallet.exportedCsvToast"),
+    exportedHtmlToast: t(locale, "shell.scholarOs.wallet.exportedHtmlToast"),
+    available: t(locale, "shell.scholarOs.wallet.available"),
+    pending: t(locale, "shell.scholarOs.wallet.pending"),
+    lifetime: t(locale, "shell.scholarOs.wallet.lifetime"),
+    payoutRailTitle: t(locale, "shell.scholarOs.wallet.payoutRailTitle"),
+    payoutRailNotice: t(locale, "shell.scholarOs.wallet.payoutRailNotice"),
+    ledgerTitle: t(locale, "shell.scholarOs.wallet.ledgerTitle"),
+    searchPlaceholder: t(locale, "shell.scholarOs.wallet.searchPlaceholder"),
+    filterAll: t(locale, "shell.scholarOs.wallet.filterAll"),
+    filterSettled: t(locale, "shell.scholarOs.wallet.filterSettled"),
+    filterPending: t(locale, "shell.scholarOs.wallet.filterPending"),
+    emptyLedger: t(locale, "shell.scholarOs.wallet.emptyLedger"),
+  };
+}
+
+export function permissionsLabels(locale: Locale): ScholarOsPermissionsLabels {
+  return {
+    eyebrow: t(locale, "shell.scholarOs.permissions.eyebrow"),
+    title: t(locale, "shell.scholarOs.permissions.title"),
+    lead: t(locale, "shell.scholarOs.permissions.lead"),
+    rolesTitle: t(locale, "shell.scholarOs.permissions.rolesTitle"),
+    sessionsTitle: t(locale, "shell.scholarOs.permissions.sessionsTitle"),
+    sessionsCountTemplate: t(locale, "shell.scholarOs.permissions.sessionsCount"),
+    manageSecurity: t(locale, "shell.scholarOs.permissions.manageSecurity"),
+    verificationTitle: t(locale, "shell.scholarOs.permissions.verificationTitle"),
+    verificationNone: t(locale, "shell.scholarOs.permissions.verificationNone"),
+    openVerification: t(locale, "shell.scholarOs.permissions.openVerification"),
+    openAdmin: t(locale, "shell.scholarOs.permissions.openAdmin"),
+    matrixTitle: t(locale, "shell.scholarOs.permissions.matrixTitle"),
+    colCapability: t(locale, "shell.scholarOs.permissions.colCapability"),
+    colLearner: t(locale, "shell.scholarOs.permissions.colLearner"),
+    colScholar: t(locale, "shell.scholarOs.permissions.colScholar"),
+    colAdmin: t(locale, "shell.scholarOs.permissions.colAdmin"),
   };
 }

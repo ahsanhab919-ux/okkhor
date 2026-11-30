@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 
 import type {
   Announcement,
@@ -7,7 +7,7 @@ import type {
   AnnouncementSegment,
   AnnouncementStatus,
 } from "@/src/modules/communications/domain/announcement-types";
-import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresAnnouncementRow = {
   id: string;
@@ -24,7 +24,6 @@ type PostgresAnnouncementRow = {
 const ANNOUNCEMENT_COLUMNS = "id, title, body, segment, channel, status, created_by, created_at, updated_at";
 
 declare global {
-  var __okkhorAnnouncementPool: Pool | undefined;
   var __okkhorPostgresAnnouncementRepository: AnnouncementRepository | undefined;
 }
 
@@ -43,11 +42,7 @@ function mapAnnouncementRow(row: PostgresAnnouncementRow): Announcement {
 }
 
 function getPool() {
-  if (!globalThis.__okkhorAnnouncementPool) {
-    globalThis.__okkhorAnnouncementPool = new Pool(getPostgresPoolConfig());
-  }
-
-  return globalThis.__okkhorAnnouncementPool;
+  return getSharedPostgresPool();
 }
 
 function createPostgresAnnouncementRepository(pool: Pool): AnnouncementRepository {

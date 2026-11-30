@@ -237,6 +237,14 @@ export async function updateContentItem(
     throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
   }
 
+  if (!actor.roles.includes("admin") && existing.authorId !== actor.id) {
+    throw new ContentError(
+      "You can only edit research items that you authored.",
+      "CONTENT_FORBIDDEN",
+      403,
+    );
+  }
+
   if (!canAuthorEdit(existing.status)) {
     throw conflict("An item that is in review or published cannot be edited.");
   }
