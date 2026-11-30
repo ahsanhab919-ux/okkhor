@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
+import { authErrorResponse, authJson, getClientIdentifier } from "@/src/modules/identity/api/auth-http";
+import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import { changePassword } from "@/src/modules/identity/application/auth-service";
 
 import { resolveSecurityActor } from "../security-actor";
@@ -16,6 +17,7 @@ export const runtime = "nodejs";
 export async function PATCH(request: NextRequest) {
   try {
     const actor = await resolveSecurityActor(request);
+    await enforceAuthRateLimit("passwordChange", `${actor.id}:${getClientIdentifier(request)}`);
     const body = await request.json();
     const result = await changePassword({ id: actor.id }, actor.sessionId, body);
 

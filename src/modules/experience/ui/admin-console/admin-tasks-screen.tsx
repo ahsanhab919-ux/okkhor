@@ -101,7 +101,14 @@ export function AdminTasksConsoleScreen({
     }
   }
 
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   async function handleStatusChange(task: AdminTask, status: TaskStatus) {
+    if (busyId === task.id) {
+      return;
+    }
+
+    setBusyId(task.id);
     try {
       const response = await fetch("/api/admin/tasks", {
         method: "PATCH",
@@ -110,22 +117,33 @@ export function AdminTasksConsoleScreen({
         body: JSON.stringify({ id: task.id, status }),
       });
 
+      const payload = (await response.json().catch(() => ({}))) as {
+        task?: AdminTask;
+        error?: { message?: string };
+      };
+
       if (!response.ok) {
-        showToast("Could not update task status.", "warning");
+        showToast(payload.error?.message || "Could not update task status.", "warning");
         return;
       }
 
-      const payload = (await response.json()) as { task?: AdminTask };
       setTasks((prev) =>
         prev.map((row) => (row.id === task.id ? (payload.task ?? { ...row, status }) : row)),
       );
       showToast(`Task "${task.title}" moved to ${status}.`, "success");
     } catch {
       showToast("Network error while updating task.", "warning");
+    } finally {
+      setBusyId(null);
     }
   }
 
   async function handleDelete(task: AdminTask) {
+    if (busyId === task.id) {
+      return;
+    }
+
+    setBusyId(task.id);
     try {
       const response = await fetch(`/api/admin/tasks?id=${encodeURIComponent(task.id)}`, {
         method: "DELETE",
@@ -133,7 +151,10 @@ export function AdminTasksConsoleScreen({
       });
 
       if (!response.ok) {
-        showToast("Could not delete task.", "warning");
+        const payload = (await response.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        showToast(payload.error?.message || "Could not delete task.", "warning");
         return;
       }
 
@@ -141,6 +162,8 @@ export function AdminTasksConsoleScreen({
       showToast(`Removed task "${task.title}".`, "info");
     } catch {
       showToast("Network error while deleting task.", "warning");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -275,11 +298,12 @@ export function AdminTasksConsoleScreen({
               <div className="flex items-center gap-2 shrink-0">
                 <select
                   value={task.status}
+                  disabled={busyId === task.id}
                   aria-label={`Status for ${task.title}`}
                   onChange={(event) =>
                     void handleStatusChange(task, event.target.value as TaskStatus)
                   }
-                  className="bg-surface-container-high border border-outline-variant/25 rounded-xl px-2.5 py-1.5 text-xs font-bold text-on-surface"
+                  className="bg-surface-container-high border border-outline-variant/25 rounded-xl px-2.5 py-1.5 text-xs font-bold text-on-surface disabled:opacity-50"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -289,9 +313,10 @@ export function AdminTasksConsoleScreen({
                 </select>
                 <button
                   type="button"
+                  disabled={busyId === task.id}
                   onClick={() => void handleDelete(task)}
                   aria-label={`Delete ${task.title}`}
-                  className="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors"
+                  className="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors"
                 >
                   <span className="material-symbols-outlined text-lg">delete</span>
                 </button>

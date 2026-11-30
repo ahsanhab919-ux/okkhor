@@ -2,8 +2,8 @@ import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigati
 
 describe("auth navigation", () => {
   it("returns the fallback when next is missing", () => {
-    expect(resolveSafeNextPath()).toBe("/community");
-    expect(resolveSafeNextPath("")).toBe("/community");
+    expect(resolveSafeNextPath()).toBe("/home");
+    expect(resolveSafeNextPath("")).toBe("/home");
   });
 
   it("keeps safe internal paths", () => {
@@ -12,8 +12,8 @@ describe("auth navigation", () => {
   });
 
   it("rejects external and auth-loop destinations", () => {
-    expect(resolveSafeNextPath("https://evil.example")).toBe("/community");
-    expect(resolveSafeNextPath("//evil.example")).toBe("/community");
-    expect(resolveSafeNextPath("/auth?next=/community")).toBe("/community");
+    expect(resolveSafeNextPath("https://evil.example")).toBe("/home");
+    expect(resolveSafeNextPath("//evil.example")).toBe("/home");
+    expect(resolveSafeNextPath("/auth?next=/community")).toBe("/home");
   });
 });

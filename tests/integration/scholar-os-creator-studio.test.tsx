@@ -66,33 +66,24 @@ describe("Scholar OS Creator Studio screen", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the publish form with the seeded manuscript and viewer name", async () => {
+  it("renders a clean publish form with Open Access badge and viewer name", async () => {
     await renderCreatorStudio();
 
     expect(screen.getByText("Publish New Research")).toBeInTheDocument();
     expect(screen.getByText("Core Media Asset")).toBeInTheDocument();
-    expect(screen.getByText("Quantum_Entanglement_Lecture_4K.mp4")).toBeInTheDocument();
+    expect(screen.getAllByText("Open Access").length).toBeGreaterThanOrEqual(1);
     // The name renders once in the shell chrome and again in the preview card footer.
     expect(screen.getAllByText("Ahsan Habib").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("swaps the dropzone for the stream URL field when YouTube Link is chosen", async () => {
+  it("toggles between YouTube stream URL and native upload note", async () => {
     await renderCreatorStudio();
-
-    fireEvent.click(screen.getByRole("button", { name: "YouTube Link" }));
 
     expect(screen.getByText("Unlisted YouTube or Institutional Stream URL")).toBeInTheDocument();
-    expect(screen.queryByText("Drop encrypted lecture or click to browse")).not.toBeInTheDocument();
-  });
 
-  it("flips the live preview to open access when paid downloads are disabled", async () => {
-    await renderCreatorStudio();
+    fireEvent.click(screen.getByRole("button", { name: "Native Upload" }));
 
-    expect(screen.queryByText("Open Access")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("switch"));
-
-    expect(screen.getByText("Open Access")).toBeInTheDocument();
+    expect(screen.getByText("Drop encrypted lecture or click to browse")).toBeInTheDocument();
   });
 
   it("discards the draft and routes back to the repository", async () => {
@@ -104,12 +95,9 @@ describe("Scholar OS Creator Studio screen", () => {
     expect(state.push).toHaveBeenCalledWith("/scholar-os/repository");
   });
 
-  it("warns instead of publishing when the title is cleared", async () => {
+  it("warns instead of publishing when the title is empty", async () => {
     await renderCreatorStudio();
 
-    fireEvent.change(screen.getByPlaceholderText("Enter research paper or lecture title..."), {
-      target: { value: "   " },
-    });
     fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
 
     expect(
@@ -118,7 +106,7 @@ describe("Scholar OS Creator Studio screen", () => {
     expect(state.push).not.toHaveBeenCalled();
   });
 
-  it("persists a new research item via POST /api/content/items and routes to the repository", async () => {
+  it("persists a new research item via POST /api/content/items and omits summaryBn when blank", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ item: { id: "new-item-1" } }), { status: 201 }),
     );
@@ -126,12 +114,30 @@ describe("Scholar OS Creator Studio screen", () => {
 
     await renderCreatorStudio();
 
+    fireEvent.change(screen.getByPlaceholderText("Enter research paper or lecture title..."), {
+      target: { value: "Padma River Delta Sediment Study" },
+    });
+    fireEvent.change(
+      screen.getByPlaceholderText("Summarize core findings, citations, and dataset methodology..."),
+      {
+        target: { value: "Hydrological analysis of seasonal silt deposits." },
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
 
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/content/items",
-        expect.objectContaining({ method: "POST", credentials: "include" }),
+        expect.objectContaining({
+          method: "POST",
+          credentials: "include",
+          body: JSON.stringify({
+            title: "Padma River Delta Sediment Study",
+            abstract: "Hydrological analysis of seasonal silt deposits.",
+            tags: [],
+            status: "submitted",
+          }),
+        }),
       );
       expect(state.push).toHaveBeenCalledWith("/scholar-os/repository");
     });

@@ -66,8 +66,15 @@ export function AdminPaymentsConsoleScreen({
     }
   }
 
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   async function toggleStatus(row: ScholarOsLedgerRow) {
+    if (busyId === row.id) {
+      return;
+    }
+
     const nextStatus = row.status === "settled" ? "pending" : "settled";
+    setBusyId(row.id);
     try {
       const response = await fetch("/api/payments", {
         method: "PATCH",
@@ -87,6 +94,8 @@ export function AdminPaymentsConsoleScreen({
       showToast(`Marked "${row.label}" as ${nextStatus}.`, "success");
     } catch {
       showToast("Network error while updating ledger entry.", "warning");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -225,14 +234,19 @@ export function AdminPaymentsConsoleScreen({
                 </span>
                 <button
                   type="button"
+                  disabled={busyId === row.id}
                   onClick={() => void toggleStatus(row)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold disabled:opacity-50 ${
                     row.status === "settled"
-                      ? "bg-emerald-500/15 text-emerald-400"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                       : "bg-tertiary/15 text-tertiary"
                   }`}
                 >
-                  {row.status === "settled" ? "Settled (Reopen)" : "Pending (Settle)"}
+                  {busyId === row.id
+                    ? "Updating…"
+                    : row.status === "settled"
+                      ? "Settled (Reopen)"
+                      : "Pending (Settle)"}
                 </button>
               </div>
             </div>

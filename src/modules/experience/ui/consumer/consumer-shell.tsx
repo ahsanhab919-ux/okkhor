@@ -26,15 +26,16 @@ const NAV_LINKS = [
   { href: "/home", label: "Home", icon: "home", requiresAuth: true },
   { href: "/archive", label: "Master Archive", icon: "auto_stories", requiresAuth: false },
   { href: "/scholars", label: "Scholars", icon: "school", requiresAuth: false },
-  { href: "/community", label: "Community", icon: "forum", requiresAuth: false },
-  { href: "/sessions", label: "Sessions", icon: "event", requiresAuth: false },
+  { href: "/community", label: "Community", icon: "forum", requiresAuth: true },
+  { href: "/sessions", label: "Sessions", icon: "event", requiresAuth: true },
   { href: "/library", label: "Library", icon: "bookmark", requiresAuth: true },
 ] as const;
 
+const GUEST_THEME_KEY = "okkhor_guest_theme";
 const TOAST_DURATION_MS = 4000;
 
 /**
- * Unified `okhor-new` Consumer Archive shell for `/home`, `/archive`, `/archive/[id]`, and
+ * Unified `okhor-new` Consumer Archive shell for `/`, `/home`, `/archive`, `/archive/[id]`, and
  * `/scholars`. Supplies Cmd+K global search, `?` shortcuts, persisted dark/light toggle, and
  * contextual entry points into Scholar OS and Admin Console.
  */
@@ -63,6 +64,21 @@ export function OkkhorConsumerShell({
     viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
   const isAdmin = viewer?.roles.includes("admin") || false;
 
+  useEffect(() => {
+    if (viewer) {
+      return;
+    }
+
+    try {
+      const stored = window.localStorage.getItem(GUEST_THEME_KEY);
+      if (stored === "light" || stored === "dark") {
+        setTheme(stored);
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts.
+    }
+  }, [viewer]);
+
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -79,6 +95,13 @@ export function OkkhorConsumerShell({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        setShortcutsOpen(false);
+        setMobileMenuOpen(false);
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const isInput =
         target &&
@@ -117,7 +140,7 @@ export function OkkhorConsumerShell({
         if (key === "a") router.push("/archive");
         else if (key === "h") router.push(viewer ? "/home" : "/");
         else if (key === "s") router.push("/scholars");
-        else if (key === "c") router.push("/community");
+        else if (key === "c" && viewer) router.push("/community");
       }
     }
 
@@ -136,6 +159,12 @@ export function OkkhorConsumerShell({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ theme: next }),
       }).catch(() => {});
+    } else {
+      try {
+        window.localStorage.setItem(GUEST_THEME_KEY, next);
+      } catch {
+        // Ignore storage errors in private browsing mode.
+      }
     }
   }
 
@@ -155,7 +184,7 @@ export function OkkhorConsumerShell({
             <span className="material-symbols-outlined">menu</span>
           </button>
 
-          <Link href="/archive" className="flex items-center gap-2.5 shrink-0">
+          <Link href={viewer ? "/home" : "/"} className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-container to-primary flex items-center justify-center shadow-md shadow-primary/20">
               <span className="material-symbols-outlined material-symbols-filled text-on-primary-container text-lg">
                 auto_stories
@@ -243,7 +272,7 @@ export function OkkhorConsumerShell({
           {viewer ? (
             <>
               <Link
-                href="/notifications"
+                href="/inbox"
                 aria-label="Notifications"
                 className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
@@ -327,7 +356,11 @@ export function OkkhorConsumerShell({
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 
-      <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GlobalSearchOverlay
+        isAuthenticated={Boolean(viewer)}
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+      />
       <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ScholarOsToastContainer
         toasts={toasts}

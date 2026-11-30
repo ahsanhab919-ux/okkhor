@@ -27,7 +27,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Validate repository standards files
         shell: bash
@@ -68,12 +68,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
@@ -93,12 +93,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
@@ -106,6 +106,64 @@ jobs:
 
       - name: Run unit and integration tests
         run: npm run test:ci
+
+  postgres-integration:
+    name: postgres-integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: repository-standards
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: okkhor_ci
+          POSTGRES_PASSWORD: okkhor_ci_password
+          POSTGRES_DB: okkhor_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U okkhor_ci -d okkhor_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgres://okkhor_ci:okkhor_ci_password@127.0.0.1:5432/okkhor_ci
+      AUTH_JWT_SECRET: ci-test-secret-with-more-than-thirty-two-characters-2026
+      BOOTSTRAP_ADMIN_PHONE: "+8801711000001"
+      BOOTSTRAP_ADMIN_PASSWORD: "OkkhorAdmin2026"
+      BOOTSTRAP_ADMIN_NAME: "CI Bootstrap Admin"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run all PostgreSQL migrations (up)
+        run: npm run db:migrate
+
+      - name: Verify rollback safety (redo latest migration)
+        run: npm run db:migrate:redo
+
+      - name: Verify all 26 PostgreSQL tables, privileges, pool reuse & transactions
+        run: npm run db:verify:postgres
+
+      - name: Verify idempotent initial admin bootstrap
+        run: |
+          npm run db:bootstrap-admin
+          npm run db:bootstrap-admin
+
+      - name: Run real PostgreSQL repository integration tests
+        run: npm run test:postgres
 
   build:
     name: build
@@ -117,12 +175,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
@@ -139,12 +197,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies

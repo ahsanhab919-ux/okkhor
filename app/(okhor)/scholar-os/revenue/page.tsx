@@ -1,3 +1,4 @@
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import {
   ScholarOsRevenueScreen,
@@ -12,31 +13,58 @@ import { revenueLabels } from "../scholar-os-copy";
 
 export const dynamic = "force-dynamic";
 
-const MONTH_LABELS = ["M-6", "M-5", "M-4", "M-3", "M-2", "M-1", "Now"] as const;
+function buildMonthlyBuckets(portfolio: ScholarOsRevenuePortfolioItem[]) {
+  const now = new Date();
+  const buckets: { key: string; label: string; count: number }[] = [];
+
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    const label =
+      offset === 0
+        ? "Now"
+        : date.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+    buckets.push({ key, label, count: 0 });
+  }
+
+  const bucketByKey = new Map(buckets.map((b) => [b.key, b]));
+  for (const item of portfolio) {
+    const monthKey = item.publishedAt.slice(0, 7);
+    const bucket = bucketByKey.get(monthKey);
+    if (bucket) {
+      bucket.count += 1;
+    }
+  }
+
+  const maxCount = Math.max(1, ...buckets.map((b) => b.count));
+  return buckets.map((bucket) => ({
+    label: bucket.label,
+    count: bucket.count,
+    pct: bucket.count > 0 ? Math.max(12, Math.round((bucket.count / maxCount) * 100)) : 4,
+  }));
+}
 
 /**
  * The Monetization Command Center screen (`ADR-010`). Displays real BDT settled/pending inflows
  * from `payments` (for administrators) alongside the scholar's published research portfolio.
  */
 export default async function RevenueScreenPage() {
-  const [locale, viewer, allItems] = await Promise.all([
-    getLocale(),
-    getSettingsViewer(),
-    listContentItems(),
-  ]);
+  const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  const isAdmin = viewer?.user.roles.includes("admin") ?? false;
-  const publishedItems = viewer
-    ? allItems.filter(
-        (item) =>
-          item.status === "published" && (isAdmin || item.authorId === viewer.user.id),
-      )
-    : [];
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return null;
+  }
+
+  const allItems = await listContentItems();
+  const isAdmin = viewer.user.roles.includes("admin");
+  const publishedItems = allItems.filter(
+    (item) => item.status === "published" && (isAdmin || item.authorId === viewer.user.id),
+  );
 
   let settledBdt = 0;
   let pendingBdt = 0;
 
-  if (viewer && isAdmin) {
+  if (isAdmin) {
     const entries = await listRevenueEntries({ id: viewer.user.id, roles: viewer.user.roles });
 
     for (const entry of entries) {
@@ -55,15 +83,7 @@ export default async function RevenueScreenPage() {
     publishedAt: item.publishedAt ?? item.updatedAt,
   }));
 
-  const maxCount = Math.max(1, portfolio.length);
-  const monthlyBars = MONTH_LABELS.map((label, idx) => {
-    const count = idx === MONTH_LABELS.length - 1 ? portfolio.length : Math.min(portfolio.length, Math.floor((portfolio.length * (idx + 1)) / MONTH_LABELS.length));
-    return {
-      label,
-      count,
-      pct: Math.round((count / maxCount) * 100),
-    };
-  });
+  const monthlyBars = buildMonthlyBuckets(portfolio);
 
   return (
     <ScholarOsRevenueScreen

@@ -22,45 +22,12 @@ import type { ScholarOsCreatorStudioLabels, ScholarOsCreatorStudioVisibility } f
  *   and routes to the repository without persisting yet.
  */
 
-/** One downloadable asset row (okhor-new `DownloadableAttachment`). */
-type DownloadableAttachment = {
-  id: string;
-  filename: string;
-  size: string;
-  paid: boolean;
-  priceLabel: string;
-};
-
-/** The two seed rows the prototype ships, unchanged. */
-const INITIAL_ATTACHMENTS: DownloadableAttachment[] = [
-  {
-    id: "att-1",
-    filename: "Main_Paper_Final.pdf",
-    size: "6.4 MB",
-    paid: true,
-    priceLabel: "$25.00",
-  },
-  {
-    id: "att-2",
-    filename: "Simulation_Data_Set.csv",
-    size: "18.2 MB",
-    paid: false,
-    priceLabel: "Free",
-  },
-];
-
-/** The three archive-visibility choices, in the prototype's order (`VaultPermissionLevel`). */
+/** Archive visibility choices supported by `POST /api/content/items` (`submitted` vs `draft`). */
 const VISIBILITY_OPTIONS: readonly { value: ScholarOsCreatorStudioVisibility; icon: string }[] = [
   { value: "Public", icon: "public" },
-  { value: "Subscriber", icon: "apartment" },
   { value: "Private", icon: "lock" },
 ];
 
-/**
- * The preview card's cover. okhor-new pointed `SmartImage` at a Vite-local asset
- * (`IMAGES.quantum`) that does not exist in this repo, so the port requests an illustrative cover
- * from the IDE image endpoint instead, keeping the card's proportions and overlay.
- */
 const PREVIEW_COVER_SRC = "/images/scholar-os-cover.jpg";
 
 export function ScholarOsCreatorStudioScreen({
@@ -73,38 +40,21 @@ export function ScholarOsCreatorStudioScreen({
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
 
-  const [mediaSource, setMediaSource] = useState<"native" | "youtube">("native");
-  const [selectedFileName, setSelectedFileName] = useState<string>(
-    "Quantum_Entanglement_Lecture_4K.mp4",
-  );
+  const [mediaSource, setMediaSource] = useState<"native" | "youtube">("youtube");
+  const [selectedFileName, setSelectedFileName] = useState<string>("");
   const [youtubeUrl, setYoutubeUrl] = useState<string>("");
 
-  const [englishTitle, setEnglishTitle] = useState<string>(
-    "Quantum Phonetics & Historical Bengali Script Reconstruction",
-  );
-  const [banglaTitle, setBanglaTitle] = useState<string>(
-    "কোয়ান্টাম ধ্বনিতত্ত্ব ও প্রাচীন বাংলা লিপির পুনর্গঠন",
-  );
-  const [abstractText, setAbstractText] = useState<string>(
-    "A multidisciplinary monograph combining multispectral palm-leaf imaging with neural acoustic models to reconstruct early medieval Eastern Nagari vowel shifts.",
-  );
-  const [tags, setTags] = useState<string[]>(["Quantum Computing", "Linguistics", "Peer Reviewed"]);
+  const [englishTitle, setEnglishTitle] = useState<string>("");
+  const [banglaSummary, setBanglaSummary] = useState<string>("");
+  const [abstractText, setAbstractText] = useState<string>("");
+  const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState<string>("");
   const [addingTag, setAddingTag] = useState<boolean>(false);
 
-  const [attachments, setAttachments] = useState<DownloadableAttachment[]>(INITIAL_ATTACHMENTS);
-  const [addingAttachment, setAddingAttachment] = useState<boolean>(false);
-  const [newAttachmentName, setNewAttachmentName] = useState<string>("");
-  const [newAttachmentPaid, setNewAttachmentPaid] = useState<boolean>(false);
-
-  const [paidDownloads, setPaidDownloads] = useState<boolean>(true);
-  const [priceUsd, setPriceUsd] = useState<number>(25);
   const [visibility, setVisibility] = useState<ScholarOsCreatorStudioVisibility>("Public");
   const [publishing, setPublishing] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const estimatedCreatorNet = paidDownloads ? (priceUsd * 0.85).toFixed(2) : "0.00";
 
   const fillTemplate = (template: string, values: Record<string, string | number>) =>
     template.replace(/\{(\w+)\}/g, (match, key: string) =>
@@ -140,34 +90,12 @@ export function ScholarOsCreatorStudioScreen({
     setTags((prev) => prev.filter((item) => item !== tag));
   };
 
-  const handleAddAttachment = (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = newAttachmentName.trim();
-
-    if (!trimmed) {
-      return;
-    }
-
-    setAttachments((prev) => [
-      ...prev,
-      {
-        id: `att-${Date.now()}`,
-        filename: trimmed,
-        size: "4.1 MB",
-        paid: newAttachmentPaid,
-        priceLabel: newAttachmentPaid ? `$${priceUsd.toFixed(2)}` : labels.assets.free,
-      },
-    ]);
-    setNewAttachmentName("");
-    setNewAttachmentPaid(false);
-    setAddingAttachment(false);
-    showToast(fillTemplate(labels.toast.attachmentAddedTemplate, { name: trimmed }), "success");
-  };
-
   const handleDiscard = () => {
     setEnglishTitle("");
-    setBanglaTitle("");
+    setBanglaSummary("");
     setAbstractText("");
+    setYoutubeUrl("");
+    setTags([]);
     showToast(labels.toast.discarded, "info");
     router.push("/scholar-os/repository");
   };
@@ -181,7 +109,7 @@ export function ScholarOsCreatorStudioScreen({
     }
 
     const trimmedAbstract = abstractText.trim() || trimmedTitle;
-    const trimmedBangla = banglaTitle.trim();
+    const trimmedBanglaSummary = banglaSummary.trim();
     const trimmedSourceUrl = mediaSource === "youtube" ? youtubeUrl.trim() : "";
 
     setPublishing(true);
@@ -194,15 +122,19 @@ export function ScholarOsCreatorStudioScreen({
         body: JSON.stringify({
           title: trimmedTitle,
           abstract: trimmedAbstract,
-          ...(trimmedBangla ? { summaryBn: trimmedBangla } : {}),
+          ...(trimmedBanglaSummary ? { summaryBn: trimmedBanglaSummary } : {}),
           tags,
           ...(trimmedSourceUrl ? { sourceUrl: trimmedSourceUrl } : {}),
           status: visibility === "Private" ? "draft" : "submitted",
         }),
       });
 
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+
       if (!response.ok) {
-        showToast(labels.toast.publishFailed, "warning");
+        showToast(payload.error?.message || labels.toast.publishFailed, "warning");
         return;
       }
 
@@ -225,8 +157,8 @@ export function ScholarOsCreatorStudioScreen({
               <span className="material-symbols-outlined text-sm">lock</span>
               {labels.secureVault}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
               {labels.encryption}
             </span>
           </div>
@@ -354,31 +286,17 @@ export function ScholarOsCreatorStudioScreen({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
-                  {labels.metadata.englishTitle}
-                </label>
-                <input
-                  type="text"
-                  value={englishTitle}
-                  onChange={(event) => setEnglishTitle(event.target.value)}
-                  placeholder="Enter research paper or lecture title..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-on-surface-variant mb-1.5 font-bangla">
-                  {labels.metadata.banglaTitle}
-                </label>
-                <input
-                  type="text"
-                  value={banglaTitle}
-                  onChange={(event) => setBanglaTitle(event.target.value)}
-                  placeholder="বাংলা শিরোনাম লিখুন..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm font-bangla text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
+                {labels.metadata.englishTitle}
+              </label>
+              <input
+                type="text"
+                value={englishTitle}
+                onChange={(event) => setEnglishTitle(event.target.value)}
+                placeholder="Enter research paper or lecture title..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+              />
             </div>
 
             <div>
@@ -391,6 +309,24 @@ export function ScholarOsCreatorStudioScreen({
                 onChange={(event) => setAbstractText(event.target.value)}
                 placeholder="Summarize core findings, citations, and dataset methodology..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary resize-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-bold text-on-surface-variant font-bangla">
+                  বাংলা সারসংক্ষেপ (Bangla Summary — optional)
+                </label>
+                <span className="text-[11px] text-on-surface-variant">
+                  Leave blank to auto-generate on submit
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                value={banglaSummary}
+                onChange={(event) => setBanglaSummary(event.target.value)}
+                placeholder="ঐচ্ছিক — বাংলা সারসংক্ষেপ লিখুন অথবা খালি রেখে দিলে স্বয়ংক্রিয়ভাবে তৈরি হবে..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm font-bangla text-on-surface placeholder:text-outline focus:outline-none focus:border-primary resize-none"
               />
             </div>
 
@@ -447,175 +383,45 @@ export function ScholarOsCreatorStudioScreen({
             </div>
           </section>
 
-          {/* Downloadable Research Assets */}
+          {/* Media & Supplementary Files Guidance */}
           <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-headline font-bold text-base text-on-surface">
                   {labels.assets.title}
                 </h2>
-                <p className="text-xs text-on-surface-variant">{labels.assets.lead}</p>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  Binary PDF, video, and dataset uploads are ingested through Cloudflare R2 bulk
+                  batches after editorial submission. Attach a public reference URL above to link a
+                  lecture stream or preprint immediately.
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setAddingAttachment((value) => !value)}
-                className="px-3 py-1.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-primary hover:bg-primary/10 transition-colors flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-base">attach_file</span>
-                <span>{labels.assets.addFile}</span>
-              </button>
-            </div>
-
-            {addingAttachment && (
-              <form
-                onSubmit={handleAddAttachment}
-                className="mb-4 p-3.5 rounded-xl bg-surface-container-high/80 border border-primary/25 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-              >
-                <input
-                  type="text"
-                  value={newAttachmentName}
-                  onChange={(event) => setNewAttachmentName(event.target.value)}
-                  placeholder="e.g., Appendix_B_Codebook.zip"
-                  className="flex-1 px-3 py-2 rounded-lg bg-surface border border-outline-variant/25 text-xs text-on-surface focus:outline-none focus:border-primary"
-                />
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface-variant px-2">
-                  <input
-                    type="checkbox"
-                    checked={newAttachmentPaid}
-                    onChange={(event) => setNewAttachmentPaid(event.target.checked)}
-                    className="accent-primary"
-                  />
-                  {labels.assets.paidBundleItem}
-                </label>
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 rounded-lg bg-primary text-on-primary-container text-xs font-bold"
-                >
-                  {labels.assets.attach}
-                </button>
-              </form>
-            )}
-
-            <div className="space-y-2.5">
-              {attachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-surface-container-high/60 border border-outline-variant/15"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-lg">
-                        {att.filename.endsWith(".csv") ? "table_chart" : "picture_as_pdf"}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-on-surface truncate">
-                        {att.filename}
-                      </div>
-                      <div className="text-[11px] text-on-surface-variant">{att.size}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
-                        att.paid
-                          ? "bg-tertiary/15 text-tertiary"
-                          : "bg-emerald-500/15 text-emerald-400"
-                      }`}
-                    >
-                      {att.paid
-                        ? fillTemplate(labels.assets.paidLabelTemplate, { price: att.priceLabel })
-                        : labels.assets.free}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAttachments((prev) => prev.filter((item) => item.id !== att.id))
-                      }
-                      aria-label={fillTemplate(labels.assets.removeFileTemplate, {
-                        name: att.filename,
-                      })}
-                      className="p-1 text-on-surface-variant hover:text-error"
-                    >
-                      <span className="material-symbols-outlined text-base">delete</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+              <span className="px-2.5 py-1 rounded-lg bg-surface-container-high text-[11px] font-bold text-on-surface-variant shrink-0">
+                R2 Pipeline
+              </span>
             </div>
           </section>
         </div>
 
-        {/* Right 4 Columns: Monetization, Visibility, Live Preview */}
+        {/* Right 4 Columns: Visibility, Distribution Policy, Live Preview */}
         <div className="xl:col-span-4 flex flex-col gap-6">
-          {/* Pricing & Monetization */}
-          <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 space-y-4">
+          {/* Distribution & Open Access Policy */}
+          <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-headline font-bold text-base text-on-surface">
                 {labels.pricing.title}
               </h2>
               <span className="material-symbols-outlined text-tertiary">monetization_on</span>
             </div>
-
-            <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-container-high/60 border border-outline-variant/15">
-              <div>
-                <div className="text-sm font-bold text-on-surface">{labels.pricing.allowPaid}</div>
-                <div className="text-[11px] text-on-surface-variant">{labels.pricing.hint}</div>
+            <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                {labels.preview.openAccess}
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={paidDownloads}
-                onClick={() => setPaidDownloads((value) => !value)}
-                className={`relative w-11 h-6 rounded-full transition-colors ${
-                  paidDownloads ? "bg-primary" : "bg-outline-variant/50"
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-surface shadow transition-transform ${
-                    paidDownloads ? "translate-x-5" : "translate-x-0"
-                  }`}
-                />
-              </button>
+              <p className="text-xs text-on-surface-variant mt-1">
+                Archive submissions publish as Open Access monographs. Institutional licensing and
+                royalty settlements are tracked in the BDT Revenue &amp; Wallet ledger.
+              </p>
             </div>
-
-            {paidDownloads && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
-                    {labels.pricing.priceLabel}
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-on-surface-variant">
-                      $
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={999}
-                      step={1}
-                      value={priceUsd}
-                      onChange={(event) =>
-                        setPriceUsd(Math.max(1, Number(event.target.value) || 0))
-                      }
-                      className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-sm font-bold text-on-surface focus:outline-none focus:border-primary"
-                    />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                      {labels.pricing.creatorNet}
-                    </div>
-                    <div className="text-xs text-on-surface-variant">{labels.pricing.perLicense}</div>
-                  </div>
-                  <div className="font-headline text-xl font-extrabold text-emerald-400">
-                    ${estimatedCreatorNet}
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* Visibility & Access */}
@@ -686,7 +492,7 @@ export function ScholarOsCreatorStudioScreen({
                       : labels.preview.streamBadge}
                   </span>
                   <span className="text-xs font-extrabold text-amber-300">
-                    {paidDownloads ? `$${priceUsd.toFixed(2)}` : labels.preview.openAccess}
+                    {labels.preview.openAccess}
                   </span>
                 </div>
               </div>
@@ -694,17 +500,15 @@ export function ScholarOsCreatorStudioScreen({
                 <div className="font-headline font-bold text-sm text-on-surface line-clamp-2">
                   {englishTitle.trim() || labels.preview.untitled}
                 </div>
-                {banglaTitle.trim() && (
-                  <div className="font-bangla text-xs text-primary mt-1 line-clamp-1">
-                    {banglaTitle}
+                {banglaSummary.trim() && (
+                  <div className="font-bangla text-xs text-primary mt-1 line-clamp-2">
+                    {banglaSummary}
                   </div>
                 )}
                 <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-outline-variant/15 text-[11px] text-on-surface-variant">
                   <span>{viewerName}</span>
                   <span>
-                    {fillTemplate(labels.preview.filesCountTemplate, {
-                      count: attachments.length,
-                    })}
+                    {selectedFileName || (youtubeUrl.trim() ? "Linked Stream" : "Manuscript Only")}
                   </span>
                 </div>
               </div>

@@ -199,7 +199,7 @@ export function AdminConsoleShell({
             >
               <span className="material-symbols-outlined">menu</span>
             </button>
-            <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
+            <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
               Live Production Governance
             </span>
           </div>

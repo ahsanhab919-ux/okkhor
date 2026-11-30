@@ -44,7 +44,7 @@ export async function signRefreshToken(userId: string, sessionId: string) {
 
 export async function verifyAccessToken(token: string): Promise<AccessTokenClaims> {
   try {
-    const payload = jwt.verify(token, getAuthSecret()) as jwt.JwtPayload;
+    const payload = jwt.verify(token, getAuthSecret(), { algorithms: ["HS256"] }) as jwt.JwtPayload;
 
     if (payload.type !== "access" || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
       throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
@@ -64,7 +64,7 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenClaim
 
 export async function verifyRefreshToken(token: string): Promise<RefreshTokenClaims> {
   try {
-    const payload = jwt.verify(token, getAuthSecret()) as jwt.JwtPayload;
+    const payload = jwt.verify(token, getAuthSecret(), { algorithms: ["HS256"] }) as jwt.JwtPayload;
 
     if (payload.type !== "refresh" || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
@@ -82,7 +82,7 @@ export async function verifyRefreshToken(token: string): Promise<RefreshTokenCla
 
 export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenClaims> {
   try {
-    const { payload } = await jwtVerify(token, getAuthSecretKey());
+    const { payload } = await jwtVerify(token, getAuthSecretKey(), { algorithms: ["HS256"] });
 
     if (payload.type !== "access" || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
       throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);

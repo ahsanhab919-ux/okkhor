@@ -31,45 +31,72 @@ async function verifyConnectivity(pool: Pool) {
   return result.rows[0];
 }
 
+const EXPECTED_TABLES = [
+  "schema_migrations",
+  "auth_users",
+  "auth_sessions",
+  "auth_password_resets",
+  "content_items",
+  "scholar_verifications",
+  "community_threads",
+  "community_replies",
+  "community_reports",
+  "community_thread_votes",
+  "community_thread_saves",
+  "saved_items",
+  "notifications",
+  "journal_club_sessions",
+  "session_rsvps",
+  "media_batches",
+  "media_assets",
+  "member_preferences",
+  "feedback_submissions",
+  "curriculum_units",
+  "revenue_entries",
+  "video_productions",
+  "announcements",
+  "operational_calendar_events",
+  "operational_calendar_actions",
+  "admin_tasks",
+] as const;
+
 async function verifySchemaPresence(pool: Pool) {
   const result = await pool.query<{ table_name: string }>(
     `
       SELECT table_name
       FROM information_schema.tables
       WHERE table_schema = 'public'
-        AND table_name IN ('schema_migrations', 'auth_users', 'auth_sessions', 'auth_password_resets')
+        AND table_name = ANY($1::text[])
       ORDER BY table_name ASC
     `,
+    [[...EXPECTED_TABLES]],
   );
 
   const discoveredTables = new Set(result.rows.map((row) => row.table_name));
-  const requiredTables = ["schema_migrations", "auth_password_resets", "auth_sessions", "auth_users"];
+  const missing = EXPECTED_TABLES.filter((tableName) => !discoveredTables.has(tableName));
 
-  for (const tableName of requiredTables) {
-    if (!discoveredTables.has(tableName)) {
-      throw new Error(`Required table "${tableName}" was not found. Run "npm run db:migrate" before verification.`);
-    }
+  if (missing.length > 0) {
+    throw new Error(
+      `Required tables not found (${missing.join(", ")}). Run "npm run db:migrate" before verification.`,
+    );
   }
 
-  return requiredTables;
+  return [...EXPECTED_TABLES].sort();
 }
 
 async function verifyPrivileges(pool: Pool) {
-  const result = await pool.query<TablePrivilegeResult>(`
-    SELECT
-      table_name,
-      has_table_privilege(current_user, format('public.%I', table_name), 'SELECT') AS can_select,
-      has_table_privilege(current_user, format('public.%I', table_name), 'INSERT') AS can_insert,
-      has_table_privilege(current_user, format('public.%I', table_name), 'UPDATE') AS can_update,
-      has_table_privilege(current_user, format('public.%I', table_name), 'DELETE') AS can_delete
-    FROM (
-      VALUES
-        ('auth_users'),
-        ('auth_sessions'),
-        ('auth_password_resets'),
-        ('schema_migrations')
-    ) AS required_tables(table_name)
-  `);
+  const result = await pool.query<TablePrivilegeResult>(
+    `
+      SELECT
+        table_name,
+        has_table_privilege(current_user, format('public.%I', table_name), 'SELECT') AS can_select,
+        has_table_privilege(current_user, format('public.%I', table_name), 'INSERT') AS can_insert,
+        has_table_privilege(current_user, format('public.%I', table_name), 'UPDATE') AS can_update,
+        has_table_privilege(current_user, format('public.%I', table_name), 'DELETE') AS can_delete
+      FROM unnest($1::text[]) AS required_tables(table_name)
+    `,
+    [[...EXPECTED_TABLES]],
+  );
 
   const insufficient = result.rows.filter(
     (row) =>
