@@ -6,6 +6,7 @@ export { ScholarOsShell } from "./scholar-os-shell";
 export { ScholarOsChromeProvider, useScholarOsChrome } from "./scholar-os-chrome";
 export { ScholarOsAnalyticsScreen } from "./analytics-screen";
 export { downloadAnalyticsReportCsv } from "./analytics-report";
+export { ScholarOsCreatorStudioScreen } from "./creator-studio-screen";
 export {
   SCHOLAR_OS_SCREENS,
   SCHOLAR_OS_SCREEN_ICONS,
@@ -16,6 +17,8 @@ export type {
   ScholarOsAnalyticsLabels,
   ScholarOsAnalyticsRange,
   ScholarOsAnalyticsTopicId,
+  ScholarOsCreatorStudioLabels,
+  ScholarOsCreatorStudioVisibility,
   ScholarOsNavItem,
   ScholarOsScreen,
   ScholarOsShellLabels,
