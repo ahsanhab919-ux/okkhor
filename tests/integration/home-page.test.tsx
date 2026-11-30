@@ -2,26 +2,88 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import HomePage from "@/app/page";
+import RootArchiveHomePage from "@/app/(okhor)/page";
+import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
+import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
+const state = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+}));
+
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => undefined }),
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "okkhor_access" && state.accessToken
+        ? { name, value: state.accessToken }
+        : undefined,
+  }),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/",
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
 }));
 
-describe("HomePage", () => {
-  it("renders the premium archive landing experience", async () => {
-    await renderServer(HomePage());
+describe("RootArchiveHomePage (/)", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
+    state.accessToken = undefined;
+  });
 
-    expect(screen.getByRole("heading", { name: /The World's Best Research, Simplified in Bangla\./i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Explore the Archive/i })).toHaveAttribute("href", "#archive");
-    expect(screen.getByRole("link", { name: /Sign In with Phone/i })).toHaveAttribute("href", "/auth");
-    expect(screen.getByRole("heading", { name: /Netflix for Knowledge/i })).toBeInTheDocument();
-    expect(screen.getByText(/The Quantum Revolution/i)).toBeInTheDocument();
+  it("renders the new Consumer Archive experience for unauthenticated visitors", async () => {
+    const admin = await registerUser({
+      phoneNumber: "01712345678",
+      displayName: "Dr. Samira Karim",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["admin"],
+    });
+    const draft = await createContentItem(
+      { id: admin.user.id, roles: admin.user.roles },
+      {
+        title: "The Quantum Revolution in Bengali Computation",
+        abstract: "Accessible guide to quantum circuits and algorithms.",
+        summaryBn: "বাংলায় কোয়ান্টাম কম্পিউটিং পরিচিতি।",
+        sourceLanguage: "en",
+        tags: ["quantum"],
+        status: "submitted",
+      },
+    );
+    await reviewContentItem({ id: admin.user.id, roles: admin.user.roles }, draft.id, {
+      status: "published",
+      updatedAt: draft.updatedAt,
+    });
+
+    await renderServer(RootArchiveHomePage({}));
+
+    expect(screen.getAllByText(/The Quantum Revolution in Bengali Computation/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /Sign In/i })).toHaveAttribute("href", "/auth?next=%2Fhome");
+    expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
+  });
+
+  it("redirects signed-in members directly to /home", async () => {
+    const member = await registerUser({
+      phoneNumber: "01799999999",
+      displayName: "Signed In Reader",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    state.accessToken = member.tokens.accessToken;
+
+    await expect(RootArchiveHomePage({})).rejects.toThrow("NEXT_REDIRECT:/home");
   });
 });

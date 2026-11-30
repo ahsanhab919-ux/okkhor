@@ -156,7 +156,7 @@ export function AdminAnalyticsConsoleScreen({
                   className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low text-xs font-semibold"
                 >
                   <span>{row.category}</span>
-                  <span className="font-extrabold text-emerald-400">{row.count}</span>
+                  <span className="font-extrabold text-emerald-700 dark:text-emerald-400">{row.count}</span>
                 </div>
               ))}
             </div>
@@ -216,7 +216,7 @@ export function AdminSettingsConsoleScreen({
           <div className="font-headline text-lg font-extrabold text-on-surface mt-1">
             {accessTokenMinutes}m access / {refreshTokenDays}d refresh
           </div>
-          <div className="text-xs text-emerald-400 mt-1">DB session revocation enforced</div>
+          <div className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">DB session revocation enforced</div>
         </div>
         <div className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
           <div className="text-xs font-bold uppercase text-on-surface-variant">

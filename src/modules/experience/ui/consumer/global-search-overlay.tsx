@@ -8,35 +8,39 @@ type SearchResultRow = {
   kind: "research" | "thread";
   title: string;
   excerpt: string;
+  href?: string;
   tags?: string[];
   category?: string;
 };
 
 const QUICK_DESTINATIONS = [
-  { label: "Master Archive", href: "/archive", icon: "auto_stories", hint: "Browse research monographs" },
-  { label: "Scholars Directory", href: "/scholars", icon: "school", hint: "Explore verified researchers" },
-  { label: "Learner Home", href: "/home", icon: "home", hint: "Personalized reading desk" },
-  { label: "Community Hub", href: "/community", icon: "forum", hint: "Peer discussions & debates" },
-  { label: "Journal Club Sessions", href: "/sessions", icon: "event", hint: "Live reading groups" },
-  { label: "Saved Library", href: "/library", icon: "bookmark", hint: "Your bookmarked works" },
-];
+  { label: "Master Archive", href: "/archive", icon: "auto_stories", hint: "Browse research monographs", requiresAuth: false },
+  { label: "Scholars Directory", href: "/scholars", icon: "school", hint: "Explore verified researchers", requiresAuth: false },
+  { label: "Learner Home", href: "/home", icon: "home", hint: "Personalized reading desk", requiresAuth: true },
+  { label: "Community Hub", href: "/community", icon: "forum", hint: "Peer discussions & debates", requiresAuth: true },
+  { label: "Journal Club Sessions", href: "/sessions", icon: "event", hint: "Live reading groups", requiresAuth: true },
+  { label: "Saved Library", href: "/library", icon: "bookmark", hint: "Your bookmarked works", requiresAuth: true },
+] as const;
 
 /**
  * Ported `okhor-new` Cmd/Ctrl+K global search overlay, backed by Okkhor's real `GET /api/search`
- * endpoint with instant keyboard navigation.
+ * (authenticated) and `GET /api/archive/search` (public published research) endpoints.
  */
 export function GlobalSearchOverlay({
   open,
   onClose,
+  isAuthenticated = false,
 }: {
   open: boolean;
   onClose: () => void;
+  isAuthenticated?: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -44,6 +48,7 @@ export function GlobalSearchOverlay({
     } else {
       setQuery("");
       setResults([]);
+      setErrorMessage(null);
     }
   }, [open]);
 
@@ -57,29 +62,49 @@ export function GlobalSearchOverlay({
     if (trimmed.length < 2) {
       setResults([]);
       setLoading(false);
+      setErrorMessage(null);
       return;
     }
 
     let cancelled = false;
     setLoading(true);
+    setErrorMessage(null);
+
+    const endpoint = isAuthenticated ? "/api/search" : "/api/archive/search";
 
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}&limit=8`, {
+        const response = await fetch(`${endpoint}?q=${encodeURIComponent(trimmed)}&limit=8`, {
           credentials: "include",
         });
 
-        if (!response.ok || cancelled) {
+        if (cancelled) {
           return;
         }
 
-        const payload = (await response.json()) as { results?: SearchResultRow[] };
+        if (!response.ok) {
+          setResults([]);
+          setErrorMessage("Archive search is temporarily unavailable. Try again shortly.");
+          return;
+        }
+
+        const payload = (await response.json()) as {
+          hits?: SearchResultRow[];
+          results?: SearchResultRow[];
+        };
+        const rows = Array.isArray(payload.hits)
+          ? payload.hits
+          : Array.isArray(payload.results)
+            ? payload.results
+            : [];
+
         if (!cancelled) {
-          setResults(Array.isArray(payload.results) ? payload.results : []);
+          setResults(rows);
         }
       } catch {
         if (!cancelled) {
           setResults([]);
+          setErrorMessage("Network error while searching the archive.");
         }
       } finally {
         if (!cancelled) {
@@ -92,7 +117,7 @@ export function GlobalSearchOverlay({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, query, isAuthenticated]);
 
   if (!open) {
     return null;
@@ -102,6 +127,16 @@ export function GlobalSearchOverlay({
     onClose();
     router.push(href);
   }
+
+  function fullSearchHref(trimmedQuery: string) {
+    return isAuthenticated
+      ? `/search?q=${encodeURIComponent(trimmedQuery)}`
+      : `/archive?q=${encodeURIComponent(trimmedQuery)}`;
+  }
+
+  const visibleDestinations = QUICK_DESTINATIONS.filter(
+    (dest) => !dest.requiresAuth || isAuthenticated,
+  );
 
   return (
     <div
@@ -126,10 +161,14 @@ export function GlobalSearchOverlay({
               if (event.key === "Escape") {
                 onClose();
               } else if (event.key === "Enter" && query.trim()) {
-                navigateTo(`/search?q=${encodeURIComponent(query.trim())}`);
+                navigateTo(fullSearchHref(query.trim()));
               }
             }}
-            placeholder="Search manuscripts, Bangla summaries, topics, or discussions…"
+            placeholder={
+              isAuthenticated
+                ? "Search manuscripts, Bangla summaries, topics, or discussions…"
+                : "Search published manuscripts, Bangla summaries, or topics…"
+            }
             className="flex-1 bg-transparent text-sm text-on-surface placeholder:text-outline focus:outline-none"
           />
           <kbd className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-surface-container-high text-[10px] font-bold text-on-surface-variant border border-outline-variant/25">
@@ -143,6 +182,10 @@ export function GlobalSearchOverlay({
               <p className="text-xs text-on-surface-variant px-3 py-6 text-center">
                 Searching archive…
               </p>
+            ) : errorMessage ? (
+              <div className="px-3 py-6 text-center">
+                <p className="text-sm font-semibold text-error">{errorMessage}</p>
+              </div>
             ) : results.length === 0 ? (
               <div className="px-3 py-6 text-center">
                 <p className="text-sm font-semibold text-on-surface">
@@ -150,10 +193,10 @@ export function GlobalSearchOverlay({
                 </p>
                 <button
                   type="button"
-                  onClick={() => navigateTo(`/search?q=${encodeURIComponent(query.trim())}`)}
+                  onClick={() => navigateTo(fullSearchHref(query.trim()))}
                   className="mt-3 px-3.5 py-1.5 rounded-lg bg-primary/15 text-primary text-xs font-bold"
                 >
-                  Open Full Search Page
+                  {isAuthenticated ? "Open Full Search Page" : "Filter Master Archive"}
                 </button>
               </div>
             ) : (
@@ -193,7 +236,7 @@ export function GlobalSearchOverlay({
                 Quick Jump
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
-                {QUICK_DESTINATIONS.map((dest) => (
+                {visibleDestinations.map((dest) => (
                   <button
                     key={dest.href}
                     type="button"

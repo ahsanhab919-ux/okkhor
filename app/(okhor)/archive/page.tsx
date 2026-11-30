@@ -14,10 +14,15 @@ export const metadata = {
   description: "Explore curated bilingual research monographs and Bangla comprehension guides.",
 };
 
-export default async function MasterArchivePage() {
-  const [viewer, publishedPage] = await Promise.all([
+export default async function MasterArchivePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string; tag?: string }>;
+}) {
+  const [viewer, publishedPage, params] = await Promise.all([
     getSettingsViewer(),
     listPublishedItems({ limit: 50 }),
+    searchParams ?? Promise.resolve({} as { q?: string; tag?: string }),
   ]);
   const published = publishedPage.items;
 
@@ -48,7 +53,9 @@ export default async function MasterArchivePage() {
   return (
     <ConsumerShellServer>
       <MasterArchiveScreen
+        initialQuery={params?.q}
         initialSavedIds={savedRows.map((row) => row.itemId)}
+        initialTag={params?.tag}
         isAuthenticated={Boolean(viewer)}
         items={items}
       />

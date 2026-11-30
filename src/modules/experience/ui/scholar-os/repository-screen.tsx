@@ -11,9 +11,9 @@ import type {
 } from "./types";
 
 const STATUS_STYLES: Record<ScholarOsRepositoryItem["status"], string> = {
-  published: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  published: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
   submitted: "bg-primary/15 text-primary border-primary/30",
-  under_review: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
+  under_review: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30",
   changes_requested: "bg-tertiary/15 text-tertiary border-tertiary/30",
   draft: "bg-surface-container-high text-on-surface-variant border-outline-variant/30",
 };
@@ -280,7 +280,7 @@ export function ScholarOsRepositoryScreen({
                         <div className="inline-flex items-center gap-1.5">
                           {item.status === "published" && (
                             <Link
-                              href={`/content/${item.id}`}
+                              href={`/archive/${item.id}`}
                               className="px-2.5 py-1 rounded-lg bg-surface-container-high text-xs font-semibold text-on-surface hover:text-primary transition-colors"
                             >
                               {labels.openArchive}
@@ -347,7 +347,7 @@ export function ScholarOsRepositoryScreen({
                   <span className="material-symbols-outlined text-tertiary text-lg">cloud_done</span>
                   {labels.mediaBatchesTitle}
                 </h2>
-                <Link href="/admin/upload" className="text-xs font-bold text-primary hover:underline">
+                <Link href="/admin-console/upload" className="text-xs font-bold text-primary hover:underline">
                   {labels.bulkUpload}
                 </Link>
               </div>

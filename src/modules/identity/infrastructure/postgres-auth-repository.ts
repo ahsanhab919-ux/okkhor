@@ -112,7 +112,18 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       return result.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     },
     async listUsers() {
-      const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users ORDER BY created_at DESC");
+      const result = await pool.query<PostgresUserRow>(
+        "SELECT * FROM auth_users ORDER BY created_at DESC LIMIT 500",
+      );
+
+      return result.rows.map(mapUserRow);
+    },
+    async listUsersByRole(role, options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+      const result = await pool.query<PostgresUserRow>(
+        "SELECT * FROM auth_users WHERE roles @> $1::jsonb ORDER BY created_at DESC LIMIT $2",
+        [JSON.stringify([role]), limit],
+      );
 
       return result.rows.map(mapUserRow);
     },

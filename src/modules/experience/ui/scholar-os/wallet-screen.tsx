@@ -129,7 +129,7 @@ export function ScholarOsWalletScreen({
             <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
               {labels.lifetime}
             </span>
-            <span className="material-symbols-outlined text-emerald-400">payments</span>
+            <span className="material-symbols-outlined text-emerald-700 dark:text-emerald-400">payments</span>
           </div>
           <div className="font-headline text-3xl font-extrabold text-on-surface">
             ৳{totalBdt.toLocaleString("en-US")}
@@ -233,7 +233,7 @@ export function ScholarOsWalletScreen({
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                       row.status === "settled"
-                        ? "bg-emerald-500/15 text-emerald-400"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                         : "bg-tertiary/15 text-tertiary"
                     }`}
                   >

@@ -6,10 +6,13 @@
  * already resolved by the caller (see `docs/architecture/scholar-os-analytics-slice.md` §4.1).
  */
 
-function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = String(value ?? "");
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 
-  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = String(value ?? "");
+  const safe = FORMULA_TRIGGER.test(raw) ? `'${raw}` : raw;
+
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 function buildCsv(headers: string[], rows: (string | number | null | undefined)[][]): string {

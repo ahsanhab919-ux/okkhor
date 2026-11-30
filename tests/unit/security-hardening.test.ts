@@ -82,8 +82,8 @@ describe("Phase 0 security & DB hardening regressions", () => {
   });
 
   it("blocks backslash and control-character open redirects", () => {
-    expect(resolveSafeNextPath("/\\evil.com")).toBe("/community");
-    expect(resolveSafeNextPath("/\nevil.com")).toBe("/community");
+    expect(resolveSafeNextPath("/\\evil.com")).toBe("/home");
+    expect(resolveSafeNextPath("/\nevil.com")).toBe("/home");
     expect(resolveSafeNextPath("/scholar-os/analytics")).toBe("/scholar-os/analytics");
   });
 
