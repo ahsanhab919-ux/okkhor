@@ -9,6 +9,7 @@ import type {
   ScholarOsAnalyticsLabels,
   ScholarOsAnalyticsLiveMetrics,
   ScholarOsAnalyticsRange,
+  ScholarOsAnalyticsRangeMetrics,
   ScholarOsAnalyticsTopicId,
 } from "./types";
 
@@ -139,6 +140,71 @@ const COMPLETION_FUNNEL: {
 
 const RANGE_ORDER: ScholarOsAnalyticsRange[] = ["7d", "30d", "quarter"];
 
+const countFormatter = new Intl.NumberFormat("en-US");
+const bucketFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  timeZone: "UTC",
+});
+const dayFormatter = new Intl.DateTimeFormat("en-US", { day: "2-digit", timeZone: "UTC" });
+
+/** Renders a watched-seconds total with the prototype's `k hrs` / `M hrs` shorthand. */
+function formatWatchHours(seconds: number): string {
+  const hours = seconds / 3600;
+
+  if (hours >= 1_000_000) return `${(hours / 1_000_000).toFixed(2)}M hrs`;
+  if (hours >= 1_000) return `${(hours / 1_000).toFixed(1)}k hrs`;
+
+  return `${Math.round(hours)} hrs`;
+}
+
+function formatPercent(value: number): string {
+  return `${value.toFixed(1)}%`;
+}
+
+/** A short x-axis label for a bucket's opening ISO instant (e.g. `Nov 24`). */
+function formatBucketLabel(bucket: string): string {
+  const date = new Date(bucket);
+
+  return Number.isNaN(date.getTime()) ? bucket : bucketFormatter.format(date);
+}
+
+/** A `Nov 24 - 30` label for a cohort's opening week (Monday through Sunday). */
+function formatCohortLabel(weekStart: string): string {
+  const start = new Date(weekStart);
+
+  if (Number.isNaN(start.getTime())) return weekStart;
+
+  const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
+
+  return `${bucketFormatter.format(start)} - ${dayFormatter.format(end)}`;
+}
+
+/**
+ * Shapes a live watch series into the chart's bar geometry, scaling each bar against the busiest
+ * bucket so the tallest reaches the plot top. Falls back to the prototype series when no telemetry
+ * has been recorded yet.
+ */
+function buildSeriesPoints(
+  live: ScholarOsAnalyticsRangeMetrics | undefined,
+  fallback: AnalyticsSeriesPoint[],
+): AnalyticsSeriesPoint[] {
+  if (!live || live.series.length === 0) {
+    return fallback;
+  }
+
+  const maxRecords = Math.max(1, ...live.series.map((point) => point.records));
+  const maxCompletions = Math.max(1, ...live.series.map((point) => point.completions));
+
+  return live.series.map((point) => ({
+    label: formatBucketLabel(point.bucket),
+    viewsPct: Math.max(4, Math.round((point.records / maxRecords) * 100)),
+    compPct: Math.max(4, Math.round((point.completions / maxCompletions) * 100)),
+    viewsLabel: countFormatter.format(point.records),
+    compLabel: countFormatter.format(point.completions),
+  }));
+}
+
 function cohortCellTone(value: number): string {
   if (value >= 95) return "bg-primary text-on-primary-container";
   if (value >= 80) return "bg-primary/65 text-on-primary-container";
@@ -186,13 +252,35 @@ export function ScholarOsAnalyticsScreen({
 
   const preset = RANGE_PRESETS[range];
   const rangeLabel = labels.rangeLabels[range];
+  const live = liveMetrics?.ranges?.[range];
 
-  const kpiCards = [
-    { label: labels.kpi.watchTime, value: preset.watchTime, delta: preset.watchDelta, icon: "schedule" },
-    { label: labels.kpi.completionRate, value: preset.completionRate, delta: preset.completionDelta, icon: "task_alt" },
-    { label: labels.kpi.churnRate, value: preset.churnRate, delta: preset.churnDelta, icon: "trending_down" },
-    { label: labels.kpi.activeEngagement, value: preset.activeEngagement, delta: preset.activeDelta, icon: "groups" },
-  ];
+  const seriesPoints = buildSeriesPoints(live, preset.series);
+
+  const cohortRows =
+    liveMetrics?.cohorts && liveMetrics.cohorts.length > 0
+      ? liveMetrics.cohorts.map((cohort) => ({
+          cohort: formatCohortLabel(cohort.weekStart),
+          users: countFormatter.format(cohort.users),
+          w1: cohort.retention[0],
+          w2: cohort.retention[1],
+          w3: cohort.retention[2],
+          w4: cohort.retention[3],
+        }))
+      : RETENTION_COHORTS;
+
+  const kpiCards = live
+    ? [
+        { label: labels.kpi.watchTime, value: formatWatchHours(live.watchTimeSeconds), delta: undefined, live: true, icon: "schedule" },
+        { label: labels.kpi.completionRate, value: live.totalRecords > 0 ? formatPercent(live.completionRate) : "—", delta: undefined, live: true, icon: "task_alt" },
+        { label: labels.kpi.churnRate, value: preset.churnRate, delta: preset.churnDelta, live: false, icon: "trending_down" },
+        { label: labels.kpi.activeEngagement, value: countFormatter.format(live.activeUsers), delta: undefined, live: true, icon: "groups" },
+      ]
+    : [
+        { label: labels.kpi.watchTime, value: preset.watchTime, delta: preset.watchDelta, live: false, icon: "schedule" },
+        { label: labels.kpi.completionRate, value: preset.completionRate, delta: preset.completionDelta, live: false, icon: "task_alt" },
+        { label: labels.kpi.churnRate, value: preset.churnRate, delta: preset.churnDelta, live: false, icon: "trending_down" },
+        { label: labels.kpi.activeEngagement, value: preset.activeEngagement, delta: preset.activeDelta, live: false, icon: "groups" },
+      ];
 
   const funnelStages: Record<(typeof COMPLETION_FUNNEL)[number]["stageKey"], string> = {
     impressions: labels.funnel.impressions,
@@ -238,16 +326,9 @@ export function ScholarOsAnalyticsScreen({
             onClick={() => {
               downloadAnalyticsReportCsv({
                 rangeLabel,
-                kpis: kpiCards.map((kpi) => ({ label: kpi.label, value: kpi.value, delta: kpi.delta })),
-                series: preset.series,
-                cohorts: RETENTION_COHORTS.map((cohort) => ({
-                  cohort: cohort.cohort,
-                  users: cohort.users,
-                  w1: cohort.w1,
-                  w2: cohort.w2,
-                  w3: cohort.w3,
-                  w4: cohort.w4,
-                })),
+                kpis: kpiCards.map((kpi) => ({ label: kpi.label, value: kpi.value, delta: kpi.delta ?? "" })),
+                series: seriesPoints,
+                cohorts: cohortRows,
               });
               showToast(labels.exportedToastTemplate.replace("{range}", rangeLabel), "success");
             }}
@@ -290,15 +371,15 @@ export function ScholarOsAnalyticsScreen({
         </div>
       )}
 
-      {/* Telemetry preview disclaimer for simulated engagement series */}
+      {/* Telemetry source disclaimer: watch panels are live; the remaining panels stay benchmark */}
       <div className="mb-4 px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/20 flex items-center justify-between gap-2 text-xs text-on-surface-variant">
         <span>
-          Archive counts and topic distribution above are live from PostgreSQL; watch-time,
-          cohort, and funnel panels display reference benchmarks until clickstream telemetry is
-          connected.
+          Archive counts, topic distribution, and watch telemetry (watch-time, completion, active
+          engagement, and retention) are live from PostgreSQL. Churn, the completion funnel, and
+          platform vitality remain reference benchmarks until their event sources are connected.
         </span>
         <span className="px-2 py-0.5 rounded-md bg-tertiary/15 text-tertiary text-[10px] font-bold uppercase shrink-0">
-          Benchmark Preview
+          Live + Benchmark
         </span>
       </div>
 
@@ -321,9 +402,15 @@ export function ScholarOsAnalyticsScreen({
               <span className="font-headline text-2xl sm:text-3xl font-extrabold text-on-surface">
                 {kpi.value}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
-                {kpi.delta}
-              </span>
+              {kpi.live ? (
+                <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase">
+                  Live
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
+                  {kpi.delta}
+                </span>
+              )}
             </div>
           </div>
         ))}
@@ -352,7 +439,7 @@ export function ScholarOsAnalyticsScreen({
           </div>
 
           <div className="h-56 flex items-end justify-between gap-3 pt-4">
-            {preset.series.map((point) => (
+            {seriesPoints.map((point) => (
               <div key={point.label} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
                 <div className="w-full flex-1 flex items-end justify-center gap-1.5 px-1">
                   <div
@@ -470,7 +557,7 @@ export function ScholarOsAnalyticsScreen({
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/15">
-                {RETENTION_COHORTS.map((row) => (
+                {cohortRows.map((row) => (
                   <tr key={row.cohort}>
                     <td className="py-3 pr-3 font-semibold text-on-surface whitespace-nowrap">{row.cohort}</td>
                     <td className="py-3 px-2 font-mono text-on-surface-variant">{row.users}</td>
