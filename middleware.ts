@@ -106,6 +106,7 @@ export const config = {
   matcher: [
     "/api/:path*",
     "/home/:path*",
+    "/inbox/:path*",
     "/search/:path*",
     "/community/:path*",
     "/sessions/:path*",
