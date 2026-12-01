@@ -44,6 +44,16 @@ export default async function ArchivePage({
     ]),
   );
 
+  // The real runtime of each published episode, so the catalog's length filter and duration sort
+  // reflect the video that actually plays instead of a synthesized number.
+  const episodeDurationByItemId = new Map(
+    episodePage.episodes
+      .filter((entry): entry is typeof entry & { durationSeconds: number } =>
+        typeof entry.durationSeconds === "number" && entry.durationSeconds > 0,
+      )
+      .map((entry) => [entry.researchItemId, entry.durationSeconds]),
+  );
+
   const authorIds = published
     .map((item) => item.authorId)
     .filter((id): id is string => Boolean(id));
@@ -77,6 +87,7 @@ export default async function ArchivePage({
     <ConsumerShellServer>
       <WatchScreen
         disciplines={disciplines}
+        episodeDurationByItemId={episodeDurationByItemId}
         heroPlaybackByItemId={heroPlaybackByItemId}
         initialQuery={params?.q}
         initialSavedIds={savedRows.map((row) => row.itemId)}

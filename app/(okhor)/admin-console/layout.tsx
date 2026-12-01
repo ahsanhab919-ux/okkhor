@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -8,6 +9,10 @@ import { getPreferences } from "@/src/modules/settings/application/settings-serv
 import { getSettingsViewer } from "../../settings-session";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Admin Console | Okkhor",
+};
 
 function initialsOf(displayName: string): string {
   return (
@@ -55,7 +60,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
               href="/archive"
               className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
             >
-              Return to Master Archive
+              Return to All Episodes
             </Link>
           </div>
         </section>

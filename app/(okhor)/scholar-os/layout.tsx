@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -27,6 +28,10 @@ import {
 } from "./scholar-os-copy";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Scholar OS | Okkhor",
+};
 
 /** The badge under the member's name: their highest granted role, in the shell's voice. */
 function resolveTierKey(roles: readonly string[]): MessageKey {
@@ -131,7 +136,7 @@ export default async function ScholarOsLayout({ children }: { children: ReactNod
     sidebarIcon: SCHOLAR_OS_SIDEBAR_ICON,
     returnToArchiveTitle: t(locale, "shell.scholarOs.returnToArchiveTitle"),
     newUpload: t(locale, "shell.scholarOs.newUpload"),
-    masterArchive: t(locale, "shell.scholarOs.masterArchive"),
+    allEpisodes: t(locale, "shell.scholarOs.allEpisodes"),
     support: t(locale, "shell.scholarOs.support"),
     exit: t(locale, "shell.scholarOs.exit"),
     backToArchive: t(locale, "shell.scholarOs.backToArchive"),

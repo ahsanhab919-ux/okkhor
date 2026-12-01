@@ -150,7 +150,9 @@ export function AdminEpisodesConsoleScreen({
 
   function upsertRow(row: AdminEpisodeRow) {
     setEpisodes((prev) => prev.map((entry) => (entry.id === row.id ? row : entry)));
-    setDraft(row);
+    // Only refresh the editor when the response belongs to the episode it is currently showing —
+    // otherwise a slow save of episode A would clobber a draft the user switched to (B).
+    setDraft((current) => (current && current.id === row.id ? row : current));
   }
 
   async function handleCreate(event: React.FormEvent) {

@@ -36,7 +36,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.home.footerTerms": "পরিষেবার শর্তাবলি",
   "marketing.home.footerEthics": "গবেষণা নীতি",
   "marketing.home.footerSupport": "পণ্ডিত সহায়তা",
-  "marketing.home.copyright": "© ২০২৪ অক্ষর। আলোকিত আর্কাইভ। সর্বস্বত্ব সংরক্ষিত।",
+  "marketing.home.copyright": "© ২০২৪ অক্ষর। Learn Create Impact। সর্বস্বত্ব সংরক্ষিত।",
 
   // Learning path (`app/learning/page.tsx`).
   "marketing.learning.eyebrow": "শেখার পথ",

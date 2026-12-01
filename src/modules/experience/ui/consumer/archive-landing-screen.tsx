@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -29,7 +30,7 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
   const [strategistEmail, setStrategistEmail] = useState("");
 
   const featured = items[0];
-  const featuredCover = featured ? resolveResearchCover(featured) : "/images/archive-hero.jpg";
+  const featuredCover = featured ? resolveResearchCover(featured) : "/images/archive-hero.webp";
   const featuredMinutes = featured ? readMinutes(featured) : 12;
   const episodeCards = items.slice(0, 8);
 
@@ -96,8 +97,15 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
           <div className="lg:col-span-6">
             <div className="relative rounded-2xl overflow-hidden bg-surface-container-low border border-outline-variant/30 shadow-2xl">
               <div className="aspect-[16/11] relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={featuredCover} alt="" aria-hidden className="w-full h-full object-cover" />
+                <Image
+                  src={featuredCover}
+                  alt=""
+                  aria-hidden
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#10141a] via-[#10141a]/45 to-transparent" />
                 <Link
                   href={featured ? `/archive/${featured.id}` : "/archive"}
@@ -112,7 +120,7 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
                       Featured Monograph
                     </span>
                     <h2 className="font-headline font-bold text-lg sm:text-xl leading-snug">
-                      {featured ? featured.title : "The Illuminated Archive"}
+                      {featured ? featured.title : "Learn Create Impact"}
                     </h2>
                     <p className="text-xs text-slate-300 mt-1">
                       {featuredMinutes} min overview • Bilingual Bangla &amp; English annotations
@@ -165,12 +173,13 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
                   className="group rounded-2xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 transition-all shadow-lg flex flex-col"
                 >
                   <div className="aspect-[16/10] overflow-hidden relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src={resolveResearchCover(item)}
                       alt=""
                       aria-hidden
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <span className="absolute top-3 left-3 px-2.5 py-1 rounded bg-black/70 text-[10px] font-bold uppercase tracking-widest text-white">
                       Episode {String(index + 1).padStart(2, "0")}
@@ -352,7 +361,7 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="font-headline font-bold text-on-surface">
             Okkhor{" "}
-            <span className="font-normal text-on-surface-variant">— The Illuminated Archive</span>
+            <span className="font-normal text-on-surface-variant">— Learn Create Impact</span>
           </p>
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/archive" className="hover:text-on-surface">

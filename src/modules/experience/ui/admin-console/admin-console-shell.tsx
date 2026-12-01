@@ -17,6 +17,7 @@ export const ADMIN_CONSOLE_NAV = [
   { href: "/admin-console/users", label: "Users & Roles", icon: "group", exact: false },
   { href: "/admin-console/scholars", label: "Scholars", icon: "verified_user", exact: false },
   { href: "/admin-console/content", label: "Content Review", icon: "fact_check", exact: false },
+  { href: "/admin-console/episodes", label: "Episodes", icon: "play_circle", exact: false },
   { href: "/admin-console/upload", label: "Bulk Upload (R2)", icon: "cloud_upload", exact: false },
   { href: "/admin-console/payments", label: "Payments Ledger", icon: "payments", exact: false },
   { href: "/admin-console/analytics", label: "Analytics", icon: "analytics", exact: false },
@@ -143,7 +144,7 @@ export function AdminConsoleShell({
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
           >
             <span className="material-symbols-outlined text-lg">auto_stories</span>
-            <span>Master Archive</span>
+            <span>All Episodes</span>
           </Link>
         </div>
       </aside>

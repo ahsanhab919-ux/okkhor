@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -35,6 +36,18 @@ const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const PROGRESS_WRITE_INTERVAL_MS = 5000;
 const CHROME_HIDE_DELAY_MS = 3000;
 const NEXT_UP_WINDOW_SECONDS = 20;
+
+/*
+ * S1 — buffering indicator timings. A spinner that flickers in for 80ms reads as a bug, so the
+ * indicator waits before appearing and then holds; a spinner on every scrub is noise, so a seek
+ * waits longer than a genuine stall. See
+ * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ */
+const BUFFER_SHOW_DELAY_MS = 150;
+const BUFFER_SEEK_DELAY_MS = 400;
+const BUFFER_MIN_VISIBLE_MS = 500;
+const BUFFER_RESHOW_GUARD_MS = 700;
+const BUFFER_STALL_AFTER_MS = 8000;
 
 function formatClock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) {
@@ -94,8 +107,22 @@ export function WatchPlayer({
   const [menu, setMenu] = useState<"none" | "speed" | "captions">("none");
   const [failed, setFailed] = useState(false);
   const [showNextUp, setShowNextUp] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const [bufferVisible, setBufferVisible] = useState(false);
+  const [stalled, setStalled] = useState(false);
+
+  // S1 — buffering indicator, driven by a mutable ref so the timers never read stale state.
+  const bufferVisibleRef = useRef(false);
+  const bufferShownAtRef = useRef(0);
+  const bufferLastHiddenAtRef = useRef(0);
+  const bufferShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bufferHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bufferStallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekingRef = useRef(false);
 
   const playable = source.kind === "file" && !failed;
+  // Keyboard focus keeps the controls on screen even after the idle timer hides them.
+  const chromeShown = chromeVisible || focusWithin;
 
   // Restore a real resume position for this title before the visitor touches anything.
   useEffect(() => {
@@ -110,6 +137,22 @@ export function WatchPlayer({
       setCurrentTime(entry.positionSeconds);
     }
   }, [id, source.kind]);
+
+  // The `default` attribute only applies at parse time, so drive the live TextTrack modes to
+  // reflect the captions toggle for the whole session.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    const preferred = captions.find((track) => track.language === "bn") ?? captions[0];
+    const tracks = video.textTracks;
+    for (let index = 0; index < tracks.length; index += 1) {
+      const track = tracks[index];
+      track.mode = captionsOn && track.language === preferred?.language ? "showing" : "hidden";
+    }
+  }, [captions, captionsOn]);
 
   const persist = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
@@ -137,6 +180,104 @@ export function WatchPlayer({
       setShowNextUp(video.duration - video.currentTime <= NEXT_UP_WINDOW_SECONDS);
     }
   }, [nextUp, persist]);
+
+  const showBuffer = useCallback(() => {
+    if (bufferVisibleRef.current) {
+      // Already on screen — cancel a pending minimum-visible hide and stay up.
+      if (bufferHideTimerRef.current) {
+        clearTimeout(bufferHideTimerRef.current);
+        bufferHideTimerRef.current = null;
+      }
+
+      return;
+    }
+
+    if (bufferShowTimerRef.current) {
+      clearTimeout(bufferShowTimerRef.current);
+      bufferShowTimerRef.current = null;
+    }
+
+    bufferVisibleRef.current = true;
+    bufferShownAtRef.current = Date.now();
+    setBufferVisible(true);
+    setStalled(false);
+
+    if (bufferStallTimerRef.current) {
+      clearTimeout(bufferStallTimerRef.current);
+    }
+
+    bufferStallTimerRef.current = setTimeout(() => setStalled(true), BUFFER_STALL_AFTER_MS);
+  }, []);
+
+  const hideBuffer = useCallback(() => {
+    if (bufferShowTimerRef.current) {
+      clearTimeout(bufferShowTimerRef.current);
+      bufferShowTimerRef.current = null;
+    }
+
+    if (bufferStallTimerRef.current) {
+      clearTimeout(bufferStallTimerRef.current);
+      bufferStallTimerRef.current = null;
+    }
+
+    setStalled(false);
+
+    if (!bufferVisibleRef.current) {
+      return;
+    }
+
+    const heldFor = Date.now() - bufferShownAtRef.current;
+    const remaining = Math.max(0, BUFFER_MIN_VISIBLE_MS - heldFor);
+
+    const finish = () => {
+      bufferHideTimerRef.current = null;
+      bufferVisibleRef.current = false;
+      bufferLastHiddenAtRef.current = Date.now();
+      setBufferVisible(false);
+    };
+
+    if (remaining > 0) {
+      if (bufferHideTimerRef.current) {
+        clearTimeout(bufferHideTimerRef.current);
+      }
+
+      bufferHideTimerRef.current = setTimeout(finish, remaining);
+
+      return;
+    }
+
+    finish();
+  }, []);
+
+  const scheduleBuffer = useCallback(
+    (delay: number) => {
+      if (bufferVisibleRef.current) {
+        // Buffering resumed while the indicator is still up — keep it up.
+        if (bufferHideTimerRef.current) {
+          clearTimeout(bufferHideTimerRef.current);
+          bufferHideTimerRef.current = null;
+        }
+
+        return;
+      }
+
+      if (bufferShowTimerRef.current) {
+        return;
+      }
+
+      bufferShowTimerRef.current = setTimeout(() => {
+        bufferShowTimerRef.current = null;
+
+        // Never flash twice in quick succession.
+        if (Date.now() - bufferLastHiddenAtRef.current < BUFFER_RESHOW_GUARD_MS) {
+          return;
+        }
+
+        showBuffer();
+      }, delay);
+    },
+    [showBuffer],
+  );
 
   const revealChrome = useCallback(() => {
     setChromeVisible(true);
@@ -166,6 +307,18 @@ export function WatchPlayer({
       if (hideTimerRef.current) {
         clearTimeout(hideTimerRef.current);
       }
+
+      if (bufferShowTimerRef.current) {
+        clearTimeout(bufferShowTimerRef.current);
+      }
+
+      if (bufferHideTimerRef.current) {
+        clearTimeout(bufferHideTimerRef.current);
+      }
+
+      if (bufferStallTimerRef.current) {
+        clearTimeout(bufferStallTimerRef.current);
+      }
     };
   }, []);
 
@@ -193,7 +346,15 @@ export function WatchPlayer({
     }
 
     if (video.paused) {
-      void video.play().catch(() => setFailed(true));
+      void video.play().catch((error: unknown) => {
+        // A rejected play() is usually the browser aborting a superseded request
+        // (e.g. a quick pause/play) — only a genuine failure should blank the player.
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+
+        setFailed(true);
+      });
 
       return;
     }
@@ -310,6 +471,21 @@ export function WatchPlayer({
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const key = event.key;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+
+      // Let a focused button, slider or link keep its native keys (Space/Enter activate it,
+      // arrows nudge a slider) — the container shortcuts only apply to the player surface.
+      if (
+        target?.isContentEditable ||
+        tag === "BUTTON" ||
+        tag === "A" ||
+        tag === "INPUT" ||
+        tag === "SELECT" ||
+        tag === "TEXTAREA"
+      ) {
+        return;
+      }
 
       if (key === " " || key === "k") {
         event.preventDefault();
@@ -374,11 +550,12 @@ export function WatchPlayer({
   if (source.kind === "unavailable" || failed) {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={posterSrc}
           alt={title}
-          className="absolute inset-0 h-full w-full object-cover opacity-30"
+          fill
+          sizes="100vw"
+          className="object-cover opacity-30"
         />
         <div className="relative flex h-full items-center justify-center px-6 text-center">
           <div>
@@ -397,9 +574,12 @@ export function WatchPlayer({
       ref={containerRef}
       tabIndex={0}
       aria-label={`${title} player`}
+      aria-busy={bufferVisible}
       onKeyDown={handleKeyDown}
       onPointerMove={revealChrome}
       onPointerLeave={() => playing && setChromeVisible(false)}
+      onFocus={() => setFocusWithin(true)}
+      onBlur={() => setFocusWithin(false)}
       className="group relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <video
@@ -413,11 +593,32 @@ export function WatchPlayer({
         onClick={togglePlay}
         onDoubleClick={() => void toggleFullscreen()}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => {
+          setPlaying(true);
+          hideBuffer();
+        }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleTimeUpdate}
-        onError={() => setFailed(true)}
+        onWaiting={() =>
+          scheduleBuffer(seekingRef.current ? BUFFER_SEEK_DELAY_MS : BUFFER_SHOW_DELAY_MS)
+        }
+        onStalled={() => scheduleBuffer(BUFFER_SHOW_DELAY_MS)}
+        onSeeking={() => {
+          seekingRef.current = true;
+          scheduleBuffer(BUFFER_SEEK_DELAY_MS);
+        }}
+        onSeeked={() => {
+          seekingRef.current = false;
+          hideBuffer();
+        }}
+        onCanPlay={() => hideBuffer()}
+        onError={() => {
+          hideBuffer();
+          setFailed(true);
+        }}
         onEnded={() => {
+          hideBuffer();
           persist(duration, duration);
           setShowNextUp(false);
 
@@ -438,10 +639,25 @@ export function WatchPlayer({
         ))}
       </video>
 
+      {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
+      <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
+        <div className="flex flex-col items-center gap-3">
+          <span className="okkhor-buffer-ring" />
+          {stalled && (
+            <p className="okkhor-buffer-label text-white/85">
+              Still loading. Your connection may be slow.
+            </p>
+          )}
+        </div>
+      </div>
+      <p role="status" aria-live="polite" className="sr-only">
+        {bufferVisible ? (stalled ? "Still loading. Your connection may be slow." : "Buffering") : ""}
+      </p>
+
       {!compact && (
         <div
           className={`pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-3 transition-opacity sm:p-4 ${
-            chromeVisible ? "opacity-100" : "opacity-0"
+            chromeShown ? "opacity-100" : "opacity-0"
           }`}
         >
           <Link
@@ -459,7 +675,7 @@ export function WatchPlayer({
 
       <div
         className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-3 transition-opacity sm:gap-6 ${
-          chromeVisible ? "opacity-100" : "opacity-0"
+          chromeShown ? "opacity-100" : "opacity-0"
         }`}
       >
         <button
@@ -496,8 +712,13 @@ export function WatchPlayer({
             Next up
           </p>
           <Link href={`/archive/${nextUp.id}`} className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={nextUp.posterSrc} alt="" className="h-12 w-20 rounded-lg object-cover" />
+            <Image
+              src={nextUp.posterSrc}
+              alt=""
+              width={80}
+              height={48}
+              className="h-12 w-20 rounded-lg object-cover"
+            />
             <span className="line-clamp-2 text-xs font-bold text-white">{nextUp.title}</span>
           </Link>
         </div>
@@ -505,11 +726,12 @@ export function WatchPlayer({
 
       <div
         className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3 transition-opacity sm:p-4 ${
-          chromeVisible ? "opacity-100" : "opacity-0"
+          chromeShown ? "opacity-100" : "opacity-0"
         }`}
       >
         <input
           type="range"
+          name="seek"
           aria-label="Seek"
           aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
           min={0}
@@ -547,6 +769,7 @@ export function WatchPlayer({
 
           <input
             type="range"
+            name="volume"
             aria-label="Volume"
             min={0}
             max={1}

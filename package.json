@@ -23,6 +23,7 @@
     "db:verify:postgres": "node --env-file-if-exists=.env.local --import tsx ./scripts/verify-postgres-auth.ts",
     "db:bootstrap-admin": "node --env-file-if-exists=.env.local --import tsx ./scripts/bootstrap-admin.ts",
     "db:seed:content": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-content.ts",
+    "db:seed:episode": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-episode.ts",
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build"
   },
   "dependencies": {

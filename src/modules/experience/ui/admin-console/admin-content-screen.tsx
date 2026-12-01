@@ -82,7 +82,7 @@ export function AdminContentConsoleScreen({ initialItems }: { initialItems: Admi
             Content Review & Publishing
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Claim submitted manuscripts, publish approved monographs to the Master Archive, or send
+            Claim submitted manuscripts, publish approved research to All Episodes, or send
             items back for revisions.
           </p>
         </div>

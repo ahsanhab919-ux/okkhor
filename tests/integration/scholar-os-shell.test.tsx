@@ -64,12 +64,12 @@ const SHELL_LABELS: ScholarOsShellLabels = {
   sidebarSubtitle: "Enterprise Creator",
   brand: "Okkhor",
   sidebarIcon: SCHOLAR_OS_SIDEBAR_ICON,
-  returnToArchiveTitle: "Back to Okkhor Master Archive",
+  returnToArchiveTitle: "Back to Okkhor All Episodes",
   newUpload: "New Upload",
-  masterArchive: "Master Archive",
+  allEpisodes: "All Episodes",
   support: "Support",
   exit: "Exit Scholar OS",
-  backToArchive: "Back to Master Archive",
+  backToArchive: "Back to All Episodes",
   openMenu: "Open navigation menu",
   toggleTheme: "Toggle archive theme",
   toggleThemeTitle: "Switch the archive between dark and light",
@@ -157,7 +157,7 @@ describe("Scholar OS shell", () => {
     expect(inactiveLink.className.split(" ")).not.toContain("text-primary");
 
     expect(screen.getByRole("link", { name: /Support/ })).toHaveAttribute("href", "/feedback");
-    expect(screen.getByRole("link", { name: /Master Archive/ })).toHaveAttribute("href", "/archive");
+    expect(screen.getByRole("link", { name: /All Episodes/ })).toHaveAttribute("href", "/archive");
   });
 
   it("persists the archive theme when the toggle is used", () => {

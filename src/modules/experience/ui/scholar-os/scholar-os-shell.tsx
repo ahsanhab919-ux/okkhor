@@ -173,7 +173,7 @@ export function ScholarOsShell({
             className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-headline text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-left"
           >
             <span className="material-symbols-outlined text-xl">library_books</span>
-            <span>{labels.masterArchive}</span>
+            <span>{labels.allEpisodes}</span>
           </Link>
 
           <Link

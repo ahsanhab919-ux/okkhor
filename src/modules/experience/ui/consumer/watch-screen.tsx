@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -18,7 +19,6 @@ import {
   getThumbnailSeed,
   isEpisodeWatched,
   parseEpisodeDate,
-  parseReadCount,
   type ArchiveDifficulty,
   type ArchiveEpisode,
 } from "./archive-rail";
@@ -28,7 +28,6 @@ import { resolvePlaybackSource } from "./playback-source";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
-  isResumable,
   readOffline,
   readUpNext,
   readWatchProgress,
@@ -45,8 +44,13 @@ const EMPTY_HERO_PLAYBACK: ReadonlyMap<
   { videoProvider?: string; videoReference?: string }
 > = new Map();
 
-const RELEASE_REMINDERS_KEY = "okkhor-release-reminders-v1";
+/** Real per-item episode runtime fallback, so the island renders without a server-provided map. */
+const EMPTY_EPISODE_DURATIONS: ReadonlyMap<string, number> = new Map();
+
 const ARCHIVE_SCROLL_KEY = "okkhor-archive-scroll-y";
+
+/** How many of the newest monographs the Trending rail surfaces. */
+const TRENDING_LIMIT = 12;
 
 const ARCHIVE_DISCIPLINES = [
   "Computer Vision",
@@ -145,22 +149,10 @@ const MONTHS = [
   "DEC",
 ];
 
-const RELEASE_WINDOWS = ["Q1 2025", "Q2 2025", "Q3 2025", "Late 2025"];
-
 type SearchScope = "all" | "title" | "author" | "description";
-type SortMode = "relevant" | "reads" | "rating" | "newest" | "duration";
+type SortMode = "relevant" | "newest" | "duration";
 type DifficultyFilter = "All" | ArchiveDifficulty;
 type DurationFilter = "All" | "short" | "medium" | "long";
-
-function formatReadCount(reads: number): string {
-  if (reads >= 1_000_000) {
-    return `${(reads / 1_000_000).toFixed(1)}m`;
-  }
-  if (reads >= 1_000) {
-    return `${Math.round(reads / 100) / 10}k`;
-  }
-  return String(reads);
-}
 
 function formatEpisodeDate(iso: string): string {
   const parsed = new Date(iso);
@@ -181,21 +173,22 @@ function extractTakeaways(text: string, limit = 3): string[] {
 }
 
 /**
- * Synthesizes the `okhor-new` `Episode` view model from a real published monograph so the Watch
- * screen can render its full episode-oriented UX (difficulty, duration, watch state, queue,
- * offline cache, premieres) on top of this app's real `ArchiveCardItem` catalog.
+ * Adapts a real published monograph to the `okhor-new` `Episode` view model so the Watch screen can
+ * render its episode-oriented UX (watch state, queue, offline cache) on top of this app's real
+ * `ArchiveCardItem` catalog. Runtime comes from the monograph's real published episode; when no
+ * episode has been published for an item the runtime is left unknown rather than invented.
  */
-function toArchiveEpisodes(items: ArchiveCardItem[]): ArchiveEpisode[] {
+function toArchiveEpisodes(
+  items: ArchiveCardItem[],
+  episodeDurationByItemId: ReadonlyMap<string, number>,
+): ArchiveEpisode[] {
   return items.map((item, index) => {
     const seed = getThumbnailSeed(item.id);
     const discipline = ARCHIVE_DISCIPLINES[seed % ARCHIVE_DISCIPLINES.length];
     const category = ARCHIVE_CATEGORIES[seed % ARCHIVE_CATEGORIES.length];
     const difficulty = DIFFICULTIES[seed % DIFFICULTIES.length];
-    const minutes = 8 + (seed % 22);
-    const rating = 4 + (seed % 10) / 10;
-    const reads = formatReadCount(1200 + (seed % 180000));
+    const durationSeconds = episodeDurationByItemId.get(item.id);
     const summary = item.abstract.trim() || item.summaryBn.trim() || item.title;
-    const isComingSoon = index % 11 === 5;
     const takeaways = extractTakeaways(summary);
 
     if (takeaways.length === 0) {
@@ -208,21 +201,16 @@ function toArchiveEpisodes(items: ArchiveCardItem[]): ArchiveEpisode[] {
       subtitle: item.tags.slice(0, 3).join(" · ") || undefined,
       discipline,
       category,
-      duration: `${minutes}m`,
+      duration: durationSeconds ? `${Math.max(1, Math.round(durationSeconds / 60))}m` : undefined,
       difficulty,
-      rating,
       authors: item.authorName,
       scholarId: item.authorId ?? `scholar-${item.id}`,
       date: formatEpisodeDate(item.publishedAt),
-      reads,
+      publishedAtIso: item.publishedAt,
       image: resolveResearchCover(item),
       isFreeSample: index % 4 === 0,
       isLatest: index < 6,
       isExclusive: index % 7 === 3,
-      isComingSoon,
-      releaseWindow: isComingSoon
-        ? RELEASE_WINDOWS[seed % RELEASE_WINDOWS.length]
-        : undefined,
       summary,
       keyTakeaways: takeaways,
       sections: [
@@ -234,7 +222,7 @@ function toArchiveEpisodes(items: ArchiveCardItem[]): ArchiveEpisode[] {
           citation: item.sourceUrl,
         },
       ],
-      audioDurationSeconds: minutes * 60,
+      audioDurationSeconds: durationSeconds ?? 0,
     };
   });
 }
@@ -261,6 +249,7 @@ export function WatchScreen({
   initialQuery = "",
   initialTag = "ALL",
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
+  episodeDurationByItemId = EMPTY_EPISODE_DURATIONS,
 }: {
   items: ArchiveCardItem[];
   initialSavedIds: string[];
@@ -272,11 +261,15 @@ export function WatchScreen({
     string,
     { videoProvider?: string; videoReference?: string }
   >;
+  episodeDurationByItemId?: ReadonlyMap<string, number>;
 }) {
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
 
-  const episodes = useMemo(() => toArchiveEpisodes(items), [items]);
+  const episodes = useMemo(
+    () => toArchiveEpisodes(items, episodeDurationByItemId),
+    [items, episodeDurationByItemId],
+  );
 
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedFilter, setSelectedFilter] = useState(
@@ -302,11 +295,13 @@ export function WatchScreen({
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [offlineIds, setOfflineIds] = useState<string[]>([]);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
-  const [releaseReminderIds, setReleaseReminderIds] = useState<string[]>([]);
 
   const recentSectionRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const previewModalScrollRef = useRef<HTMLDivElement>(null);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
+  const previewTriggerRef = useRef<HTMLElement | null>(null);
+  const saveInFlightRef = useRef<Set<string>>(new Set());
 
   const previewEpisode = previewContext?.list[previewContext.index] ?? null;
 
@@ -314,22 +309,6 @@ export function WatchScreen({
     () => (previewEpisode ? getRelatedEpisodes(previewEpisode, episodes, 6) : []),
     [previewEpisode, episodes],
   );
-
-  // Restore the previously persisted release reminders after hydration.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(RELEASE_REMINDERS_KEY);
-      if (!raw) {
-        return;
-      }
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        setReleaseReminderIds(parsed.filter((value): value is string => typeof value === "string"));
-      }
-    } catch {
-      // Ignore storage access errors in restricted browsing contexts.
-    }
-  }, []);
 
   // Personal state is device-local and read after hydration, so the server render and the first
   // client render agree (`ADR-002`) and a first-time visitor starts genuinely empty.
@@ -340,8 +319,10 @@ export function WatchScreen({
     const stored = readWatchProgress();
     const progress: Record<string, number> = {};
 
+    // Every recorded position is restored — not only the resumable ones — so a title the viewer
+    // finished still reads as watched when they come back (`#13`).
     for (const [episodeId, entry] of Object.entries(stored)) {
-      if (isResumable(entry)) {
+      if (entry.positionSeconds > 0) {
         progress[episodeId] = entry.positionSeconds;
       }
     }
@@ -391,6 +372,51 @@ export function WatchScreen({
     }
   }, [previewEpisode]);
 
+  // Move focus into the Quick-Peek dialog on open and cycle Tab inside it until it closes (`#15`).
+  useEffect(() => {
+    if (!previewEpisode) {
+      return;
+    }
+
+    const dialog = previewDialogRef.current;
+    if (!dialog) {
+      return;
+    }
+
+    dialog.focus();
+
+    function handleTab(event: KeyboardEvent) {
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const focusable = Array.from(
+        dialog!.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("disabled"));
+
+      if (focusable.length === 0) {
+        return;
+      }
+
+      const firstElement = focusable[0];
+      const lastElement = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey && (active === firstElement || active === dialog || !dialog!.contains(active))) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && active === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    }
+
+    dialog.addEventListener("keydown", handleTab);
+    return () => dialog.removeEventListener("keydown", handleTab);
+  }, [previewEpisode]);
+
   const heroBillboards = useMemo(() => episodes.slice(0, 3), [episodes]);
 
   // Auto-rotate the hero spotlight every 8s unless paused or previewing.
@@ -411,6 +437,7 @@ export function WatchScreen({
         if (event.key === "Escape") {
           event.preventDefault();
           setPreviewContext(null);
+          previewTriggerRef.current?.focus?.();
           return;
         }
         if (event.key === "ArrowLeft" && previewContext.list.length > 1) {
@@ -465,8 +492,16 @@ export function WatchScreen({
       0,
       list.findIndex((entry) => entry.id === episode.id),
     );
+    // Remember what had focus so closing the dialog can hand it back (`#15`).
+    previewTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPreviewContext({ list, index: idx, label });
   };
+
+  const closePreview = useCallback(() => {
+    setPreviewContext(null);
+    previewTriggerRef.current?.focus?.();
+  }, []);
 
   const toggleQueueEpisode = (episodeId: string) => {
     persistQueue(
@@ -480,8 +515,8 @@ export function WatchScreen({
     const exists = offlineIds.includes(episode.id);
     showToast(
       exists
-        ? `Removed the offline copy of ${episode.title}.`
-        : `Saved ${episode.title} for offline viewing.`,
+        ? `Removed ${episode.title} from your offline list.`
+        : `Added ${episode.title} to your offline list.`,
       exists ? "info" : "success",
     );
     persistOffline(
@@ -489,25 +524,6 @@ export function WatchScreen({
         ? offlineIds.filter((id) => id !== episode.id)
         : [...offlineIds, episode.id],
     );
-  };
-
-  const toggleReleaseReminder = (episode: ArchiveEpisode) => {
-    setReleaseReminderIds((prev) => {
-      const exists = prev.includes(episode.id);
-      const next = exists ? prev.filter((id) => id !== episode.id) : [...prev, episode.id];
-      try {
-        window.localStorage.setItem(RELEASE_REMINDERS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors.
-      }
-      showToast(
-        exists
-          ? `Removed the release reminder for ${episode.title}.`
-          : `Reminder set for ${episode.title} (${episode.releaseWindow ?? "Coming Soon"}).`,
-        exists ? "info" : "success",
-      );
-      return next;
-    });
   };
 
   const setWatchProgressFor = (episodeId: string, seconds: number) => {
@@ -528,7 +544,15 @@ export function WatchScreen({
       return;
     }
 
+    // One in-flight save per title, so a double-click cannot fire overlapping POST/DELETE calls
+    // that would leave the server and the button state disagreeing (`#11`).
+    if (saveInFlightRef.current.has(episode.id)) {
+      return;
+    }
+
     const currentlySaved = savedIds.has(episode.id);
+    saveInFlightRef.current.add(episode.id);
+
     setSavedIds((prev) => {
       const next = new Set(prev);
       if (currentlySaved) {
@@ -573,6 +597,8 @@ export function WatchScreen({
         return next;
       });
       showToast("Could not update your library right now.", "warning");
+    } finally {
+      saveInFlightRef.current.delete(episode.id);
     }
   }
 
@@ -602,12 +628,18 @@ export function WatchScreen({
     [episodes, watchProgress],
   );
 
+  // Trending is the newest published work — a real signal — rather than an invented read count.
   const trendingEpisodes = useMemo(
     () =>
       [...episodes]
-        .sort((a, b) => parseReadCount(b.reads) - parseReadCount(a.reads))
-        .slice(0, 12),
+        .sort((a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso))
+        .slice(0, TRENDING_LIMIT),
     [episodes],
+  );
+
+  const trendingIds = useMemo(
+    () => new Set(trendingEpisodes.map((ep) => ep.id)),
+    [trendingEpisodes],
   );
 
   const sampleEpisodes = useMemo(
@@ -625,15 +657,7 @@ export function WatchScreen({
     [queueIds, episodes],
   );
 
-  const exclusiveEpisodes = useMemo(
-    () => episodes.filter((ep) => ep.isExclusive && !ep.isComingSoon),
-    [episodes],
-  );
-
-  const comingSoonEpisodes = useMemo(
-    () => episodes.filter((ep) => ep.isComingSoon),
-    [episodes],
-  );
+  const exclusiveEpisodes = useMemo(() => episodes.filter((ep) => ep.isExclusive), [episodes]);
 
   const disciplineCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -660,11 +684,10 @@ export function WatchScreen({
         (selectedFilter === "Continue Watching" &&
           watchedSec > 0 &&
           !isEpisodeWatched(ep, watchedSec)) ||
-        (selectedFilter === "Trending Now" && parseReadCount(ep.reads) >= 12000) ||
+        (selectedFilter === "Trending Now" && trendingIds.has(ep.id)) ||
         (selectedFilter === "Free to Watch" && Boolean(ep.isFreeSample)) ||
         (selectedFilter === "New Releases" && Boolean(ep.isLatest)) ||
         (selectedFilter === "Exclusive" && Boolean(ep.isExclusive)) ||
-        (selectedFilter === "Coming Soon" && Boolean(ep.isComingSoon)) ||
         (selectedFilter === "Saved" && savedIds.has(ep.id)) ||
         (selectedFilter === "Up Next" && queueIds.includes(ep.id)) ||
         ep.discipline.toLowerCase() === filterLower ||
@@ -678,8 +701,13 @@ export function WatchScreen({
         return false;
       }
 
+      // Length only classifies titles whose real runtime is known.
       if (durationFilter !== "All") {
-        const mins = Math.round((ep.audioDurationSeconds || 600) / 60);
+        const seconds = ep.audioDurationSeconds;
+        if (seconds <= 0) {
+          return false;
+        }
+        const mins = seconds / 60;
         if (durationFilter === "short" && mins >= 15) return false;
         if (durationFilter === "medium" && (mins < 15 || mins > 20)) return false;
         if (durationFilter === "long" && mins <= 20) return false;
@@ -712,17 +740,24 @@ export function WatchScreen({
             : titleMatch || authorMatch || descriptionMatch;
     });
 
-    if (sortMode === "reads" || (sortMode === "relevant" && selectedFilter === "Trending Now")) {
-      return [...list].sort((a, b) => parseReadCount(b.reads) - parseReadCount(a.reads));
-    }
-    if (sortMode === "rating") {
-      return [...list].sort((a, b) => b.rating - a.rating);
+    // "Relevant" over the Trending shelf is the real publish order; the other modes are explicit.
+    if (sortMode === "relevant" && selectedFilter === "Trending Now") {
+      return [...list].sort(
+        (a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso),
+      );
     }
     if (sortMode === "newest") {
-      return [...list].sort((a, b) => parseEpisodeDate(b.date) - parseEpisodeDate(a.date));
+      return [...list].sort(
+        (a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso),
+      );
     }
     if (sortMode === "duration") {
-      return [...list].sort((a, b) => a.audioDurationSeconds - b.audioDurationSeconds);
+      // Titles whose real runtime is unknown sort last.
+      return [...list].sort(
+        (a, b) =>
+          (a.audioDurationSeconds > 0 ? a.audioDurationSeconds : Number.MAX_SAFE_INTEGER) -
+          (b.audioDurationSeconds > 0 ? b.audioDurationSeconds : Number.MAX_SAFE_INTEGER),
+      );
     }
     if (selectedFilter === "Continue Watching") {
       return [...list].sort(
@@ -744,6 +779,7 @@ export function WatchScreen({
     offlineOnly,
     unwatchedOnly,
     offlineIds,
+    trendingIds,
   ]);
 
   const activeHero = heroBillboards[heroIndex % heroBillboards.length] ?? episodes[0];
@@ -793,7 +829,6 @@ export function WatchScreen({
     { label: "Free to Watch", icon: "auto_awesome" },
     { label: "New Releases", icon: "schedule" },
     { label: "Exclusive", icon: "workspace_premium", count: exclusiveEpisodes.length },
-    { label: "Coming Soon", icon: "upcoming", count: comingSoonEpisodes.length },
     { label: "Saved", icon: "bookmark", count: savedIds.size },
     { label: "Energy Science", icon: "bolt" },
     { label: "Telecommunication", icon: "cell_tower" },
@@ -1023,6 +1058,8 @@ export function WatchScreen({
                 </span>
                 <input
                   ref={searchInputRef}
+                  id="archive-search-input"
+                  name="archive-search"
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
@@ -1268,8 +1305,6 @@ export function WatchScreen({
                     className="px-2.5 py-1.5 rounded-lg bg-surface-container border border-outline-variant/30 text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
                   >
                     <option value="relevant">Relevant</option>
-                    <option value="reads">Most Read</option>
-                    <option value="rating">Highest Rated</option>
                     <option value="newest">Newest</option>
                     <option value="duration">Shortest First</option>
                   </select>
@@ -1317,7 +1352,6 @@ export function WatchScreen({
                         isSaved={savedIds.has(ep.id)}
                         isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
-                        isReminderSet={releaseReminderIds.includes(ep.id)}
                         searchQuery={searchQuery}
                         showSummary={isSearching}
                         isResumeCard={isResume}
@@ -1335,7 +1369,6 @@ export function WatchScreen({
                         onToggleSave={() => void toggleSaveEpisode(ep)}
                         onToggleQueue={() => toggleQueueEpisode(ep.id)}
                         onToggleOffline={() => toggleOfflineEpisode(ep)}
-                        onToggleReminder={() => toggleReleaseReminder(ep)}
                         onDetailClick={isResume ? () => openEpisode(ep.id) : undefined}
                         onClearProgress={
                           isResume
@@ -1378,8 +1411,7 @@ export function WatchScreen({
                             ·
                           </span>
                           <span className="text-on-surface-variant font-semibold tabular-nums">
-                            {activeHero.duration} · {activeHero.rating.toFixed(1)} ★ ·{" "}
-                            {activeHero.reads} reads
+                            {activeHero.duration ?? activeHero.date} · {activeHero.difficulty}
                           </span>
                         </div>
 
@@ -1510,11 +1542,7 @@ export function WatchScreen({
                         const heroBadge = getEpisodeStatusBadge(activeHero);
                         return heroBadge ? (
                           <div className="absolute top-4 right-4 z-10">
-                            <ThumbnailStatusBadge
-                              status={heroBadge.status}
-                              releaseWindow={heroBadge.releaseWindow}
-                              showReleaseWindow
-                            />
+                            <ThumbnailStatusBadge status={heroBadge.status} />
                           </div>
                         ) : null;
                       })()}
@@ -1692,8 +1720,6 @@ export function WatchScreen({
                     onToggleSave={() => void toggleSaveEpisode(ep)}
                     onToggleQueue={() => toggleQueueEpisode(ep.id)}
                     onToggleOffline={() => toggleOfflineEpisode(ep)}
-                    isReminderSet={releaseReminderIds.includes(ep.id)}
-                    onToggleReminder={() => toggleReleaseReminder(ep)}
                   />
                 )}
               />
@@ -1721,50 +1747,12 @@ export function WatchScreen({
                       isSaved={savedIds.has(ep.id)}
                       isQueued={queueIds.includes(ep.id)}
                       isOfflineCached={offlineIds.includes(ep.id)}
-                      isReminderSet={releaseReminderIds.includes(ep.id)}
                       onCardClick={() => openEpisode(ep.id)}
                       onPlayClick={() => openEpisode(ep.id)}
                       onPreviewClick={() => openPreview(ep, exclusiveEpisodes, "Okkhor Exclusives")}
                       onToggleSave={() => void toggleSaveEpisode(ep)}
                       onToggleQueue={() => toggleQueueEpisode(ep.id)}
                       onToggleOffline={() => toggleOfflineEpisode(ep)}
-                      onToggleReminder={() => toggleReleaseReminder(ep)}
-                    />
-                  )}
-                />
-              )}
-
-              {/* Coming Soon Premieres Carousel */}
-              {comingSoonEpisodes.length > 0 && (
-                <ArchiveShelfRow
-                  title="Coming Soon"
-                  subtitle="Upcoming studio monographs in final peer review — set reminders or preview abstracts"
-                  episodes={comingSoonEpisodes}
-                  headerRight={
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSidebarFilter("Coming Soon")}
-                      className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                    >
-                      View Schedule
-                      <span className="material-symbols-outlined text-base">chevron_right</span>
-                    </button>
-                  }
-                  renderCard={(ep) => (
-                    <ArchiveShowcaseCard
-                      episode={ep}
-                      progressSeconds={watchProgress[ep.id]}
-                      isSaved={savedIds.has(ep.id)}
-                      isQueued={queueIds.includes(ep.id)}
-                      isOfflineCached={offlineIds.includes(ep.id)}
-                      isReminderSet={releaseReminderIds.includes(ep.id)}
-                      onCardClick={() => openPreview(ep, comingSoonEpisodes, "Coming Soon")}
-                      onPlayClick={() => openPreview(ep, comingSoonEpisodes, "Coming Soon")}
-                      onPreviewClick={() => openPreview(ep, comingSoonEpisodes, "Coming Soon")}
-                      onToggleSave={() => void toggleSaveEpisode(ep)}
-                      onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                      onToggleOffline={() => toggleOfflineEpisode(ep)}
-                      onToggleReminder={() => toggleReleaseReminder(ep)}
                     />
                   )}
                 />
@@ -1782,20 +1770,18 @@ export function WatchScreen({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                   <div className="lg:col-span-8 rounded-2xl bg-surface-container border border-outline-variant/30 overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
                     <div className="md:col-span-5 aspect-[16/10] md:aspect-auto relative min-h-[200px]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <Image
                         src={energySpotlight.image}
                         alt={energySpotlight.title}
-                        className="w-full h-full object-cover"
+                        fill
+                        sizes="(max-width: 768px) 100vw, 40vw"
+                        className="object-cover"
                       />
                       {(() => {
                         const spotBadge = getEpisodeStatusBadge(energySpotlight);
                         return spotBadge ? (
                           <div className="absolute top-3 left-3 z-10">
-                            <ThumbnailStatusBadge
-                              status={spotBadge.status}
-                              releaseWindow={spotBadge.releaseWindow}
-                            />
+                            <ThumbnailStatusBadge status={spotBadge.status} />
                           </div>
                         ) : null;
                       })()}
@@ -1813,7 +1799,7 @@ export function WatchScreen({
                             ·
                           </span>
                           <span className="text-on-surface-variant tabular-nums">
-                            {energySpotlight.duration}
+                            {energySpotlight.duration ?? energySpotlight.date}
                           </span>
                         </div>
                         <h3 className="font-headline font-bold text-lg text-on-surface text-balance">
@@ -1898,12 +1884,11 @@ export function WatchScreen({
                     subtitle={section.subtitle}
                     episodes={section.episodes}
                     headerRight={
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center justify-end gap-2.5">
                         <button
                           type="button"
                           onClick={() => {
-                            const playable = section.episodes.filter((ep) => !ep.isComingSoon);
-                            const starter = playable[0] ?? section.episodes[0];
+                            const starter = section.episodes[0];
                             if (starter) {
                               openEpisode(starter.id);
                             }
@@ -1932,18 +1917,12 @@ export function WatchScreen({
                         isSaved={savedIds.has(ep.id)}
                         isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
-                        isReminderSet={releaseReminderIds.includes(ep.id)}
-                        onCardClick={() =>
-                          ep.isComingSoon
-                            ? openPreview(ep, section.episodes, section.discipline)
-                            : openEpisode(ep.id)
-                        }
+                        onCardClick={() => openEpisode(ep.id)}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() => openPreview(ep, section.episodes, section.discipline)}
                         onToggleSave={() => void toggleSaveEpisode(ep)}
                         onToggleQueue={() => toggleQueueEpisode(ep.id)}
                         onToggleOffline={() => toggleOfflineEpisode(ep)}
-                        onToggleReminder={() => toggleReleaseReminder(ep)}
                       />
                     )}
                   />
@@ -1973,8 +1952,10 @@ export function WatchScreen({
           role="dialog"
           aria-modal="true"
           aria-label={`Quick preview of ${previewEpisode.title}`}
-          onClick={() => setPreviewContext(null)}
-          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-okkhor-fade-in"
+          ref={previewDialogRef}
+          tabIndex={-1}
+          onClick={closePreview}
+          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-okkhor-fade-in focus:outline-none"
         >
           <div
             ref={previewModalScrollRef}
@@ -1982,11 +1963,12 @@ export function WatchScreen({
             className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container border border-outline-variant/35 shadow-2xl my-auto"
           >
             <div className="aspect-[16/9] relative bg-black">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Image
                 src={previewEpisode.image}
                 alt={previewEpisode.title}
-                className="w-full h-full object-cover"
+                fill
+                sizes="(max-width: 768px) 100vw, 768px"
+                className="object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-surface-container via-black/35 to-black/25" />
 
@@ -2030,19 +2012,13 @@ export function WatchScreen({
                 </span>
                 {(() => {
                   const previewBadge = getEpisodeStatusBadge(previewEpisode);
-                  return previewBadge ? (
-                    <ThumbnailStatusBadge
-                      status={previewBadge.status}
-                      releaseWindow={previewBadge.releaseWindow}
-                      showReleaseWindow
-                    />
-                  ) : null;
+                  return previewBadge ? <ThumbnailStatusBadge status={previewBadge.status} /> : null;
                 })()}
               </div>
 
               <button
                 type="button"
-                onClick={() => setPreviewContext(null)}
+                onClick={closePreview}
                 aria-label="Close preview"
                 className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/75 text-white hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors"
               >
@@ -2057,8 +2033,7 @@ export function WatchScreen({
                   <span>{previewEpisode.difficulty}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    {previewEpisode.duration} · {previewEpisode.rating.toFixed(1)} ★ ·{" "}
-                    {previewEpisode.reads} reads
+                    {previewEpisode.duration ?? previewEpisode.date}
                     {(() => {
                       const stats = getEpisodeWatchStats(
                         previewEpisode,
@@ -2125,57 +2100,29 @@ export function WatchScreen({
               )}
 
               <div className="flex flex-wrap items-center gap-2 pt-2">
-                {previewEpisode.isComingSoon ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleReleaseReminder(previewEpisode)}
-                    aria-pressed={releaseReminderIds.includes(previewEpisode.id)}
-                    className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                      releaseReminderIds.includes(previewEpisode.id)
-                        ? "bg-indigo-600 text-white border border-indigo-400/50"
-                        : "bg-primary text-on-primary hover:opacity-95"
-                    }`}
-                  >
-                    <span
-                      className={`material-symbols-outlined text-base ${
-                        releaseReminderIds.includes(previewEpisode.id)
-                          ? "material-symbols-filled"
-                          : ""
-                      }`}
-                    >
-                      {releaseReminderIds.includes(previewEpisode.id)
-                        ? "notifications_active"
-                        : "notifications"}
-                    </span>
-                    {releaseReminderIds.includes(previewEpisode.id)
-                      ? `Reminder Set (${previewEpisode.releaseWindow ?? "Upcoming"})`
-                      : `Notify Me (${previewEpisode.releaseWindow ?? "Coming Soon"})`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const episodeId = previewEpisode.id;
-                      setPreviewContext(null);
-                      openEpisode(episodeId);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
-                  >
-                    <span className="material-symbols-outlined text-base material-symbols-filled">
-                      play_arrow
-                    </span>
-                    {(watchProgress[previewEpisode.id] ?? 0) > 0 &&
-                    !isEpisodeWatched(previewEpisode, watchProgress[previewEpisode.id])
-                      ? `Resume (${formatTimestamp(watchProgress[previewEpisode.id])})`
-                      : "Watch"}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const episodeId = previewEpisode.id;
+                    closePreview();
+                    openEpisode(episodeId);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-base material-symbols-filled">
+                    play_arrow
+                  </span>
+                  {(watchProgress[previewEpisode.id] ?? 0) > 0 &&
+                  !isEpisodeWatched(previewEpisode, watchProgress[previewEpisode.id])
+                    ? `Resume (${formatTimestamp(watchProgress[previewEpisode.id])})`
+                    : "Watch"}
+                </button>
 
                 <button
                   type="button"
                   onClick={() => {
                     const episodeId = previewEpisode.id;
-                    setPreviewContext(null);
+                    closePreview();
                     openEpisode(episodeId);
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest whitespace-nowrap"
@@ -2227,15 +2174,19 @@ export function WatchScreen({
                       previewEpisode,
                       watchProgress[previewEpisode.id],
                     );
+
+                    if (!currentlyWatched && previewEpisode.audioDurationSeconds <= 0) {
+                      showToast(
+                        `The runtime for ${previewEpisode.title} is not published yet, so it cannot be marked as watched.`,
+                        "info",
+                      );
+                      return;
+                    }
+
                     setWatchProgressFor(
                       previewEpisode.id,
                       currentlyWatched ? 0 : previewEpisode.audioDurationSeconds,
                     );
-
-                    const video = document.querySelector("video");
-                    if (video && video.duration > 0) {
-                      writeWatchProgress(previewEpisode.id, video.currentTime, video.duration);
-                    }
 
                     showToast(
                       currentlyWatched
@@ -2277,7 +2228,7 @@ export function WatchScreen({
                       type="button"
                       onClick={() => {
                         const targetDiscipline = previewEpisode.discipline;
-                        setPreviewContext(null);
+                        closePreview();
                         handleSelectSidebarFilter(targetDiscipline);
                       }}
                       className="text-xs font-bold text-primary hover:underline whitespace-nowrap"
@@ -2310,11 +2261,12 @@ export function WatchScreen({
                           className="group/rel cursor-pointer rounded-xl bg-surface-container-low border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex flex-col"
                         >
                           <div className="aspect-[16/10] relative overflow-hidden bg-black">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <Image
                               src={rel.image}
                               alt={rel.title}
-                              className="w-full h-full object-cover group-hover/rel:scale-105 transition-transform duration-300"
+                              fill
+                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                              className="object-cover group-hover/rel:scale-105 transition-transform duration-300"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
                             <div className="absolute top-2 left-2 z-10 flex flex-wrap items-center gap-1 max-w-[calc(100%-3rem)]">
@@ -2324,11 +2276,7 @@ export function WatchScreen({
                               {(() => {
                                 const relBadge = getEpisodeStatusBadge(rel);
                                 return relBadge ? (
-                                  <ThumbnailStatusBadge
-                                    status={relBadge.status}
-                                    releaseWindow={relBadge.releaseWindow}
-                                    compact
-                                  />
+                                  <ThumbnailStatusBadge status={relBadge.status} compact />
                                 ) : null;
                               })()}
                             </div>
@@ -2362,7 +2310,7 @@ export function WatchScreen({
                               title="Watch"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setPreviewContext(null);
+                                closePreview();
                                 openEpisode(rel.id);
                               }}
                               className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-black/80 text-white border border-white/25 flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover/rel:opacity-100 hover:bg-primary hover:text-on-primary transition-all"
@@ -2394,9 +2342,9 @@ export function WatchScreen({
                             </div>
                             <div className="pt-1.5 border-t border-outline-variant/20 flex items-center justify-between text-[10px] text-on-surface-variant tabular-nums">
                               <span>
-                                {rel.duration} · {rel.difficulty}
+                                {rel.duration ?? rel.date} · {rel.difficulty}
                               </span>
-                              <span>{rel.rating.toFixed(1)} ★</span>
+                              <span>{rel.date}</span>
                             </div>
                           </div>
                         </div>

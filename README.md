@@ -23,7 +23,7 @@ Open `http://localhost:3000` and verify the health endpoint at `http://localhost
 
 - `/` - public landing surface
 - `/home` - authenticated learner dashboard (middleware-protected)
-- `/archive` & `/archive/[id]` - Master Archive library and bilingual EN/BN research reader with BibTeX/HTML/Markdown exports
+- `/archive` & `/archive/[id]` - All Episodes library and bilingual EN/BN research reader with BibTeX/HTML/Markdown exports
 - `/scholars` & `/u/[id]` - verified Scholars & Experts directory and public researcher profiles
 - `/scholar-os/*` - verified Scholar OS workspace (`analytics`, `creator-studio`, `repository`, `revenue`, `wallet`, `permissions`)
 - `/admin-console/*` - unified Administrator Governance Console (11 screens including `users`, `scholars`, `content`, `upload`, `payments`, `analytics`, `communications`, `tasks`, `permissions`, `settings`)

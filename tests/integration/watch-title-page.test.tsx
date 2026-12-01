@@ -15,7 +15,7 @@ const TITLE = {
   durationSeconds: 420,
   publishedAt: "2026-03-12T00:00:00.000Z",
   accessLevel: "free" as const,
-  posterSrc: "/images/archive-hero.jpg",
+  posterSrc: "/images/archive-hero.webp",
   captions: [
     { language: "bn" as const, label: "বাংলা", src: "/captions/ep-1.bn.vtt" },
     { language: "en" as const, label: "English", src: "/captions/ep-1.en.vtt" },

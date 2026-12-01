@@ -58,6 +58,13 @@ const EXPECTED_TABLES = [
   "operational_calendar_events",
   "operational_calendar_actions",
   "admin_tasks",
+  "episodes",
+  "episode_caption_tracks",
+  "episode_publishers",
+  "memberships",
+  "membership_payments",
+  "watch_progress",
+  "scholar_waitlist",
 ] as const;
 
 async function verifySchemaPresence(pool: Pool) {

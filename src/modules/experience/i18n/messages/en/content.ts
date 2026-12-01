@@ -23,7 +23,7 @@ export const contentMessages = {
   "content.footer.terms": "Terms of Service",
   "content.footer.ethics": "Research Ethics",
   "content.footer.support": "Scholar Support",
-  "content.footer.copyright": "© 2024 Okkhor. The Illuminated Archive. All Rights Reserved.",
+  "content.footer.copyright": "© 2024 Okkhor. Learn Create Impact. All Rights Reserved.",
 
   // Shared content-views copy (the archive grid and the item detail).
   "content.categoryFallback": "Research",

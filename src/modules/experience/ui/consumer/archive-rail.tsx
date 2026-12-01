@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -30,22 +31,22 @@ export interface ArchiveEpisode {
   subtitle?: string;
   discipline: string;
   category: string;
-  duration: string;
+  /** Human-readable runtime, present only when the published episode reports a real duration. */
+  duration?: string;
   difficulty: ArchiveDifficulty;
-  rating: number;
   authors: string;
   scholarId: string;
   date: string;
-  reads: string;
+  /** ISO publish date, used to rank Trending and to sort by recency. */
+  publishedAtIso: string;
   image: string;
   isFreeSample?: boolean;
   isLatest?: boolean;
   isExclusive?: boolean;
-  isComingSoon?: boolean;
-  releaseWindow?: string;
   summary: string;
   keyTakeaways: string[];
   sections: ArchiveSection[];
+  /** Real runtime in seconds; `0` means the runtime is unknown. */
   audioDurationSeconds: number;
 }
 
@@ -74,7 +75,13 @@ const DISCIPLINE_TINT_WASH: Record<string, string> = {
   "Forgotten Gems": "from-amber-900/55 via-transparent to-black/75",
 };
 
-const DEFAULT_COVER = "/images/archive-hero.jpg";
+const DEFAULT_COVER = "/images/archive-hero.webp";
+
+/** Covers are authored at 1376×768; the CSS slot governs the rendered box, so these are hints. */
+const COVER_WIDTH = 1376;
+const COVER_HEIGHT = 768;
+/** A rail card is 82vw on phones, half the rail on tablets, and a quarter of it on wide screens. */
+const COVER_SIZES = "(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw";
 
 export function getThumbnailSeed(id: string): number {
   let hash = 0;
@@ -82,18 +89,6 @@ export function getThumbnailSeed(id: string): number {
     hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
   }
   return hash;
-}
-
-export function parseReadCount(reads: string): number {
-  const normalized = reads.trim().toLowerCase();
-  if (normalized.endsWith("k")) {
-    return parseFloat(normalized.slice(0, -1)) * 1000;
-  }
-  if (normalized.endsWith("m")) {
-    return parseFloat(normalized.slice(0, -1)) * 1_000_000;
-  }
-  const numeric = parseFloat(normalized.replace(/,/g, ""));
-  return Number.isNaN(numeric) ? 0 : numeric;
 }
 
 export function parseEpisodeDate(dateStr: string): number {
@@ -196,16 +191,13 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
 }
 
-export type ThumbnailReleaseStatus = "exclusive" | "coming-soon";
+export type ThumbnailReleaseStatus = "exclusive";
 
 /** Ports `getEpisodeStatusBadge` from `okhor-new/components/ThumbnailStatusBadge`. */
 export function getEpisodeStatusBadge(
-  episode?: Pick<ArchiveEpisode, "isExclusive" | "isComingSoon" | "releaseWindow"> | null,
-): { status: ThumbnailReleaseStatus; releaseWindow?: string } | null {
+  episode?: Pick<ArchiveEpisode, "isExclusive"> | null,
+): { status: ThumbnailReleaseStatus } | null {
   if (!episode) return null;
-  if (episode.isComingSoon) {
-    return { status: "coming-soon", releaseWindow: episode.releaseWindow };
-  }
   if (episode.isExclusive) {
     return { status: "exclusive" };
   }
@@ -215,39 +207,13 @@ export function getEpisodeStatusBadge(
 /** Ports `ThumbnailStatusBadge` from `okhor-new/components/ThumbnailStatusBadge`. */
 export function ThumbnailStatusBadge({
   status,
-  releaseWindow,
-  showReleaseWindow = false,
   compact = false,
   className = "",
 }: {
   status: ThumbnailReleaseStatus;
-  releaseWindow?: string;
-  showReleaseWindow?: boolean;
   compact?: boolean;
   className?: string;
 }) {
-  if (status === "coming-soon") {
-    return (
-      <span
-        title={releaseWindow ? `Premiering ${releaseWindow}` : "Coming Soon to Okkhor"}
-        className={`inline-flex items-center gap-1 rounded bg-indigo-600/95 text-white border border-indigo-300/40 backdrop-blur-sm font-extrabold uppercase tracking-wider shadow-md select-none ${
-          compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
-        } ${className}`}
-      >
-        <span
-          className={`material-symbols-outlined shrink-0 ${
-            compact ? "text-[11px]" : "text-[12px]"
-          }`}
-        >
-          upcoming
-        </span>
-        <span>
-          Coming Soon{showReleaseWindow && releaseWindow ? ` · ${releaseWindow}` : ""}
-        </span>
-      </span>
-    );
-  }
-
   return (
     <span
       title="Okkhor Exclusive Monograph"
@@ -267,17 +233,21 @@ export function ThumbnailStatusBadge({
   );
 }
 
-/** Ports `SmartImage` — a plain `<img>` that falls back to the archive hero art on error. */
+/** Ports `SmartImage` — a negotiated, sized cover that falls back to the archive hero art on error. */
 export function SmartImage({
   src,
   alt,
   fallbackSrc = DEFAULT_COVER,
   className = "",
-  ...rest
-}: React.ImgHTMLAttributes<HTMLImageElement> & {
+  style,
+  sizes = COVER_SIZES,
+}: {
   src: string;
   alt: string;
   fallbackSrc?: string;
+  className?: string;
+  style?: React.CSSProperties;
+  sizes?: string;
 }) {
   const [errored, setErrored] = useState(false);
 
@@ -286,12 +256,13 @@ export function SmartImage({
   }, [src]);
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      {...rest}
+    <Image
       src={errored ? fallbackSrc : src}
       alt={alt}
-      referrerPolicy="no-referrer"
+      width={COVER_WIDTH}
+      height={COVER_HEIGHT}
+      sizes={sizes}
+      style={style}
       onError={() => setErrored(true)}
       className={className}
     />
@@ -469,7 +440,7 @@ export function HorizontalScrollControl({
           {subtitle && <p className="text-xs text-on-surface-variant">{subtitle}</p>}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {showNavArrows && (
             <div
               className="flex items-center gap-1.5"
@@ -646,8 +617,7 @@ export function downloadEpisodeMonograph(episode: ArchiveEpisode): void {
     <h1 style="margin:8px 0 6px 0;font-size:28px;line-height:1.2;">${escapeHtml(episode.title)}</h1>
     <div style="font-size:13px;color:#475569;">
       <strong>Authors:</strong> ${escapeHtml(episode.authors)} &nbsp;|&nbsp;
-      <strong>Published:</strong> ${escapeHtml(episode.date)} &nbsp;|&nbsp;
-      <strong>Length:</strong> ${escapeHtml(episode.duration)}
+      <strong>Published:</strong> ${escapeHtml(episode.date)}${episode.duration ? ` &nbsp;|&nbsp;\n      <strong>Length:</strong> ${escapeHtml(episode.duration)}` : ""}
     </div>
   </header>
   <section style="background:#f1f5f9;padding:16px 20px;border-radius:10px;">
@@ -742,9 +712,7 @@ export function getRelatedEpisodes(
         (sameCategory ? 24 : 0) +
         (sameScholar ? 12 : 0) +
         (sameDifficulty ? 6 : 0) +
-        Math.min(15, keywordOverlap * 5) +
-        ep.rating * 1.5 +
-        Math.min(3, Math.log10(Math.max(10, parseReadCount(ep.reads))));
+        Math.min(15, keywordOverlap * 5);
 
       const matchReason = sameDiscipline
         ? `Same Discipline · ${ep.discipline}`
@@ -773,7 +741,6 @@ export interface ArchiveShowcaseCardProps {
   isSaved: boolean;
   isQueued: boolean;
   isOfflineCached: boolean;
-  isReminderSet?: boolean;
   searchQuery?: string;
   showSummary?: boolean;
   isResumeCard?: boolean;
@@ -783,7 +750,6 @@ export interface ArchiveShowcaseCardProps {
   onToggleSave: () => void;
   onToggleQueue: () => void;
   onToggleOffline: () => void;
-  onToggleReminder?: () => void;
   onDetailClick?: () => void;
   onClearProgress?: () => void;
 }
@@ -796,7 +762,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   isSaved,
   isQueued,
   isOfflineCached,
-  isReminderSet = false,
   searchQuery = "",
   showSummary = false,
   isResumeCard = false,
@@ -806,7 +771,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   onToggleSave,
   onToggleQueue,
   onToggleOffline,
-  onToggleReminder,
   onDetailClick,
   onClearProgress,
 }) => {
@@ -858,9 +822,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
             {badgeText ?? episode.discipline}
           </span>
-          {statusBadge && (
-            <ThumbnailStatusBadge status={statusBadge.status} releaseWindow={statusBadge.releaseWindow} />
-          )}
+          {statusBadge && <ThumbnailStatusBadge status={statusBadge.status} />}
         </div>
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
@@ -978,48 +940,18 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           </button>
         </div>
 
-        {episode.isComingSoon && onToggleReminder ? (
-          <button
-            type="button"
-            aria-label={
-              isReminderSet
-                ? `Remove premiere reminder for ${episode.title}`
-                : `Notify me when ${episode.title} premieres`
-            }
-            aria-pressed={isReminderSet}
-            title={
-              isReminderSet
-                ? `Reminder set (${episode.releaseWindow ?? "Upcoming"})`
-                : `Notify me (${episode.releaseWindow ?? "Coming Soon"})`
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleReminder();
-            }}
-            className={`absolute bottom-3 right-2.5 w-9 h-9 rounded-full border backdrop-blur-sm flex items-center justify-center transition-all duration-200 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isReminderSet
-                ? "bg-indigo-600 text-white border-indigo-300/60 opacity-100"
-                : "bg-black/80 text-white border-white/25 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-indigo-600 hover:border-indigo-400"
-            }`}
-          >
-            <span className={`material-symbols-outlined text-lg ${isReminderSet ? "material-symbols-filled" : ""}`}>
-              {isReminderSet ? "notifications_active" : "notifications"}
-            </span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label={hasProgress ? `Resume ${episode.title}` : `Watch ${episode.title}`}
-            title={hasProgress ? "Resume in the player" : "Play"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPlayClick();
-            }}
-            className="absolute bottom-3 right-2.5 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="material-symbols-outlined text-xl material-symbols-filled">play_arrow</span>
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label={hasProgress ? `Resume ${episode.title}` : `Watch ${episode.title}`}
+          title={hasProgress ? "Resume in the player" : "Play"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlayClick();
+          }}
+          className="absolute bottom-3 right-2.5 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="material-symbols-outlined text-xl material-symbols-filled">play_arrow</span>
+        </button>
 
         <ThumbnailProgressOverlay
           episode={episode}
@@ -1079,9 +1011,9 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           ) : hasProgress ? (
             <>
               <span className="text-primary font-semibold truncate">
-                {progressPercent}% · {episode.duration}
+                {progressPercent}% · {episode.duration ?? episode.date}
               </span>
-              <span className="shrink-0">{episode.reads} reads</span>
+              <span className="shrink-0">{episode.difficulty}</span>
             </>
           ) : completed ? (
             <>
@@ -1089,26 +1021,17 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 <span className="material-symbols-outlined text-xs material-symbols-filled">
                   check_circle
                 </span>
-                Watched · {episode.duration}
+                Watched · {episode.duration ?? episode.date}
               </span>
-              <span className="shrink-0">{episode.rating.toFixed(1)} ★</span>
-            </>
-          ) : episode.isComingSoon ? (
-            <>
-              <span className="text-indigo-400 font-semibold flex items-center gap-1 truncate">
-                <span className="material-symbols-outlined text-xs">schedule</span>
-                {episode.releaseWindow ? `Premiering ${episode.releaseWindow}` : "Upcoming"} ·{" "}
-                {episode.duration}
+              <span className={episode.isExclusive ? "shrink-0 text-amber-400 font-semibold" : "shrink-0"}>
+                {episode.isExclusive ? "Exclusive" : episode.difficulty}
               </span>
-              <span className="shrink-0 font-semibold">{isReminderSet ? "Reminder Set" : "Preview"}</span>
             </>
           ) : (
             <>
-              <span>
-                {episode.duration} · {episode.rating.toFixed(1)} ★
-              </span>
+              <span>{episode.duration ?? episode.date}</span>
               <span className={episode.isExclusive ? "text-amber-400 font-semibold" : undefined}>
-                {episode.isExclusive ? "Exclusive" : `${episode.reads} reads`}
+                {episode.isExclusive ? "Exclusive" : episode.difficulty}
               </span>
             </>
           )}

@@ -123,6 +123,14 @@ export type ListPublishedEpisodesInput = {
 };
 
 /**
+ * The public projection: the catalog and the public detail never expose the staff-only editorial
+ * brief or the reviewer's note, even though the domain entity carries them.
+ */
+function toPublicEpisode(episode: Episode): Episode {
+  return { ...episode, editorialBrief: undefined, reviewNote: undefined };
+}
+
+/**
  * The HTTP-facing page shape: the cursor is an opaque string here, not the domain `EpisodeCursor`.
  * Encoding and decoding happen only at this boundary.
  */
@@ -141,7 +149,7 @@ export async function listPublishedEpisodes(
   });
 
   return {
-    episodes: result.episodes,
+    episodes: result.episodes.map(toPublicEpisode),
     nextCursor: result.nextCursor ? encodeEpisodeCursor(result.nextCursor) : undefined,
   };
 }
@@ -154,7 +162,7 @@ export async function getPublishedEpisode(id: string): Promise<Episode> {
     throw notFound();
   }
 
-  return episode;
+  return toPublicEpisode(episode);
 }
 
 /** The editorial workspace list: every episode regardless of status, newest-edited first. */

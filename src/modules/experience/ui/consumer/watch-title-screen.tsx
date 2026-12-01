@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
@@ -80,6 +81,7 @@ export function WatchTitleScreen({
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<Tab>("overview");
   const [saved, setSaved] = useState(initialSaved);
+  const [saving, setSaving] = useState(false);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
 
@@ -97,6 +99,10 @@ export function WatchTitleScreen({
   };
 
   async function handleToggleSave() {
+    if (saving) {
+      return;
+    }
+
     if (!isAuthenticated) {
       showToast("Sign in to save this to your library.", "info");
 
@@ -104,6 +110,7 @@ export function WatchTitleScreen({
     }
 
     const next = !saved;
+    setSaving(true);
     setSaved(next);
 
     try {
@@ -127,6 +134,8 @@ export function WatchTitleScreen({
     } catch {
       setSaved(saved);
       showToast("Could not update your library right now.", "warning");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -167,11 +176,12 @@ export function WatchTitleScreen({
       <section className="mb-8">
         {locked ? (
           <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={title.posterSrc}
               alt={title.title}
-              className="absolute inset-0 h-full w-full object-cover opacity-30"
+              fill
+              sizes="100vw"
+              className="object-cover opacity-30"
             />
             <div className="relative px-6 text-center">
               <span className="material-symbols-outlined text-4xl text-on-surface-variant">
@@ -229,7 +239,9 @@ export function WatchTitleScreen({
             <button
               type="button"
               onClick={() => void handleToggleSave()}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors ${
+              disabled={saving}
+              aria-busy={saving}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
                 saved
                   ? "border-primary bg-primary text-on-primary-container"
                   : "border-outline-variant/25 bg-surface-container-high text-on-surface hover:border-primary"

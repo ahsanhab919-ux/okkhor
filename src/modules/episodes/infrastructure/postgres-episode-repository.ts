@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type {
   Episode,
@@ -108,6 +108,25 @@ function getPool() {
 }
 
 function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
+  /** Runs `fn` on a dedicated connection so the episode row and its captions commit together. */
+  async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+      const result = await fn(client);
+      await client.query("COMMIT");
+
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function loadCaptions(episodeIds: string[]): Promise<Map<string, EpisodeCaptionTrack[]>> {
     if (episodeIds.length === 0) {
       return new Map();
@@ -121,11 +140,11 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
     return groupCaptions(result.rows);
   }
 
-  async function replaceCaptions(episode: Episode) {
-    await pool.query("DELETE FROM episode_caption_tracks WHERE episode_id = $1", [episode.id]);
+  async function replaceCaptions(client: PoolClient, episode: Episode) {
+    await client.query("DELETE FROM episode_caption_tracks WHERE episode_id = $1", [episode.id]);
 
     for (const track of episode.captionTracks) {
-      await pool.query(
+      await client.query(
         `
           INSERT INTO episode_caption_tracks (episode_id, language, asset_id, provider_reference)
           VALUES ($1, $2, $3, $4)
@@ -199,117 +218,121 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
       return mapEpisodeRow(result.rows[0], captions.get(id) ?? []);
     },
     async saveEpisode(episode) {
-      await pool.query(
-        `
-          INSERT INTO episodes (
-            id, research_item_id, title, narration_language, video_provider, video_reference,
-            duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
-            cover_asset_id, approved_by, published_at, reviewed_at, review_note, created_at, updated_at
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-            $16::timestamptz, $17::timestamptz, $18, $19::timestamptz, $20::timestamptz
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            research_item_id = EXCLUDED.research_item_id,
-            title = EXCLUDED.title,
-            narration_language = EXCLUDED.narration_language,
-            video_provider = EXCLUDED.video_provider,
-            video_reference = EXCLUDED.video_reference,
-            duration_seconds = EXCLUDED.duration_seconds,
-            access_level = EXCLUDED.access_level,
-            status = EXCLUDED.status,
-            discipline = EXCLUDED.discipline,
-            notes_en = EXCLUDED.notes_en,
-            notes_bn = EXCLUDED.notes_bn,
-            editorial_brief = EXCLUDED.editorial_brief,
-            cover_asset_id = EXCLUDED.cover_asset_id,
-            approved_by = EXCLUDED.approved_by,
-            published_at = EXCLUDED.published_at,
-            reviewed_at = EXCLUDED.reviewed_at,
-            review_note = EXCLUDED.review_note,
-            updated_at = EXCLUDED.updated_at
-        `,
-        [
-          episode.id,
-          episode.researchItemId,
-          episode.title,
-          episode.narrationLanguage,
-          episode.videoProvider ?? null,
-          episode.videoReference ?? null,
-          episode.durationSeconds ?? null,
-          episode.accessLevel,
-          episode.status,
-          episode.discipline ?? null,
-          episode.notesEn ?? null,
-          episode.notesBn ?? null,
-          episode.editorialBrief ?? null,
-          episode.coverAssetId ?? null,
-          episode.approvedBy ?? null,
-          episode.publishedAt ?? null,
-          episode.reviewedAt ?? null,
-          episode.reviewNote ?? null,
-          episode.createdAt,
-          episode.updatedAt,
-        ],
-      );
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            INSERT INTO episodes (
+              id, research_item_id, title, narration_language, video_provider, video_reference,
+              duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
+              cover_asset_id, approved_by, published_at, reviewed_at, review_note, created_at, updated_at
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+              $16::timestamptz, $17::timestamptz, $18, $19::timestamptz, $20::timestamptz
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              research_item_id = EXCLUDED.research_item_id,
+              title = EXCLUDED.title,
+              narration_language = EXCLUDED.narration_language,
+              video_provider = EXCLUDED.video_provider,
+              video_reference = EXCLUDED.video_reference,
+              duration_seconds = EXCLUDED.duration_seconds,
+              access_level = EXCLUDED.access_level,
+              status = EXCLUDED.status,
+              discipline = EXCLUDED.discipline,
+              notes_en = EXCLUDED.notes_en,
+              notes_bn = EXCLUDED.notes_bn,
+              editorial_brief = EXCLUDED.editorial_brief,
+              cover_asset_id = EXCLUDED.cover_asset_id,
+              approved_by = EXCLUDED.approved_by,
+              published_at = EXCLUDED.published_at,
+              reviewed_at = EXCLUDED.reviewed_at,
+              review_note = EXCLUDED.review_note,
+              updated_at = EXCLUDED.updated_at
+          `,
+          [
+            episode.id,
+            episode.researchItemId,
+            episode.title,
+            episode.narrationLanguage,
+            episode.videoProvider ?? null,
+            episode.videoReference ?? null,
+            episode.durationSeconds ?? null,
+            episode.accessLevel,
+            episode.status,
+            episode.discipline ?? null,
+            episode.notesEn ?? null,
+            episode.notesBn ?? null,
+            episode.editorialBrief ?? null,
+            episode.coverAssetId ?? null,
+            episode.approvedBy ?? null,
+            episode.publishedAt ?? null,
+            episode.reviewedAt ?? null,
+            episode.reviewNote ?? null,
+            episode.createdAt,
+            episode.updatedAt,
+          ],
+        );
 
-      await replaceCaptions(episode);
+        await replaceCaptions(client, episode);
+      });
     },
     async updateEpisodeIfUnchanged(episode, expectedUpdatedAt) {
-      const result = await pool.query(
-        `
-          UPDATE episodes
-          SET research_item_id = $2,
-              title = $3,
-              narration_language = $4,
-              video_provider = $5,
-              video_reference = $6,
-              duration_seconds = $7,
-              access_level = $8,
-              status = $9,
-              discipline = $10,
-              notes_en = $11,
-              notes_bn = $12,
-              editorial_brief = $13,
-              cover_asset_id = $14,
-              approved_by = $15,
-              published_at = $16::timestamptz,
-              reviewed_at = $17::timestamptz,
-              review_note = $18,
-              updated_at = $19::timestamptz
-          WHERE id = $1 AND updated_at = $20::timestamptz
-        `,
-        [
-          episode.id,
-          episode.researchItemId,
-          episode.title,
-          episode.narrationLanguage,
-          episode.videoProvider ?? null,
-          episode.videoReference ?? null,
-          episode.durationSeconds ?? null,
-          episode.accessLevel,
-          episode.status,
-          episode.discipline ?? null,
-          episode.notesEn ?? null,
-          episode.notesBn ?? null,
-          episode.editorialBrief ?? null,
-          episode.coverAssetId ?? null,
-          episode.approvedBy ?? null,
-          episode.publishedAt ?? null,
-          episode.reviewedAt ?? null,
-          episode.reviewNote ?? null,
-          episode.updatedAt,
-          expectedUpdatedAt,
-        ],
-      );
+      return withTransaction(async (client) => {
+        const result = await client.query(
+          `
+            UPDATE episodes
+            SET research_item_id = $2,
+                title = $3,
+                narration_language = $4,
+                video_provider = $5,
+                video_reference = $6,
+                duration_seconds = $7,
+                access_level = $8,
+                status = $9,
+                discipline = $10,
+                notes_en = $11,
+                notes_bn = $12,
+                editorial_brief = $13,
+                cover_asset_id = $14,
+                approved_by = $15,
+                published_at = $16::timestamptz,
+                reviewed_at = $17::timestamptz,
+                review_note = $18,
+                updated_at = $19::timestamptz
+            WHERE id = $1 AND updated_at = $20::timestamptz
+          `,
+          [
+            episode.id,
+            episode.researchItemId,
+            episode.title,
+            episode.narrationLanguage,
+            episode.videoProvider ?? null,
+            episode.videoReference ?? null,
+            episode.durationSeconds ?? null,
+            episode.accessLevel,
+            episode.status,
+            episode.discipline ?? null,
+            episode.notesEn ?? null,
+            episode.notesBn ?? null,
+            episode.editorialBrief ?? null,
+            episode.coverAssetId ?? null,
+            episode.approvedBy ?? null,
+            episode.publishedAt ?? null,
+            episode.reviewedAt ?? null,
+            episode.reviewNote ?? null,
+            episode.updatedAt,
+            expectedUpdatedAt,
+          ],
+        );
 
-      if ((result.rowCount ?? 0) !== 1) {
-        return false;
-      }
+        if ((result.rowCount ?? 0) !== 1) {
+          return false;
+        }
 
-      await replaceCaptions(episode);
+        await replaceCaptions(client, episode);
 
-      return true;
+        return true;
+      });
     },
     async isPublisher(userId) {
       const result = await pool.query("SELECT 1 FROM episode_publishers WHERE user_id = $1 LIMIT 1", [userId]);
