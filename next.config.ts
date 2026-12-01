@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
     // Covers are served from the Cloudflare-fronted R2 custom domain in production
     // (`R2_PUBLIC_BASE_URL`). next/image refuses external hosts unless they are allow-listed here,
     // so the media host must be present or production cover rendering throws. See
-    // docs/plans/2026-12-02-selfhost-production-go-live.md (Task 9).
+    // docs/plans/2026-12-02-selfhost-production-go-live.md (Task 10).
     remotePatterns: [
       { protocol: "https", hostname: "media.okkhor.org", pathname: "/**" },
     ],

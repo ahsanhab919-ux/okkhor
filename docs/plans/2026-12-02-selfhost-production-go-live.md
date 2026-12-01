@@ -11,7 +11,8 @@ Docker Compose deployment on a single VPS, behind Caddy with automatic TLS, with
 migrations, retained Postgres backups, hardened containers, and a tagged `v0.1.0` release. The
 plan is deliberately file-disjoint: only the Compose stack, the edge config, a backup script, the
 runbooks, and the git state change. No application feature code is touched. Deployment order is
-strict — provision host → stand up edge → harden stack → load data → launch → verify → document.
+strict — provision host and Cloudflare → stand up edge → harden stack → load data → launch →
+verify → document.
 
 ## Files (whole-plan)
 
@@ -156,7 +157,63 @@ Files staged: none.
 
 ---
 
-## Task 3: Edge + migration gate + container hardening in the Compose stack
+## Task 3: Provision Cloudflare — enable R2, create the bucket, add the zone
+
+Owner: maintainer
+Estimated: 5 min
+
+### Files
+
+- Create: none (Cloudflare account state)
+- Modify: none
+- Delete: none
+
+### Step 1: Preconditions
+
+`cf` is authenticated to the account that will own the zone (`cf auth whoami` reports
+`tokenValid: true`). The domain `okkhor.org` is registered and its nameservers can be repointed to
+Cloudflare. **R2 is not enabled on the account yet** — until it is, the API answers every bucket
+call with `[10042] Please enable R2 through the Cloudflare Dashboard.`, and `okkhor.org` is not yet
+a zone on the account, so Tasks 6 and 10 have unmet prerequisites.
+
+### Step 2: Command — enable R2, create the bucket, add the zone
+
+In the Cloudflare Dashboard, open R2 and click **Enable R2** (one-time). Then:
+
+```bash
+cf auth whoami
+cf r2 buckets create okkhor-media
+cf zones create --name okkhor.org --account-id CF_ACCOUNT_ID
+```
+
+Replace `CF_ACCOUNT_ID` with the account id printed by `cf auth whoami`. `cf zones create` leaves
+the zone in `pending`; copy the two Cloudflare nameservers it returns into the registrar for
+`okkhor.org` and wait for propagation.
+
+### Step 3: Expected output
+
+`cf r2 buckets list` includes `okkhor-media`. `cf zones list` includes `okkhor.org` with
+`status: active` after propagation. Record the account id for `R2_ACCOUNT_ID` and the bucket name
+for `R2_BUCKET` in Task 6.
+
+### Step 4: Verify
+
+```bash
+cf r2 buckets list
+cf zones list | Select-String "okkhor.org"
+```
+
+Expect `okkhor-media` listed and `okkhor.org` present with `active` status.
+
+### Step 5: Commit
+
+Message: none — Cloudflare account state, no repository change.
+
+Files staged: none.
+
+---
+
+## Task 4: Edge + migration gate + container hardening in the Compose stack
 
 Owner: infra implementer
 Estimated: 5 min
@@ -365,7 +422,7 @@ Files staged: `infrastructure/Caddyfile`, `infrastructure/docker-compose.prod.ym
 
 ---
 
-## Task 4: Retained Postgres backups
+## Task 5: Retained Postgres backups
 
 Owner: infra implementer
 Estimated: 5 min
@@ -463,7 +520,7 @@ Files staged: `scripts/backup-postgres.sh`, `docs/runbooks/backup-restore.md`
 
 ---
 
-## Task 5: Production secrets and environment file
+## Task 6: Production secrets and environment file
 
 Owner: maintainer
 Estimated: 5 min
@@ -476,7 +533,7 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-The R2 bucket exists with SigV4 credentials; the VPS host from Task 2 holds the cloned repo. All
+The Cloudflare prerequisites (Task 3) are done and the VPS host from Task 2 holds the cloned repo. All
 secrets are generated on the host, never on a developer laptop.
 
 ### Step 2: Command — generate secrets and write `.env.production`
@@ -537,7 +594,7 @@ Files staged: none.
 
 ---
 
-## Task 6: Data setup — migrate, verify, bootstrap admin
+## Task 7: Data setup — migrate, verify, bootstrap admin
 
 Owner: maintainer
 Estimated: 5 min
@@ -550,7 +607,7 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-`.env.production` is complete (Task 5) and the postgres service is up on the host.
+`.env.production` is complete (Task 6) and the postgres service is up on the host.
 
 ### Step 2: Command — bring up Postgres, migrate, verify, bootstrap
 
@@ -591,7 +648,7 @@ Files staged: none.
 
 ---
 
-## Task 7: Launch and verify against the acceptance checklist
+## Task 8: Launch and verify against the acceptance checklist
 
 Owner: verifier
 Estimated: 5 min
@@ -605,7 +662,7 @@ Estimated: 5 min
 ### Step 1: Preconditions
 
 DNS `A` record for `okkhor.org` points at the VPS public IPv4 from Task 2; ports `80`/`443` are
-open. Migrations and admin bootstrap are complete (Task 6).
+open. Migrations and admin bootstrap are complete (Task 7).
 
 ### Step 2: Command — launch the full stack
 
@@ -629,7 +686,7 @@ asset probe returns `HTTP/2 200`. The HTTP probe returns a `301`/`308` to `https
 
 ### Step 4: Verify
 
-Sign in at `https://okkhor.org/auth` with the Task 5 bootstrap admin phone and password; confirm the
+Sign in at `https://okkhor.org/auth` with the Task 6 bootstrap admin phone and password; confirm the
 archive loads with cover images and the watch surface plays; confirm the browser padlock shows a
 valid Let's Encrypt certificate and the `strict-transport-security` header is present.
 
@@ -641,7 +698,7 @@ Files staged: none.
 
 ---
 
-## Task 8: Document the hardened path
+## Task 9: Document the hardened path
 
 Owner: docs writer
 Estimated: 5 min
@@ -654,7 +711,7 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-Tasks 3, 4, and 7 are complete, so the documented commands match the shipped stack.
+Tasks 4, 5, and 8 are complete, so the documented commands match the shipped stack.
 
 ### Step 2: Command — apply the doc edits
 
@@ -726,7 +783,7 @@ Files staged: `docs/runbooks/production-cutover.md`, `docs/configuration.md`
 
 ---
 
-## Task 9: Media CDN — Cloudflare custom domain in front of R2
+## Task 10: Media CDN — Cloudflare custom domain in front of R2
 
 Owner: infra implementer
 Estimated: 5 min
@@ -739,8 +796,8 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 5), the `okkhor.org` zone is
-active on Cloudflare, and DNS for the apex already points at the VPS (Task 2/Task 7). Local
+The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 6), the `okkhor.org` zone is
+active on Cloudflare (Task 3), and DNS for the apex already points at the VPS (Task 2/Task 8). Local
 development keeps `MEDIA_OBJECT_DRIVER=auto`, which degrades to the in-memory object store when R2
 is unconfigured — the CDN is a production-only concern and needs nothing locally.
 
