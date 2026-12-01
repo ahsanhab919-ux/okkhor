@@ -12,6 +12,7 @@ import { resolvePlaybackSource } from "@/src/modules/experience/ui/consumer/play
 import { WatchTitleScreen } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { isItemSaved } from "@/src/modules/library/application/library-service";
+import { getWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -89,12 +90,26 @@ export default async function ArchiveTitlePage({
     .map((entry) => entry.authorId)
     .filter((aid): aid is string => Boolean(aid));
 
-  const [profiles, saved] = await Promise.all([
+  const [profiles, saved, resume] = await Promise.all([
     authorIds.length > 0 ? getUserProfilesByIds(authorIds) : Promise.resolve([]),
     viewer
       ? isItemSaved({ id: viewer.user.id, roles: viewer.user.roles }, item.id)
       : Promise.resolve(false),
+    viewer && episode
+      ? getWatchProgress({ id: viewer.user.id, roles: viewer.user.roles }, episode.id)
+      : Promise.resolve(undefined),
   ]);
+
+  // Only an unfinished position is worth resuming; device-local storage still takes precedence in
+  // the player, so this is the cross-device fallback rather than an override.
+  const resumeLimit = episode?.durationSeconds ? episode.durationSeconds * 0.95 : undefined;
+  const initialResumeSeconds =
+    resume &&
+    !resume.completedAt &&
+    resume.positionSeconds > 0 &&
+    (resumeLimit === undefined || resume.positionSeconds < resumeLimit)
+      ? resume.positionSeconds
+      : undefined;
 
   const authorMap = new Map(profiles.map((profile) => [profile.id, profile.displayName]));
 
@@ -162,6 +177,8 @@ export default async function ArchiveTitlePage({
               }
             : undefined
         }
+        episodeId={episode?.id}
+        initialResumeSeconds={initialResumeSeconds}
       />
     </ConsumerShellServer>
   );
