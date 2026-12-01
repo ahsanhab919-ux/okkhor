@@ -346,18 +346,44 @@ export async function listVerifiedScholars(limit = 100): Promise<PublicProfile[]
   }));
 }
 
+/**
+ * How long a refresh token that was *just* rotated keeps working. Rotation revokes the old session
+ * the instant a new one is minted, but a browser fires several requests at once (RSC prefetches,
+ * islands hydrating, sibling tabs) that can all present the same refresh cookie. Without a grace
+ * window the losers read an already-revoked session, 401, and — through the route's failure path —
+ * clear the freshly-rotated cookies, bouncing the member to `/auth`. Within the window a concurrent
+ * refresh is treated as a benign retry that mints its own session instead of failing.
+ */
+const REFRESH_ROTATION_GRACE_MS = 30_000;
+
 export async function refreshUserSession(refreshToken: string): Promise<AuthSuccess> {
   const payload = await verifyRefreshToken(refreshToken);
   const repository = getAuthRepository();
-  const session = await getSessionOrThrow(payload.sessionId);
+  const session = await repository.getSessionById(payload.sessionId);
   const user = await repository.getUserById(payload.sub);
 
-  if (!user || session.userId !== user.id || session.refreshTokenHash !== hashOpaqueToken(refreshToken)) {
+  const hashMatches = session?.refreshTokenHash === hashOpaqueToken(refreshToken);
+  const expired = !session || new Date(session.expiresAt).getTime() <= Date.now();
+  const revokedAgo = session?.revokedAt ? Date.now() - new Date(session.revokedAt).getTime() : null;
+  const withinGrace = revokedAgo !== null && revokedAgo <= REFRESH_ROTATION_GRACE_MS;
+
+  if (
+    !user ||
+    !session ||
+    session.userId !== user.id ||
+    !hashMatches ||
+    expired ||
+    (revokedAgo !== null && !withinGrace)
+  ) {
     throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
   }
 
-  session.revokedAt = new Date().toISOString();
-  await repository.updateSession(session);
+  // Rotate only when this call is the first to reach the session; a concurrent loser leaves the
+  // already-revoked session untouched and simply mints a fresh one.
+  if (!session.revokedAt) {
+    session.revokedAt = new Date().toISOString();
+    await repository.updateSession(session);
+  }
 
   return createSessionForUser(user);
 }
