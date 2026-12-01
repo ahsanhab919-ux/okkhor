@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-okkhor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-okkhor}
+    volumes:
+      - okkhor-prod-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-okkhor} -d ${POSTGRES_DB:-okkhor}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - okkhor-prod-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://okkhor.org}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET (>=32 chars)}
+      DATABASE_URL: ${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      EPHEMERAL_STORAGE_DRIVER: ${EPHEMERAL_STORAGE_DRIVER:-redis}
+      MEDIA_OBJECT_DRIVER: ${MEDIA_OBJECT_DRIVER:-r2}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      AI_SUMMARY_DRIVER: ${AI_SUMMARY_DRIVER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NOTIFICATION_CHANNEL_DRIVER: ${NOTIFICATION_CHANNEL_DRIVER:-auto}
+      NOTIFICATION_SMS_WEBHOOK_URL: ${NOTIFICATION_SMS_WEBHOOK_URL:-}
+      NOTIFICATION_SMS_API_KEY: ${NOTIFICATION_SMS_API_KEY:-}
+      NOTIFICATION_EMAIL_WEBHOOK_URL: ${NOTIFICATION_EMAIL_WEBHOOK_URL:-}
+      NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
+      OPERATIONAL_SCHEDULER_ENABLED: ${OPERATIONAL_SCHEDULER_ENABLED:-true}
+
+volumes:
+  okkhor-prod-postgres:
+  okkhor-prod-redis:
