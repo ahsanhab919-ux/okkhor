@@ -2,14 +2,15 @@
 
 Source: branch audit run under the `git-commit` skill, 2026-12-02
 Created: 2026-12-02
-Status: ready for execution
+Status: executed (2026-12-02)
 
 ## Summary
 
 A full read-only audit of the repository's branches shows exactly two long-lived branches.
 `main` (`edd68d4`) is a **strict ancestor** of `development` (`d48dc00`), which is **142 commits
-ahead and 0 behind**. No other branch — local or remote — holds any advance work. `development`
-additionally carries one local-only commit that has not reached the remote.
+ahead and 0 behind**. `development` additionally carries one local-only commit that has not reached
+the remote. The audit's original claim that no other branch held advance work was based on stale
+remote-tracking refs and was wrong — see the correction note under [Branches](#branches).
 
 The house policy (`docs/standards/BRANCH_PROTECTION_RULES.md`, `CONTRIBUTING.md`) forbids direct
 commits to `main` and `development` and requires a reviewed, CI-green pull request; it names squash
@@ -34,8 +35,12 @@ uncommitted working tree, which stays held on `development` for further verifica
 
 - `git merge-base main development` = `edd68d4` = `main` ⇒ the two trees are linearly related and
   the promotion cannot conflict.
-- Only these two branches exist (`git branch` count = 2). **No feature, hotfix, or stale branch
-  carries outstanding work** — `development` is the sole holder of advance work.
+- `git branch` (local) listed two branches at audit time, but that was not the whole picture.
+  **Correction:** a later `git fetch --prune` revealed four remote `feature/*` branches
+  (`chore/integrate-feature-work` plus three others) that did hold advance work, so the pre-fetch
+  inventory above and the original "sole holder" claim were incomplete. That work was integrated
+  into `development` via PR #199 and the four branches were then deleted. After integration,
+  `development` *is* the sole holder of the combined advance work.
 
 ### Advance work on `development`
 
