@@ -387,6 +387,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - when unset, metadata resolves against `http://localhost:3000` and the Open Graph image points there
 - default: `http://localhost:3000`
 
+## Production (Docker Compose)
+
+Production runs `infrastructure/docker-compose.prod.yml` with `.env.production` (mode 600, never
+committed). The app runs a single replica because `OPERATIONAL_SCHEDULER_ENABLED=true` starts the
+in-process ADR-008 scheduler. Caddy terminates TLS and reaches `app:3000` over the Compose network;
+`app` publishes no host port. Backups run daily via `scripts/backup-postgres.sh` (see
+`docs/runbooks/backup-restore.md`).
+
 ## Migration Operations
 
 - apply migrations: `npm run db:migrate`

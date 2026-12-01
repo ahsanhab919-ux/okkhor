@@ -33,9 +33,14 @@ docker run --rm --env-file .env.production okkhor:v0.1.0 \
 
 ## 3. Launch Production Stack
 
+The stack starts Caddy (TLS edge on 80/443), a one-shot `migrate` service, `app`, `postgres`, and
+`redis`. The `app` service runs a single replica because the ADR-008 scheduler is in-process.
+
 ```bash
 docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
 ```
+
+The `app` service waits on `migrate` completing successfully, so migrations always precede traffic.
 
 ## 4. Cutover Health Verification
 
@@ -60,3 +65,16 @@ git tag -a v0.1.0 -m "Release v0.1.0 — Okkhor Bilingual Research Archive, Scho
 git push origin v0.1.0
 gh release create v0.1.0 --generate-notes --title "v0.1.0 — Okkhor Launch Release"
 ```
+
+## 6. Rollback
+
+If a release regresses after launch:
+
+```bash
+docker compose -f infrastructure/docker-compose.prod.yml down
+git checkout v0.1.0
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+Migrations are forward-only. If the rollback crosses a migration boundary, restore the pre-deploy
+dump first (see `backup-restore.md`) rather than running `node-pg-migrate down` in production.
