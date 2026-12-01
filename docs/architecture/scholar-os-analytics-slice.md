@@ -88,8 +88,13 @@ Acceptance criteria:
   `SECONDARY / DELTA` / `EXTRA` are an interchange format, not UI copy; every **localized** value the
   file carries (the range label, the KPI names) is already resolved by the caller. The file name is
   slugified from the range label.
-- **The figures are still mock data.** The KPIs, series, cohorts, and funnel are the prototype's
-  constants. Wiring them to real telemetry is a separate, later slice.
+- **Some figures are still mock data.** When this screen first shipped, the KPIs, series, cohorts, and
+  funnel were all the prototype's constants. The follow-up
+  [watch-resume-slice.md](watch-resume-slice.md) wired the figures that have a source: **watch-time,
+  completion rate, active engagement, the engagement series, and the retention cohorts now read live
+  from PostgreSQL watch telemetry**, with the prototype constants used only as a fallback when there
+  is no telemetry. **Churn, the completion funnel, and the platform-vitality block remain reference
+  benchmarks** — no event source feeds them — and the screen's disclaimer and "Live" pills say so.
 - **A live light theme is still deferred**, as `scholar-os-shell-slice.md` §4.1 and
   `settings-slice.md` §4 record.
 
