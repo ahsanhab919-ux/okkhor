@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { getPostgresContentRepository } from "@/src/modules/content/infrastructure/postgres-content-repository";
+import { getPostgresEpisodeRepository } from "@/src/modules/episodes/infrastructure/postgres-episode-repository";
 import { getPostgresAuthRepository } from "@/src/modules/identity/infrastructure/postgres-auth-repository";
 import { closeSharedPostgresPool, getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 import { getPostgresSearchRepository } from "@/src/modules/search/infrastructure/postgres-search-repository";
@@ -15,6 +16,7 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const scholarId = `pg-scholar-${randomUUID()}`;
   const adminId = `pg-admin-${randomUUID()}`;
   const contentId = `pg-item-${randomUUID()}`;
+  const episodeId = randomUUID();
   const taskId = `pg-task-${randomUUID()}`;
   const suffix = Date.now().toString().slice(-6);
   const scholarPhone = `+8801712${suffix}`;
@@ -23,6 +25,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   afterAll(async () => {
     const pool = getSharedPostgresPool();
     await pool.query("DELETE FROM admin_tasks WHERE id = $1", [taskId]);
+    await pool.query("DELETE FROM episodes WHERE id = $1", [episodeId]);
+    await pool.query("DELETE FROM episode_publishers WHERE user_id = $1", [adminId]);
     await pool.query("DELETE FROM content_items WHERE id = $1", [contentId]);
     await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [[scholarId, adminId]]);
     await closeSharedPostgresPool();
@@ -130,5 +134,48 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(deleted).toBe(true);
 
     await expect(taskRepo.updateTask(updated)).rejects.toBeInstanceOf(TaskError);
+  });
+
+  it("round-trips a published episode with its paper link and bilingual captions", async () => {
+    const episodeRepo = getPostgresEpisodeRepository();
+    const now = new Date().toISOString();
+
+    await episodeRepo.saveEpisode({
+      id: episodeId,
+      researchItemId: contentId,
+      title: "Why did the deep Atlantic circulation weaken 115,000 years ago?",
+      narrationLanguage: "en",
+      videoProvider: "url",
+      videoReference: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+      durationSeconds: 15,
+      accessLevel: "free",
+      status: "published",
+      discipline: "oceanography",
+      notesEn: "Three North Atlantic sediment cores record an abrupt AMOC slowdown.",
+      notesBn: "উত্তর আটলান্টিকের তিনটি পলির স্তর আমোক-এর আকস্মিক দুর্বলতা দেখায়।",
+      editorialBrief: "Links deep-circulation reorganisation to the delayed CO2 decline.",
+      captionTracks: [
+        { language: "en", providerReference: "/captions/first-episode.en.vtt" },
+        { language: "bn", providerReference: "/captions/first-episode.bn.vtt" },
+      ],
+      approvedBy: adminId,
+      publishedAt: now,
+      reviewedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const fetched = await episodeRepo.getPublishedEpisodeById(episodeId);
+    expect(fetched?.status).toBe("published");
+    expect(fetched?.researchItemId).toBe(contentId);
+    expect(fetched?.accessLevel).toBe("free");
+    expect(fetched?.captionTracks).toHaveLength(2);
+    expect(fetched?.captionTracks.map((track) => track.language).sort()).toEqual(["bn", "en"]);
+
+    const catalog = await episodeRepo.listPublishedEpisodes({ limit: 50 });
+    expect(catalog.episodes.some((episode) => episode.id === episodeId)).toBe(true);
+
+    await episodeRepo.grantPublisher(adminId, adminId);
+    expect(await episodeRepo.isPublisher(adminId)).toBe(true);
   });
 });

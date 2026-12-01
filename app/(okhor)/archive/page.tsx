@@ -1,5 +1,13 @@
-import { listPublishedItems } from "@/src/modules/content/application/content-service";
-import { MasterArchiveScreen, type ArchiveCardItem } from "@/src/modules/experience/ui/consumer";
+import {
+  listDistinctPublishedTags,
+  listPublishedItems,
+} from "@/src/modules/content/application/content-service";
+import type {
+  ArchiveCardItem,
+  DisciplineFacet,
+} from "@/src/modules/experience/ui/consumer/catalog-types";
+import { WatchScreen } from "@/src/modules/experience/ui/consumer/watch-screen";
+import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { listSavedItems } from "@/src/modules/library/application/library-service";
 
@@ -10,21 +18,41 @@ import { ConsumerShellServer } from "../consumer-shell-server";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Master Archive · Okkhor",
-  description: "Explore curated bilingual research monographs and Bangla comprehension guides.",
+  title: "Watch · Okkhor",
+  description:
+    "Research-paper-backed video explainers, with bilingual Bangla notes and the original study linked on every page.",
 };
 
-export default async function MasterArchivePage({
+export default async function ArchivePage({
   searchParams,
 }: {
   searchParams?: Promise<{ q?: string; tag?: string }>;
 }) {
-  const [viewer, publishedPage, params] = await Promise.all([
+  const [viewer, publishedPage, tagCounts, episodePage, params] = await Promise.all([
     getSettingsViewer(),
     listPublishedItems({ limit: 50 }),
+    listDistinctPublishedTags(),
+    listPublishedEpisodes({ limit: 50 }),
     searchParams ?? Promise.resolve({} as { q?: string; tag?: string }),
   ]);
   const published = publishedPage.items;
+
+  const heroPlaybackByItemId = new Map(
+    episodePage.episodes.map((entry) => [
+      entry.researchItemId,
+      { videoProvider: entry.videoProvider, videoReference: entry.videoReference },
+    ]),
+  );
+
+  // The real runtime of each published episode, so the catalog's length filter and duration sort
+  // reflect the video that actually plays instead of a synthesized number.
+  const episodeDurationByItemId = new Map(
+    episodePage.episodes
+      .filter((entry): entry is typeof entry & { durationSeconds: number } =>
+        typeof entry.durationSeconds === "number" && entry.durationSeconds > 0,
+      )
+      .map((entry) => [entry.researchItemId, entry.durationSeconds]),
+  );
 
   const authorIds = published
     .map((item) => item.authorId)
@@ -50,9 +78,17 @@ export default async function MasterArchivePage({
     sourceUrl: item.sourceUrl,
   }));
 
+  const disciplines: DisciplineFacet[] = tagCounts.map((entry) => ({
+    name: entry.tag,
+    count: entry.count,
+  }));
+
   return (
     <ConsumerShellServer>
-      <MasterArchiveScreen
+      <WatchScreen
+        disciplines={disciplines}
+        episodeDurationByItemId={episodeDurationByItemId}
+        heroPlaybackByItemId={heroPlaybackByItemId}
         initialQuery={params?.q}
         initialSavedIds={savedRows.map((row) => row.itemId)}
         initialTag={params?.tag}

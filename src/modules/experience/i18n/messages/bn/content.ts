@@ -20,7 +20,7 @@ export const contentMessagesBn: Record<ContentKey, string> = {
   "content.footer.terms": "পরিষেবার শর্তাবলী",
   "content.footer.ethics": "গবেষণা নৈতিকতা",
   "content.footer.support": "পণ্ডিত সহায়তা",
-  "content.footer.copyright": "© 2024 অক্ষর। আলোকিত আর্কাইভ। সর্বস্বত্ব সংরক্ষিত।",
+  "content.footer.copyright": "© 2024 অক্ষর। Learn Create Impact। সর্বস্বত্ব সংরক্ষিত।",
 
   // Shared content-views copy (the archive grid and the item detail).
   "content.categoryFallback": "গবেষণা",

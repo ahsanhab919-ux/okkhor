@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AuthPage from "@/app/auth/page";
+import AuthPage from "@/app/(okhor)/auth/page";
 import { renderServer } from "@/tests/support/render-server";
 
 const router = {

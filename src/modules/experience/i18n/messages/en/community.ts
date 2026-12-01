@@ -68,7 +68,7 @@ export const communityMessages = {
   "community.reply.error": "The reply could not be posted.",
 
   "community.new.title": "Start a New Discussion",
-  "community.new.lead": "Contribute your insight to the Illuminated Archive.",
+  "community.new.lead": "Contribute your insight to Okkhor.",
 
   "community.form.title": "Title",
   "community.form.titlePlaceholder": "e.g. Rethinking the Bronze Age Collapse...",

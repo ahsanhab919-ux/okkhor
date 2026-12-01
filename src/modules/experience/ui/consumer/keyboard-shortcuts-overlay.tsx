@@ -3,7 +3,7 @@
 const SHORTCUTS = [
   { keys: ["⌘ / Ctrl", "K"], description: "Open global archive search" },
   { keys: ["?"], description: "Toggle keyboard shortcuts reference" },
-  { keys: ["G", "A"], description: "Jump to Master Archive" },
+  { keys: ["G", "A"], description: "Jump to Watch" },
   { keys: ["G", "H"], description: "Jump to Learner Home" },
   { keys: ["G", "S"], description: "Jump to Scholars Directory" },
   { keys: ["G", "C"], description: "Jump to Community Hub" },

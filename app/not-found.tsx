@@ -11,7 +11,7 @@ export default function RootNotFound() {
         </p>
         <div className="hero-actions" style={{ marginTop: 20 }}>
           <Link className="button button--primary" href="/archive">
-            Browse Master Archive
+            Go to Watch
           </Link>
           <Link className="button button--ghost" href="/">
             Return Home

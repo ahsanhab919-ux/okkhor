@@ -1,0 +1,30 @@
+Okkhor — brand assets & press kit license
+Copyright (c) 2026 Okkhor. All rights reserved.
+
+This notice covers the Okkhor brand assets in this repository: the mark, wordmark and bilingual
+wordmark, the four lockups, the app-icon set, the Open Graph card, the loader, the colour and type
+system, the motion assets under video/, the sonic logo under public/audio/, and the brand
+documentation under docs/brand/.
+
+1. Press & editorial use (granted). You may reproduce the brand assets unmodified to report on,
+   review, or describe Okkhor, and partners may use them under an agreed partnership. Use the files
+   in public/brand/ and public/audio/ as-is, and follow the clear-space, minimum-size and colour
+   rules in docs/brand/BRAND_GUIDE.md.
+
+2. Modification (not granted). Do not recolour, rotate, outline, gradient, shadow, stretch,
+   re-space or re-weight the mark or wordmark, and do not build a new lockup. Do not use the assets
+   in a way that implies endorsement of an unrelated product, service or organisation.
+
+3. Trademarks. "Okkhor", "অক্ষর" and the outlined অ mark are trademarks of Okkhor. This license
+   grants no trademark rights beyond the press and editorial use described in clause 1.
+
+4. Typefaces (separate). Manrope, Inter and Hind Siliguri are distributed under the SIL Open Font
+   License 1.1 and are not covered by this notice. No font binary is embedded in any asset here.
+
+5. Application source code (separate). The Next.js application, infrastructure and tests in this
+   repository are separate from the brand assets and are not licensed for reuse by this notice.
+
+No warranty. The brand assets are provided "as is", without warranty of any kind, express or
+implied.
+
+Publisher contacts are listed in docs/brand/PRESS_KIT.md.

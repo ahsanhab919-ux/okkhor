@@ -1,11 +1,10 @@
 "use client";
 
-import React from "react";
-import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { Icon } from "@/src/modules/experience/ui";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import {
   formatCountdown,
@@ -18,6 +17,20 @@ import {
 
 const RESEND_SECONDS = 30;
 const DEMO_OTP = "246810";
+
+const INPUT_CLASSES =
+  "w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/35 text-sm text-on-surface focus:outline-none focus:border-primary";
+const PRIMARY_BUTTON_CLASSES =
+  "w-full py-2.5 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
+const GHOST_BUTTON_CLASSES =
+  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50";
+
+const TRUST_CHIPS = ["trustOtp", "trustLogout", "trustBangla"] as const;
+const TRUST_ICONS: Record<(typeof TRUST_CHIPS)[number], string> = {
+  trustOtp: "shield",
+  trustLogout: "devices",
+  trustBangla: "translate",
+};
 
 /** The localized copy the OTP island needs, resolved server-side (`ADR-002`). */
 export type PhoneAuthFlowLabels = {
@@ -63,6 +76,10 @@ export type PhoneAuthFlowLabels = {
   requestedDestination: string;
 };
 
+/**
+ * The editorial column of the ported `okhor-new` sign-in card: the vellum hero, the phone-first
+ * promise, and the real OTP flow (`okhor-new` `SignInScreen` left panel + the app's phone auth).
+ */
 export function PhoneAuthFlow({
   credentialPanelId,
   onOtpVerified,
@@ -92,6 +109,13 @@ export function PhoneAuthFlow({
       : flowState === "otp-entry"
         ? labels.statusOtpEntry.replace("{phone}", maskPhoneNumber(normalizedPhone))
         : labels.statusSuccess);
+
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-error"
+      : statusTone === "success"
+        ? "text-primary"
+        : "text-on-surface-variant";
 
   useEffect(() => {
     if (flowState !== "otp-entry" || countdown <= 0) {
@@ -153,68 +177,71 @@ export function PhoneAuthFlow({
   }
 
   return (
-    <div className="auth-shell">
-      <section className="auth-hero-panel">
-        <p className="eyebrow eyebrow--blue">{labels.eyebrow}</p>
-        <h1>{labels.title}</h1>
-        <p className="lead">{labels.lead}</p>
+    <div className="lg:col-span-5 relative flex flex-col justify-between gap-6 p-8 bg-surface-container-low">
+      <Image
+        alt=""
+        aria-hidden
+        fill
+        sizes="(max-width: 1024px) 100vw, 42vw"
+        className="object-cover opacity-35"
+        src="/images/archive-vellum.webp"
+      />
 
-        <div className="auth-proof-grid">
-          <div className="trust-chip">
-            <Icon className="icon-sm" name="shield" />
-            <span>{labels.trustOtp}</span>
-          </div>
-          <div className="trust-chip">
-            <Icon className="icon-sm" name="community" />
-            <span>{labels.trustLogout}</span>
-          </div>
-          <div className="trust-chip">
-            <Icon className="icon-sm" name="book" />
-            <span>{labels.trustBangla}</span>
-          </div>
-        </div>
+      <div className="relative z-10 space-y-3">
+        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-tertiary">
+          {labels.eyebrow}
+        </span>
+        <h1 className="font-headline font-extrabold text-2xl leading-tight text-on-surface">
+          {labels.title}
+        </h1>
+        <p className="text-xs text-on-surface-variant leading-relaxed">{labels.lead}</p>
 
-        <div className="auth-tips">
-          <h2>{labels.tipsTitle}</h2>
-          <ul>
-            <li>{labels.tip1}</li>
-            <li>{labels.tip2}</li>
-            <li>{labels.tip3}</li>
-          </ul>
-        </div>
-      </section>
+        <ul className="space-y-2 pt-1">
+          {TRUST_CHIPS.map((key) => (
+            <li key={key} className="flex items-start gap-2 text-[11px] text-on-surface-variant">
+              <span className="material-symbols-outlined text-sm text-primary mt-0.5">
+                {TRUST_ICONS[key]}
+              </span>
+              <span>{labels[key]}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
-      <section className="auth-card">
-        <div className="auth-card__header">
+      <div className="relative z-10 p-4 rounded-xl bg-surface/85 backdrop-blur-md border border-outline-variant/30 space-y-3">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="eyebrow eyebrow--blue">
+            <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-primary">
               {flowState === "phone-entry"
                 ? labels.step1
                 : flowState === "otp-entry"
                   ? labels.step2
                   : labels.stepComplete}
-            </p>
-            <h2>{flowState === "success" ? labels.loginConfirmed : labels.secureSignIn}</h2>
+            </span>
+            <h2 className="text-sm font-bold text-on-surface">
+              {flowState === "success" ? labels.loginConfirmed : labels.secureSignIn}
+            </h2>
           </div>
-          <button className="quick-logout quick-logout--inline" type="button">
-            <Icon className="icon-sm" name="logout" />
+          <button
+            className="inline-flex items-center gap-1 text-[10px] font-bold text-on-surface-variant hover:text-on-surface transition-colors"
+            type="button"
+          >
+            <span className="material-symbols-outlined text-sm">logout</span>
             {labels.quickLogout}
           </button>
         </div>
 
-        <p
-          className={`auth-status auth-status--${statusTone}`}
-          role={statusTone === "error" ? "alert" : "status"}
-        >
+        <p className={`text-xs leading-relaxed ${statusToneClass}`} role={statusTone === "error" ? "alert" : "status"}>
           {statusMessage}
         </p>
 
         {flowState === "phone-entry" ? (
-          <div className="auth-form">
-            <label className="field field--full">
-              <span>{labels.fieldPhone}</span>
+          <div className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-on-surface-variant">{labels.fieldPhone}</span>
               <input
                 autoComplete="tel"
+                className={INPUT_CLASSES}
                 inputMode="tel"
                 name="phone"
                 onChange={(event) => setPhoneInput(event.target.value)}
@@ -223,30 +250,36 @@ export function PhoneAuthFlow({
               />
             </label>
 
-            <div className="auth-support-row">
-              <span className={`validation-pill${phoneValid ? " validation-pill--valid" : ""}`}>
+            <div className="flex items-start justify-between gap-2 text-[11px]">
+              <span className={phoneValid ? "font-bold text-primary" : "font-bold text-on-surface-variant"}>
                 {phoneValid ? labels.numberReady : labels.numberRequired}
               </span>
-              <span className="muted-copy">{labels.defaultCountryNote}</span>
+              <span className="text-on-surface-variant text-right">{labels.defaultCountryNote}</span>
             </div>
 
-            <button className="button button--primary button--large" onClick={handleRequestOtp} type="button">
+            <button className={PRIMARY_BUTTON_CLASSES} onClick={handleRequestOtp} type="button">
               {labels.sendOtp}
             </button>
           </div>
         ) : null}
 
         {flowState === "otp-entry" ? (
-          <div className="auth-form">
-            <div className="auth-proof-card">
-              <strong>{labels.codeSent}</strong>
-              <span>{maskPhoneNumber(normalizedPhone)}</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low border border-outline-variant/30">
+              <span className="material-symbols-outlined text-base text-primary">sms</span>
+              <div className="flex flex-col">
+                <strong className="text-xs font-bold text-on-surface">{labels.codeSent}</strong>
+                <span className="text-[11px] text-on-surface-variant">
+                  {maskPhoneNumber(normalizedPhone)}
+                </span>
+              </div>
             </div>
 
-            <label className="field field--full">
-              <span>{labels.fieldOtp}</span>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-on-surface-variant">{labels.fieldOtp}</span>
               <input
                 autoComplete="one-time-code"
+                className={INPUT_CLASSES}
                 inputMode="numeric"
                 maxLength={6}
                 name="otp"
@@ -256,9 +289,11 @@ export function PhoneAuthFlow({
               />
             </label>
 
-            <div className="auth-support-row">
-              <span className="validation-pill">{labels.demoOtp.replace("{code}", DEMO_OTP)}</span>
-              <span className="muted-copy">
+            <div className="flex items-start justify-between gap-2 text-[11px]">
+              <span className="font-bold text-primary">
+                {labels.demoOtp.replace("{code}", DEMO_OTP)}
+              </span>
+              <span className="text-on-surface-variant text-right">
                 {labels.resendIn.replace(
                   "{time}",
                   countdown > 0 ? formatCountdown(countdown) : labels.resendNow,
@@ -266,46 +301,64 @@ export function PhoneAuthFlow({
               </span>
             </div>
 
-            <div className="hero-actions hero-actions--stackable">
-              <button className="button button--primary button--large" onClick={handleVerifyOtp} type="button">
+            <div className="space-y-2">
+              <button className={PRIMARY_BUTTON_CLASSES} onClick={handleVerifyOtp} type="button">
                 {labels.verifyContinue}
               </button>
-              <button
-                className="button button--ghost button--large"
-                disabled={countdown > 0}
-                onClick={handleResend}
-                type="button"
-              >
-                {labels.resendOtp}
-              </button>
-              <button className="button button--ghost button--large" onClick={handleReset} type="button">
-                {labels.changeNumber}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  className={GHOST_BUTTON_CLASSES}
+                  disabled={countdown > 0}
+                  onClick={handleResend}
+                  type="button"
+                >
+                  {labels.resendOtp}
+                </button>
+                <button className={GHOST_BUTTON_CLASSES} onClick={handleReset} type="button">
+                  {labels.changeNumber}
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
 
         {flowState === "success" ? (
-          <div className="auth-form">
-            <div className="auth-proof-card auth-proof-card--success">
-              <Icon className="icon-sm" name="check" />
-              <div>
-                <strong>{labels.loginSuccessful}</strong>
-                <span>{labels.successNote.replace("{phone}", maskPhoneNumber(normalizedPhone))}</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low border border-primary/40">
+              <span className="material-symbols-outlined text-base text-primary">check_circle</span>
+              <div className="flex flex-col">
+                <strong className="text-xs font-bold text-on-surface">
+                  {labels.loginSuccessful}
+                </strong>
+                <span className="text-[11px] text-on-surface-variant">
+                  {labels.successNote.replace("{phone}", maskPhoneNumber(normalizedPhone))}
+                </span>
               </div>
             </div>
 
-            <div className="auth-next-actions">
-              <Link className="button button--primary button--large" href={credentialPanelId ? `#${credentialPanelId}` : "#"}>
-                {labels.continueToSignIn}
-              </Link>
-              <span className="validation-pill">
-                {labels.requestedDestination.replace("{path}", nextPath)}
-              </span>
-            </div>
+            <Link
+              className="block text-center w-full py-2.5 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity"
+              href={credentialPanelId ? `#${credentialPanelId}` : "#"}
+            >
+              {labels.continueToSignIn}
+            </Link>
+            <span className="block text-[11px] text-on-surface-variant text-center">
+              {labels.requestedDestination.replace("{path}", nextPath)}
+            </span>
           </div>
         ) : null}
-      </section>
+      </div>
+
+      <div className="relative z-10 p-4 rounded-xl bg-surface/85 backdrop-blur-md border border-outline-variant/30 space-y-2">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.15em] text-tertiary">
+          {labels.tipsTitle}
+        </h2>
+        <ul className="list-disc pl-4 space-y-1 text-[11px] text-on-surface-variant">
+          <li>{labels.tip1}</li>
+          <li>{labels.tip2}</li>
+          <li>{labels.tip3}</li>
+        </ul>
+      </div>
     </div>
   );
 }

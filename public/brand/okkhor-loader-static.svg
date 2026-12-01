@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44" role="img" aria-labelledby="okkhor-loader-title">
+  <title id="okkhor-loader-title">Okkhor — loading (still)</title>
+  <!--
+    Okkhor brand loader — still (requirement M8). The reduced-motion twin of okkhor-loader.svg:
+    the identical ring, held still. Use this wherever motion is not permitted or not wanted.
+  -->
+  <circle cx="22" cy="22" r="20" fill="none" stroke="#adc6ff" stroke-width="4" stroke-dasharray="94.25 31.42"/>
+</svg>

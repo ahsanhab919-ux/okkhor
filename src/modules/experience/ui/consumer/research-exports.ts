@@ -49,7 +49,7 @@ export function buildResearchBibtex(item: ExportableResearchItem): string {
     `@article{${key},`,
     `  title = {${item.title.replace(/[{}]/g, "")}},`,
     `  author = {${item.authorName.replace(/[{}]/g, "")}},`,
-    `  journal = {Journal Club Asia / Okkhor Illuminated Archive},`,
+    `  journal = {Journal Club Asia / Okkhor},`,
     `  year = {${year}},`,
     `  keywords = {${item.tags.join(", ")}},`,
     ...(item.sourceUrl ? [`  url = {${item.sourceUrl}},`] : []),

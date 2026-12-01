@@ -67,7 +67,7 @@ export type ScholarOsShellLabels = {
   sidebarIcon: string;
   returnToArchiveTitle: string;
   newUpload: string;
-  masterArchive: string;
+  allEpisodes: string;
   support: string;
   exit: string;
   backToArchive: string;

@@ -1,0 +1,91 @@
+{
+  "name": "okkhor-content-export-presets",
+  "version": "1.0.0",
+  "date": "2026-12-01",
+  "source": "docs/plans/2026-12-01-brand-asset-ecosystem.md",
+  "refs": {
+    "brandGuide": "docs/brand/BRAND_GUIDE.md",
+    "safeZones": "docs/brand/BRAND_GUIDE.md#12-safe-zones--sizes-d7-c7",
+    "safeZoneSheet": "docs/brand/safe-zones.html",
+    "captionStyle": "docs/brand/BRAND_GUIDE.md#11-caption--subtitle-style-c3",
+    "thumbnailSet": "docs/brand/BRAND_GUIDE.md#10-thumbnail--poster-set-c2",
+    "exportPresetsDoc": "docs/brand/EXPORT_PRESETS.md",
+    "themeTokens": "app/(okhor)/theme.css"
+  },
+  "masters": {
+    "mark": "public/brand/okkhor-mark.svg",
+    "wordmark": "public/brand/okkhor-wordmark.svg",
+    "wordmarkBilingual": "public/brand/okkhor-wordmark-bilingual.svg",
+    "sonicLogo": "public/audio/okkhor-sonic-logo.wav",
+    "motionLandscape": { "project": "video/opening-sequence", "canvas": [1920, 1080] },
+    "motionVertical": { "project": "video/opening-sequence-vertical", "canvas": [1080, 1920] }
+  },
+  "presets": [
+    {
+      "id": "16x9",
+      "ratio": "16:9",
+      "canvas": [1920, 1080],
+      "use": "YouTube long-form, site trailer, episodes",
+      "source": "motionLandscape",
+      "crop": null,
+      "safe": { "titleSafe": { "x": [0.1, 0.9], "y": [0.1, 0.9] }, "chromeBottomRatio": 0.12 },
+      "captions": { "align": "center", "position": "50%", "line": "88%" },
+      "poster": { "suffix": "thumb-16x9", "format": "webp" },
+      "naming": "okkhor-ep-<id>-16x9.<ext>"
+    },
+    {
+      "id": "9x16",
+      "ratio": "9:16",
+      "canvas": [1080, 1920],
+      "use": "Reels, Stories, Shorts, mobile feed",
+      "source": "motionVertical",
+      "crop": null,
+      "safe": {
+        "platformZones": true,
+        "allPlatform": {
+          "y": [288, 1248],
+          "upperX": [120, 888],
+          "upperMaxY": 840,
+          "lowerX": [120, 780]
+        }
+      },
+      "captions": { "align": "center", "position": "50%", "line": "88%" },
+      "poster": { "suffix": "cover-9x16", "format": "webp" },
+      "naming": "okkhor-ep-<id>-9x16.<ext>"
+    },
+    {
+      "id": "4x5",
+      "ratio": "4:5",
+      "canvas": [1080, 1350],
+      "use": "Instagram / Facebook / LinkedIn feed",
+      "source": "motionVertical",
+      "crop": { "from": [1080, 1920], "to": [1080, 1350], "offset": [0, 285] },
+      "safe": { "titleSafe": { "x": [0.1, 0.9], "y": [0.1, 0.9] }, "gridCrop1x1": true },
+      "captions": { "align": "center", "position": "50%", "line": "88%" },
+      "poster": { "suffix": "poster-4x5", "format": "webp" },
+      "naming": "okkhor-ep-<id>-4x5.<ext>"
+    },
+    {
+      "id": "1x1",
+      "ratio": "1:1",
+      "canvas": [1080, 1080],
+      "use": "Quote cards, profile campaigns",
+      "source": "motionVertical",
+      "crop": { "from": [1080, 1920], "to": [1080, 1080], "offset": [0, 420] },
+      "safe": { "titleSafe": { "x": [0.1, 0.9], "y": [0.1, 0.9] } },
+      "captions": { "align": "center", "position": "50%", "line": "88%" },
+      "poster": { "suffix": "square", "format": "webp" },
+      "naming": "okkhor-ep-<id>-1x1.<ext>"
+    }
+  ],
+  "delivery": {
+    "video": {
+      "mp4": { "codec": "h264", "profile": "high", "pixFmt": "yuv420p", "crf": 20, "preset": "slow", "movflags": ["+faststart"] },
+      "webm": { "codec": "vp9", "crf": 32, "audio": "opus" }
+    },
+    "audio": { "codec": "aac", "bitrate": "192k" },
+    "poster": { "format": "webp", "quality": 80, "maxBytes": 120000 },
+    "captions": { "formats": ["vtt", "srt"], "burnIn": false },
+    "soundLoadBearing": false
+  }
+}

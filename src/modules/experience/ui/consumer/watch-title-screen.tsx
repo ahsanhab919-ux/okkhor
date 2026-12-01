@@ -1,0 +1,495 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+
+import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
+
+import type { ArchiveCardItem } from "./catalog-types";
+import type { PlaybackSource } from "./playback-source";
+import {
+  buildResearchBibtex,
+  downloadResearchBibtex,
+  downloadResearchMonographHtml,
+  downloadResearchNotesMarkdown,
+} from "./research-exports";
+import { WatchPlayer, type WatchPlayerTrack } from "./watch-player";
+
+/** The title, resolved to plain strings by the server page (`ADR-002`). */
+export type WatchTitleView = {
+  id: string;
+  title: string;
+  discipline: string;
+  durationSeconds?: number;
+  publishedAt: string;
+  accessLevel: "free" | "members_only";
+  posterSrc: string;
+  captions: WatchPlayerTrack[];
+  notesEn: string;
+  notesBn: string;
+  abstract: string;
+  summaryBn: string;
+  authorName: string;
+  tags: string[];
+};
+
+/** The source paper behind the video; its link opens the original study. */
+export type WatchTitlePaper = {
+  title: string;
+  abstract: string;
+  summaryBn: string;
+  sourceUrl?: string;
+};
+
+type Tab = "overview" | "notes" | "paper";
+
+type StudyNote = { id: string; text: string; createdAt: string };
+
+function formatRuntime(seconds?: number): string {
+  if (!seconds || seconds <= 0) {
+    return "—";
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+
+  return minutes > 0 ? `${minutes}m ${rest.toString().padStart(2, "0")}s` : `${rest}s`;
+}
+
+/**
+ * The title page. Video first: the player is the top of the page and the only default view. Reading
+ * material lives in three explicit tabs, so no reading-only mode is ever the landing state.
+ */
+export function WatchTitleScreen({
+  title,
+  paper,
+  related,
+  initialSaved,
+  isAuthenticated,
+  playback,
+  nextUp,
+}: {
+  title: WatchTitleView;
+  paper: WatchTitlePaper;
+  related: ArchiveCardItem[];
+  initialSaved: boolean;
+  isAuthenticated: boolean;
+  playback: PlaybackSource;
+  nextUp?: { id: string; title: string; posterSrc: string };
+}) {
+  const { showToast } = useScholarOsChrome();
+  const [tab, setTab] = useState<Tab>("overview");
+  const [saved, setSaved] = useState(initialSaved);
+  const [saving, setSaving] = useState(false);
+  const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [noteDraft, setNoteDraft] = useState("");
+
+  const locked = title.accessLevel === "members_only" && !isAuthenticated;
+
+  const exportable = {
+    id: title.id,
+    title: paper.title,
+    abstract: paper.abstract,
+    summaryBn: paper.summaryBn,
+    authorName: title.authorName,
+    tags: title.tags,
+    publishedAt: title.publishedAt,
+    sourceUrl: paper.sourceUrl,
+  };
+
+  async function handleToggleSave() {
+    if (saving) {
+      return;
+    }
+
+    if (!isAuthenticated) {
+      showToast("Sign in to save this to your library.", "info");
+
+      return;
+    }
+
+    const next = !saved;
+    setSaving(true);
+    setSaved(next);
+
+    try {
+      const response = next
+        ? await fetch("/api/library/items", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ itemId: title.id }),
+          })
+        : await fetch(`/api/library/items/${encodeURIComponent(title.id)}`, {
+            method: "DELETE",
+            credentials: "include",
+          });
+
+      if (!response.ok) {
+        throw new Error("Save toggle failed");
+      }
+
+      showToast(next ? "Saved to your library." : "Removed from your library.", "success");
+    } catch {
+      setSaved(saved);
+      showToast("Could not update your library right now.", "warning");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleAddNote(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = noteDraft.trim();
+
+    if (!trimmed) {
+      return;
+    }
+
+    setNotes((prev) => [
+      { id: `note-${Date.now()}`, text: trimmed, createdAt: new Date().toISOString() },
+      ...prev,
+    ]);
+    setNoteDraft("");
+    showToast("Study note added.", "success");
+  }
+
+  const tabs: readonly [Tab, string][] = [
+    ["overview", "Overview"],
+    ["notes", "Notes"],
+    ["paper", "Paper"],
+  ];
+
+  return (
+    <>
+      <div className="mb-5">
+        <Link
+          href="/archive"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
+        >
+          <span className="material-symbols-outlined text-base">arrow_back</span>
+          <span>Back to Watch</span>
+        </Link>
+      </div>
+
+      <section className="mb-8">
+        {locked ? (
+          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
+            <Image
+              src={title.posterSrc}
+              alt={title.title}
+              fill
+              sizes="100vw"
+              className="object-cover opacity-30"
+            />
+            <div className="relative px-6 text-center">
+              <span className="material-symbols-outlined text-4xl text-on-surface-variant">
+                lock
+              </span>
+              <p className="mt-2 font-headline font-bold text-on-surface">
+                This video is for members
+              </p>
+              <Link
+                href={`/auth?next=${encodeURIComponent(`/archive/${title.id}`)}`}
+                className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary-container"
+              >
+                Sign in to watch
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <WatchPlayer
+            id={title.id}
+            title={title.title}
+            posterSrc={title.posterSrc}
+            source={playback}
+            captions={title.captions}
+            nextUp={nextUp}
+          />
+        )}
+
+        <div className="mt-5">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+              {title.discipline}
+            </span>
+            <span className="rounded-full bg-surface-container-high px-2.5 py-0.5 text-[11px] font-bold text-on-surface-variant">
+              {formatRuntime(title.durationSeconds)}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                title.accessLevel === "free"
+                  ? "bg-primary text-on-primary-container"
+                  : "bg-surface-container-high text-on-surface"
+              }`}
+            >
+              {title.accessLevel === "free" ? "Free" : "Members"}
+            </span>
+          </div>
+
+          <h1 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-4xl">
+            {title.title}
+          </h1>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-on-surface-variant">
+              {title.authorName} · Published {title.publishedAt.slice(0, 10)}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleToggleSave()}
+              disabled={saving}
+              aria-busy={saving}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
+                saved
+                  ? "border-primary bg-primary text-on-primary-container"
+                  : "border-outline-variant/25 bg-surface-container-high text-on-surface hover:border-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-base">
+                {saved ? "bookmark_added" : "bookmark_add"}
+              </span>
+              <span>{saved ? "Saved in Library" : "Save"}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div role="tablist" aria-label="Title details" className="mb-6 inline-flex gap-1 rounded-xl bg-surface-container-low p-1">
+        {tabs.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => setTab(value)}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+              tab === value
+                ? "bg-primary text-on-primary-container"
+                : "text-on-surface-variant hover:text-on-surface"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          <section className="space-y-6 xl:col-span-8">
+            <div className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
+              <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                Synopsis
+              </h2>
+              <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+                {title.abstract || title.summaryBn}
+              </p>
+            </div>
+          </section>
+
+          <aside className="xl:col-span-4">
+            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
+              <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                <span className="material-symbols-outlined text-lg text-primary">menu_book</span>
+                Source paper
+              </h2>
+              <p className="text-sm font-bold text-on-surface">{paper.title}</p>
+              <p className="mt-2 whitespace-pre-line text-xs text-on-surface-variant">
+                {paper.abstract}
+              </p>
+              {paper.sourceUrl ? (
+                <a
+                  href={paper.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-outline-variant/25 bg-surface-container-high px-4 py-2.5 text-xs font-bold text-primary transition-colors hover:border-primary"
+                >
+                  <span className="material-symbols-outlined text-base">open_in_new</span>
+                  <span>Open the original paper</span>
+                </a>
+              ) : (
+                <p className="mt-3 text-[11px] text-on-surface-variant">
+                  The official paper link is being verified.
+                </p>
+              )}
+            </section>
+          </aside>
+        </div>
+      )}
+
+      {tab === "notes" && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          <div className="space-y-5 xl:col-span-8">
+            {title.notesBn && (
+              <section className="rounded-2xl border border-primary/25 bg-surface-container p-6">
+                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
+                  বাংলা নোট
+                </h2>
+                <p className="whitespace-pre-line font-bangla text-base leading-relaxed text-on-surface">
+                  {title.notesBn}
+                </p>
+              </section>
+            )}
+
+            {title.notesEn && (
+              <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
+                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                  English notes
+                </h2>
+                <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+                  {title.notesEn}
+                </p>
+              </section>
+            )}
+          </div>
+
+          <aside className="xl:col-span-4">
+            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                  <span className="material-symbols-outlined text-lg text-primary">edit_note</span>
+                  Study Notes
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadResearchNotesMarkdown(exportable, notes);
+                    showToast("Exported study notes as Markdown.", "success");
+                  }}
+                  className="text-xs font-bold text-primary hover:underline"
+                >
+                  Export .md
+                </button>
+              </div>
+
+              <form onSubmit={handleAddNote} className="mb-4 space-y-2">
+                <textarea
+                  aria-label="Add a study note"
+                  rows={3}
+                  value={noteDraft}
+                  onChange={(event) => setNoteDraft(event.target.value)}
+                  placeholder="Capture a key takeaway, question, or citation note…"
+                  className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-high py-2 text-xs font-bold text-on-surface transition-colors hover:border-primary"
+                >
+                  Add Note
+                </button>
+              </form>
+
+              {notes.length === 0 ? (
+                <p className="text-xs text-on-surface-variant">
+                  Notes stay in this session and can be exported anytime as Markdown.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {notes.map((note) => (
+                    <li
+                      key={note.id}
+                      className="rounded-xl border border-outline-variant/15 bg-surface-container-low p-3 text-xs text-on-surface"
+                    >
+                      <p>{note.text}</p>
+                      <span className="mt-1 block text-[10px] text-on-surface-variant">
+                        {note.createdAt.slice(11, 16)} UTC
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </aside>
+        </div>
+      )}
+
+      {tab === "paper" && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          <div className="space-y-5 xl:col-span-8">
+            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
+              <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                English abstract
+              </h2>
+              <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+                {paper.abstract}
+              </p>
+            </section>
+
+            {paper.summaryBn && (
+              <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
+                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
+                  সারসংক্ষেপ
+                </h2>
+                <p className="whitespace-pre-line font-bangla text-sm leading-relaxed text-on-surface">
+                  {paper.summaryBn}
+                </p>
+              </section>
+            )}
+          </div>
+
+          <aside className="xl:col-span-4">
+            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
+              <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                <span className="material-symbols-outlined text-lg text-tertiary">download</span>
+                Cite and export
+              </h2>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadResearchBibtex(exportable);
+                    showToast("Downloaded BibTeX citation.", "success");
+                  }}
+                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
+                >
+                  BibTeX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadResearchMonographHtml(exportable);
+                    showToast("Downloaded printable monograph.", "success");
+                  }}
+                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
+                >
+                  Export HTML
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(buildResearchBibtex(exportable));
+                    showToast("Citation copied to clipboard.", "info");
+                  }}
+                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
+                >
+                  Copy Cite
+                </button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      )}
+
+      {related.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-3 font-headline text-sm font-bold text-on-surface">More like this</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {related.map((entry) => (
+              <Link
+                key={entry.id}
+                href={`/archive/${entry.id}`}
+                className="block rounded-xl border border-outline-variant/15 bg-surface-container-low p-3 transition-colors hover:border-primary/40"
+              >
+                <div className="line-clamp-2 text-xs font-bold text-on-surface">{entry.title}</div>
+                <div className="mt-1 text-[11px] text-on-surface-variant">
+                  {entry.authorName} · {entry.tags.slice(0, 2).join(", ")}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

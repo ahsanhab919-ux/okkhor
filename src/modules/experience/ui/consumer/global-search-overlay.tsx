@@ -14,7 +14,7 @@ type SearchResultRow = {
 };
 
 const QUICK_DESTINATIONS = [
-  { label: "Master Archive", href: "/archive", icon: "auto_stories", hint: "Browse research monographs", requiresAuth: false },
+  { label: "Watch", href: "/archive", icon: "auto_stories", hint: "Browse the video catalog", requiresAuth: false },
   { label: "Scholars Directory", href: "/scholars", icon: "school", hint: "Explore verified researchers", requiresAuth: false },
   { label: "Learner Home", href: "/home", icon: "home", hint: "Personalized reading desk", requiresAuth: true },
   { label: "Community Hub", href: "/community", icon: "forum", hint: "Peer discussions & debates", requiresAuth: true },
@@ -196,7 +196,7 @@ export function GlobalSearchOverlay({
                   onClick={() => navigateTo(fullSearchHref(query.trim()))}
                   className="mt-3 px-3.5 py-1.5 rounded-lg bg-primary/15 text-primary text-xs font-bold"
                 >
-                  {isAuthenticated ? "Open Full Search Page" : "Filter Master Archive"}
+                  {isAuthenticated ? "Open Full Search Page" : "Browse Watch"}
                 </button>
               </div>
             ) : (

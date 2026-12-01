@@ -1,0 +1,168 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"speaker","type":"string","label":"Speaker","default":"Dr. Ayesha Rahman"},
+    {"id":"researchTitle","type":"string","label":"Research title","default":"Reading the Sediment Record"},
+    {"id":"source","type":"string","label":"Source","default":"Journal of Sedimentology 18(3)"},
+    {"id":"publicationYear","type":"string","label":"Publication year","default":"2024"}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Overlay family 1 — lower-third, 9:16. Burn-in only (M7, C4).
+         Transparent frame: this renders with alpha so it composites over vertical footage. */
+      :root {
+        --ink: #0f172a;
+        --mark: #1d4ed8;
+        --warm: #d97706;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --scrim: rgba(15, 23, 42, 0.82);
+        --hair: rgba(244, 246, 251, 0.08);
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        font-family: var(--font-display);
+        -webkit-font-smoothing: antialiased;
+      }
+      /* A bottom band inside the 9:16 safe area. The band intersection across Shorts, Reels
+         and TikTok is x 120–780 (TikTok's lower band caps the right edge at 780), bottom 1248. */
+      .lt {
+        position: absolute;
+        left: 120px;
+        right: 300px;
+        bottom: 672px;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 28px 32px;
+        border-radius: 16px;
+        background: var(--scrim);
+        border: 1px solid var(--hair);
+      }
+      .mark {
+        display: block;
+        width: 52px;
+        height: 37px;
+        flex: none;
+      }
+      .ink {
+        fill: var(--mark);
+      }
+      .accent {
+        width: 6px;
+        height: 78px;
+        border-radius: 4px;
+        background: var(--warm);
+        transform-origin: 50% 100%;
+        flex: none;
+      }
+      .body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .who {
+        font-size: 42px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1;
+        color: var(--terminal-ink);
+      }
+      .what {
+        font-size: 28px;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        line-height: 1.15;
+        color: var(--terminal-soft);
+      }
+      /* The attribution line — source · year. 28 px holds the reading-type floor (C4). */
+      .src {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        line-height: 1.15;
+        color: var(--terminal-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-lower-third"
+      data-start="0"
+      data-duration="4"
+      data-width="1080"
+      data-height="1920"
+    >
+      <div class="lt" id="lt">
+        <svg class="mark" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+          <path
+            class="ink"
+            transform="translate(0 660)"
+            d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+          />
+        </svg>
+        <div class="accent" id="lt-accent"></div>
+        <div class="body">
+          <div class="who" id="lt-who">Dr. Ayesha Rahman</div>
+          <div class="what" id="lt-what">Reading the Sediment Record</div>
+          <div class="src" id="lt-src">Journal of Sedimentology 18(3) · 2024</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* Data contract (C4) — text comes from variables, never hard-coded. */
+      (function () {
+        var v =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        document.getElementById("lt-who").textContent = v.speaker || "";
+        document.getElementById("lt-what").textContent = v.researchTitle || "";
+        var source = v.source || "";
+        var year = v.publicationYear || "";
+        document.getElementById("lt-src").textContent =
+          source + (year ? (source ? " · " : "") + year : "");
+      })();
+
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      tl.from("#lt", { y: 44, opacity: 0, duration: 0.5, ease: "power3.out" }, 0.15);
+      tl.from("#lt-accent", { scaleY: 0, duration: 0.4, ease: "expo.out" }, 0.32);
+      tl.from("#lt-who", { y: 16, opacity: 0, duration: 0.4, ease: "power2.out" }, 0.4);
+      tl.from("#lt-what", { y: 14, opacity: 0, duration: 0.42, ease: "power2.out" }, 0.52);
+      tl.from("#lt-src", { y: 12, opacity: 0, duration: 0.4, ease: "power2.out" }, 0.62);
+      tl.to("#lt", { y: 30, opacity: 0, duration: 0.4, ease: "power2.in" }, 3.5);
+
+      window.__timelines["ok-overlay-lower-third"] = tl;
+    </script>
+  </body>
+</html>

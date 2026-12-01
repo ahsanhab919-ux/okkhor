@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { getPublishedItem, listPublishedItems } from "@/src/modules/content/application/content-service";
-import { EpisodeDetailScreen, type ArchiveCardItem } from "@/src/modules/experience/ui/consumer";
+import {
+  getPublishedItem,
+  listPublishedItems,
+} from "@/src/modules/content/application/content-service";
+import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
+import type { ArchiveCardItem } from "@/src/modules/experience/ui/consumer/catalog-types";
+import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
+import { resolvePlaybackSource } from "@/src/modules/experience/ui/consumer/playback-source";
+import { WatchTitleScreen } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { isItemSaved } from "@/src/modules/library/application/library-service";
 
@@ -11,6 +18,11 @@ import { getSettingsViewer } from "../../../settings-session";
 import { ConsumerShellServer } from "../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
+
+const CAPTION_LABELS: Record<"bn" | "en", string> = {
+  en: "English",
+  bn: "বাংলা",
+};
 
 export async function generateMetadata({
   params,
@@ -22,7 +34,7 @@ export async function generateMetadata({
   try {
     const item = await getPublishedItem(id);
     return {
-      title: `${item.title} · Okkhor Archive`,
+      title: `${item.title} · Okkhor`,
       description: item.abstract.slice(0, 160),
     };
   } catch {
@@ -30,7 +42,14 @@ export async function generateMetadata({
   }
 }
 
-export default async function ArchiveEpisodeDetailPage({
+/**
+ * The public Watch title page. The catalog links a published monograph by its own id, so this page
+ * resolves the monograph first and then the episode that explains it (`researchItemId`), keeping a
+ * single id space for `/archive/{id}`. The episode resolves to plain strings for the player island
+ * (`ADR-002`); a monograph with no published episode still renders its tabs, with the poster state
+ * instead of a video.
+ */
+export default async function ArchiveTitlePage({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -44,11 +63,16 @@ export default async function ArchiveEpisodeDetailPage({
     notFound();
   }
 
-  const [viewer, publishedPage] = await Promise.all([
+  const [viewer, publishedPage, episodePage] = await Promise.all([
     getSettingsViewer(),
     listPublishedItems({ limit: 30 }),
+    listPublishedEpisodes({ limit: 50 }),
   ]);
   const published = publishedPage.items;
+  const episodesByItemId = new Map(
+    episodePage.episodes.map((entry) => [entry.researchItemId, entry]),
+  );
+  const episode = episodesByItemId.get(item.id);
 
   const itemTags = new Set(item.tags.map((tag) => tag.toLowerCase()));
   const relatedRaw = published
@@ -72,7 +96,7 @@ export default async function ArchiveEpisodeDetailPage({
       : Promise.resolve(false),
   ]);
 
-  const authorMap = new Map(profiles.map((p) => [p.id, p.displayName]));
+  const authorMap = new Map(profiles.map((profile) => [profile.id, profile.displayName]));
 
   const toCard = (entry: typeof item): ArchiveCardItem => ({
     id: entry.id,
@@ -87,13 +111,57 @@ export default async function ArchiveEpisodeDetailPage({
     sourceUrl: entry.sourceUrl,
   });
 
+  const captions = (episode?.captionTracks ?? [])
+    .filter((track) => Boolean(track.providerReference))
+    .map((track) => ({
+      language: track.language,
+      label: CAPTION_LABELS[track.language],
+      src: track.providerReference as string,
+    }));
+
+  const nextUpItem = relatedRaw.find((candidate) => episodesByItemId.has(candidate.id));
+
   return (
     <ConsumerShellServer>
-      <EpisodeDetailScreen
+      <WatchTitleScreen
+        title={{
+          id: item.id,
+          title: item.title,
+          discipline: item.tags[0] ?? "General",
+          durationSeconds: episode?.durationSeconds,
+          publishedAt: item.publishedAt ?? item.createdAt,
+          accessLevel: episode?.accessLevel ?? "free",
+          posterSrc: resolveResearchCover(item),
+          captions,
+          notesEn: episode?.notesEn ?? "",
+          notesBn: episode?.notesBn ?? "",
+          abstract: item.abstract,
+          summaryBn: item.summaryBn,
+          authorName: toCard(item).authorName,
+          tags: item.tags,
+        }}
+        paper={{
+          title: item.title,
+          abstract: item.abstract,
+          summaryBn: item.summaryBn,
+          sourceUrl: item.sourceUrl,
+        }}
+        related={relatedRaw.map(toCard)}
         initialSaved={saved}
         isAuthenticated={Boolean(viewer)}
-        item={toCard(item)}
-        relatedItems={relatedRaw.map(toCard)}
+        playback={resolvePlaybackSource({
+          videoProvider: episode?.videoProvider,
+          videoReference: episode?.videoReference,
+        })}
+        nextUp={
+          nextUpItem
+            ? {
+                id: nextUpItem.id,
+                title: nextUpItem.title,
+                posterSrc: resolveResearchCover(nextUpItem),
+              }
+            : undefined
+        }
       />
     </ConsumerShellServer>
   );

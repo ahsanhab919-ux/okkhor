@@ -42,6 +42,19 @@
   --okkhor-error-container: #fee2e2;
   --okkhor-on-error: #ffffff;
   --okkhor-on-error-container: #991b1b;
+
+  /*
+   * Motion language (G10) — the single source of timing and easing for the shell. Every
+   * transition and entrance animation consumes these; nothing hard-codes a duration or curve.
+   * Theme-independent, so they live on `:root` only. The brand motion matrix (M1–M10) is the
+   * reference for what may move and how.
+   */
+  --okkhor-motion-duration-instant: 120ms;
+  --okkhor-motion-duration-fast: 180ms;
+  --okkhor-motion-duration-base: 240ms;
+  --okkhor-motion-duration-slow: 320ms;
+  --okkhor-motion-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --okkhor-motion-ease-out: ease-out;
 }
 
 .dark {
@@ -208,8 +221,90 @@
 }
 
 .animate-okkhor-slide-up {
-  animation: okkhor-slide-up 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: okkhor-slide-up var(--okkhor-motion-duration-base) var(--okkhor-motion-ease-standard) forwards;
 }
 .animate-okkhor-fade-in {
-  animation: okkhor-fade-in 180ms ease-out forwards;
+  animation: okkhor-fade-in var(--okkhor-motion-duration-fast) var(--okkhor-motion-ease-out) forwards;
+}
+
+/*
+ * G6 — route / scene enter. `app/(okhor)/template.tsx` remounts this wrapper on every navigation
+ * inside the shell. Opacity-only by design: a transform here would establish a containing block
+ * and detach the player's `position: fixed` overlays from the viewport, so the enter is a pure fade.
+ */
+.okhor-route-enter {
+  animation: okkhor-fade-in var(--okkhor-motion-duration-base) var(--okkhor-motion-ease-out) both;
+}
+
+/*
+ * S1 — buffering indicator, the brand loading ring (M8).
+ * The ring is the shipped brand loader asset (`/brand/okkhor-loader.svg`), not a redraw: the SVG
+ * carries the exact geometry (44px / 4px weight / 270° head), the 900ms linear spin, and its own
+ * `prefers-reduced-motion` still path. Rendering and timings live in `watch-player.tsx`; see
+ * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ */
+.okkhor-buffer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--okkhor-motion-duration-fast) var(--okkhor-motion-ease-out),
+    visibility 0s linear var(--okkhor-motion-duration-fast);
+}
+.okkhor-buffer-scrim[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--okkhor-motion-duration-fast) var(--okkhor-motion-ease-out);
+}
+
+.okkhor-buffer-ring {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.okkhor-buffer-label {
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* Rotation is the one motion that reliably triggers vestibular discomfort — hold it still. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-okkhor-slide-up,
+  .animate-okkhor-fade-in,
+  .okhor-route-enter {
+    animation: none;
+  }
+  .okkhor-buffer-label {
+    animation: okkhor-fade-in 1200ms ease-in-out infinite alternate;
+  }
+}
+
+/*
+ * C3 — caption & subtitle style. One style for every track (বাংলা + English), applied to the
+ * player's native `<track>` cues. Captions are never burned in: the picture is authored without
+ * them and this block is the only place their look is defined, so the burned-in frame and the
+ * player frame stay identical. `::cue` supports only a subset of properties (no padding, margin
+ * or border-radius), so legibility comes from the scrim, the text-shadow ring and the type size.
+ * Full spec: docs/brand/BRAND_GUIDE.md §11.
+ */
+.okhor-shell-root video::cue {
+  font-family: var(--font-bangla-family), var(--font-inter), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: clamp(16px, 2.4vw, 26px);
+  line-height: 1.35;
+  color: #f4f6fb; /* --okkhor-surface: paper, on the dark scrim */
+  background: rgb(0 0 0 / 0.72);
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 0.9),
+    0 0 8px rgb(0 0 0 / 0.55);
+  white-space: pre-line;
 }

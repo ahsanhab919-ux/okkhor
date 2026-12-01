@@ -8,10 +8,22 @@ export const identityMessages = {
   "identity.auth.language": "English",
   "identity.auth.welcome": "Welcome",
   "identity.auth.intro": "Access the illuminated archives of collective knowledge.",
-  "identity.auth.copyright": "© 2024 Okkhor. The Illuminated Archive.",
+  "identity.auth.copyright": "© 2024 Okkhor. Learn Create Impact.",
   "identity.auth.footerPrivacy": "Privacy Policy",
   "identity.auth.footerTerms": "Terms of Service",
   "identity.auth.footerHelp": "Help Center",
+  "identity.auth.landingLink": "Landing Page",
+  "identity.auth.federatedNote": "Okkhor Federated Authentication • End-to-End Archival Integrity",
+  "identity.auth.signInTitle": "Sign In to Okkhor",
+  "identity.auth.signInLead":
+    "Access your illuminated monographs, saved paths, and peer discussions.",
+  "identity.auth.forgotPassword": "Forgot Password?",
+  "identity.auth.rememberSession": "Remember my session for 30 days",
+  "identity.auth.orContinueWith": "Or continue with",
+  "identity.auth.federatedUnavailable":
+    "Federated sign-in isn't enabled for this workspace yet. Use your phone OTP or password.",
+  "identity.auth.newToArchive": "New to Okkhor?",
+  "identity.auth.createAccount": "Create an account",
 
   // phone-auth-flow.tsx — the OTP sign-in island.
   "identity.phone.eyebrow": "Phone-First Access",

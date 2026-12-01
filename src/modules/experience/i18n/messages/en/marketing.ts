@@ -35,7 +35,7 @@ export const marketingMessages = {
   "marketing.home.footerTerms": "Terms of Service",
   "marketing.home.footerEthics": "Research Ethics",
   "marketing.home.footerSupport": "Scholar Support",
-  "marketing.home.copyright": "© 2024 Okkhor. The Illuminated Archive. All Rights Reserved.",
+  "marketing.home.copyright": "© 2024 Okkhor. Learn Create Impact. All Rights Reserved.",
 
   // Learning path (`app/learning/page.tsx`).
   "marketing.learning.eyebrow": "Learning Path",

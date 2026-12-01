@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* The 9:16 overlay-kit review reel (M7). It mounts the five overlay families back to back
+         over a neutral ground so the whole kit can be seen and gated in one pass. The shipped
+         assets are the five alpha overlays in compositions/ — this reel is the index. */
+      :root {
+        --mark: #1d4ed8;
+        --terminal: #000000;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--terminal);
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+      }
+      .ground {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+            760px 1000px at 30% 82%,
+            rgba(29, 78, 216, 0.26),
+            rgba(29, 78, 216, 0) 66%
+          ),
+          linear-gradient(180deg, #0f172a 0%, #000000 100%);
+      }
+      .ov {
+        position: absolute;
+        inset: 0;
+      }
+      /* A persistent reel header: it names the kit and, being on screen at 0 s, keeps the
+         thumbnail frame from being an empty ground. It sits above the mounts so it reads over
+         the chapter-divider scrim too. */
+      .kit-head {
+        position: absolute;
+        left: 120px;
+        /* Clear of the 9:16 safe band's top edge (288). */
+        top: 340px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .kit-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 9999px;
+        background: var(--mark);
+        flex: none;
+      }
+      .kit-name {
+        font-family: "Manrope", system-ui, sans-serif;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: rgba(244, 246, 251, 0.74);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-kit-vertical"
+      data-start="0"
+      data-duration="19.4"
+      data-width="1080"
+      data-height="1920"
+    >
+      <div class="ground" id="ground" data-layout-ignore></div>
+
+      <!-- The five families, in order, over the ground. -->
+      <div
+        class="ov"
+        id="inst-lower-third"
+        data-composition-id="inst-lower-third"
+        data-composition-src="compositions/lower-third.html"
+        data-start="0.4"
+        data-duration="4"
+      ></div>
+      <div
+        class="ov"
+        id="inst-citation"
+        data-composition-id="inst-citation"
+        data-composition-src="compositions/citation.html"
+        data-start="4.8"
+        data-duration="4"
+      ></div>
+      <div
+        class="ov"
+        id="inst-title-card"
+        data-composition-id="inst-title-card"
+        data-composition-src="compositions/title-card.html"
+        data-start="9.2"
+        data-duration="4"
+      ></div>
+      <div
+        class="ov"
+        id="inst-chapter-divider"
+        data-composition-id="inst-chapter-divider"
+        data-composition-src="compositions/chapter-divider.html"
+        data-start="13.6"
+        data-duration="3.4"
+      ></div>
+      <div
+        class="ov"
+        id="inst-diagram-transition"
+        data-composition-id="inst-diagram-transition"
+        data-composition-src="compositions/diagram-transition.html"
+        data-start="17.4"
+        data-duration="2"
+      ></div>
+
+      <!-- Reel header — on screen at 0 s. -->
+      <div class="kit-head" id="kit-head">
+        <span class="kit-dot"></span>
+        <span class="kit-name">Okkhor · Player overlay kit 9:16</span>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      /* A slow, one-way drift on the preview ground — the ground is decoration, not delivery.
+         It is present at 0 s (no entrance) so the reel's first frame is never empty. */
+      tl.to("#ground", { y: -24, duration: 19.4, ease: "sine.inOut" }, 0);
+      /* The reel header drifts with the ground and fades away only at the very end. */
+      tl.to("#kit-head", { y: -24, duration: 19.4, ease: "sine.inOut" }, 0);
+      tl.to("#kit-head", { opacity: 0, duration: 0.4, ease: "power2.in" }, 19.0);
+
+      window.__timelines["ok-overlay-kit-vertical"] = tl;
+    </script>
+  </body>
+</html>

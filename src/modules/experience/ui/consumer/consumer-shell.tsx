@@ -24,7 +24,7 @@ export type ConsumerShellViewer = {
 
 const NAV_LINKS = [
   { href: "/home", label: "Home", icon: "home", requiresAuth: true },
-  { href: "/archive", label: "Master Archive", icon: "auto_stories", requiresAuth: false },
+  { href: "/archive", label: "Watch", icon: "play_circle", requiresAuth: false },
   { href: "/scholars", label: "Scholars", icon: "school", requiresAuth: false },
   { href: "/community", label: "Community", icon: "forum", requiresAuth: true },
   { href: "/sessions", label: "Sessions", icon: "event", requiresAuth: true },
@@ -37,7 +37,8 @@ const TOAST_DURATION_MS = 4000;
 /**
  * Unified `okhor-new` Consumer Archive shell for `/`, `/home`, `/archive`, `/archive/[id]`, and
  * `/scholars`. Supplies Cmd+K global search, `?` shortcuts, persisted dark/light toggle, and
- * contextual entry points into Scholar OS and Admin Console.
+ * contextual entry points into Scholar OS and Admin Console. The retired `/episodes` routes redirect
+ * here.
  */
 export function OkkhorConsumerShell({
   viewer,

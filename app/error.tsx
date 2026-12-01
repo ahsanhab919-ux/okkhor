@@ -27,7 +27,7 @@ export default function GlobalRouteError({
             Try Again
           </button>
           <Link className="button button--ghost" href="/archive">
-            Open Master Archive
+            Back to Watch
           </Link>
         </div>
       </section>

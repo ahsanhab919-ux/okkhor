@@ -69,7 +69,7 @@ export const communityMessagesBn: Record<CommunityKey, string> = {
   "community.reply.error": "উত্তর পোস্ট করা যায়নি।",
 
   "community.new.title": "নতুন আলোচনা শুরু করুন",
-  "community.new.lead": "আলোকিত আর্কাইভে আপনার অন্তর্দৃষ্টি যোগ করুন।",
+  "community.new.lead": "অক্ষরে আপনার অন্তর্দৃষ্টি যোগ করুন।",
 
   "community.form.title": "শিরোনাম",
   "community.form.titlePlaceholder": "যেমন: ব্রোঞ্জ যুগের পতন নিয়ে নতুন ভাবনা...",

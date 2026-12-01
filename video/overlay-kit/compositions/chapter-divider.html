@@ -1,0 +1,144 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"chapterLabel","type":"string","label":"Chapter label","default":"Chapter 02"},
+    {"id":"chapterTitle","type":"string","label":"Chapter title","default":"What the Layers Remember"}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Overlay family 4 — chapter divider. Burn-in only (M7). A topic transition, not a title
+         card: a scrim wipe and a hairline, with the chapter name on the left. */
+      :root {
+        --ink: #0f172a;
+        --warm: #d97706;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --hair: rgba(244, 246, 251, 0.16);
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        font-family: var(--font-display);
+        -webkit-font-smoothing: antialiased;
+      }
+      /* A left-anchored scrim: guarantees contrast where the text sits and reads as the wipe. */
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          rgba(15, 23, 42, 0.94) 0%,
+          rgba(15, 23, 42, 0.72) 48%,
+          rgba(15, 23, 42, 0) 100%
+        );
+      }
+      .divider {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 1px;
+        background: var(--hair);
+        transform-origin: 50% 50%;
+      }
+      .cd {
+        position: absolute;
+        left: 192px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        max-width: 1120px;
+      }
+      .rule {
+        width: 300px;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--warm);
+        transform-origin: 0% 50%;
+      }
+      .eyebrow {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--terminal-soft);
+      }
+      .headline {
+        font-size: 76px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.06;
+        color: var(--terminal-ink);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-chapter-divider"
+      data-start="0"
+      data-duration="3.4"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="scrim" id="cd-scrim" data-layout-ignore></div>
+      <div class="divider" id="cd-divider"></div>
+      <div class="cd" id="cd">
+        <div class="rule" id="cd-rule"></div>
+        <div class="eyebrow" id="cd-eyebrow">Chapter 02</div>
+        <div class="headline" id="cd-title">What the Layers Remember</div>
+      </div>
+    </div>
+
+    <script>
+      /* Chapter identity — from variables. */
+      (function () {
+        var v =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        document.getElementById("cd-eyebrow").textContent = v.chapterLabel || "";
+        document.getElementById("cd-title").textContent = v.chapterTitle || "";
+      })();
+
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      tl.from("#cd-scrim", { opacity: 0, duration: 0.5, ease: "power2.out" }, 0.08);
+      tl.from("#cd-divider", { scaleX: 0, duration: 0.6, ease: "power3.out" }, 0.1);
+      tl.from("#cd-rule", { scaleX: 0, duration: 0.42, ease: "expo.out" }, 0.28);
+      tl.from("#cd-eyebrow", { y: 14, opacity: 0, duration: 0.36, ease: "power2.out" }, 0.42);
+      tl.from("#cd-title", { y: 26, opacity: 0, duration: 0.48, ease: "power3.out" }, 0.54);
+      tl.to("#cd", { opacity: 0, duration: 0.42, ease: "power2.in" }, 2.9);
+      tl.to("#cd-scrim", { opacity: 0, duration: 0.44, ease: "power2.in" }, 2.96);
+
+      window.__timelines["ok-overlay-chapter-divider"] = tl;
+    </script>
+  </body>
+</html>

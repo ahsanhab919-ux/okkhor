@@ -8,10 +8,22 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.language": "বাংলা",
   "identity.auth.welcome": "স্বাগতম",
   "identity.auth.intro": "যৌথ জ্ঞানের আলোকিত আর্কাইভে প্রবেশ করুন।",
-  "identity.auth.copyright": "© ২০২৪ অক্ষর। আলোকিত আর্কাইভ।",
+  "identity.auth.copyright": "© ২০২৪ অক্ষর। Learn Create Impact।",
   "identity.auth.footerPrivacy": "গোপনীয়তা নীতি",
   "identity.auth.footerTerms": "পরিষেবার শর্তাবলি",
   "identity.auth.footerHelp": "সহায়তা কেন্দ্র",
+  "identity.auth.landingLink": "ল্যান্ডিং পেজ",
+  "identity.auth.federatedNote": "অক্ষর ফেডারেটেড প্রমাণীকরণ • প্রান্ত-থেকে-প্রান্ত আর্কাইভিক অখণ্ডতা",
+  "identity.auth.signInTitle": "অক্ষরে সাইন ইন করুন",
+  "identity.auth.signInLead":
+    "আপনার আলোকিত মনোগ্রাফ, সংরক্ষিত পথ ও সহকর্মী আলোচনায় প্রবেশ করুন।",
+  "identity.auth.forgotPassword": "পাসওয়ার্ড ভুলে গেছেন?",
+  "identity.auth.rememberSession": "৩০ দিনের জন্য আমার সেশন মনে রাখুন",
+  "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
+  "identity.auth.federatedUnavailable":
+    "এই ওয়ার্কস্পেসে ফেডারেটেড সাইন-ইন এখনো চালু হয়নি। আপনার ফোন OTP বা পাসওয়ার্ড ব্যবহার করুন।",
+  "identity.auth.newToArchive": "অক্ষরে নতুন?",
+  "identity.auth.createAccount": "একটি অ্যাকাউন্ট তৈরি করুন",
 
   // phone-auth-flow.tsx — the OTP sign-in island.
   "identity.phone.eyebrow": "ফোন-প্রথম প্রবেশ",

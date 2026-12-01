@@ -380,6 +380,13 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - the start is also skipped during the production build phase and when `NEXT_RUNTIME` is not `nodejs` (so the edge compilation never pulls the Node-only producer graph); there is no separate variable for those — they are runtime phases, not configuration
 - default: unset (enabled)
 
+### `NEXT_PUBLIC_SITE_URL`
+
+- the absolute site origin used to resolve relative metadata URLs (the Open Graph and Twitter card image)
+- public by design: the `NEXT_PUBLIC_` prefix inlines it at build time, and it is a canonical origin rather than a secret
+- when unset, metadata resolves against `http://localhost:3000` and the Open Graph image points there
+- default: `http://localhost:3000`
+
 ## Migration Operations
 
 - apply migrations: `npm run db:migrate`

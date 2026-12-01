@@ -1,0 +1,12 @@
+{
+  "name": "overlay-kit-vertical",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes hyperframes@0.10.4 preview",
+    "check": "npx --yes hyperframes@0.10.4 check --include-unmounted",
+    "render": "npx --yes hyperframes@0.10.4 render",
+    "render:alpha": "npx --yes hyperframes@0.10.4 render -c compositions/lower-third.html --format webm",
+    "publish": "npx --yes hyperframes@0.10.4 publish"
+  }
+}

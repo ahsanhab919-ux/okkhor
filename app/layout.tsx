@@ -26,9 +26,37 @@ const hindSiliguri = Hind_Siliguri({
   display: "swap",
 });
 
+const siteDescription =
+  "Bangla-first research learning platform with scholar onboarding, community discussion, and premium archive discovery.";
+
+// Icons, favicon, and the manifest are wired by the Next.js file conventions (app/icon.svg,
+// app/icon.png, app/apple-icon.png, app/favicon.ico, app/manifest.ts), so only the Open Graph /
+// Twitter card needs an explicit declaration; `metadataBase` resolves its relative image URL.
 export const metadata: Metadata = {
-  title: "Okkhor | The Illuminated Archive",
-  description: "Bangla-first research learning platform with scholar onboarding, community discussion, and premium archive discovery.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  title: "Okkhor | Learn Create Impact",
+  description: siteDescription,
+  applicationName: "Okkhor",
+  openGraph: {
+    type: "website",
+    siteName: "Okkhor",
+    title: "Okkhor | Learn Create Impact",
+    description: siteDescription,
+    images: [
+      {
+        url: "/brand/og-default.png",
+        width: 1200,
+        height: 630,
+        alt: "Okkhor — Learn Create Impact",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Okkhor | Learn Create Impact",
+    description: siteDescription,
+    images: ["/brand/og-default.png"],
+  },
 };
 
 type RootLayoutProps = {
@@ -41,6 +69,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
+      data-scroll-behavior="smooth"
       lang={locale}
     >
       <body>{children}</body>

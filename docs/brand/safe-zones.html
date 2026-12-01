@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okkhor — safe zones &amp; sizes</title>
+<!--
+  Safe-zone sheet for docs/plans/2026-12-01-brand-asset-ecosystem.md (requirements D7, C7).
+  The numbers are not estimates: they are the exact clear bands hyperframes 0.10.4 checks with
+  (core `safeAreas.js`, SOCIAL_SAFE_AREAS), scaled onto the brand canvases. Each plate below is a
+  standalone SVG — copy it into Figma/Photoshop as an overlay. The spec table lives in
+  docs/brand/BRAND_GUIDE.md §12.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;800&family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f6fb; --white:#fff; --ink:#0f172a; --ink-soft:#475569;
+    --mark:#1d4ed8; --warm:#d97706; --line:#cbd5e1;
+    --tiktok:#2563eb; --reels:#db2777; --shorts:#dc2626; --safe:#1d4ed8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+       font:400 16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:56px 24px 96px}
+  h1{font:800 34px/1.2 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+  h2{font:800 22px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 6px}
+  p{margin:0 0 14px;max-width:72ch;color:var(--ink-soft)}
+  .lede{font-size:18px;color:var(--ink)}
+  .meta{font:400 13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-soft);
+        border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:22px 0 0}
+  .row{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap;margin-top:20px}
+  .stage{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px;
+         display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .plate{display:block;background:#eef1f8;border-radius:6px}
+  .legend{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px;min-width:280px;flex:1}
+  .legend li{display:flex;align-items:center;gap:9px;margin:7px 0;color:var(--ink-soft)}
+  .sw{width:22px;height:0;border-top-width:3px;border-top-style:solid;flex:none}
+  table{border-collapse:collapse;width:100%;margin:16px 0 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#e8edfb;font:600 13px/1.4 Inter,system-ui,sans-serif}
+  code{font:400 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+  .do-dont{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+  .do-dont .card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .do-dont h3{margin:0 0 8px;font:800 16px/1.3 Manrope,system-ui,sans-serif}
+  .do-dont ul{margin:0;padding-left:18px;color:var(--ink-soft);font-size:14px}
+  .do-dont li{margin:4px 0}
+  .ok{color:#15803d;font-weight:600}
+  .no{color:#b91c1c;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Okkhor — safe zones &amp; sizes</h1>
+  <p class="lede">Social platforms draw their own chrome — top bar, caption bar, right-hand action
+  rail — on top of the picture. The rule is never one universal pixel-based safe zone: each
+  placement is authored for the surface it lands on, then verified. These plates carry the exact
+  clear bands hyperframes 0.10.4 checks, so a frame that passes <code>npm run check</code> also
+  passes on the platform.</p>
+  <p class="meta">Requirements D7 · C7 &nbsp;·&nbsp; docs/brand/safe-zones.html &nbsp;·&nbsp; spec in docs/brand/BRAND_GUIDE.md §12 &nbsp;·&nbsp; bands from hyperframes core <code>safeAreas.js</code></p>
+
+  <h2>9:16 — the three platform zones <span style="color:var(--ink-soft);font-size:16px">(1080 × 1920)</span></h2>
+  <p>Only 9:16 triggers the platform zones. The three overlap but do not agree — the tighter of the
+  three is the one to author against. Keep the mark and title inside the <b>all-platform</b> box;
+  decorated edges are free.</p>
+
+  <div class="row">
+    <div class="stage">
+      <!-- Standalone SVG plate: 9:16 -->
+      <svg class="plate" viewBox="0 0 1080 1920" width="270" height="480" role="img"
+           aria-label="9 by 16 safe-zone plate">
+        <rect width="1080" height="1920" fill="#ffffff"/>
+        <rect x="1.5" y="1.5" width="1077" height="1917" fill="none" stroke="#0f172a" stroke-opacity=".35" stroke-width="3"/>
+        <!-- 10% title-safe -->
+        <rect x="108" y="192" width="864" height="1536" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-dasharray="16 12"/>
+        <!-- platform bands -->
+        <g fill="none" stroke-width="3">
+          <rect x="48" y="288" width="840" height="960" stroke="#dc2626"/>
+          <rect x="64.8" y="268.8" width="950.4" height="979.2" stroke="#db2777"/>
+          <rect x="120" y="240" width="840" height="600" stroke="#2563eb"/>
+          <rect x="120" y="840" width="660" height="420" stroke="#2563eb"/>
+        </g>
+        <!-- all-platform safe -->
+        <g stroke="#1d4ed8" stroke-width="7" fill="#1d4ed8" fill-opacity=".08">
+          <rect x="120" y="288" width="768" height="552"/>
+          <rect x="120" y="840" width="660" height="408"/>
+        </g>
+        <text x="128" y="330" font-family="Manrope,system-ui,sans-serif" font-size="34" font-weight="800" fill="#1d4ed8">ALL</text>
+      </svg>
+    </div>
+
+    <ul class="legend">
+      <li><span class="sw" style="border-top-color:#1d4ed8"></span> All three — <code>y 288–1248</code>;
+        upper <code>x 120–888</code> (y ≤ 840), lower <code>x 120–780</code></li>
+      <li><span class="sw" style="border-top-color:#2563eb"></span> TikTok — <code>y 240–1260</code>;
+        upper <code>x 120–960</code>, lower <code>x 120–780</code></li>
+      <li><span class="sw" style="border-top-color:#db2777"></span> Instagram Reels —
+        <code>y 269–1248</code>, <code>x 65–1015</code></li>
+      <li><span class="sw" style="border-top-color:#dc2626"></span> YouTube Shorts —
+        <code>y 288–1248</code>, <code>x 48–888</code></li>
+      <li><span class="sw" style="border-top-color:#475569;border-top-style:dashed"></span>
+        10% title-safe (every ratio) — <code>x 108–972</code>, <code>y 192–1728</code></li>
+    </ul>
+  </div>
+
+  <table>
+    <thead><tr><th>Zone</th><th>Vertical clear band (y)</th><th>Horizontal clear band (x)</th><th>Source canvas</th></tr></thead>
+    <tbody>
+      <tr><td>TikTok</td><td>240 – 1260</td><td>120 – 960 above y 840 · 120 – 780 below</td><td>720 × 1280</td></tr>
+      <tr><td>Instagram Reels</td><td>269 – 1248</td><td>65 – 1015</td><td>100 × 100</td></tr>
+      <tr><td>YouTube Shorts</td><td>288 – 1248</td><td>48 – 888</td><td>1080 × 1920</td></tr>
+      <tr><td><b>All three</b> (author here)</td><td><b>288 – 1248</b></td><td><b>120 – 888</b> above y 840 · <b>120 – 780</b> below</td><td>—</td></tr>
+      <tr><td>10% title-safe (any ratio)</td><td>10% – 90%</td><td>10% – 90%</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4:5 — feed post <span style="color:var(--ink-soft);font-size:16px">(1080 × 1350)</span></h2>
+  <p>No platform bands here, so the 10% title-safe margin governs. One extra rule: the profile grid
+  crops a 4:5 post to a centred square, so anything essential must also survive the central
+  <code>1080 × 1080</code> crop (which happens to sit exactly on the title-safe top and bottom).</p>
+  <div class="row">
+    <div class="stage">
+      <svg class="plate" viewBox="0 0 1080 1350" width="270" height="338" role="img" aria-label="4 by 5 safe-zone plate">
+        <rect width="1080" height="1350" fill="#ffffff"/>
+        <rect x="1.5" y="1.5" width="1077" height="1347" fill="none" stroke="#0f172a" stroke-opacity=".35" stroke-width="3"/>
+        <rect x="108" y="135" width="864" height="1080" fill="none" stroke="#1d4ed8" stroke-width="7" fill-opacity=".06"/>
+        <rect x="108" y="135" width="864" height="1080" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-dasharray="16 12"/>
+        <text x="124" y="178" font-family="Manrope,system-ui,sans-serif" font-size="34" font-weight="800" fill="#1d4ed8">1:1 crop</text>
+      </svg>
+    </div>
+    <ul class="legend">
+      <li><span class="sw" style="border-top-color:#475569;border-top-style:dashed"></span>
+        10% title-safe — <code>x 108–972</code>, <code>y 135–1215</code></li>
+      <li><span class="sw" style="border-top-color:#1d4ed8"></span> Grid crop (centred 1:1) —
+        <code>1080 × 1080</code>, same top/bottom as the title-safe</li>
+    </ul>
+  </div>
+
+  <h2>1:1 — square <span style="color:var(--ink-soft);font-size:16px">(1080 × 1080)</span></h2>
+  <p>Quote cards and profile campaigns. 10% title-safe, nothing else — a square has no caption bar
+  or action rail to dodge.</p>
+  <div class="row">
+    <div class="stage">
+      <svg class="plate" viewBox="0 0 1080 1080" width="300" height="300" role="img" aria-label="1 by 1 safe-zone plate">
+        <rect width="1080" height="1080" fill="#ffffff"/>
+        <rect x="1.5" y="1.5" width="1077" height="1077" fill="none" stroke="#0f172a" stroke-opacity=".35" stroke-width="3"/>
+        <rect x="108" y="108" width="864" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-dasharray="16 12"/>
+      </svg>
+    </div>
+    <ul class="legend">
+      <li><span class="sw" style="border-top-color:#475569;border-top-style:dashed"></span>
+        10% title-safe — <code>x 108–972</code>, <code>y 108–972</code></li>
+    </ul>
+  </div>
+
+  <h2>16:9 — landscape <span style="color:var(--ink-soft);font-size:16px">(1920 × 1080)</span></h2>
+  <p>YouTube long-form, site trailer, episodes. Keep essential content inside the 10% title-safe and
+  clear of the bottom ~12% where the player paints its progress bar and timecode.</p>
+  <div class="row">
+    <div class="stage">
+      <svg class="plate" viewBox="0 0 1920 1080" width="440" height="248" role="img" aria-label="16 by 9 safe-zone plate">
+        <rect width="1920" height="1080" fill="#ffffff"/>
+        <rect x="1.5" y="1.5" width="1917" height="1077" fill="none" stroke="#0f172a" stroke-opacity=".35" stroke-width="3"/>
+        <rect x="192" y="108" width="1536" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-dasharray="16 12"/>
+        <rect x="0" y="950" width="1920" height="130" fill="#0f172a" fill-opacity=".07"/>
+        <line x1="0" y1="950" x2="1920" y2="950" stroke="#0f172a" stroke-opacity=".35" stroke-width="3" stroke-dasharray="16 12"/>
+        <text x="194" y="152" font-family="Manrope,system-ui,sans-serif" font-size="42" font-weight="800" fill="#475569">title-safe</text>
+        <text x="24" y="1032" font-family="Manrope,system-ui,sans-serif" font-size="38" font-weight="800" fill="#475569">progress bar · timecode</text>
+      </svg>
+    </div>
+    <ul class="legend">
+      <li><span class="sw" style="border-top-color:#475569;border-top-style:dashed"></span>
+        10% title-safe — <code>x 192–1728</code>, <code>y 108–972</code></li>
+      <li><span class="sw" style="border-top-color:#0f172a"></span> Bottom 12% — player chrome
+        (<code>y 950–1080</code>)</li>
+    </ul>
+  </div>
+
+  <h2>Do / don't</h2>
+  <div class="do-dont">
+    <div class="card">
+      <h3><span class="ok">Do</span></h3>
+      <ul>
+        <li>Author against the tighter of the applicable zones.</li>
+        <li>Keep the mark and title inside the safe box; let texture run to the edges.</li>
+        <li>Re-check each placement on the real platform after export.</li>
+        <li>Reuse one master, re-crop — never redesign per platform.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="no">Don't</span></h3>
+      <ul>
+        <li>Apply one universal pixel margin to every surface.</li>
+        <li>Gradient text, rotation, outline, or drop shadow on the mark.</li>
+        <li>Re-space or re-weight the wordmark to fit a slot.</li>
+        <li>Trust a preview that hides the platform chrome.</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

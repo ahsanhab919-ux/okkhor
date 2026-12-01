@@ -10,7 +10,7 @@ const CAPABILITY_ROWS: readonly {
   scholar: boolean;
   admin: boolean;
 }[] = [
-  { capability: "Master Archive, Search & Library Saves", learner: true, scholar: true, admin: true },
+  { capability: "All Episodes, Search & Library Saves", learner: true, scholar: true, admin: true },
   { capability: "Community Threads, Replies & Votes", learner: true, scholar: true, admin: true },
   { capability: "Journal Club Sessions & RSVPs", learner: true, scholar: true, admin: true },
   { capability: "Scholar OS & Research Authoring Studio", learner: false, scholar: true, admin: true },

@@ -1,9 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 
 import { resolveResearchCover } from "./cover-art";
-import type { ArchiveCardItem } from "./master-archive-screen";
+import type { ArchiveCardItem } from "./catalog-types";
 
 export type HomeSessionItem = {
   id: string;
@@ -62,7 +63,7 @@ export function ConsumerHomeScreen({
               href="/archive"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
             >
-              Explore Master Archive
+              Explore Watch
             </Link>
             <Link
               href="/scholars"
@@ -129,11 +130,12 @@ export function ConsumerHomeScreen({
                 href={`/archive/${item.id}`}
                 className="p-4 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors flex items-center gap-4"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={resolveResearchCover(item)}
                   alt={item.title}
-                  className="w-16 h-16 rounded-xl object-cover shrink-0"
+                  width={64}
+                  height={64}
+                  className="h-16 w-16 rounded-xl object-cover shrink-0"
                 />
                 <div className="min-w-0">
                   <div className="font-headline font-bold text-sm text-on-surface line-clamp-2">
@@ -152,7 +154,7 @@ export function ConsumerHomeScreen({
         <section className="xl:col-span-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-headline text-lg font-extrabold text-on-surface">
-              Latest from the Illuminated Archive
+              Latest from Okkhor
             </h2>
             <Link href="/archive" className="text-xs font-bold text-primary hover:underline">
               Full Catalog →
@@ -171,12 +173,13 @@ export function ConsumerHomeScreen({
                   href={`/archive/${item.id}`}
                   className="group rounded-2xl bg-surface-container border border-outline-variant/20 overflow-hidden hover:border-primary/40 transition-all flex flex-col"
                 >
-                  <div className="h-36 overflow-hidden bg-surface-container-low">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                  <div className="relative h-36 overflow-hidden bg-surface-container-low">
+                    <Image
                       src={resolveResearchCover(item)}
                       alt={item.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between gap-2">

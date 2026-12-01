@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<!--
+    Built from the algorithmic-art template (templates/viewer.html).
+    KEPT: overall structure (header, sidebar, canvas area), Anthropic branding (colors, fonts,
+    layout), seed navigation (prev / next / random / jump), Actions section, self-contained artifact.
+    REPLACED: the p5.js algorithm, the parameters object, the Parameters UI controls.
+
+    Philosophy: docs/art/stroke-emergence.md
+    Expression: a seeded Perlin flow field whose agents deposit ink as they loiter near the
+    skeleton of a letterform, then settle permanently onto it.
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stroke Emergence — Generative Art Viewer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Anthropic Brand Colors */
+        :root {
+            --anthropic-dark: #141413;
+            --anthropic-light: #faf9f5;
+            --anthropic-mid-gray: #b0aea5;
+            --anthropic-light-gray: #e8e6dc;
+            --anthropic-orange: #d97757;
+            --anthropic-blue: #6a9bcc;
+            --anthropic-green: #788c5d;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, var(--anthropic-light) 0%, #f5f3ee 100%);
+            min-height: 100vh;
+            color: var(--anthropic-dark);
+        }
+
+        .container {
+            display: flex;
+            min-height: 100vh;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            flex-shrink: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(20, 20, 19, 0.1);
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .sidebar h1 {
+            font-family: 'Lora', serif;
+            font-size: 24px;
+            font-weight: 500;
+            color: var(--anthropic-dark);
+            margin-bottom: 8px;
+        }
+
+        .sidebar .subtitle {
+            color: var(--anthropic-mid-gray);
+            font-size: 14px;
+            margin-bottom: 32px;
+            line-height: 1.4;
+        }
+
+        /* Control Sections */
+        .control-section {
+            margin-bottom: 32px;
+        }
+
+        .control-section h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--anthropic-dark);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-section h3::before {
+            content: '•';
+            color: var(--anthropic-orange);
+            font-weight: bold;
+        }
+
+        /* Seed Controls */
+        .seed-input {
+            width: 100%;
+            background: var(--anthropic-light);
+            padding: 12px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            margin-bottom: 12px;
+            border: 1px solid var(--anthropic-light-gray);
+            text-align: center;
+        }
+
+        .seed-input:focus {
+            outline: none;
+            border-color: var(--anthropic-orange);
+            box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1);
+            background: white;
+        }
+
+        .seed-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .regen-button {
+            margin-bottom: 0;
+        }
+
+        /* Parameter Controls */
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--anthropic-dark);
+            margin-bottom: 8px;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .slider-container input[type="range"] {
+            flex: 1;
+            height: 4px;
+            background: var(--anthropic-light-gray);
+            border-radius: 2px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--anthropic-orange);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            background: #c86641;
+        }
+
+        .slider-container input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: var(--anthropic-orange);
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .value-display {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--anthropic-mid-gray);
+            min-width: 60px;
+            text-align: right;
+        }
+
+        /* Color Pickers */
+        .color-group {
+            margin-bottom: 16px;
+        }
+
+        .color-group label {
+            display: block;
+            font-size: 12px;
+            color: var(--anthropic-mid-gray);
+            margin-bottom: 4px;
+        }
+
+        .color-picker-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .color-picker-container input[type="color"] {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            background: none;
+            padding: 0;
+        }
+
+        .color-value {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--anthropic-mid-gray);
+        }
+
+        /* Buttons */
+        .button {
+            background: var(--anthropic-orange);
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .button:hover {
+            background: #c86641;
+            transform: translateY(-1px);
+        }
+
+        .button:active {
+            transform: translateY(0);
+        }
+
+        .button.secondary {
+            background: var(--anthropic-blue);
+        }
+
+        .button.secondary:hover {
+            background: #5a8bb8;
+        }
+
+        .button.tertiary {
+            background: var(--anthropic-green);
+        }
+
+        .button.tertiary:hover {
+            background: #6b7b52;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .button-row .button {
+            flex: 1;
+        }
+
+        .state-line {
+            display: flex;
+            justify-content: space-between;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--anthropic-mid-gray);
+            margin-top: 4px;
+        }
+
+        /* Canvas Area */
+        .canvas-area {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+        }
+
+        #canvas-container {
+            width: 100%;
+            max-width: 1000px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(20, 20, 19, 0.1);
+            background: white;
+        }
+
+        #canvas-container canvas {
+            display: block;
+            width: 100% !important;
+            height: auto !important;
+        }
+
+        /* Loading State */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: var(--anthropic-mid-gray);
+        }
+
+        /* Responsive - Stack on mobile */
+        @media (max-width: 600px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+            }
+
+            .canvas-area {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Control Sidebar -->
+        <div class="sidebar">
+            <h1>Stroke Emergence</h1>
+            <div class="subtitle">A letterform written by a seeded Perlin field. Nothing is drawn &mdash; ink is deposited until the stroke resolves.</div>
+
+            <!-- Seed Section (ALWAYS KEEP THIS) -->
+            <div class="control-section">
+                <h3>Seed</h3>
+                <input type="number" id="seed-input" class="seed-input" value="12345" onchange="updateSeed()">
+                <div class="seed-controls">
+                    <button class="button secondary" onclick="previousSeed()">← Prev</button>
+                    <button class="button secondary" onclick="nextSeed()">Next →</button>
+                </div>
+                <button class="button tertiary regen-button" onclick="randomSeedAndUpdate()">↻ Random</button>
+            </div>
+
+            <!-- Parameters Section (CUSTOMIZED FOR THIS ART) -->
+            <div class="control-section">
+                <h3>Parameters</h3>
+
+                <!-- Agents -->
+                <div class="control-group">
+                    <label>Agents</label>
+                    <div class="slider-container">
+                        <input type="range" id="particleCount" min="600" max="6000" step="200" value="2600" oninput="updateParam('particleCount', this.value)">
+                        <span class="value-display" id="particleCount-value">2600</span>
+                    </div>
+                </div>
+
+                <!-- Field Drift -->
+                <div class="control-group">
+                    <label>Field Drift</label>
+                    <div class="slider-container">
+                        <input type="range" id="flowSpeed" min="0.1" max="2.0" step="0.05" value="0.7" oninput="updateParam('flowSpeed', this.value)">
+                        <span class="value-display" id="flowSpeed-value">0.7</span>
+                    </div>
+                </div>
+
+                <!-- Field Coherence -->
+                <div class="control-group">
+                    <label>Field Coherence</label>
+                    <div class="slider-container">
+                        <input type="range" id="noiseScale" min="0.001" max="0.02" step="0.001" value="0.005" oninput="updateParam('noiseScale', this.value)">
+                        <span class="value-display" id="noiseScale-value">0.005</span>
+                    </div>
+                </div>
+
+                <!-- Trail Persistence -->
+                <div class="control-group">
+                    <label>Trail Persistence</label>
+                    <div class="slider-container">
+                        <input type="range" id="trailLength" min="2" max="20" step="1" value="9" oninput="updateParam('trailLength', this.value)">
+                        <span class="value-display" id="trailLength-value">9</span>
+                    </div>
+                </div>
+
+                <!-- Attraction -->
+                <div class="control-group">
+                    <label>Attraction</label>
+                    <div class="slider-container">
+                        <input type="range" id="attraction" min="0" max="1" step="0.02" value="0.62" oninput="updateParam('attraction', this.value)">
+                        <span class="value-display" id="attraction-value">0.62</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Colors Section (OPTIONAL - CUSTOMIZED) -->
+            <div class="control-section">
+                <h3>Colors</h3>
+
+                <!-- Color 1 -->
+                <div class="color-group">
+                    <label>Drift (low ink)</label>
+                    <div class="color-picker-container">
+                        <input type="color" id="color1" value="#cbd5e1" onchange="updateColor('color1', this.value)">
+                        <span class="color-value" id="color1-value">#cbd5e1</span>
+                    </div>
+                </div>
+
+                <!-- Color 2 -->
+                <div class="color-group">
+                    <label>Forming (rising ink)</label>
+                    <div class="color-picker-container">
+                        <input type="color" id="color2" value="#d97706" onchange="updateColor('color2', this.value)">
+                        <span class="color-value" id="color2-value">#d97706</span>
+                    </div>
+                </div>
+
+                <!-- Color 3 -->
+                <div class="color-group">
+                    <label>Settled ink</label>
+                    <div class="color-picker-container">
+                        <input type="color" id="color3" value="#1d4ed8" onchange="updateColor('color3', this.value)">
+                        <span class="color-value" id="color3-value">#1d4ed8</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions Section (ALWAYS KEEP THIS) -->
+            <div class="control-section">
+                <h3>Actions</h3>
+                <div class="button-row">
+                    <button class="button" onclick="regenerate()">Regenerate</button>
+                    <button class="button" onclick="resetParameters()">Reset</button>
+                </div>
+                <div class="button-row">
+                    <button class="button secondary" onclick="downloadPNG()">Download PNG</button>
+                </div>
+                <div class="state-line">
+                    <span>resolved</span>
+                    <span id="settled-display">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Canvas Area -->
+        <div class="canvas-area">
+            <div id="canvas-container">
+                <div class="loading">Initializing generative art...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════════════
+        // GENERATIVE ART PARAMETERS
+        // ═══════════════════════════════════════════════════════════════════════
+
+        let params = {
+            seed: 12345,
+            particleCount: 2600,
+            flowSpeed: 0.7,
+            noiseScale: 0.005,
+            trailLength: 9,
+            attraction: 0.62,
+            colorPalette: ['#cbd5e1', '#d97706', '#1d4ed8']
+        };
+
+        let defaultParams = {...params}; // Store defaults for reset
+
+        // Keys that map to a slider + its value display, in sidebar order.
+        const NUMERIC_KEYS = ['particleCount', 'flowSpeed', 'noiseScale', 'trailLength', 'attraction'];
+        const COLOR_IDS = ['color1', 'color2', 'color3'];
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // THE LETTERFORM — an abstract skeleton, authored as normalized polylines.
+        // A headline stroke, a bowl descending from it, an inner crossbar, a tail.
+        // ═══════════════════════════════════════════════════════════════════════
+
+        const SKELETON_STROKES = [
+            [[0.16, 0.30], [0.84, 0.30]],
+            [[0.88, 0.30], [0.66, 0.86]],
+            [[0.28, 0.30], [0.28, 0.50], [0.38, 0.66], [0.56, 0.66], [0.68, 0.52], [0.68, 0.30]],
+            [[0.42, 0.42], [0.56, 0.42]]
+        ];
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SYSTEM STATE
+        // ═══════════════════════════════════════════════════════════════════════
+
+        let agents = [];
+        let skeleton = [];      // densely resampled skeleton points (p5.Vector)
+        let nearestIndex;       // coarse lattice: cell -> index into `skeleton`
+        let fieldCols, fieldRows, cellW, cellH;
+        let settledCount = 0;
+        let flowT = 0;
+        let inkLut = [];        // prebuilt ink->colour ramp, so no hex parsing per agent
+        let settledColor;
+
+        const FIELD_CELLS_ACROSS = 36;   // lattice resolution (coarse on purpose)
+        const SAMPLE_STEP_PX = 3;        // skeleton resample spacing
+        const INK_GAIN = 0.05;           // ink per frame while inside the stroke band
+        const INK_DECAY = 0.004;         // ink lost per frame outside it
+        const STROKE_BAND_PX = 10;       // how close counts as "in the stroke"
+        const MAX_SPEED = 2.6;
+
+        function setup() {
+            let canvas = createCanvas(1200, 1200);
+            canvas.parent('canvas-container');
+
+            noiseDetail(4, 0.5);
+            initializeSystem();
+
+            // Remove loading message
+            document.querySelector('.loading').style.display = 'none';
+        }
+
+        function initializeSystem() {
+            // Seed the randomness for reproducibility
+            randomSeed(params.seed);
+            noiseSeed(params.seed);
+
+            skeleton = densifySkeleton();
+            buildNearestField();
+            buildInkLut();
+
+            agents = [];
+            settledCount = 0;
+            flowT = 0;
+
+            for (let i = 0; i < params.particleCount; i++) {
+                agents.push(new Particle());
+            }
+
+            background(250, 249, 245); // Anthropic light background
+        }
+
+        /** Resample the authored polylines into a uniform cloud of attractor points. */
+        function densifySkeleton() {
+            const points = [];
+            for (const stroke of SKELETON_STROKES) {
+                for (let i = 0; i < stroke.length - 1; i++) {
+                    const a = createVector(stroke[i][0] * width, stroke[i][1] * height);
+                    const b = createVector(stroke[i + 1][0] * width, stroke[i + 1][1] * height);
+                    const steps = Math.max(1, Math.ceil(p5.Vector.dist(a, b) / SAMPLE_STEP_PX));
+                    for (let j = 0; j <= steps; j++) {
+                        points.push(p5.Vector.lerp(a, b, j / steps));
+                    }
+                }
+            }
+            return points;
+        }
+
+        /**
+         * Precompute a coarse "nearest skeleton point" lattice so every agent can ask
+         * "which way is ink?" in O(1) instead of scanning the whole skeleton each frame.
+         */
+        function buildNearestField() {
+            fieldCols = FIELD_CELLS_ACROSS;
+            fieldRows = FIELD_CELLS_ACROSS;
+            cellW = width / fieldCols;
+            cellH = height / fieldRows;
+            nearestIndex = new Int32Array(fieldCols * fieldRows);
+
+            for (let gy = 0; gy < fieldRows; gy++) {
+                for (let gx = 0; gx < fieldCols; gx++) {
+                    const px = (gx + 0.5) * cellW;
+                    const py = (gy + 0.5) * cellH;
+                    let best = 0;
+                    let bestDist = Infinity;
+                    for (let i = 0; i < skeleton.length; i++) {
+                        const dx = skeleton[i].x - px;
+                        const dy = skeleton[i].y - py;
+                        const d = dx * dx + dy * dy;
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = i;
+                        }
+                    }
+                    nearestIndex[gy * fieldCols + gx] = best;
+                }
+            }
+        }
+
+        /**
+         * Bake the ink ramp once per palette change. Colour is a measurement here, so
+         * the ramp is monotonic: pale and soft at low ink, saturated and hard when the
+         * agent is about to settle.
+         */
+        function buildInkLut() {
+            const drift = color(params.colorPalette[0]);
+            const forming = color(params.colorPalette[1]);
+
+            inkLut = [];
+            for (let i = 0; i < 24; i++) {
+                const t = i / 23;
+                const step = lerpColor(drift, forming, t);
+                step.setAlpha(30 + 170 * t);
+                inkLut.push(step);
+            }
+
+            settledColor = color(params.colorPalette[2]);
+        }
+
+        function draw() {
+            // A translucent wash is the whole of the composition's memory.
+            const fade = map(params.trailLength, 2, 20, 110, 10);
+            background(250, 249, 245, fade);
+
+            flowT += 0.0035;
+
+            noStroke();
+            for (const agent of agents) {
+                agent.update(flowT);
+                agent.render();
+            }
+
+            const pct = params.particleCount > 0
+                ? Math.round((settledCount / params.particleCount) * 100)
+                : 0;
+            const label = document.getElementById('settled-display');
+            if (label) {
+                label.textContent = pct + '%';
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // AGENTS — carried by the field, drawn toward the skeleton, settled by ink.
+        // ═══════════════════════════════════════════════════════════════════════
+
+        class Particle {
+            constructor() {
+                this.pos = createVector(random(width), random(height));
+                this.vel = createVector(0, 0);
+                this.ink = 0;
+                this.settled = false;
+                this.grain = random(0.75, 1.35);
+                this.reach = random(0.7, 1.15);
+            }
+
+            cellIndex() {
+                const gx = constrain(floor(this.pos.x / cellW), 0, fieldCols - 1);
+                const gy = constrain(floor(this.pos.y / cellH), 0, fieldRows - 1);
+                return gy * fieldCols + gx;
+            }
+
+            update(t) {
+                if (this.settled) {
+                    return;
+                }
+
+                // 1. The weather: a two-octave Perlin angle field.
+                const angle = noise(this.pos.x * params.noiseScale, this.pos.y * params.noiseScale, t) * TWO_PI * 2.4;
+                const flow = p5.Vector.fromAngle(angle).mult(params.flowSpeed * 0.34);
+
+                // 2. The gravity well: a pull toward the nearest skeleton sample,
+                //    scaled down with distance so it is a suggestion at range and
+                //    an inevitability up close.
+                const target = skeleton[nearestIndex[this.cellIndex()]];
+                const toTarget = p5.Vector.sub(target, this.pos);
+                const dist = toTarget.mag();
+                const falloff = constrain(1 - dist / (min(width, height) * 0.42), 0, 1);
+                const pull = toTarget.normalize().mult(params.attraction * falloff * 0.95 * this.reach);
+
+                this.vel.add(flow).add(pull);
+                this.vel.limit(MAX_SPEED);
+                this.pos.add(this.vel);
+
+                if (this.pos.x < 0) this.pos.x += width;
+                if (this.pos.x > width) this.pos.x -= width;
+                if (this.pos.y < 0) this.pos.y += height;
+                if (this.pos.y > height) this.pos.y -= height;
+
+                // 3. Ink: earned by proximity, never by motion alone.
+                const inBand = dist < STROKE_BAND_PX;
+                this.ink = constrain(this.ink + (inBand ? INK_GAIN : -INK_DECAY), 0, 1);
+
+                if (this.ink >= 1) {
+                    this.settled = true;
+                    this.pos = target.copy();
+                    settledCount++;
+                }
+            }
+
+            render() {
+                if (this.settled) {
+                    fill(settledColor);
+                    circle(this.pos.x, this.pos.y, 2.0 * this.grain);
+                    return;
+                }
+
+                const index = constrain(floor(this.ink * (inkLut.length - 1)), 0, inkLut.length - 1);
+                fill(inkLut[index]);
+                circle(this.pos.x, this.pos.y, 1.1 + 1.5 * this.ink);
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // UI CONTROL HANDLERS
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function updateParam(paramName, value) {
+            params[paramName] = parseFloat(value);
+
+            const valueDisplay = document.getElementById(paramName + '-value');
+            if (valueDisplay) {
+                valueDisplay.textContent = params[paramName];
+            }
+
+            // Only the agent count changes the system's topology. Drift, coherence,
+            // persistence and attraction are read live on every frame, and rebuilding
+            // for them would discard the ink the seed has already deposited.
+            if (paramName === 'particleCount') {
+                initializeSystem();
+            }
+        }
+
+        function updateColor(colorId, value) {
+            const index = COLOR_IDS.indexOf(colorId);
+            if (index >= 0) {
+                params.colorPalette[index] = value;
+            }
+
+            const valueDisplay = document.getElementById(colorId + '-value');
+            if (valueDisplay) {
+                valueDisplay.textContent = value;
+            }
+
+            buildInkLut();
+        }
+
+        function regenerate() {
+            initializeSystem();
+        }
+
+        function downloadPNG() {
+            const canvasEl = document.querySelector('#canvas-container canvas');
+            if (!canvasEl) {
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.download = 'stroke-emergence-seed-' + params.seed + '.png';
+            link.href = canvasEl.toDataURL('image/png');
+            link.click();
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SEED CONTROL FUNCTIONS - ALWAYS KEEP THESE
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function updateSeedDisplay() {
+            document.getElementById('seed-input').value = params.seed;
+        }
+
+        function updateSeed() {
+            let input = document.getElementById('seed-input');
+            let newSeed = parseInt(input.value);
+            if (newSeed && newSeed > 0) {
+                params.seed = newSeed;
+                initializeSystem();
+            } else {
+                // Reset to current seed if invalid
+                updateSeedDisplay();
+            }
+        }
+
+        function previousSeed() {
+            params.seed = Math.max(1, params.seed - 1);
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function nextSeed() {
+            params.seed = params.seed + 1;
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function randomSeedAndUpdate() {
+            params.seed = Math.floor(Math.random() * 999999) + 1;
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function resetParameters() {
+            params = {...defaultParams};
+
+            // Update every numeric control and its readout
+            for (const key of NUMERIC_KEYS) {
+                const input = document.getElementById(key);
+                const valueDisplay = document.getElementById(key + '-value');
+                if (input) input.value = params[key];
+                if (valueDisplay) valueDisplay.textContent = params[key];
+            }
+
+            // Reset colors
+            COLOR_IDS.forEach((id, index) => {
+                const input = document.getElementById(id);
+                const valueDisplay = document.getElementById(id + '-value');
+                if (input) input.value = params.colorPalette[index];
+                if (valueDisplay) valueDisplay.textContent = params.colorPalette[index];
+            });
+
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        // Initialize UI on load
+        window.addEventListener('load', function() {
+            updateSeedDisplay();
+        });
+    </script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
@@ -17,6 +18,10 @@ import { getLocale } from "../i18n";
 import { getVerificationViewer } from "../verification-session";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Scholar Verification | Okkhor",
+};
 
 /** The four verification stages in the active locale. */
 function buildStepTitles(locale: Locale) {

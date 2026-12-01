@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okkhor — mark drafts (archived)</title>
+<!--
+  Archived provenance record for docs/plans/2026-12-01-brand-asset-ecosystem.md
+  (requirements D1, D4, D5). Direction A — the outlined Bengali অ — was chosen and is the
+  master at public/brand/okkhor-mark.svg. These drafts are kept only to document the decision.
+  The .svg files in this folder are the source of truth; this page only displays them.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;800&family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f6fb; --white:#fff; --ink:#0f172a; --ink-soft:#475569;
+    --mark:#1d4ed8; --warm:#d97706; --line:#cbd5e1;
+    --terminal:#000; --terminal-2:#10141a; --term-ink:#f4f6fb; --term-soft:#94a3b8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+       font:400 16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:56px 24px 96px}
+  h1{font:800 34px/1.2 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+  h2{font:800 22px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 6px}
+  p{margin:0 0 14px;max-width:70ch;color:var(--ink-soft)}
+  .lede{font-size:18px;color:var(--ink)}
+  .meta{font:400 13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-soft);
+        border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:22px 0 0}
+  .grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:20px}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:22px}
+  .card h3{font:800 17px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;margin:0 0 2px}
+  .tag{display:inline-block;font:600 11px/1 ui-monospace,monospace;letter-spacing:.08em;
+       text-transform:uppercase;color:var(--mark);background:#e8edfb;border-radius:999px;
+       padding:4px 9px;margin-bottom:12px}
+  .stage{background:var(--paper);border-radius:10px;padding:20px;display:flex;
+         align-items:center;justify-content:center;gap:22px;min-height:150px;flex-wrap:wrap}
+  .stage img{display:block}
+  .notes{margin:14px 0 0;padding:0;list-style:none}
+  .notes li{margin:0 0 7px;padding-left:16px;position:relative;font-size:14.5px;color:var(--ink-soft)}
+  .notes li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;
+                    border-radius:50%;background:var(--warm)}
+  .notes li b{color:var(--ink);font-weight:600}
+  .dark-strip{background:var(--terminal-2);border-radius:14px;padding:24px;margin-top:20px;
+              display:flex;gap:26px;align-items:center;flex-wrap:wrap}
+  .dark-strip .sample{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .dark-strip small{font:400 11px/1 ui-monospace,monospace;color:var(--term-soft)}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .sw{display:flex;flex-direction:column;gap:6px;font:400 11px/1 ui-monospace,monospace;color:var(--ink-soft)}
+  .sw i{display:block;width:74px;height:44px;border-radius:9px;border:1px solid rgba(15,23,42,.12)}
+  .next{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:20px}
+  a{color:var(--mark)}
+  code{font:400 13px/1.5 ui-monospace,monospace;background:#e8edfb;border-radius:5px;padding:1px 5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>ওকখর mark — three directions <span style="color:var(--ink-soft)">(archived)</span></h1>
+  <p class="lede">One master vector mark has to serve the app icon, the favicon, the player
+  watermark, the social avatar, and the six-second ident. These drafts framed the choice:
+  does the mark stay <b>literal to the script</b>, or become an <b>original geometric
+  figure</b> that borrows the letter's rhythm?</p>
+  <p class="meta">Requires D1 · D4 · D5 &nbsp;·&nbsp; docs/brand/drafts/ &nbsp;·&nbsp; palette from app/(okhor)/theme.css &nbsp;·&nbsp; type Manrope + Hind Siliguri</p>
+
+  <h2>The decision — resolved</h2>
+  <p><b>Direction A was chosen:</b> the outlined Bengali <b>অ</b>, exactly as the script draws it.
+  It ships as the master at <code>public/brand/okkhor-mark.svg</code> and is inlined in both motion
+  masters. Everything downstream (14 requirement IDs, both motion masters, every platform export)
+  unlocked from that approval. B and C are kept below as provenance.</p>
+
+  <div class="grid">
+
+    <!-- ── A ─────────────────────────────────────────────── -->
+    <div class="card">
+      <span class="tag">Draft A · chosen</span>
+      <h3>Letterform — অ, exactly as the script draws it</h3>
+      <div class="stage" style="min-height:190px">
+        <img src="mark-a-typographic.svg" alt="Okkhor lockup, letterform draft" width="440" height="141">
+      </div>
+      <ul class="notes">
+        <li><b>Good at:</b> unmistakably Bengali. No risk of a wrong letter, because it <em>is</em> the letter.</li>
+        <li><b>Good at:</b> reads as a research brand, not a tech brand — matches "Learn Create Impact".</li>
+        <li><b>Risk:</b> a type-based mark is not ownable on its own. The distinction must come from the lockup, the warm accent, and the motion.</li>
+        <li><b>Work to do:</b> the glyph must be outlined (no <code>&lt;text&gt;</code>) before it ships as a master — requirement D1/D6.</li>
+      </ul>
+    </div>
+
+    <!-- ── B ─────────────────────────────────────────────── -->
+    <div class="card">
+      <span class="tag">Draft B</span>
+      <h3>Stem and Bowl — an original geometric figure</h3>
+      <div class="stage" style="min-height:190px">
+        <img src="mark-b-geometric.svg" alt="Okkhor mark, geometric draft at 104 px" width="104" height="120">
+        <img src="mark-b-geometric.svg" alt="same mark at 44 px" width="44" height="51">
+        <img src="mark-b-geometric.svg" alt="same mark at 22 px" width="22" height="26">
+      </div>
+      <ul class="notes">
+        <li><b>Good at:</b> ownable and scalable — a bowl (the archive), one stem (the scholar's hand), one warm dot (the illuminated idea).</li>
+        <li><b>Good at:</b> survives 22 px, so one file covers favicon through app icon.</li>
+        <li><b>Risk:</b> it is an <em>abstraction</em>, not the letter. A Bengali reader may not read অ from it.</li>
+        <li><b>Needs:</b> your call on whether it should be pushed closer to the letterform, or freed further into a symbol.</li>
+      </ul>
+    </div>
+
+    <!-- ── C ─────────────────────────────────────────────── -->
+    <div class="card">
+      <span class="tag">Draft C</span>
+      <h3>Tile — the platform-icon family</h3>
+      <div class="stage" style="min-height:190px">
+        <img src="mark-c-tile.svg" alt="Okkhor app icon tile at 128 px" width="128" height="128">
+        <img src="mark-c-tile.svg" alt="tile at 64 px" width="64" height="64">
+        <img src="mark-c-tile.svg" alt="tile at 32 px" width="32" height="32">
+        <img src="mark-c-tile.svg" alt="tile at 16 px" width="16" height="16">
+      </div>
+      <ul class="notes">
+        <li><b>Good at:</b> a solid ground makes the mark legible everywhere the OS paints its own background.</li>
+        <li><b>Good at:</b> proves the mark works inverted (paper on brand, warm accent at ~4.4:1).</li>
+        <li><b>Risk:</b> #1d4ed8 is the app's own action colour — a whole blue tile may read as "a button".</li>
+        <li><b>Alternative:</b> the ink tile (<code>#0f172a</code>) with a blue mark, if you want the icon quieter.</li>
+      </ul>
+    </div>
+
+  </div>
+
+  <h2>Dark ground</h2>
+  <p>The ident hands off to black, and the app ships a dark theme, so every mark has to survive a
+  terminal ground. These are inline previews of the D5 dark variants — not files yet.</p>
+  <div class="dark-strip">
+    <div class="sample">
+      <svg viewBox="0 0 128 148" width="72" height="83" aria-label="geometric mark, dark ground">
+        <path d="M 39.6 97.1 A 38 38 0 1 1 88.4 97.1" fill="none" stroke="#adc6ff" stroke-width="15" stroke-linecap="round"/>
+        <path d="M 26 68 V 118" fill="none" stroke="#ffb786" stroke-width="13" stroke-linecap="round"/>
+        <circle cx="64" cy="68" r="8.5" fill="#ffb786"/>
+      </svg>
+      <small>Draft B · dark</small>
+    </div>
+    <div class="sample">
+      <svg viewBox="0 0 128 148" width="72" height="83" aria-label="letterform, dark ground">
+        <text x="14" y="112" font-family="'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif"
+              font-size="110" font-weight="600" fill="#adc6ff">অ</text>
+      </svg>
+      <small>Draft A · dark</small>
+    </div>
+    <div class="sample">
+      <svg viewBox="0 0 512 512" width="72" height="72" aria-label="tile, on black">
+        <rect width="512" height="512" rx="116" fill="#1d4ed8"/>
+        <g transform="translate(89.6 64.9) scale(2.6)" fill="none" stroke-linecap="round">
+          <path d="M 39.6 97.1 A 38 38 0 1 1 88.4 97.1" stroke="#f4f6fb" stroke-width="15"/>
+          <path d="M 26 68 V 118" stroke="#ffb786" stroke-width="13"/>
+          <circle cx="64" cy="68" r="8.5" fill="#ffb786" stroke="none"/>
+        </g>
+      </svg>
+      <small>Draft C · on black</small>
+    </div>
+  </div>
+
+  <h2>Palette in play</h2>
+  <div class="swatches">
+    <div class="sw"><i style="background:#1d4ed8"></i>#1d4ed8<br>primary</div>
+    <div class="sw"><i style="background:#d97706"></i>#d97706<br>warmth</div>
+    <div class="sw"><i style="background:#0f172a"></i>#0f172a<br>ink</div>
+    <div class="sw"><i style="background:#475569"></i>#475569<br>ink soft</div>
+    <div class="sw"><i style="background:#f4f6fb"></i>#f4f6fb<br>paper</div>
+    <div class="sw"><i style="background:#adc6ff"></i>#adc6ff<br>primary · dark</div>
+    <div class="sw"><i style="background:#ffb786"></i>#ffb786<br>ternary · dark</div>
+  </div>
+
+  <div class="next">
+    <h3 style="font:800 17px/1.3 Manrope,system-ui,sans-serif;margin:0 0 8px">Outcome</h3>
+    <p style="margin:0">Direction A was refined, outlined (no <code>&lt;text&gt;</code>), and promoted to
+    the master <code>public/brand/okkhor-mark.svg</code>, from which the full D-family set and both
+    motion masters were produced. This page is retained as the record of the decision, not an open
+    brief.</p>
+  </div>
+
+</div>
+</body>
+</html>

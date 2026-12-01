@@ -1,0 +1,384 @@
+# Paper-Backed Episodes Slice
+
+- Status: `Implemented` (thirty-fourth product slice; decisions recorded in §13)
+- Related ADRs: `ADR-001` (Modular Monolith), `ADR-002` (Server-First Rendering), `ADR-004` (Persistence Driver Selection), `ADR-003` (R2/asset references), `ADR-010` (Tailwind 4 scoped shells)
+- Related slice notes: `content-review-slice.md`, `media-ingestion-slice.md`, `video-studio-slice.md`, `scholar-os-shell-slice.md`, `consumer-inbox-slice.md`
+- Owner: `Engineering Lead`
+- Handbook: `ENGINEERING_HANDBOOK.md` §7.2 (Definition of Ready), §7.3 (Definition of Done)
+- Spec: [phase-one-prd.md](../phase-one-prd.md)
+- Predecessor: [content-review-slice.md](content-review-slice.md)
+
+## 1. Purpose
+
+The phase-one database was bootstrapped directly on the hosted Supabase project: 33 tables and the
+migration history that recreates them, including `episodes`, `episode_caption_tracks`,
+`episode_publishers`, the `content_items` paper-citation columns, `memberships`,
+`membership_payments`, `watch_progress`, and `scholar_waitlist`. That schema exists, but the
+running app did not yet **use** it — the hosted catalog was empty and no route read an episode.
+
+This slice is the first vertical path through that schema: **one free, paper-backed episode,
+published by an authorized reviewer, served in the public catalog, and played by a visitor.** It
+makes the phase-one tables do real work end to end while leaving the payment and resume tables
+(memberships, membership_payments, watch_progress) for the slices that follow.
+
+The spec's build sequence names this exactly:
+
+> "**Publish one playable free episode.** Reuse research content, editorial review, and media
+> ingestion. Connect the episode route and player to the Experience shell and bilingual reader. Add
+> explicit publishing permission and make approved episodes discoverable."
+> ([phase-one-prd.md](../phase-one-prd.md))
+
+The PRD's "Admin episode editor" table defines the editor's sections (source paper / editorial brief
+/ episode video / review and release); the release gate is "verified source details, playable video,
+and final approval" — the lifecycle this slice implements.
+
+Everything is a proposal until §2 is accepted; the open questions are resolved in §13.
+
+## 2. Definition of Ready (`§7.2`)
+
+| Requirement | This slice |
+| --- | --- |
+| Clear business outcome | Staff link a paper and add a video, captions, and bilingual notes, save a draft, and submit it; an authorized publisher approves it; a signed-out visitor then finds, plays, and reads the episode with a link to the source paper (§3) |
+| Acceptance criteria | Enumerated in §3 |
+| Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/(okhor)/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
+| Risk level understood | **Medium** — a public read path over content that must stay hidden until published, and an explicit publishing grant that must not be self-servable; the publish invariant is enforced in three places (§5, §12) |
+| Design/architecture note | This document |
+
+Do not start implementation until this section is accepted.
+
+## 3. Business Outcome and Acceptance Criteria
+
+**Outcome.** An editor opens the Admin Console episode studio, starts a draft from a published
+research paper, fills in the video URL, the English and Bangla captions, and the bilingual notes,
+and submits it. A publisher (an `admin`, or a staff member holding an explicit publishing grant)
+reviews and publishes it. A visitor with no account then opens the Watch catalog at `/archive`,
+finds the title, opens its video-first page, plays the video in the browser, reads the Bangla and
+English notes, and follows a link to the original paper — on Android Chrome and iPhone Safari alike.
+
+Acceptance criteria:
+
+- [ ] The phase-one tables are reproducible from the repo's migration history: `npm run db:migrate`
+      applies `20261130153259_phase_one_database_baseline.cjs` and
+      `20261130153300_complete_phase_one_database.cjs`, and each has a working `down`.
+- [ ] `draft → submitted → under_review → published | changes_requested`: only `published` is public;
+      an unpublished episode is a `404` on the public detail path.
+- [ ] Staff create a draft linking a paper, a video, and captions, and submit it; a `submitted` or
+      `published` episode cannot be edited (`409`), and a stale edit (`updatedAt` mismatch) is a `409`.
+- [ ] Publishing requires the **explicit** grant in `episode_publishers` (an `admin` also passes, to
+      bootstrap the first publisher); a staff member without the grant gets `403`.
+- [ ] Publishing is refused while the episode lacks a playable video (provider, reference, duration)
+      or the editorial framing (discipline, both note languages) — enforced by the service and by two
+      database `CHECK` constraints.
+- [ ] The `/archive` Watch catalog lists published titles only, newest-published first, with keyset
+      pagination.
+- [ ] `/archive/[id]` plays a `free` title for a signed-out visitor, renders the two caption
+      tracks (the Bangla track defaults on), both note languages behind the Overview / Notes / Paper
+      tabs, and a link to the source paper; a missing or unloadable video degrades to a panel that
+      keeps the paper link usable.
+- [ ] `npm run db:seed:episode` idempotently seeds one published, free, paper-backed episode and its
+      source paper, so a fresh environment can demonstrate the path.
+- [ ] Unit tests cover the lifecycle, authorization, the publish invariant, optimistic concurrency,
+      and the cursor; integration tests cover the routes, the consumer pages, and the admin studio.
+- [ ] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` all pass.
+
+## 4. Scope
+
+**In scope:**
+
+- the two phase-one migrations and the schema they recreate (already applied on the hosted project)
+- the `episodes` module: domain (`Episode`, `EpisodeCaptionTrack`, `EpisodeActor`, the five-state
+  lifecycle), application (`createEpisode`, `updateEpisode`, `reviewEpisode`, `listPublishedEpisodes`,
+  `getPublishedEpisode`, `listEpisodes`, `listEpisodesForReview`, `getEpisodeForReview`,
+  `grantPublishingPermission`), infrastructure (memory + PostgreSQL repositories with a driver
+  selector), and the HTTP helpers
+- eight `/api/episodes/**` endpoints (§6)
+- the consumer Experience path: the `/archive` Watch catalog and the `/archive/[id]` video-first
+  title page (`WatchScreen` and `WatchTitleScreen` islands over server pages); the old `/episodes`
+  and `/episodes/[id]` routes are retired to server redirects
+- the Admin Console episode studio (`AdminEpisodesConsoleScreen`) at `/admin-console/episodes`
+- the seed script and the two launch caption tracks
+
+**Explicitly out of scope (honest omissions, `ADR-001`):**
+
+- **account-backed resume** — `watch_progress` exists in the schema, but no resume read or write
+  ships here; the player starts at zero. This is the next slice (§13 decision 5).
+- **paid membership** — `memberships`, `membership_payments`, and the `members_only` access level
+  exist, and the player renders a lock panel for `members_only`, but no entitlement or checkout is
+  wired. Access is effectively `free` in this slice.
+- **a streaming provider integration** — there is no Mux/Cloudflare-Stream adapter; "playable" is a
+  direct MP4 (`videoProvider: "url"` + a `videoReference`), which the schema and player already
+  support (§13 decision 2).
+- **PDF redistribution** — the `paper_pdf_*` columns and `paper_pdf_redistribution_allowed` rights
+  flag exist, but this slice links out to the paper's DOI/source URL rather than serving its PDF.
+- **a publish scheduler** — publishing is a manual publisher decision; timed publication is deferred
+  (`content-review-slice.md` §4).
+- **wiring the scholar waitlist form** — `scholar_waitlist` exists; the prototype form is not
+  connected in this slice.
+- **covering the ADR-010 port of the remaining okhor-new screens** — unaffected and still deferred.
+
+## 5. Core Entities and Domain Changes
+
+The module is `src/modules/episodes/`, mirroring the `content` module's layering and lifecycle.
+
+| Type | Fields |
+| --- | --- |
+| `EpisodeStatus` | `"draft" \| "submitted" \| "under_review" \| "changes_requested" \| "published"` |
+| `AuthoringStatus` | `"draft" \| "submitted"` — what staff may set |
+| `ReviewStatus` | `"under_review" \| "published" \| "changes_requested"` — what a publisher may set |
+| `NarrationLanguage` / `CaptionLanguage` | `"bn" \| "en"` |
+| `AccessLevel` | `"free" \| "members_only"` |
+| `EpisodeCaptionTrack` | `language`; exactly one of `assetId` or `providerReference` |
+| `Episode` | `id`, `researchItemId`, `title`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
+| `EpisodeActor` | `{ id, roles, canPublish }` — `canPublish` is the explicit grant, resolved by the composition root |
+
+The paper's citation details (DOI, authors, venue, year) live on the linked **research item**, not
+on the episode; the episode carries only the video and the editorial copy.
+
+**Lifecycle transitions.** Staff may edit a `draft` or a `changes_requested` episode and may set
+`draft`/`submitted`; only a `submitted` or `under_review` episode can be reviewed
+(`episode-state.ts`). Submitting clears the previous review, so a resubmission reads as fresh.
+
+**The publish invariant, mirrored three times.** A `published` episode must carry a playable video
+(provider, reference, duration), the editorial framing (discipline and both note languages), and
+the approval stamps (`approvedBy`, `publishedAt`, `reviewedAt`). It is enforced by:
+
+1. the baseline `CHECK` (`episodes`) — video + approval + publish time;
+2. `episodes_published_editorial_check` (the complete migration) — discipline + both notes + review time;
+3. `assertPublishableEpisode` in the service — so a bad direct caller fails with a readable message.
+
+**Optimistic concurrency.** Edits and reviews compare the caller's `updatedAt` against the stored
+row and write through `updateEpisodeIfUnchanged`; a mismatch is `EPISODE_CONFLICT` (`409`).
+
+## 6. API Contracts
+
+Endpoints follow [api-contracts.md](api-contracts.md): Node runtime, JSON, the standard error
+envelope `{ "error": { "code", "message" } }`. Public reads require no session.
+
+| Method | Path | Purpose | Auth |
+| --- | --- | --- | --- |
+| `GET` | `/api/episodes` | The public catalog — published only, `?limit=&cursor=` | none |
+| `POST` | `/api/episodes` | Staff create a draft (or submit for review) | staff |
+| `GET` | `/api/episodes/[id]` | The public detail — a published episode only | none |
+| `PATCH` | `/api/episodes/[id]` | A staff edit of a draft | staff |
+| `GET` | `/api/episodes/workspace` | Every episode regardless of status | staff |
+| `GET` | `/api/episodes/reviews` | The review queue, `?status=` | publisher |
+| `GET` | `/api/episodes/reviews/[id]` | One episode for review, any status | publisher |
+| `PATCH` | `/api/episodes/reviews/[id]` | The publisher decision — claim / publish / send back | publisher |
+| `POST` | `/api/episodes/publishers` | Grant explicit publishing permission | `admin` |
+
+### 6.1 Public reads
+
+`GET /api/episodes` returns `{ "episodes": [...], "nextCursor"?: "…" }`, newest-`publishedAt` first,
+keyset-paginated by an opaque base64url cursor (`publishedAt|id`). `GET /api/episodes/[id]` returns
+`{ "episode": {...} }` for a published episode and `404` otherwise.
+
+### 6.2 The authoring write
+
+`POST /api/episodes` requires `researchItemId`, `title`, and `narrationLanguage`; the rest may be
+omitted and filled while the video is in production. `status` defaults to `draft`. `PATCH` sends a
+partial change plus the `updatedAt` the client last read.
+
+### 6.3 The publisher decision
+
+`PATCH /api/episodes/reviews/[id]` carries `status` (`under_review` / `published` /
+`changes_requested`) and an optional `reviewNote` and `updatedAt`.
+
+### 6.4 Error codes
+
+`EPISODE_NOT_FOUND` (404), `EPISODE_INVALID_CURSOR` (400), `EPISODE_FORBIDDEN` (403),
+`EPISODE_VALIDATION_FAILED` (400), `EPISODE_CONFLICT` (409), and the `EPISODE_UNKNOWN` (500)
+fallback. Unauthenticated staff routes return the identity module's `AUTH_UNAUTHORIZED` (401).
+
+## 7. Authorization Model
+
+- **Nobody may publish without an explicit grant.** `canApproveEpisodes` passes only for a holder
+  of `episode_publishers` or for an `admin`; the grant is bootstrapped by an `admin`
+  (`POST /api/episodes/publishers`), never self-served. `canPrepareEpisodes` passes for `scholar`
+  and `admin`. A `learner` may only watch.
+- **Enforced in the application layer, not only the UI.** Every write goes through
+  `assertCanPrepare` / `assertCanApprove`; the Admin Console page gates on `admin`, and the
+  composition root resolves `canPublish` from `episode_publishers` before calling the service.
+- **The public read path is status-gated, not identity-gated.** The catalog and the detail read
+  query `status = 'published'`; an unpublished or unknown id is a `404`, so a draft can never leak.
+- **Composition root.** The acting user is resolved in `app/api/episodes/episode-actor.ts` from the
+  access-token cookie through the identity module's public surface, and passed to the service as a
+  plain `EpisodeActor`. The `episodes` module imports identity **types only**.
+
+## 8. Module Placement and Dependencies
+
+```
+src/modules/episodes/
+  domain/         episode-types.ts          (Episode, EpisodeCaptionTrack, EpisodeActor, lifecycle)
+                  episode-schemas.ts        (zod: create / update / review)
+                  episode-errors.ts         (EpisodeError + the closed code set)
+                  episode-authorization.ts  (canPrepareEpisodes, canApproveEpisodes)
+                  episode-state.ts          (canEditEpisode, canReviewEpisode)
+  application/    episode-service.ts        (the use cases + the publish invariant)
+  infrastructure/ episode-store.ts          (in-memory repository on globalThis; publishers map)
+                  episode-repository.ts     (driver selector: auto | memory | postgres)
+                  postgres-episode-repository.ts
+  api/            episode-http.ts           (the JSON + error envelope helpers)
+app/
+  api/episodes/…                            (the eight endpoints + episode-actor.ts)
+  (okhor)/archive/page.tsx                  (the Watch catalog — server component)
+  (okhor)/archive/[id]/page.tsx             (the video-first title page — server component)
+  (okhor)/episodes/page.tsx                 (retired — server redirect to /archive)
+  (okhor)/episodes/[id]/page.tsx            (retired — server redirect to /archive/[id])
+  (okhor)/admin-console/episodes/page.tsx   (the episode studio — admin-only)
+src/modules/experience/ui/consumer/
+  watch-screen.tsx                          ("use client" Watch catalog island)
+  watch-title-screen.tsx                    ("use client" video-first title island)
+  watch-player.tsx                          ("use client" player chrome island)
+src/modules/experience/ui/admin-console/
+  admin-episodes-screen.tsx                 ("use client" studio island)
+scripts/seed-episode.ts                     (db:seed:episode)
+public/captions/first-episode.{en,bn}.vtt   (the launch caption tracks)
+public/media/first-episode.mp4              (the bundled launch video)
+public/images/archive-ocean.jpg             (the oceanography cover; mapped in cover-art.ts)
+app/icon.png                                (the site favicon)
+```
+
+- **One module, no new edge.** `episodes` depends only on `platform` (the shared Postgres pool
+  config) and on identity **types only**; the identity/session join and the paper lookup stay at the
+  composition root (the page and the route actor).
+- **Server-first (`ADR-002`).** Every page resolves its strings and its data server-side and passes
+  plain-string props to the client islands; `"use client"` is on the leaf screens only.
+- **No middleware change.** The public episode pages are ungated; the admin studio lives under the
+  existing `/admin-console` layout, which redirects anonymous visitors and blocks non-admins.
+
+## 9. Persistence and Migration
+
+Two migrations reproduce the phase-one schema (kebab-case config; each has a `down`):
+
+### 9.1 `20261130153259_phase_one_database_baseline.cjs`
+
+| Table | Notes |
+| --- | --- |
+| `episodes` | `id uuid pk`; `research_item_id → content_items(id)`; `narration_language`; optional `video_provider`/`video_reference`/`duration_seconds`; `access_level` (`free`/`members_only`); `status` (the five states); `approved_by → auth_users(id)`; the published `CHECK` |
+| `memberships` | per-user access window (`access_starts_at < access_ends_at`), `revoked_at` |
+| `membership_payments` | provider + `amount_minor` + ISO-4217 `currency`; status `pending → confirmed | failed | cancelled | refunded` |
+| `watch_progress` | `(user_id, episode_id)` pk; `position_seconds`; `completed_at` |
+
+All four tables enable RLS and revoke `PUBLIC`/`anon`/`authenticated`.
+
+### 9.2 `20261130153300_complete_phase_one_database.cjs`
+
+- adds the paper-citation columns to `content_items` (`paper_doi`, `paper_authors`, `paper_venue`,
+  `paper_year`, `paper_publication_status`, `paper_pdf_asset_id`,
+  `paper_pdf_redistribution_allowed`) and the `content_items_paper_pdf_rights_check`;
+- adds `discipline`, `notes_en`, `notes_bn`, `editorial_brief`, `cover_asset_id`, `reviewed_at`,
+  `review_note` to `episodes` and the `episodes_published_editorial_check`;
+- creates `episode_caption_tracks` (`(episode_id, language)` pk; exactly one of `asset_id` /
+  `provider_reference`) and `episode_publishers` (`user_id` pk, `granted_by`, `granted_at`);
+- adds `access_days` / `access_applied_at` and their checks to `membership_payments`;
+- creates `scholar_waitlist`;
+- adds the catalog and lookup indexes, including the partial
+  `episodes_published_catalog_idx (published_at DESC, id DESC) WHERE status = 'published'` the
+  catalog read uses; and enables RLS on the new tables.
+
+Driver selection: `EPISODE_STORAGE_DRIVER=auto|memory|postgres`. In `auto`, tests read the in-memory
+store and a configured `DATABASE_URL` reads PostgreSQL.
+
+## 10. What This Does Not Trigger
+
+- **`ADR-005` (Redis)** — no new ephemeral state; the catalog read is served from PostgreSQL.
+- **`ADR-006` (Qdrant)** — episode discovery is a keyset list, not semantic search.
+- **`ADR-007` (offline)** — the catalog and player are online-only.
+- **`ADR-008` (calendar)** — no schedule; publishing is a manual decision.
+
+It uses `ADR-001` (a new module with its own storage selector and no cross-module edge), `ADR-002`
+(server-first pages with string props to islands), `ADR-004` (the new tables), `ADR-003` (caption
+and cover `assetId` references point at `media_assets`), and `ADR-010` (the ported consumer and
+admin shells the pages mount into). The `phase-one-prd.md` is the carrying spec.
+
+## 11. Testing Plan (`§7.3`)
+
+- **Unit** (`tests/unit/episodes.test.ts`): the create/update/review schemas; the lifecycle
+  transitions and the frozen-status rules; `canPrepareEpisodes`/`canApproveEpisodes`; the publish
+  invariant (each missing field refused); optimistic concurrency (`409` on a stale edit and on a
+  stale review); the cursor encode/decode; the catalogue ordering and pagination; and
+  `tests/unit/episode-phase-one-migration.test.ts` for the migration SQL.
+- **Integration** (`tests/integration/episode-routes.test.ts`): the public catalog and detail,
+  authorization on every write, the full create → submit → claim → publish path, and the error
+  codes. `tests/integration/episode-pages.test.tsx`: the retired `/episodes` catalog and
+  `/episodes/[id]` deep link both redirect to their `/archive` equivalents.
+  `tests/integration/admin-episodes-page.test.tsx`: the studio renders for an admin and nothing for
+  a non-admin. `tests/postgres/postgres-repositories.test.ts` round-trips a published episode with
+  its paper link, bilingual captions, and the publishing grant against real PostgreSQL.
+- **Manual:** run `npm run db:migrate` and `npm run db:seed:episode`; open `/archive` and
+  `/archive/[id]` signed out on Android Chrome and iPhone Safari, play the video, switch captions,
+  and follow the paper link; then open `/admin-console/episodes`, create a draft, add the video and
+  captions, submit it, and publish it as a grant holder.
+
+## 12. Risks and Mitigations
+
+| Risk | Level | Mitigation |
+| --- | --- | --- |
+| An unpublished episode leaks on the public path | Medium | The catalog and the detail read query `status = 'published'`; an unpublished or unknown id is a `404` (§6, §7) |
+| Someone publishes without authority | Medium | Publishing needs the explicit `episode_publishers` grant; the grant is admin-issued and never self-served; the service asserts it on every write (§7) |
+| A half-built episode is published | Low | The publish invariant is enforced by the service and by two database `CHECK` constraints, so no path can publish an incomplete episode (§5) |
+| Two editors clobber each other's draft | Low | The `updatedAt` concurrency check plus `updateEpisodeIfUnchanged` make a lost update a `409` (§5) |
+| The migration history diverges from the hosted project | Medium | Both phase-one migrations are in the repo, apply on a fresh database, and each has a verified `down` (§3, §9) |
+| "Playable" is mistaken for a streaming integration | Low | Scope is explicit: a direct MP4 through `videoProvider: "url"`; there is no provider adapter (§4, §13 decision 2) |
+| Caption, cover, or video references dangle | Low | The launch assets ship with the app — captions and the MP4 under `public/captions/` and `public/media/`, the cover under `public/images/`; `assetId` references point at `media_assets`; the player degrades gracefully if the video fails to load |
+
+## 13. Resolved Decisions
+
+> The product decisions below were confirmed before this note was implemented; this is the resolved
+> form of the Definition of Ready.
+
+1. **The episode is a new `episodes` module, not a widening of `content`.** It mirrors the `content`
+   module's layering and lifecycle and owns its storage selector; `content` supplies the paper the
+   episode explains, and the link is `episode.researchItemId`. No cross-module edge is added (§5, §8).
+2. **"Playable" is a direct video URL.** There is no streaming-provider adapter in the repo (only a
+   production tracker in `src/modules/video`), so the launch episode ships `videoProvider: "url"`
+   with an app-bundled MP4 (`public/media/first-episode.mp4`), captions as `providerReference` VTT
+   files under `public/captions/`, and a `<video>` element the player renders only when
+   `videoProvider === "url"`; a load failure falls back to the same panel as a missing video so the
+   source-paper link stays usable (§4, §6).
+3. **Publishing requires an explicit grant.** `episode_publishers` records who granted it, and
+   `canApproveEpisodes` passes only for a grant holder or an `admin`; the `admin` carve-out bootstraps
+   the first publisher so the launch episode is not blocked on a chicken-and-egg grant (§7).
+4. **The publish invariant is mirrored in three places** — two database `CHECK` constraints and the
+   service's `assertPublishableEpisode` — so a bad direct caller fails with a readable message rather
+   than at the database (§5).
+5. **Account-backed resume and paid membership are the next slices.** The `watch_progress`,
+   `memberships`, and `membership_payments` tables already exist, and the player already renders a
+   lock panel for `members_only`; neither is wired here. This slice ends at a working free episode
+   (§4).
+6. **The public catalog and the player are server-rendered pages.** They resolve their data and
+   strings at the composition root and pass plain-string props to two client islands, per `ADR-002`;
+   the admin studio is a third island under the admin-only layout (§8).
+7. **The seed is idempotent and env-overridable.** `npm run db:seed:episode` creates the source
+   paper and the published free episode with fixed ids, so re-running it is a no-op; the paper URL
+   and video URL can be overridden (`SEED_EPISODE_PAPER_URL`, `SEED_EPISODE_VIDEO_URL`), the video
+   defaulting to the bundled clip (`/media/first-episode.mp4`), and it requires an `admin`
+   (`npm run db:bootstrap-admin`) to act as the approver (§3).
+8. **The Bangla caption track defaults on.** The audience is Bangla-first, so the Bangla `<track>`
+   carries `default` and the player starts with it showing; the English track is one click away (§3).
+
+**Open questions.**
+
+- The exact body of the `changes_requested` review note. The studio sends a fixed reasonable note
+  today; a free-text composer is deferred.
+
+## 14. Definition of Done (`§7.3`)
+
+This slice is done when the acceptance criteria in §3 all pass; code is merged via PR; the unit,
+integration, and Postgres round-trip tests are added; the [index](README.md) entry is added and the
+slice status reads `Implemented`; and the seed and caption files ship. The cross-cutting index
+documents ([api-contracts.md](api-contracts.md), [data-models.md](data-models.md),
+[module-boundaries.md](module-boundaries.md), [system-overview.md](system-overview.md), and
+[server-vs-client-components.md](server-vs-client-components.md)) are updated as their own
+follow-up so the phase-one surface is documented there too — this note is the authoritative record
+until then.
+
+## 15. Recommended Implementation Order
+
+The order this slice was built in, and the order to follow for a re-run: migrations (`episodes`,
+its siblings, and the phase-one completions) → domain (types, schemas, errors, authorization,
+state) → application (`episode-service`) → infrastructure (memory store, driver selector, PostgreSQL
+repository) → HTTP helpers and the `/api/episodes/**` routes → the consumer catalog and player pages
+with their islands → the admin studio page and its island → the seed script and caption tracks →
+tests → docs. Follow the order used by the content and content-review slices
+([content-review-slice.md](content-review-slice.md) §15).

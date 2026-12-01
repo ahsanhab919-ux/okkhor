@@ -1,0 +1,618 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
+
+/** One editable episode row, already resolved to plain strings by the server page (`ADR-002`). */
+export type AdminEpisodeRow = {
+  id: string;
+  title: string;
+  status: string;
+  researchItemId: string;
+  narrationLanguage: "bn" | "en";
+  accessLevel: "free" | "members_only";
+  videoProvider: string;
+  videoReference: string;
+  durationSeconds: string;
+  discipline: string;
+  notesEn: string;
+  notesBn: string;
+  editorialBrief: string;
+  captionEn: string;
+  captionBn: string;
+  updatedAt: string;
+};
+
+/** A published research item the episode can be built from. */
+export type AdminEpisodePaperOption = {
+  id: string;
+  title: string;
+};
+
+/** A staff member an administrator may grant explicit episode-publishing rights to. */
+export type AdminPublisherCandidate = {
+  id: string;
+  displayName: string;
+  roles: string[];
+  canPublish: boolean;
+};
+
+type ApiEpisode = {
+  id: string;
+  title: string;
+  status: string;
+  researchItemId: string;
+  narrationLanguage: "bn" | "en";
+  accessLevel: "free" | "members_only";
+  videoProvider?: string;
+  videoReference?: string;
+  durationSeconds?: number;
+  discipline?: string;
+  notesEn?: string;
+  notesBn?: string;
+  editorialBrief?: string;
+  captionTracks?: { language: "bn" | "en"; assetId?: string; providerReference?: string }[];
+  updatedAt: string;
+};
+
+/** The statuses a publisher may decide on; the edit form is open only while an episode is editable. */
+const EDITABLE_STATUSES = new Set(["draft", "changes_requested"]);
+const REVIEWABLE_STATUSES = new Set(["submitted", "under_review"]);
+
+function captionReference(tracks: ApiEpisode["captionTracks"], language: "bn" | "en"): string {
+  const track = tracks?.find((entry) => entry.language === language);
+  return track?.providerReference ?? "";
+}
+
+function toRow(episode: ApiEpisode): AdminEpisodeRow {
+  return {
+    id: episode.id,
+    title: episode.title,
+    status: episode.status,
+    researchItemId: episode.researchItemId,
+    narrationLanguage: episode.narrationLanguage,
+    accessLevel: episode.accessLevel,
+    videoProvider: episode.videoProvider ?? "",
+    videoReference: episode.videoReference ?? "",
+    durationSeconds: episode.durationSeconds ? String(episode.durationSeconds) : "",
+    discipline: episode.discipline ?? "",
+    notesEn: episode.notesEn ?? "",
+    notesBn: episode.notesBn ?? "",
+    editorialBrief: episode.editorialBrief ?? "",
+    captionEn: captionReference(episode.captionTracks, "en"),
+    captionBn: captionReference(episode.captionTracks, "bn"),
+    updatedAt: episode.updatedAt,
+  };
+}
+
+/** The publish gate, mirrored from the service so the editor can explain what is still missing. */
+function missingToPublish(row: AdminEpisodeRow): string[] {
+  const missing: string[] = [];
+  if (!row.videoProvider.trim()) missing.push("video provider");
+  if (!row.videoReference.trim()) missing.push("video reference");
+  if (!row.durationSeconds.trim()) missing.push("duration");
+  if (!row.discipline.trim()) missing.push("discipline");
+  if (!row.notesEn.trim()) missing.push("English notes");
+  if (!row.notesBn.trim()) missing.push("Bangla notes");
+  return missing;
+}
+
+function captionTracksFrom(row: AdminEpisodeRow) {
+  const tracks: { language: "bn" | "en"; providerReference: string }[] = [];
+  if (row.captionEn.trim()) tracks.push({ language: "en", providerReference: row.captionEn.trim() });
+  if (row.captionBn.trim()) tracks.push({ language: "bn", providerReference: row.captionBn.trim() });
+  return tracks;
+}
+
+/**
+ * The Admin Console episode studio (`phase-one-prd.md` "Admin episode editor"). Staff link a source
+ * paper, add the video, captions, and bilingual notes, save a draft, and submit it; an authorized
+ * publisher then approves it into the public catalog. Every action calls the real `/api/episodes`
+ * routes, which enforce the workflow and the publish invariant.
+ */
+export function AdminEpisodesConsoleScreen({
+  initialEpisodes,
+  papers,
+  publishers,
+  canPrepare,
+  canPublish,
+}: {
+  initialEpisodes: AdminEpisodeRow[];
+  papers: AdminEpisodePaperOption[];
+  publishers: AdminPublisherCandidate[];
+  canPrepare: boolean;
+  canPublish: boolean;
+}) {
+  const { showToast } = useScholarOsChrome();
+  const [episodes, setEpisodes] = useState(initialEpisodes);
+  const [publisherList, setPublisherList] = useState(publishers);
+  const [grantingId, setGrantingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEpisodes[0]?.id ?? null);
+  const [draft, setDraft] = useState<AdminEpisodeRow | null>(initialEpisodes[0] ?? null);
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newDraft, setNewDraft] = useState({
+    researchItemId: papers[0]?.id ?? "",
+    title: "",
+    narrationLanguage: "en" as "bn" | "en",
+  });
+
+  const paperTitles = useMemo(
+    () => new Map(papers.map((paper) => [paper.id, paper.title])),
+    [papers],
+  );
+
+  function select(row: AdminEpisodeRow) {
+    setSelectedId(row.id);
+    setDraft(row);
+  }
+
+  function upsertRow(row: AdminEpisodeRow) {
+    setEpisodes((prev) => prev.map((entry) => (entry.id === row.id ? row : entry)));
+    // Only refresh the editor when the response belongs to the episode it is currently showing —
+    // otherwise a slow save of episode A would clobber a draft the user switched to (B).
+    setDraft((current) => (current && current.id === row.id ? row : current));
+  }
+
+  async function handleCreate(event: React.FormEvent) {
+    event.preventDefault();
+
+    if (!newDraft.researchItemId || !newDraft.title.trim()) {
+      showToast("A source paper and a title are required to start a draft.", "warning");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch("/api/episodes", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...newDraft, status: "draft" }),
+      });
+
+      if (!response.ok) {
+        showToast("Could not create the episode draft.", "warning");
+        return;
+      }
+
+      const payload = (await response.json()) as { episode: ApiEpisode };
+      const row = toRow(payload.episode);
+      setEpisodes((prev) => [row, ...prev]);
+      select(row);
+      setCreating(false);
+      setNewDraft({ researchItemId: papers[0]?.id ?? "", title: "", narrationLanguage: "en" });
+      showToast("Draft created. Add the video and notes.", "success");
+    } catch {
+      showToast("Network error while creating the draft.", "warning");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSave(nextStatus?: "draft" | "submitted") {
+    if (!draft) {
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const body: Record<string, unknown> = {
+        researchItemId: draft.researchItemId,
+        title: draft.title.trim(),
+        narrationLanguage: draft.narrationLanguage,
+        accessLevel: draft.accessLevel,
+        updatedAt: draft.updatedAt,
+        captionTracks: captionTracksFrom(draft),
+      };
+
+      if (draft.videoProvider.trim()) body.videoProvider = draft.videoProvider.trim();
+      if (draft.videoReference.trim()) body.videoReference = draft.videoReference.trim();
+      if (draft.durationSeconds.trim()) body.durationSeconds = Number.parseInt(draft.durationSeconds, 10);
+      if (draft.discipline.trim()) body.discipline = draft.discipline.trim();
+      if (draft.notesEn.trim()) body.notesEn = draft.notesEn.trim();
+      if (draft.notesBn.trim()) body.notesBn = draft.notesBn.trim();
+      if (draft.editorialBrief.trim()) body.editorialBrief = draft.editorialBrief.trim();
+      if (nextStatus) body.status = nextStatus;
+
+      const response = await fetch(`/api/episodes/${encodeURIComponent(draft.id)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        showToast("Could not save the episode. Reload and try again.", "warning");
+        return;
+      }
+
+      const payload = (await response.json()) as { episode: ApiEpisode };
+      upsertRow(toRow(payload.episode));
+      showToast(nextStatus === "submitted" ? "Episode submitted for review." : "Episode saved.", "success");
+    } catch {
+      showToast("Network error while saving the episode.", "warning");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReview(status: "under_review" | "published" | "changes_requested") {
+    if (!draft) {
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/episodes/reviews/${encodeURIComponent(draft.id)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          status,
+          updatedAt: draft.updatedAt,
+          ...(status === "changes_requested"
+            ? { reviewNote: "Please verify the source citation and complete both note languages." }
+            : {}),
+        }),
+      });
+
+      if (!response.ok) {
+        showToast("Could not record the review decision.", "warning");
+        return;
+      }
+
+      const payload = (await response.json()) as { episode: ApiEpisode };
+      upsertRow(toRow(payload.episode));
+      showToast(
+        status === "published" ? "Episode published to the catalog." : `Episode marked ${status}.`,
+        "success",
+      );
+    } catch {
+      showToast("Network error while recording the review.", "warning");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGrant(userId: string) {
+    setGrantingId(userId);
+    try {
+      const response = await fetch("/api/episodes/publishers", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+
+      if (!response.ok) {
+        showToast("Could not grant publishing permission.", "warning");
+        return;
+      }
+
+      setPublisherList((prev) =>
+        prev.map((member) => (member.id === userId ? { ...member, canPublish: true } : member)),
+      );
+      showToast("Publishing permission granted.", "success");
+    } catch {
+      showToast("Network error while granting publishing permission.", "warning");
+    } finally {
+      setGrantingId(null);
+    }
+  }
+
+  const editable = draft ? EDITABLE_STATUSES.has(draft.status) : false;
+  const reviewable = draft ? REVIEWABLE_STATUSES.has(draft.status) : false;
+  const missing = draft ? missingToPublish(draft) : [];
+
+  return (
+    <>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        <div>
+          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
+            Episode Studio
+          </span>
+          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
+            Paper-backed episodes
+          </h1>
+          <p className="text-sm text-on-surface-variant mt-1">
+            Link a source paper, add the video and captions, write the bilingual notes, then submit
+            for an authorized publisher to release into the public catalog.
+          </p>
+        </div>
+
+        {canPrepare && (
+          <button
+            type="button"
+            onClick={() => setCreating((prev) => !prev)}
+            className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold self-start md:self-auto"
+          >
+            {creating ? "Cancel" : "New episode draft"}
+          </button>
+        )}
+      </div>
+
+      {creating && canPrepare && (
+        <form
+          onSubmit={handleCreate}
+          className="mb-6 p-5 rounded-2xl bg-surface-container border border-primary/30 grid grid-cols-1 md:grid-cols-3 gap-3"
+        >
+          <label className="flex flex-col gap-1 text-[11px] font-bold text-on-surface-variant">
+            Source paper
+            <select
+              value={newDraft.researchItemId}
+              onChange={(event) => setNewDraft((prev) => ({ ...prev, researchItemId: event.target.value }))}
+              className="bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2"
+            >
+              {papers.length === 0 && <option value="">No published papers available</option>}
+              {papers.map((paper) => (
+                <option key={paper.id} value={paper.id}>
+                  {paper.title}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-[11px] font-bold text-on-surface-variant">
+            Episode title
+            <input
+              value={newDraft.title}
+              onChange={(event) => setNewDraft((prev) => ({ ...prev, title: event.target.value }))}
+              placeholder="Why did the deep Atlantic circulation weaken?"
+              className="bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 text-[11px] font-bold text-on-surface-variant">
+            Narration language
+            <select
+              value={newDraft.narrationLanguage}
+              onChange={(event) =>
+                setNewDraft((prev) => ({ ...prev, narrationLanguage: event.target.value as "bn" | "en" }))
+              }
+              className="bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2"
+            >
+              <option value="en">English</option>
+              <option value="bn">বাংলা</option>
+            </select>
+          </label>
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              disabled={busy}
+              className="px-4 py-2 rounded-xl bg-primary text-on-primary-container text-xs font-bold disabled:opacity-50"
+            >
+              Create draft
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-5 space-y-3">
+          {episodes.length === 0 ? (
+            <section className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">
+              No episodes yet. Create the first draft to get started.
+            </section>
+          ) : (
+            episodes.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => select(row)}
+                className={`w-full text-left p-4 rounded-2xl border transition-colors ${
+                  selectedId === row.id
+                    ? "bg-surface-container-high border-primary/50"
+                    : "bg-surface-container border-outline-variant/20 hover:border-primary/30"
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-headline font-bold text-sm text-on-surface line-clamp-2">
+                    {row.title}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase">
+                    {row.status}
+                  </span>
+                  {row.accessLevel === "free" && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
+                      Free
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-on-surface-variant mt-1">
+                  {row.discipline || "No discipline"} · updated {row.updatedAt.slice(0, 10)}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+
+        <div className="xl:col-span-7">
+          {!draft ? (
+            <section className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">
+              Select an episode to edit it.
+            </section>
+          ) : (
+            <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-headline font-bold text-base text-on-surface">Source paper</h2>
+                <span className="text-[11px] text-on-surface-variant">
+                  {paperTitles.get(draft.researchItemId) ?? draft.researchItemId}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Video provider" value={draft.videoProvider} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, videoProvider: value })} placeholder="url" />
+                <Field label="Video URL" value={draft.videoReference} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, videoReference: value })} placeholder="https://…/episode.mp4" />
+                <Field label="Duration (seconds)" value={draft.durationSeconds} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, durationSeconds: value })} placeholder="420" />
+                <Field label="Discipline" value={draft.discipline} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, discipline: value })} placeholder="oceanography" />
+                <Field label="Captions · English (VTT URL)" value={draft.captionEn} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, captionEn: value })} placeholder="/captions/episode.en.vtt" />
+                <Field label="Captions · বাংলা (VTT URL)" value={draft.captionBn} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, captionBn: value })} placeholder="/captions/episode.bn.vtt" />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                <TextArea label="English notes" value={draft.notesEn} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, notesEn: value })} />
+                <TextArea label="বাংলা নোট" value={draft.notesBn} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, notesBn: value })} />
+                <TextArea label="Editorial brief (internal)" value={draft.editorialBrief} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, editorialBrief: value })} />
+              </div>
+
+              {editable && missing.length > 0 && (
+                <p className="text-[11px] text-tertiary">
+                  Before publishing: {missing.join(", ")}.
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {editable && canPrepare && (
+                  <>
+                    <button type="button" disabled={busy} onClick={() => void handleSave()}
+                      className="px-3.5 py-2 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface disabled:opacity-50">
+                      Save draft
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => void handleSave("submitted")}
+                      className="px-3.5 py-2 rounded-xl bg-primary text-on-primary-container text-xs font-bold disabled:opacity-50">
+                      Submit for review
+                    </button>
+                  </>
+                )}
+
+                {reviewable && canPublish && (
+                  <>
+                    {draft.status === "submitted" && (
+                      <button type="button" disabled={busy} onClick={() => void handleReview("under_review")}
+                        className="px-3.5 py-2 rounded-xl bg-primary/15 text-primary text-xs font-bold disabled:opacity-50">
+                        Claim
+                      </button>
+                    )}
+                    <button type="button" disabled={busy} onClick={() => void handleReview("published")}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold disabled:opacity-50">
+                      Publish
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => void handleReview("changes_requested")}
+                      className="px-3.5 py-2 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold disabled:opacity-50">
+                      Request changes
+                    </button>
+                  </>
+                )}
+
+                {!editable && !reviewable && (
+                  <span className="text-[11px] text-on-surface-variant">
+                    This episode is published. Its content is frozen.
+                  </span>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+
+      {canPublish && (
+        <section className="mt-6 p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20">
+          <h2 className="font-headline font-bold text-base text-on-surface">Publishing permissions</h2>
+          <p className="text-[11px] text-on-surface-variant mt-1">
+            Administrators can publish any episode. Grant a staff member explicit rights to release
+            episodes into the public catalog.
+          </p>
+
+          {publisherList.length === 0 ? (
+            <p className="text-xs text-on-surface-variant mt-4">No staff accounts to grant yet.</p>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {publisherList.map((member) => (
+                <li
+                  key={member.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-outline-variant/15"
+                >
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-on-surface">{member.displayName}</span>
+                    <span className="block text-[10px] uppercase tracking-wide text-on-surface-variant mt-0.5">
+                      {member.roles.join(" · ")}
+                    </span>
+                  </div>
+
+                  {member.canPublish ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
+                      Can publish
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={grantingId === member.id}
+                      onClick={() => void handleGrant(member.id)}
+                      className="px-3.5 py-2 rounded-xl bg-primary/15 text-primary text-xs font-bold disabled:opacity-50"
+                    >
+                      Grant publishing
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  disabled,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[11px] font-bold text-on-surface-variant">
+      {label}
+      <input
+        value={value}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        className="bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2 disabled:opacity-60"
+      />
+    </label>
+  );
+}
+
+function TextArea({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-[11px] font-bold text-on-surface-variant">
+      {label}
+      <textarea
+        rows={3}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2 disabled:opacity-60"
+      />
+    </label>
+  );
+}

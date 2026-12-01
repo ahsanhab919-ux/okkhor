@@ -1,8 +1,14 @@
 export { OkkhorConsumerShell } from "./consumer-shell";
 export type { ConsumerShellViewer } from "./consumer-shell";
-export { MasterArchiveScreen } from "./master-archive-screen";
-export type { ArchiveCardItem } from "./master-archive-screen";
-export { EpisodeDetailScreen } from "./episode-detail-screen";
+export { WatchScreen } from "./watch-screen";
+export { WatchTitleScreen } from "./watch-title-screen";
+export type { WatchTitleView, WatchTitlePaper } from "./watch-title-screen";
+export { WatchPlayer } from "./watch-player";
+export type { WatchPlayerProps, WatchPlayerTrack } from "./watch-player";
+export { resolvePlaybackSource } from "./playback-source";
+export type { PlaybackSource } from "./playback-source";
+export type { ArchiveCardItem, DisciplineFacet } from "./catalog-types";
+export { ArchiveLandingScreen } from "./archive-landing-screen";
 export { ConsumerHomeScreen } from "./home-screen";
 export type { HomeSessionItem, HomeThreadItem } from "./home-screen";
 export { ScholarsDirectoryScreen } from "./scholars-directory-screen";

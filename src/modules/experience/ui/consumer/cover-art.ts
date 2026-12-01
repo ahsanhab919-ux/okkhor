@@ -1,16 +1,17 @@
 const COVER_BY_KEYWORD: readonly [RegExp, string][] = [
-  [/quantum|physics|math|compute/i, "/images/scholar-os-cover.jpg"],
-  [/ai|agi|neural|ml|data|education/i, "/images/archive-neural.jpg"],
-  [/bio|genet|neuro|med|health|climate|ocean/i, "/images/archive-biotech.jpg"],
-  [/history|archaeo|vellum|manuscript|ling|bangla|script/i, "/images/archive-vellum.jpg"],
+  [/quantum|physics|math|compute/i, "/images/scholar-os-cover.webp"],
+  [/ai|agi|neural|ml|data|education/i, "/images/archive-neural.webp"],
+  [/ocean|atlantic|circulation|amoc|climate|glacial|marine|deep.?sea/i, "/images/archive-ocean.webp"],
+  [/bio|genet|neuro|med|health/i, "/images/archive-biotech.webp"],
+  [/history|archaeo|vellum|manuscript|ling|bangla|script/i, "/images/archive-vellum.webp"],
 ];
 
 const FALLBACK_COVERS = [
-  "/images/archive-hero.jpg",
-  "/images/scholar-os-cover.jpg",
-  "/images/archive-vellum.jpg",
-  "/images/archive-neural.jpg",
-  "/images/archive-biotech.jpg",
+  "/images/archive-hero.webp",
+  "/images/scholar-os-cover.webp",
+  "/images/archive-vellum.webp",
+  "/images/archive-neural.webp",
+  "/images/archive-biotech.webp",
 ] as const;
 
 /** Picks a deterministic local cover image for a research item based on its tags/title/id. */

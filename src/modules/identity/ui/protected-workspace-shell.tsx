@@ -193,7 +193,7 @@ export function ProtectedWorkspaceShell({ eyebrow, title, labels, items, childre
           </div>
           <div className="session-banner__actions">
             <Link className="button button--ghost button--small" href="/archive">
-              Master Archive
+              All Episodes
             </Link>
             {(session.user.roles.includes("scholar") || session.user.roles.includes("admin")) && (
               <Link className="button button--primary button--small" href="/scholar-os">
