@@ -1,0 +1,136 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"author","type":"string","label":"Author","default":"Rahman"},
+    {"id":"year","type":"string","label":"Publication year","default":"2024"},
+    {"id":"source","type":"string","label":"Source","default":"Journal of Sedimentology 18(3)"}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Overlay family 2 — source citation (author + year + source). Burn-in only (M7, C5).
+         Transparent frame: renders with alpha and composites over any footage. */
+      :root {
+        --ink: #0f172a;
+        --warm: #d97706;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --scrim: rgba(15, 23, 42, 0.86);
+        --hair: rgba(244, 246, 251, 0.1);
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        font-family: var(--font-display);
+        -webkit-font-smoothing: antialiased;
+      }
+      .cite {
+        position: absolute;
+        left: 192px;
+        bottom: 150px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 24px 36px 26px;
+        border-radius: 12px;
+        background: var(--scrim);
+        border: 1px solid var(--hair);
+      }
+      .rule {
+        width: 220px;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--warm);
+        transform-origin: 0% 50%;
+      }
+      .eyebrow {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--warm);
+      }
+      .work {
+        font-size: 34px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        color: var(--terminal-ink);
+      }
+      .ref {
+        font-size: 28px;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
+        color: var(--terminal-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-citation"
+      data-start="0"
+      data-duration="4"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="cite" id="cite">
+        <div class="rule" id="cite-rule"></div>
+        <div class="eyebrow" id="cite-eyebrow">Source</div>
+        <div class="work" id="cite-work">Rahman (2024)</div>
+        <div class="ref" id="cite-ref">Journal of Sedimentology 18(3)</div>
+      </div>
+    </div>
+
+    <script>
+      /* Data contract (C5) — author + year + source, from variables. */
+      (function () {
+        var v =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        var author = v.author || "";
+        var year = v.year || "";
+        document.getElementById("cite-work").textContent =
+          author + (year ? " (" + year + ")" : "");
+        document.getElementById("cite-ref").textContent = v.source || "";
+      })();
+
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      tl.from("#cite", { y: 20, opacity: 0, duration: 0.45, ease: "power3.out" }, 0.12);
+      tl.from("#cite-rule", { scaleX: 0, duration: 0.42, ease: "expo.out" }, 0.22);
+      tl.from("#cite-eyebrow", { y: 12, opacity: 0, duration: 0.34, ease: "power2.out" }, 0.34);
+      tl.from("#cite-work", { y: 16, opacity: 0, duration: 0.4, ease: "power2.out" }, 0.42);
+      tl.from("#cite-ref", { y: 14, opacity: 0, duration: 0.42, ease: "power2.out" }, 0.52);
+      tl.to("#cite", { y: 16, opacity: 0, duration: 0.42, ease: "power2.in" }, 3.46);
+
+      window.__timelines["ok-overlay-citation"] = tl;
+    </script>
+  </body>
+</html>

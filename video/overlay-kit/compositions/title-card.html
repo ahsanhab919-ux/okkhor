@@ -1,0 +1,156 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"episodeLabel","type":"string","label":"Episode label","default":"Episode 01"},
+    {"id":"title","type":"string","label":"Title","default":"Reading the Sediment Record"}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Overlay family 3 — episode title card. Burn-in only (M7). The reusable title plate:
+         the ident intro (M5) owns the film; this is the same card as a standalone overlay. */
+      :root {
+        --ink: #0f172a;
+        --mark: #1d4ed8;
+        --warm: #d97706;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --scrim: rgba(15, 23, 42, 0.88);
+        --hair: rgba(244, 246, 251, 0.1);
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        font-family: var(--font-display);
+        -webkit-font-smoothing: antialiased;
+      }
+      .plate {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 26px;
+        padding: 72px 96px;
+        border-radius: 22px;
+        background: var(--scrim);
+        border: 1px solid var(--hair);
+        text-align: center;
+      }
+      .mark {
+        display: block;
+        width: 132px;
+        height: 93px;
+      }
+      .ink {
+        fill: var(--mark);
+      }
+      .rule {
+        width: 240px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--warm);
+        transform-origin: 50% 50%;
+      }
+      .eyebrow {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--terminal-soft);
+      }
+      .headline {
+        font-size: 84px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.05;
+        color: var(--terminal-ink);
+        max-width: 1280px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-title-card"
+      data-start="0"
+      data-duration="4"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="plate" id="tc">
+        <svg class="mark" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+          <defs>
+            <linearGradient id="wipe-tc" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#ffffff" />
+              <stop offset="0.9" stop-color="#ffffff" />
+              <stop offset="1" stop-color="#000000" />
+            </linearGradient>
+            <mask id="mask-tc" maskUnits="userSpaceOnUse" x="0" y="0" width="941" height="660">
+              <rect id="wipe-tc-rect" x="-1150" y="0" width="1150" height="660" fill="url(#wipe-tc)" />
+            </mask>
+          </defs>
+          <g mask="url(#mask-tc)">
+            <path
+              class="ink"
+              transform="translate(0 660)"
+              d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+            />
+          </g>
+        </svg>
+        <div class="rule" id="tc-rule"></div>
+        <div class="eyebrow" id="tc-eyebrow">Episode 01</div>
+        <div class="headline" id="tc-title">Reading the Sediment Record</div>
+      </div>
+    </div>
+
+    <script>
+      /* Episode identity — from variables (M5's card, as a standalone overlay). */
+      (function () {
+        var v =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        document.getElementById("tc-eyebrow").textContent = v.episodeLabel || "";
+        document.getElementById("tc-title").textContent = v.title || "";
+      })();
+
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      tl.from("#tc", { scale: 0.985, opacity: 0, duration: 0.5, ease: "power3.out" }, 0.12);
+      tl.to("#wipe-tc-rect", { attr: { x: 0 }, duration: 0.4, ease: "power2.out" }, 0.3);
+      tl.from("#tc-rule", { scaleX: 0, duration: 0.4, ease: "expo.out" }, 0.45);
+      tl.from("#tc-eyebrow", { y: 16, opacity: 0, duration: 0.38, ease: "power2.out" }, 0.55);
+      tl.from("#tc-title", { y: 28, opacity: 0, duration: 0.48, ease: "power3.out" }, 0.66);
+      tl.to("#tc", { scale: 0.99, opacity: 0, duration: 0.44, ease: "power2.in" }, 3.44);
+
+      window.__timelines["ok-overlay-title-card"] = tl;
+    </script>
+  </body>
+</html>

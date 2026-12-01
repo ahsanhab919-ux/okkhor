@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 180" width="560" height="180" role="img" aria-label="Okkhor lockup, letterform draft">
+  <title>Draft A — Letterform lockup</title>
+  <!--
+    DRAFT A · "Letterform" — review artifact, not a production master.
+    Uses the live Bengali glyph from Hind Siliguri so the reviewer judges the
+    *real* letter shape. Requirement D1/D6: the approved master must be outlined
+    (no <text> nodes) before shipping.
+  -->
+  <!-- The Bengali letter অ, exactly as the script draws it. -->
+  <text
+    x="30" y="122"
+    font-family="'Hind Siliguri','Noto Sans Bengali','Nirmala UI',system-ui,sans-serif"
+    font-size="104" font-weight="600" fill="#1d4ed8">অ</text>
+
+  <!-- Latin wordmark: Manrope 800, negative-tracked. -->
+  <text
+    x="150" y="102"
+    font-family="Manrope,'Segoe UI',system-ui,sans-serif"
+    font-size="68" font-weight="800" letter-spacing="-2.4" fill="#0f172a">Okkhor</text>
+
+  <!-- Bilingual sub-lockup. -->
+  <text
+    x="152" y="142"
+    font-family="'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif"
+    font-size="30" font-weight="400" letter-spacing="1.5" fill="#475569">অক্ষর</text>
+</svg>

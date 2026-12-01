@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44" role="img" aria-labelledby="okkhor-loader-title">
+  <title id="okkhor-loader-title">Okkhor — loading</title>
+  <!--
+    Okkhor brand loader (requirement M8). One loading language: this is the same ring the player
+    draws in app/(okhor)/theme.css (.okkhor-buffer-ring) — diameter 44, ring weight 4, head 270°,
+    colour is the primary token (#adc6ff on the dark shell), spin 900 ms linear infinite.
+    The CSS adds a conic fade at the tail; this SVG draws the arc solid. Same diameter, weight,
+    sweep, colour and timing — never a second loader.
+  -->
+  <style>
+    .okkhor-loader-arc { transform-box: fill-box; transform-origin: center; animation: okkhor-spin .9s linear infinite; }
+    @keyframes okkhor-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .okkhor-loader-arc { animation: none; } }
+  </style>
+  <!-- r = (44 - 4) / 2 = 20; circumference = 2πr ≈ 125.66; a 270° head is 94.25 units. -->
+  <circle class="okkhor-loader-arc" cx="22" cy="22" r="20" fill="none" stroke="#adc6ff" stroke-width="4" stroke-dasharray="94.25 31.42"/>
+</svg>

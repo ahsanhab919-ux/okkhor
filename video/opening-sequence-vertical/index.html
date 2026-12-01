@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- Manrope is a Google Font, so the renderer localises it deterministically at render time. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Okkhor vertical opening sequence (M2) — see DESIGN.md. The landscape master's (M1)
+         narrative re-laid for a phone; not a crop. Palette and type come from the product theme. */
+      :root {
+        --paper: #f4f6fb;
+        --ink: #0f172a;
+        --ink-soft: #475569;
+        --mark: #1d4ed8;
+        --warm: #d97706;
+        --terminal: #000000;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--terminal);
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        font-family: var(--font-display);
+      }
+      .scene {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      #scene1 {
+        z-index: 1;
+        background: var(--paper);
+      }
+      #scene2 {
+        z-index: 2;
+        background: var(--terminal);
+        opacity: 0;
+      }
+      /* The scene fills the frame; padding positions content. Decoratives are absolute.
+         The column is centred inside the 9:16 social safe band rather than the geometric
+         centre of the frame: on 1080 x 1920 the safe band runs from y 288 (below the top
+         chrome) to y 1248 (above the caption bar and action rail), so the padding is
+         asymmetric — 288 above, 1920 - 1248 = 672 below — and the column lands on the
+         phone's optical centre with equal clearance top and bottom. */
+      .scene-content {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        padding: 288px 120px 672px;
+        gap: 56px;
+        box-sizing: border-box;
+        text-align: center;
+      }
+      /* The master mark (public/brand/okkhor-mark.svg), inlined at its authored 941x660 ink box.
+         It is a filled outline — not a stroke — so it is revealed by a sweeping mask, not a dash.
+         On 9:16 the mark leads larger than it does on 16:9, because the phone is held close. */
+      .mark {
+        display: block;
+        width: 380px;
+        height: 266px;
+      }
+      .mark-sm {
+        width: 200px;
+        height: 140px;
+      }
+      .ink {
+        fill: var(--mark);
+      }
+      .rule {
+        width: 320px;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--warm);
+      }
+      .rule-wide {
+        width: 520px;
+        background: linear-gradient(
+          90deg,
+          rgba(29, 78, 216, 0) 0%,
+          #1d4ed8 50%,
+          rgba(29, 78, 216, 0) 100%
+        );
+      }
+      .wordmark {
+        font-size: 132px;
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        line-height: 1;
+        color: var(--ink);
+      }
+      .wordmark-sm {
+        font-size: 84px;
+        color: var(--terminal-ink);
+      }
+      .tagline {
+        font-size: 44px;
+        font-weight: 400;
+        letter-spacing: 0.01em;
+        color: var(--ink-soft);
+      }
+      /* Tracked upper-case apparatus. On 9:16 the closing line lands inside the lower
+         safe band (y 840–1248), which is narrower than the upper band because of the
+         action rail, so the tracking is trimmed to keep the line inside that box. */
+      .subline {
+        font-size: 30px;
+        font-weight: 400;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--terminal-soft);
+      }
+      /* Ambient decoratives — slow, low opacity, always drifting. */
+      .glow {
+        position: absolute;
+        border-radius: 9999px;
+        filter: blur(90px);
+      }
+      .glow-blue {
+        left: -35%;
+        bottom: -18%;
+        width: 1000px;
+        height: 1000px;
+        background: radial-gradient(
+          circle,
+          rgba(29, 78, 216, 0.16) 0%,
+          rgba(29, 78, 216, 0) 70%
+        );
+      }
+      .glow-warm {
+        right: -30%;
+        top: -12%;
+        width: 860px;
+        height: 860px;
+        background: radial-gradient(
+          circle,
+          rgba(217, 119, 6, 0.14) 0%,
+          rgba(217, 119, 6, 0) 70%
+        );
+      }
+      .glow-terminal {
+        left: 50%;
+        top: -25%;
+        width: 1200px;
+        height: 1100px;
+        margin-left: -600px;
+        background: radial-gradient(
+          circle,
+          rgba(29, 78, 216, 0.2) 0%,
+          rgba(29, 78, 216, 0) 70%
+        );
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="okkhor-opening-vertical"
+      data-start="0"
+      data-duration="6"
+      data-width="1080"
+      data-height="1920"
+    >
+      <!-- Scene 1 — the ident. Paper, ink, the mark. 0.0–3.0 s. -->
+      <div id="scene1" class="scene">
+        <div class="glow glow-blue" data-layout-ignore></div>
+        <div class="glow glow-warm" data-layout-ignore></div>
+        <div class="scene-content">
+          <svg class="mark" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+            <defs>
+              <!-- A 1150-unit band, soft at the leading edge, that sweeps the ink on. -->
+              <linearGradient id="wipe-1" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ffffff" />
+                <stop offset="0.9" stop-color="#ffffff" />
+                <stop offset="1" stop-color="#000000" />
+              </linearGradient>
+              <mask id="mask-1" maskUnits="userSpaceOnUse" x="0" y="0" width="941" height="660">
+                <rect id="wipe-1-rect" x="-1150" y="0" width="1150" height="660" fill="url(#wipe-1)" />
+              </mask>
+            </defs>
+            <g mask="url(#mask-1)">
+              <path
+                class="ink"
+                transform="translate(0 660)"
+                d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+              />
+            </g>
+          </svg>
+          <div class="rule" id="ident-rule"></div>
+          <div class="wordmark" id="ident-word">Okkhor</div>
+          <div class="tagline" id="ident-tag">Research, in motion.</div>
+        </div>
+      </div>
+
+      <!-- Scene 2 — the episode open. Black, the player's own colour. 3.0–6.0 s. -->
+      <div id="scene2" class="scene">
+        <div class="glow glow-terminal" data-layout-ignore></div>
+        <div class="scene-content">
+          <svg class="mark mark-sm" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+            <defs>
+              <linearGradient id="wipe-2" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ffffff" />
+                <stop offset="0.9" stop-color="#ffffff" />
+                <stop offset="1" stop-color="#000000" />
+              </linearGradient>
+              <mask id="mask-2" maskUnits="userSpaceOnUse" x="0" y="0" width="941" height="660">
+                <rect id="wipe-2-rect" x="-1150" y="0" width="1150" height="660" fill="url(#wipe-2)" />
+              </mask>
+            </defs>
+            <g mask="url(#mask-2)">
+              <path
+                class="ink"
+                transform="translate(0 660)"
+                d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+              />
+            </g>
+          </svg>
+          <div class="wordmark wordmark-sm" id="open-word">Okkhor</div>
+          <div class="rule rule-wide" id="open-rule"></div>
+          <div class="subline" id="open-sub">Learn Create Impact</div>
+        </div>
+      </div>
+
+      <!-- Audio is always a separate element. The brand's own sonic logo (M4): three ascending
+           bell strikes in G at 0.00 / 0.34 / 0.78 s inside the clip. The master is peak-normalised
+           to -1 dBTP, so the clip rides at 0.7 (-3.1 dB) to sit under an episode's own mix. -->
+      <audio
+        id="ident-sting"
+        data-start="0.45"
+        data-duration="1.6"
+        data-track-index="2"
+        data-volume="0.7"
+        src="audio/okkhor-sonic-logo.wav"
+      ></audio>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      /* ---- Scene 1 — the ident. Every entrance lands on a strike of the sonic logo:
+              strike 1 at 0.45 s (the mark sweeps on), strike 2 at 0.79 s (the rule draws),
+              strike 3 at 1.23 s (the wordmark lands). ---- */
+      tl.to("#wipe-1-rect", { attr: { x: 0 }, duration: 0.5, ease: "power2.out" }, 0.45);
+      tl.from("#ident-rule", { scaleX: 0, opacity: 0, duration: 0.4, ease: "expo.out" }, 0.8);
+      tl.from("#ident-word", { y: 36, opacity: 0, duration: 0.5, ease: "power3.out" }, 1.2);
+      tl.from("#ident-tag", { y: 22, opacity: 0, duration: 0.4, ease: "power2.out" }, 1.45);
+      /* Ambient decoratives — entrance plus a slow bounded drift, no infinite repeats. */
+      tl.from(".glow-blue", { scale: 1.2, opacity: 0, duration: 1.6, ease: "sine.out" }, 0);
+      tl.to(".glow-blue", { x: 70, duration: 2.7, ease: "sine.inOut" }, 0);
+      tl.from(".glow-warm", { scale: 1.15, opacity: 0, duration: 1.4, ease: "sine.out" }, 0.1);
+      tl.to(".glow-warm", { x: -50, duration: 2.7, ease: "sine.inOut" }, 0.1);
+
+      /* ---- The seam — a colour dip to black, not a jump cut (2.75–3.30 s) ---- */
+      tl.to("#scene1", { opacity: 0, duration: 0.25, ease: "power2.in" }, 2.75);
+      tl.fromTo("#scene2", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 3.0);
+
+      /* ---- Scene 2 — the episode-open entrances (3.10–4.00 s). Kept early so the
+              closing line holds ≥2 s on screen before the film fades out. ---- */
+      tl.to("#wipe-2-rect", { attr: { x: 0 }, duration: 0.35, ease: "power2.out" }, 3.1);
+      tl.from("#open-word", { y: 28, opacity: 0, duration: 0.5, ease: "power3.out" }, 3.25);
+      tl.from("#open-rule", { scaleX: 0, opacity: 0, duration: 0.45, ease: "expo.out" }, 3.45);
+      tl.from("#open-sub", { y: 18, opacity: 0, duration: 0.4, ease: "power2.out" }, 3.6);
+      tl.from(".glow-terminal", { scale: 1.2, opacity: 0, duration: 1.2, ease: "sine.out" }, 3.0);
+      tl.to(".glow-terminal", { x: -80, duration: 3.0, ease: "sine.inOut" }, 3.0);
+
+      /* ---- Final scene only: fade the apparatus away, leaving pure black for the handoff. ---- */
+      tl.to("#scene2 .scene-content", { opacity: 0, duration: 0.45, ease: "power2.in" }, 5.45);
+
+      window.__timelines["okkhor-opening-vertical"] = tl;
+    </script>
+  </body>
+</html>

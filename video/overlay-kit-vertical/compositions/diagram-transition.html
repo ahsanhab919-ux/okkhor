@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Overlay family 5 — animated diagram transition, 9:16. Burn-in only (M7). Decorative and
+         word-free: edges draw out of the mark's hub, nodes land, then the graph leaves. */
+      :root {
+        --mark: #1d4ed8;
+        --paper: #f4f6fb;
+        --terminal-soft: #94a3b8;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+      }
+      .graph {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 540px 960px;
+      }
+      .edge {
+        stroke: var(--terminal-soft);
+        stroke-width: 2;
+        opacity: 0.55;
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+      .node {
+        fill: var(--terminal-soft);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .hub {
+        fill: var(--paper);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .hub-ink {
+        fill: var(--mark);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="ok-overlay-diagram-transition"
+      data-start="0"
+      data-duration="2"
+      data-width="1080"
+      data-height="1920"
+    >
+      <svg class="graph" id="dt-graph" viewBox="0 0 1080 1920" aria-hidden="true">
+        <defs>
+          <radialGradient id="dt-glow">
+            <stop offset="0" stop-color="rgba(29, 78, 216, 0.34)" />
+            <stop offset="0.7" stop-color="rgba(29, 78, 216, 0)" />
+          </radialGradient>
+        </defs>
+        <circle
+          class="glow"
+          id="dt-glow-circle"
+          cx="540"
+          cy="960"
+          r="430"
+          fill="url(#dt-glow)"
+          data-layout-ignore
+        />
+        <g class="edges" stroke-linecap="round">
+          <line class="edge" x1="540" y1="960" x2="540" y2="680" pathLength="1" />
+          <line class="edge" x1="540" y1="960" x2="540" y2="1240" pathLength="1" />
+          <line class="edge" x1="540" y1="960" x2="240" y2="960" pathLength="1" />
+          <line class="edge" x1="540" y1="960" x2="840" y2="960" pathLength="1" />
+        </g>
+        <circle class="node" cx="540" cy="680" r="13" />
+        <circle class="node" cx="540" cy="1240" r="13" />
+        <circle class="node" cx="240" cy="960" r="13" />
+        <circle class="node" cx="840" cy="960" r="13" />
+        <circle class="hub" cx="540" cy="960" r="44" />
+        <svg class="hub-ink" id="dt-hub-mark" x="508" y="937.5" width="64" height="45" viewBox="0 0 941 660">
+          <path
+            class="hub-ink"
+            transform="translate(0 660)"
+            d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+          />
+        </svg>
+      </svg>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      tl.from("#dt-glow-circle", { opacity: 0, duration: 0.7, ease: "sine.out" }, 0);
+      tl.to(".edge", { strokeDashoffset: 0, duration: 0.5, ease: "power2.out", stagger: 0.07 }, 0.1);
+      tl.from(".node", { scale: 0, duration: 0.4, ease: "back.out(2)", stagger: 0.07 }, 0.34);
+      tl.from("#dt-hub-mark", { scale: 0, opacity: 0, duration: 0.45, ease: "back.out(1.7)" }, 0.46);
+      tl.from(".hub", { scale: 0, duration: 0.45, ease: "back.out(1.7)" }, 0.44);
+      tl.to("#dt-graph", { scale: 1.06, opacity: 0, duration: 0.5, ease: "power2.in" }, 1.5);
+
+      window.__timelines["ok-overlay-diagram-transition"] = tl;
+    </script>
+  </body>
+</html>

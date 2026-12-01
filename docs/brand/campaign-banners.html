@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okkhor — campaign banners</title>
+<!--
+  Campaign banner sheet for docs/plans/2026-12-01-brand-asset-ecosystem.md (requirement C1, paid).
+  One master, four crops: a campaign banner is the master lockup + one campaign line + the tagline,
+  re-laid on the brand paper and cropped to each production ratio — never redesigned per surface.
+  Every plate is a standalone SVG: the lockup is inlined from the outlined masters
+  (public/brand/okkhor-lockup-stacked.svg · okkhor-lockup-horizontal.svg) as <symbol> and placed per
+  canvas, so it keeps its aspect ratio and can never be stretched. The spec table lives in
+  docs/brand/BRAND_GUIDE.md §17; the safe zones are from §12.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;800&family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f6fb; --white:#fff; --ink:#0f172a; --ink-soft:#475569;
+    --mark:#1d4ed8; --warm:#d97706; --line:#cbd5e1;
+    --panel:#eef1f8; --safe:#1d4ed8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+       font:400 16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:56px 24px 96px}
+  h1{font:800 34px/1.2 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+  h2{font:800 22px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 6px}
+  p{margin:0 0 14px;max-width:72ch;color:var(--ink-soft)}
+  .lede{font-size:18px;color:var(--ink)}
+  .meta{font:400 13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-soft);
+        border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:22px 0 0}
+  .row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-top:20px}
+  .stage{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px;
+         display:flex;flex-direction:column;gap:12px;align-items:center;margin:0}
+  .stage figcaption{font:600 12.5px/1.4 Inter,system-ui,sans-serif;color:var(--ink-soft);text-align:center}
+  .plate{display:block;background:var(--paper);border-radius:8px}
+  .legend{list-style:none;margin:0;padding:0;font-size:13.5px;min-width:280px;flex:1;align-self:center}
+  .legend li{display:flex;align-items:center;gap:9px;margin:7px 0;color:var(--ink-soft)}
+  .sw{width:22px;height:0;border-top-width:3px;border-top-style:solid;flex:none}
+  table{border-collapse:collapse;width:100%;margin:16px 0 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#e8edfb;font:600 13px/1.4 Inter,system-ui,sans-serif}
+  code{font:400 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+  .do-dont{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+  .do-dont .card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .do-dont h3{margin:0 0 8px;font:800 16px/1.3 Manrope,system-ui,sans-serif}
+  .do-dont ul{margin:0;padding-left:18px;color:var(--ink-soft);font-size:14px}
+  .do-dont li{margin:4px 0}
+  .ok{color:#15803d;font-weight:600}
+  .no{color:#b91c1c;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Okkhor — campaign banners</h1>
+  <p class="lede"><b>One master, four crops.</b> A campaign banner is not a new design: it is the
+  master lockup, one campaign line, and the tagline <b>Learn Create Impact</b>, re-laid on the brand
+  paper with the single warm rule — then cropped to whichever ratio the placement needs. The lockup is
+  the outlined master; the campaign line is a slot; the palette and the safe box do the rest. Nothing
+  is redrawn to fit a slot.</p>
+  <p class="meta">Requirement C1 (paid) &nbsp;·&nbsp; docs/brand/campaign-banners.html &nbsp;·&nbsp; spec in docs/brand/BRAND_GUIDE.md §17 &nbsp;·&nbsp; safe zones per §12</p>
+
+  <!-- The outlined masters, defined once and placed per canvas via <use> (preserves aspect ratio). -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="okkhor-stacked" viewBox="0 0 6964 3420">
+        <path fill="#1d4ed8" transform="translate(2541 1320) scale(2)" d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"/>
+        <path fill="#0f172a" transform="translate(0 3420)" d="M698 0Q482 0 325.5 -94Q169 -188 84.5 -357Q0 -526 0 -750Q0 -974 84.5 -1143Q169 -1312 325.5 -1406Q482 -1500 698 -1500Q914 -1500 1070.5 -1406Q1227 -1312 1311.5 -1143Q1396 -974 1396 -750Q1396 -526 1311.5 -357Q1227 -188 1070.5 -94Q914 0 698 0M698 -256Q835 -254 926 -315Q1017 -376 1062.5 -488Q1108 -600 1108 -750Q1108 -900 1062.5 -1010Q1017 -1120 926 -1181Q835 -1242 698 -1244Q561 -1246 470 -1185Q379 -1124 333.5 -1012Q288 -900 288 -750Q288 -600 333.5 -490Q379 -380 470 -319Q561 -258 698 -256M1594 -30L1596 -1470L1872 -1470L1872 -590L2238 -1110L2574 -1110L2184 -570L2600 -30L2246 -30L1872 -550L1872 -30M2698 -30L2700 -1470L2976 -1470L2976 -590L3342 -1110L3678 -1110L3288 -570L3704 -30L3350 -30L2976 -550L2976 -30M4540 -30L4540 -540Q4540 -577 4536 -634.5Q4532 -692 4511 -750Q4490 -808 4442.5 -847Q4395 -886 4308 -886Q4273 -886 4233 -875Q4193 -864 4158 -832.5Q4123 -801 4100.5 -740Q4078 -679 4078 -578L3922 -652Q3922 -780 3974 -892Q4026 -1004 4130.5 -1073Q4235 -1142 4394 -1142Q4521 -1142 4601 -1099Q4681 -1056 4725.5 -990Q4770 -924 4789 -852.5Q4808 -781 4812 -722Q4816 -663 4816 -636L4816 -30M3802 -30L3802 -1470L4044 -1470L4044 -730L4078 -730L4078 -30M5562 0Q5399 0 5276 -73Q5153 -146 5084.5 -274.5Q5016 -403 5016 -570Q5016 -739 5086 -867.5Q5156 -996 5279 -1068Q5402 -1140 5562 -1140Q5725 -1140 5848.5 -1067Q5972 -994 6041 -865.5Q6110 -737 6110 -570Q6110 -402 6040.5 -273.5Q5971 -145 5847.5 -72.5Q5724 0 5562 0M5562 -254Q5693 -254 5757.5 -342.5Q5822 -431 5822 -570Q5822 -714 5756.5 -800Q5691 -886 5562 -886Q5473 -886 5416 -846Q5359 -806 5331.5 -735Q5304 -664 5304 -570Q5304 -425 5369.5 -339.5Q5435 -254 5562 -254M6330 -30L6330 -1110L6570 -1110L6570 -846L6544 -880Q6565 -936 6600 -982Q6635 -1028 6686 -1058Q6725 -1082 6771 -1095.5Q6817 -1109 6866 -1112.5Q6915 -1116 6964 -1110L6964 -856Q6919 -870 6859.5 -865.5Q6800 -861 6752 -838Q6704 -816 6671 -779.5Q6638 -743 6621 -693.5Q6604 -644 6604 -582L6604 -30Z"/>
+      </symbol>
+      <symbol id="okkhor-horizontal" viewBox="0 0 9446 1500">
+        <path fill="#1d4ed8" transform="translate(0 1410) scale(2)" d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"/>
+        <path fill="#0f172a" transform="translate(2482 1500)" d="M698 0Q482 0 325.5 -94Q169 -188 84.5 -357Q0 -526 0 -750Q0 -974 84.5 -1143Q169 -1312 325.5 -1406Q482 -1500 698 -1500Q914 -1500 1070.5 -1406Q1227 -1312 1311.5 -1143Q1396 -974 1396 -750Q1396 -526 1311.5 -357Q1227 -188 1070.5 -94Q914 0 698 0M698 -256Q835 -254 926 -315Q1017 -376 1062.5 -488Q1108 -600 1108 -750Q1108 -900 1062.5 -1010Q1017 -1120 926 -1181Q835 -1242 698 -1244Q561 -1246 470 -1185Q379 -1124 333.5 -1012Q288 -900 288 -750Q288 -600 333.5 -490Q379 -380 470 -319Q561 -258 698 -256M1594 -30L1596 -1470L1872 -1470L1872 -590L2238 -1110L2574 -1110L2184 -570L2600 -30L2246 -30L1872 -550L1872 -30M2698 -30L2700 -1470L2976 -1470L2976 -590L3342 -1110L3678 -1110L3288 -570L3704 -30L3350 -30L2976 -550L2976 -30M4540 -30L4540 -540Q4540 -577 4536 -634.5Q4532 -692 4511 -750Q4490 -808 4442.5 -847Q4395 -886 4308 -886Q4273 -886 4233 -875Q4193 -864 4158 -832.5Q4123 -801 4100.5 -740Q4078 -679 4078 -578L3922 -652Q3922 -780 3974 -892Q4026 -1004 4130.5 -1073Q4235 -1142 4394 -1142Q4521 -1142 4601 -1099Q4681 -1056 4725.5 -990Q4770 -924 4789 -852.5Q4808 -781 4812 -722Q4816 -663 4816 -636L4816 -30M3802 -30L3802 -1470L4044 -1470L4044 -730L4078 -730L4078 -30M5562 0Q5399 0 5276 -73Q5153 -146 5084.5 -274.5Q5016 -403 5016 -570Q5016 -739 5086 -867.5Q5156 -996 5279 -1068Q5402 -1140 5562 -1140Q5725 -1140 5848.5 -1067Q5972 -994 6041 -865.5Q6110 -737 6110 -570Q6110 -402 6040.5 -273.5Q5971 -145 5847.5 -72.5Q5724 0 5562 0M5562 -254Q5693 -254 5757.5 -342.5Q5822 -431 5822 -570Q5822 -714 5756.5 -800Q5691 -886 5562 -886Q5473 -886 5416 -846Q5359 -806 5331.5 -735Q5304 -664 5304 -570Q5304 -425 5369.5 -339.5Q5435 -254 5562 -254M6330 -30L6330 -1110L6570 -1110L6570 -846L6544 -880Q6565 -936 6600 -982Q6635 -1028 6686 -1058Q6725 -1082 6771 -1095.5Q6817 -1109 6866 -1112.5Q6915 -1116 6964 -1110L6964 -856Q6919 -870 6859.5 -865.5Q6800 -861 6752 -838Q6704 -816 6671 -779.5Q6638 -743 6621 -693.5Q6604 -644 6604 -582L6604 -30Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <h2>One template, four ratios</h2>
+  <p>The same four elements — master lockup, one campaign line, the warm rule, the tagline — placed on
+  the brand paper and cropped to each production canvas. The lockup is horizontal for <code>16:9</code>
+  and stacked for the portrait/square ratios; the campaign line and tagline re-flow, but they are the
+  same two lines. Keep the mark and copy inside the safe box; the paper runs free to the edges.</p>
+
+  <div class="row">
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1920 1080" width="420" height="236" role="img" aria-label="Campaign banner 16 by 9">
+        <rect width="1920" height="1080" fill="#f4f6fb"/>
+        <use href="#okkhor-horizontal" x="660" y="380" width="600" height="95.3"/>
+        <text x="960" y="605" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="120" font-weight="800" fill="#0f172a">New episode</text>
+        <rect x="860" y="640" width="200" height="14" fill="#d97706"/>
+        <text x="960" y="724" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="54" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="192" y="108" width="1536" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+        <rect x="0" y="950" width="1920" height="130" fill="#0f172a" fill-opacity=".07"/>
+        <line x1="0" y1="950" x2="1920" y2="950" stroke="#0f172a" stroke-opacity=".35" stroke-width="3" stroke-dasharray="16 12"/>
+      </svg>
+      <figcaption>16:9 · 1920 × 1080</figcaption>
+    </figure>
+
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1080 1350" width="180" height="225" role="img" aria-label="Campaign banner 4 by 5">
+        <rect width="1080" height="1350" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="330" y="465" width="420" height="206.2"/>
+        <text x="540" y="767" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="84" font-weight="800" fill="#0f172a">New episode</text>
+        <rect x="470" y="801" width="140" height="12" fill="#d97706"/>
+        <text x="540" y="877" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="108" y="135" width="864" height="1080" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+      </svg>
+      <figcaption>4:5 · 1080 × 1350</figcaption>
+    </figure>
+
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1080 1080" width="190" height="190" role="img" aria-label="Campaign banner 1 by 1">
+        <rect width="1080" height="1080" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="330" y="330" width="420" height="206.2"/>
+        <text x="540" y="632" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="84" font-weight="800" fill="#0f172a">New episode</text>
+        <rect x="470" y="666" width="140" height="12" fill="#d97706"/>
+        <text x="540" y="742" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="108" y="108" width="864" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+      </svg>
+      <figcaption>1:1 · 1080 × 1080</figcaption>
+    </figure>
+
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1080 1920" width="170" height="302" role="img" aria-label="Campaign banner 9 by 16">
+        <rect width="1080" height="1920" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="330" y="560" width="420" height="206.2"/>
+        <text x="540" y="862" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="84" font-weight="800" fill="#0f172a">New episode</text>
+        <rect x="470" y="896" width="140" height="12" fill="#d97706"/>
+        <text x="540" y="972" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <g stroke="#1d4ed8" stroke-width="7" fill="#1d4ed8" fill-opacity=".08">
+          <rect x="120" y="288" width="768" height="552"/>
+          <rect x="120" y="840" width="660" height="408"/>
+        </g>
+        <text x="132" y="330" font-family="Manrope,system-ui,sans-serif" font-size="30" font-weight="800" fill="#1d4ed8">all-platform</text>
+      </svg>
+      <figcaption>9:16 · 1080 × 1920</figcaption>
+    </figure>
+
+    <ul class="legend">
+      <li><span class="sw" style="border-top-color:#475569;border-top-style:dashed"></span>
+        10% title-safe — <code>16:9</code> · <code>4:5</code> · <code>1:1</code></li>
+      <li><span class="sw" style="border-top-color:#1d4ed8"></span> All-platform box (<code>9:16</code>) —
+        <code>y 288–1248</code>; upper <code>x 120–888</code>, lower <code>x 120–780</code></li>
+      <li><span class="sw" style="border-top-color:#0f172a"></span> Bottom 12% (<code>16:9</code>) —
+        player chrome, <code>y 950–1080</code></li>
+    </ul>
+  </div>
+
+  <h2>Three campaign types</h2>
+  <p>The same template, three jobs: launching an episode, pulling a line from the research, and
+  introducing a collection. Each keeps the master lockup, one accent, and the tagline; only the middle
+  slot changes. The research-quote credit is a placeholder — <code>&lt;Author name&gt;</code> — to be
+  filled from the episode record, never typed in.</p>
+
+  <div class="row">
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1920 1080" width="420" height="236" role="img" aria-label="Episode-launch banner 16 by 9">
+        <rect width="1920" height="1080" fill="#f4f6fb"/>
+        <use href="#okkhor-horizontal" x="200" y="210" width="520" height="82.6"/>
+        <text x="200" y="540" font-family="Manrope,system-ui,sans-serif" font-size="110" font-weight="800" fill="#0f172a">New episode</text>
+        <rect x="200" y="580" width="180" height="14" fill="#d97706"/>
+        <text x="200" y="680" font-family="Inter,system-ui,sans-serif" font-size="46" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="192" y="108" width="1536" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+        <rect x="0" y="950" width="1920" height="130" fill="#0f172a" fill-opacity=".07"/>
+        <line x1="0" y1="950" x2="1920" y2="950" stroke="#0f172a" stroke-opacity=".35" stroke-width="3" stroke-dasharray="16 12"/>
+      </svg>
+      <figcaption>Episode-launch · 16:9</figcaption>
+    </figure>
+
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1080 1080" width="260" height="260" role="img" aria-label="Research-quote banner 1 by 1">
+        <rect width="1080" height="1080" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="390" y="205" width="300" height="147.3"/>
+        <rect x="490" y="410" width="100" height="12" fill="#d97706"/>
+        <text x="540" y="520" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="58" font-weight="800" fill="#0f172a">Every paper holds</text>
+        <text x="540" y="596" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="58" font-weight="800" fill="#0f172a">a lesson.</text>
+        <text x="540" y="690" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="600" fill="#475569">— &lt;Author name&gt;</text>
+        <text x="540" y="820" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="36" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="108" y="108" width="864" height="864" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+      </svg>
+      <figcaption>Research-quote · 1:1 (quote is illustrative; credit is a placeholder)</figcaption>
+    </figure>
+
+    <figure class="stage">
+      <svg class="plate" viewBox="0 0 1080 1350" width="220" height="275" role="img" aria-label="Series banner 4 by 5">
+        <rect width="1080" height="1350" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="330" y="300" width="420" height="206.2"/>
+        <text x="540" y="700" text-anchor="middle" font-family="Manrope,system-ui,sans-serif" font-size="80" font-weight="800" fill="#0f172a">A new series</text>
+        <rect x="470" y="740" width="140" height="12" fill="#d97706"/>
+        <text x="540" y="825" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="44" font-weight="600" fill="#475569">&lt;Collection name&gt;</text>
+        <text x="540" y="920" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="600" fill="#475569">Learn Create Impact</text>
+        <rect x="108" y="135" width="864" height="1080" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="3" stroke-dasharray="18 14"/>
+      </svg>
+      <figcaption>Series / collection · 4:5</figcaption>
+    </figure>
+  </div>
+
+  <h2>Do / don't</h2>
+  <div class="do-dont">
+    <div class="card">
+      <h3><span class="ok">Do</span></h3>
+      <ul>
+        <li>Work from the one master and re-crop — never a new lockup per slot.</li>
+        <li>Keep the mark and the campaign line inside the safe box; let the paper run to the edges.</li>
+        <li>One campaign line, one accent (the warm rule) — nothing else.</li>
+        <li>Test each placement on the real surface after export.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="no">Don't</span></h3>
+      <ul>
+        <li>Redesign a lockup to fit a slot; stretch or squash the mark.</li>
+        <li>Put body copy, buttons, or platform chrome inside the banner.</li>
+        <li>Add a second accent colour, a gradient, or a shadow.</li>
+        <li>Re-space or re-weight the wordmark to make a line fit.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Spec</h2>
+  <table>
+    <thead>
+      <tr><th>Property</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Ground</td><td>paper <code>#f4f6fb</code> (panel <code>#eef1f8</code> for insets only)</td></tr>
+      <tr><td>Lockup</td><td>the master — stacked for portrait/square, horizontal for <code>16:9</code>: <code>public/brand/okkhor-lockup-stacked.svg</code> · <code>okkhor-lockup-horizontal.svg</code></td></tr>
+      <tr><td>Campaign line</td><td>one line, ink <code>#0f172a</code> (Manrope 800) — a per-campaign slot</td></tr>
+      <tr><td>Tagline</td><td><b>Learn Create Impact</b>, ink-soft <code>#475569</code></td></tr>
+      <tr><td>Accent</td><td>warm rule <code>#d97706</code> — one per banner, decorative, never carries text</td></tr>
+      <tr><td>Safe zone</td><td>per §12 — <code>10%</code> title-safe, except <code>9:16</code> which uses the all-platform box (<code>y 288–1248</code>, upper <code>x 120–888</code>, lower <code>x 120–780</code>)</td></tr>
+      <tr><td>Export</td><td>SVG source, re-cropped per ratio; never a stretched raster</td></tr>
+    </tbody>
+  </table>
+
+</div>
+</body>
+</html>

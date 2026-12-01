@@ -1,0 +1,337 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"nextMode","type":"string","label":"Next slot (blank | fallback)","default":""}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- Manrope is localised deterministically by the renderer. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      /* Okkhor outro / end-screen (M6) — 7 s, data-driven "next episode" slot.
+         Edit only the #episode-data block to re-brand; the timeline reads it. */
+      :root {
+        --paper: #f4f6fb;
+        --ink: #0f172a;
+        --mark: #1d4ed8;
+        --terminal: #000000;
+        --terminal-ink: #f4f6fb;
+        --terminal-soft: #94a3b8;
+        --line: rgba(148, 163, 184, 0.35);
+        --font-display: "Manrope", system-ui, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--terminal);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        font-family: var(--font-display);
+      }
+      /* The end-screen appears on the film's cut to black — it is visible at t=0 so the
+         first frame is never empty (it doubles as the social thumbnail). */
+      #scene {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--terminal);
+      }
+      /* Two columns; padding keeps everything inside the ≥10% title-safe margin. */
+      .scene-content {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 96px;
+        width: 100%;
+        height: 100%;
+        padding: 108px 192px;
+        box-sizing: border-box;
+      }
+      .next {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        width: 620px;
+      }
+      .eyebrow {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--terminal-soft);
+      }
+      .poster {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 620px;
+        height: 349px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--paper);
+      }
+      .poster img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .poster-mark {
+        width: 150px;
+        height: 105px;
+      }
+      .poster-tag {
+        position: absolute;
+        left: 22px;
+        bottom: 18px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: var(--ink);
+      }
+      .next-title {
+        font-size: 56px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.12;
+        color: var(--terminal-ink);
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        width: 760px;
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .brand-mark {
+        width: 96px;
+        height: 67px;
+      }
+      .brand-word {
+        font-size: 60px;
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        line-height: 1;
+        color: var(--terminal-ink);
+      }
+      .cl-label {
+        margin-top: 10px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: var(--terminal-soft);
+      }
+      .cl-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .cl-list li {
+        position: relative;
+        padding-left: 30px;
+        font-size: 30px;
+        font-weight: 400;
+        color: var(--terminal-ink);
+      }
+      .cl-list li::before {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 16px;
+        width: 12px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--mark);
+      }
+      .actions {
+        display: flex;
+        gap: 18px;
+        margin-top: 14px;
+      }
+      .pill {
+        padding: 14px 30px;
+        border: 1px solid var(--line);
+        border-radius: 9999px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: var(--terminal-ink);
+      }
+      .glow {
+        position: absolute;
+        border-radius: 9999px;
+        filter: blur(60px);
+        z-index: 1;
+      }
+      .glow-terminal {
+        left: 50%;
+        top: -30%;
+        width: 1400px;
+        height: 900px;
+        margin-left: -700px;
+        background: radial-gradient(circle, rgba(29, 78, 216, 0.2) 0%, rgba(29, 78, 216, 0) 70%);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="okkhor-outro"
+      data-start="0"
+      data-duration="7"
+      data-width="1920"
+      data-height="1080"
+    >
+      <!-- Episode data — the "next episode" slot is data-driven, not hard-coded.
+           Edit only this block to re-render the end-screen for a different episode. -->
+      <script id="episode-data" type="application/json">
+        {
+          "next": {
+            "episodeLabel": "Episode 02",
+            "title": "The Pa/Th Ratio, Explained",
+            "poster": ""
+          },
+          "continueLearning": [
+            "Notebook — sediment cores",
+            "Source paper — Lynch-Stieglitz 2024",
+            "Timeline — last glacial inception"
+          ]
+        }
+      </script>
+
+      <div id="scene" class="scene-content">
+        <div class="glow glow-terminal" data-layout-ignore></div>
+
+        <!-- Left — the next-episode card. The poster is a branded plate unless data.next.poster
+             points at a real frame. -->
+        <div class="next">
+          <div class="eyebrow" id="next-eyebrow">Up next · Episode 02</div>
+          <div class="poster" id="next-poster-slot">
+            <img id="next-poster" alt="" hidden />
+            <svg class="poster-mark" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+              <path
+                fill="#1d4ed8"
+                transform="translate(0 660)"
+                d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+              />
+            </svg>
+            <div class="poster-tag" id="poster-tag">Episode 02</div>
+          </div>
+          <div class="next-title" id="next-title">The Pa/Th Ratio, Explained</div>
+        </div>
+
+        <!-- Right — brand, series, continue-learning, actions. -->
+        <div class="side">
+          <div class="brand-row">
+            <svg class="brand-mark" viewBox="0 0 941 660" role="img" aria-label="Okkhor">
+              <path
+                fill="#1d4ed8"
+                transform="translate(0 660)"
+                d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"
+              />
+            </svg>
+            <div class="brand-word">Okkhor</div>
+          </div>
+          <div class="cl-label">Continue learning</div>
+          <ul class="cl-list" id="cl-list"></ul>
+          <div class="actions">
+            <div class="pill">Replay</div>
+            <div class="pill">Episode guide</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* Data injection — the only thing that changes per episode.
+         The next slot also degrades: when no eligible next episode exists the card drops and the
+         end-screen falls back to the continue-learning column (C6). Pass --variables
+         '{"nextMode":"fallback"}' to render the fallback state deterministically. */
+      var fallback = false;
+      (function () {
+        var data = JSON.parse(document.getElementById("episode-data").textContent);
+        var v =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        var next = data.next || {};
+        fallback = v.nextMode === "fallback" || !next.title;
+
+        if (fallback) {
+          document.querySelector(".next").hidden = true;
+        } else {
+          document.getElementById("next-eyebrow").textContent =
+            "Up next · " + (next.episodeLabel || "");
+          document.getElementById("next-title").textContent = next.title || "";
+          document.getElementById("poster-tag").textContent = next.episodeLabel || "";
+
+          if (next.poster) {
+            var img = document.getElementById("next-poster");
+            img.src = next.poster;
+            img.hidden = false;
+            document.querySelector(".poster-mark").hidden = true;
+          }
+        }
+
+        var list = document.getElementById("cl-list");
+        (data.continueLearning || []).forEach(function (item) {
+          var li = document.createElement("li");
+          li.textContent = item;
+          list.appendChild(li);
+        });
+      })();
+
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+
+      /* ---- The end-screen appears on the film's cut to black. The card and brand row are
+         already on screen at t=0 (never entering from nothing), so the first frame is a
+         complete end-card — the social thumbnail. ---- */
+      if (!fallback) {
+        tl.from(".next", { y: 20, duration: 0.55, ease: "power3.out" }, 0);
+        tl.from("#next-poster-slot", { scale: 0.985, duration: 0.6, ease: "power3.out" }, 0);
+      }
+      tl.from(".brand-row", { y: 18, duration: 0.5, ease: "power3.out" }, 0.05);
+
+      /* ---- The supporting column reads in. ---- */
+      tl.from(".cl-label", { y: 14, opacity: 0, duration: 0.4, ease: "power2.out" }, 0.55);
+      tl.from("#cl-list li", { y: 16, opacity: 0, duration: 0.4, stagger: 0.12, ease: "power2.out" }, 0.7);
+      tl.from(".actions", { y: 14, opacity: 0, duration: 0.4, ease: "power2.out" }, 1.25);
+
+      /* ---- Ambient — one bounded drift, no infinite repeat. Screen holds to the end. ---- */
+      tl.from(".glow-terminal", { scale: 1.15, opacity: 0, duration: 1.4, ease: "sine.out" }, 0.1);
+      tl.to(".glow-terminal", { x: 60, duration: 5.0, ease: "sine.inOut" }, 0.1);
+
+      window.__timelines["okkhor-outro"] = tl;
+    </script>
+  </body>
+</html>

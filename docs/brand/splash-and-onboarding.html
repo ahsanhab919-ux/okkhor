@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okkhor — splash &amp; onboarding</title>
+<!--
+  Splash & onboarding plates for docs/plans/2026-12-01-brand-asset-ecosystem.md (requirement F5).
+  The splash is one scale-free artwork, never a fixed bitmap: the lockup below is the outlined
+  master (public/brand/okkhor-lockup-stacked.svg) placed inside each viewport's own coordinate
+  space, so it keeps its aspect ratio from a phone to a desktop and can never be stretched. Each
+  plate is a standalone SVG — copy it into Figma/Photoshop as-is. The spec table lives in
+  docs/brand/BRAND_GUIDE.md §16.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f6fb; --white:#fff; --ink:#0f172a; --ink-soft:#475569;
+    --mark:#1d4ed8; --warm:#d97706; --line:#cbd5e1;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+       font:400 16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:56px 24px 96px}
+  h1{font:800 34px/1.2 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+  h2{font:800 22px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 6px}
+  p{margin:0 0 14px;max-width:72ch;color:var(--ink-soft)}
+  .lede{font-size:18px;color:var(--ink)}
+  .meta{font:400 13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-soft);
+        border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin:22px 0 0}
+  .row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;margin-top:20px}
+  .stage{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .stage figcaption{font:600 12.5px/1.4 Inter,system-ui,sans-serif;color:var(--ink-soft);margin-top:10px;text-align:center}
+  .plate{display:block;background:var(--paper);border-radius:8px}
+  table{border-collapse:collapse;width:100%;margin:16px 0 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#e8edfb;font:600 13px/1.4 Inter,system-ui,sans-serif}
+  code{font:400 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+  .do-dont{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+  .do-dont .card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .do-dont h3{margin:0 0 8px;font:800 16px/1.3 Manrope,system-ui,sans-serif}
+  .do-dont ul{margin:0;padding-left:18px;color:var(--ink-soft);font-size:14px}
+  .do-dont li{margin:4px 0}
+  .ok{color:#15803d;font-weight:600}
+  .no{color:#b91c1c;font-weight:600}
+  .illus{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:20px}
+  .illus figure{margin:0;background:var(--white);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+  .illus svg{display:block;width:100%;height:auto;border-radius:12px}
+  .illus figcaption{margin-top:12px}
+  .illus b{display:block;font:800 15px/1.3 Manrope,system-ui,sans-serif;color:var(--ink)}
+  .illus span{font-size:13px;color:var(--ink-soft)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Okkhor — splash &amp; onboarding</h1>
+  <p class="lede">The splash is <b>one scale-free artwork</b>: the master lockup, centred on the
+  brand paper, drawn in each viewport's own coordinate space. It is never a fixed-size bitmap that
+  gets stretched to fit, so a phone, a tablet and a desktop all get the same quiet frame — the mark
+  holds its proportions at any dimension, and nothing letterboxes.</p>
+  <p class="meta">Requirement F5 &nbsp;·&nbsp; docs/brand/splash-and-onboarding.html &nbsp;·&nbsp; spec in docs/brand/BRAND_GUIDE.md §16 &nbsp;·&nbsp; master: public/brand/okkhor-lockup-stacked.svg</p>
+
+  <!-- The outlined master lockup, defined once and placed per viewport via <use> (preserves aspect). -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="okkhor-stacked" viewBox="0 0 6964 3420">
+        <path fill="#1d4ed8" transform="translate(2541 1320) scale(2)" d="M846 0L730 0L730 -6Q730 -139 612 -139L565 -139Q490 -62 366 -62Q233 -62 152.5 -142.5Q72 -223 72 -372Q72 -422 78 -468L191 -468Q184 -422 184 -371Q184 -270 232.5 -216.5Q281 -163 363 -163Q440 -163 480.5 -208.5Q521 -254 521 -325Q521 -368 504.5 -395.5Q488 -423 454 -423Q426 -423 410 -402Q394 -381 394 -348Q394 -315 404 -285L303 -285Q288 -318 288 -362Q288 -432 332 -475Q376 -518 450 -518Q535 -518 586 -462Q637 -406 637 -323Q637 -278 623 -234Q697 -234 730 -186L730 -565L0 -565L0 -660L941 -660L941 -565L846 -565Z"/>
+        <path fill="#0f172a" transform="translate(0 3420)" d="M698 0Q482 0 325.5 -94Q169 -188 84.5 -357Q0 -526 0 -750Q0 -974 84.5 -1143Q169 -1312 325.5 -1406Q482 -1500 698 -1500Q914 -1500 1070.5 -1406Q1227 -1312 1311.5 -1143Q1396 -974 1396 -750Q1396 -526 1311.5 -357Q1227 -188 1070.5 -94Q914 0 698 0M698 -256Q835 -254 926 -315Q1017 -376 1062.5 -488Q1108 -600 1108 -750Q1108 -900 1062.5 -1010Q1017 -1120 926 -1181Q835 -1242 698 -1244Q561 -1246 470 -1185Q379 -1124 333.5 -1012Q288 -900 288 -750Q288 -600 333.5 -490Q379 -380 470 -319Q561 -258 698 -256M1594 -30L1596 -1470L1872 -1470L1872 -590L2238 -1110L2574 -1110L2184 -570L2600 -30L2246 -30L1872 -550L1872 -30M2698 -30L2700 -1470L2976 -1470L2976 -590L3342 -1110L3678 -1110L3288 -570L3704 -30L3350 -30L2976 -550L2976 -30M4540 -30L4540 -540Q4540 -577 4536 -634.5Q4532 -692 4511 -750Q4490 -808 4442.5 -847Q4395 -886 4308 -886Q4273 -886 4233 -875Q4193 -864 4158 -832.5Q4123 -801 4100.5 -740Q4078 -679 4078 -578L3922 -652Q3922 -780 3974 -892Q4026 -1004 4130.5 -1073Q4235 -1142 4394 -1142Q4521 -1142 4601 -1099Q4681 -1056 4725.5 -990Q4770 -924 4789 -852.5Q4808 -781 4812 -722Q4816 -663 4816 -636L4816 -30M3802 -30L3802 -1470L4044 -1470L4044 -730L4078 -730L4078 -30M5562 0Q5399 0 5276 -73Q5153 -146 5084.5 -274.5Q5016 -403 5016 -570Q5016 -739 5086 -867.5Q5156 -996 5279 -1068Q5402 -1140 5562 -1140Q5725 -1140 5848.5 -1067Q5972 -994 6041 -865.5Q6110 -737 6110 -570Q6110 -402 6040.5 -273.5Q5971 -145 5847.5 -72.5Q5724 0 5562 0M5562 -254Q5693 -254 5757.5 -342.5Q5822 -431 5822 -570Q5822 -714 5756.5 -800Q5691 -886 5562 -886Q5473 -886 5416 -846Q5359 -806 5331.5 -735Q5304 -664 5304 -570Q5304 -425 5369.5 -339.5Q5435 -254 5562 -254M6330 -30L6330 -1110L6570 -1110L6570 -846L6544 -880Q6565 -936 6600 -982Q6635 -1028 6686 -1058Q6725 -1082 6771 -1095.5Q6817 -1109 6866 -1112.5Q6915 -1116 6964 -1110L6964 -856Q6919 -870 6859.5 -865.5Q6800 -861 6752 -838Q6704 -816 6671 -779.5Q6638 -743 6621 -693.5Q6604 -644 6604 -582L6604 -30Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <h2>The splash — one artwork, every viewport</h2>
+  <p>Same lockup, three coordinate spaces. Nothing is cropped or stretched: the artwork is sized to
+  about <b>40% of the short side</b> and centred, so the identity reads identically in portrait and
+  landscape. On the web app this frame comes for free from the PWA manifest
+  (<code>app/manifest.ts</code> — paper <code>background_color</code> + the maskable icon), which the
+  OS composes at the device's own dimensions.</p>
+
+  <div class="row">
+    <figure class="stage" style="margin:0">
+      <svg class="plate" viewBox="0 0 390 844" width="164" height="355" role="img" aria-label="Phone splash — 390 by 844">
+        <rect width="390" height="844" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="95" y="373" width="200" height="98.2"/>
+      </svg>
+      <figcaption>Phone · 390 × 844</figcaption>
+    </figure>
+    <figure class="stage" style="margin:0">
+      <svg class="plate" viewBox="0 0 834 1112" width="240" height="320" role="img" aria-label="Tablet splash — 834 by 1112">
+        <rect width="834" height="1112" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="237" y="468" width="360" height="176.8"/>
+      </svg>
+      <figcaption>Tablet · 834 × 1112</figcaption>
+    </figure>
+    <figure class="stage" style="margin:0">
+      <svg class="plate" viewBox="0 0 1440 900" width="420" height="262" role="img" aria-label="Desktop splash — 1440 by 900">
+        <rect width="1440" height="900" fill="#f4f6fb"/>
+        <use href="#okkhor-stacked" x="460" y="322" width="520" height="255.4"/>
+      </svg>
+      <figcaption>Desktop · 1440 × 900</figcaption>
+    </figure>
+  </div>
+
+  <h2>Onboarding illustrations</h2>
+  <p>One illustration per idea, in the brand palette only — paper <code>#f4f6fb</code>, ink
+  <code>#0f172a</code>, mark blue <code>#1d4ed8</code>, warmth <code>#d97706</code>. Flat
+  geometry, a single accent per panel, the warm rule as the recurring underline. They are artwork,
+  not icons: no text inside, and nothing depends on a typeface.</p>
+
+  <div class="illus">
+    <figure>
+      <svg viewBox="0 0 320 240" role="img" aria-label="Browse the archive">
+        <rect width="320" height="240" rx="18" fill="#eef1f8"/>
+        <rect x="52" y="46" width="150" height="148" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="3"/>
+        <rect x="70" y="70" width="72" height="12" rx="6" fill="#1d4ed8"/>
+        <rect x="70" y="94" width="114" height="8" rx="4" fill="#cbd5e1"/>
+        <rect x="70" y="112" width="98" height="8" rx="4" fill="#cbd5e1"/>
+        <rect x="70" y="130" width="108" height="8" rx="4" fill="#cbd5e1"/>
+        <rect x="70" y="158" width="56" height="16" rx="8" fill="#d97706"/>
+        <circle cx="216" cy="150" r="32" fill="none" stroke="#1d4ed8" stroke-width="9"/>
+        <line x1="240" y1="174" x2="266" y2="200" stroke="#1d4ed8" stroke-width="11" stroke-linecap="round"/>
+      </svg>
+      <figcaption><b>Browse the archive</b><span>Research, sorted and searchable</span></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 320 240" role="img" aria-label="Learn from episodes">
+        <rect width="320" height="240" rx="18" fill="#eef1f8"/>
+        <rect x="56" y="40" width="208" height="140" rx="14" fill="#fff" stroke="#cbd5e1" stroke-width="3"/>
+        <circle cx="160" cy="110" r="34" fill="#1d4ed8"/>
+        <path d="M150 94 L180 110 L150 126 Z" fill="#fff"/>
+        <rect x="72" y="150" width="120" height="10" rx="5" fill="#d97706"/>
+        <rect x="72" y="166" width="70" height="8" rx="4" fill="#cbd5e1"/>
+      </svg>
+      <figcaption><b>Learn from episodes</b><span>Scholars, in their own words</span></figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 320 240" role="img" aria-label="Learn together">
+        <rect width="320" height="240" rx="18" fill="#eef1f8"/>
+        <circle cx="126" cy="98" r="44" fill="#1d4ed8"/>
+        <circle cx="198" cy="98" r="44" fill="#fff" stroke="#1d4ed8" stroke-width="7"/>
+        <rect x="86" y="162" width="148" height="12" rx="6" fill="#d97706"/>
+        <rect x="104" y="186" width="112" height="10" rx="5" fill="#cbd5e1"/>
+      </svg>
+      <figcaption><b>Learn together</b><span>A community of practice</span></figcaption>
+    </figure>
+  </div>
+
+  <h2>Do / Don't</h2>
+  <div class="do-dont">
+    <div class="card">
+      <h3><span class="ok">Do</span></h3>
+      <ul>
+        <li>Author the splash as scalable artwork on the brand paper, sized to the viewport.</li>
+        <li>Let the OS/PWA compose the frame from the manifest (<code>background_color</code> + maskable icon).</li>
+        <li>Keep the lockup centred and unhurried — the splash is a pause, not a page.</li>
+        <li>Hold one illustration idea per panel, palette-only.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="no">Don't</span></h3>
+      <ul>
+        <li>Ship a single fixed-size bitmap and stretch it to fit — the mark distorts.</li>
+        <li>Letterbox with visible bars to force one image onto every ratio.</li>
+        <li>Put the splash on a photograph or a gradient that competes with the mark.</li>
+        <li>Bake text (or a typeface) into a splash or illustration.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Spec</h2>
+  <table>
+    <thead>
+      <tr><th>Property</th><th>Value</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Ground</td><td><code>--okkhor-surface</code> paper <code>#f4f6fb</code> (light) · dark shell uses the dark surface token</td></tr>
+      <tr><td>Splash artwork</td><td>the stacked master lockup (<code>public/brand/okkhor-lockup-stacked.svg</code>) — mark <code>#1d4ed8</code> + wordmark <code>#0f172a</code>, outlined paths, no typeface</td></tr>
+      <tr><td>Sizing</td><td>lockup width ≈ <b>40%</b> of the short side, centred; scales with the viewport, never rasterised</td></tr>
+      <tr><td>PWA frame</td><td><code>app/manifest.ts</code> — <code>background_color</code> paper + maskable <code>512</code> icon; the OS composes it per device</td></tr>
+      <tr><td>Illustration palette</td><td>paper <code>#f4f6fb</code> · panel <code>#eef1f8</code> · ink <code>#0f172a</code> · mark <code>#1d4ed8</code> · warmth <code>#d97706</code> — one accent per panel</td></tr>
+      <tr><td>Illustration rule</td><td>flat geometry, warm rule as the recurring underline, no text, no typeface dependency</td></tr>
+      <tr><td>Ratio check</td><td>layout holds at phone / tablet / desktop — no stretched bitmap, no cropped mark</td></tr>
+    </tbody>
+  </table>
+
+</div>
+</body>
+</html>

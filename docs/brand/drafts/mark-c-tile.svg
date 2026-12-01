@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Okkhor app icon, tile draft">
+  <title>Draft C — Tile / app icon</title>
+  <!--
+    DRAFT C · "Tile" — review artifact, not a production master.
+
+    The same geometric mark as Draft B, inverted onto a solid brand tile. This is
+    the demonstration for the platform-icon family (app icon, favicon, social
+    avatar): one file, one ground, legible from 16 px to 1024 px.
+
+    Ground  `#1d4ed8`  primary
+    Stroke  `#f4f6fb`  surface
+    Accent  `#ffb786`  tertiary, dark-theme value (~4.4:1 on the ground)
+  -->
+  <rect width="512" height="512" rx="116" fill="#1d4ed8"/>
+
+  <g transform="translate(89.6 64.9) scale(2.6)" fill="none" stroke-linecap="round">
+    <path d="M 39.6 97.1 A 38 38 0 1 1 88.4 97.1" stroke="#f4f6fb" stroke-width="15"/>
+    <path d="M 26 68 V 118" stroke="#ffb786" stroke-width="13"/>
+    <circle cx="64" cy="68" r="8.5" fill="#ffb786" stroke="none"/>
+  </g>
+</svg>

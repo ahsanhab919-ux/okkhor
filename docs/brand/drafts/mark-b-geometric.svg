@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 148" width="128" height="148" role="img" aria-label="Okkhor mark, geometric draft">
+  <title>Draft B — Geometric mark</title>
+  <!--
+    DRAFT B · "Stem and Bowl" — review artifact, not a production master.
+
+    An original geometric mark that borrows the letter's rhythm rather than
+    copying its outline: an open bowl (the archive), one descending stem (the
+    scholar's hand), and one warm dot (the illuminated idea). Pure paths — no
+    text, no effects, scales from 16 px to 1024 px from this single file.
+
+    Colours are the theme.css brand roles: primary `#1d4ed8`,
+    tertiary-container `#d97706`.
+  -->
+  <!-- Bowl: open ring, ~80° mouth at the bottom. -->
+  <path d="M 39.6 97.1 A 38 38 0 1 1 88.4 97.1"
+        fill="none" stroke="#1d4ed8" stroke-width="15" stroke-linecap="round"/>
+
+  <!-- Stem: descends from the bowl's left tangent, the letter's hand. -->
+  <path d="M 26 68 V 118"
+        fill="none" stroke="#d97706" stroke-width="13" stroke-linecap="round"/>
+
+  <!-- The illuminated note. -->
+  <circle cx="64" cy="68" r="8.5" fill="#d97706"/>
+</svg>
