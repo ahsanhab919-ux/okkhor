@@ -1,14 +1,25 @@
-import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
+import React, { Suspense } from "react";
 
 import { t } from "@/src/modules/experience/i18n";
-import { BrandMark, Icon } from "@/src/modules/experience/ui";
 import { AuthPageShell } from "@/src/modules/identity/ui/auth-page-shell";
 import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/credential-auth-panel";
 import type { PhoneAuthFlowLabels } from "@/src/modules/identity/ui/phone-auth-flow";
 
-import { getLocale } from "../i18n";
+import { getLocale } from "../../i18n";
 
+export const metadata: Metadata = {
+  title: "Sign In | Okkhor",
+};
+
+/**
+ * The sign-in surface, ported from `okhor-new`'s `SignInScreen` (top bar / split auth card /
+ * editorial grid / federated footer) while keeping the app's real authentication: the phone OTP
+ * island in the editorial column and the credential login/register/reset island in the form column.
+ * It lives inside the `(okhor)` route group so it renders with the `okhor-new` design foundation
+ * (`theme.css`), exactly like the other ported screens (`ADR-010`).
+ */
 export default async function AuthPage() {
   const locale = await getLocale();
 
@@ -56,9 +67,15 @@ export default async function AuthPage() {
   };
 
   const credentialLabels: CredentialAuthPanelLabels = {
+    heading: t(locale, "identity.auth.signInTitle"),
+    lead: t(locale, "identity.auth.signInLead"),
+    forgotPassword: t(locale, "identity.auth.forgotPassword"),
+    rememberSession: t(locale, "identity.auth.rememberSession"),
+    orContinueWith: t(locale, "identity.auth.orContinueWith"),
+    federatedUnavailable: t(locale, "identity.auth.federatedUnavailable"),
+    newToArchive: t(locale, "identity.auth.newToArchive"),
+    createAccount: t(locale, "identity.auth.createAccount"),
     requestFailed: t(locale, "identity.credential.requestFailed"),
-    eyebrow: t(locale, "identity.credential.eyebrow"),
-    title: t(locale, "identity.credential.title"),
     tabAria: t(locale, "identity.credential.tabAria"),
     tabLogin: t(locale, "identity.credential.tabLogin"),
     tabRegister: t(locale, "identity.credential.tabRegister"),
@@ -95,36 +112,36 @@ export default async function AuthPage() {
   };
 
   return (
-    <div className="auth-page">
-      <header className="auth-topbar">
-        <BrandMark name={t(locale, "brand.name")} />
-        <span className="auth-topbar__lang">
-          <Icon className="icon-sm" name="globe" />
-          {t(locale, "identity.auth.language")}
-        </span>
+    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col justify-between editorial-grid">
+      <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-outline-variant/20 bg-surface/80 backdrop-blur-md">
+        <Link
+          href="/"
+          className="text-2xl font-extrabold font-headline tracking-tight text-on-surface"
+        >
+          Okkhor
+        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            href="/"
+            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
+          >
+            {t(locale, "identity.auth.landingLink")}
+          </Link>
+          <span className="px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-base text-primary">language</span>
+            {t(locale, "identity.auth.language")}
+          </span>
+        </div>
       </header>
 
-      <main className="auth-canvas">
-        <div className="auth-ambient auth-ambient--primary" aria-hidden="true" />
-        <div className="auth-ambient auth-ambient--tertiary" aria-hidden="true" />
-        <div className="auth-column">
-          <div className="auth-intro">
-            <h1>{t(locale, "identity.auth.welcome")}</h1>
-            <p>{t(locale, "identity.auth.intro")}</p>
-          </div>
-          <Suspense fallback={null}>
-            <AuthPageShell credentialLabels={credentialLabels} phoneLabels={phoneLabels} />
-          </Suspense>
-        </div>
+      <main className="flex-1 flex items-center justify-center px-4 py-12">
+        <Suspense fallback={null}>
+          <AuthPageShell credentialLabels={credentialLabels} phoneLabels={phoneLabels} />
+        </Suspense>
       </main>
 
-      <footer className="auth-footer">
-        <p>{t(locale, "identity.auth.copyright")}</p>
-        <div className="auth-footer__links">
-          <Link href="#privacy">{t(locale, "identity.auth.footerPrivacy")}</Link>
-          <Link href="#terms">{t(locale, "identity.auth.footerTerms")}</Link>
-          <Link href="#help">{t(locale, "identity.auth.footerHelp")}</Link>
-        </div>
+      <footer className="py-5 px-6 text-center text-[11px] text-outline">
+        {t(locale, "identity.auth.federatedNote")}
       </footer>
     </div>
   );

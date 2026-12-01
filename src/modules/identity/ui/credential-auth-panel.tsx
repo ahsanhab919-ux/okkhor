@@ -15,11 +15,25 @@ type ApiErrorShape = {
   };
 };
 
+const INPUT_CLASSES =
+  "w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/35 text-sm text-on-surface focus:outline-none focus:border-primary";
+const PRIMARY_BUTTON_CLASSES =
+  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
+const SECONDARY_BUTTON_CLASSES =
+  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50";
+const TAB_CLASSES = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors";
+
 /** The localized copy the credential island needs, resolved server-side (`ADR-002`). */
 export type CredentialAuthPanelLabels = {
+  heading: string;
+  lead: string;
+  forgotPassword: string;
+  rememberSession: string;
+  orContinueWith: string;
+  federatedUnavailable: string;
+  newToArchive: string;
+  createAccount: string;
   requestFailed: string;
-  eyebrow: string;
-  title: string;
   tabAria: string;
   tabLogin: string;
   tabRegister: string;
@@ -73,6 +87,11 @@ async function postJson(url: string, body: unknown, fallbackMessage: string) {
   return payload;
 }
 
+/**
+ * The form column of the ported `okhor-new` sign-in card (`lg:col-span-7 p-8 sm:p-10`) with the
+ * app's real credential authentication underneath: login, registration, and the reset-code flow the
+ * `okhor-new` "Forgot Password?" control now drives. Phone/credential behavior is unchanged.
+ */
 export function CredentialAuthPanel({
   initialPhoneNumber,
   panelId,
@@ -93,6 +112,7 @@ export function CredentialAuthPanel({
   const [displayName, setDisplayName] = useState(isProd ? "" : "Ahsan Habib");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(isProd ? "" : "Okkhor2026");
+  const [rememberSession, setRememberSession] = useState(true);
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState(isProd ? "" : "Okkhor3030");
   const [statusMessage, setStatusMessage] = useState(labels.statusInitial);
@@ -233,60 +253,81 @@ export function CredentialAuthPanel({
     }
   }
 
+  function handleFederatedUnavailable() {
+    setStatusTone("neutral");
+    setStatusMessage(labels.federatedUnavailable);
+  }
+
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-error"
+      : statusTone === "success"
+        ? "text-primary"
+        : "text-on-surface-variant";
+
+  const tabs: { value: CredentialMode; label: string }[] = [
+    { value: "login", label: labels.tabLogin },
+    { value: "register", label: labels.tabRegister },
+    { value: "reset", label: labels.tabReset },
+  ];
+
   return (
-    <section className="credential-panel" id={panelId}>
-      <div className="credential-panel__header">
-        <div>
-          <p className="eyebrow eyebrow--blue">{labels.eyebrow}</p>
-          <h2>{labels.title}</h2>
-        </div>
-        <div className="tab-row" role="tablist" aria-label={labels.tabAria}>
-          <button
-            className={`tab-row__tab${mode === "login" ? " tab-row__tab--active" : ""}`}
-            onClick={() => setMode("login")}
-            role="tab"
-            type="button"
-          >
-            {labels.tabLogin}
-          </button>
-          <button
-            className={`tab-row__tab${mode === "register" ? " tab-row__tab--active" : ""}`}
-            onClick={() => setMode("register")}
-            role="tab"
-            type="button"
-          >
-            {labels.tabRegister}
-          </button>
-          <button
-            className={`tab-row__tab${mode === "reset" ? " tab-row__tab--active" : ""}`}
-            onClick={() => setMode("reset")}
-            role="tab"
-            type="button"
-          >
-            {labels.tabReset}
-          </button>
-        </div>
+    <section className="lg:col-span-7 p-8 sm:p-10 space-y-6" id={panelId}>
+      <div>
+        <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-on-surface">
+          {labels.heading}
+        </h1>
+        <p className="text-xs text-on-surface-variant mt-1">{labels.lead}</p>
       </div>
 
-      <p className={`auth-status auth-status--${statusTone}`} role={statusTone === "error" ? "alert" : "status"}>
+      <div
+        className="inline-flex gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant/35"
+        role="tablist"
+        aria-label={labels.tabAria}
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.value}
+            aria-selected={mode === tab.value}
+            className={`${TAB_CLASSES}${
+              mode === tab.value
+                ? " bg-surface-container-high text-on-surface"
+                : " text-on-surface-variant hover:text-on-surface"
+            }`}
+            onClick={() => setMode(tab.value)}
+            role="tab"
+            type="button"
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <p className={`text-xs leading-relaxed ${statusToneClass}`} role={statusTone === "error" ? "alert" : "status"}>
         {statusMessage}
       </p>
 
       {activeSession ? (
-        <div className="auth-proof-card auth-proof-card--success">
-          <div className="avatar-chip">{getUserInitials(activeSession.user.displayName)}</div>
-          <div>
-            <strong>{activeSession.user.displayName}</strong>
-            <span>
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-surface-container-low border border-primary/40">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-container text-sm font-bold text-on-primary">
+            {getUserInitials(activeSession.user.displayName)}
+          </div>
+          <div className="flex flex-col">
+            <strong className="text-sm font-bold text-on-surface">{activeSession.user.displayName}</strong>
+            <span className="text-[11px] text-on-surface-variant">
               {activeSession.user.phoneNumber} · {activeSession.user.roles.join(", ")}
             </span>
           </div>
-          <div className="session-banner__actions">
-            <button className="button button--primary button--small" onClick={() => router.replace(nextPath)} type="button">
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              className="px-3 py-1.5 rounded-lg bg-gradient-to-br from-primary to-primary-container text-on-primary text-xs font-bold hover:opacity-95 transition-opacity"
+              onClick={() => router.replace(nextPath)}
+              type="button"
+            >
               {labels.continue}
             </button>
             <button
-              className="button button--ghost button--small"
+              className={SECONDARY_BUTTON_CLASSES.replace("w-full ", "px-3 py-1.5 w-auto ")}
               onClick={async () => {
                 await logoutSession();
                 setActiveSession(null);
@@ -302,97 +343,208 @@ export function CredentialAuthPanel({
         </div>
       ) : null}
 
-      <div className="field-grid">
-        <label className="field">
-          <span>{labels.fieldPhone}</span>
-          <input name="credential-phone" onChange={(event) => setPhoneNumber(event.target.value)} value={phoneNumber} />
-        </label>
-
-        {mode === "register" ? (
-          <label className="field">
-            <span>{labels.fieldDisplayName}</span>
-            <input name="display-name" onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
-          </label>
-        ) : null}
-
-        {mode === "register" ? (
-          <label className="field">
-            <span>{labels.fieldEmailOptional}</span>
+      {mode === "login" ? (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
+              {labels.fieldPhone}
+            </label>
             <input
+              className={INPUT_CLASSES}
+              id="credential-phone"
+              name="credential-phone"
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              value={phoneNumber}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-password">
+                {labels.fieldPassword}
+              </label>
+              <button
+                className="text-xs font-semibold text-primary hover:underline"
+                onClick={() => setMode("reset")}
+                type="button"
+              >
+                {labels.forgotPassword}
+              </button>
+            </div>
+            <input
+              className={INPUT_CLASSES}
+              id="credential-password"
+              name="credential-password"
+              onChange={(event) => setPassword(event.target.value)}
+              type="password"
+              value={password}
+            />
+          </div>
+
+          <label className="flex items-center gap-2.5 text-xs text-on-surface-variant cursor-pointer">
+            <input
+              checked={rememberSession}
+              className="rounded accent-primary"
+              onChange={(event) => setRememberSession(event.target.checked)}
+              type="checkbox"
+            />
+            {labels.rememberSession}
+          </label>
+
+          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} onClick={handleLogin} type="button">
+            {loading ? labels.signingIn : labels.loginContinue}
+          </button>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-outline-variant/25" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase tracking-widest">
+              <span className="px-3 bg-surface-container text-outline">{labels.orContinueWith}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button className={SECONDARY_BUTTON_CLASSES} onClick={handleFederatedUnavailable} type="button">
+              Google
+            </button>
+            <button className={SECONDARY_BUTTON_CLASSES} onClick={handleFederatedUnavailable} type="button">
+              Apple
+            </button>
+          </div>
+
+          <p className="text-center text-xs text-on-surface-variant">
+            {labels.newToArchive}{" "}
+            <button
+              className="font-bold text-primary hover:underline"
+              onClick={() => setMode("register")}
+              type="button"
+            >
+              {labels.createAccount}
+            </button>
+          </p>
+        </div>
+      ) : null}
+
+      {mode === "register" ? (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
+              {labels.fieldPhone}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="credential-phone"
+              name="credential-phone"
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              value={phoneNumber}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="display-name">
+              {labels.fieldDisplayName}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="display-name"
+              name="display-name"
+              onChange={(event) => setDisplayName(event.target.value)}
+              value={displayName}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-email">
+              {labels.fieldEmailOptional}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="register-email"
               name="register-email"
               onChange={(event) => setEmail(event.target.value)}
               placeholder="member@example.com"
               type="email"
               value={email}
             />
-          </label>
-        ) : null}
+          </div>
 
-        {mode !== "reset" ? (
-          <label className="field">
-            <span>{labels.fieldPassword}</span>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-password">
+              {labels.fieldPassword}
+            </label>
             <input
+              className={INPUT_CLASSES}
+              id="credential-password"
               name="credential-password"
               onChange={(event) => setPassword(event.target.value)}
               type="password"
               value={password}
             />
-          </label>
-        ) : null}
+          </div>
 
-        {mode === "reset" ? (
-          <>
-            <label className="field">
-              <span>{labels.fieldResetCode}</span>
-              <input name="reset-token" onChange={(event) => setResetToken(event.target.value)} value={resetToken} />
-            </label>
-            <label className="field">
-              <span>{labels.fieldNewPassword}</span>
-              <input
-                name="new-password"
-                onChange={(event) => setNewPassword(event.target.value)}
-                type="password"
-                value={newPassword}
-              />
-            </label>
-          </>
-        ) : null}
-      </div>
-
-      <div className="hero-actions hero-actions--stackable">
-        {mode === "login" ? (
-          <button className="button button--primary button--large" disabled={loading} onClick={handleLogin} type="button">
-            {loading ? labels.signingIn : labels.loginContinue}
-          </button>
-        ) : null}
-
-        {mode === "register" ? (
-          <button className="button button--primary button--large" disabled={loading} onClick={handleRegister} type="button">
+          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} onClick={handleRegister} type="button">
             {loading ? labels.creatingAccount : labels.registerContinue}
           </button>
-        ) : null}
+        </div>
+      ) : null}
 
-        {mode === "reset" ? (
-          <>
-            <button
-              className="button button--ghost button--large"
-              disabled={loading}
-              onClick={handleResetRequest}
-              type="button"
-            >
-              {loading ? labels.sendingCode : labels.sendResetCode}
-            </button>
-            <button
-              className="button button--primary button--large"
-              disabled={loading || !resetToken}
-              onClick={handleResetConfirm}
-              type="button"
-            >
-              {loading ? labels.updatingPassword : labels.confirmReset}
-            </button>
-          </>
-        ) : null}
-      </div>
+      {mode === "reset" ? (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
+              {labels.fieldPhone}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="credential-phone"
+              name="credential-phone"
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              value={phoneNumber}
+            />
+          </div>
+
+          <button className={SECONDARY_BUTTON_CLASSES} disabled={loading} onClick={handleResetRequest} type="button">
+            {loading ? labels.sendingCode : labels.sendResetCode}
+          </button>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="reset-token">
+              {labels.fieldResetCode}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="reset-token"
+              name="reset-token"
+              onChange={(event) => setResetToken(event.target.value)}
+              value={resetToken}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="new-password">
+              {labels.fieldNewPassword}
+            </label>
+            <input
+              className={INPUT_CLASSES}
+              id="new-password"
+              name="new-password"
+              onChange={(event) => setNewPassword(event.target.value)}
+              type="password"
+              value={newPassword}
+            />
+          </div>
+
+          <button
+            className={PRIMARY_BUTTON_CLASSES}
+            disabled={loading || !resetToken}
+            onClick={handleResetConfirm}
+            type="button"
+          >
+            {loading ? labels.updatingPassword : labels.confirmReset}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
