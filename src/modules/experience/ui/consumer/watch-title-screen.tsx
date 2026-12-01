@@ -69,6 +69,8 @@ export function WatchTitleScreen({
   isAuthenticated,
   playback,
   nextUp,
+  episodeId,
+  initialResumeSeconds,
 }: {
   title: WatchTitleView;
   paper: WatchTitlePaper;
@@ -77,6 +79,10 @@ export function WatchTitleScreen({
   isAuthenticated: boolean;
   playback: PlaybackSource;
   nextUp?: { id: string; title: string; posterSrc: string };
+  /** The published episode id, so the player can write account-backed progress. */
+  episodeId?: string;
+  /** The member's server-resolved resume position, when this device has none. */
+  initialResumeSeconds?: number;
 }) {
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<Tab>("overview");
@@ -180,7 +186,7 @@ export function WatchTitleScreen({
               src={title.posterSrc}
               alt={title.title}
               fill
-              sizes="100vw"
+              sizes="(max-width: 1400px) 100vw, 1336px"
               className="object-cover opacity-30"
             />
             <div className="relative px-6 text-center">
@@ -206,6 +212,8 @@ export function WatchTitleScreen({
             source={playback}
             captions={title.captions}
             nextUp={nextUp}
+            episodeId={episodeId}
+            initialResumeSeconds={initialResumeSeconds}
           />
         )}
 

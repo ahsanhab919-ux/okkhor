@@ -8,7 +8,13 @@ import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
+import {
+  getMemoryWatchProgressRepository,
+  resetWatchProgressStoreForTesting,
+} from "@/src/modules/watch-progress/infrastructure/watch-progress-store";
 import { renderServer } from "@/tests/support/render-server";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const state = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
@@ -44,9 +50,40 @@ async function signInAs(): Promise<string> {
   return result.user.id;
 }
 
+/**
+ * Seeds three watch-progress records at different ages so each range preset aggregates a distinct
+ * total: a 5-hour watch today (7d+), a completed 2-hour watch 20 days back (30d+), and a 10-hour
+ * watch 60 days back (quarter only).
+ */
+async function seedWatchTelemetry() {
+  const repository = getMemoryWatchProgressRepository();
+  const now = Date.now();
+
+  await repository.saveProgress({
+    userId: "u-recent",
+    episodeId: "ep-recent",
+    positionSeconds: 18_000,
+    updatedAt: new Date(now - 1 * DAY_MS).toISOString(),
+  });
+  await repository.saveProgress({
+    userId: "u-month",
+    episodeId: "ep-month",
+    positionSeconds: 7_200,
+    completedAt: new Date(now - 20 * DAY_MS).toISOString(),
+    updatedAt: new Date(now - 20 * DAY_MS).toISOString(),
+  });
+  await repository.saveProgress({
+    userId: "u-quarter",
+    episodeId: "ep-quarter",
+    positionSeconds: 36_000,
+    updatedAt: new Date(now - 60 * DAY_MS).toISOString(),
+  });
+}
+
 /** Renders the Analytics page inside the real shell, the way the route group composes it. */
 async function renderAnalytics() {
   await signInAs();
+  await seedWatchTelemetry();
 
   return renderServer(ScholarOsLayout({ children: <AnalyticsScreenPage /> }));
 }
@@ -56,6 +93,7 @@ describe("Scholar OS Analytics screen", () => {
     resetAuthStoreForTesting();
     resetSettingsStoreForTesting();
     resetNotificationStoreForTesting();
+    resetWatchProgressStoreForTesting();
     state.accessToken = undefined;
     state.pathname = "/scholar-os/analytics";
     state.push.mockReset();
@@ -72,17 +110,21 @@ describe("Scholar OS Analytics screen", () => {
     expect(screen.getByText("Dashboard Overview")).toBeInTheDocument();
     expect(screen.getByTestId("scholar-os-live-telemetry")).toBeInTheDocument();
     expect(screen.getByText("Total Watch Time")).toBeInTheDocument();
-    // The default range is 30d, so its figures show rather than the 7d preset's.
-    expect(screen.getByText("482.4k hrs")).toBeInTheDocument();
+    // The default range is 30d: the 5-hour record plus the completed 2-hour record aggregate to
+    // 7 hours, and one of the two completed gives a 50.0% completion rate.
+    expect(screen.getByText("7 hrs")).toBeInTheDocument();
+    expect(screen.getByText("50.0%")).toBeInTheDocument();
+    expect(screen.getAllByText("Live")).toHaveLength(3);
   });
 
-  it("swaps the figures when a different range preset is chosen", async () => {
+  it("swaps the live figures when a different range preset is chosen", async () => {
     await renderAnalytics();
 
     fireEvent.click(screen.getByRole("button", { name: "Last 7 Days" }));
 
-    expect(screen.getByText("112.6k hrs")).toBeInTheDocument();
-    expect(screen.queryByText("482.4k hrs")).not.toBeInTheDocument();
+    // Only the 5-hour record falls inside a 7-day window.
+    expect(screen.getByText("5 hrs")).toBeInTheDocument();
+    expect(screen.queryByText("7 hrs")).not.toBeInTheDocument();
   });
 
   it("downloads the report and raises the export toast through the shell chrome", async () => {

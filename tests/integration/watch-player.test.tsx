@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WatchPlayer } from "@/src/modules/experience/ui/consumer/watch-player";
+import {
+  WatchPlayer,
+  type WatchPlayerProps,
+} from "@/src/modules/experience/ui/consumer/watch-player";
+import { writeWatchProgress } from "@/src/modules/experience/ui/consumer/watch-state";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -10,7 +14,7 @@ vi.mock("next/navigation", () => ({
 const playSpy = vi.fn(async () => {});
 const pauseSpy = vi.fn(() => {});
 
-function renderPlayer() {
+function renderPlayer(overrides: Partial<WatchPlayerProps> = {}) {
   return render(
     <WatchPlayer
       id="ep-1"
@@ -21,6 +25,7 @@ function renderPlayer() {
         { language: "bn", label: "বাংলা", src: "/captions/ep-1.bn.vtt" },
         { language: "en", label: "English", src: "/captions/ep-1.en.vtt" },
       ]}
+      {...overrides}
     />,
   );
 }
@@ -196,5 +201,115 @@ describe("watch player buffering indicator", () => {
     fireEvent.error(video);
 
     expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
+  });
+});
+
+/*
+ * Account-backed resume and telemetry. The island always writes to the device, but when it is
+ * handed a published `episodeId` it also pushes progress to `POST /api/watch/progress` (throttled
+ * to a 15s interval, plus an unmount flush) so resume follows the member across devices. The
+ * device-local position still wins on restore, so a per-device position is never clobbered.
+ */
+describe("watch player account sync", () => {
+  const fetchSpy = vi.fn(async () => undefined);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    fetchSpy.mockClear();
+    vi.stubGlobal("fetch", fetchSpy);
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function postedBodies(): Record<string, unknown>[] {
+    const calls = fetchSpy.mock.calls as unknown as [string, RequestInit][];
+    return calls.map((call) => JSON.parse(String(call[1].body)) as Record<string, unknown>);
+  }
+
+  /** jsdom exposes `duration` as a getter-only prototype property; shadow it per element. */
+  function setDuration(video: HTMLVideoElement, seconds: number): void {
+    Object.defineProperty(video, "duration", { value: seconds, configurable: true });
+  }
+
+  it("resumes from the account position when the device has none", () => {
+    const { container } = renderPlayer({ episodeId: "ep-1", initialResumeSeconds: 30 });
+
+    expect((container.querySelector("video") as HTMLVideoElement).currentTime).toBe(30);
+  });
+
+  it("lets the device position win over the account position", () => {
+    writeWatchProgress("ep-1", 45, 600);
+
+    const { container } = renderPlayer({ episodeId: "ep-1", initialResumeSeconds: 30 });
+
+    expect((container.querySelector("video") as HTMLVideoElement).currentTime).toBe(45);
+  });
+
+  it("does not write to the account without a published episode id", () => {
+    const { container } = renderPlayer({ initialResumeSeconds: 30 });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    video.currentTime = 120;
+    setDuration(video, 600);
+    fireEvent.timeUpdate(video);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("pushes throttled progress to the account while playing", () => {
+    const { container } = renderPlayer({ episodeId: "ep-1" });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    video.currentTime = 120;
+    setDuration(video, 600);
+    fireEvent.timeUpdate(video);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/watch/progress");
+    expect(postedBodies()[0]).toEqual({
+      episodeId: "ep-1",
+      positionSeconds: 120,
+      completed: false,
+    });
+  });
+
+  it("marks the account complete when the episode ends", () => {
+    const { container } = renderPlayer({ episodeId: "ep-1" });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    setDuration(video, 600);
+    fireEvent.timeUpdate(video);
+    video.currentTime = 600;
+    fireEvent.ended(video);
+
+    expect(postedBodies()).toContainEqual({
+      episodeId: "ep-1",
+      positionSeconds: 600,
+      completed: true,
+    });
+  });
+
+  it("flushes the latest position to the account on unmount", () => {
+    const { container, unmount } = renderPlayer({ episodeId: "ep-1" });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    video.currentTime = 200;
+    setDuration(video, 600);
+    fireEvent.timeUpdate(video);
+    fetchSpy.mockClear();
+
+    unmount();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(postedBodies()[0]).toEqual({
+      episodeId: "ep-1",
+      positionSeconds: 200,
+      completed: false,
+    });
   });
 });

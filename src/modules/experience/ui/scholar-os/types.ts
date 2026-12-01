@@ -233,6 +233,31 @@ export type ScholarOsCreatorStudioLabels = {
   };
 };
 
+/**
+ * One range preset's live watch rollup, resolved at the composition root from member watch
+ * telemetry. These are the values that back the KPI cards and the engagement chart once the
+ * `watch-progress` repository is wired; a range is absent when no telemetry source is configured.
+ */
+export type ScholarOsAnalyticsRangeMetrics = {
+  /** Total watched seconds across the window. */
+  watchTimeSeconds: number;
+  /** How many progress records fall in the window, so the island can tell "no data" from "0%". */
+  totalRecords: number;
+  /** One-decimal share of progressed titles that reached completion; 0 when there are no records. */
+  completionRate: number;
+  /** Distinct members with at least one watched title in the window. */
+  activeUsers: number;
+  /** The engagement series, one entry per bucket, oldest first. */
+  series: { bucket: string; records: number; completions: number }[];
+};
+
+/** One weekly return-rate cohort row, resolved from member watch telemetry. */
+export type ScholarOsAnalyticsCohort = {
+  weekStart: string;
+  users: number;
+  retention: [number, number, number, number];
+};
+
 /** Live archive metrics passed from the server composition root into Analytics. */
 export type ScholarOsAnalyticsLiveMetrics = {
   publishedCount: number;
@@ -241,6 +266,10 @@ export type ScholarOsAnalyticsLiveMetrics = {
   threadCount: number;
   sessionCount: number;
   topTags: { tag: string; count: number }[];
+  /** Live watch rollups per range preset; absent when no telemetry repository is wired. */
+  ranges?: Record<ScholarOsAnalyticsRange, ScholarOsAnalyticsRangeMetrics>;
+  /** Live weekly retention cohorts, newest first; absent when no telemetry repository is wired. */
+  cohorts?: ScholarOsAnalyticsCohort[];
 };
 
 /** Serializable manuscript row handed to the Repository client island. */

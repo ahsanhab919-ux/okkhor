@@ -13,7 +13,12 @@ import {
 } from "react";
 
 import type { PlaybackSource } from "./playback-source";
-import { isResumable, readWatchProgress, writeWatchProgress } from "./watch-state";
+import {
+  COMPLETION_RATIO,
+  isResumable,
+  readWatchProgress,
+  writeWatchProgress,
+} from "./watch-state";
 
 /** A caption track resolved to a browser-playable URL by the server page. */
 export type WatchPlayerTrack = { language: "bn" | "en"; label: string; src: string };
@@ -28,12 +33,28 @@ export type WatchPlayerProps = {
   nextUp?: { id: string; title: string; posterSrc: string };
   /** Hero variant: begin muted and playing. Ignored under `prefers-reduced-motion`. */
   autoplayMuted?: boolean;
-  /** Hero variant: no back chevron, no full chrome saturation. */
+  /**
+   * Hero backdrop variant: fills its positioned parent edge-to-edge (no 16:9 card, `object-cover`)
+   * and renders no interactive chrome — no title bar, transport buttons, or control bar. The
+   * autoplay-muted playback and the brand buffering indicator are kept.
+   */
   compact?: boolean;
+  /**
+   * The account-backed resume position (seconds), resolved by the server page for a signed-in
+   * member. Device-local storage takes precedence, so a per-device position is never clobbered.
+   */
+  initialResumeSeconds?: number;
+  /**
+   * The published episode id. When set, the island also writes progress back to the account
+   * (`POST /api/watch/progress`), so resume follows the member across devices.
+   */
+  episodeId?: string;
 };
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const PROGRESS_WRITE_INTERVAL_MS = 5000;
+/** Account writes are heavier than device writes, so they are throttled far apart. */
+const SERVER_WRITE_INTERVAL_MS = 15000;
 const CHROME_HIDE_DELAY_MS = 3000;
 const NEXT_UP_WINDOW_SECONDS = 20;
 
@@ -89,12 +110,16 @@ export function WatchPlayer({
   nextUp,
   autoplayMuted = false,
   compact = false,
+  initialResumeSeconds,
+  episodeId,
 }: WatchPlayerProps) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastWriteRef = useRef(0);
+  const lastServerWriteRef = useRef(0);
+  const latestRef = useRef({ position: 0, duration: 0 });
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -124,7 +149,9 @@ export function WatchPlayer({
   // Keyboard focus keeps the controls on screen even after the idle timer hides them.
   const chromeShown = chromeVisible || focusWithin;
 
-  // Restore a real resume position for this title before the visitor touches anything.
+  // Restore a real resume position for this title before the visitor touches anything. The
+  // device-local position wins; when this device has none, the account-backed position is used,
+  // which is what makes resume follow a member across devices.
   useEffect(() => {
     const video = videoRef.current;
     if (!video || source.kind !== "file") {
@@ -135,8 +162,16 @@ export function WatchPlayer({
     if (isResumable(entry)) {
       video.currentTime = entry.positionSeconds;
       setCurrentTime(entry.positionSeconds);
+
+      return;
     }
-  }, [id, source.kind]);
+
+    const serverPosition = initialResumeSeconds ?? 0;
+    if (serverPosition > 0) {
+      video.currentTime = serverPosition;
+      setCurrentTime(serverPosition);
+    }
+  }, [id, source.kind, initialResumeSeconds]);
 
   // The `default` attribute only applies at parse time, so drive the live TextTrack modes to
   // reflect the captions toggle for the whole session.
@@ -161,6 +196,28 @@ export function WatchPlayer({
     [id],
   );
 
+  /** Best-effort account write: a failed request must never interrupt playback. */
+  const writeServerProgress = useCallback(
+    (positionSeconds: number, completed: boolean) => {
+      if (!episodeId) {
+        return;
+      }
+
+      void fetch("/api/watch/progress", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          episodeId,
+          positionSeconds: Math.round(positionSeconds),
+          completed,
+        }),
+      }).catch(() => undefined);
+    },
+    [episodeId],
+  );
+
   const handleTimeUpdate = useCallback(() => {
     const video = videoRef.current;
     if (!video) {
@@ -170,16 +227,39 @@ export function WatchPlayer({
     setCurrentTime(video.currentTime);
     setDuration(video.duration || 0);
 
+    const total = video.duration || 0;
+    latestRef.current = { position: video.currentTime, duration: total };
+
     const now = Date.now();
     if (now - lastWriteRef.current >= PROGRESS_WRITE_INTERVAL_MS) {
       lastWriteRef.current = now;
-      persist(video.currentTime, video.duration || 0);
+      persist(video.currentTime, total);
+    }
+
+    if (episodeId && now - lastServerWriteRef.current >= SERVER_WRITE_INTERVAL_MS) {
+      lastServerWriteRef.current = now;
+      writeServerProgress(video.currentTime, total > 0 && video.currentTime >= total * COMPLETION_RATIO);
     }
 
     if (nextUp && video.duration > 0) {
       setShowNextUp(video.duration - video.currentTime <= NEXT_UP_WINDOW_SECONDS);
     }
-  }, [nextUp, persist]);
+  }, [nextUp, persist, episodeId, writeServerProgress]);
+
+  // Flush the latest position to the account when the player unmounts — a member navigating away
+  // mid-watch still resumes where they left off. `keepalive` lets the request outlive the unmount.
+  useEffect(() => {
+    return () => {
+      if (!episodeId) {
+        return;
+      }
+
+      const { position, duration: total } = latestRef.current;
+      if (position > 0 && total > 0) {
+        writeServerProgress(position, position >= total * COMPLETION_RATIO);
+      }
+    };
+  }, [episodeId, writeServerProgress]);
 
   const showBuffer = useCallback(() => {
     if (bufferVisibleRef.current) {
@@ -554,7 +634,7 @@ export function WatchPlayer({
           src={posterSrc}
           alt={title}
           fill
-          sizes="100vw"
+          sizes="(max-width: 1024px) 100vw, 42vw"
           className="object-cover opacity-30"
         />
         <div className="relative flex h-full items-center justify-center px-6 text-center">
@@ -572,7 +652,7 @@ export function WatchPlayer({
   return (
     <div
       ref={containerRef}
-      tabIndex={0}
+      tabIndex={compact ? -1 : 0}
       aria-label={`${title} player`}
       aria-busy={bufferVisible}
       onKeyDown={handleKeyDown}
@@ -580,11 +660,16 @@ export function WatchPlayer({
       onPointerLeave={() => playing && setChromeVisible(false)}
       onFocus={() => setFocusWithin(true)}
       onBlur={() => setFocusWithin(false)}
-      className="group relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className={
+        compact
+          ? // Hero backdrop: fill the positioned media column edge-to-edge, with no player chrome.
+            "group absolute inset-0 h-full w-full overflow-hidden bg-black"
+          : "group relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      }
     >
       <video
         ref={videoRef}
-        className="h-full w-full bg-black motion-reduce:transition-none"
+        className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
         poster={posterSrc}
         preload="metadata"
         playsInline
@@ -620,6 +705,7 @@ export function WatchPlayer({
         onEnded={() => {
           hideBuffer();
           persist(duration, duration);
+          writeServerProgress(duration, true);
           setShowNextUp(false);
 
           if (nextUp) {
@@ -682,40 +768,42 @@ export function WatchPlayer({
         </div>
       )}
 
-      <div
-        className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-3 transition-opacity sm:gap-6 ${
-          chromeShown ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => seekBy(-10)}
-          aria-label="Rewind 10 seconds"
-          className={`pointer-events-auto ${CONTROL_CLASS}`}
+      {!compact && (
+        <div
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-3 transition-opacity sm:gap-6 ${
+            chromeShown ? "opacity-100" : "opacity-0"
+          }`}
         >
-          <span className="material-symbols-outlined">replay_10</span>
-        </button>
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label={playing ? "Pause" : "Play"}
-          className={`pointer-events-auto h-14 w-14 sm:h-16 sm:w-16 ${CONTROL_CLASS}`}
-        >
-          <span className="material-symbols-outlined text-3xl">
-            {playing ? "pause" : "play_arrow"}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => seekBy(10)}
-          aria-label="Forward 10 seconds"
-          className={`pointer-events-auto ${CONTROL_CLASS}`}
-        >
-          <span className="material-symbols-outlined">forward_10</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => seekBy(-10)}
+            aria-label="Rewind 10 seconds"
+            className={`pointer-events-auto ${CONTROL_CLASS}`}
+          >
+            <span className="material-symbols-outlined">replay_10</span>
+          </button>
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={playing ? "Pause" : "Play"}
+            className={`pointer-events-auto h-14 w-14 sm:h-16 sm:w-16 ${CONTROL_CLASS}`}
+          >
+            <span className="material-symbols-outlined text-3xl">
+              {playing ? "pause" : "play_arrow"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => seekBy(10)}
+            aria-label="Forward 10 seconds"
+            className={`pointer-events-auto ${CONTROL_CLASS}`}
+          >
+            <span className="material-symbols-outlined">forward_10</span>
+          </button>
+        </div>
+      )}
 
-      {showNextUp && nextUp && (
+      {!compact && showNextUp && nextUp && (
         <div className="absolute bottom-20 right-3 w-64 overflow-hidden rounded-2xl border border-white/20 bg-black/80 p-3 sm:bottom-24 sm:right-4">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/70">
             Next up
@@ -733,123 +821,125 @@ export function WatchPlayer({
         </div>
       )}
 
-      <div
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3 transition-opacity sm:p-4 ${
-          chromeShown ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        <input
-          type="range"
-          name="seek"
-          aria-label="Seek"
-          aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
-          min={0}
-          max={duration || 0}
-          step="any"
-          value={currentTime}
-          onChange={handleScrub}
-          className="h-11 w-full cursor-pointer appearance-none bg-transparent accent-primary"
-        />
-
-        <div className="relative flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={playing ? "Pause" : "Play"}
-            className={CONTROL_CLASS}
-          >
-            <span className="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span>
-          </button>
-
-          <span className="mr-1 text-[11px] font-bold tabular-nums text-white/85 sm:text-xs">
-            {formatClock(currentTime)} / {formatClock(duration)}
-          </span>
-
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? "Unmute" : "Mute"}
-            className={`${CONTROL_CLASS} hidden sm:inline-flex`}
-          >
-            <span className="material-symbols-outlined">
-              {muted ? "volume_off" : "volume_up"}
-            </span>
-          </button>
-
+      {!compact && (
+        <div
+          className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3 transition-opacity sm:p-4 ${
+            chromeShown ? "opacity-100" : "opacity-0"
+          }`}
+        >
           <input
             type="range"
-            name="volume"
-            aria-label="Volume"
+            name="seek"
+            aria-label="Seek"
+            aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
             min={0}
-            max={1}
-            step={0.05}
-            value={muted ? 0 : volume}
-            onChange={(event) => setVolumeLevel(Number(event.target.value))}
-            className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
+            max={duration || 0}
+            step="any"
+            value={currentTime}
+            onChange={handleScrub}
+            className="h-11 w-full cursor-pointer appearance-none bg-transparent accent-primary"
           />
 
-          <button
-            type="button"
-            onClick={() => setMenu(menu === "speed" ? "none" : "speed")}
-            aria-expanded={menu === "speed"}
-            className="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
-          >
-            {rate}×
-          </button>
+          <div className="relative flex items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label={playing ? "Pause" : "Play"}
+              className={CONTROL_CLASS}
+            >
+              <span className="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span>
+            </button>
 
-          {menu === "speed" && (
-            <div className="absolute bottom-14 right-24 rounded-2xl border border-white/20 bg-black/90 p-1">
-              {PLAYBACK_RATES.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => changeRate(option)}
-                  className={`block w-full rounded-lg px-4 py-2 text-left text-xs font-bold ${
-                    rate === option ? "text-primary" : "text-white/85 hover:bg-white/10"
-                  }`}
-                >
-                  {option}×
-                </button>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setCaptionsOn((value) => !value)}
-            aria-pressed={captionsOn}
-            aria-label={
-              captions.length > 0 ? "Captions and subtitles" : "Captions and subtitles (unavailable)"
-            }
-            disabled={captions.length === 0}
-            className={CONTROL_CLASS}
-          >
-            <span className="material-symbols-outlined">
-              {captionsOn ? "subtitles" : "subtitles_off"}
+            <span className="mr-1 text-[11px] font-bold tabular-nums text-white/85 sm:text-xs">
+              {formatClock(currentTime)} / {formatClock(duration)}
             </span>
-          </button>
 
-          <div className="flex-1" />
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? "Unmute" : "Mute"}
+              className={`${CONTROL_CLASS} hidden sm:inline-flex`}
+            >
+              <span className="material-symbols-outlined">
+                {muted ? "volume_off" : "volume_up"}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => void togglePip()}
-            aria-label="Picture in picture"
-            className={`${CONTROL_CLASS} hidden sm:inline-flex`}
-          >
-            <span className="material-symbols-outlined">picture_in_picture_alt</span>
-          </button>
+            <input
+              type="range"
+              name="volume"
+              aria-label="Volume"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(event) => setVolumeLevel(Number(event.target.value))}
+              className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
+            />
 
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            aria-label="Fullscreen"
-            className={CONTROL_CLASS}
-          >
-            <span className="material-symbols-outlined">fullscreen</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setMenu(menu === "speed" ? "none" : "speed")}
+              aria-expanded={menu === "speed"}
+              className="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
+            >
+              {rate}×
+            </button>
+
+            {menu === "speed" && (
+              <div className="absolute bottom-14 right-24 rounded-2xl border border-white/20 bg-black/90 p-1">
+                {PLAYBACK_RATES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => changeRate(option)}
+                    className={`block w-full rounded-lg px-4 py-2 text-left text-xs font-bold ${
+                      rate === option ? "text-primary" : "text-white/85 hover:bg-white/10"
+                    }`}
+                  >
+                    {option}×
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCaptionsOn((value) => !value)}
+              aria-pressed={captionsOn}
+              aria-label={
+                captions.length > 0 ? "Captions and subtitles" : "Captions and subtitles (unavailable)"
+              }
+              disabled={captions.length === 0}
+              className={CONTROL_CLASS}
+            >
+              <span className="material-symbols-outlined">
+                {captionsOn ? "subtitles" : "subtitles_off"}
+              </span>
+            </button>
+
+            <div className="flex-1" />
+
+            <button
+              type="button"
+              onClick={() => void togglePip()}
+              aria-label="Picture in picture"
+              className={`${CONTROL_CLASS} hidden sm:inline-flex`}
+            >
+              <span className="material-symbols-outlined">picture_in_picture_alt</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label="Fullscreen"
+              className={CONTROL_CLASS}
+            >
+              <span className="material-symbols-outlined">fullscreen</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {!playable && (
         <p className="absolute inset-x-0 top-1/2 px-6 text-center text-sm text-white">

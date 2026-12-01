@@ -101,7 +101,8 @@ Acceptance criteria:
 **Explicitly out of scope (honest omissions, `ADR-001`):**
 
 - **account-backed resume** — `watch_progress` exists in the schema, but no resume read or write
-  ships here; the player starts at zero. This is the next slice (§13 decision 5).
+  ships here; the player starts at zero. (Built by the follow-up
+  [watch-resume-slice.md](watch-resume-slice.md); §13 decision 5.)
 - **paid membership** — `memberships`, `membership_payments`, and the `members_only` access level
   exist, and the player renders a lock panel for `members_only`, but no entitlement or checkout is
   wired. Access is effectively `free` in this slice.
@@ -342,10 +343,12 @@ admin shells the pages mount into). The `phase-one-prd.md` is the carrying spec.
 4. **The publish invariant is mirrored in three places** — two database `CHECK` constraints and the
    service's `assertPublishableEpisode` — so a bad direct caller fails with a readable message rather
    than at the database (§5).
-5. **Account-backed resume and paid membership are the next slices.** The `watch_progress`,
-   `memberships`, and `membership_payments` tables already exist, and the player already renders a
-   lock panel for `members_only`; neither is wired here. This slice ends at a working free episode
-   (§4).
+5. **Account-backed resume and paid membership were named the next slices; resume has since
+   shipped.** The `watch_progress`, `memberships`, and `membership_payments` tables already exist, and
+   the player already renders a lock panel for `members_only`. This slice ended at a working free
+   episode (§4); **account-backed resume and live watch telemetry are now built** in the follow-up
+   [watch-resume-slice.md](watch-resume-slice.md) (the player writes progress to the account and resume
+   follows the member, feeding the Analytics rollups). **Paid membership remains deferred.**
 6. **The public catalog and the player are server-rendered pages.** They resolve their data and
    strings at the composition root and pass plain-string props to two client islands, per `ADR-002`;
    the admin studio is a third island under the admin-only layout (§8).
