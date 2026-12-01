@@ -642,7 +642,16 @@ export function WatchPlayer({
       {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
       <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
         <div className="flex flex-col items-center gap-3">
-          <span className="okkhor-buffer-ring" />
+          {/* The brand loader (M8) — an animated SVG, so it is deliberately not routed through
+              next/image (the optimizer would strip the embedded animation). */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative animated brand SVG */}
+          <img
+            src="/brand/okkhor-loader.svg"
+            alt=""
+            width={44}
+            height={44}
+            className="okkhor-buffer-ring"
+          />
           {stalled && (
             <p className="okkhor-buffer-label text-white/85">
               Still loading. Your connection may be slow.
