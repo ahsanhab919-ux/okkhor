@@ -1,7 +1,34 @@
+import {
+  activateFromProviderEvent,
+  getMembershipState,
+  startCheckout,
+} from "@/src/modules/membership/application/membership-service";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
+import type { PaymentProvider } from "@/src/modules/membership/domain/payment-provider";
+
+const FAKE_PROVIDER: PaymentProvider = {
+  name: "fake",
+  async createCheckout(request) {
+    return { url: `https://pay.test/${request.providerReference}`, providerReference: request.providerReference };
+  },
+  async parseWebhook() {
+    throw new Error("parseWebhook is not used in this test.");
+  },
+};
+
+const CHECKOUT_CONTEXT = {
+  provider: FAKE_PROVIDER,
+  urls: {
+    successUrl: "https://okkhor.org/ok",
+    failUrl: "https://okkhor.org/fail",
+    cancelUrl: "https://okkhor.org/cancel",
+    ipnUrl: "https://okkhor.org/ipn",
+  },
+  customer: { name: "Rahim", phone: "01710000000" },
+};
 
 const PAYMENT: MembershipPayment = {
   id: "pay-1",
@@ -73,5 +100,77 @@ describe("payment provider selector", () => {
     expect(() => getPaymentProvider("stripe")).toThrowError(
       expect.objectContaining({ code: "MEMBERSHIP_PROVIDER_INVALID" }),
     );
+  });
+});
+
+describe("membership service", () => {
+  beforeEach(() => {
+    resetMembershipStoreForTesting();
+  });
+
+  it("starts a checkout, records a pending payment, and returns the gateway url", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "annual" }, CHECKOUT_CONTEXT);
+    expect(session.redirectUrl).toBe(`https://pay.test/${session.providerReference}`);
+    const stored = await getMembershipRepository().getPaymentByReference("fake", session.providerReference);
+    expect(stored?.status).toBe("pending");
+    expect(stored?.amountMinor).toBe(249900);
+  });
+
+  it("activates access once and is idempotent on replay", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const first = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+    });
+    expect(first.status).toBe("activated");
+    const state = await getMembershipState("user-1");
+    expect(state.status).toBe("active");
+
+    const replay = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+    });
+    expect(replay.status).toBe("already_confirmed");
+    const replayState = await getMembershipState("user-1");
+    expect(replayState.accessEndsAt).toBe(state.accessEndsAt);
+  });
+
+  it("rejects a confirmed event whose amount does not match the payment", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    await expect(
+      activateFromProviderEvent("fake", {
+        providerReference: session.providerReference,
+        status: "confirmed",
+        amountMinor: 1000,
+        currency: "BDT",
+      }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_AMOUNT_MISMATCH" });
+  });
+
+  it("ignores a provider event for an unknown reference", async () => {
+    const result = await activateFromProviderEvent("fake", {
+      providerReference: "missing",
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+    });
+    expect(result.status).toBe("ignored");
+  });
+
+  it("records a failed payment without granting access", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const result = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "failed",
+      amountMinor: 0,
+      currency: "BDT",
+    });
+    expect(result.status).toBe("updated");
+    const state = await getMembershipState("user-1");
+    expect(state.status).toBe("none");
   });
 });
