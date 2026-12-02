@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
+
 import "./theme.css";
 
 /**
@@ -24,6 +26,7 @@ export default function OkhorLayout({ children }: { children: ReactNode }) {
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       />
       <div className="okhor-shell-root min-h-screen font-body antialiased">
+        <ServiceWorkerRegistrar />
         {children}
       </div>
     </>
