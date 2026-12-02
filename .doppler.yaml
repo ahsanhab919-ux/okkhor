@@ -1,0 +1,9 @@
+# Doppler CLI project/config defaults for this repository.
+#
+# Pinned to the shared `dev` config so `doppler run -- <cmd>` and `doppler secrets`
+# resolve without flags for anyone who clones the repo. Staging and production are
+# supplied at deploy time via environment-scoped, read-only service tokens
+# (DOPPLER_TOKEN) — never committed here.
+setup:
+  - project: okkhor
+    config: dev

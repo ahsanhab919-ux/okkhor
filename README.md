@@ -57,6 +57,7 @@ Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/
 - outside tests, a missing `DATABASE_URL` fails loudly instead of falling back to memory
 - run `npm run db:migrate` before using the PostgreSQL-backed auth path
 - run `npm run db:verify:postgres` to validate connectivity, privileges, CRUD, rollback, and pool reuse
+- secrets (membership payment providers, R2, AI keys, …) live in Doppler; `.doppler.yaml` pins project `okkhor` / config `dev`, so run the app with `doppler run -- npm run dev` instead of committing them to `.env.local`
 
 ## Validation Commands
 

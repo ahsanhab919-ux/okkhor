@@ -27,6 +27,15 @@
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
 24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
 
+## Secrets via Doppler
+
+Sensitive values — the membership payment-provider credentials (bKash sandbox, SSLCommerz, Stripe), the R2 keys, and the AI provider keys — are held in **Doppler**, not in `.env.local`.
+
+- `.doppler.yaml` at the repository root pins project `okkhor` / config `dev`, so `doppler` resolves without flags once the CLI is authenticated (`doppler login`).
+- Run local dev with `doppler run -- npm run dev`; the CLI injects the `dev` secrets into the process. Shell-injected values take precedence over `.env.local`, so a stale local copy cannot shadow them.
+- Non-secret, structural values (the `*_STORAGE_DRIVER` selectors, `DATABASE_URL`, `REDIS_URL` for local services) still live in `.env.local`.
+- Staging and production receive `stg`/`prd` via a scoped, read-only service token (`DOPPLER_TOKEN`); they are never committed. `infrastructure/required-secrets.txt` is the manifest the CI drift check (`.github/workflows/doppler-check.yml`) validates the `prd` config against.
+
 ## Local PostgreSQL
 
 `infrastructure/docker-compose.yml` provisions a local PostgreSQL instance that matches the `DATABASE_URL` example below.
@@ -256,10 +265,10 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - the name of the R2 bucket the objects are written to
 
-### `R2_PUBLIC_BASE_URL`
+### `NEXT_PUBLIC_CDN_BASE_URL`
 
-- optional: the public/CDN base URL when the bucket is fronted for public delivery
-- when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
+- optional: the Cloudflare-fronted R2 custom domain (`https://media.okkhor.io` in production, `https://media-qa.okkhor.io` in QA) serving public cover art, brand assets, and captions
+- inlined into the client bundle at build time (`Dockerfile` `ARG NEXT_PUBLIC_CDN_BASE_URL`); trailing slashes are trimmed, and leaving it blank keeps asset URLs same-origin (`/images/…`, `/brand/…`)
 
 ### `AI_SUMMARY_DRIVER`
 
