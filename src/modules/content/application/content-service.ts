@@ -27,6 +27,8 @@ import { getContentRepository } from "@/src/modules/content/infrastructure/conte
 
 export const DEFAULT_CONTENT_PAGE_SIZE = 20;
 export const MAX_CONTENT_PAGE_SIZE = 50;
+export const DEFAULT_RECOMMENDATION_LIMIT = 6;
+const MAX_RECOMMENDATION_TAGS = 5;
 
 function parseContentSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -199,6 +201,78 @@ export async function listPublishedItemsByTag(
   input: ListPublishedItemsByTagInput = {},
 ): Promise<ResearchItem[]> {
   return getContentRepository().listPublishedItemsByTag(tag, { limit: normalizeLimit(input.limit) });
+}
+
+export type RecommendationRailInput = {
+  limit?: number;
+};
+
+/**
+ * The "more in this discipline" rail for a published item (§4.11). Other published items are
+ * ranked by how many of the source item's tags they share, then by recency, then by id; the
+ * source item itself never appears. When its tags yield nothing the rail falls back to the same
+ * author's other published work. Built entirely on the existing published-read seam — no new
+ * table, no Qdrant (ADR-006 stays deferred to phase two).
+ */
+export async function getRecommendationsForItem(
+  itemId: string,
+  input: RecommendationRailInput = {},
+): Promise<ResearchItem[]> {
+  const limit = normalizeLimit(input.limit ?? DEFAULT_RECOMMENDATION_LIMIT);
+  const repository = getContentRepository();
+  const source = await repository.getPublishedItemById(itemId);
+
+  if (!source) {
+    return [];
+  }
+
+  const ranked = new Map<string, { item: ResearchItem; score: number }>();
+
+  for (const tag of source.tags.slice(0, MAX_RECOMMENDATION_TAGS)) {
+    const items = await repository.listPublishedItemsByTag(tag, { limit });
+
+    for (const item of items) {
+      if (item.id === source.id) {
+        continue;
+      }
+
+      const existing = ranked.get(item.id);
+
+      if (existing) {
+        existing.score += 1;
+      } else {
+        ranked.set(item.id, { item, score: 1 });
+      }
+    }
+  }
+
+  if (ranked.size === 0 && source.authorId) {
+    const authored = await repository.listPublishedItemsByAuthor(source.authorId, { limit });
+
+    for (const item of authored) {
+      if (item.id !== source.id) {
+        ranked.set(item.id, { item, score: 0 });
+      }
+    }
+  }
+
+  return Array.from(ranked.values())
+    .sort((left, right) => {
+      if (left.score !== right.score) {
+        return right.score - left.score;
+      }
+
+      const leftAt = left.item.publishedAt ?? "";
+      const rightAt = right.item.publishedAt ?? "";
+
+      if (leftAt !== rightAt) {
+        return rightAt.localeCompare(leftAt);
+      }
+
+      return right.item.id.localeCompare(left.item.id);
+    })
+    .slice(0, limit)
+    .map((entry) => entry.item);
 }
 
 /** The authoring list: every item regardless of status, newest-edited first. */
