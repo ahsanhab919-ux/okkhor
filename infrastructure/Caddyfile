@@ -1,8 +1,8 @@
 {
-	email admin@okkhor.org
+	email admin@okkhor.io
 }
 
-okkhor.org {
+okkhor.io {
 	encode zstd gzip
 	reverse_proxy app:3000
 	log {

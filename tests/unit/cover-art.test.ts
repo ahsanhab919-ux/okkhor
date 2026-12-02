@@ -48,15 +48,15 @@ describe("research cover CDN base", () => {
     expect(
       resolveResearchCover(
         { id: "a", title: "The Atlantic overturning", tags: [] },
-        "https://media.okkhor.org",
+        "https://media.okkhor.io",
       ),
-    ).toBe("https://media.okkhor.org/images/archive-ocean.webp");
+    ).toBe("https://media.okkhor.io/images/archive-ocean.webp");
   });
 
   it("normalizes a trailing slash on the origin", () => {
     expect(
-      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.org/"),
-    ).toBe("https://media.okkhor.org/images/archive-neural.webp");
+      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.io/"),
+    ).toBe("https://media.okkhor.io/images/archive-neural.webp");
   });
 
   it("stays same-origin when no CDN base is configured", () => {
@@ -66,10 +66,10 @@ describe("research cover CDN base", () => {
   });
 
   it("reads the CDN base from `NEXT_PUBLIC_CDN_BASE_URL` by default", () => {
-    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.org");
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io");
 
     expect(resolveResearchCover({ id: "d", title: "The Atlantic overturning", tags: [] })).toBe(
-      "https://media.okkhor.org/images/archive-ocean.webp",
+      "https://media.okkhor.io/images/archive-ocean.webp",
     );
   });
 });

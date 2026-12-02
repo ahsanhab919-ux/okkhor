@@ -30,7 +30,7 @@ export function createSslCommerzProvider(
       cancel_url: request.cancelUrl,
       ipn_url: request.ipnUrl,
       cus_name: request.customer.name,
-      cus_email: request.customer.email ?? "noreply@okkhor.org",
+      cus_email: request.customer.email ?? "noreply@okkhor.io",
       cus_phone: request.customer.phone,
       product_name: request.planLabel,
       product_category: "membership",

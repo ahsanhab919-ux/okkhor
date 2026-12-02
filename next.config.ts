@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
     // so the media host must be present or production cover rendering throws. See
     // docs/plans/2026-12-02-selfhost-production-go-live.md (Task 10).
     remotePatterns: [
-      { protocol: "https", hostname: "media.okkhor.org", pathname: "/**" },
+      { protocol: "https", hostname: "media.okkhor.io", pathname: "/**" },
     ],
   },
   async headers() {
