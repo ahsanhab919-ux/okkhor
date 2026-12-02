@@ -40,6 +40,13 @@ operator may swap any of them without changing the task structure.
 - **Cloudflare plan:** the Load Balancing add-on is required, must be active before Task 4, and is
   billable (usage-priced above a small free allotment — roughly $5/month plus per-origin and
   per-health-check charges).
+- **Data cutover:** the HA stack starts on a **fresh** Neon database. If the legacy single-VPS stack
+  already holds production data, Task 3's Step 2b exports and restores it **before** Task 5 orphans
+  the in-stack volume; otherwise the cutover is greenfield and that step records the decision.
+- **Legacy host:** the old single-VPS stack is decommissioned after Task 12 (see
+  `ha-operations.md`). The HA cutover is one-way for its infrastructure layer — it overwrites the
+  only prod Compose and deletes `infrastructure/Caddyfile` — so keep the pre-cutover ref for a
+  revert.
 
 ## Files (whole-plan)
 
@@ -66,13 +73,13 @@ operator may swap any of them without changing the task structure.
   - `infrastructure/Caddyfile`
   - `debug-frontend-console-noise.md`
 - Commit-only (staged, unchanged content):
-  - the ten a11y files committed in Task 1
+  - none — the seven a11y files already landed in `59260e0`
 - Test:
   - `tests/unit/recurring-job-runner.test.ts` (extended in Task 6; run via `npm run test:ci`)
 
 ---
 
-## Task 1: Repo hygiene — commit the a11y set, drop the debug artifact
+## Task 1: Repo hygiene — verify the a11y set landed (already complete)
 
 Owner: maintainer
 Estimated: 5 min
@@ -81,49 +88,43 @@ Estimated: 5 min
 
 - Create: none
 - Modify: none
-- Delete: `debug-frontend-console-noise.md`
-- Commit-only: the ten modified a11y files under `src/modules/experience/ui/**` and
-  `src/modules/identity/ui/**`
+- Delete: none
+- Commit-only: none — the a11y fix and the debug-artifact removal already landed in `59260e0`
+  (`fix(ui): make the auth and directory screens keyboard- and screen-reader-friendly`)
 
 ### Step 1: Preconditions
 
-Confirm the working tree carries exactly the ten approved a11y files plus the untracked debug
-artifact, and that `development` is a strict superset of `main`.
+The working tree must be clean and `development` a strict superset of `main`. This task has **no
+work left**: the **seven** a11y files were committed in `59260e0` (not ten, and not
+`consumer-shell.tsx` / `watch-title-screen.tsx`, which were never modified), and
+`debug-frontend-console-noise.md` was deleted alongside them. The task remains as an honest no-op
+that confirms the baseline before the infrastructure tasks begin.
+
+### Step 2: Command — verify the baseline
 
 ```bash
 git status --porcelain
 git merge-base --is-ancestor main development && echo "development superset: yes"
-```
-
-### Step 2: Command — commit the a11y set, drop the debug artifact
-
-```bash
-Remove-Item debug-frontend-console-noise.md
-git add src/modules/experience/ui/admin-console/admin-console-shell.tsx src/modules/experience/ui/consumer/archive-landing-screen.tsx src/modules/experience/ui/consumer/consumer-shell.tsx src/modules/experience/ui/consumer/global-search-overlay.tsx src/modules/experience/ui/consumer/home-screen.tsx src/modules/experience/ui/consumer/scholars-directory-screen.tsx src/modules/experience/ui/consumer/watch-title-screen.tsx src/modules/experience/ui/scholar-os/scholar-os-shell.tsx src/modules/identity/ui/credential-auth-panel.tsx src/modules/identity/ui/phone-auth-flow.tsx
-git commit -m "fix(a11y): label controls, wrap auth in forms, wire quick logout"
-git push origin development
+git log --oneline -1
 ```
 
 ### Step 3: Expected output
 
-`git status --porcelain` is empty after the commit; `git log --oneline -1` shows
-`fix(a11y): label controls, wrap auth in forms, wire quick logout`; the push reports the branch
-updated on `origin/development`.
+`git status --porcelain` prints nothing; the superset check prints `development superset: yes`; HEAD
+is `59260e0` or a later commit.
 
 ### Step 4: Verify
 
 ```bash
-git status --porcelain
-git log --oneline -1
+Test-Path debug-frontend-console-noise.md
+git log --oneline --all -- src/modules/identity/ui/credential-auth-panel.tsx | Select-String "keyboard- and screen-reader"
 ```
 
-Expect no porcelain lines and the new commit at HEAD.
+Expect `False` for the artifact (already removed) and one match for the landed a11y commit.
 
 ### Step 5: Commit
 
-Message: `fix(a11y): label controls, wrap auth in forms, wire quick logout` (created in Step 2).
-
-Files staged after Step 2: none.
+Message: none — already committed in `59260e0`.
 
 ---
 
@@ -213,7 +214,7 @@ the **pooled** connection string (the host contains `-pooler`) and confirm it en
 **Sentry:** create the `okkhor` project and copy its DSN.
 **Uptime monitor:** add one HTTPS check on `https://okkhor.org/api/health/ready` expecting `200`.
 
-Record every credential in the secrets manager:
+Record every credential in the secrets manager. These five are the ones the HA topology introduces:
 
 ```bash
 doppler secrets set DATABASE_URL="postgresql://USER:PASSWORD@ep-XXXX-pooler.ap-southeast-1.aws.neon.tech/okkhor?sslmode=require" --project okkhor --config prd
@@ -225,6 +226,51 @@ doppler secrets set GRAFANA_OTLP_AUTH="Basic BASE64_INSTANCE_AND_TOKEN" --projec
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` is deliberately **not** set here: the node Compose fixes it to
 `http://otel-collector:4318` (Task 5), so a secrets-manager value would be shadowed and misleading.
+
+**The `prd` config must also carry every other runtime variable the app reads.** The node stack drops
+every in-compose default, so `.env.node` (downloaded from Doppler in Task 7) is the *only* source of
+the app's runtime environment. Omitting these crash-loops the first deploy (Task 11) or silently
+disables delivery. Carry them over from `infrastructure/.env.production.example`, minus
+`POSTGRES_PASSWORD` (there is no in-stack Postgres):
+
+| Key | Why it must be present |
+|---|---|
+| `AUTH_JWT_SECRET` | Boot fails without it (`>= 32` chars; `auth-config.ts`) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin; also a build arg (Task 7) |
+| `APP_BASE_URL` | Optional metadata fallback |
+| `NEXT_PUBLIC_CDN_BASE_URL` | Cover-art CDN origin; also a build arg (Task 7) |
+| `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | Managed-Postgres TLS (`true` for Neon) |
+| `DB_POOL_MAX` | Neon connection budget (the node Compose also pins `5`) |
+| `EPHEMERAL_STORAGE_DRIVER`, `EVENT_STREAM_DRIVER` | Both `redis` (Upstash) |
+| `MEDIA_OBJECT_DRIVER` + `R2_*` | Boot fails when `r2` is incomplete (`object-store.ts`) |
+| `AI_SUMMARY_DRIVER`, `GEMINI_API_KEY` | Optional Bangla auto-summary |
+| `NOTIFICATION_CHANNEL_DRIVER` + `NOTIFICATION_*` | Boot fails with no gateway (`assertNotificationDeliveryConfigured`) |
+| `MEMBERSHIP_PAYMENT_PROVIDER` + `SSLCOMMERZ_*` / `STRIPE_*` | Membership checkout |
+| `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Task 11 admin bootstrap |
+| `OPERATIONAL_SCHEDULER_ENABLED` | `true` on both nodes |
+
+Set the whole set in one pass, not only the five above.
+
+### Step 2b: Data cutover — only if the legacy stack already holds data
+
+The HA stack starts against a **fresh** Neon database; nothing copies the in-stack
+`okkhor-prod-postgres` volume into it, and Task 5 orphans that volume when it rewrites the Compose.
+Decide explicitly, before Task 5:
+
+- **Greenfield (no production data yet):** record that decision here and skip the rest of this step.
+- **The legacy single-VPS stack holds data:** export it and load it into Neon now. From the legacy
+  host running the single-VPS stack:
+
+```bash
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production \
+  exec -T postgres pg_dump -U okkhor -Fc okkhor > okkhor-cutover.dump
+psql "$(doppler secrets get DATABASE_URL --plain --project okkhor --config prd)" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+pg_restore --no-owner --no-acl -d "$(doppler secrets get DATABASE_URL --plain --project okkhor --config prd)" okkhor-cutover.dump
+```
+
+Then run `npm run db:migrate` against Neon so the ledger matches, and confirm the row counts of
+`users`, `content_items`, and `schema_migrations` match the source before decommissioning the legacy
+host (Task 12). Do **not** `down -v` the legacy stack until this is verified.
 
 ### Step 3: Expected output
 
@@ -266,10 +312,13 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-`cf` is authenticated to the account that will own the zone (`cf auth whoami` reports
-`tokenValid: true`). The domain `okkhor.org` is registered and its nameservers can be repointed to
-Cloudflare. **R2 is not enabled on the account yet** — until it is, the API answers every bucket call
-with `[10042] Please enable R2 through the Cloudflare Dashboard.` The Load Balancing add-on is active.
+Cloudflare's official `cf` CLI (beta) is installed and authenticated to the account that will own the
+zone (`cf auth whoami` reports `tokenValid: true`). If `cf` is unavailable or lacks the `zones`/`r2`
+subcommands used below, perform the same steps in the Cloudflare dashboard or with `wrangler` — the
+task does not depend on `cf` specifically. The domain `okkhor.org` is registered and its nameservers
+can be repointed to Cloudflare. **R2 is not enabled on the account yet** — until it is, the API
+answers every bucket call with `[10042] Please enable R2 through the Cloudflare Dashboard.` The Load
+Balancing add-on is active.
 
 ### Step 2: Command — enable R2, create the bucket and zone, then the tunnels and LB
 
@@ -447,6 +496,14 @@ ingress. `DB_POOL_MAX=5` keeps two nodes × 5 connections inside Neon's budget, 
 `CLOUDFLARE_TUNNEL_TOKEN` is supplied by the per-node `.env.node` that `release.yml` writes (Task 7).
 The three resource limits sum to ~1.5 GB of the 2 vCPU / 4 GB node, leaving headroom for the image
 and Docker; raise the `app` limit only if the OTel sidecar shows sustained memory pressure.
+
+**This is a one-way infrastructure cutover.** Task 5 overwrites the only committed production Compose
+and deletes `infrastructure/Caddyfile`; the app-image rollback in Task 13 cannot undo either. Record
+the pre-cutover ref (`git rev-parse HEAD`) before committing so a return to the single-VPS stack is a
+known `git revert` plus volume recreate, and document it in `ha-operations.md` (Task 13). Compose
+never deletes volumes on `up`, so the legacy `okkhor-prod-postgres` / `-redis` / `-caddy-*` volumes
+survive this change; do not `down -v` the legacy stack until Task 3's Step 2b cutover decision is
+settled and the old host is decommissioned (Task 12).
 
 ### Step 2: Validate
 
@@ -715,8 +772,11 @@ Add two cases to `tests/unit/recurring-job-runner.test.ts` before the closing `}
   });
 ```
 
-Modify `instrumentation.ts` so `register()` initializes observability and hands the scheduler the
-leadership guard (the edge guard and the build-phase guard are preserved):
+Modify `instrumentation.ts` so `register()` initializes observability, **keeps the production
+notification boot guard**, and hands the scheduler the leadership guard (the edge guard and the
+build-phase guard are preserved — and the existing `assertNotificationDeliveryConfigured()` block is
+**kept**, because the HA stack relies on it to fail loudly when no notification channel is
+configured):
 
 ```ts
 import { initObservability } from "@/src/modules/platform/infrastructure/observability";
@@ -742,6 +802,14 @@ export async function register(): Promise<void> {
     console.info(
       `[scheduler] Started ${scheduledJobs.length} recurring job(s) behind the Postgres advisory-lock leader.`,
     );
+  }
+
+  if (isNodeRuntime() && !isBuildPhase()) {
+    const { assertNotificationDeliveryConfigured } = await import(
+      "@/src/modules/platform/domain/notification-channel-config"
+    );
+
+    assertNotificationDeliveryConfigured();
   }
 }
 ```
@@ -794,17 +862,22 @@ Estimated: 5 min
 
 ### Step 1: Write the artifacts
 
-Modify `Dockerfile` — bake the public site origin at build time (`NEXT_PUBLIC_*` is inlined by
-`next build`), so the `builder` stage gains two lines:
+`Dockerfile` already bakes **both** public origins at build time (`NEXT_PUBLIC_*` is inlined by
+`next build`). Confirm the `builder` stage matches this, and do **not** drop the CDN arg:
 
 ```dockerfile
 FROM base AS builder
 ARG NEXT_PUBLIC_SITE_URL
-ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+ARG NEXT_PUBLIC_CDN_BASE_URL
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_CDN_BASE_URL=$NEXT_PUBLIC_CDN_BASE_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 ```
+
+`Dockerfile` is listed under "Modify" for provenance; if it already matches, no edit is required — but
+`release.yml` below **must** pass both args, or cover art ships with an empty CDN base.
 
 File: `.github/workflows/release.yml`
 
@@ -856,6 +929,7 @@ jobs:
           tags: ${{ steps.ref.outputs.image }}
           build-args: |
             NEXT_PUBLIC_SITE_URL=https://okkhor.org
+            NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.org
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -1029,23 +1103,24 @@ jobs:
 
 ### Step 2: Validate
 
-Command: `docker build --build-arg NEXT_PUBLIC_SITE_URL=https://okkhor.org -t okkhor:plan-check .`
+Command: `docker build --build-arg NEXT_PUBLIC_SITE_URL=https://okkhor.org --build-arg NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.org -t okkhor:plan-check .`
 
 ### Step 3: Expected output
 
-The build completes through all five stages and tags `okkhor:plan-check` locally, proving the new
-`ARG`/`ENV` lines did not break the build.
+The build completes through all five stages and tags `okkhor:plan-check` locally, proving the
+`ARG`/`ENV` lines (both of them) did not break the build.
 
 ### Step 4: Verify
 
 ```bash
 Get-ChildItem .github/workflows/release.yml | Select-Object Name
-Select-String -Path Dockerfile -Pattern "ARG NEXT_PUBLIC_SITE_URL"
-Select-String -Path .github/workflows/release.yml -Pattern "CF_TUNNEL_TOKEN_SG"
+Select-String -Path Dockerfile -Pattern "ARG NEXT_PUBLIC_SITE_URL|ARG NEXT_PUBLIC_CDN_BASE_URL"
+Select-String -Path .github/workflows/release.yml -Pattern "NEXT_PUBLIC_CDN_BASE_URL|CF_TUNNEL_TOKEN_SG"
 ```
 
-Expect `release.yml` listed, one `ARG NEXT_PUBLIC_SITE_URL` match, and one `CF_TUNNEL_TOKEN_SG` match.
-`ci.yml` is unchanged and stays the pull-request gate.
+Expect `release.yml` listed, both `ARG NEXT_PUBLIC_*` lines present in `Dockerfile`, and two
+`release.yml` matches (the CDN build arg and the tunnel-token secret). `ci.yml` is unchanged and stays
+the pull-request gate.
 
 ### Step 5: Commit
 
@@ -1354,8 +1429,9 @@ psql "$(doppler secrets get DATABASE_URL --plain --project okkhor --config prd)"
 ssh deploy@NODE_SG_HOST 'cd /opt/okkhor && docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node ps'
 ```
 
-Expect the migration count to equal the number of files in `migrations/` (29 at this revision), and —
-on each node — `cloudflared`, `app`, and `otel-collector` all `running`/`healthy`.
+Expect the migration count to equal the number of files in `migrations/` (33 at this revision —
+verify with `(Get-ChildItem migrations/*.cjs).Count` rather than trusting the number), and — on each
+node — `cloudflared`, `app`, and `otel-collector` all `running`/`healthy`.
 
 ### Step 5: Commit
 
@@ -1411,6 +1487,16 @@ answers.
 - **Scheduler:** `docker compose logs app` on both nodes shows at most one
   `[scheduler] Ran job` line per interval — the advisory-lock leader held the tick.
 
+### Step 4b: Decommission the legacy single-VPS stack
+
+Only after the drill passes **and** the Neon copy is verified (Task 3 Step 2b): stop the old host's
+stack. Leave its volumes in place for now (see `ha-operations.md` → Decommissioning); remove them
+(`down -v`) only once you are confident, so the pre-cutover database stays recoverable.
+
+```bash
+ssh root@LEGACY_HOST 'cd /opt/okkhor && docker compose -f infrastructure/docker-compose.prod.yml down'
+```
+
 ### Step 5: Commit
 
 Message: none — verification only, no repository change.
@@ -1427,7 +1513,8 @@ Estimated: 5 min
 ### Files
 
 - Create: `docs/runbooks/ha-operations.md`
-- Modify: `docs/runbooks/production-cutover.md`, `docs/configuration.md`
+- Modify: `docs/runbooks/production-cutover.md`, `docs/configuration.md`,
+  `docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md`
 - Delete: none
 
 ### Step 1: Preconditions
@@ -1474,11 +1561,53 @@ runs on the new schema.
 Shared secrets are pulled from the secrets manager on every deploy and the node's Cloudflare tunnel
 token is appended from a GitHub Actions secret; `.env.node` (mode 600) is regenerated by `release.yml`
 and is never edited by hand.
+
+## Infra rollback (return to the single-VPS stack)
+
+The HA cutover is one-way for its **infrastructure** layer: Task 5 overwrote
+`infrastructure/docker-compose.prod.yml` and deleted `infrastructure/Caddyfile`, and re-running
+`Release` for an earlier tag only swaps the app image — it does not revert either. To return to the
+legacy single-VPS topology, revert the infra commit on the legacy host and rebuild:
+
+    git revert <HA-cutover-commit>          # restores the Compose and the Caddyfile
+    docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
+
+The legacy named volumes (`okkhor-prod-postgres`, `okkhor-prod-redis`, `okkhor-prod-caddy-*`) are
+never deleted by `up`; they survive until an explicit `down -v`. Do not run `down -v` on the legacy
+stack until Task 3's Step 2b cutover decision is settled.
+
+## Decommissioning the legacy stack
+
+After Task 12 passes (both nodes serve and failover is confirmed) and the Neon copy is verified, stop
+the old single-VPS stack — and only then, once confident, remove its volumes:
+
+    docker compose -f infrastructure/docker-compose.prod.yml down
+    # later, once confident:  docker compose -f infrastructure/docker-compose.prod.yml down -v
 ```
 
-Replace sections 3 and 6 of `docs/runbooks/production-cutover.md` with:
+Replace sections 1, 3, and 6 of `docs/runbooks/production-cutover.md` with:
 
 ```markdown
+## 1. Required Production Secrets
+
+Secrets live in the secrets manager (`okkhor` / `prd`), not in a repository file. Populate the full
+runtime set from `infrastructure/.env.production.example` — minus `POSTGRES_PASSWORD`, since there is
+no in-stack Postgres. The `app` service **fails to boot** in production when a hard-required value is
+missing:
+
+| Variable | Requirement |
+|---|---|
+| `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars (boot fails otherwise) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`). Inlined at **build time** |
+| `DATABASE_URL` | Neon pooled PostgreSQL 17 connection string (`DB_SSL=require`) |
+| `REDIS_URL` | Upstash Redis URL (`rediss://`; `EPHEMERAL_STORAGE_DRIVER=redis`) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
+| `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`) |
+| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`) |
+| `NEXT_PUBLIC_CDN_BASE_URL` *(recommended)* | Public CDN origin fronting R2 for cover art (`§4.5`). Inlined at **build time** |
+| `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator (run once; idempotent) |
+| `GEMINI_API_KEY` *(optional)* | Enables AI Bangla auto-summarization (`AI_SUMMARY_DRIVER=auto`) |
+
 ## 3. Launch Production Stack
 
 Each node runs `infrastructure/docker-compose.prod.yml`: `cloudflared` (outbound tunnel), `app`, and
@@ -1513,19 +1642,31 @@ current leader is chosen by a Postgres advisory lock. Migrations run once in CI,
 backups — see `docs/runbooks/backup-restore.md`.
 ```
 
+Finally, prepend a superseded banner to
+`docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md` so the single-VPS design is
+no longer read as current:
+
+```markdown
+> **Superseded.** The HA multi-node design
+> (`docs/superpowers/specs/2026-12-02-ha-multi-node-production-design.md`) replaces the single-VPS
+> topology in this document. The live plan is
+> `docs/plans/2026-12-02-selfhost-production-go-live.md`.
+```
+
 ### Step 3: Expected output
 
-All three files save with the new or replaced sections and no broken heading order.
+All four files save with the new or replaced sections and no broken heading order.
 
 ### Step 4: Verify
 
 ```bash
 Select-String -Path docs/runbooks/ha-operations.md -Pattern "^# HA Operations"
-Select-String -Path docs/runbooks/production-cutover.md -Pattern "^## 6. Rollback"
+Select-String -Path docs/runbooks/production-cutover.md -Pattern "^## 1. Required Production Secrets|^## 6. Rollback"
 Select-String -Path docs/configuration.md -Pattern "^## Production"
+Select-String -Path docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md -Pattern "Superseded"
 ```
 
-Expect one match in each file.
+Expect one match in each file (the runbook check counts the two headings it has).
 
 ### Step 5: Commit
 
@@ -1536,7 +1677,7 @@ docs(runbooks): document the HA multi-node topology, failover drill, and product
 ```
 
 Files staged: `docs/runbooks/ha-operations.md`, `docs/runbooks/production-cutover.md`,
-`docs/configuration.md`.
+`docs/configuration.md`, `docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md`.
 
 ---
 
