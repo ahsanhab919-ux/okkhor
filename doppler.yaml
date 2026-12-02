@@ -1,0 +1,6 @@
+# Doppler project mapping. Run `doppler setup` in the repo root once; it reads this file and
+# needs no prompts. Each developer then works against the shared `dev` config, or a personal branch
+# config (e.g. `dev_personal`) via `doppler setup --config dev_personal`.
+setup:
+  - project: okkhor
+    config: dev
