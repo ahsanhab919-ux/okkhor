@@ -1,8 +1,8 @@
-const DEFAULT_SITE_URL = "https://okkhor.org";
+const DEFAULT_SITE_URL = "https://okkhor.io";
 
 /**
  * Resolves the canonical public origin for metadata, sitemaps, and robots rules.
- * Falls back safely to https://okkhor.org when unset or malformed.
+ * Falls back safely to https://okkhor.io when unset or malformed.
  */
 export function getSiteUrl(): URL {
   const raw =

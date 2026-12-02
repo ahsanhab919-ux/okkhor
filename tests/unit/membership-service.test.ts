@@ -23,10 +23,10 @@ const FAKE_PROVIDER: PaymentProvider = {
 const CHECKOUT_CONTEXT = {
   provider: FAKE_PROVIDER,
   urls: {
-    successUrl: "https://okkhor.org/ok",
-    failUrl: "https://okkhor.org/fail",
-    cancelUrl: "https://okkhor.org/cancel",
-    ipnUrl: "https://okkhor.org/ipn",
+    successUrl: "https://okkhor.io/ok",
+    failUrl: "https://okkhor.io/fail",
+    cancelUrl: "https://okkhor.io/cancel",
+    ipnUrl: "https://okkhor.io/ipn",
   },
   customer: { name: "Rahim", phone: "01710000000" },
 };
