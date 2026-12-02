@@ -200,6 +200,7 @@ describe("email notification channel", () => {
       to: "member@example.com",
       from: "no-reply@okkhor.test",
       subject: message.subject,
+      text: message.body,
       body: message.body,
     });
   });

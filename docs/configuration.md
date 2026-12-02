@@ -356,6 +356,7 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `NOTIFICATION_EMAIL_WEBHOOK_URL`
 
 - the HTTPS gateway the `email` channel POSTs to
+- the request body is `{ to, from, subject, text, body }`, which matches the Resend API; okkhor uses `https://api.resend.com/emails`
 - when unset, `auto` does not select the `email` channel; the channel also skips a recipient with no email on file
 
 ### `NOTIFICATION_EMAIL_API_KEY`
