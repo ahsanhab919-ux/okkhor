@@ -8,6 +8,30 @@ import { getPaymentProvider } from "@/src/modules/membership/infrastructure/prov
 
 export const runtime = "nodejs";
 
+/** Verifies a provider event and applies it; shared by the server webhook and the browser redirect. */
+async function processProviderEvent(providerName: string, rawBody: string, headers: Record<string, string>) {
+  const provider = getPaymentProvider(providerName);
+  const event = await provider.parseWebhook({ rawBody, headers });
+  const outcome = await activateFromProviderEvent(providerName, event);
+
+  // `checkout_success` is emitted only on a fresh activation, so a provider retry cannot inflate it.
+  if (outcome.status === "activated") {
+    const payment = await getMembershipRepository().getPaymentByReference(
+      providerName,
+      event.providerReference,
+    );
+
+    if (payment) {
+      await recordEvent(
+        { name: "checkout_success", sessionId: `server:${payment.userId}`, properties: { planCode: payment.planCode } },
+        payment.userId,
+      );
+    }
+  }
+
+  return { event, outcome };
+}
+
 /**
  * The provider callback (SSLCommerz IPN / Stripe webhook). The raw body is read untouched so the
  * provider adapter can verify its signature over the exact bytes; an unknown reference answers 200
@@ -22,27 +46,39 @@ export async function POST(request: NextRequest, context: { params: Promise<{ pr
       headers[key.toLowerCase()] = value;
     });
 
-    const provider = getPaymentProvider(providerName);
-    const event = await provider.parseWebhook({ rawBody, headers });
-    const outcome = await activateFromProviderEvent(providerName, event);
-
-    // `checkout_success` is emitted only on a fresh activation, so a provider retry cannot inflate it.
-    if (outcome.status === "activated") {
-      const payment = await getMembershipRepository().getPaymentByReference(
-        providerName,
-        event.providerReference,
-      );
-
-      if (payment) {
-        await recordEvent(
-          { name: "checkout_success", sessionId: `server:${payment.userId}`, properties: { planCode: payment.planCode } },
-          payment.userId,
-        );
-      }
-    }
+    const { outcome } = await processProviderEvent(providerName, rawBody, headers);
 
     return membershipJson({ outcome: outcome.status });
   } catch (error) {
     return membershipErrorResponse(error);
   }
+}
+
+// Providers that return the customer with a browser redirect instead of a server-to-server webhook.
+const REDIRECT_CALLBACK_PROVIDERS = new Set(["bkash"]);
+
+/**
+ * The browser-redirect callback (bKash `callbackURL?paymentID=…&status=…`). The query string is
+ * only a hint: the adapter confirms the payment with the provider before anything is applied. The
+ * customer always lands on the billing page with the verified outcome.
+ */
+export async function GET(request: NextRequest, context: { params: Promise<{ provider: string }> }) {
+  const { provider: providerName } = await context.params;
+  const url = new URL(request.url);
+  const billingUrl = new URL("/settings/billing", url.origin);
+
+  if (!REDIRECT_CALLBACK_PROVIDERS.has(providerName)) {
+    return membershipJson({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  let status: "success" | "failed" | "cancelled" = "failed";
+  try {
+    const { event } = await processProviderEvent(providerName, url.searchParams.toString(), {});
+    status = event.status === "confirmed" ? "success" : event.status === "cancelled" ? "cancelled" : "failed";
+  } catch {
+    status = "failed";
+  }
+
+  billingUrl.searchParams.set("status", status);
+  return Response.redirect(billingUrl.toString(), 303);
 }

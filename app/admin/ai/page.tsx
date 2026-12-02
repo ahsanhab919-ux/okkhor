@@ -7,6 +7,7 @@ import { listContentItems } from "@/src/modules/content/application/content-serv
 import { WorkspaceShell } from "@/app/workspace-shell";
 import {
   resolveAiSummaryDriver,
+  resolveOpenRouterModel,
   resolveSummaryModel,
   resolveSummaryProviderName,
   resolveSummaryTimeoutMs,
@@ -27,11 +28,13 @@ const DRIVER_LABELS: Record<AiSummaryDriver, string> = {
   auto: "Auto",
   fake: "Offline (fake)",
   gemini: "Gemini",
+  openrouter: "OpenRouter",
 };
 
 const PROVIDER_LABELS: Record<SummaryProviderName, string> = {
   fake: "Offline (fake)",
   gemini: "Gemini",
+  openrouter: "OpenRouter",
   unavailable: "Not configured",
 };
 
@@ -74,12 +77,17 @@ export default async function AdminAiPage() {
     );
   }
 
+  const resolvedProvider = resolveSummaryProviderName();
+  const usesOpenRouter = resolvedProvider === "openrouter";
   const provider = [
     { label: "Driver", value: DRIVER_LABELS[resolveAiSummaryDriver()] },
-    { label: "Resolved provider", value: PROVIDER_LABELS[resolveSummaryProviderName()] },
-    { label: "Model", value: resolveSummaryModel() },
+    { label: "Resolved provider", value: PROVIDER_LABELS[resolvedProvider] },
+    { label: "Model", value: usesOpenRouter ? resolveOpenRouterModel() : resolveSummaryModel() },
     { label: "Request timeout", value: formatTimeout(resolveSummaryTimeoutMs()) },
-    { label: "API key", value: process.env.GEMINI_API_KEY ? "Configured" : "Not set" },
+    {
+      label: "API key",
+      value: (usesOpenRouter ? process.env.OPENROUTER_API_KEY : process.env.GEMINI_API_KEY) ? "Configured" : "Not set",
+    },
   ];
 
   const items = await listContentItems();

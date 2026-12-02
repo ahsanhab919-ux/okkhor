@@ -19,6 +19,11 @@ const required = new Set(
 // Keys that may legitimately be blank in a given environment.
 const optionalBlank = new Set([
   "GEMINI_API_KEY",
+  "OPENROUTER_API_KEY",
+  "SSLCOMMERZ_STORE_ID",
+  "SSLCOMMERZ_STORE_PASSWORD",
+  "SSLCOMMERZ_BASE_URL",
+  "BKASH_BASE_URL",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "NEXT_PUBLIC_CDN_BASE_URL",

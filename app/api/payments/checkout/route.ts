@@ -12,7 +12,7 @@ import { resolveMembershipActor } from "../../membership/membership-actor";
 export const runtime = "nodejs";
 
 function resolveProviderName(): string {
-  return process.env.MEMBERSHIP_PAYMENT_PROVIDER ?? "sslcommerz";
+  return process.env.MEMBERSHIP_PAYMENT_PROVIDER || "bkash";
 }
 
 /** Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to. */

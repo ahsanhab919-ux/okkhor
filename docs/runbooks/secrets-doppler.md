@@ -9,8 +9,8 @@ All runtime configuration lives in the Doppler project **`okkhor`**. Nothing sec
 | -------------- | ----------------------------------------------- | -------------------------------------------------------------------------- | -------------- |
 | `dev`          | Local development (`localhost:3000`)            | `infrastructure/docker-compose.yml` Postgres + Redis                       | All developers |
 | `dev_personal` | One developer's overrides (branch of `dev`)     | Same as `dev` unless overridden                                            | That developer |
-| `stg`          | QA, https://qa.okkhor.io (`development` branch) | Supabase `okkhor-qa`, Upstash QA, R2 `okkhor-media-qa`, SSLCommerz sandbox | Maintainers    |
-| `prd`          | Production, https://okkhor.io (`main` branch)   | Supabase `okkhor-prod`, Upstash prod, R2 `okkhor-media`, SSLCommerz live   | Owners only    |
+| `stg`          | QA, https://qa.okkhor.io (`development` branch) | Supabase `okkhor-qa`, Upstash QA, R2 `okkhor-media-qa`, bKash sandbox      | Maintainers    |
+| `prd`          | Production, https://okkhor.io (`main` branch)   | Supabase `okkhor-prod`, Upstash prod, R2 `okkhor-media`, bKash live         | Owners only    |
 
 Every config holds the **same set of keys**; only values differ. `npm run env:check` enforces it.
 
