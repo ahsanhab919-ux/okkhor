@@ -13,6 +13,8 @@ export const DEFAULT_EMAIL_DISPATCH = true;
 export const DEFAULT_SYSTEM_PUSH = true;
 export const DEFAULT_WEEKLY_ROUNDUPS = false;
 export const DEFAULT_SCREEN_READER_OPTIMIZED = false;
+/** The billing page only re-checks pending payments when the member opts in (`D2` review). */
+export const DEFAULT_AUTO_RECONCILE_PAYMENTS = false;
 
 /** The settings/storage layer selection (`auto | memory | postgres`), read once in `infrastructure`. */
 export function resolveSettingsRepositoryDriver(): SettingsStorageDriver {
@@ -35,6 +37,7 @@ export function createDefaultPreferences(userId: string, updatedAt: string): Mem
     systemPush: DEFAULT_SYSTEM_PUSH,
     weeklyRoundups: DEFAULT_WEEKLY_ROUNDUPS,
     screenReaderOptimized: DEFAULT_SCREEN_READER_OPTIMIZED,
+    autoReconcilePayments: DEFAULT_AUTO_RECONCILE_PAYMENTS,
     updatedAt,
   };
 }

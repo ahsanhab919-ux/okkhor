@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import React from "react";
 
 import { t } from "@/src/modules/experience/i18n";
-import { getMembershipState } from "@/src/modules/membership/application/membership-service";
+import { getMembershipState, reconcilePendingPaymentsForUser } from "@/src/modules/membership/application/membership-service";
 import { MEMBERSHIP_PLANS } from "@/src/modules/membership/domain/membership-plans";
 import { BillingScreen } from "@/src/modules/membership/ui/billing-screen";
+import { getPreferences } from "@/src/modules/settings/application/settings-service";
 import { SettingsNav } from "@/src/modules/settings/ui/settings-nav";
 
 import { getLocale } from "../../i18n";
@@ -25,6 +26,12 @@ export default async function BillingSettingsPage() {
   }
 
   const locale = await getLocale();
+  // Only re-check pending payments when the member opted in; the default is off because Bangladesh
+  // members reconcile with bKash manually. The check swallows gateway errors.
+  const preferences = await getPreferences(viewer.actor);
+  if (preferences.autoReconcilePayments) {
+    await reconcilePendingPaymentsForUser(viewer.user.id);
+  }
   const state = await getMembershipState(viewer.user.id);
 
   return (

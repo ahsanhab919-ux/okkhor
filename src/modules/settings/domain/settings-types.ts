@@ -17,6 +17,12 @@ export type MemberPreferences = {
   systemPush: boolean;
   weeklyRoundups: boolean;
   screenReaderOptimized: boolean;
+  /**
+   * Opt-in for the billing page to re-check the member's pending payments against the gateway when
+   * they open it. Off by default: in Bangladesh members reconcile with bKash manually, so the
+   * automatic check is a deliberate choice, never silent (`D2` review).
+   */
+  autoReconcilePayments: boolean;
   updatedAt: string;
 };
 
@@ -37,6 +43,7 @@ export type UpdatePreferencesInput = {
   systemPush?: boolean;
   weeklyRoundups?: boolean;
   screenReaderOptimized?: boolean;
+  autoReconcilePayments?: boolean;
 };
 
 export type SettingsRepository = {

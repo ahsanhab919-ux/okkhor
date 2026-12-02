@@ -63,6 +63,10 @@ export const settingsMessages = {
   "settings.workbench.screenReaderLabel": "Screen reader optimization",
   "settings.workbench.screenReaderDescription":
     "Enhance ARIA labels and semantic structure for screen readers and assistive technologies.",
+  "settings.workbench.membershipTitle": "Membership",
+  "settings.workbench.autoReconcileLabel": "Automatic payment check",
+  "settings.workbench.autoReconcileDescription":
+    "When you open the billing page, check with bKash whether a pending payment has completed and activate your membership automatically. Off by default.",
   "settings.workbench.discard": "Discard changes",
   "settings.workbench.saving": "Saving...",
   "settings.workbench.save": "Save archive settings",

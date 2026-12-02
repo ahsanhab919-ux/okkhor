@@ -1,10 +1,29 @@
 import { MembershipError } from "../../domain/membership-errors";
 import type { PaymentProvider } from "../../domain/payment-provider";
 
+import { createBkashProvider } from "./bkash-provider";
 import { createSslCommerzProvider } from "./sslcommerz-provider";
 import { createStripeProvider } from "./stripe-provider";
 
 export function getPaymentProvider(name: string): PaymentProvider {
+  if (name === "bkash") {
+    const username = process.env.BKASH_USERNAME;
+    const password = process.env.BKASH_PASSWORD;
+    const appKey = process.env.BKASH_APP_KEY;
+    const appSecret = process.env.BKASH_APP_SECRET;
+    const baseUrl = process.env.BKASH_BASE_URL ?? "https://tokenized.sandbox.bka.sh/v1.2.0-beta";
+
+    if (!username || !password || !appKey || !appSecret) {
+      throw new MembershipError(
+        "bKash is selected but BKASH_USERNAME, BKASH_PASSWORD, BKASH_APP_KEY or BKASH_APP_SECRET is missing.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        500,
+      );
+    }
+
+    return createBkashProvider({ baseUrl, username, password, appKey, appSecret });
+  }
+
   if (name === "stripe") {
     const secretKey = process.env.STRIPE_SECRET_KEY;
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;

@@ -88,7 +88,7 @@ describe("settings pages", () => {
     expect(screen.getByText("Settings body")).toBeInTheDocument();
   });
 
-  it("renders the four sections with the member's current values", async () => {
+  it("renders the sections with the member's current values", async () => {
     await signInAs();
 
     await renderServer(SettingsPage());
@@ -96,11 +96,16 @@ describe("settings pages", () => {
     expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Membership" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Accessibility" })).toBeInTheDocument();
 
     expect(screen.getByLabelText(/Full name/i)).toHaveValue("Ahsan Habib");
     expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("switch", { name: "Email dispatch" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Automatic payment check" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
   it("saves account details and preferences in one action", async () => {

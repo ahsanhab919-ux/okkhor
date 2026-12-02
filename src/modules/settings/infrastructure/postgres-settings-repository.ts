@@ -16,6 +16,7 @@ type PostgresMemberPreferencesRow = {
   system_push: boolean;
   weekly_roundups: boolean;
   screen_reader_optimized: boolean;
+  auto_reconcile_payments: boolean;
   updated_at: string;
 };
 
@@ -37,6 +38,7 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     systemPush: row.system_push,
     weeklyRoundups: row.weekly_roundups,
     screenReaderOptimized: row.screen_reader_optimized,
+    autoReconcilePayments: row.auto_reconcile_payments,
     updatedAt: row.updated_at,
   };
 }
@@ -60,7 +62,7 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
       const result = await pool.query<PostgresMemberPreferencesRow>(
         `
           SELECT user_id, theme, font_scale, email_dispatch, system_push,
-                 weekly_roundups, screen_reader_optimized, updated_at
+                 weekly_roundups, screen_reader_optimized, auto_reconcile_payments, updated_at
           FROM member_preferences
           WHERE user_id = $1
           LIMIT 1
@@ -75,9 +77,9 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
         `
           INSERT INTO member_preferences (
             user_id, theme, font_scale, email_dispatch, system_push,
-            weekly_roundups, screen_reader_optimized, updated_at
+            weekly_roundups, screen_reader_optimized, auto_reconcile_payments, updated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
           ON CONFLICT (user_id) DO UPDATE SET
             theme = EXCLUDED.theme,
             font_scale = EXCLUDED.font_scale,
@@ -85,9 +87,10 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
             system_push = EXCLUDED.system_push,
             weekly_roundups = EXCLUDED.weekly_roundups,
             screen_reader_optimized = EXCLUDED.screen_reader_optimized,
+            auto_reconcile_payments = EXCLUDED.auto_reconcile_payments,
             updated_at = EXCLUDED.updated_at
           RETURNING user_id, theme, font_scale, email_dispatch, system_push,
-                    weekly_roundups, screen_reader_optimized, updated_at
+                    weekly_roundups, screen_reader_optimized, auto_reconcile_payments, updated_at
         `,
         [
           preferences.userId,
@@ -97,6 +100,7 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
           preferences.systemPush,
           preferences.weeklyRoundups,
           preferences.screenReaderOptimized,
+          preferences.autoReconcilePayments,
           preferences.updatedAt,
         ],
       );

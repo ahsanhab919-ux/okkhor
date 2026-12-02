@@ -64,6 +64,10 @@ export const settingsMessagesBn: Record<SettingsKey, string> = {
   "settings.workbench.screenReaderLabel": "স্ক্রিন রিডার অপ্টিমাইজেশন",
   "settings.workbench.screenReaderDescription":
     "স্ক্রিন রিডার ও সহায়ক প্রযুক্তির জন্য ARIA লেবেল এবং সেমান্টিক কাঠামো উন্নত করুন।",
+  "settings.workbench.membershipTitle": "সদস্যপদ",
+  "settings.workbench.autoReconcileLabel": "স্বয়ংক্রিয় পেমেন্ট যাচাই",
+  "settings.workbench.autoReconcileDescription":
+    "বিলিং পেজ খোলার সময় বিকাশের সাথে যাচাই করা হবে কোনো অপেক্ষমাণ পেমেন্ট সম্পন্ন হয়েছে কি না, এবং সম্পন্ন হলে আপনার সদস্যপদ স্বয়ংক্রিয়ভাবে সক্রিয় হবে। ডিফল্টভাবে বন্ধ।",
   "settings.workbench.discard": "পরিবর্তন বাতিল করুন",
   "settings.workbench.saving": "সংরক্ষণ হচ্ছে...",
   "settings.workbench.save": "আর্কাইভ সেটিংস সংরক্ষণ করুন",

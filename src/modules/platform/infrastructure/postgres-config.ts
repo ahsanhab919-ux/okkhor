@@ -1,4 +1,4 @@
-import { Pool, type PoolConfig } from "pg";
+import { Pool, type PoolClient, type PoolConfig } from "pg";
 
 declare global {
   var __okkhorSharedPostgresPool: Pool | undefined;
@@ -70,5 +70,26 @@ export async function closeSharedPostgresPool(): Promise<void> {
 
   if (pool) {
     await pool.end();
+  }
+}
+
+/**
+ * Runs `fn` inside a single Postgres transaction on a checked-out client: commits on success,
+ * rolls back on any throw, and always releases the client. Mirrors the table-as-queue pattern the
+ * media-transcode repository uses (`FOR UPDATE SKIP LOCKED`).
+ */
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getSharedPostgresPool().connect();
+
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
 }

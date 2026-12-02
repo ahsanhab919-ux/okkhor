@@ -298,6 +298,7 @@ describe("sessions routes", () => {
       systemPush: false,
       weeklyRoundups: false,
       screenReaderOptimized: false,
+      autoReconcilePayments: false,
       updatedAt: "2026-11-29T00:00:00.000Z",
     });
 
@@ -330,6 +331,7 @@ describe("sessions routes", () => {
       systemPush: true,
       weeklyRoundups: false,
       screenReaderOptimized: false,
+      autoReconcilePayments: false,
       updatedAt: "2026-11-29T00:00:00.000Z",
     });
 

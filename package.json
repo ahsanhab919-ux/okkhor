@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
-    "test:postgres": "vitest run tests/postgres",
+    "test:postgres": "node --env-file-if-exists=.env.local ./node_modules/vitest/vitest.mjs run tests/postgres",
     "db:migrate:create": "node-pg-migrate create --config-file node-pg-migrate.config.cjs --migration-file-language cjs",
     "db:migrate": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs",
     "db:migrate:down": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js down --config-file node-pg-migrate.config.cjs",

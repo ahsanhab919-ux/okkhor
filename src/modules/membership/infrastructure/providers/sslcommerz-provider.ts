@@ -30,7 +30,7 @@ export function createSslCommerzProvider(
       cancel_url: request.cancelUrl,
       ipn_url: request.ipnUrl,
       cus_name: request.customer.name,
-      cus_email: request.customer.email ?? "noreply@okkhor.org",
+      cus_email: request.customer.email ?? "noreply@okkhor.io",
       cus_phone: request.customer.phone,
       product_name: request.planLabel,
       product_category: "membership",
@@ -65,7 +65,12 @@ export function createSslCommerzProvider(
       );
     }
 
-    return { url: payload.GatewayPageURL, providerReference: request.providerReference };
+    return {
+      url: payload.GatewayPageURL,
+      providerReference: request.providerReference,
+      // SSLCommerz's `tran_id` is our own reference — it doubles as the gateway id.
+      gatewayPaymentId: request.providerReference,
+    };
   }
 
   async function parseWebhook(input: RawWebhookInput): Promise<NormalizedEvent> {

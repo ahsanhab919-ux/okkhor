@@ -37,6 +37,9 @@ export type SettingsWorkbenchLabels = {
   accessibilityTitle: string;
   screenReaderLabel: string;
   screenReaderDescription: string;
+  membershipTitle: string;
+  autoReconcileLabel: string;
+  autoReconcileDescription: string;
   discard: string;
   saving: string;
   save: string;
@@ -75,6 +78,10 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   screenReaderLabel: "Screen reader optimization",
   screenReaderDescription:
     "Enhance ARIA labels and semantic structure for screen readers and assistive technologies.",
+  membershipTitle: "Membership",
+  autoReconcileLabel: "Automatic payment check",
+  autoReconcileDescription:
+    "When you open the billing page, check with bKash whether a pending payment has completed and activate your membership automatically. Off by default.",
   discard: "Discard changes",
   saving: "Saving...",
   save: "Save archive settings",
@@ -143,6 +150,7 @@ export function SettingsWorkbench({
   const [systemPush, setSystemPush] = useState(initialPreferences.systemPush);
   const [weeklyRoundups, setWeeklyRoundups] = useState(initialPreferences.weeklyRoundups);
   const [screenReaderOptimized, setScreenReaderOptimized] = useState(initialPreferences.screenReaderOptimized);
+  const [autoReconcilePayments, setAutoReconcilePayments] = useState(initialPreferences.autoReconcilePayments);
   const [saving, setSaving] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [statusMessage, setStatusMessage] = useState(labels.statusDefault);
@@ -156,6 +164,7 @@ export function SettingsWorkbench({
     setSystemPush(initialPreferences.systemPush);
     setWeeklyRoundups(initialPreferences.weeklyRoundups);
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
+    setAutoReconcilePayments(initialPreferences.autoReconcilePayments);
     setStatusTone("neutral");
     setStatusMessage(labels.statusDiscarded);
   }
@@ -182,6 +191,7 @@ export function SettingsWorkbench({
             systemPush,
             weeklyRoundups,
             screenReaderOptimized,
+            autoReconcilePayments,
           }),
         }),
       ]);
@@ -308,6 +318,18 @@ export function SettingsWorkbench({
           </div>
         </section>
       </div>
+
+      <section className="settings-section">
+        <h3 className="settings-section__title">{labels.membershipTitle}</h3>
+        <div className="settings-card">
+          <ToggleRow
+            checked={autoReconcilePayments}
+            description={labels.autoReconcileDescription}
+            label={labels.autoReconcileLabel}
+            onChange={setAutoReconcilePayments}
+          />
+        </div>
+      </section>
 
       <section className="settings-section">
         <h3 className="settings-section__title">{labels.accessibilityTitle}</h3>

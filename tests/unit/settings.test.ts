@@ -61,6 +61,16 @@ describe("settings service", () => {
     expect(preferences.fontScale).toBe(16);
     expect(preferences.emailDispatch).toBe(true);
     expect(preferences.weeklyRoundups).toBe(false);
+    expect(preferences.autoReconcilePayments).toBe(false);
+  });
+
+  it("keeps the automatic payment check off by default and round-trips the opt-in", async () => {
+    expect((await getPreferences(member)).autoReconcilePayments).toBe(false);
+
+    const updated = await updatePreferences(member, { autoReconcilePayments: true });
+
+    expect(updated.autoReconcilePayments).toBe(true);
+    expect((await getPreferences(member)).autoReconcilePayments).toBe(true);
   });
 
   it("merges a partial update over the stored preferences", async () => {

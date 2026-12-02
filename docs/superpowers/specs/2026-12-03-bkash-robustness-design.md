@@ -46,17 +46,18 @@ The existing slice is:
 | # | Decision | Rationale |
 |---|---|---|
 | D1 | **All of the above, one spec** — six thin increments. | User decision. Each increment is independently shippable and reversible. |
-| D2 | **Reconciliation is opportunistic on the billing page** — no background job. | User decision. Zero new infrastructure; the page the customer is already looking at repairs their own stuck payment. The recurring-job runner (`ADR-008`) remains available if a backstop is ever needed. |
+| D2 | **Reconciliation is opportunistic on the billing page and member-opt-in** — no background job. | User decision (refined). In Bangladesh members reconcile bKash payments manually, so a silent automatic check on every billing view is culturally wrong; the member turns it on. Zero new infrastructure; the recurring-job runner (`ADR-008`) remains available if a backstop is ever needed. |
 | D3 | **Refund via an admin-initiated bKash refund API.** | User decision. The provider port gains a `refund()` operation; access is admin-gated. |
 | D4 | **Hard-fail on prod + sandbox (and on live creds in non-prod).** | User decision. A misconfiguration must refuse to start, never silently transact. |
 | D5 | **Timeouts + retry + refresh-on-401.** | User decision. Per-operation retry policy; read-safe calls retry, `/create` never does. |
 | D6 | **Structured `console` logs, no logger library.** | User decision. Matches the repo's `[module]`-prefixed `console.*` convention. |
 | D7 | **In-place thin increments.** | User decision. Add to the existing `membership` module; no new module, no reshuffle. |
-| D8 | **Refund policy modelled on Bongo's *streaming* service** (`bongobd.com` — its Refund Policy and Terms of Use), **not** the separate Bongo Digital shop. | User decision. See §4.7. |
-| D9 | **No refunds.** Okkhor's published policy mirrors Bongo streaming: cancel anytime, access runs to the end of the paid term, no refund for partial periods or unwatched content. | User decision. See §4.7. |
-| D10 | **Refunds exist only as admin-initiated exceptions** (law-required, not-delivered, duplicate charge, our error, liability cap). The admin chooses whether an approved refund revokes access. | User decision. The refund API takes a `revokeAccess` flag. |
+| D8 | **No refund policy is modelled on another service.** | User decision (supersedes the earlier Bongo-streaming borrow). Bangladesh has no refund-policy framework; copying a foreign policy would misrepresent the product. See §4.7. |
+| D9 | **No published refund policy page.** | User decision. The customer cannot be pointed at a policy that has no legal grounding here; refunds are handled by support. See §4.7. |
+| D10 | **Refunds are deliberate, admin-initiated actions.** The operator chooses whether a refund also revokes access. | User decision. The refund API takes a `revokeAccess` flag; the required `reason` is forwarded to the gateway as the audit trail. |
 | D11 | **Ship a read-only admin listing page** for membership payments. | User decision. Operators need to see the payments the refund/reconcile logic acts on. |
 | D12 | **VAT-on-top (15%) and bKash/Nagad wallet rounding are documented open decisions only** — not implemented in this spec. | User decision. Pricing/finance concerns; recorded in §8. |
+| D13 | **The reconcile opt-in is a saved member preference** (`autoReconcilePayments`, default OFF). | User decision. The member's choice persists across visits; the billing page never silently reconciles. |
 
 ## 4. Design
 
@@ -67,8 +68,8 @@ The existing slice is:
 | 1 | **Persist gateway identifiers** (migration + repo methods + provider port) | — | The foundation for 4, 5, 6 |
 | 2 | **bKash resilience + structured logs** | 1 (logging only) | Timeout, retry, refresh-on-401, `[payments]` logs |
 | 3 | **Atomic activation** | — | Transactional activation; no paid-but-no-access |
-| 4 | **Reconcile-on-billing** | 1, 2 | Recovers lost callbacks |
-| 5 | **Admin refund API + admin list page** | 1, 2 | Refunds (§4.7); the operator surface |
+| 4 | **Reconcile-on-billing (member opt-in)** | 1, 2 | Recovers lost callbacks **only when the member opted in** (§4.5) |
+| 5 | **Admin list + bare admin refund** | 1, 2 | The read-only operator ledger and the refund rail (§4.6) |
 | 6 | **Environment guard** | — | Refuses sandbox-in-prod / live-in-dev |
 
 Each increment is independently mergeable; 2–6 do not require each other except where the "depends on" column says so.
@@ -208,11 +209,11 @@ The in-memory repository keeps its current single-threaded semantics (the test d
 
 **No schema change** — increment 3 uses only increment-1's columns (`gateway_trx_id`).
 
-### 4.5 Increment 4 — Reconcile-on-billing
+### 4.5 Increment 4 — Reconcile-on-billing (member opt-in)
 
 **The bug (G3).** If the browser closes after paying, the callback never reaches our webhook route and the payment stays `pending` forever.
 
-**The fix.** A best-effort reconcile pass on the billing page, before the state is read:
+**The fix.** A best-effort reconcile pass on the billing page that runs **only when the member has switched the setting on**. The pass itself:
 
 ```ts
 // src/modules/membership/application/membership-service.ts
@@ -224,15 +225,24 @@ export async function reconcilePendingPaymentsForUser(userId: string): Promise<n
 3. Feed the returned `NormalizedEvent` through the **same** `activateFromProviderEvent` path — so activation, idempotency, amount checks, and atomicity are all reused, never duplicated.
 4. Only `confirmed`/`failed`/`cancelled` results transition the payment; "still pending at bKash" leaves it untouched.
 
-Wiring: `app/settings/billing/page.tsx` (a server component) calls `reconcilePendingPaymentsForUser(viewer.user.id)` **before** `getMembershipState(...)`. It is wrapped so a **gateway failure never breaks the page** — the reconcile is best-effort and logs an outcome, it does not throw into the render.
+**The opt-in (D2, D13).** In Bangladesh members reconcile bKash payments manually, so a silent automatic check on every billing view is culturally wrong. The behaviour is a **saved member preference** — `MemberPreferences.autoReconcilePayments`, persisted per member in `member_preferences` (migration `add_member_auto_reconcile`), **default OFF**, surfaced as a toggle in the Settings workbench ("Automatic payment check", English **and** Bangla).
+
+Wiring: `app/settings/billing/page.tsx` (a server component) reads `getPreferences(viewer.actor)` and calls `reconcilePendingPaymentsForUser(viewer.user.id)` **only when `preferences.autoReconcilePayments` is true**, before `getMembershipState(...)`. It is wrapped so a **gateway failure never breaks the page** — the reconcile is best-effort and logs an outcome, it does not throw into the render.
 
 **No background job** (D2). The recurring-job runner is left untouched. If a backstop is ever required, `listStalePendingPayments(...)` (increment 1) is the ready input for a future scheduled job — explicitly deferred (§8).
 
-### 4.6 Increment 5 — Admin refund API + admin list page
+### 4.6 Increment 5 — Admin list + bare admin refund
 
-**Service.** New `refundMembershipPayment(actor, paymentId, options)` in the membership service:
+**Service.** Two admin-only operations in the membership service, guarded by a shared `requireAdmin`:
 
 ```ts
+function requireAdmin(actor: MembershipActor): void;   // throws MEMBERSHIP_FORBIDDEN/403
+
+export async function listMembershipPayments(
+  actor: MembershipActor,
+  options?: { limit?: number; status?: MembershipPaymentStatus },
+): Promise<MembershipPayment[]>;
+
 export async function refundMembershipPayment(
   actor: MembershipActor,                 // { id, roles }
   paymentId: string,
@@ -240,65 +250,31 @@ export async function refundMembershipPayment(
 ): Promise<MembershipPayment>;
 ```
 
-1. **Authorize** — `actor.roles.includes("admin")` (the existing inline admin convention); otherwise `MEMBERSHIP_FORBIDDEN`/403.
+`listMembershipPayments` returns the ledger most-recent-first (every payment regardless of status, default limit 100, optional status filter) — the operator surface.
+
+`refundMembershipPayment`:
+
+1. **Authorize** — `requireAdmin(actor)`; otherwise `MEMBERSHIP_FORBIDDEN`/403.
 2. Load the payment by id; unknown → `MEMBERSHIP_NOT_FOUND`/404.
-3. Require `status === "confirmed"` and a `gatewayPaymentId`; otherwise `MEMBERSHIP_VALIDATION_FAILED`/400 (you cannot refund what was never paid).
-4. Call `provider.refund({ gatewayPaymentId, providerReference, amountMinor, currency, reason })`.
-5. In **one** `withTransaction`: set `status='refunded'`, `refunded_at=now()`, `refund_reference=<bKash trxID>`; and **iff `revokeAccess`** set `memberships.revoked_at = now()` for the member.
+3. Require `status === "confirmed"` **and** a `gatewayPaymentId` **and** a `providerReference`; otherwise `MEMBERSHIP_VALIDATION_FAILED`/400 (you cannot refund what was never paid).
+4. Resolve the provider; a provider without `refund()` → `MEMBERSHIP_PROVIDER_INVALID`/400.
+5. Call `provider.refund({ gatewayPaymentId, gatewayTrxId, providerReference, amountMinor, currency, reason })`.
+6. In **one** `transactPayment`: set `status='refunded'`, `refunded_at=now()`, `refund_reference=<bKash trxID>`; and **iff `revokeAccess`** set `memberships.revoked_at = now()` for the member.
 
-**Exception classifier** is a **pure function** so it is unit-testable and the module stays dependency-free:
-
-```ts
-// src/modules/membership/domain/refund-policy.ts
-export type RefundException =
-  | "law_required"      // consumer law mandates a refund
-  | "not_delivered"     // paid, but membership never granted / service never delivered
-  | "duplicate_charge"  // the same period charged twice
-  | "our_error"         // a gateway/system fault on our side
-  | "liability_cap";    // Bongo-style cap: refund the preceding billing cycle
-
-export function classifyRefund(
-  payment: MembershipPayment,
-  context: { now: Date; hasLiveMembership: boolean; hasDuplicate: boolean },
-): { refundable: boolean; exception?: RefundException; reason: string };
-```
-
-Under the **no-refunds** policy (D9) the default is `refundable: false, reason: "non_refundable"`; a refund is flagged only for one of the five exception categories. `hasLiveMembership` and `hasDuplicate` are **injected by the caller** (the admin page/route), so the membership module reads no other table (module-boundary discipline). The classifier is **advisory** — it drives the admin badge and the default copy, but the refund route does not require it to pass, and an admin may still refund a payment the classifier flags `non_refundable` (D10 — refunds are deliberate, admin-initiated exceptions).
+**No classifier, no policy page (D8/D9/D10).** There is **no** `refund-policy.ts`, no `classifyRefund`/`RefundException` union, and no published `/refund-policy` page. Bangladesh has no refund-policy framework, so the Bongo-streaming "no refunds + five exceptions" model does not fit this market: the operator decides deliberately, the required `reason` is forwarded to bKash, and the gateway records it.
 
 **Route.** `POST /api/admin/membership-payments/[id]/refund` — resolves the session actor, passes `{ id, roles }` to the service (the pattern used by `app/api/admin/tasks/route.ts`), body `{ reason, revokeAccess }`, returns `{ payment }` with `200`. Errors: 401 (`AUTH_UNAUTHORIZED`), 403 (`MEMBERSHIP_FORBIDDEN`), 404 (`MEMBERSHIP_NOT_FOUND`), 400 (`MEMBERSHIP_VALIDATION_FAILED`), 502 (`MEMBERSHIP_PROVIDER_INVALID`).
 
-**Admin list page.** `app/admin/membership-payments/page.tsx` — a server component using the existing `community-session` viewer helper and the `admin` gate, rendering the read-only roster produced by a new `listMembershipPayments(actor, { limit, status? })` read. Each row shows: date, member, plan, amount, status, `providerReference`, `gatewayTrxId`, and — when `classifyRefund` flags an exception — a refund control (client island `membership-payments-console.tsx`) posting to the refund route. `/admin/page.tsx` gains a link (presentation only). Covered by the existing `/admin/:path*` middleware matcher — **no middleware change**.
+**Admin list page.** `app/admin/membership-payments/page.tsx` — a server component using the existing `community-session` viewer helper and the `admin` gate, rendering the read-only roster produced by `listMembershipPayments(actor, { limit: 100 })`. Each row shows: date, member, plan, amount, status, `providerReference`, `gatewayTrxId`, and — on a `confirmed` row only — a **Refund** control (client island `membership-payments-console.tsx`) that posts `{ reason, revokeAccess }` to the refund route. `/admin/page.tsx` gains a link (presentation only). Covered by the existing `/admin/:path*` middleware matcher — **no middleware change**.
 
-### 4.7 Increment 5 — Refund policy (Bongo-streaming-modelled)
+### 4.7 Increment 5 — Refund stance (no policy model, no published page)
 
-The policy is modelled on **Bongo's streaming service** (`bongobd.com`) — its [Refund Policy](https://bongobd.com/refund-policy) and the *Subscription, Billing, and Cancellation* section of its [Terms of Use](https://bongobd.com/terms), last updated 21 September 2026 — **not** the separate Bongo Digital shop (`shop.bongodigitalbd.com`), which is a license-key store with different terms.
+This section **supersedes** the earlier Bongo-streaming-modelled refund policy (and decisions D8/D9). Bangladesh has no refund-policy framework, so Okkhor does **not** publish a refund policy page and the code carries **no** classification of "refundable" vs. "non-refundable".
 
-**What Bongo streaming publishes:**
-
-| Bongo's rule | Source |
-|---|---|
-| "You can cancel your Bongo subscription at any time. You will continue to have access to the service through the end of your paid billing period." | Terms of Use |
-| "**No Refunds:** … payments are non-refundable, and we do not provide refunds or credits for partial subscription periods or unwatched content." | Terms of Use |
-| "Once you cancel or unsubscribe from your paid account, we do not provide refunds for the subscription fee … even if you haven't used the Service during the entire subscription period." | Refund Policy |
-| "To the extent permitted by applicable law, payments made to Bongo are non-refundable." | Refund Policy |
-| Termination for breach: fees for the breach period are non-refundable **except where a refund is required by applicable law**. | Terms of Use |
-| Liability cap: resupplying the service **or refunding the amount paid in the preceding billing cycle**. | Terms of Use |
-| Mobile-wallet rounding (bKash/Nagad) applied to promotional discounts. | Terms of Use |
-
-**Okkhor's refund policy (v1) — mirrors Bongo:**
-
-1. **No refunds.** Subscription fees are non-refundable, including for partial periods and unwatched content.
-2. **Cancel anytime; access runs to the end of the paid term.** Okkhor is term-based with no auto-renew (2026-12-02 phase-one spec D6), so "cancel" means "do not renew" — there is no proration and nothing to claw back mid-term.
-3. **Exceptions — admin-initiated only, mirroring Bongo's own carve-outs:**
-   - **Law-required** — where Bangladesh consumer law (Consumer Rights Protection Act 2009) mandates a refund.
-   - **Not delivered (our fault)** — payment succeeded but membership was never granted, or service was not delivered for more than **10 working days**.
-   - **Duplicate charge** — the same period charged twice.
-   - **Our error** — a gateway or system fault on our side.
-   - **Liability cap** — refund of the amount paid in the preceding billing cycle.
-4. **Process:** refunds are exceptions, not a self-service flow — the customer contacts support, an admin issues the refund via the API, and bKash returns the money to the original wallet (same gateway).
-5. **Effect on access:** an approved refund revokes access **iff the admin sets `revokeAccess`** (D10) — `memberships.revoked_at`.
-
-The policy text (English **and** Bangla) ships as a static `/refund-policy` page mirroring Bongo's structure: a short "no refunds" statement plus the exception list. The exception categories live as a named union in `refund-policy.ts` (§4.6) so policy and code cannot drift.
+- **Refunds are deliberate exceptions, handled by support.** A customer contacts support; an admin issues the refund through the API (§4.6); bKash returns the money to the original wallet (same gateway).
+- **The operator supplies the reason.** The `reason` string is required and forwarded to bKash; it is the audit trail. There is no fixed category list.
+- **Effect on access:** an approved refund revokes access **iff the admin sets `revokeAccess`** (D10) — `memberships.revoked_at`.
+- **No published copy.** Because there is no legal framework to anchor a "no refunds" statement, no `/refund-policy` page ships; the support process is the contract.
 
 ### 4.8 Increment 6 — Environment guard
 
@@ -329,28 +305,29 @@ Wired into two places so it cannot be bypassed: `instrumentation.ts` (fail fast 
 
 1. A bKash `paymentID` and `trxID` are persisted on the membership payment and are visible on the admin list page. **(G1)**
 2. A duplicate activation event, delivered concurrently, results in **exactly one** confirmed payment and **exactly one** membership — never a confirmed payment without access. **(G2)**
-3. A payment whose browser never returns is **recovered** on the next visit to `/settings/billing` via `queryPayment`, without a background job. **(G3)**
+3. A payment whose browser never returns is **recovered** on the next visit to `/settings/billing` via `queryPayment` — **only when the member has switched the automatic check on** — without a background job. **(G3, D2, D13)**
 4. A hung/slow bKash call aborts at the configured timeout; a transient 5xx on a read-safe call is retried; `/create` is never retried. **(G4)**
 5. A stale token (401) triggers a single refresh-and-retry, then succeeds or fails cleanly. **(G5)**
 6. Starting the app with sandbox creds in production, or live creds outside production, **fails fast**. **(G6)**
-7. An admin can refund a confirmed payment; the payment becomes `refunded` with a `refund_reference`; access is revoked iff `revokeAccess` was set; the money returns via bKash. **(G7, §4.7)**
+7. An admin can refund a confirmed payment; the payment becomes `refunded` with a `refund_reference`; access is revoked iff `revokeAccess` was set; the money returns via bKash. **(G7, §4.6)**
 8. Every gateway interaction and activation decision emits one `[payments]` structured log line; no secret and no unmasked phone number appears in any line. **(G8)**
-9. `classifyRefund` returns `non_refundable` for an ordinary confirmed payment, and flags a refund only for one of the five exception categories (law-required, not-delivered, duplicate-charge, our-error, liability-cap).
+9. The admin ledger lists every membership payment, most-recent-first, with `paymentID`/`trxID` visible, and refuses non-admin actors (403). **(D11)**
 
 ## 6. Delivery order (thin increments)
 
 1. **Persist gateway ids** — migration + domain + repo methods + provider port (§4.2). *Foundation.*
 2. **Resilience + logs** — timeout, retry, refresh-on-401, `payment-log.ts` (§4.3, §4.9). *Depends on 1 for logging only.*
 3. **Atomic activation** — `withTransaction` + `activatePayment` with `FOR UPDATE` (§4.4). *Independent.*
-4. **Reconcile-on-billing** — `reconcilePendingPaymentsForUser` + billing wiring (§4.5). *Depends on 1, 2.*
-5. **Admin refund API + admin list page + refund policy** — service, route, page, `/refund-policy` page (§4.6, §4.7). *Depends on 1, 2.*
+4. **Reconcile-on-billing (member opt-in)** — `autoReconcilePayments` preference (migration + settings) + `reconcilePendingPaymentsForUser` + gated billing wiring (§4.5). *Depends on 1, 2.*
+5. **Admin list + bare admin refund** — `requireAdmin`, `listMembershipPayments`, `refundMembershipPayment`, route, admin page (§4.6). *Depends on 1, 2.*
 6. **Environment guard** — `assertBkashEnvironment` + wiring (§4.8). *Independent.*
 
 ## 7. Testing plan
 
 - **Unit (provider)** — extend `tests/unit/bkash-provider.test.ts`: timeout aborts; a read-safe call retries on 5xx and succeeds; `/create` does **not** retry; a 401 triggers exactly one refresh-and-retry; retry budget is bounded.
-- **Unit (refund policy)** — new `tests/unit/refund-policy.test.ts`: an ordinary confirmed payment classifies as `non_refundable`; each exception category (not-delivered, duplicate-charge, our-error, law-required, liability-cap) is flagged; reason strings are stable.
-- **Unit (membership service)** — extend `tests/unit/membership-service.test.ts`: `activateFromProviderEvent` is idempotent and computes the window correctly; `refundMembershipPayment` rejects non-admins (403), unknown ids (404), non-confirmed payments (400), and sets `refunded_at`/`refund_reference`; `revokeAccess` toggles `revoked_at`.
+- **Unit (membership service)** — extend `tests/unit/membership-service.test.ts`: `activateFromProviderEvent` is idempotent and computes the window correctly; `listMembershipPayments` rejects non-admins (403) and returns the ledger most-recent-first (with status filter); `refundMembershipPayment` rejects non-admins (403), unknown ids (404), non-confirmed payments (400), and sets `refunded_at`/`refund_reference`; `revokeAccess` toggles `revoked_at`; `reconcilePendingPaymentsForUser` recovers a stale pending payment and leaves a still-pending one untouched.
+- **Unit (settings)** — extend `tests/unit/settings.test.ts`: `autoReconcilePayments` defaults to `false` and round-trips through `updatePreferences`.
+- **Integration (settings page)** — `tests/integration/settings-pages.test.tsx`: the workbench renders the "Automatic payment check" toggle `off` by default.
 - **Postgres (concurrency)** — new `tests/postgres/membership-activation-concurrency.test.ts`: two concurrent activations of the same `providerReference` produce one confirmed payment and one membership (**this is the increment-3 proof**; it needs a real Postgres, like the existing `test:postgres` suite).
 - **Integration (routes)** — new `tests/integration/membership-refund-route.test.ts`: `401`/`403`/`404`/`400`/`200` paths; a refund sets `status='refunded'`. Extend `payment-webhook-route.test.ts` for the reconcile path.
 - **Unit (config guard)** — new `tests/unit/config-guard.test.ts`: sandbox-in-prod throws; live-in-dev throws; matching pairs pass.
@@ -362,13 +339,12 @@ Wired into two places so it cannot be bypassed: `instrumentation.ts` (fail fast 
 |---|---|
 | **Shared token storage across nodes** | Increment 2 keeps the in-memory token cache. Multi-node deployments will grant a token per node; refresh-on-401 makes this **correct but slightly chatty**. Moving the token to Redis (`ADR-005`) is a follow-up if token churn becomes material — **explicitly deferred**. |
 | **Reconcile cost on the billing page** | Empty-pending payments cost nothing (fast return). A member with many stale pendings pays one `queryPayment` per payment; the 60 s floor and a small cap bound this. |
-| **Refund classifier inputs** | `classifyRefund` takes `hasLiveMembership`/`hasDuplicate` **injected by the caller**; the plan confirms how the admin page/route derives them (a membership lookup; a same-user, same-period payment lookup). No new cross-module dependency is introduced. |
-| **Refund exceptions are advisory** | The refund route does not require `classifyRefund` to pass — refunds are deliberate admin actions (D10). A careless admin could refund a `non_refundable` payment; mitigated by the default badge, the required `reason`, and admin-only access. |
-| **"No refunds" vs. Bangladesh consumer law** | Okkhor publishes "no refunds" (mirroring Bongo) *subject to applicable law*. The `law_required` exception exists precisely because consumer law can override the published stance; a legal review of the final `/refund-policy` copy is advisable before launch. |
+| **Reconcile is opt-in** | The billing page does **not** reconcile unless `autoReconcilePayments` is on (default OFF). A member who never opens Settings gets no automatic repair — by design (D2/D13); the payment still activates the moment the callback arrives. |
+| **Refunds have no policy anchor** | With no published policy (D8/D9), every refund is a judgement call. Mitigated by admin-only access and a required `reason` recorded at bKash; a careless admin could still refund a healthy payment. |
 | **VAT and wallet rounding not modelled** | Bongo adds 15% VAT on top and rounds bKash/Nagad charges down on promotional discounts. Okkhor does neither in this spec (D12); recorded as open product/finance decisions. |
 | **`/payment/refund` idempotency** | The retry policy assumes bKash rejects a duplicate refund rather than double-refunding. To be confirmed against bKash docs during implementation; the plan must add an explicit guard (never retry on an ambiguous non-network failure). |
 | **`instrumentation.ts` boot guard timing** | The guard must run where the bKash config is actually loaded (Docker Compose / Doppler-injected env). Verified in the plan. |
 
 ## 9. Explicitly out of scope
 
-A background reconciliation job (`ADR-008` runner) — deferred per D2; the `listStalePendingPayments` input is left ready. A shared/distributed bKash token store. A member-facing self-service refund request flow (refunds are admin-initiated per D3). A refund of the **admin revenue ledger** (`payments` module) — that is a separate, manual book of record. Multi-currency or non-BDT checkout. A partial-refund amount API (v1 refunds the full amount). Automated payout reconciliation against a bKash settlement report.
+A background reconciliation job (`ADR-008` runner) — deferred per D2; the `listStalePendingPayments` input is left ready. A shared/distributed bKash token store. A member-facing self-service refund request flow (refunds are admin-initiated per D3/D10). A published refund policy page or any coded refund-classification model (D8/D9). A refund of the **admin revenue ledger** (`payments` module) — that is a separate, manual book of record. Multi-currency or non-BDT checkout. A partial-refund amount API (v1 refunds the full amount). Automated payout reconciliation against a bKash settlement report.
