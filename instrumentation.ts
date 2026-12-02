@@ -30,4 +30,12 @@ export async function register(): Promise<void> {
 
     console.info(`[scheduler] Started ${scheduledJobs.length} recurring job(s).`);
   }
+
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const { assertNotificationDeliveryConfigured } = await import(
+      "@/src/modules/platform/domain/notification-channel-config"
+    );
+
+    assertNotificationDeliveryConfigured();
+  }
 }
