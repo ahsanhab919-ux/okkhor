@@ -14,6 +14,7 @@ import {
 
 import { GlobalSearchOverlay } from "./global-search-overlay";
 import { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
+import { useLiveEvents } from "./use-live-events";
 
 export type ConsumerShellViewer = {
   id: string;
@@ -22,14 +23,37 @@ export type ConsumerShellViewer = {
   roles: readonly string[];
 };
 
-const NAV_LINKS = [
-  { href: "/home", label: "Home", icon: "home", requiresAuth: true },
-  { href: "/archive", label: "Watch", icon: "play_circle", requiresAuth: false },
-  { href: "/scholars", label: "Scholars", icon: "school", requiresAuth: false },
-  { href: "/community", label: "Community", icon: "forum", requiresAuth: true },
-  { href: "/sessions", label: "Sessions", icon: "event", requiresAuth: true },
-  { href: "/library", label: "Library", icon: "bookmark", requiresAuth: true },
-] as const;
+export type ConsumerShellLabels = {
+  home: string;
+  watch: string;
+  scholars: string;
+  community: string;
+  sessions: string;
+  library: string;
+};
+
+const DEFAULT_SHELL_LABELS: ConsumerShellLabels = {
+  home: "Home",
+  watch: "Watch",
+  scholars: "Scholars",
+  community: "Community",
+  sessions: "Sessions",
+  library: "Library",
+};
+
+const NAV_LINKS: readonly {
+  href: string;
+  labelKey: keyof ConsumerShellLabels;
+  icon: string;
+  requiresAuth: boolean;
+}[] = [
+  { href: "/home", labelKey: "home", icon: "home", requiresAuth: true },
+  { href: "/archive", labelKey: "watch", icon: "play_circle", requiresAuth: false },
+  { href: "/scholars", labelKey: "scholars", icon: "school", requiresAuth: false },
+  { href: "/community", labelKey: "community", icon: "forum", requiresAuth: true },
+  { href: "/sessions", labelKey: "sessions", icon: "event", requiresAuth: true },
+  { href: "/library", labelKey: "library", icon: "bookmark", requiresAuth: true },
+];
 
 const GUEST_THEME_KEY = "okkhor_guest_theme";
 const TOAST_DURATION_MS = 4000;
@@ -81,22 +105,41 @@ export function OkkhorConsumerShell({
   viewer,
   unreadCount,
   theme: initialTheme,
+  labels: labelOverrides,
   children,
 }: {
   viewer?: ConsumerShellViewer;
   unreadCount: number;
   theme: "dark" | "light";
+  labels?: Partial<ConsumerShellLabels>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const labels: ConsumerShellLabels = { ...DEFAULT_SHELL_LABELS, ...labelOverrides };
   const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
+  const [unread, setUnread] = useState(unreadCount);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ScholarOsToast[]>([]);
   const toastId = useRef(0);
   const gPrefixRef = useRef(false);
+
+  useLiveEvents({
+    enabled: Boolean(viewer),
+    onEvent: (event) => {
+      if (event.type !== "unread-count") {
+        return;
+      }
+
+      const payload = event.payload as { unread?: number } | undefined;
+
+      if (typeof payload?.unread === "number") {
+        setUnread(payload.unread);
+      }
+    },
+  });
 
   const isScholar =
     viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
@@ -243,7 +286,7 @@ export function OkkhorConsumerShell({
                       : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                   }`}
                 >
-                  {item.label}
+                  {labels[item.labelKey]}
                 </Link>
               );
             })}
@@ -312,7 +355,7 @@ export function OkkhorConsumerShell({
                 className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">notifications</span>
-                {unreadCount > 0 && (
+                {unread > 0 && (
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-tertiary" />
                 )}
               </Link>
@@ -347,6 +390,7 @@ export function OkkhorConsumerShell({
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 className="p-1 text-on-surface-variant"
+                aria-label="Close menu"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
@@ -359,7 +403,7 @@ export function OkkhorConsumerShell({
                 className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                <span>{item.label}</span>
+                <span>{labels[item.labelKey]}</span>
               </Link>
             ))}
             {isScholar && (
