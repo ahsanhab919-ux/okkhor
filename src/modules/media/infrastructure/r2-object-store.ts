@@ -46,6 +46,34 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
     async presignGet(key, expiresInSeconds) {
       return { url: presign("GET", key, expiresInSeconds), expiresIn: expiresInSeconds };
     },
+    async getObject(key) {
+      const response = await fetch(presign("GET", key, OPERATION_URL_TTL_SECONDS), { method: "GET" });
+
+      if (response.status === 404) {
+        return undefined;
+      }
+
+      if (!response.ok) {
+        throw new Error(`R2 could not read the object (status ${response.status}).`);
+      }
+
+      return {
+        bytes: new Uint8Array(await response.arrayBuffer()),
+        contentType: response.headers.get("content-type") ?? "application/octet-stream",
+      };
+    },
+    async putObject(key, bytes, contentType) {
+      const response = await fetch(presign("PUT", key, OPERATION_URL_TTL_SECONDS, contentType), {
+        method: "PUT",
+        headers: { "content-type": contentType },
+        // `Uint8Array` is accepted at runtime (Node/undici); the DOM `BodyInit` type is narrower.
+        body: bytes as unknown as BodyInit,
+      });
+
+      if (!response.ok) {
+        throw new Error(`R2 could not write the object (status ${response.status}).`);
+      }
+    },
     async head(key) {
       const response = await fetch(presign("HEAD", key, OPERATION_URL_TTL_SECONDS), { method: "HEAD" });
 
