@@ -1,3 +1,4 @@
+import { buildActivationMetrics } from "@/src/modules/analytics/application/analytics-dashboard";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
 import { AdminAnalyticsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
@@ -7,6 +8,9 @@ import { getSettingsViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
+const ROLLING_WINDOW_DAYS = 30;
+const MS_PER_DAY = 86_400_000;
+
 export default async function AdminConsoleAnalyticsPage() {
   const viewer = await getSettingsViewer();
 
@@ -15,10 +19,14 @@ export default async function AdminConsoleAnalyticsPage() {
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles };
-  const [items, categories, applications] = await Promise.all([
+  const until = new Date();
+  const since = new Date(until.getTime() - ROLLING_WINDOW_DAYS * MS_PER_DAY);
+  const window = { since: since.toISOString(), until: until.toISOString() };
+  const [items, categories, applications, metrics] = await Promise.all([
     listItemsForReview(actor),
     listDistinctCategories(),
     listApplicationsForReview(actor),
+    buildActivationMetrics(window),
   ]);
 
   const statusMap = new Map<string, number>();
@@ -38,16 +46,16 @@ export default async function AdminConsoleAnalyticsPage() {
 
   return (
     <AdminAnalyticsConsoleScreen
+      activationFunnel={metrics.funnel}
+      eventCounts={metrics.events}
+      sessionCount={metrics.sessions}
       communityCategories={categories.map((c) => ({ category: c.category, count: c.count }))}
       contentByStatus={Array.from(statusMap.entries()).map(([label, count]) => ({ label, count }))}
       topTags={Array.from(tagMap.entries())
         .sort((a, b) => b[1] - a[1])
         .slice(0, 12)
         .map(([tag, count]) => ({ tag, count }))}
-      verificationByStatus={Array.from(verMap.entries()).map(([label, count]) => ({
-        label,
-        count,
-      }))}
+      verificationByStatus={Array.from(verMap.entries()).map(([label, count]) => ({ label, count }))}
     />
   );
 }

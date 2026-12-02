@@ -14,12 +14,19 @@ const FALLBACK_COVERS = [
   "/images/archive-biotech.webp",
 ] as const;
 
+/**
+ * The public CDN origin that fronts the R2 bucket (`§4.5`), or `undefined` when unset so covers stay
+ * same-origin. `NEXT_PUBLIC_` is intentional: the resolver runs inside client islands too, so the
+ * origin is inlined at build time rather than read from a server-only secret.
+ */
+export function resolveCoverBaseUrl(): string | undefined {
+  const raw = process.env.NEXT_PUBLIC_CDN_BASE_URL?.trim();
+
+  return raw && raw.length > 0 ? raw.replace(/\/+$/, "") : undefined;
+}
+
 /** Picks a deterministic local cover image for a research item based on its tags/title/id. */
-export function resolveResearchCover(input: {
-  id: string;
-  title: string;
-  tags: readonly string[];
-}): string {
+function pickResearchCover(input: { id: string; title: string; tags: readonly string[] }): string {
   const haystack = `${input.title} ${input.tags.join(" ")}`;
 
   for (const [pattern, src] of COVER_BY_KEYWORD) {
@@ -35,4 +42,18 @@ export function resolveResearchCover(input: {
   }
 
   return FALLBACK_COVERS[hash % FALLBACK_COVERS.length];
+}
+
+/**
+ * Resolves a cover to an absolute CDN URL when a base is configured, otherwise the same-origin path.
+ * The base defaults to `NEXT_PUBLIC_CDN_BASE_URL`; tests and callers that pass no base are unchanged.
+ */
+export function resolveResearchCover(
+  input: { id: string; title: string; tags: readonly string[] },
+  baseUrl: string | undefined = resolveCoverBaseUrl(),
+): string {
+  const asset = pickResearchCover(input);
+  const normalizedBase = baseUrl ? baseUrl.replace(/\/+$/, "") : undefined;
+
+  return normalizedBase ? `${normalizedBase}${asset}` : asset;
 }

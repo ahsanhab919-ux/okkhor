@@ -49,4 +49,20 @@ describe("consumer navigation", () => {
       );
     }
   });
+
+  it("renders localized nav labels when the composition root supplies them", () => {
+    render(
+      <OkkhorConsumerShell
+        viewer={{ id: "u-1", name: "Samira Karim", initials: "SK", roles: ["member"] }}
+        unreadCount={0}
+        theme="dark"
+        labels={{ home: "হোম", watch: "দেখুন" }}
+      >
+        <p>body</p>
+      </OkkhorConsumerShell>,
+    );
+
+    expect(screen.getAllByRole("link", { name: "হোম" })[0]).toHaveAttribute("href", "/home");
+    expect(screen.getAllByRole("link", { name: "দেখুন" })[0]).toHaveAttribute("href", "/archive");
+  });
 });

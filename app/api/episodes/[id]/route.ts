@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 
+import { resolveViewerAccess } from "@/app/viewer-access";
 import { episodeErrorResponse, episodeJson } from "@/src/modules/episodes/api/episode-http";
-import { getPublishedEpisode, updateEpisode } from "@/src/modules/episodes/application/episode-service";
+import { getPublishedEpisodeForViewer, updateEpisode } from "@/src/modules/episodes/application/episode-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 
@@ -9,13 +10,18 @@ import { resolveEpisodeActor } from "../episode-actor";
 
 export const runtime = "nodejs";
 
-/** The public detail: a published episode only, no sign-in required. */
-export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
+/**
+ * The public detail: a published episode only. The response carries the viewer-resolved `locked`
+ * flag, and the video fields are stripped whenever the viewer may not watch (`ADR-002`), so a
+ * members-only episode never leaks its `videoReference` to a non-member.
+ */
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
-    const episode = await getPublishedEpisode(id);
+    const viewer = await resolveViewerAccess(request);
+    const { episode, playback } = await getPublishedEpisodeForViewer(id, viewer);
 
-    return episodeJson({ episode });
+    return episodeJson({ episode, locked: !playback.allowed });
   } catch (error) {
     return episodeErrorResponse(error);
   }

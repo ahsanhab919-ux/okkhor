@@ -1,0 +1,63 @@
+import { createHmac } from "node:crypto";
+
+import { createStripeProvider } from "@/src/modules/membership/infrastructure/providers/stripe-provider";
+
+const CONFIG = { secretKey: "sk_test_123", webhookSecret: "whsec_test_123" };
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+describe("stripe provider", () => {
+  it("returns the hosted checkout URL", async () => {
+    const provider = createStripeProvider(CONFIG, async () =>
+      jsonResponse({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }),
+    );
+    const result = await provider.createCheckout({
+      paymentId: "pay-1",
+      providerReference: "ref-1",
+      amountMinor: 29900,
+      currency: "BDT",
+      planLabel: "Monthly",
+      successUrl: "https://okkhor.io/ok",
+      failUrl: "https://okkhor.io/fail",
+      cancelUrl: "https://okkhor.io/cancel",
+      ipnUrl: "https://okkhor.io/ipn",
+      customer: { name: "Rahim", phone: "01710000000" },
+    });
+    expect(result.url).toBe("https://checkout.stripe.com/cs_1");
+  });
+
+  it("verifies a signed checkout.session.completed event", async () => {
+    const provider = createStripeProvider(CONFIG);
+    const rawBody = JSON.stringify({
+      type: "checkout.session.completed",
+      data: { object: { metadata: { providerReference: "ref-1" }, amount_total: 29900, currency: "bdt" } },
+    });
+    const timestamp = "1700000000";
+    const signature = createHmac("sha256", CONFIG.webhookSecret)
+      .update(`${timestamp}.${rawBody}`)
+      .digest("hex");
+    const event = await provider.parseWebhook({
+      rawBody,
+      headers: { "stripe-signature": `t=${timestamp},v1=${signature}` },
+    });
+    expect(event).toEqual({
+      providerReference: "ref-1",
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+    });
+  });
+
+  it("rejects a tampered signature", async () => {
+    const provider = createStripeProvider(CONFIG);
+    const rawBody = JSON.stringify({
+      type: "checkout.session.completed",
+      data: { object: { metadata: { providerReference: "ref-1" } } },
+    });
+    await expect(
+      provider.parseWebhook({ rawBody, headers: { "stripe-signature": "t=1,v1=deadbeef" } }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_VALIDATION_FAILED" });
+  });
+});

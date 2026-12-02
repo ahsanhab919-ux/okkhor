@@ -22,6 +22,8 @@ tsconfig.tsbuildinfo
 .env.*
 !.env.example
 !.env.sample
+# Production env template (secrets are blank; safe to track) — consumed by docker-compose.prod.yml.
+!.env.production.example
 
 # Logs
 *.log

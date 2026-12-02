@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 
@@ -32,5 +32,44 @@ describe("research cover resolution", () => {
     const input = { id: "ep-42", title: "Untitled", tags: [] };
 
     expect(resolveResearchCover(input)).toBe(resolveResearchCover(input));
+  });
+});
+
+/*
+ * §4.5 — cover art is served from the Cloudflare-fronted R2 origin in production. The resolver stays
+ * same-origin when no base is configured, so local dev and every existing call site are unchanged.
+ */
+describe("research cover CDN base", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("prefixes the configured CDN origin", () => {
+    expect(
+      resolveResearchCover(
+        { id: "a", title: "The Atlantic overturning", tags: [] },
+        "https://media.okkhor.io",
+      ),
+    ).toBe("https://media.okkhor.io/images/archive-ocean.webp");
+  });
+
+  it("normalizes a trailing slash on the origin", () => {
+    expect(
+      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.io/"),
+    ).toBe("https://media.okkhor.io/images/archive-neural.webp");
+  });
+
+  it("stays same-origin when no CDN base is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "");
+
+    expect(resolveResearchCover({ id: "c", title: "Untitled", tags: [] })).toMatch(/^\/images\//);
+  });
+
+  it("reads the CDN base from `NEXT_PUBLIC_CDN_BASE_URL` by default", () => {
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io");
+
+    expect(resolveResearchCover({ id: "d", title: "The Atlantic overturning", tags: [] })).toBe(
+      "https://media.okkhor.io/images/archive-ocean.webp",
+    );
   });
 });

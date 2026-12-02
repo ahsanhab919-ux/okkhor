@@ -39,6 +39,22 @@ const safeSourceUrlSchema = z
   }, "Source URL must use http:// or https://.")
   .optional();
 
+/** Optional editorial notes; trimmed and length-capped. */
+const notesSchema = z.string().trim().max(5000, "The notes are too long.").optional();
+
+/** The source-paper citation fields. `paperYear` mirrors the SQL `smallint` check (1–9999). */
+const paperAuthorsSchema = z.array(z.string().trim().min(1).max(200)).max(50);
+const paperDoiSchema = z.string().trim().max(200).optional();
+const paperVenueSchema = z.string().trim().max(300).optional();
+const paperYearSchema = z
+  .number()
+  .int()
+  .min(1, "A paper year must be between 1 and 9999.")
+  .max(9999, "A paper year must be between 1 and 9999.")
+  .optional();
+const paperPdfAssetIdSchema = z.string().trim().max(200).optional();
+const paperPdfRedistributionAllowedSchema = z.boolean().optional();
+
 /**
  * The authoring payload. `title` and `abstract` are required and non-empty; `summaryBn` may be
  * omitted (stored as `""`) and is filled on submit; `tags` defaults to `[]`, `sourceLanguage`
@@ -52,6 +68,14 @@ export const createItemSchema = z.object({
   sourceLanguage: z.string().trim().min(2).max(20).default("en"),
   tags: tagsSchema.default([]),
   sourceUrl: safeSourceUrlSchema,
+  notesEn: notesSchema,
+  notesBn: notesSchema,
+  paperDoi: paperDoiSchema,
+  paperAuthors: paperAuthorsSchema.optional(),
+  paperVenue: paperVenueSchema,
+  paperYear: paperYearSchema,
+  paperPdfAssetId: paperPdfAssetIdSchema,
+  paperPdfRedistributionAllowed: paperPdfRedistributionAllowedSchema,
   status: authoringStatusSchema.default("draft"),
 });
 
@@ -66,6 +90,14 @@ export const updateItemSchema = z.object({
   sourceLanguage: z.string().trim().min(2).max(20).optional(),
   tags: tagsSchema.optional(),
   sourceUrl: safeSourceUrlSchema,
+  notesEn: notesSchema,
+  notesBn: notesSchema,
+  paperDoi: paperDoiSchema,
+  paperAuthors: paperAuthorsSchema.optional(),
+  paperVenue: paperVenueSchema,
+  paperYear: paperYearSchema,
+  paperPdfAssetId: paperPdfAssetIdSchema,
+  paperPdfRedistributionAllowed: paperPdfRedistributionAllowedSchema,
   status: authoringStatusSchema.optional(),
   updatedAt: z.string().trim().min(1).optional(),
 });
@@ -77,6 +109,19 @@ export const reviewItemSchema = z.object({
   updatedAt: z.string().trim().min(1).optional(),
 });
 
+/**
+ * The narrow post-publish correction payload. Reuses the create field schemas so a correction is
+ * bounded exactly like an authoring edit, but exposes only the fields a publisher may fix.
+ */
+export const correctNotesSchema = z.object({
+  notesEn: notesSchema,
+  notesBn: notesSchema,
+  paperDoi: paperDoiSchema,
+  sourceUrl: safeSourceUrlSchema,
+  updatedAt: z.string().trim().min(1).optional(),
+});
+
 export type CreateItemPayload = z.infer<typeof createItemSchema>;
 export type UpdateItemPayload = z.infer<typeof updateItemSchema>;
 export type ReviewItemPayload = z.infer<typeof reviewItemSchema>;
+export type CorrectNotesPayload = z.infer<typeof correctNotesSchema>;

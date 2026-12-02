@@ -4,12 +4,18 @@ import { ZodError } from "zod";
 
 import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
-import { createItemSchema, reviewItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
+import {
+  correctNotesSchema,
+  createItemSchema,
+  reviewItemSchema,
+  updateItemSchema,
+} from "@/src/modules/content/domain/content-schemas";
 import { canAuthorEdit, canReviewStatus } from "@/src/modules/content/domain/content-state";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentAuthor,
   type ContentCursor,
+  type CorrectNotesInput,
   type CreateItemInput,
   type ResearchItem,
   type ResearchItemStatus,
@@ -21,6 +27,8 @@ import { getContentRepository } from "@/src/modules/content/infrastructure/conte
 
 export const DEFAULT_CONTENT_PAGE_SIZE = 20;
 export const MAX_CONTENT_PAGE_SIZE = 50;
+export const DEFAULT_RECOMMENDATION_LIMIT = 6;
+const MAX_RECOMMENDATION_TAGS = 5;
 
 function parseContentSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -64,6 +72,22 @@ function assertPublishableSummary(status: string, summaryBn: string) {
 
 function conflict(message: string) {
   return new ContentError(message, "CONTENT_CONFLICT", 409);
+}
+
+/**
+ * The publish invariant for the source citation (`§4.9`): a published item must resolve to at
+ * least one canonical link — a DOI or a source URL — so every episode that links it can offer the
+ * reader a way to the paper. Placed on the content item, not the episode, because the item is the
+ * source of truth the episode references; a gate on the episode would need a cross-module read.
+ */
+function assertPublishableCitation(status: string, paperDoi: string | undefined, sourceUrl: string | undefined) {
+  if (status === "published" && !paperDoi && !sourceUrl) {
+    throw new ContentError(
+      "A published item must carry a DOI or a source URL.",
+      "CONTENT_VALIDATION_FAILED",
+      400,
+    );
+  }
 }
 
 function normalizeLimit(limit?: number) {
@@ -179,6 +203,78 @@ export async function listPublishedItemsByTag(
   return getContentRepository().listPublishedItemsByTag(tag, { limit: normalizeLimit(input.limit) });
 }
 
+export type RecommendationRailInput = {
+  limit?: number;
+};
+
+/**
+ * The "more in this discipline" rail for a published item (§4.11). Other published items are
+ * ranked by how many of the source item's tags they share, then by recency, then by id; the
+ * source item itself never appears. When its tags yield nothing the rail falls back to the same
+ * author's other published work. Built entirely on the existing published-read seam — no new
+ * table, no Qdrant (ADR-006 stays deferred to phase two).
+ */
+export async function getRecommendationsForItem(
+  itemId: string,
+  input: RecommendationRailInput = {},
+): Promise<ResearchItem[]> {
+  const limit = normalizeLimit(input.limit ?? DEFAULT_RECOMMENDATION_LIMIT);
+  const repository = getContentRepository();
+  const source = await repository.getPublishedItemById(itemId);
+
+  if (!source) {
+    return [];
+  }
+
+  const ranked = new Map<string, { item: ResearchItem; score: number }>();
+
+  for (const tag of source.tags.slice(0, MAX_RECOMMENDATION_TAGS)) {
+    const items = await repository.listPublishedItemsByTag(tag, { limit });
+
+    for (const item of items) {
+      if (item.id === source.id) {
+        continue;
+      }
+
+      const existing = ranked.get(item.id);
+
+      if (existing) {
+        existing.score += 1;
+      } else {
+        ranked.set(item.id, { item, score: 1 });
+      }
+    }
+  }
+
+  if (ranked.size === 0 && source.authorId) {
+    const authored = await repository.listPublishedItemsByAuthor(source.authorId, { limit });
+
+    for (const item of authored) {
+      if (item.id !== source.id) {
+        ranked.set(item.id, { item, score: 0 });
+      }
+    }
+  }
+
+  return Array.from(ranked.values())
+    .sort((left, right) => {
+      if (left.score !== right.score) {
+        return right.score - left.score;
+      }
+
+      const leftAt = left.item.publishedAt ?? "";
+      const rightAt = right.item.publishedAt ?? "";
+
+      if (leftAt !== rightAt) {
+        return rightAt.localeCompare(leftAt);
+      }
+
+      return right.item.id.localeCompare(left.item.id);
+    })
+    .slice(0, limit)
+    .map((entry) => entry.item);
+}
+
 /** The authoring list: every item regardless of status, newest-edited first. */
 export async function listContentItems(): Promise<ResearchItem[]> {
   return getContentRepository().listItems();
@@ -209,6 +305,14 @@ export async function createContentItem(actor: ContentAuthor, input: CreateItemI
     tags: parsed.tags,
     status: parsed.status,
     sourceUrl: parsed.sourceUrl || undefined,
+    notesEn: parsed.notesEn || undefined,
+    notesBn: parsed.notesBn || undefined,
+    paperDoi: parsed.paperDoi || undefined,
+    paperAuthors: parsed.paperAuthors,
+    paperVenue: parsed.paperVenue || undefined,
+    paperYear: parsed.paperYear,
+    paperPdfAssetId: parsed.paperPdfAssetId || undefined,
+    paperPdfRedistributionAllowed: parsed.paperPdfRedistributionAllowed,
     publishedAt: undefined,
     submittedAt: parsed.status === "submitted" ? now : undefined,
     authorId: actor.id,
@@ -265,6 +369,16 @@ export async function updateContentItem(
     tags: parsed.tags ?? existing.tags,
     status: nextStatus,
     sourceUrl: parsed.sourceUrl !== undefined ? parsed.sourceUrl || undefined : existing.sourceUrl,
+    notesEn: parsed.notesEn !== undefined ? parsed.notesEn || undefined : existing.notesEn,
+    notesBn: parsed.notesBn !== undefined ? parsed.notesBn || undefined : existing.notesBn,
+    paperDoi: parsed.paperDoi !== undefined ? parsed.paperDoi || undefined : existing.paperDoi,
+    paperAuthors: parsed.paperAuthors ?? existing.paperAuthors,
+    paperVenue: parsed.paperVenue !== undefined ? parsed.paperVenue || undefined : existing.paperVenue,
+    paperYear: parsed.paperYear ?? existing.paperYear,
+    paperPdfAssetId:
+      parsed.paperPdfAssetId !== undefined ? parsed.paperPdfAssetId || undefined : existing.paperPdfAssetId,
+    paperPdfRedistributionAllowed:
+      parsed.paperPdfRedistributionAllowed ?? existing.paperPdfRedistributionAllowed,
     // A submission clears the previous review; a plain save keeps whatever was recorded.
     reviewNote: isSubmitTransition ? undefined : existing.reviewNote,
     reviewedBy: isSubmitTransition ? undefined : existing.reviewedBy,
@@ -351,11 +465,64 @@ export async function reviewContentItem(
   };
 
   assertPublishableSummary(updated.status, updated.summaryBn);
+  assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
   const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The narrow post-publish correction (`§4.9`): an administrator may fix the editorial notes and the
+ * paper link on a `published` item without reopening full review. Only the corrected fields,
+ * `updatedBy`, and the correction timestamp (`updatedAt`) change — the status, the author, and the
+ * `publishedAt`/`reviewedBy`/`reviewedAt` audit stamps are left intact.
+ */
+export async function correctPublishedNotes(
+  actor: ContentAuthor,
+  id: string,
+  input: CorrectNotesInput,
+): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const parsed = parseContentSchema(correctNotesSchema, input);
+  const repository = getContentRepository();
+  const existing = await repository.getItemById(id);
+
+  if (!existing) {
+    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
+
+  if (existing.status !== "published") {
+    throw conflict("Only a published item can be corrected; edit it through review instead.");
+  }
+
+  if (parsed.updatedAt && parsed.updatedAt !== existing.updatedAt) {
+    throw conflict("The item was changed by another editor. Reload it and try again.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    notesEn: parsed.notesEn ?? existing.notesEn,
+    notesBn: parsed.notesBn ?? existing.notesBn,
+    paperDoi: parsed.paperDoi ?? existing.paperDoi,
+    sourceUrl: parsed.sourceUrl !== undefined ? parsed.sourceUrl || undefined : existing.sourceUrl,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  // A correction must not strip the citation the publish gate guaranteed.
+  assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed by another editor. Reload it and try again.");
   }
 
   return updated;

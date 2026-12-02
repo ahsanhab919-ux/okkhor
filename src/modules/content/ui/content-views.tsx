@@ -202,6 +202,37 @@ function estimateReadMinutes(text: string) {
   return Math.max(1, Math.round(words / 200));
 }
 
+/**
+ * The one-line citation for a research item: `authors · venue · year`. Missing parts are dropped;
+ * an item with no citation metadata returns an empty string and the caller hides the row.
+ */
+export function formatPaperCitation(item: ResearchItem): string {
+  const parts: string[] = [];
+
+  if (item.paperAuthors && item.paperAuthors.length > 0) {
+    parts.push(item.paperAuthors.join(", "));
+  }
+
+  if (item.paperVenue) {
+    parts.push(item.paperVenue);
+  }
+
+  if (item.paperYear) {
+    parts.push(String(item.paperYear));
+  }
+
+  return parts.join(" · ");
+}
+
+/** The canonical link for a paper: the DOI resolver when a DOI is set, otherwise the source URL. */
+export function paperCanonicalUrl(item: ResearchItem): string | undefined {
+  if (item.paperDoi) {
+    return `https://doi.org/${item.paperDoi}`;
+  }
+
+  return item.sourceUrl;
+}
+
 /** The resolved copy the item detail view needs (kept off the client boundary). */
 export type ContentItemDetailLabels = {
   categoryFallback: string;
@@ -214,6 +245,10 @@ export type ContentItemDetailLabels = {
   expertContext: string;
   viewProfile: string;
   related: string;
+  sourcePaper?: string;
+  viewPaper?: string;
+  downloadPdf?: string;
+  redistributionRestricted?: string;
 };
 
 /**
@@ -239,6 +274,8 @@ export function ContentItemDetail({
   const category = item.tags[0] ?? labels.categoryFallback;
   const publishedLabel = item.publishedAt ? item.publishedAt.slice(0, 10) : labels.unpublished;
   const readMinutes = estimateReadMinutes(`${item.abstract} ${item.summaryBn}`);
+  const citation = formatPaperCitation(item);
+  const canonicalUrl = paperCanonicalUrl(item);
 
   return (
     <article className="detail-article">
@@ -303,6 +340,33 @@ export function ContentItemDetail({
               {item.abstract}
             </p>
           </div>
+
+          {citation || canonicalUrl || item.paperPdfAssetId ? (
+            <div className="detail-section">
+              <h2 className="detail-section__title detail-section__title--muted">
+                {labels.sourcePaper ?? "Source paper"}
+              </h2>
+              {citation ? <p className="detail-paper__citation">{citation}</p> : null}
+              <div className="detail-paper__actions">
+                {canonicalUrl ? (
+                  <a className="inline-link" href={canonicalUrl} rel="noreferrer" target="_blank">
+                    {labels.viewPaper ?? "View paper"}
+                    <Icon className="icon-sm" name="arrow-right" />
+                  </a>
+                ) : null}
+                {item.paperPdfAssetId && item.paperPdfRedistributionAllowed && canonicalUrl ? (
+                  <a className="inline-link" href={canonicalUrl} rel="noreferrer" target="_blank">
+                    {labels.downloadPdf ?? "Download PDF"}
+                  </a>
+                ) : null}
+                {item.paperPdfAssetId && !item.paperPdfRedistributionAllowed ? (
+                  <span className="detail-paper__restricted">
+                    {labels.redistributionRestricted ?? "Authorized copy only — redistribution not permitted."}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
 
           <ItemTags tags={item.tags} />
         </div>

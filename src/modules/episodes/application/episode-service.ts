@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import {
+  resolvePlaybackAccess,
+  type PlaybackAccessDecision,
+  type ViewerAccess,
+} from "@/src/modules/episodes/application/playback-access";
 import { canApproveEpisodes, canPrepareEpisodes } from "@/src/modules/episodes/domain/episode-authorization";
 import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
 import { createEpisodeSchema, reviewEpisodeSchema, updateEpisodeSchema } from "@/src/modules/episodes/domain/episode-schemas";
@@ -163,6 +168,38 @@ export async function getPublishedEpisode(id: string): Promise<Episode> {
   }
 
   return toPublicEpisode(episode);
+}
+
+/** One published episode plus the viewer's access decision for it. */
+export type ViewerEpisode = {
+  episode: Episode;
+  playback: PlaybackAccessDecision;
+};
+
+/**
+ * The access-aware public detail: the same public projection as `getPublishedEpisode`, but for a
+ * members-only episode the video fields are stripped for a viewer who is not allowed to watch, so
+ * the server never hands an unauthorized caller a playable reference (`ADR-002`).
+ */
+export async function getPublishedEpisodeForViewer(
+  id: string,
+  viewer: ViewerAccess,
+): Promise<ViewerEpisode> {
+  const episode = await getEpisodeRepository().getPublishedEpisodeById(id);
+
+  if (!episode) {
+    throw notFound();
+  }
+
+  const playback = resolvePlaybackAccess(episode, viewer);
+  const projected = toPublicEpisode(episode);
+
+  return {
+    episode: playback.allowed
+      ? projected
+      : { ...projected, videoProvider: undefined, videoReference: undefined },
+    playback,
+  };
 }
 
 /** The editorial workspace list: every episode regardless of status, newest-edited first. */

@@ -6,6 +6,8 @@ type CoreKey = keyof typeof coreMessages;
 export const coreMessagesBn: Record<CoreKey, string> = {
   "brand.name": "অক্ষর",
 
+  "nav.home": "হোম",
+  "nav.watch": "দেখুন",
   "nav.allEpisodes": "সব পর্ব",
   "nav.research": "গবেষণা",
   "nav.learningPath": "শেখার পথ",

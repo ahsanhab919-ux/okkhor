@@ -344,12 +344,19 @@ export function CredentialAuthPanel({
       ) : null}
 
       {mode === "login" ? (
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleLogin();
+          }}
+        >
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
               {labels.fieldPhone}
             </label>
             <input
+              autoComplete="tel"
               className={INPUT_CLASSES}
               id="credential-phone"
               name="credential-phone"
@@ -372,6 +379,7 @@ export function CredentialAuthPanel({
               </button>
             </div>
             <input
+              autoComplete="current-password"
               className={INPUT_CLASSES}
               id="credential-password"
               name="credential-password"
@@ -381,10 +389,15 @@ export function CredentialAuthPanel({
             />
           </div>
 
-          <label className="flex items-center gap-2.5 text-xs text-on-surface-variant cursor-pointer">
+          <label
+            className="flex items-center gap-2.5 text-xs text-on-surface-variant cursor-pointer"
+            htmlFor="remember-session"
+          >
             <input
               checked={rememberSession}
               className="rounded accent-primary"
+              id="remember-session"
+              name="remember-session"
               onChange={(event) => setRememberSession(event.target.checked)}
               type="checkbox"
             />
@@ -423,16 +436,23 @@ export function CredentialAuthPanel({
               {labels.createAccount}
             </button>
           </p>
-        </div>
+        </form>
       ) : null}
 
       {mode === "register" ? (
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleRegister();
+          }}
+        >
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
               {labels.fieldPhone}
             </label>
             <input
+              autoComplete="tel"
               className={INPUT_CLASSES}
               id="credential-phone"
               name="credential-phone"
@@ -474,6 +494,7 @@ export function CredentialAuthPanel({
               {labels.fieldPassword}
             </label>
             <input
+              autoComplete="new-password"
               className={INPUT_CLASSES}
               id="credential-password"
               name="credential-password"
@@ -486,16 +507,23 @@ export function CredentialAuthPanel({
           <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} onClick={handleRegister} type="button">
             {loading ? labels.creatingAccount : labels.registerContinue}
           </button>
-        </div>
+        </form>
       ) : null}
 
       {mode === "reset" ? (
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleResetConfirm();
+          }}
+        >
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
               {labels.fieldPhone}
             </label>
             <input
+              autoComplete="tel"
               className={INPUT_CLASSES}
               id="credential-phone"
               name="credential-phone"
@@ -526,6 +554,7 @@ export function CredentialAuthPanel({
               {labels.fieldNewPassword}
             </label>
             <input
+              autoComplete="new-password"
               className={INPUT_CLASSES}
               id="new-password"
               name="new-password"
@@ -543,7 +572,7 @@ export function CredentialAuthPanel({
           >
             {loading ? labels.updatingPassword : labels.confirmReset}
           </button>
-        </div>
+        </form>
       ) : null}
     </section>
   );

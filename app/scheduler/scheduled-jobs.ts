@@ -1,6 +1,7 @@
 import { deliverWeeklyRoundups } from "@/app/api/notifications/roundup-producers";
 
 import type { RecurringJob } from "./recurring-job-runner";
+import { createTranscodeRecurringJob } from "./transcode-runner";
 
 /**
  * The composition-root schedule the recurring-job runner executes — the wiring that closes
@@ -21,4 +22,6 @@ export const scheduledJobs: RecurringJob[] = [
     intervalMs: ONE_WEEK_MS,
     run: (now) => deliverWeeklyRoundups(now),
   },
+  // The self-hosted HLS ladder (`§4.3`): claim one job at a time, on every node.
+  createTranscodeRecurringJob(),
 ];

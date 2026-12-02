@@ -114,7 +114,11 @@ describe("content authoring routes", () => {
   it("submits an item, publishes it through review, and makes it visible on the public list", async () => {
     const scholarToken = await accessTokenFor(["scholar"]);
     const createResponse = await createItemRoute(
-      jsonRequest("POST", { title: "T", abstract: "A", summaryBn: "S", status: "submitted" }, scholarToken),
+      jsonRequest(
+        "POST",
+        { title: "T", abstract: "A", summaryBn: "S", sourceUrl: "https://doi.org/10.1000/launch", status: "submitted" },
+        scholarToken,
+      ),
     );
     const created = (await createResponse.json()) as ItemPayload;
 
@@ -197,7 +201,7 @@ describe("content review routes", () => {
     const response = await createItemRoute(
       jsonRequest(
         "POST",
-        { title, abstract: "A", summaryBn: "S", status: "submitted" },
+        { title, abstract: "A", summaryBn: "S", sourceUrl: "https://doi.org/10.1000/launch", status: "submitted" },
         author.tokens.accessToken,
       ),
     );
@@ -301,7 +305,7 @@ describe("content review routes", () => {
     const createResponse = await createItemRoute(
       jsonRequest(
         "POST",
-        { title: "Self-authored", abstract: "A", summaryBn: "S", status: "submitted" },
+        { title: "Self-authored", abstract: "A", summaryBn: "S", sourceUrl: "https://doi.org/10.1000/launch", status: "submitted" },
         admin.tokens.accessToken,
       ),
     );

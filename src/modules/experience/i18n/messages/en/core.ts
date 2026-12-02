@@ -6,6 +6,8 @@
 export const coreMessages = {
   "brand.name": "Okkhor",
 
+  "nav.home": "Home",
+  "nav.watch": "Watch",
   "nav.allEpisodes": "All Episodes",
   "nav.research": "Research",
   "nav.learningPath": "Learning Path",

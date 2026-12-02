@@ -20,6 +20,7 @@ import type {
 } from "@/src/modules/media/domain/media-types";
 import { getMediaRepository } from "@/src/modules/media/infrastructure/media-repository";
 import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
+import { getTranscodeJobsRepository } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
 function parseMediaSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -184,6 +185,40 @@ export async function reissueAssetUpload(actor: MediaActor, assetId: string): Pr
   return issueUploadTicket(asset);
 }
 
+/** The object key prefix a video asset's ladder is written under. */
+function hlsOutputPrefix(objectKey: string): string {
+  const slash = objectKey.lastIndexOf("/");
+  const directory = slash === -1 ? objectKey : objectKey.slice(0, slash);
+
+  return `${directory}/hls`;
+}
+
+/**
+ * Enqueues the HLS ladder for a freshly-uploaded video asset (`§4.3`). Idempotent by asset: a
+ * re-upload reuses the live job rather than queuing a duplicate (`transcode-types.ts`).
+ */
+async function enqueueTranscodeJobForAsset(asset: MediaAsset): Promise<void> {
+  const repository = getTranscodeJobsRepository();
+  const live = await repository.findLiveJobByAssetId(asset.id);
+
+  if (live) {
+    return;
+  }
+
+  const now = new Date().toISOString();
+
+  await repository.enqueueJob({
+    id: randomUUID(),
+    assetId: asset.id,
+    sourceKey: asset.objectKey,
+    outputPrefix: hlsOutputPrefix(asset.objectKey),
+    status: "queued",
+    attempts: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 /**
  * Confirms that an asset's bytes have landed in storage: the object is read back via `head` and,
  * when present, the asset is marked `uploaded` with the verified size. When the object is absent
@@ -229,6 +264,11 @@ export async function completeAssetUpload(actor: MediaActor, assetId: string): P
   };
 
   await getMediaRepository().updateAsset(uploaded);
+
+  // A verified video kicks off its ladder; the runner drains the queue on the next tick.
+  if (uploaded.kind === "video") {
+    await enqueueTranscodeJobForAsset(uploaded);
+  }
 
   return uploaded;
 }

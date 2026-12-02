@@ -12,3 +12,27 @@ tests/
 README.md
 ENGINEERING_HANDBOOK.md
 CONTRIBUTING.md
+
+# Non-app trees: HyperFrames video sources + rendered media, reference clones, agent/editor state,
+# CI config, and local-only artifacts. None are imported by the Next.js build; keeping them out of
+# the context avoids shipping ~1 GB of MP4/WebM into the image build.
+video/
+.github/
+shothik-verification/
+ArtPlayer/
+design-screens/
+.superpowers/
+.hyperframes/
+.trae-html-share-packages/
+.tools/
+.cache/
+uploads/
+generated/
+playwright-report/
+test-results/
+docker-compose.override.yml
+*.sqlite
+*.sqlite3
+*.pid
+*.pid.lock
+*.seed

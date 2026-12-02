@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
 
+import { getEventPublisher, userChannel } from "@/src/modules/platform/infrastructure/redis-pubsub";
 import { WatchProgressError } from "@/src/modules/watch-progress/domain/watch-progress-errors";
 import { recordWatchProgressSchema } from "@/src/modules/watch-progress/domain/watch-progress-schemas";
 import type {
@@ -46,6 +47,7 @@ export function parseRecordWatchProgressInput(input: unknown): RecordWatchProgre
 /**
  * Records the acting member's progress on an episode. The write is an idempotent upsert on
  * `(userId, episodeId)`; completion, once set, is sticky so a later partial write never clears it.
+ * A best-effort `watch-progress` hint is published to the member's other devices (§4.6).
  */
 export async function recordWatchProgress(
   actor: WatchProgressActor,
@@ -54,13 +56,28 @@ export async function recordWatchProgress(
   const parsed = parseRecordWatchProgressInput(input);
   const now = new Date().toISOString();
 
-  return getWatchProgressRepository().saveProgress({
+  const record = await getWatchProgressRepository().saveProgress({
     userId: actor.id,
     episodeId: parsed.episodeId,
     positionSeconds: Math.round(parsed.positionSeconds),
     completedAt: parsed.completed ? now : undefined,
     updatedAt: now,
   });
+
+  // The stream is best-effort: a transport failure must never fail an otherwise-successful write.
+  await getEventPublisher()
+    .publish(userChannel(actor.id), {
+      type: "watch-progress",
+      payload: {
+        episodeId: record.episodeId,
+        positionSeconds: record.positionSeconds,
+        completedAt: record.completedAt,
+      },
+      occurredAt: record.updatedAt,
+    })
+    .catch(() => {});
+
+  return record;
 }
 
 /** The acting member's account-backed resume state for one episode. */

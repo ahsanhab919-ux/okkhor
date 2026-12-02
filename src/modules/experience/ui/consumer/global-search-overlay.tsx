@@ -155,6 +155,8 @@ export function GlobalSearchOverlay({
           <input
             ref={inputRef}
             type="search"
+            id="global-search"
+            name="q"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {

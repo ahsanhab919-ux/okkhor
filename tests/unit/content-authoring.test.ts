@@ -214,6 +214,8 @@ describe("content review service", () => {
       abstract: "A",
       summaryBn: "S",
       status: "submitted",
+      // Publishing now requires a resolvable citation (`§4.9`).
+      paperDoi: "10.1000/xyz",
     });
 
     const published = await reviewContentItem(admin, submitted.id, { status: "published" });

@@ -410,6 +410,8 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
             >
               <input
                 type="email"
+                id="strategist-email"
+                name="email"
                 required
                 value={strategistEmail}
                 onChange={(event) => setStrategistEmail(event.target.value)}

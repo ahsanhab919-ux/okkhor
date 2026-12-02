@@ -1,4 +1,5 @@
 import type {
+  ObjectBody,
   ObjectMetadata,
   ObjectStore,
   PresignedUploadInput,
@@ -6,14 +7,20 @@ import type {
 } from "@/src/modules/media/domain/media-types";
 
 /**
- * The memory object store: the dev/test driver for the object-storage port. It keeps only the
- * metadata of "uploaded" objects in a process-global map — the bytes are never stored — and the
+ * The memory object store: the dev/test driver for the object-storage port. It keeps byte content
+ * for objects written through `putObject` and the byte size of "uploaded" objects, and the
  * `simulateUpload` helper stands in for the browser's direct `PUT` so a test can drive the
  * verify-then-publish flow end to end.
  */
 export type MemoryObjectStore = ObjectStore & {
   simulateUpload(key: string, sizeBytes: number): void;
   has(key: string): boolean;
+};
+
+type StoredObject = {
+  bytes: Uint8Array;
+  contentType: string;
+  sizeBytes: number;
 };
 
 declare global {
@@ -25,7 +32,7 @@ function buildMemoryUrl(key: string): string {
 }
 
 export function createMemoryObjectStore(): MemoryObjectStore {
-  const objects = new Map<string, ObjectMetadata>();
+  const objects = new Map<string, StoredObject>();
 
   return {
     async presignPut(input: PresignedUploadInput): Promise<PresignedUrl> {
@@ -34,8 +41,18 @@ export function createMemoryObjectStore(): MemoryObjectStore {
     async presignGet(key, expiresInSeconds) {
       return { url: buildMemoryUrl(key), expiresIn: expiresInSeconds };
     },
-    async head(key) {
-      return objects.get(key);
+    async getObject(key): Promise<ObjectBody | undefined> {
+      const stored = objects.get(key);
+
+      return stored ? { bytes: stored.bytes, contentType: stored.contentType } : undefined;
+    },
+    async putObject(key, bytes, contentType) {
+      objects.set(key, { bytes, contentType, sizeBytes: bytes.byteLength });
+    },
+    async head(key): Promise<ObjectMetadata | undefined> {
+      const stored = objects.get(key);
+
+      return stored ? { sizeBytes: stored.sizeBytes } : undefined;
     },
     async remove(key) {
       objects.delete(key);
@@ -44,7 +61,7 @@ export function createMemoryObjectStore(): MemoryObjectStore {
       return undefined;
     },
     simulateUpload(key, sizeBytes) {
-      objects.set(key, { sizeBytes });
+      objects.set(key, { bytes: new Uint8Array(0), contentType: "application/octet-stream", sizeBytes });
     },
     has(key) {
       return objects.has(key);

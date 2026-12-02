@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { createPlaybackSessionId, emitPlaybackEvent } from "./playback-events";
 import type { PlaybackSource } from "./playback-source";
 import {
   COMPLETION_RATIO,
@@ -49,6 +50,38 @@ export type WatchPlayerProps = {
    * (`POST /api/watch/progress`), so resume follows the member across devices.
    */
   episodeId?: string;
+  /** Localized player strings; any missing key falls back to its English default (`§4.10`). */
+  labels?: WatchPlayerLabels;
+  /** Marks a free-sample playthrough so the first play reports `sample_start` (`§4.8`). */
+  isSample?: boolean;
+};
+
+/**
+ * Every user-facing string in the player, so the island can be localized (`§4.10`). All keys are
+ * optional: the English default is used when a key is absent, so existing call sites (and the
+ * integration test) keep working without a catalog.
+ */
+export type WatchPlayerLabels = {
+  unavailable?: string;
+  playbackFailed?: string;
+  retry?: string;
+  backToWatch?: string;
+  rewind?: string;
+  forward?: string;
+  play?: string;
+  pause?: string;
+  mute?: string;
+  unmute?: string;
+  seek?: string;
+  volume?: string;
+  captions?: string;
+  captionsUnavailable?: string;
+  pictureInPicture?: string;
+  fullscreen?: string;
+  dataSaver?: string;
+  buffering?: string;
+  stalled?: string;
+  nextUp?: string;
 };
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -57,6 +90,32 @@ const PROGRESS_WRITE_INTERVAL_MS = 5000;
 const SERVER_WRITE_INTERVAL_MS = 15000;
 const CHROME_HIDE_DELAY_MS = 3000;
 const NEXT_UP_WINDOW_SECONDS = 20;
+
+/** How often a stall may report `rebuffer` (`§4.8`); a flapping connection must not spam events. */
+const REBUFFER_REPORT_INTERVAL_MS = 10000;
+
+const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
+  unavailable: "This video is not available yet.",
+  playbackFailed: "Playback failed. Check your connection and try again.",
+  retry: "Retry",
+  backToWatch: "Back to Watch",
+  rewind: "Rewind 10 seconds",
+  forward: "Forward 10 seconds",
+  play: "Play",
+  pause: "Pause",
+  mute: "Mute",
+  unmute: "Unmute",
+  seek: "Seek",
+  volume: "Volume",
+  captions: "Captions and subtitles",
+  captionsUnavailable: "Captions and subtitles (unavailable)",
+  pictureInPicture: "Picture in picture",
+  fullscreen: "Fullscreen",
+  dataSaver: "Data saver",
+  buffering: "Buffering",
+  stalled: "Still loading. Your connection may be slow.",
+  nextUp: "Next up",
+};
 
 /*
  * S1 — buffering indicator timings. A spinner that flickers in for 80ms reads as a bug, so the
@@ -112,7 +171,10 @@ export function WatchPlayer({
   compact = false,
   initialResumeSeconds,
   episodeId,
+  labels: labelOverrides,
+  isSample = false,
 }: WatchPlayerProps) {
+  const labels = { ...DEFAULT_LABELS, ...labelOverrides };
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -120,6 +182,10 @@ export function WatchPlayer({
   const lastWriteRef = useRef(0);
   const lastServerWriteRef = useRef(0);
   const latestRef = useRef({ position: 0, duration: 0 });
+  const startedRef = useRef(false);
+  const lastRebufferRef = useRef(0);
+  const hlsRef = useRef<{ destroy: () => void; autoLevelCapping: number } | null>(null);
+  const [sessionId] = useState(() => createPlaybackSessionId());
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -135,6 +201,7 @@ export function WatchPlayer({
   const [focusWithin, setFocusWithin] = useState(false);
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [dataSaver, setDataSaver] = useState(false);
 
   // S1 — buffering indicator, driven by a mutable ref so the timers never read stale state.
   const bufferVisibleRef = useRef(false);
@@ -145,7 +212,6 @@ export function WatchPlayer({
   const bufferStallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekingRef = useRef(false);
 
-  const playable = source.kind === "file" && !failed;
   // Keyboard focus keeps the controls on screen even after the idle timer hides them.
   const chromeShown = chromeVisible || focusWithin;
 
@@ -172,6 +238,66 @@ export function WatchPlayer({
       setCurrentTime(serverPosition);
     }
   }, [id, source.kind, initialResumeSeconds]);
+
+  // HLS attach (`§4.4`): native HLS on Safari plays the master playlist directly; everywhere else
+  // hls.js drives the ladder. A `file` source needs no engine and keeps its plain `src` attribute.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || source.kind !== "hls" || failed) {
+      return;
+    }
+
+    const src = source.src;
+
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+
+      return;
+    }
+
+    let cancelled = false;
+
+    void import("hls.js").then(({ default: Hls }) => {
+      if (cancelled) {
+        return;
+      }
+
+      if (!Hls.isSupported()) {
+        setFailed(true);
+
+        return;
+      }
+
+      const hls = new Hls({ enableWorker: true });
+      hlsRef.current = hls;
+      hls.loadSource(src);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          emitPlaybackEvent({
+            name: "playback_start_failure",
+            sessionId,
+            episodeId,
+            properties: { engine: "hls.js", type: data.type },
+          });
+          setFailed(true);
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+    };
+  }, [source, failed, episodeId, sessionId]);
+
+  // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`).
+  useEffect(() => {
+    if (hlsRef.current) {
+      hlsRef.current.autoLevelCapping = dataSaver ? 0 : -1;
+    }
+  }, [dataSaver]);
 
   // The `default` attribute only applies at parse time, so drive the live TextTrack modes to
   // reflect the captions toggle for the whole session.
@@ -442,6 +568,11 @@ export function WatchPlayer({
     video.pause();
   }, []);
 
+  /** Clears the failure so the attach effect re-runs and the source is fetched again (`§4.4`). */
+  const retry = useCallback(() => {
+    setFailed(false);
+  }, []);
+
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
     if (!video) {
@@ -627,7 +758,7 @@ export function WatchPlayer({
     [seekBy, seekToRatio, setVolumeLevel, toggleFullscreen, toggleMute, togglePlay, volume],
   );
 
-  if (source.kind === "unavailable" || failed) {
+  if (source.kind === "unavailable") {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
         <Image
@@ -642,8 +773,34 @@ export function WatchPlayer({
             <span className="material-symbols-outlined text-4xl text-on-surface-variant">
               movie_off
             </span>
-            <p className="mt-2 text-sm text-on-surface-variant">This video is not available yet.</p>
+            <p className="mt-2 text-sm text-on-surface-variant">{labels.unavailable}</p>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (failed) {
+    return (
+      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black">
+        <Image
+          src={posterSrc}
+          alt={title}
+          fill
+          sizes="(max-width: 1024px) 100vw, 42vw"
+          className="object-cover opacity-40"
+        />
+        <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant">error</span>
+          <p className="text-sm text-on-surface-variant">{labels.playbackFailed}</p>
+          <button
+            type="button"
+            onClick={retry}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary-container"
+          >
+            <span className="material-symbols-outlined text-base">refresh</span>
+            {labels.retry}
+          </button>
         </div>
       </div>
     );
@@ -673,11 +830,28 @@ export function WatchPlayer({
         poster={posterSrc}
         preload="metadata"
         playsInline
-        src={source.src}
+        src={source.kind === "file" ? source.src : undefined}
         muted={muted}
         onClick={togglePlay}
         onDoubleClick={() => void toggleFullscreen()}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+
+          if (startedRef.current) {
+            return;
+          }
+
+          startedRef.current = true;
+          emitPlaybackEvent({
+            name: isSample ? "sample_start" : "playback_start",
+            sessionId,
+            episodeId,
+          });
+
+          if ((videoRef.current?.currentTime ?? 0) > 0) {
+            emitPlaybackEvent({ name: "resume_success", sessionId, episodeId });
+          }
+        }}
         onPlaying={() => {
           setPlaying(true);
           hideBuffer();
@@ -685,9 +859,15 @@ export function WatchPlayer({
         onPause={() => setPlaying(false)}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleTimeUpdate}
-        onWaiting={() =>
-          scheduleBuffer(seekingRef.current ? BUFFER_SEEK_DELAY_MS : BUFFER_SHOW_DELAY_MS)
-        }
+        onWaiting={() => {
+          const now = Date.now();
+          if (now - lastRebufferRef.current >= REBUFFER_REPORT_INTERVAL_MS) {
+            lastRebufferRef.current = now;
+            emitPlaybackEvent({ name: "rebuffer", sessionId, episodeId });
+          }
+
+          scheduleBuffer(seekingRef.current ? BUFFER_SEEK_DELAY_MS : BUFFER_SHOW_DELAY_MS);
+        }}
         onStalled={() => scheduleBuffer(BUFFER_SHOW_DELAY_MS)}
         onSeeking={() => {
           seekingRef.current = true;
@@ -700,6 +880,12 @@ export function WatchPlayer({
         onCanPlay={() => hideBuffer()}
         onError={() => {
           hideBuffer();
+          emitPlaybackEvent({
+            name: "playback_start_failure",
+            sessionId,
+            episodeId,
+            properties: { engine: "file" },
+          });
           setFailed(true);
         }}
         onEnded={() => {
@@ -739,14 +925,12 @@ export function WatchPlayer({
             className="okkhor-buffer-ring"
           />
           {stalled && (
-            <p className="okkhor-buffer-label text-white/85">
-              Still loading. Your connection may be slow.
-            </p>
+            <p className="okkhor-buffer-label text-white/85">{labels.stalled}</p>
           )}
         </div>
       </div>
       <p role="status" aria-live="polite" className="sr-only">
-        {bufferVisible ? (stalled ? "Still loading. Your connection may be slow." : "Buffering") : ""}
+        {bufferVisible ? (stalled ? labels.stalled : labels.buffering) : ""}
       </p>
 
       {!compact && (
@@ -758,7 +942,7 @@ export function WatchPlayer({
           <Link
             href="/archive"
             className={`pointer-events-auto ${CONTROL_CLASS}`}
-            aria-label="Back to Watch"
+            aria-label={labels.backToWatch}
           >
             <span className="material-symbols-outlined">arrow_back</span>
           </Link>
@@ -777,7 +961,7 @@ export function WatchPlayer({
           <button
             type="button"
             onClick={() => seekBy(-10)}
-            aria-label="Rewind 10 seconds"
+            aria-label={labels.rewind}
             className={`pointer-events-auto ${CONTROL_CLASS}`}
           >
             <span className="material-symbols-outlined">replay_10</span>
@@ -785,7 +969,7 @@ export function WatchPlayer({
           <button
             type="button"
             onClick={togglePlay}
-            aria-label={playing ? "Pause" : "Play"}
+            aria-label={playing ? labels.pause : labels.play}
             className={`pointer-events-auto h-14 w-14 sm:h-16 sm:w-16 ${CONTROL_CLASS}`}
           >
             <span className="material-symbols-outlined text-3xl">
@@ -795,7 +979,7 @@ export function WatchPlayer({
           <button
             type="button"
             onClick={() => seekBy(10)}
-            aria-label="Forward 10 seconds"
+            aria-label={labels.forward}
             className={`pointer-events-auto ${CONTROL_CLASS}`}
           >
             <span className="material-symbols-outlined">forward_10</span>
@@ -806,7 +990,7 @@ export function WatchPlayer({
       {!compact && showNextUp && nextUp && (
         <div className="absolute bottom-20 right-3 w-64 overflow-hidden rounded-2xl border border-white/20 bg-black/80 p-3 sm:bottom-24 sm:right-4">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/70">
-            Next up
+            {labels.nextUp}
           </p>
           <Link href={`/archive/${nextUp.id}`} className="flex items-center gap-3">
             <Image
@@ -830,7 +1014,7 @@ export function WatchPlayer({
           <input
             type="range"
             name="seek"
-            aria-label="Seek"
+            aria-label={labels.seek}
             aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
             min={0}
             max={duration || 0}
@@ -844,7 +1028,7 @@ export function WatchPlayer({
             <button
               type="button"
               onClick={togglePlay}
-              aria-label={playing ? "Pause" : "Play"}
+              aria-label={playing ? labels.pause : labels.play}
               className={CONTROL_CLASS}
             >
               <span className="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span>
@@ -857,7 +1041,7 @@ export function WatchPlayer({
             <button
               type="button"
               onClick={toggleMute}
-              aria-label={muted ? "Unmute" : "Mute"}
+              aria-label={muted ? labels.unmute : labels.mute}
               className={`${CONTROL_CLASS} hidden sm:inline-flex`}
             >
               <span className="material-symbols-outlined">
@@ -868,7 +1052,7 @@ export function WatchPlayer({
             <input
               type="range"
               name="volume"
-              aria-label="Volume"
+              aria-label={labels.volume}
               min={0}
               max={1}
               step={0.05}
@@ -907,9 +1091,7 @@ export function WatchPlayer({
               type="button"
               onClick={() => setCaptionsOn((value) => !value)}
               aria-pressed={captionsOn}
-              aria-label={
-                captions.length > 0 ? "Captions and subtitles" : "Captions and subtitles (unavailable)"
-              }
+              aria-label={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
               disabled={captions.length === 0}
               className={CONTROL_CLASS}
             >
@@ -920,10 +1102,25 @@ export function WatchPlayer({
 
             <div className="flex-1" />
 
+            {source.kind === "hls" && (
+              <button
+                type="button"
+                onClick={() => setDataSaver((value) => !value)}
+                aria-pressed={dataSaver}
+                aria-label={labels.dataSaver}
+                title={labels.dataSaver}
+                className={CONTROL_CLASS}
+              >
+                <span className="material-symbols-outlined">
+                  {dataSaver ? "signal_cellular_alt_1_bar" : "signal_cellular_alt"}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void togglePip()}
-              aria-label="Picture in picture"
+              aria-label={labels.pictureInPicture}
               className={`${CONTROL_CLASS} hidden sm:inline-flex`}
             >
               <span className="material-symbols-outlined">picture_in_picture_alt</span>
@@ -932,19 +1129,13 @@ export function WatchPlayer({
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              aria-label="Fullscreen"
+              aria-label={labels.fullscreen}
               className={CONTROL_CLASS}
             >
               <span className="material-symbols-outlined">fullscreen</span>
             </button>
           </div>
         </div>
-      )}
-
-      {!playable && (
-        <p className="absolute inset-x-0 top-1/2 px-6 text-center text-sm text-white">
-          This video is not available yet.
-        </p>
       )}
     </div>
   );

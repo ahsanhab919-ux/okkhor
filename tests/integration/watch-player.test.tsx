@@ -200,7 +200,7 @@ describe("watch player buffering indicator", () => {
 
     fireEvent.error(video);
 
-    expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });
 

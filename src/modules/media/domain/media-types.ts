@@ -130,11 +130,21 @@ export type ObjectMetadata = {
   sizeBytes: number;
 };
 
+/** The bytes and content type of an object read back from storage. */
+export type ObjectBody = {
+  bytes: Uint8Array;
+  contentType: string;
+};
+
 export type ObjectStore = {
   /** A presigned `PUT` the browser uploads bytes to directly; the bytes never proxy through the app. */
   presignPut(input: PresignedUploadInput): Promise<PresignedUrl>;
   /** A presigned `GET` for reading an object back. */
   presignGet(key: string, expiresInSeconds: number): Promise<PresignedUrl>;
+  /** Reads an object's bytes and content type, or `undefined` when it is absent — the playlist-broker read. */
+  getObject(key: string): Promise<ObjectBody | undefined>;
+  /** Writes an object's bytes directly (server-side). Used by the transcode pipeline to store artifacts. */
+  putObject(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** Reads an object's metadata, or `undefined` when it is absent — the upload-verification read. */
   head(key: string): Promise<ObjectMetadata | undefined>;
   /** Removes an object. Best-effort; a missing object is not an error. */

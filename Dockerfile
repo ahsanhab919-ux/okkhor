@@ -9,6 +9,13 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 FROM base AS builder
+# `NEXT_PUBLIC_*` values are inlined into the client bundle at build time, so they must arrive as
+# build args (docker-compose.prod.yml passes them). `.dockerignore` keeps local `.env*` files out of
+# the context, so these args are the only source of the public origin and CDN base.
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_CDN_BASE_URL
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_CDN_BASE_URL=$NEXT_PUBLIC_CDN_BASE_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
@@ -26,6 +33,9 @@ ENV HOSTNAME=0.0.0.0
 
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
+
+# ffmpeg powers the self-hosted HLS transcode runner (`§4.3`); it is the only consumer.
+RUN apk add --no-cache ffmpeg
 
 # Copy full production node_modules first so release hooks (node-pg-migrate + glob/jiti/yargs)
 # resolve cleanly inside the container, then overlay Next.js standalone output.
