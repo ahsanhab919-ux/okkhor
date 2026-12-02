@@ -25,4 +25,20 @@ describe("resolvePlaybackSource", () => {
   it("returns unavailable when no provider is recorded", () => {
     expect(resolvePlaybackSource({})).toEqual({ kind: "unavailable" });
   });
+
+  it("resolves an hls provider to the gated master-playlist delivery route", () => {
+    expect(
+      resolvePlaybackSource({ videoProvider: "hls", videoReference: "media/ep-7/hls/master.m3u8" }),
+    ).toEqual({ kind: "hls", src: "/api/media/hls/ep-7/master.m3u8" });
+  });
+
+  it("returns unavailable for an hls reference that is not a master playlist", () => {
+    expect(
+      resolvePlaybackSource({ videoProvider: "hls", videoReference: "media/ep-7/hls/index.m3u8" }),
+    ).toEqual({ kind: "unavailable" });
+  });
+
+  it("returns unavailable for an hls provider with no reference", () => {
+    expect(resolvePlaybackSource({ videoProvider: "hls" })).toEqual({ kind: "unavailable" });
+  });
 });
