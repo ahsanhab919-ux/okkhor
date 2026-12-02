@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 
+import { recordEvent } from "@/src/modules/analytics/application/analytics-service";
 import { membershipErrorResponse, membershipJson } from "@/src/modules/membership/api/membership-http";
 import { activateFromProviderEvent } from "@/src/modules/membership/application/membership-service";
+import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 
 export const runtime = "nodejs";
@@ -23,6 +25,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ pr
     const provider = getPaymentProvider(providerName);
     const event = await provider.parseWebhook({ rawBody, headers });
     const outcome = await activateFromProviderEvent(providerName, event);
+
+    // `checkout_success` is emitted only on a fresh activation, so a provider retry cannot inflate it.
+    if (outcome.status === "activated") {
+      const payment = await getMembershipRepository().getPaymentByReference(
+        providerName,
+        event.providerReference,
+      );
+
+      if (payment) {
+        await recordEvent(
+          { name: "checkout_success", sessionId: `server:${payment.userId}`, properties: { planCode: payment.planCode } },
+          payment.userId,
+        );
+      }
+    }
 
     return membershipJson({ outcome: outcome.status });
   } catch (error) {

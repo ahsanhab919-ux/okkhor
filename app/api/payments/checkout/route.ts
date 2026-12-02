@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { recordEvent } from "@/src/modules/analytics/application/analytics-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { membershipErrorResponse, membershipJson } from "@/src/modules/membership/api/membership-http";
@@ -38,6 +39,13 @@ export async function POST(request: NextRequest) {
       },
       customer: { name: actor.displayName, phone: actor.phoneNumber },
     });
+
+    // `checkout_start` is server-authoritative: the browser may close before the gateway redirect,
+    // and a server-emitted event always uses a stable per-member session id.
+    await recordEvent(
+      { name: "checkout_start", sessionId: `server:${actor.id}`, properties: { planCode: body.planCode } },
+      actor.id,
+    );
 
     return membershipJson({ checkout: session }, { status: 201 });
   } catch (error) {
