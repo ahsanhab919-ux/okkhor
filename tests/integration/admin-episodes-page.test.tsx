@@ -48,6 +48,7 @@ async function seedDraftEpisode(): Promise<void> {
       summaryBn: "উত্তর আটলান্টিকের তিনটি কোর AMOC-এর আকস্মিক দুর্বলতা দেখায়।",
       sourceLanguage: "en",
       tags: ["oceanography"],
+      sourceUrl: "https://doi.org/10.1038/s41467-025-62960-y",
       status: "submitted",
     },
   );

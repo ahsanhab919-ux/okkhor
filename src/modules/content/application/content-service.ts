@@ -4,12 +4,18 @@ import { ZodError } from "zod";
 
 import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
-import { createItemSchema, reviewItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
+import {
+  correctNotesSchema,
+  createItemSchema,
+  reviewItemSchema,
+  updateItemSchema,
+} from "@/src/modules/content/domain/content-schemas";
 import { canAuthorEdit, canReviewStatus } from "@/src/modules/content/domain/content-state";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentAuthor,
   type ContentCursor,
+  type CorrectNotesInput,
   type CreateItemInput,
   type ResearchItem,
   type ResearchItemStatus,
@@ -64,6 +70,22 @@ function assertPublishableSummary(status: string, summaryBn: string) {
 
 function conflict(message: string) {
   return new ContentError(message, "CONTENT_CONFLICT", 409);
+}
+
+/**
+ * The publish invariant for the source citation (`§4.9`): a published item must resolve to at
+ * least one canonical link — a DOI or a source URL — so every episode that links it can offer the
+ * reader a way to the paper. Placed on the content item, not the episode, because the item is the
+ * source of truth the episode references; a gate on the episode would need a cross-module read.
+ */
+function assertPublishableCitation(status: string, paperDoi: string | undefined, sourceUrl: string | undefined) {
+  if (status === "published" && !paperDoi && !sourceUrl) {
+    throw new ContentError(
+      "A published item must carry a DOI or a source URL.",
+      "CONTENT_VALIDATION_FAILED",
+      400,
+    );
+  }
 }
 
 function normalizeLimit(limit?: number) {
@@ -369,11 +391,64 @@ export async function reviewContentItem(
   };
 
   assertPublishableSummary(updated.status, updated.summaryBn);
+  assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
   const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The narrow post-publish correction (`§4.9`): an administrator may fix the editorial notes and the
+ * paper link on a `published` item without reopening full review. Only the corrected fields,
+ * `updatedBy`, and the correction timestamp (`updatedAt`) change — the status, the author, and the
+ * `publishedAt`/`reviewedBy`/`reviewedAt` audit stamps are left intact.
+ */
+export async function correctPublishedNotes(
+  actor: ContentAuthor,
+  id: string,
+  input: CorrectNotesInput,
+): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const parsed = parseContentSchema(correctNotesSchema, input);
+  const repository = getContentRepository();
+  const existing = await repository.getItemById(id);
+
+  if (!existing) {
+    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
+
+  if (existing.status !== "published") {
+    throw conflict("Only a published item can be corrected; edit it through review instead.");
+  }
+
+  if (parsed.updatedAt && parsed.updatedAt !== existing.updatedAt) {
+    throw conflict("The item was changed by another editor. Reload it and try again.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    notesEn: parsed.notesEn ?? existing.notesEn,
+    notesBn: parsed.notesBn ?? existing.notesBn,
+    paperDoi: parsed.paperDoi ?? existing.paperDoi,
+    sourceUrl: parsed.sourceUrl !== undefined ? parsed.sourceUrl || undefined : existing.sourceUrl,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  // A correction must not strip the citation the publish gate guaranteed.
+  assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed by another editor. Reload it and try again.");
   }
 
   return updated;

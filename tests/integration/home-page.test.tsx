@@ -59,6 +59,7 @@ describe("RootArchiveHomePage (/)", () => {
         summaryBn: "বাংলায় কোয়ান্টাম কম্পিউটিং পরিচিতি।",
         sourceLanguage: "en",
         tags: ["quantum"],
+        sourceUrl: "https://doi.org/10.1000/quantum",
         status: "submitted",
       },
     );

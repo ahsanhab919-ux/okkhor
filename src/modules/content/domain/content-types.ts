@@ -119,6 +119,19 @@ export type ReviewItemInput = {
 };
 
 /**
+ * The narrow post-publish correction (`§4.9`): the editorial notes and the paper link only.
+ * A correction never reopens review, so it cannot touch the title, abstract, tags, or status.
+ */
+export type CorrectNotesInput = {
+  notesEn?: string;
+  notesBn?: string;
+  paperDoi?: string;
+  sourceUrl?: string;
+  /** The value the client last read; used for the optimistic-concurrency check. */
+  updatedAt?: string;
+};
+
+/**
  * Keyset cursor for the published list. Ordering is `publishedAt` descending, then
  * `id` descending, so a cursor is the position of the last item already returned.
  */

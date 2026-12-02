@@ -116,6 +116,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
         summaryBn: "ব-দ্বীপ জলবিজ্ঞান অ্যাটলাস।",
         sourceLanguage: "en",
         tags: ["climate"],
+        sourceUrl: "https://doi.org/10.1000/hydrology",
         status: "submitted",
       },
     );

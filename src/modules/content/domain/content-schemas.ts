@@ -109,6 +109,19 @@ export const reviewItemSchema = z.object({
   updatedAt: z.string().trim().min(1).optional(),
 });
 
+/**
+ * The narrow post-publish correction payload. Reuses the create field schemas so a correction is
+ * bounded exactly like an authoring edit, but exposes only the fields a publisher may fix.
+ */
+export const correctNotesSchema = z.object({
+  notesEn: notesSchema,
+  notesBn: notesSchema,
+  paperDoi: paperDoiSchema,
+  sourceUrl: safeSourceUrlSchema,
+  updatedAt: z.string().trim().min(1).optional(),
+});
+
 export type CreateItemPayload = z.infer<typeof createItemSchema>;
 export type UpdateItemPayload = z.infer<typeof updateItemSchema>;
 export type ReviewItemPayload = z.infer<typeof reviewItemSchema>;
+export type CorrectNotesPayload = z.infer<typeof correctNotesSchema>;

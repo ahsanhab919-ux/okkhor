@@ -68,6 +68,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
         summaryBn: "বঙ্গীয় অববাহিকার বর্ষাকালীন পলিস্তরের বিশ্লেষণ।",
         sourceLanguage: "en",
         tags: ["climate", "geology"],
+        sourceUrl: "https://doi.org/10.1000/monsoon",
         status: "submitted",
       },
     );
