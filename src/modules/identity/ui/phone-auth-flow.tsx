@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
+import { logoutSession } from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import {
   formatCountdown,
@@ -90,6 +91,7 @@ export function PhoneAuthFlow({
   labels: PhoneAuthFlowLabels;
 }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const requestedNextPath = searchParams.get("next");
   const [flowState, setFlowState] = useState<OtpFlowState>("phone-entry");
   const [phoneInput, setPhoneInput] = useState("+880 ");
@@ -176,12 +178,24 @@ export function PhoneAuthFlow({
     setCountdown(RESEND_SECONDS);
   }
 
+  async function handleQuickLogout() {
+    await logoutSession();
+    setFlowState("phone-entry");
+    setOtpInput("");
+    setPhoneInput("+880 ");
+    setStatusTone("neutral");
+    setErrorMessage("");
+    setCountdown(RESEND_SECONDS);
+    router.refresh();
+  }
+
   return (
     <div className="lg:col-span-5 relative flex flex-col justify-between gap-6 p-8 bg-surface-container-low">
       <Image
         alt=""
         aria-hidden
         fill
+        priority
         sizes="(max-width: 1024px) 100vw, 42vw"
         className="object-cover opacity-35"
         src="/images/archive-vellum.webp"
@@ -224,6 +238,7 @@ export function PhoneAuthFlow({
           </div>
           <button
             className="inline-flex items-center gap-1 text-[10px] font-bold text-on-surface-variant hover:text-on-surface transition-colors"
+            onClick={handleQuickLogout}
             type="button"
           >
             <span className="material-symbols-outlined text-sm">logout</span>

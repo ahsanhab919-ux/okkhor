@@ -85,6 +85,8 @@ export function ScholarsDirectoryScreen({ scholars }: { scholars: ScholarDirecto
           </span>
           <input
             type="search"
+            id="scholar-search"
+            name="q"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Search scholars by name or research discipline…"
@@ -94,6 +96,8 @@ export function ScholarsDirectoryScreen({ scholars }: { scholars: ScholarDirecto
 
         {allTopics.length > 1 && (
           <select
+            id="scholar-topic-filter"
+            name="topic"
             value={selectedTopic}
             onChange={(event) => setSelectedTopic(event.target.value)}
             aria-label="Filter by discipline"

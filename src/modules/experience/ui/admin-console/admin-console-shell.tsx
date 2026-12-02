@@ -165,6 +165,7 @@ export function AdminConsoleShell({
                 type="button"
                 onClick={() => setMenuOpen(false)}
                 className="p-1 text-on-surface-variant"
+                aria-label="Close menu"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
