@@ -19,6 +19,14 @@ type PostgresContentItemRow = {
   tags: string[];
   status: string;
   source_url: string | null;
+  notes_en: string | null;
+  notes_bn: string | null;
+  paper_doi: string | null;
+  paper_authors: string[];
+  paper_venue: string | null;
+  paper_year: number | null;
+  paper_pdf_asset_id: string | null;
+  paper_pdf_redistribution_allowed: boolean;
   published_at: string | null;
   author_id: string | null;
   updated_by: string | null;
@@ -56,6 +64,14 @@ function mapContentItemRow(row: PostgresContentItemRow): ResearchItem {
     tags: row.tags,
     status: mapContentStatus(row.status),
     sourceUrl: row.source_url || undefined,
+    notesEn: row.notes_en || undefined,
+    notesBn: row.notes_bn || undefined,
+    paperDoi: row.paper_doi || undefined,
+    paperAuthors: row.paper_authors,
+    paperVenue: row.paper_venue || undefined,
+    paperYear: row.paper_year ?? undefined,
+    paperPdfAssetId: row.paper_pdf_asset_id || undefined,
+    paperPdfRedistributionAllowed: row.paper_pdf_redistribution_allowed,
     publishedAt: row.published_at || undefined,
     authorId: row.author_id || undefined,
     updatedBy: row.updated_by || undefined,
@@ -186,24 +202,13 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
       await pool.query(
         `
           INSERT INTO content_items (
-            id,
-            title,
-            abstract,
-            summary_bn,
-            source_language,
-            tags,
-            status,
-            source_url,
-            published_at,
-            author_id,
-            updated_by,
-            review_note,
-            reviewed_by,
-            submitted_at,
-            reviewed_at,
-            created_at,
-            updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            id, title, abstract, summary_bn, source_language, tags, status, source_url,
+            published_at, author_id, updated_by, review_note, reviewed_by, submitted_at,
+            reviewed_at, created_at, updated_at,
+            notes_en, notes_bn, paper_doi, paper_authors, paper_venue, paper_year,
+            paper_pdf_asset_id, paper_pdf_redistribution_allowed
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                    $18, $19, $20, $21, $22, $23, $24, $25)
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             abstract = EXCLUDED.abstract,
@@ -220,7 +225,15 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             submitted_at = EXCLUDED.submitted_at,
             reviewed_at = EXCLUDED.reviewed_at,
             created_at = EXCLUDED.created_at,
-            updated_at = EXCLUDED.updated_at
+            updated_at = EXCLUDED.updated_at,
+            notes_en = EXCLUDED.notes_en,
+            notes_bn = EXCLUDED.notes_bn,
+            paper_doi = EXCLUDED.paper_doi,
+            paper_authors = EXCLUDED.paper_authors,
+            paper_venue = EXCLUDED.paper_venue,
+            paper_year = EXCLUDED.paper_year,
+            paper_pdf_asset_id = EXCLUDED.paper_pdf_asset_id,
+            paper_pdf_redistribution_allowed = EXCLUDED.paper_pdf_redistribution_allowed
         `,
         [
           item.id,
@@ -240,6 +253,14 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           item.reviewedAt ?? null,
           item.createdAt,
           item.updatedAt,
+          item.notesEn ?? null,
+          item.notesBn ?? null,
+          item.paperDoi ?? null,
+          item.paperAuthors ?? [],
+          item.paperVenue ?? null,
+          item.paperYear ?? null,
+          item.paperPdfAssetId ?? null,
+          item.paperPdfRedistributionAllowed ?? false,
         ],
       );
     },
@@ -262,8 +283,16 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
               submitted_at = $14,
               reviewed_at = $15,
               created_at = $16,
-              updated_at = $17
-          WHERE id = $1 AND updated_at = $18
+              updated_at = $17,
+              notes_en = $18,
+              notes_bn = $19,
+              paper_doi = $20,
+              paper_authors = $21,
+              paper_venue = $22,
+              paper_year = $23,
+              paper_pdf_asset_id = $24,
+              paper_pdf_redistribution_allowed = $25
+          WHERE id = $1 AND updated_at = $26
         `,
         [
           item.id,
@@ -283,6 +312,14 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           item.reviewedAt ?? null,
           item.createdAt,
           item.updatedAt,
+          item.notesEn ?? null,
+          item.notesBn ?? null,
+          item.paperDoi ?? null,
+          item.paperAuthors ?? [],
+          item.paperVenue ?? null,
+          item.paperYear ?? null,
+          item.paperPdfAssetId ?? null,
+          item.paperPdfRedistributionAllowed ?? false,
           expectedUpdatedAt,
         ],
       );

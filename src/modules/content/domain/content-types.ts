@@ -37,6 +37,17 @@ export type ResearchItem = {
   tags: string[];
   status: ResearchItemStatus;
   sourceUrl?: string;
+  /** Optional editorial notes shown alongside the item; English and Bangla. */
+  notesEn?: string;
+  notesBn?: string;
+  /** The source-paper citation. The SQL columns already exist (migration `20261130153300`). */
+  paperDoi?: string;
+  paperAuthors?: string[];
+  paperVenue?: string;
+  paperYear?: number;
+  /** The stored PDF asset; the UI offers a download only when redistribution is allowed. */
+  paperPdfAssetId?: string;
+  paperPdfRedistributionAllowed?: boolean;
   publishedAt?: string;
   authorId?: string;
   updatedBy?: string;
@@ -70,6 +81,14 @@ export type CreateItemInput = {
   tags?: string[];
   status?: AuthoringStatus;
   sourceUrl?: string;
+  notesEn?: string;
+  notesBn?: string;
+  paperDoi?: string;
+  paperAuthors?: string[];
+  paperVenue?: string;
+  paperYear?: number;
+  paperPdfAssetId?: string;
+  paperPdfRedistributionAllowed?: boolean;
 };
 
 export type UpdateItemInput = {
@@ -80,6 +99,14 @@ export type UpdateItemInput = {
   tags?: string[];
   status?: AuthoringStatus;
   sourceUrl?: string;
+  notesEn?: string;
+  notesBn?: string;
+  paperDoi?: string;
+  paperAuthors?: string[];
+  paperVenue?: string;
+  paperYear?: number;
+  paperPdfAssetId?: string;
+  paperPdfRedistributionAllowed?: boolean;
   /** The value the client last read; used for the optimistic-concurrency check. */
   updatedAt?: string;
 };
