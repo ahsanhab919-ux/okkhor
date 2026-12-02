@@ -1,40 +1,78 @@
-# Plan: Self-Hosted Production Go-Live
+# Plan: Self-Hosted Production Go-Live — HA Multi-Node
 
-Source: `docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md`
+Source: `docs/superpowers/specs/2026-12-02-ha-multi-node-production-design.md`
+Supersedes: the single-VPS parts of `docs/superpowers/specs/2026-12-02-selfhost-production-go-live-design.md`
 Created: 2026-12-02
 Status: draft
 
 ## Summary
 
-Take the Okkhor modular monolith from its current repository state to a live, verified self-hosted
-Docker Compose deployment on a single VPS, behind Caddy with automatic TLS, with enforced
-migrations, retained Postgres backups, hardened containers, and a tagged `v0.1.0` release. The
-plan is deliberately file-disjoint: only the Compose stack, the edge config, a backup script, the
-runbooks, and the git state change. No application feature code is touched. Deployment order is
-strict — provision host and Cloudflare → stand up edge → harden stack → load data → launch →
-verify → document.
+Take Okkhor from its current repository state to a live, verified, **redundant** production
+deployment: two app nodes (Singapore + Mumbai) running the same standalone image active/active,
+reachable only through **Cloudflare Tunnel + Load Balancer**, backed by **Neon Postgres** (point-in-
+time recovery) and **Upstash Redis** (global auth rate limiting). Each node runs a trimmed Compose
+with `cloudflared` + `app` and an optional OTel collector, and accepts no inbound traffic but SSH.
+Migrations run exactly once per release in CI before any node serves new code; a release rolls the two
+nodes with a Cloudflare pool swap. Secrets come from a secrets manager; metrics, traces, errors, and
+uptime go to Grafana Cloud, Sentry, and an external monitor.
+
+The plan is file-disjoint and its order is strict: hygiene → provision nodes → provision managed
+services → provision edge → build the node stack → instrument the app → wire CI and secrets → first
+deploy → verify → document. The single application-code change is the scheduler advisory-lock leader
+plus OTel/Sentry initialization (`instrumentation.ts`, the recurring-job runner, and one new platform
+module). Every other task is infrastructure, CI, configuration, or documentation.
+
+## Operator decisions (fixed for this plan)
+
+The design spec left several items open. This plan fixes them so no task contains a placeholder; the
+operator may swap any of them without changing the task structure.
+
+- **VPS:** 2 vCPU / 4 GB / Ubuntu 24.04 LTS per node, any provider. Hostnames `node-sg` and `node-in`.
+- **Neon region:** `aws-ap-southeast-1` (Singapore), pooled endpoint, TLS required.
+- **Secrets manager:** Doppler (`okkhor` project, `prd` config) holds the shared runtime secrets
+  (`DATABASE_URL`, `REDIS_URL`, `SENTRY_DSN`, `GRAFANA_OTLP_*`, `R2_*`). Infisical is a drop-in
+  substitution — replace the `doppler secrets download` calls with `infisical export`.
+- **Tunnel tokens:** the two tunnels have two distinct tokens, so they are GitHub Actions secrets
+  (`CF_TUNNEL_TOKEN_SG`, `CF_TUNNEL_TOKEN_IN`), not entries in the single shared Doppler config; the
+  release pipeline appends the right one to each node's `.env.node`.
+- **Observability backend:** Grafana Cloud (free tier) for traces/metrics, Sentry (free tier) for
+  errors, a Cloudflare/uptime probe for public availability.
+- **Cloudflare plan:** the Load Balancing add-on is required, must be active before Task 4, and is
+  billable (usage-priced above a small free allotment — roughly $5/month plus per-origin and
+  per-health-check charges).
 
 ## Files (whole-plan)
 
 - Create:
-  - `infrastructure/Caddyfile`
-  - `scripts/backup-postgres.sh`
-  - `docs/runbooks/backup-restore.md`
+  - `infrastructure/otel-collector.yaml`
+  - `.github/workflows/release.yml`
+  - `src/modules/platform/infrastructure/scheduler-leader.ts`
+  - `src/modules/platform/infrastructure/observability.ts`
+  - `docs/runbooks/observability.md`
+  - `docs/runbooks/ha-operations.md`
 - Modify:
   - `infrastructure/docker-compose.prod.yml`
-  - `next.config.ts`
+  - `Dockerfile`
+  - `instrumentation.ts`
+  - `app/scheduler/recurring-job-runner.ts`
+  - `tests/unit/recurring-job-runner.test.ts`
+  - `package.json`, `package-lock.json`
+  - `scripts/backup-postgres.sh`
+  - `docs/runbooks/backup-restore.md`
   - `docs/runbooks/production-cutover.md`
   - `docs/configuration.md`
+  - `next.config.ts`
 - Delete:
+  - `infrastructure/Caddyfile`
   - `debug-frontend-console-noise.md`
 - Commit-only (staged, unchanged content):
   - the ten a11y files committed in Task 1
 - Test:
-  - none (deployment/config slice; every task verifies through shell commands and live probes)
+  - `tests/unit/recurring-job-runner.test.ts` (extended in Task 6; run via `npm run test:ci`)
 
 ---
 
-## Task 1: Repo hygiene, promotion, and the `v0.1.0` tag
+## Task 1: Repo hygiene — commit the a11y set, drop the debug artifact
 
 Owner: maintainer
 Estimated: 5 min
@@ -49,60 +87,47 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-Confirm the working tree carries exactly the ten approved a11y files plus the debug artifact, and
-that `development` is a strict superset of `main`.
+Confirm the working tree carries exactly the ten approved a11y files plus the untracked debug
+artifact, and that `development` is a strict superset of `main`.
 
 ```bash
 git status --porcelain
 git merge-base --is-ancestor main development && echo "development superset: yes"
 ```
 
-### Step 2: Command — commit the a11y set, drop the debug artifact, promote, tag
+### Step 2: Command — commit the a11y set, drop the debug artifact
 
 ```bash
-git rm --cached debug-frontend-console-noise.md
 Remove-Item debug-frontend-console-noise.md
 git add src/modules/experience/ui/admin-console/admin-console-shell.tsx src/modules/experience/ui/consumer/archive-landing-screen.tsx src/modules/experience/ui/consumer/consumer-shell.tsx src/modules/experience/ui/consumer/global-search-overlay.tsx src/modules/experience/ui/consumer/home-screen.tsx src/modules/experience/ui/consumer/scholars-directory-screen.tsx src/modules/experience/ui/consumer/watch-title-screen.tsx src/modules/experience/ui/scholar-os/scholar-os-shell.tsx src/modules/identity/ui/credential-auth-panel.tsx src/modules/identity/ui/phone-auth-flow.tsx
 git commit -m "fix(a11y): label controls, wrap auth in forms, wire quick logout"
 git push origin development
-gh pr create --base main --head development --title "promote: self-hosted production go-live readiness" --body-file .github/pull_request_template.md
-gh pr checks --watch
-gh pr merge --squash --delete-branch=false
-git checkout development
-git fetch origin
-git merge origin/main --no-edit
-git push origin development
-git checkout main
-git pull --ff-only origin main
-git tag -a v0.1.0 -m "Release v0.1.0 — Okkhor Bilingual Research Archive, Scholar OS & Admin Console"
-git push origin v0.1.0
 ```
 
 ### Step 3: Expected output
 
-The PR checks finish green (`repository-standards`, `static-analysis`, `tests`,
-`postgres-integration`, `build`, `dependency-audit`); the squash commit on `main` reads
-`promote: self-hosted production go-live readiness (#N)`; the tag push prints
-`* [new tag]  v0.1.0 -> v0.1.0`.
+`git status --porcelain` is empty after the commit; `git log --oneline -1` shows
+`fix(a11y): label controls, wrap auth in forms, wire quick logout`; the push reports the branch
+updated on `origin/development`.
 
 ### Step 4: Verify
 
 ```bash
-git rev-list --left-right --count origin/main...origin/development
-git ls-remote --tags origin v0.1.0
+git status --porcelain
+git log --oneline -1
 ```
 
-Expect `0  0` for the branch count and one `refs/tags/v0.1.0` line.
+Expect no porcelain lines and the new commit at HEAD.
 
 ### Step 5: Commit
 
-Message: no new commit — the promotion squash commit is created on the remote.
+Message: `fix(a11y): label controls, wrap auth in forms, wire quick logout` (created in Step 2).
 
-Files staged: none after step 2.
+Files staged after Step 2: none.
 
 ---
 
-## Task 2: Provision the host
+## Task 2: Provision the two app nodes (Singapore + Mumbai)
 
 Owner: maintainer
 Estimated: 5 min
@@ -115,39 +140,42 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-A VPS with a public IPv4 address, an SSH key, and a sudo-capable login. Record the public IPv4;
-every later DNS and firewall step refers to it.
+Two VPS instances exist, each with a public IPv4, an SSH key, and a sudo-capable login. Record both
+public IPv4 addresses; the Cloudflare step (Task 4) and the CI secrets refer to them. The nodes take
+**no inbound traffic except SSH** — no `80`/`443` are opened.
 
-### Step 2: Command — base host setup
+### Step 2: Command — base host setup on each node
+
+Run on both nodes, substituting the node's timezone.
 
 ```bash
-ssh root@VPS_PUBLIC_IP
+ssh root@NODE_PUBLIC_IP
 adduser --disabled-password --gecos "" deploy
 usermod -aG sudo deploy
 mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy:deploy /home/deploy/.ssh && chmod 700 /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/authorized_keys
 apt-get update && apt-get install -y ca-certificates curl git ufw
 curl -fsSL https://get.docker.com | sh
 usermod -aG docker deploy
-ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
-timedatectl set-timezone Asia/Dhaka
+ufw allow 22/tcp && ufw --force enable
+timedatectl set-timezone Asia/Singapore
 git clone https://github.com/ahsannahab919-ux/okkhor.git /opt/okkhor
 ```
 
-Replace `VPS_PUBLIC_IP` with the host's public IPv4 before running.
+Set `timedatectl set-timezone Asia/Kolkata` on `node-in`. Node time affects only shell logs; the app
+and every timestamp it emits are UTC.
 
 ### Step 3: Expected output
 
-`ufw status verbose` reports `Status: active` with rules for `22/tcp`, `80/tcp`, `443/tcp`.
-`docker --version` prints a `Docker version` line. `/opt/okkhor` exists with the committed tree at
-tag `v0.1.0`.
+`ufw status verbose` reports `Status: active` with a single `22/tcp` rule and no `80`/`443` rule.
+`docker --version` prints a `Docker version` line. `/opt/okkhor` exists with the cloned tree.
 
 ### Step 4: Verify
 
 ```bash
-ssh deploy@VPS_PUBLIC_IP 'docker run --rm hello-world | head -n 3; sudo ufw status | head -n 1'
+ssh deploy@NODE_PUBLIC_IP 'docker run --rm hello-world | head -n 3; sudo ufw status verbose'
 ```
 
-Expect a `Hello from Docker!` banner and `Status: active`.
+Expect a `Hello from Docker!` banner and a `Status: active` block listing only `22/tcp`.
 
 ### Step 5: Commit
 
@@ -157,7 +185,75 @@ Files staged: none.
 
 ---
 
-## Task 3: Provision Cloudflare — enable R2, create the bucket, add the zone
+## Task 3: Provision managed services — Neon, Upstash, and observability accounts
+
+Owner: maintainer
+Estimated: 5 min
+
+### Files
+
+- Create: none (managed-service state and secrets-manager entries)
+- Modify: none
+- Delete: none
+
+### Step 1: Preconditions
+
+The Neon, Upstash, Grafana Cloud, and Sentry accounts exist and are reachable. The secrets manager
+will hold every resulting credential, so nothing is written to a repository file.
+
+### Step 2: Command — create the managed services and record every credential
+
+**Neon:** create project `okkhor` in region `aws-ap-southeast-1` (Singapore), database `okkhor`. Copy
+the **pooled** connection string (the host contains `-pooler`) and confirm it ends with
+`?sslmode=require`.
+
+**Upstash:** create a Redis database in `ap-southeast-1`, enable TLS, and copy the `rediss://` URL.
+
+**Grafana Cloud:** create a stack, then copy its OTLP gateway endpoint and a write token.
+**Sentry:** create the `okkhor` project and copy its DSN.
+**Uptime monitor:** add one HTTPS check on `https://okkhor.org/api/health/ready` expecting `200`.
+
+Record every credential in the secrets manager:
+
+```bash
+doppler secrets set DATABASE_URL="postgresql://USER:PASSWORD@ep-XXXX-pooler.ap-southeast-1.aws.neon.tech/okkhor?sslmode=require" --project okkhor --config prd
+doppler secrets set REDIS_URL="rediss://default:PASSWORD@XXXX.upstash.io:6379" --project okkhor --config prd
+doppler secrets set SENTRY_DSN="https://PUBLIC_KEY@oXXXX.ingest.sentry.io/PROJECT_ID" --project okkhor --config prd
+doppler secrets set GRAFANA_OTLP_ENDPOINT="https://otlp-gateway-prod-ap-southeast-1.grafana.net/otlp" --project okkhor --config prd
+doppler secrets set GRAFANA_OTLP_AUTH="Basic BASE64_INSTANCE_AND_TOKEN" --project okkhor --config prd
+```
+
+`OTEL_EXPORTER_OTLP_ENDPOINT` is deliberately **not** set here: the node Compose fixes it to
+`http://otel-collector:4318` (Task 5), so a secrets-manager value would be shadowed and misleading.
+
+### Step 3: Expected output
+
+`doppler secrets get DATABASE_URL --plain --project okkhor --config prd` prints the Neon pooled URL
+with `-pooler` in the host and `sslmode=require` in the query; `doppler secrets get REDIS_URL --plain`
+prints a `rediss://` URL; `doppler secrets --only-names` also lists `SENTRY_DSN`,
+`GRAFANA_OTLP_ENDPOINT`, and `GRAFANA_OTLP_AUTH`. Neon's console shows the project active in
+`aws-ap-southeast-1`.
+
+### Step 4: Verify
+
+```bash
+psql "$(doppler secrets get DATABASE_URL --plain --project okkhor --config prd)" -c "SELECT 1;"
+redis-cli -u "$(doppler secrets get REDIS_URL --plain --project okkhor --config prd)" PING
+doppler secrets --only-names --project okkhor --config prd | Select-String "SENTRY_DSN|GRAFANA_OTLP"
+```
+
+Expect `1` from Postgres, `PONG` from Redis, and both observability secret names listed. (Use the Neon
+and Upstash consoles instead of the local clients if `psql`/`redis-cli` are not installed.)
+
+### Step 5: Commit
+
+Message: none — managed-service state, no repository change.
+
+Files staged: none.
+
+---
+
+## Task 4: Provision Cloudflare — zone, R2 bucket, two tunnels, Load Balancer
 
 Owner: maintainer
 Estimated: 5 min
@@ -172,11 +268,10 @@ Estimated: 5 min
 
 `cf` is authenticated to the account that will own the zone (`cf auth whoami` reports
 `tokenValid: true`). The domain `okkhor.org` is registered and its nameservers can be repointed to
-Cloudflare. **R2 is not enabled on the account yet** — until it is, the API answers every bucket
-call with `[10042] Please enable R2 through the Cloudflare Dashboard.`, and `okkhor.org` is not yet
-a zone on the account, so Tasks 6 and 10 have unmet prerequisites.
+Cloudflare. **R2 is not enabled on the account yet** — until it is, the API answers every bucket call
+with `[10042] Please enable R2 through the Cloudflare Dashboard.` The Load Balancing add-on is active.
 
-### Step 2: Command — enable R2, create the bucket, add the zone
+### Step 2: Command — enable R2, create the bucket and zone, then the tunnels and LB
 
 In the Cloudflare Dashboard, open R2 and click **Enable R2** (one-time). Then:
 
@@ -186,24 +281,44 @@ cf r2 buckets create okkhor-media
 cf zones create --name okkhor.org --account-id CF_ACCOUNT_ID
 ```
 
-Replace `CF_ACCOUNT_ID` with the account id printed by `cf auth whoami`. `cf zones create` leaves
-the zone in `pending`; copy the two Cloudflare nameservers it returns into the registrar for
-`okkhor.org` and wait for propagation.
+Replace `CF_ACCOUNT_ID` with the account id printed by `cf auth whoami`. `cf zones create` leaves the
+zone in `pending`; copy the two Cloudflare nameservers it returns into the registrar for `okkhor.org`
+and wait for propagation.
+
+In the dashboard, under **Zero Trust → Networks → Tunnels**, create two named tunnels. Each tunnel has
+its own one-time token; store them as GitHub Actions repository secrets (`CF_TUNNEL_TOKEN_SG`,
+`CF_TUNNEL_TOKEN_IN`), because the single shared Doppler `prd` config cannot hold two different
+tokens. `release.yml` appends the right one to each node's `.env.node` (Task 7).
+
+- `okkhor-sg` — public hostname `sg.origin.okkhor.org` → `http://app:3000`
+- `okkhor-in` — public hostname `in.origin.okkhor.org` → `http://app:3000`
+
+Under **Traffic → Load Balancing**, create one monitor and two pools, then the load balancer. The
+monitor is defined by **path**, not an absolute URL, so it is resolved against each pool's own origin:
+
+- monitor `okkhor-ready` — type HTTPS, path `/api/health/ready`, expected `200`
+- pool `node-sg` — origin `sg.origin.okkhor.org:443`, monitor `okkhor-ready`
+- pool `node-in` — origin `in.origin.okkhor.org:443`, monitor `okkhor-ready`
+- load balancer `okkhor-edge` — pools `node-sg` + `node-in`, **Geo steering** `BD → node-sg`,
+  `IN → node-in`, default `node-sg`
+- apex `okkhor.org` — a proxied DNS record pointing at the `okkhor-edge` load balancer
 
 ### Step 3: Expected output
 
 `cf r2 buckets list` includes `okkhor-media`. `cf zones list` includes `okkhor.org` with
-`status: active` after propagation. Record the account id for `R2_ACCOUNT_ID` and the bucket name
-for `R2_BUCKET` in Task 6.
+`status: active` after propagation. The dashboard shows both tunnels healthy, both pools with one
+origin each, and the load balancer serving the apex.
 
 ### Step 4: Verify
 
 ```bash
 cf r2 buckets list
 cf zones list | Select-String "okkhor.org"
+curl -fsS https://okkhor.org/api/health/ready
 ```
 
-Expect `okkhor-media` listed and `okkhor.org` present with `active` status.
+Expect `okkhor-media` listed, `okkhor.org` present with `active` status, and a JSON readiness body
+once at least one node is running (the tunnel endpoints answer only after Task 11).
 
 ### Step 5: Commit
 
@@ -213,76 +328,56 @@ Files staged: none.
 
 ---
 
-## Task 4: Edge + migration gate + container hardening in the Compose stack
+## Task 5: Trimmed per-node Compose — `cloudflared` + `app` + collector; delete the Caddy edge
 
 Owner: infra implementer
 Estimated: 5 min
 
 ### Files
 
-- Create: `infrastructure/Caddyfile`
+- Create: `infrastructure/otel-collector.yaml`
 - Modify: `infrastructure/docker-compose.prod.yml`
-- Delete: none
+- Delete: `infrastructure/Caddyfile`
 
 ### Step 1: Write the artifacts
 
-File: `infrastructure/Caddyfile`
+File: `infrastructure/otel-collector.yaml`
 
-```caddyfile
-{
-	email admin@okkhor.org
-}
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
 
-okkhor.org {
-	encode zstd gzip
-	reverse_proxy app:3000
-	log {
-		output stdout
-		format json
-	}
-}
+processors:
+  batch: {}
+
+exporters:
+  otlphttp:
+    endpoint: ${env:GRAFANA_OTLP_ENDPOINT}
+    headers:
+      authorization: ${env:GRAFANA_OTLP_AUTH}
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp]
 ```
 
 File: `infrastructure/docker-compose.prod.yml`
 
 ```yaml
 services:
-  postgres:
-    image: postgres:17-alpine
+  cloudflared:
+    image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-okkhor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-okkhor}
-    volumes:
-      - okkhor-prod-postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-okkhor} -d ${POSTGRES_DB:-okkhor}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    deploy:
-      resources:
-        limits:
-          memory: 1g
-          cpus: "1.0"
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - okkhor-prod-redis:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN}"]
+    depends_on:
+      app:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -292,61 +387,23 @@ services:
       resources:
         limits:
           memory: 256m
-          cpus: "0.5"
-
-  migrate:
-    build:
-      context: ..
-      dockerfile: Dockerfile
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}
-    command: ["node", "./node_modules/node-pg-migrate/bin/node-pg-migrate.js", "up", "--config-file", "node-pg-migrate.config.cjs"]
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+          cpus: "0.25"
 
   app:
-    build:
-      context: ..
-      dockerfile: Dockerfile
+    image: ${IMAGE_REF:?Set IMAGE_REF to the published GHCR image}
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+    env_file:
+      - .env.node
     environment:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
-      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://okkhor.org}
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET (>=32 chars)}
-      DATABASE_URL: ${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      EPHEMERAL_STORAGE_DRIVER: ${EPHEMERAL_STORAGE_DRIVER:-redis}
-      MEDIA_OBJECT_DRIVER: ${MEDIA_OBJECT_DRIVER:-r2}
-      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
-      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
-      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
-      R2_BUCKET: ${R2_BUCKET:-}
-      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
-      AI_SUMMARY_DRIVER: ${AI_SUMMARY_DRIVER:-auto}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      NOTIFICATION_CHANNEL_DRIVER: ${NOTIFICATION_CHANNEL_DRIVER:-auto}
-      NOTIFICATION_SMS_WEBHOOK_URL: ${NOTIFICATION_SMS_WEBHOOK_URL:-}
-      NOTIFICATION_SMS_API_KEY: ${NOTIFICATION_SMS_API_KEY:-}
-      NOTIFICATION_EMAIL_WEBHOOK_URL: ${NOTIFICATION_EMAIL_WEBHOOK_URL:-}
-      NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
-      OPERATIONAL_SCHEDULER_ENABLED: ${OPERATIONAL_SCHEDULER_ENABLED:-true}
+      DB_SSL: "require"
+      DB_POOL_MAX: "5"
+      EPHEMERAL_STORAGE_DRIVER: "redis"
+      OPERATIONAL_SCHEDULER_ENABLED: "true"
+      OTEL_SERVICE_NAME: "okkhor-app"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
     logging:
       driver: json-file
       options:
@@ -359,19 +416,17 @@ services:
           memory: 1g
           cpus: "1.0"
 
-  caddy:
-    image: caddy:2-alpine
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
     restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    env_file:
+      - .env.node
     depends_on:
       app:
         condition: service_started
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - okkhor-prod-caddy-data:/data
-      - okkhor-prod-caddy-config:/config
     logging:
       driver: json-file
       options:
@@ -381,18 +436,17 @@ services:
       resources:
         limits:
           memory: 256m
-          cpus: "0.5"
-
-volumes:
-  okkhor-prod-postgres:
-  okkhor-prod-redis:
-  okkhor-prod-caddy-data:
-  okkhor-prod-caddy-config:
+          cpus: "0.25"
 ```
 
-The `app` service no longer publishes a host port — only `caddy` binds `80`/`443` and reaches
-`app:3000` over the Compose network. `deploy.replicas: 1` records the single-replica scheduler
-constraint required by the in-process runner.
+The stack has **no `postgres`, `redis`, `caddy`, or `migrate` service and publishes no host port**.
+`postgres` and `redis` are Neon and Upstash (Task 3); the Caddy edge is replaced by Cloudflare TLS at
+the edge, with the security headers already emitted by `next.config.ts`; the one-shot `migrate` moved
+into CI (Task 7). `cloudflared` reaches `app:3000` over the Compose network via its remotely-managed
+ingress. `DB_POOL_MAX=5` keeps two nodes × 5 connections inside Neon's budget, and
+`CLOUDFLARE_TUNNEL_TOKEN` is supplied by the per-node `.env.node` that `release.yml` writes (Task 7).
+The three resource limits sum to ~1.5 GB of the 2 vCPU / 4 GB node, leaving headroom for the image
+and Docker; raise the `app` limit only if the OTel sidecar shows sustained memory pressure.
 
 ### Step 2: Validate
 
@@ -400,40 +454,704 @@ Command: `docker compose -f infrastructure/docker-compose.prod.yml config --quie
 
 ### Step 3: Expected output
 
-No output, exit code `0`. A non-zero exit prints the offending YAML line.
+No output, exit code `0`. This requires `IMAGE_REF` and `CLOUDFLARE_TUNNEL_TOKEN` to be set in the
+environment; export throwaway values (`$env:IMAGE_REF="ghcr.io/ahsannahab919-ux/okkhor:local"; $env:CLOUDFLARE_TUNNEL_TOKEN="dry-run"`)
+before validating locally.
 
 ### Step 4: Verify
 
 ```bash
-docker compose -f infrastructure/docker-compose.prod.yml config | Select-String -Pattern "caddy|migrate|service_completed_successfully"
+docker compose -f infrastructure/docker-compose.prod.yml config | Select-String -Pattern "cloudflared|otel-collector|ports:"
 ```
 
-Expect lines for the `caddy` and `migrate` services and the `service_completed_successfully`
-dependency.
+Expect `cloudflared` and `otel-collector` service lines and **no `ports:` entry** — the node exposes
+nothing. Confirm `infrastructure/Caddyfile` no longer exists.
 
 ### Step 5: Commit
 
 Message:
+
 ```
-feat(infra): add Caddy edge, migrate gate, and container limits to prod stack
+feat(infra): replace the Caddy edge with a trimmed cloudflared + app node stack
 ```
 
-Files staged: `infrastructure/Caddyfile`, `infrastructure/docker-compose.prod.yml`
+Files staged: `infrastructure/otel-collector.yaml`, `infrastructure/docker-compose.prod.yml`,
+`infrastructure/Caddyfile` (deleted).
 
 ---
 
-## Task 5: Retained Postgres backups
+## Task 6: Scheduler advisory-lock leader and OTel/Sentry instrumentation
+
+Owner: code implementer
+Estimated: 5 min
+
+### Files
+
+- Create: `src/modules/platform/infrastructure/scheduler-leader.ts`,
+  `src/modules/platform/infrastructure/observability.ts`
+- Modify: `instrumentation.ts`, `app/scheduler/recurring-job-runner.ts`,
+  `tests/unit/recurring-job-runner.test.ts`, `package.json`, `package-lock.json`
+- Delete: none
+
+### Step 1: Write the artifacts and the failing test
+
+Install the observability dependencies (npm resolves current versions; nothing is pinned by hand):
+
+```bash
+npm install @sentry/node @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node @opentelemetry/exporter-trace-otlp-http
+```
+
+File: `src/modules/platform/infrastructure/scheduler-leader.ts`
+
+```ts
+/**
+ * Cross-node leadership for the in-process `ADR-008` scheduler.
+ *
+ * The recurring-job runner is deliberately in-memory, so with two app nodes every job would run
+ * twice. This module hands out a **single** lease per tick using a Postgres session advisory lock:
+ * the node that wins `pg_try_advisory_lock` runs the tick's jobs, every other node skips the tick.
+ * If the leader's node dies, Postgres releases the lock with the connection and the surviving node
+ * acquires it on its next tick — the scheduler stays HA without a second system.
+ */
+import { getSharedPostgresPool } from "./postgres-config";
+
+/** A fixed 64-bit key identifying the scheduler leadership lock. */
+export const SCHEDULER_LEADER_LOCK_KEY = 8_462_026_001;
+
+/** Releases the leadership lease: unlocks and returns the client to the pool. */
+export type SchedulerLease = () => Promise<void>;
+
+/**
+ * Tries to become the tick's scheduler leader. Returns a `release` function when this node holds the
+ * lock, or `null` when another node leads. Callers MUST await the returned release in a `finally`.
+ */
+export async function acquireSchedulerLeadership(): Promise<SchedulerLease | null> {
+  const client = await getSharedPostgresPool().connect();
+
+  try {
+    const { rows } = await client.query<{ locked: boolean }>(
+      "SELECT pg_try_advisory_lock($1) AS locked",
+      [SCHEDULER_LEADER_LOCK_KEY],
+    );
+
+    if (!rows[0]?.locked) {
+      client.release();
+      return null;
+    }
+  } catch (error) {
+    client.release();
+    throw error;
+  }
+
+  return async () => {
+    try {
+      await client.query("SELECT pg_advisory_unlock($1)", [SCHEDULER_LEADER_LOCK_KEY]);
+    } finally {
+      client.release();
+    }
+  };
+}
+```
+
+File: `src/modules/platform/infrastructure/observability.ts`
+
+```ts
+/**
+ * Optional runtime observability — Sentry for errors, OpenTelemetry for traces.
+ *
+ * Both initializations are skipped when their environment variables are unset, so local development,
+ * CI, and a bare node need no configuration; production turns them on through the secrets manager.
+ * The OTel service name is read from `OTEL_SERVICE_NAME`.
+ */
+export async function initObservability(): Promise<void> {
+  const sentryDsn = process.env.SENTRY_DSN?.trim();
+
+  if (sentryDsn) {
+    const Sentry = await import("@sentry/node");
+
+    Sentry.init({
+      dsn: sentryDsn,
+      environment: process.env.NODE_ENV,
+      tracesSampleRate: 0.1,
+    });
+  }
+
+  const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+
+  if (otlpEndpoint) {
+    const [{ NodeSDK }, { getNodeAutoInstrumentations }, { OTLPTraceExporter }] = await Promise.all([
+      import("@opentelemetry/sdk-node"),
+      import("@opentelemetry/auto-instrumentations-node"),
+      import("@opentelemetry/exporter-trace-otlp-http"),
+    ]);
+
+    const sdk = new NodeSDK({
+      traceExporter: new OTLPTraceExporter({ url: `${otlpEndpoint}/v1/traces` }),
+      instrumentations: [getNodeAutoInstrumentations()],
+    });
+
+    await sdk.start();
+  }
+}
+```
+
+Modify `app/scheduler/recurring-job-runner.ts` — add the optional leadership guard (the docstring and
+the existing behaviour are unchanged when the guard is absent):
+
+```ts
+/** Releases a leadership lease returned by `acquireLeadership`. */
+export type LeadershipRelease = () => Promise<void>;
+
+export type StartRecurringJobsOptions = {
+  jobs: RecurringJob[];
+  /** How often the runner wakes to check for due jobs. Defaults to one minute. */
+  tickMs?: number;
+  /** Injectable clock, so a run's due-check is deterministic in tests. */
+  now?: () => Date;
+  /**
+   * Optional cross-process leadership guard. When provided, a tick runs only while this node holds
+   * the lease; the lease's release is awaited in a `finally` after the tick.
+   */
+  acquireLeadership?: () => Promise<LeadershipRelease | null>;
+};
+```
+
+and add `acquireLeadership` to the destructuring in the function signature line:
+
+```ts
+export function startRecurringJobs({
+  jobs,
+  tickMs = DEFAULT_TICK_MS,
+  now = () => new Date(),
+  acquireLeadership,
+}: StartRecurringJobsOptions): RecurringJobRunner {
+```
+
+and gate `tick()` — replace the existing `tick` body with:
+
+```ts
+  async function tick(): Promise<void> {
+    if (stopped) {
+      return;
+    }
+
+    let release: LeadershipRelease | null = null;
+
+    if (acquireLeadership) {
+      release = await acquireLeadership();
+
+      if (!release) {
+        // Another node leads this tick.
+        return;
+      }
+    }
+
+    try {
+      const atMs = now().getTime();
+
+      await Promise.all(
+        jobs.map((job) => {
+          const last = lastAttemptAt.get(job.name);
+
+          if (last !== undefined && atMs - last < job.intervalMs) {
+            return Promise.resolve();
+          }
+
+          return attempt(job, atMs);
+        }),
+      );
+    } finally {
+      if (release) {
+        await release();
+      }
+    }
+  }
+```
+
+and make the timer catch a rejected tick — replace the `setInterval` line with:
+
+```ts
+  const handle =
+    jobs.length > 0
+      ? setInterval(() => {
+          void tick().catch((error) => console.error("[scheduler] Tick failed.", error));
+        }, tickMs)
+      : undefined;
+```
+
+Add two cases to `tests/unit/recurring-job-runner.test.ts` before the closing `});`:
+
+```ts
+  it("skips the tick while this node is not the scheduler leader", async () => {
+    const run = vi.fn(async () => "ok");
+    const runner = startRecurringJobs({
+      jobs: [{ name: "weekly", intervalMs: 0, run }],
+      now: () => NOW,
+      acquireLeadership: vi.fn(async () => null),
+    });
+
+    await runner.tick();
+
+    expect(run).not.toHaveBeenCalled();
+
+    runner.stop();
+  });
+
+  it("runs the tick and releases the lease while this node is the scheduler leader", async () => {
+    const run = vi.fn(async () => "ok");
+    const release = vi.fn(async () => {});
+    const runner = startRecurringJobs({
+      jobs: [{ name: "weekly", intervalMs: 0, run }],
+      now: () => NOW,
+      acquireLeadership: vi.fn(async () => release),
+    });
+
+    await runner.tick();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+
+    runner.stop();
+  });
+```
+
+Modify `instrumentation.ts` so `register()` initializes observability and hands the scheduler the
+leadership guard (the edge guard and the build-phase guard are preserved):
+
+```ts
+import { initObservability } from "@/src/modules/platform/infrastructure/observability";
+
+const isNodeRuntime = () => process.env.NEXT_RUNTIME === "nodejs";
+const isBuildPhase = () => process.env.NEXT_PHASE === "phase-production-build";
+
+export async function register(): Promise<void> {
+  if (isNodeRuntime() && !isBuildPhase()) {
+    await initObservability();
+  }
+
+  if (isNodeRuntime() && !isBuildPhase() && process.env.OPERATIONAL_SCHEDULER_ENABLED !== "false") {
+    const [{ startRecurringJobs }, { scheduledJobs }, { acquireSchedulerLeadership }] =
+      await Promise.all([
+        import("@/app/scheduler/recurring-job-runner"),
+        import("@/app/scheduler/scheduled-jobs"),
+        import("@/src/modules/platform/infrastructure/scheduler-leader"),
+      ]);
+
+    startRecurringJobs({ jobs: scheduledJobs, acquireLeadership: acquireSchedulerLeadership });
+
+    console.info(
+      `[scheduler] Started ${scheduledJobs.length} recurring job(s) behind the Postgres advisory-lock leader.`,
+    );
+  }
+}
+```
+
+### Step 2: Run the tests
+
+```bash
+npm run test:ci
+```
+
+### Step 3: Expected output
+
+All unit and integration tests pass, including the two new scheduler cases. The pre-existing runner
+cases still pass because they pass no `acquireLeadership`, so the guard is inert for them.
+
+### Step 4: Verify
+
+```bash
+npm run typecheck
+npx vitest run tests/unit/recurring-job-runner.test.ts
+```
+
+Expect a clean type-check and two more passing tests than before this task.
+
+### Step 5: Commit
+
+Message:
+
+```
+feat(scheduler): add Postgres advisory-lock leadership and OTel/Sentry init
+```
+
+Files staged: `src/modules/platform/infrastructure/scheduler-leader.ts`,
+`src/modules/platform/infrastructure/observability.ts`, `instrumentation.ts`,
+`app/scheduler/recurring-job-runner.ts`, `tests/unit/recurring-job-runner.test.ts`, `package.json`,
+`package-lock.json`.
+
+---
+
+## Task 7: Release pipeline and secrets-manager wiring
 
 Owner: infra implementer
 Estimated: 5 min
 
 ### Files
 
-- Create: `scripts/backup-postgres.sh`, `docs/runbooks/backup-restore.md`
-- Modify: none
+- Create: `.github/workflows/release.yml`
+- Modify: `Dockerfile`
 - Delete: none
 
 ### Step 1: Write the artifacts
+
+Modify `Dockerfile` — bake the public site origin at build time (`NEXT_PUBLIC_*` is inlined by
+`next build`), so the `builder` stage gains two lines:
+
+```dockerfile
+FROM base AS builder
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+```
+
+File: `.github/workflows/release.yml`
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    name: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: ref
+        run: echo "image=${REGISTRY}/${IMAGE_NAME}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.ref.outputs.image }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=https://okkhor.org
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  migrate:
+    name: migrate-once
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Download production secrets from Doppler
+        run: |
+          curl -sSLf https://cli.doppler.com/install.sh | sh
+          doppler secrets download --no-file --format env --project okkhor --config prd > .env.production
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+
+      - name: Apply migrations once against Neon
+        run: |
+          set -a
+          . ./.env.production
+          set +a
+          npm run db:migrate
+
+  roll-node-sg:
+    name: roll-node-sg
+    needs: migrate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Drain the Singapore pool
+        run: |
+          curl -sSf -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/load_balancers/pools/${CF_POOL_SG}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":false}'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_POOL_SG: ${{ secrets.CF_POOL_SG }}
+
+      - name: Deploy the new image to node-sg
+        uses: appleboy/ssh-action@v1
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          IMAGE_REF: ${{ needs.build.outputs.image }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN_SG }}
+        with:
+          host: ${{ secrets.NODE_SG_HOST }}
+          username: deploy
+          key: ${{ secrets.NODE_SG_SSH_KEY }}
+          envs: DOPPLER_TOKEN,IMAGE_REF,RELEASE_TAG,CLOUDFLARE_TUNNEL_TOKEN
+          script: |
+            set -euo pipefail
+            cd /opt/okkhor
+            git fetch --tags origin
+            git checkout --force "$RELEASE_TAG"
+            doppler secrets download --no-file --format env --project okkhor --config prd > .env.node
+            printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "$CLOUDFLARE_TUNNEL_TOKEN" >> .env.node
+            chmod 600 .env.node
+            docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node pull app
+            docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node up -d --no-deps app
+            cid="$(docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node ps -q app)"
+            for attempt in $(seq 1 30); do
+              if [ "$(docker inspect --format '{{.State.Health.Status}}' "$cid")" = "healthy" ]; then exit 0; fi
+              sleep 2
+            done
+            exit 1
+
+      - name: Restore the Singapore pool
+        run: |
+          curl -sSf -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/load_balancers/pools/${CF_POOL_SG}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":true}'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_POOL_SG: ${{ secrets.CF_POOL_SG }}
+
+  roll-node-in:
+    name: roll-node-in
+    needs: roll-node-sg
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Drain the Mumbai pool
+        run: |
+          curl -sSf -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/load_balancers/pools/${CF_POOL_IN}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":false}'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_POOL_IN: ${{ secrets.CF_POOL_IN }}
+
+      - name: Deploy the new image to node-in
+        uses: appleboy/ssh-action@v1
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          IMAGE_REF: ${{ needs.build.outputs.image }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN_IN }}
+        with:
+          host: ${{ secrets.NODE_IN_HOST }}
+          username: deploy
+          key: ${{ secrets.NODE_IN_SSH_KEY }}
+          envs: DOPPLER_TOKEN,IMAGE_REF,RELEASE_TAG,CLOUDFLARE_TUNNEL_TOKEN
+          script: |
+            set -euo pipefail
+            cd /opt/okkhor
+            git fetch --tags origin
+            git checkout --force "$RELEASE_TAG"
+            doppler secrets download --no-file --format env --project okkhor --config prd > .env.node
+            printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "$CLOUDFLARE_TUNNEL_TOKEN" >> .env.node
+            chmod 600 .env.node
+            docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node pull app
+            docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node up -d --no-deps app
+            cid="$(docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node ps -q app)"
+            for attempt in $(seq 1 30); do
+              if [ "$(docker inspect --format '{{.State.Health.Status}}' "$cid")" = "healthy" ]; then exit 0; fi
+              sleep 2
+            done
+            exit 1
+
+      - name: Restore the Mumbai pool
+        run: |
+          curl -sSf -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/load_balancers/pools/${CF_POOL_IN}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"enabled":true}'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_POOL_IN: ${{ secrets.CF_POOL_IN }}
+
+  verify:
+    name: verify
+    needs:
+      - roll-node-sg
+      - roll-node-in
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe the public hostname
+        run: |
+          set -euo pipefail
+          curl -fsS https://okkhor.org/api/health/ready
+          curl -fsSI https://okkhor.org/robots.txt
+          curl -fsSI https://okkhor.org/sitemap.xml
+          curl -fsSI https://okkhor.org/manifest.webmanifest
+          curl -fsSI https://okkhor.org/favicon.ico
+```
+
+### Step 2: Validate
+
+Command: `docker build --build-arg NEXT_PUBLIC_SITE_URL=https://okkhor.org -t okkhor:plan-check .`
+
+### Step 3: Expected output
+
+The build completes through all five stages and tags `okkhor:plan-check` locally, proving the new
+`ARG`/`ENV` lines did not break the build.
+
+### Step 4: Verify
+
+```bash
+Get-ChildItem .github/workflows/release.yml | Select-Object Name
+Select-String -Path Dockerfile -Pattern "ARG NEXT_PUBLIC_SITE_URL"
+Select-String -Path .github/workflows/release.yml -Pattern "CF_TUNNEL_TOKEN_SG"
+```
+
+Expect `release.yml` listed, one `ARG NEXT_PUBLIC_SITE_URL` match, and one `CF_TUNNEL_TOKEN_SG` match.
+`ci.yml` is unchanged and stays the pull-request gate.
+
+### Step 5: Commit
+
+Message:
+
+```
+ci(release): add the migrate-once, roll-node, and verify release pipeline
+```
+
+Files staged: `.github/workflows/release.yml`, `Dockerfile`.
+
+---
+
+## Task 8: Observability alerts and runbook
+
+Owner: maintainer
+Estimated: 5 min
+
+### Files
+
+- Create: `docs/runbooks/observability.md`
+- Modify: none
+- Delete: none
+
+### Step 1: Preconditions
+
+Task 3 created the Grafana Cloud, Sentry, and uptime-monitor accounts and recorded `SENTRY_DSN`,
+`GRAFANA_OTLP_ENDPOINT`, and `GRAFANA_OTLP_AUTH`. This task configures their alerts and documents how
+the app and the collector (Task 5) point at them.
+
+### Step 2: Command — configure alerts and write the runbook
+
+Configure the alerts the runbook lists (uptime monitor, Cloudflare LB pool health, Sentry issue
+threshold). Then write the runbook.
+
+File: `docs/runbooks/observability.md`
+
+```markdown
+# Observability
+
+## What emits what
+
+- **Traces** — the app's OpenTelemetry SDK exports OTLP/HTTP to the local `otel-collector` service on
+  each node (`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`), which forwards to Grafana
+  Cloud (`GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_AUTH`). The Singapore↔app and app→Neon hops appear as
+  spans, so cross-region database latency is visible.
+- **Errors** — Sentry (`SENTRY_DSN`) captures exceptions from both nodes.
+- **Logs** — container `json-file` logs stay on the node; `docker compose logs app` is the first stop.
+- **Availability** — the external uptime monitor polls `https://okkhor.org/api/health/ready` and the
+  Cloudflare load balancer polls each tunnel origin with the same path.
+
+## Alerts to configure
+
+- Uptime monitor: alert after two consecutive failed probes.
+- Cloudflare load balancer: the pool with a down origin is the failover signal; watch it in the LB
+  analytics view.
+- Sentry: alert on any new issue with more than five events in five minutes.
+
+## Where the credentials live
+
+`SENTRY_DSN`, `GRAFANA_OTLP_ENDPOINT`, and `GRAFANA_OTLP_AUTH` are read from the secrets manager at
+deploy time by `release.yml`; `OTEL_EXPORTER_OTLP_ENDPOINT` is fixed to `http://otel-collector:4318`
+by the node Compose, not the secret store. Nothing is committed and no node holds a long-lived copy
+beyond the runtime `.env.node` (mode 600).
+```
+
+### Step 3: Expected output
+
+`docs/runbooks/observability.md` exists; the uptime monitor and the three alert rules are configured;
+the uptime monitor shows the endpoint pending until Task 11.
+
+### Step 4: Verify
+
+```bash
+Select-String -Path docs/runbooks/observability.md -Pattern "^# Observability"
+```
+
+Expect one heading match.
+
+### Step 5: Commit
+
+Message:
+
+```
+docs(runbooks): add the observability runbook for traces, errors, and uptime
+```
+
+Files staged: `docs/runbooks/observability.md`.
+
+---
+
+## Task 9: Portability export and backup/restore runbook
+
+Owner: infra implementer
+Estimated: 5 min
+
+### Files
+
+- Create: none
+- Modify: `scripts/backup-postgres.sh`, `docs/runbooks/backup-restore.md`
+- Delete: none
+
+### Step 1: Write the artifacts
+
+Neon owns backups and point-in-time recovery, so the in-container `pg_dump` script is no longer the
+backup mechanism. It becomes an on-demand **portability export** run against Neon.
 
 File: `scripts/backup-postgres.sh`
 
@@ -441,55 +1159,55 @@ File: `scripts/backup-postgres.sh`
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Retained Postgres backup for the self-hosted production stack.
-# Run from the repository root on the host: bash scripts/backup-postgres.sh
-BACKUP_DIR="${BACKUP_DIR:-/var/backups/okkhor}"
+# Portability export for the HA production stack.
+#
+# Neon owns backups and point-in-time recovery; this script is NOT the backup mechanism. It writes a
+# portable logical dump you can load into any Postgres — for a migration rehearsal or as an off-Neon
+# escape hatch. Run it with DATABASE_URL pointing at the Neon pooled endpoint:
+#   set -a; . /opt/okkhor/.env.node; set +a; bash scripts/backup-postgres.sh
+EXPORT_DIR="${EXPORT_DIR:-/var/backups/okkhor}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-TARGET="${BACKUP_DIR}/okkhor-${STAMP}.dump"
+TARGET="${EXPORT_DIR}/okkhor-${STAMP}.dump"
 
-mkdir -p "${BACKUP_DIR}"
+: "${DATABASE_URL:?Set DATABASE_URL (Neon pooled endpoint) before running}"
 
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production \
-  exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > "${TARGET}"
+mkdir -p "${EXPORT_DIR}"
 
-find "${BACKUP_DIR}" -name 'okkhor-*.dump' -type f -mtime "+${RETENTION_DAYS}" -delete
+docker run --rm -e DATABASE_URL postgres:17-alpine \
+  sh -c 'pg_dump "$DATABASE_URL" -Fc' > "${TARGET}"
 
-echo "Backup written: ${TARGET}"
+find "${EXPORT_DIR}" -name 'okkhor-*.dump' -type f -mtime "+${RETENTION_DAYS}" -delete
+
+echo "Portability export written: ${TARGET}"
 ```
 
 File: `docs/runbooks/backup-restore.md`
 
 ```markdown
-# Backup & Restore
+# Backup, Restore & Portability
 
-## Backup
+## Backups (Neon-owned)
 
-The stack is backed up by `scripts/backup-postgres.sh`, which runs `pg_dump -Fc` inside the
-`postgres` container and writes a dated dump to `/var/backups/okkhor`, deleting dumps older than
-14 days.
+Neon owns production backups and point-in-time recovery. There is no in-stack `pg_dump` cron: the
+database is not a container on the app host, and the app nodes never back it up.
 
-Install the daily job on the host:
+- Confirm the retention and PITR window in the Neon console.
+- To recover, use Neon **Restore** to branch from a timestamp before the incident, then repoint
+  `DATABASE_URL` at the restored branch (or promote it) in the secrets manager and redeploy.
 
-    0 3 * * * cd /opt/okkhor && /usr/bin/bash scripts/backup-postgres.sh >> /var/log/okkhor-backup.log 2>&1
+## Portability export
 
-Redis holds cache and ephemeral state only (ADR-005) and is intentionally not backed up.
+`scripts/backup-postgres.sh` writes a portable `pg_dump -Fc` snapshot of Neon to `/var/backups/okkhor`
+with 14-day retention. It exists for migration rehearsal and as an off-Neon escape hatch, not for
+routine recovery.
 
-## Restore
+    set -a; . /opt/okkhor/.env.node; set +a
+    bash scripts/backup-postgres.sh
 
-    1. Stop the app so no writes race the restore:
-       docker compose -f infrastructure/docker-compose.prod.yml stop app caddy
-    2. Restore the newest dump:
-       docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production \
-         exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
-         < /var/backups/okkhor/okkhor-YYYYMMDDTHHMMSSZ.dump
-    3. Restart:
-       docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d
+## Restore drill
 
-## Rehearsal
-
-Quarterly, restore the newest dump into a scratch database (`okkhor_restore_test`) and run
+Quarterly, load the newest export into a scratch database and run
 `SELECT count(*) FROM schema_migrations;` to confirm the migration ledger is populated.
 ```
 
@@ -505,96 +1223,24 @@ No output, exit code `0` (syntax valid).
 
 ```bash
 Get-ChildItem docs/runbooks/backup-restore.md, scripts/backup-postgres.sh | Select-Object Name
+Select-String -Path docs/runbooks/backup-restore.md -Pattern "Neon owns backups"
 ```
 
-Expect both file names listed.
+Expect both file names listed and one `Neon owns backups` match.
 
 ### Step 5: Commit
 
 Message:
+
 ```
-feat(infra): add retained Postgres backup script and restore runbook
+docs(infra): reframe the Postgres backup script as a Neon portability export
 ```
 
-Files staged: `scripts/backup-postgres.sh`, `docs/runbooks/backup-restore.md`
+Files staged: `scripts/backup-postgres.sh`, `docs/runbooks/backup-restore.md`.
 
 ---
 
-## Task 6: Production secrets and environment file
-
-Owner: maintainer
-Estimated: 5 min
-
-### Files
-
-- Create: `/opt/okkhor/.env.production` on the host (never committed)
-- Modify: none
-- Delete: none
-
-### Step 1: Preconditions
-
-The Cloudflare prerequisites (Task 3) are done and the VPS host from Task 2 holds the cloned repo. All
-secrets are generated on the host, never on a developer laptop.
-
-### Step 2: Command — generate secrets and write `.env.production`
-
-```bash
-cd /opt/okkhor
-AUTH_JWT_SECRET="$(openssl rand -hex 32)"
-POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-umask 077
-cat > .env.production <<EOF
-NEXT_PUBLIC_SITE_URL=https://okkhor.org
-AUTH_JWT_SECRET=${AUTH_JWT_SECRET}
-POSTGRES_USER=okkhor
-POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-POSTGRES_DB=okkhor
-DATABASE_URL=postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor
-REDIS_URL=redis://redis:6379
-EPHEMERAL_STORAGE_DRIVER=redis
-MEDIA_OBJECT_DRIVER=r2
-R2_ACCOUNT_ID=REPLACE_WITH_R2_ACCOUNT_ID
-R2_ACCESS_KEY_ID=REPLACE_WITH_R2_ACCESS_KEY_ID
-R2_SECRET_ACCESS_KEY=REPLACE_WITH_R2_SECRET_ACCESS_KEY
-R2_BUCKET=okkhor-media
-R2_PUBLIC_BASE_URL=REPLACE_WITH_R2_PUBLIC_BASE_URL
-AI_SUMMARY_DRIVER=auto
-GEMINI_API_KEY=
-NOTIFICATION_CHANNEL_DRIVER=log
-OPERATIONAL_SCHEDULER_ENABLED=true
-BOOTSTRAP_ADMIN_PHONE=REPLACE_WITH_ADMIN_PHONE
-BOOTSTRAP_ADMIN_PASSWORD=REPLACE_WITH_ADMIN_PASSWORD
-BOOTSTRAP_ADMIN_NAME=Okkhor Administrator
-EOF
-chmod 600 .env.production
-```
-
-Replace every `REPLACE_WITH_*` value with the real credential before continuing; leave
-`AI_SUMMARY_DRIVER=auto`, `GEMINI_API_KEY=`, and `NOTIFICATION_CHANNEL_DRIVER=log` for a first
-launch, then raise them when the Gemini key and notification webhooks are available.
-
-### Step 3: Expected output
-
-`.env.production` exists with mode `600`; `AUTH_JWT_SECRET` is 64 hex characters.
-
-### Step 4: Verify
-
-```bash
-cd /opt/okkhor && stat -c '%a %n' .env.production && grep -c REPLACE_WITH .env.production
-```
-
-Expect `600 .env.production` and a count of `0` once every value is replaced.
-
-### Step 5: Commit
-
-Message: none — `.env.production` is host state and is git-ignored
-(`.gitignore` → `.env.*`).
-
-Files staged: none.
-
----
-
-## Task 7: Data setup — migrate, verify, bootstrap admin
+## Task 10: Promotion to `main` and the `v0.1.0` tag
 
 Owner: maintainer
 Estimated: 5 min
@@ -607,48 +1253,52 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-`.env.production` is complete (Task 6) and the postgres service is up on the host.
+Tasks 1–9 are committed on `development`; `ci.yml` is green on the branch tip. The tag is the release
+artifact, so it is cut only after every code and infrastructure change has landed.
 
-### Step 2: Command — bring up Postgres, migrate, verify, bootstrap
+### Step 2: Command — promote `development` to `main`, then tag
 
 ```bash
-cd /opt/okkhor
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d postgres
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production run --rm migrate
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production run --rm \
-  app node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js --help
-npm ci
-set -a; . ./.env.production; set +a
-npm run db:verify:postgres
-npm run db:bootstrap-admin
+git checkout development
+git push origin development
+gh pr create --base main --head development --title "promote: HA multi-node production go-live" --body-file .github/pull_request_template.md
+gh pr checks --watch
+gh pr merge --squash --delete-branch=false
+git checkout main
+git pull --ff-only origin main
+git tag -a v0.1.0 -m "Release v0.1.0 — Okkhor Bilingual Research Archive, Scholar OS & Admin Console"
+git push origin v0.1.0
+gh release create v0.1.0 --generate-notes --title "v0.1.0 — Okkhor Launch Release"
 ```
 
 ### Step 3: Expected output
 
-The `migrate` run prints `Migrating files:` and each migration name wrapped in `### MIGRATION` /
-`###` markers with no error; `db:verify:postgres` prints its check list ending in a success
-summary;
-`db:bootstrap-admin` prints a created-or-existing admin line and is safe to re-run.
+The PR checks finish green (`repository-standards`, `static-analysis`, `tests`,
+`postgres-integration`, `build`, `dependency-audit`); the squash commit on `main` reads
+`promote: HA multi-node production go-live (#N)`; the tag push prints
+`* [new tag]  v0.1.0 -> v0.1.0`. Pushing the tag **triggers `release.yml`**, which migrates Neon,
+publishes the image, and rolls both nodes.
 
 ### Step 4: Verify
 
 ```bash
-cd /opt/okkhor
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production exec -T postgres \
-  psql -U okkhor -d okkhor -c "SELECT count(*) FROM schema_migrations;"
+git rev-list --left-right --count origin/main...origin/development
+git ls-remote --tags origin v0.1.0
+gh run list --workflow release.yml --limit 1
 ```
 
-Expect a count equal to the number of files in `migrations/` (26 at this revision).
+Expect `0  0` for the branch count, one `refs/tags/v0.1.0` line, and a running or completed `Release`
+workflow run.
 
 ### Step 5: Commit
 
-Message: none — database state, no repository change.
+Message: none — the promotion squash commit is created on the remote.
 
 Files staged: none.
 
 ---
 
-## Task 8: Launch and verify against the acceptance checklist
+## Task 11: First production deploy and admin bootstrap
 
 Owner: verifier
 Estimated: 5 min
@@ -661,111 +1311,216 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-DNS `A` record for `okkhor.org` points at the VPS public IPv4 from Task 2; ports `80`/`443` are
-open. Migrations and admin bootstrap are complete (Task 7).
+`release.yml` has run to completion for `v0.1.0`: its `migrate` job applied every migration to Neon
+exactly once, and its `roll-node-sg` and `roll-node-in` jobs brought both nodes to healthy. The
+bootstrap admin credentials exist in the secrets manager.
 
-### Step 2: Command — launch the full stack
+### Step 2: Command — start the full node stack, verify, then bootstrap the admin once
+
+`release.yml` rolls only the `app` service with `--no-deps`, so a **first** deploy has left the tunnel
+and collector unstarted. Bring the whole stack up once on each node, then probe all three hostnames:
 
 ```bash
-cd /opt/okkhor
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
-docker compose -f infrastructure/docker-compose.prod.yml ps
+for host in NODE_SG_HOST NODE_IN_HOST; do
+  ssh deploy@"$host" 'cd /opt/okkhor && docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node up -d'
+done
 curl -fsS https://okkhor.org/api/health/ready
-curl -fsSI https://okkhor.org/robots.txt
-curl -fsSI https://okkhor.org/sitemap.xml
-curl -fsSI https://okkhor.org/manifest.webmanifest
-curl -fsSI https://okkhor.org/favicon.ico
-curl -fsSI http://okkhor.org/ | Select-String -Pattern "301|308|location"
+curl -fsS https://sg.origin.okkhor.org/api/health/ready
+curl -fsS https://in.origin.okkhor.org/api/health/ready
+```
+
+Then run the idempotent admin bootstrap once against Neon from a machine with the project's secrets:
+
+```bash
+curl -sSLf https://cli.doppler.com/install.sh | sh
+doppler secrets download --no-file --format env --project okkhor --config prd > .env.production
+npm ci
+set -a; . ./.env.production; set +a
+npm run db:verify:postgres
+npm run db:bootstrap-admin
 ```
 
 ### Step 3: Expected output
 
-`docker compose ps` lists `postgres`, `redis`, `app`, `caddy` as `running`/`healthy`, and `migrate`
-as `exited (0)`. Health returns `{"status":"ready","database":"connected","checkedAt":"2026-12-02T10:00:00.000Z"}`. Each
-asset probe returns `HTTP/2 200`. The HTTP probe returns a `301`/`308` to `https://okkhor.org/`.
+All three readiness probes return
+`{"status":"ready","database":"connected","checkedAt":"..."}`. `db:verify:postgres` prints its check
+list ending in a success summary. `db:bootstrap-admin` prints a created-or-existing admin line and is
+safe to re-run.
 
 ### Step 4: Verify
 
-Sign in at `https://okkhor.org/auth` with the Task 6 bootstrap admin phone and password; confirm the
-archive loads with cover images and the watch surface plays; confirm the browser padlock shows a
-valid Let's Encrypt certificate and the `strict-transport-security` header is present.
+```bash
+psql "$(doppler secrets get DATABASE_URL --plain --project okkhor --config prd)" -c "SELECT count(*) FROM schema_migrations;"
+ssh deploy@NODE_SG_HOST 'cd /opt/okkhor && docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node ps'
+```
+
+Expect the migration count to equal the number of files in `migrations/` (29 at this revision), and —
+on each node — `cloudflared`, `app`, and `otel-collector` all `running`/`healthy`.
 
 ### Step 5: Commit
 
-Message: none — deployment state, no repository change.
+Message: none — deployment and database state, no repository change.
 
 Files staged: none.
 
 ---
 
-## Task 9: Document the hardened path
+## Task 12: Acceptance and failover drill
+
+Owner: verifier
+Estimated: 5 min
+
+### Files
+
+- Create: none
+- Modify: none
+- Delete: none
+
+### Step 1: Preconditions
+
+Both nodes serve traffic (Task 11) and the Cloudflare load balancer has two healthy pools.
+
+### Step 2: Command — run the acceptance checklist and the failover drill
+
+```bash
+curl -fsS https://okkhor.org/api/health/ready
+curl -fsSI https://okkhor.org/robots.txt
+curl -fsSI http://okkhor.org/ | Select-String -Pattern "301|308|location"
+curl -fsSI https://okkhor.org/ | Select-String -Pattern "strict-transport-security"
+curl -fsSI https://media.okkhor.org/ | Select-String -Pattern "HTTP/|cf-cache-status"
+```
+
+Then, in the Cloudflare dashboard, **disable the `node-sg` pool** and confirm the public host stays up;
+re-enable it and confirm both origins return. Finally, exceed the login limit against the public host,
+then repeat the attempt through the other node's origin to confirm the limit is global.
+
+### Step 3: Expected output
+
+Readiness returns `{"status":"ready",...}`; each asset probe returns `HTTP/2 200`; the HTTP probe
+returns a `301`/`308` to `https://okkhor.org/`; the HTTPS response carries
+`strict-transport-security`; the media host answers with a `cf-cache-status` header. During the drill
+the site returns no user-visible error, and the login limit is enforced regardless of which node
+answers.
+
+### Step 4: Verify
+
+- **Failover:** with one pool disabled, `curl -fsS https://okkhor.org/api/health/ready` still returns
+  `ready`, and the load-balancer analytics show traffic on the surviving pool only.
+- **Migration gate:** exactly one `Release` run applied the migrations; `schema_migrations` shows the
+  current count; neither node ran `node-pg-migrate` (the node stack has no `migrate` service).
+- **Scheduler:** `docker compose logs app` on both nodes shows at most one
+  `[scheduler] Ran job` line per interval — the advisory-lock leader held the tick.
+
+### Step 5: Commit
+
+Message: none — verification only, no repository change.
+
+Files staged: none.
+
+---
+
+## Task 13: HA operations runbook and production configuration reference
 
 Owner: docs writer
 Estimated: 5 min
 
 ### Files
 
-- Create: none
+- Create: `docs/runbooks/ha-operations.md`
 - Modify: `docs/runbooks/production-cutover.md`, `docs/configuration.md`
 - Delete: none
 
 ### Step 1: Preconditions
 
-Tasks 4, 5, and 8 are complete, so the documented commands match the shipped stack.
+Tasks 5 through 12 are complete, so the documented commands match the shipped topology.
 
-### Step 2: Command — apply the doc edits
+### Step 2: Command — write the HA runbook and correct the two existing documents
 
-In `docs/runbooks/production-cutover.md`, replace section 3 "Launch Production Stack" with:
+File: `docs/runbooks/ha-operations.md`
+
+```markdown
+# HA Operations
+
+## Topology
+
+Two app nodes (`node-sg`, `node-in`) run the same standalone image, reachable only through
+outbound Cloudflare Tunnels. A Cloudflare Load Balancer with one pool per node serves
+`okkhor.org`, polls `GET /api/health/ready`, and fails traffic over automatically. Data lives in
+Neon Postgres (Singapore) and Upstash Redis. No node accepts inbound traffic except SSH.
+
+## Failover drill
+
+1. In **Traffic → Load Balancing**, disable the pool you want to drain.
+2. Confirm `curl -fsS https://okkhor.org/api/health/ready` still returns `ready`.
+3. Re-enable the pool and confirm both origins report healthy.
+
+## Release and rollback
+
+A release is a tag push. `release.yml` migrates Neon once, publishes the image, then rolls
+`node-sg` followed by `node-in`, draining each pool while its node restarts. Migrations must be
+**expand/contract** (add nullable, backfill, switch reads, drop later) so the previous image still
+runs on the new schema.
+
+- **Rollback:** redeploy the previous image by re-running `Release` for the earlier tag. Because
+  migrations are backward-compatible, no database restore is needed within the same release.
+- **Faulty migration:** restore from a Neon PITR point before the release, then redeploy.
+
+## Node operations
+
+    cd /opt/okkhor
+    docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node ps
+    docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node logs -f app
+
+Shared secrets are pulled from the secrets manager on every deploy and the node's Cloudflare tunnel
+token is appended from a GitHub Actions secret; `.env.node` (mode 600) is regenerated by `release.yml`
+and is never edited by hand.
+```
+
+Replace sections 3 and 6 of `docs/runbooks/production-cutover.md` with:
 
 ```markdown
 ## 3. Launch Production Stack
 
-The stack starts Caddy (TLS edge on 80/443), a one-shot `migrate` service, `app`, `postgres`, and
-`redis`. The `app` service runs a single replica because the ADR-008 scheduler is in-process.
+Each node runs `infrastructure/docker-compose.prod.yml`: `cloudflared` (outbound tunnel), `app`, and
+`otel-collector`. There is no `postgres`, `redis`, `caddy`, or `migrate` service and no published
+host port — the database is Neon, the cache is Upstash, and TLS terminates at the Cloudflare edge.
 
 ```bash
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
+export IMAGE_REF=ghcr.io/ahsannahab919-ux/okkhor:RELEASE_SHA
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node up -d
 ```
 
-The `app` service waits on `migrate` completing successfully, so migrations always precede traffic.
-```
+Migrations run once in CI (`release.yml`), never on a node.
 
-Append a new section to `docs/runbooks/production-cutover.md`:
-
-```markdown
 ## 6. Rollback
 
-If a release regresses after launch:
-
-```bash
-docker compose -f infrastructure/docker-compose.prod.yml down
-git checkout v0.1.0
-docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
+Re-run the `Release` workflow for the previous tag. The pipeline redeploys the older image to both
+nodes; because migrations are backward-compatible, the older image runs on the current schema. If a
+migration itself is faulty, restore a Neon PITR branch first (see `backup-restore.md`).
 ```
 
-Migrations are forward-only. If the rollback crosses a migration boundary, restore the pre-deploy
-dump first (see `backup-restore.md`) rather than running `node-pg-migrate down` in production.
-```
-
-In `docs/configuration.md`, add a production subsection:
+Replace the `## Production (Docker Compose)` section of `docs/configuration.md` with:
 
 ```markdown
 ## Production (Docker Compose)
 
-Production runs `infrastructure/docker-compose.prod.yml` with `.env.production` (mode 600, never
-committed). The app runs a single replica because `OPERATIONAL_SCHEDULER_ENABLED=true` starts the
-in-process ADR-008 scheduler. Caddy terminates TLS and reaches `app:3000` over the Compose network;
-`app` publishes no host port. Backups run daily via `scripts/backup-postgres.sh` (see
-`docs/runbooks/backup-restore.md`).
+Production runs two app nodes, each starting `infrastructure/docker-compose.prod.yml` with a
+per-node `.env.node` (mode 600, regenerated from the secrets manager on every deploy). The node
+stack is `cloudflared` + `app` + `otel-collector`; there is no in-stack Postgres, Redis, Caddy, or
+migrate. `DATABASE_URL` points at the Neon pooled endpoint (`DB_SSL=require`, `DB_POOL_MAX=5`), and
+`REDIS_URL` at Upstash (`rediss://`). `OPERATIONAL_SCHEDULER_ENABLED=true` on both nodes; the
+current leader is chosen by a Postgres advisory lock. Migrations run once in CI, and Neon owns
+backups — see `docs/runbooks/backup-restore.md`.
 ```
 
 ### Step 3: Expected output
 
-Both files save with the new sections present and no broken heading order.
+All three files save with the new or replaced sections and no broken heading order.
 
 ### Step 4: Verify
 
 ```bash
+Select-String -Path docs/runbooks/ha-operations.md -Pattern "^# HA Operations"
 Select-String -Path docs/runbooks/production-cutover.md -Pattern "^## 6. Rollback"
 Select-String -Path docs/configuration.md -Pattern "^## Production"
 ```
@@ -775,45 +1530,46 @@ Expect one match in each file.
 ### Step 5: Commit
 
 Message:
+
 ```
-docs(runbooks): document the hardened Compose go-live, rollback, and production env
+docs(runbooks): document the HA multi-node topology, failover drill, and production env
 ```
 
-Files staged: `docs/runbooks/production-cutover.md`, `docs/configuration.md`
+Files staged: `docs/runbooks/ha-operations.md`, `docs/runbooks/production-cutover.md`,
+`docs/configuration.md`.
 
 ---
 
-## Task 10: Media CDN — Cloudflare custom domain in front of R2
+## Task 14: Media CDN — Cloudflare custom domain in front of R2
 
 Owner: infra implementer
 Estimated: 5 min
 
 ### Files
 
-- Create: none (Cloudflare dashboard state and host `.env.production` state)
+- Create: none (Cloudflare dashboard state and secrets-manager state)
 - Modify: `next.config.ts`
 - Delete: none
 
 ### Step 1: Preconditions
 
-The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 6), the `okkhor.org` zone is
-active on Cloudflare (Task 3), and DNS for the apex already points at the VPS (Task 2/Task 8). Local
-development keeps `MEDIA_OBJECT_DRIVER=auto`, which degrades to the in-memory object store when R2
-is unconfigured — the CDN is a production-only concern and needs nothing locally.
+The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 4), and the `okkhor.org` zone is
+active on Cloudflare. Local development keeps `MEDIA_OBJECT_DRIVER=auto`, which degrades to the
+in-memory object store when R2 is unconfigured — the CDN is a production-only concern.
 
 ### Step 2: Command — attach the custom domain, then allow-list it in `next.config.ts`
 
 In the Cloudflare dashboard, open R2 → `okkhor-media` → Settings → Custom Domains → Connect Domain,
-enter `media.okkhor.org`, and let Cloudflare create the proxied CNAME. This fronts the bucket with
-the Cloudflare edge (cache + TLS, zero egress). Then in the production env file on the host:
+enter `media.okkhor.org`, and let Cloudflare create the proxied CNAME. Then set the public base URL in
+the secrets manager:
 
 ```bash
-cd /opt/okkhor
-sed -i 's|^R2_PUBLIC_BASE_URL=.*|R2_PUBLIC_BASE_URL=https://media.okkhor.org|' .env.production
+doppler secrets set R2_PUBLIC_BASE_URL="https://media.okkhor.org" --project okkhor --config prd
 ```
 
-File: `next.config.ts` — the `images` block must allow-list the media host, or `next/image` throws
-for any cover served from the custom domain:
+File: `next.config.ts` — the `images` block already allow-lists the media host (committed on
+`development`), so this task only corrects the stale breadcrumb comment that still points at the old
+single-VPS plan's task number (`Task 10`) and confirms the block matches:
 
 ```ts
 images: {
@@ -837,18 +1593,19 @@ curl -fsSI https://media.okkhor.org/ | Select-String -Pattern "HTTP/|cf-cache-st
 npx tsc --noEmit
 ```
 
-Expect an `HTTP/2` response with a `cf-cache-status` header (the edge is serving the host) and a
-clean `tsc` run. Then load the archive and confirm a cover renders from `media.okkhor.org`; request
-the same cover with an unlisted host to confirm `next/image` still rejects it.
+Expect an `HTTP/2` response with a `cf-cache-status` header and a clean `tsc` run. Then load the
+archive and confirm a cover renders from `media.okkhor.org`; request the same cover with an unlisted
+host to confirm `next/image` still rejects it.
 
 ### Step 5: Commit
 
 Message:
+
 ```
-feat(media): allow-list the Cloudflare-fronted R2 media host for next/image
+chore(media): align the next/image media-host allow-list comment with the HA plan
 ```
 
-Files staged: `next.config.ts`
+Files staged: `next.config.ts`.
 
 ---
 
