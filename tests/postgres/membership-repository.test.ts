@@ -9,8 +9,11 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
 
   beforeAll(async () => {
     process.env.MEMBERSHIP_STORAGE_DRIVER = "postgres";
+    // Under NODE_ENV=test the auth repository defaults to memory, which would leave the user
+    // missing from Postgres and trip the membership_payments_user_id_fkey constraint.
+    process.env.AUTH_STORAGE_DRIVER = "postgres";
     const result = await registerUser({
-      phoneNumber: "01710000001",
+      phoneNumber: `0171${String(Date.now()).slice(-7)}`,
       displayName: "Membership Test",
       password: "Okkhor2026",
       locale: "bn-BD",
@@ -21,6 +24,7 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
 
   afterAll(async () => {
     delete process.env.MEMBERSHIP_STORAGE_DRIVER;
+    delete process.env.AUTH_STORAGE_DRIVER;
     await closeSharedPostgresPool();
   });
 
