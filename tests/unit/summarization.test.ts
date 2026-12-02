@@ -5,6 +5,7 @@ import { createItemSchema, updateItemSchema } from "@/src/modules/content/domain
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { summarizeResearchItem } from "@/src/modules/summarization/application/summarization-service";
+import { resolveSummaryProviderName } from "@/src/modules/summarization/domain/summarization-config";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
 import {
   summarizeInputSchema,
@@ -13,6 +14,7 @@ import {
 import type { SummaryProvider } from "@/src/modules/summarization/domain/summarization-types";
 import { createFakeSummaryProvider } from "@/src/modules/summarization/infrastructure/fake-summary-provider";
 import { createGeminiSummaryProvider } from "@/src/modules/summarization/infrastructure/gemini-summary-provider";
+import { createOpenRouterSummaryProvider } from "@/src/modules/summarization/infrastructure/openrouter-summary-provider";
 import { getSummaryProvider } from "@/src/modules/summarization/infrastructure/summary-provider";
 
 const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"] };
@@ -55,6 +57,7 @@ describe("summary provider selection", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("AI_SUMMARY_DRIVER", "");
     vi.stubEnv("GEMINI_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
 
     expect(() => getSummaryProvider()).toThrowError(
       expect.objectContaining({ code: "AI_UNAVAILABLE", status: 503 }),
@@ -172,6 +175,70 @@ describe("gemini summary provider", () => {
     await expect(
       createGeminiSummaryProvider().summarize({ title: "T", abstract: "A", sourceLanguage: "en" }),
     ).rejects.toBeInstanceOf(SummarizationError);
+  });
+});
+
+describe("openrouter summary provider", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function chatBody(content: string): Response {
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+  }
+
+  it("sends the configured model with a JSON schema and parses the reply", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "or-key");
+    vi.stubEnv("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite");
+    const fetchMock = vi.fn().mockResolvedValue(chatBody(JSON.stringify({ summaryEn: "English", summaryBn: "বাংলা" })));
+
+    const result = await createOpenRouterSummaryProvider(fetchMock as unknown as typeof fetch).summarize({
+      title: "T",
+      abstract: "A",
+      sourceLanguage: "en",
+    });
+
+    expect(result).toEqual({ summaryEn: "English", summaryBn: "বাংলা" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer or-key");
+    const body = JSON.parse(String(init.body)) as { model: string; response_format: { type: string } };
+    expect(body.model).toBe("google/gemini-3.1-flash-lite");
+    expect(body.response_format.type).toBe("json_schema");
+  });
+
+  it("tolerates a fenced JSON reply", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(chatBody('```json\n{"summaryEn":"E","summaryBn":"B"}\n```'));
+
+    const result = await createOpenRouterSummaryProvider(fetchMock as unknown as typeof fetch).summarize({
+      title: "T",
+      abstract: "A",
+      sourceLanguage: "en",
+    });
+
+    expect(result).toEqual({ summaryEn: "E", summaryBn: "B" });
+  });
+
+  it("maps a non-ok response to AI_SUMMARY_FAILED", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("nope", { status: 401 }));
+
+    await expect(
+      createOpenRouterSummaryProvider(fetchMock as unknown as typeof fetch).summarize({
+        title: "T",
+        abstract: "A",
+        sourceLanguage: "en",
+      }),
+    ).rejects.toMatchObject({ code: "AI_SUMMARY_FAILED", status: 502 });
+  });
+
+  it("is preferred over Gemini when both keys are set in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AI_SUMMARY_DRIVER", "auto");
+    vi.stubEnv("GEMINI_API_KEY", "g-key");
+    vi.stubEnv("OPENROUTER_API_KEY", "or-key");
+
+    expect(resolveSummaryProviderName()).toBe("openrouter");
   });
 });
 

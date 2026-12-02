@@ -12,7 +12,7 @@
 8. Set `LIBRARY_STORAGE_DRIVER=postgres` (the example default) for durable per-member saved items ("My Library"); use `memory` only for non-durable local work.
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
-11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
+11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
 12. Set `DATABASE_URL` to your local PostgreSQL instance.
 13. Run `npm run db:migrate` before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
@@ -261,14 +261,36 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the public/CDN base URL when the bucket is fronted for public delivery
 - when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
+### `MEMBERSHIP_PAYMENT_PROVIDER`
+
+- supported values: `bkash` (default), `sslcommerz`, `stripe`
+- `bkash` uses bKash Tokenized Checkout and requires `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`
+- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/settings/billing?status=success|failed|cancelled`
+
+### `BKASH_BASE_URL`
+
+- default (blank): sandbox `https://tokenized.sandbox.bka.sh/v1.2.0-beta`
+- production: `https://tokenized.pay.bka.sh/v1.2.0-beta` with live merchant credentials; never use sandbox credentials in `prd`
+
 ### `AI_SUMMARY_DRIVER`
 
-- supported values: `auto`, `fake`, `gemini`
+- supported values: `auto`, `fake`, `openrouter`, `gemini`
 - selects the `summarization` module's provider (there is no repository or store)
 - `fake` forces the deterministic offline provider (no network); useful for local work and tests
+- `openrouter` forces the OpenRouter provider and requires `OPENROUTER_API_KEY`
 - `gemini` forces the Google Gemini provider and requires `GEMINI_API_KEY`
-- `auto` (the default) uses `fake` when `NODE_ENV=test`, `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a submit tries to summarize
+- `auto` (the default) uses `fake` when `NODE_ENV=test`, `openrouter` when `OPENROUTER_API_KEY` is present, then `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a submit tries to summarize
 - independent of the storage drivers above; only scholars/admins can trigger a summarization call (on submit)
+
+### `OPENROUTER_API_KEY`
+
+- the OpenRouter API key (https://openrouter.ai/keys) used by the `openrouter` provider; preferred over Gemini under `auto`
+- read in `src/modules/summarization/infrastructure/openrouter-summary-provider.ts`, `summarization-config.ts`, and reported (set / not set only) on `/admin/ai`
+
+### `OPENROUTER_MODEL`
+
+- the OpenRouter model slug; must support structured outputs (`response_format: json_schema`)
+- default: `google/gemini-3.1-flash-lite`
 
 ### `GEMINI_API_KEY`
 

@@ -22,7 +22,7 @@ Compose). The `app` service **fails to boot** in production when a hard-required
 | `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`). Leave blank to use the in-stack Redis |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
 | `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`). Pair with `NOTIFICATION_EMAIL_FROM` / `NOTIFICATION_SMS_SENDER` |
-| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`). `sslcommerz` (default) needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`; `stripe` needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`). `bkash` (default) needs `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_BASE_URL=https://tokenized.pay.bka.sh/v1.2.0-beta`; `sslcommerz` needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`; `stripe` needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | `NEXT_PUBLIC_CDN_BASE_URL` *(recommended)* | Public CDN origin fronting the R2 bucket for cover art (`§4.5`). Inlined at **build time** |
 | `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator account (run once; script is idempotent) |
 | `GEMINI_API_KEY` *(optional)* | Enables AI Bangla auto-summarization (`AI_SUMMARY_DRIVER=auto`) |

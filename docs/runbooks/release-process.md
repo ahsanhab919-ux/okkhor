@@ -40,4 +40,4 @@ Hotfix: branch `hotfix/*` from `main`, PR into `main`, then merge `main` back in
 
 ## Adding a secret
 
-Add it in Doppler to `dev`, `stg`, and `prd`. The next deploy picks it up. `NEXT_PUBLIC_*` values are baked in at build time, so they also need a redeploy.
+Add it in Doppler to `dev`, `stg`, and `prd`. The next deploy picks it up. `NEXT_PUBLIC_*` values are baked in at build time, so they also need a redeploy. Full procedure, token layout and rotation: [secrets-doppler.md](./secrets-doppler.md). Check parity with `npm run env:check`.
