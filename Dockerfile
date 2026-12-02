@@ -27,6 +27,9 @@ ENV HOSTNAME=0.0.0.0
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
 
+# ffmpeg powers the self-hosted HLS transcode runner (`§4.3`); it is the only consumer.
+RUN apk add --no-cache ffmpeg
+
 # Copy full production node_modules first so release hooks (node-pg-migrate + glob/jiti/yargs)
 # resolve cleanly inside the container, then overlay Next.js standalone output.
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
