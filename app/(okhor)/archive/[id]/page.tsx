@@ -6,12 +6,14 @@ import {
   listPublishedItems,
 } from "@/src/modules/content/application/content-service";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
+import { resolvePlaybackAccess } from "@/src/modules/episodes/application/playback-access";
 import type { ArchiveCardItem } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 import { resolvePlaybackSource } from "@/src/modules/experience/ui/consumer/playback-source";
 import { WatchTitleScreen } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { isItemSaved } from "@/src/modules/library/application/library-service";
+import { hasActiveAccess } from "@/src/modules/membership/application/access-service";
 import { getWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -100,6 +102,10 @@ export default async function ArchiveTitlePage({
       : Promise.resolve(undefined),
   ]);
 
+  const hasAccess = viewer ? await hasActiveAccess(viewer.user.id) : false;
+  const playback = episode ? resolvePlaybackAccess(episode, { hasActiveAccess: hasAccess }) : undefined;
+  const canWatch = playback?.allowed ?? false;
+
   // Only an unfinished position is worth resuming; device-local storage still takes precedence in
   // the player, so this is the cross-device fallback rather than an override.
   const resumeLimit = episode?.durationSeconds ? episode.durationSeconds * 0.95 : undefined;
@@ -164,10 +170,15 @@ export default async function ArchiveTitlePage({
         related={relatedRaw.map(toCard)}
         initialSaved={saved}
         isAuthenticated={Boolean(viewer)}
-        playback={resolvePlaybackSource({
-          videoProvider: episode?.videoProvider,
-          videoReference: episode?.videoReference,
-        })}
+        canWatch={canWatch}
+        playback={
+          canWatch
+            ? resolvePlaybackSource({
+                videoProvider: episode?.videoProvider,
+                videoReference: episode?.videoReference,
+              })
+            : { kind: "unavailable" }
+        }
         nextUp={
           nextUpItem
             ? {

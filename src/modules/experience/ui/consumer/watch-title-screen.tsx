@@ -67,6 +67,7 @@ export function WatchTitleScreen({
   related,
   initialSaved,
   isAuthenticated,
+  canWatch,
   playback,
   nextUp,
   episodeId,
@@ -77,6 +78,8 @@ export function WatchTitleScreen({
   related: ArchiveCardItem[];
   initialSaved: boolean;
   isAuthenticated: boolean;
+  /** The server's access decision for this title; `false` renders the lock even for a signed-in member. */
+  canWatch?: boolean;
   playback: PlaybackSource;
   nextUp?: { id: string; title: string; posterSrc: string };
   /** The published episode id, so the player can write account-backed progress. */
@@ -91,7 +94,10 @@ export function WatchTitleScreen({
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
 
-  const locked = title.accessLevel === "members_only" && !isAuthenticated;
+  const locked =
+    canWatch === undefined
+      ? title.accessLevel === "members_only" && !isAuthenticated
+      : !canWatch;
 
   const exportable = {
     id: title.id,
@@ -374,6 +380,8 @@ export function WatchTitleScreen({
               <form onSubmit={handleAddNote} className="mb-4 space-y-2">
                 <textarea
                   aria-label="Add a study note"
+                  id="study-note"
+                  name="study-note"
                   rows={3}
                   value={noteDraft}
                   onChange={(event) => setNoteDraft(event.target.value)}
