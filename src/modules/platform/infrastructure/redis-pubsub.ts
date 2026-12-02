@@ -170,7 +170,7 @@ let memorySubscriber: EventSubscriber | undefined;
 let redisPublisher: EventPublisher | undefined;
 let redisSubscriber: EventSubscriber | undefined;
 
-function useRedis(): boolean {
+function shouldUseRedis(): boolean {
   const driver = getDriver();
 
   if (driver === "memory") {
@@ -190,7 +190,7 @@ function useRedis(): boolean {
 }
 
 export function getEventPublisher(): EventPublisher {
-  if (useRedis()) {
+  if (shouldUseRedis()) {
     redisPublisher ??= createRedisPublisher();
 
     return redisPublisher;
@@ -202,7 +202,7 @@ export function getEventPublisher(): EventPublisher {
 }
 
 export function getEventSubscriber(): EventSubscriber {
-  if (useRedis()) {
+  if (shouldUseRedis()) {
     redisSubscriber ??= createRedisSubscriber();
 
     return redisSubscriber;
