@@ -44,7 +44,7 @@ The instance listens on `localhost:5432` with database `okkhor`, user `postgres`
 - start: `docker compose -f infrastructure/docker-compose.yml up -d redis`
 - stop: `docker compose -f infrastructure/docker-compose.yml down`
 
-The instance listens on `localhost:6379`. Persistence is deliberately disabled (no RDB snapshots, no AOF), because Redis holds cache and ephemeral state only and is never the source of truth (`ADR-005`).
+The instance listens on `localhost:6380` (container port `6379`, remapped on the host so it never clashes with another local Redis). Persistence is deliberately disabled (no RDB snapshots, no AOF), because Redis holds cache and ephemeral state only and is never the source of truth (`ADR-005`).
 
 ## Ephemeral State
 
@@ -323,7 +323,7 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `REDIS_URL`
 
 - Redis connection string for the ephemeral store (cache, rate-limit counters, and short-lived state)
-- local example: `redis://localhost:6379`
+- local example: `redis://localhost:6380`
 - never the source of truth; unset it to run without Redis
 
 ### `NOTIFICATION_CHANNEL_DRIVER`

@@ -27,7 +27,9 @@ services:
     # durable can quietly come to rely on this instance.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      # Host port 6380 (container stays 6379) so okkhor's Redis never clashes with another
+      # local Redis on 6379. The app reaches it via REDIS_URL=redis://localhost:6380.
+      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
