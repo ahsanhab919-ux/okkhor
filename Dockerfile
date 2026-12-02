@@ -9,6 +9,13 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 FROM base AS builder
+# `NEXT_PUBLIC_*` values are inlined into the client bundle at build time, so they must arrive as
+# build args (docker-compose.prod.yml passes them). `.dockerignore` keeps local `.env*` files out of
+# the context, so these args are the only source of the public origin and CDN base.
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_CDN_BASE_URL
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_CDN_BASE_URL=$NEXT_PUBLIC_CDN_BASE_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

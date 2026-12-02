@@ -4,15 +4,26 @@ This runbook covers deploying Okkhor with **PostgreSQL 17**, **Redis 7**, and **
 
 ## 1. Required Production Secrets
 
-Populate these environment variables in your deployment platform (or `.env.production` for Docker Compose):
+Start from the template and fill in every value marked REQUIRED:
+
+```bash
+cp infrastructure/.env.production.example .env.production
+```
+
+Populate these environment variables in your deployment platform (or `.env.production` for Docker
+Compose). The `app` service **fails to boot** in production when a hard-required value is missing:
 
 | Variable | Requirement |
 |---|---|
-| `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars |
-| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`) |
-| `DATABASE_URL` | Managed PostgreSQL 17 connection string (`DB_SSL=true` in managed cloud) |
-| `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`) |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2`) |
+| `POSTGRES_PASSWORD` | Password for the in-stack PostgreSQL 17 (compose default database) |
+| `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars (boot fails otherwise) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`). Inlined at **build time** — set before `up --build` |
+| `DATABASE_URL` | Managed PostgreSQL 17 connection string (`DB_SSL=true` in managed cloud). Leave blank to use the in-stack database |
+| `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`). Leave blank to use the in-stack Redis |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
+| `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`). Pair with `NOTIFICATION_EMAIL_FROM` / `NOTIFICATION_SMS_SENDER` |
+| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`). `sslcommerz` (default) needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`; `stripe` needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| `NEXT_PUBLIC_CDN_BASE_URL` *(recommended)* | Public CDN origin fronting the R2 bucket for cover art (`§4.5`). Inlined at **build time** |
 | `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator account (run once; script is idempotent) |
 | `GEMINI_API_KEY` *(optional)* | Enables AI Bangla auto-summarization (`AI_SUMMARY_DRIVER=auto`) |
 

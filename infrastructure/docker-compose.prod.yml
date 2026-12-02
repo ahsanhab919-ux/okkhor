@@ -68,6 +68,10 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        # `NEXT_PUBLIC_*` are inlined into the client bundle at build time (see Dockerfile).
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://okkhor.org}
+        NEXT_PUBLIC_CDN_BASE_URL: ${NEXT_PUBLIC_CDN_BASE_URL:-}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -99,6 +103,24 @@ services:
       NOTIFICATION_EMAIL_WEBHOOK_URL: ${NOTIFICATION_EMAIL_WEBHOOK_URL:-}
       NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
       OPERATIONAL_SCHEDULER_ENABLED: ${OPERATIONAL_SCHEDULER_ENABLED:-true}
+      # Realtime cross-device sync (§4.6) — Redis-backed in the stack.
+      EVENT_STREAM_DRIVER: ${EVENT_STREAM_DRIVER:-redis}
+      # Notification transport identity (§4.7); a gateway URL above is mandatory in production.
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-}
+      NOTIFICATION_SMS_SENDER: ${NOTIFICATION_SMS_SENDER:-}
+      # Payments (§4.1/§4.2) — required for membership checkout.
+      MEMBERSHIP_PAYMENT_PROVIDER: ${MEMBERSHIP_PAYMENT_PROVIDER:-sslcommerz}
+      SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID:-}
+      SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD:-}
+      SSLCOMMERZ_BASE_URL: ${SSLCOMMERZ_BASE_URL:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public CDN origin for cover art (§4.5); also inlined at build time via build.args.
+      NEXT_PUBLIC_CDN_BASE_URL: ${NEXT_PUBLIC_CDN_BASE_URL:-}
+      # Managed-Postgres TLS; leave off for the in-stack database.
+      DB_SSL: ${DB_SSL:-false}
+      DB_SSL_REJECT_UNAUTHORIZED: ${DB_SSL_REJECT_UNAUTHORIZED:-true}
+      APP_BASE_URL: ${APP_BASE_URL:-}
     logging:
       driver: json-file
       options:
