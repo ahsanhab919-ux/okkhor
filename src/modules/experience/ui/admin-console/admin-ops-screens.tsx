@@ -66,11 +66,17 @@ export function AdminAnalyticsConsoleScreen({
   topTags,
   communityCategories,
   verificationByStatus,
+  activationFunnel,
+  eventCounts,
+  sessionCount,
 }: {
   contentByStatus: { label: string; count: number }[];
   topTags: { tag: string; count: number }[];
   communityCategories: { category: string; count: number }[];
   verificationByStatus: { label: string; count: number }[];
+  activationFunnel: { step: string; count: number }[];
+  eventCounts: { label: string; count: number }[];
+  sessionCount: number;
 }) {
   return (
     <>
@@ -158,6 +164,41 @@ export function AdminAnalyticsConsoleScreen({
                   <span>{row.category}</span>
                   <span className="font-extrabold text-emerald-700 dark:text-emerald-400">{row.count}</span>
                 </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
+          <h2 className="font-headline font-bold text-base text-on-surface mb-4">
+            Activation Funnel · {sessionCount} sessions
+          </h2>
+          <div className="space-y-2.5">
+            {activationFunnel.map((row) => (
+              <div
+                key={row.step}
+                className="flex items-center justify-between p-3 rounded-xl bg-surface-container-low text-xs font-semibold"
+              >
+                <span className="capitalize">{row.step.replace(/_/g, " ")}</span>
+                <span className="font-extrabold text-primary">{row.count}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
+          <h2 className="font-headline font-bold text-base text-on-surface mb-4">Live Events</h2>
+          {eventCounts.length === 0 ? (
+            <p className="text-xs text-on-surface-variant">No events recorded in the last 30 days.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {eventCounts.map((row) => (
+                <span
+                  key={row.label}
+                  className="px-3 py-1.5 rounded-xl bg-surface-container-low text-xs font-bold text-on-surface"
+                >
+                  {row.label.replace(/_/g, " ")} · <span className="text-primary">{row.count}</span>
+                </span>
               ))}
             </div>
           )}
