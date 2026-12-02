@@ -1,3 +1,4 @@
+import { hasActiveAccess } from "@/src/modules/membership/application/access-service";
 import {
   activateFromProviderEvent,
   getMembershipState,
@@ -172,5 +173,46 @@ describe("membership service", () => {
     expect(result.status).toBe("updated");
     const state = await getMembershipState("user-1");
     expect(state.status).toBe("none");
+  });
+});
+
+describe("membership access service", () => {
+  beforeEach(() => {
+    resetMembershipStoreForTesting();
+  });
+
+  it("is true for a membership whose window is open", async () => {
+    await getMembershipRepository().upsertMembership({
+      userId: "user-1",
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(await hasActiveAccess("user-1")).toBe(true);
+  });
+
+  it("is false once the window has ended", async () => {
+    await getMembershipRepository().upsertMembership({
+      userId: "user-2",
+      accessStartsAt: "2020-01-01T00:00:00.000Z",
+      accessEndsAt: "2020-02-01T00:00:00.000Z",
+      updatedAt: "2020-01-01T00:00:00.000Z",
+    });
+    expect(await hasActiveAccess("user-2")).toBe(false);
+  });
+
+  it("is false when the membership is revoked", async () => {
+    await getMembershipRepository().upsertMembership({
+      userId: "user-3",
+      accessStartsAt: "2020-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      revokedAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(await hasActiveAccess("user-3")).toBe(false);
+  });
+
+  it("is false when no membership exists", async () => {
+    expect(await hasActiveAccess("user-4")).toBe(false);
   });
 });
