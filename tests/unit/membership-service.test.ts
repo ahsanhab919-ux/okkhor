@@ -1,4 +1,5 @@
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
+import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 
@@ -49,5 +50,28 @@ describe("membership repository (memory)", () => {
     });
     const record = await repo.getMembership("user-1");
     expect(record?.accessEndsAt).toBe("2026-03-03T00:00:00.000Z");
+  });
+});
+
+describe("payment provider selector", () => {
+  it("returns the stripe provider when its secret key is configured", () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_1";
+    expect(getPaymentProvider("stripe").name).toBe("stripe");
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+  });
+
+  it("throws a validation error for an unknown provider", () => {
+    expect(() => getPaymentProvider("paypal")).toThrowError(
+      expect.objectContaining({ code: "MEMBERSHIP_PROVIDER_INVALID" }),
+    );
+  });
+
+  it("throws when stripe is requested without configuration", () => {
+    delete process.env.STRIPE_SECRET_KEY;
+    expect(() => getPaymentProvider("stripe")).toThrowError(
+      expect.objectContaining({ code: "MEMBERSHIP_PROVIDER_INVALID" }),
+    );
   });
 });
