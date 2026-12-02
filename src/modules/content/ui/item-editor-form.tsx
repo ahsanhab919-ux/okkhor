@@ -43,6 +43,14 @@ export type ItemEditorFormLabels = {
   previewTitle: string;
   previewLead: string;
   continueToStudio: string;
+  paperDoi?: string;
+  paperAuthors?: string;
+  paperVenue?: string;
+  paperYear?: string;
+  paperPdfAssetId?: string;
+  paperPdfRedistributionAllowed?: string;
+  notesEn?: string;
+  notesBn?: string;
 };
 
 type ApiErrorShape = {
@@ -82,6 +90,14 @@ export function ItemEditorForm({ item, labels, locale = "en" }: ItemEditorFormPr
   const [sourceLanguage, setSourceLanguage] = useState(item?.sourceLanguage ?? "en");
   const [tags, setTags] = useState((item?.tags ?? []).join(", "));
   const [sourceUrl, setSourceUrl] = useState(item?.sourceUrl ?? "");
+  const [paperDoi, setPaperDoi] = useState(item?.paperDoi ?? "");
+  const [paperAuthors, setPaperAuthors] = useState((item?.paperAuthors ?? []).join(", "));
+  const [paperVenue, setPaperVenue] = useState(item?.paperVenue ?? "");
+  const [paperYear, setPaperYear] = useState(item?.paperYear ? String(item.paperYear) : "");
+  const [paperPdfAssetId, setPaperPdfAssetId] = useState(item?.paperPdfAssetId ?? "");
+  const [redistributionAllowed, setRedistributionAllowed] = useState(item?.paperPdfRedistributionAllowed ?? false);
+  const [notesEn, setNotesEn] = useState(item?.notesEn ?? "");
+  const [notesBn, setNotesBn] = useState(item?.notesBn ?? "");
   const [status, setStatus] = useState<AuthoringStatus>(initialAuthoringStatus(item));
   const [errorMessage, setErrorMessage] = useState("");
   const [aiSummaryEn, setAiSummaryEn] = useState("");
@@ -115,6 +131,16 @@ export function ItemEditorForm({ item, labels, locale = "en" }: ItemEditorFormPr
       status,
       // A blank Bangla summary is omitted: it is optional to save and generated on submit.
       ...(trimmedSummary ? { summaryBn: trimmedSummary } : {}),
+      ...(paperDoi.trim() ? { paperDoi: paperDoi.trim() } : {}),
+      ...(paperAuthors.split(",").map((author) => author.trim()).filter(Boolean).length > 0
+        ? { paperAuthors: paperAuthors.split(",").map((author) => author.trim()).filter(Boolean) }
+        : {}),
+      ...(paperVenue.trim() ? { paperVenue: paperVenue.trim() } : {}),
+      ...(Number.isFinite(Number.parseInt(paperYear, 10)) ? { paperYear: Number.parseInt(paperYear, 10) } : {}),
+      ...(paperPdfAssetId.trim() ? { paperPdfAssetId: paperPdfAssetId.trim() } : {}),
+      ...(redistributionAllowed ? { paperPdfRedistributionAllowed: true } : {}),
+      ...(notesEn.trim() ? { notesEn: notesEn.trim() } : {}),
+      ...(notesBn.trim() ? { notesBn: notesBn.trim() } : {}),
       ...(item ? { updatedAt: item.updatedAt } : {}),
     };
 
@@ -259,6 +285,76 @@ export function ItemEditorForm({ item, labels, locale = "en" }: ItemEditorFormPr
         <label className="field field--full">
           <span>{labels.sourceUrl}</span>
           <input name="sourceUrl" onChange={(event) => setSourceUrl(event.target.value)} value={sourceUrl} />
+        </label>
+
+        <label className="field">
+          <span>{labels.paperDoi ?? "DOI"}</span>
+          <input name="paperDoi" onChange={(event) => setPaperDoi(event.target.value)} value={paperDoi} />
+        </label>
+
+        <label className="field">
+          <span>{labels.paperVenue ?? "Paper venue"}</span>
+          <input name="paperVenue" onChange={(event) => setPaperVenue(event.target.value)} value={paperVenue} />
+        </label>
+
+        <label className="field">
+          <span>{labels.paperYear ?? "Paper year"}</span>
+          <input
+            inputMode="numeric"
+            name="paperYear"
+            onChange={(event) => setPaperYear(event.target.value)}
+            value={paperYear}
+          />
+        </label>
+
+        <label className="field">
+          <span>{labels.paperPdfAssetId ?? "PDF asset id"}</span>
+          <input
+            name="paperPdfAssetId"
+            onChange={(event) => setPaperPdfAssetId(event.target.value)}
+            value={paperPdfAssetId}
+          />
+        </label>
+
+        <label className="field field--full">
+          <span>{labels.paperAuthors ?? "Paper authors"}</span>
+          <input
+            name="paperAuthors"
+            onChange={(event) => setPaperAuthors(event.target.value)}
+            value={paperAuthors}
+          />
+        </label>
+
+        <label className="field field--full">
+          <span>{labels.paperPdfRedistributionAllowed ?? "Redistribution allowed"}</span>
+          <input
+            checked={redistributionAllowed}
+            name="paperPdfRedistributionAllowed"
+            onChange={(event) => setRedistributionAllowed(event.target.checked)}
+            type="checkbox"
+          />
+        </label>
+
+        <label className="field field--full">
+          <span>{labels.notesEn ?? "Editorial notes (EN)"}</span>
+          <textarea
+            lang="en"
+            name="notesEn"
+            onChange={(event) => setNotesEn(event.target.value)}
+            rows={3}
+            value={notesEn}
+          />
+        </label>
+
+        <label className="field field--full">
+          <span>{labels.notesBn ?? "Editorial notes (BN)"}</span>
+          <textarea
+            lang="bn"
+            name="notesBn"
+            onChange={(event) => setNotesBn(event.target.value)}
+            rows={3}
+            value={notesBn}
+          />
         </label>
 
         <label className="field field--full">
