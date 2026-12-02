@@ -20,6 +20,7 @@ import type {
   NotificationMessage,
 } from "@/src/modules/platform/domain/notification-types";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
+import { getEventPublisher, userChannel } from "@/src/modules/platform/infrastructure/redis-pubsub";
 
 /**
  * Delivers a message through every resolved channel, isolating failures: a failing channel is
@@ -63,12 +64,26 @@ export async function createNotification(input: CreateNotificationInput): Promis
     createdAt: new Date().toISOString(),
   });
 
-  if (result.created && input.destination) {
-    await deliverNotification(getNotificationChannels(), {
-      destination: input.destination,
-      subject: result.notification.title,
-      body: result.notification.body,
-    });
+  if (result.created) {
+    if (input.destination) {
+      await deliverNotification(getNotificationChannels(), {
+        destination: input.destination,
+        subject: result.notification.title,
+        body: result.notification.body,
+      });
+    }
+
+    // §4.6 — the unread badge updates live on the member's other devices. Best-effort, and only on
+    // a genuinely new row, so a retried create never re-publishes.
+    const unread = await getNotificationRepository().countUnread(input.recipientId);
+
+    await getEventPublisher()
+      .publish(userChannel(input.recipientId), {
+        type: "unread-count",
+        payload: { unread },
+        occurredAt: new Date().toISOString(),
+      })
+      .catch(() => {});
   }
 
   return result;
