@@ -15,6 +15,9 @@ function buildRequestBody(message: { destination: { email?: string }; subject: s
     to: message.destination.email,
     ...(from ? { from } : {}),
     subject: message.subject,
+    // `text` is the field Resend (https://api.resend.com/emails) requires; `body` stays for
+    // generic webhook gateways that already read it.
+    text: message.body,
     body: message.body,
   };
 }

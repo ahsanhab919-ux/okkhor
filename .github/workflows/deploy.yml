@@ -1,0 +1,95 @@
+name: Deploy
+
+# Runs after CI finishes on a push to `development` (deploys QA) or `main` (deploys production).
+# `workflow_run` always uses this file from the default branch, so changes here take effect once
+# they reach `main`.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [development, main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Environment to deploy"
+        type: choice
+        options: [qa, production]
+        required: true
+      sha:
+        description: "Full commit SHA (blank = branch head)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
+      url: ${{ (github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa')) == 'production' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
+      cancel-in-progress: false
+    steps:
+      - name: Resolve target and commit
+        id: target
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_SHA: ${{ inputs.sha }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            target="$INPUT_TARGET"
+            branch=$([[ "$target" == production ]] && echo main || echo development)
+            sha="${INPUT_SHA:-$(gh api "repos/$REPO/commits/$branch" -q .sha)}"
+          else
+            target=$([[ "$RUN_BRANCH" == main ]] && echo production || echo qa)
+            sha="$RUN_SHA"
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid sha: $sha"; exit 1; }
+          server_env=$([[ "$target" == production ]] && echo prod || echo qa)
+          echo "server_env=$server_env" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha to $target"
+
+      - name: Deploy on the VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          SERVER_ENV: ${{ steps.target.outputs.server_env }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key is restricted server-side to: deploy <qa|prod> <sha>
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
+            "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"
+
+      - name: Smoke test
+        env:
+          SERVER_ENV: ${{ steps.target.outputs.server_env }}
+        run: |
+          set -euo pipefail
+          url=$([[ "$SERVER_ENV" == prod ]] && echo https://okkhor.io || echo https://qa.okkhor.io)
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health/ready" || true)
+            [[ "$code" == 200 ]] && { echo "$url is healthy"; exit 0; }
+            sleep 6
+          done
+          echo "$url/api/health/ready did not return 200"; exit 1
