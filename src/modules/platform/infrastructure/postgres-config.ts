@@ -28,6 +28,20 @@ export function getPostgresConnectionString() {
   return connectionString;
 }
 
+/**
+ * Connection string used by node-pg-migrate and other DDL paths. Falls back to
+ * DATABASE_URL so local development without role separation keeps working.
+ */
+export function getMigrationConnectionString() {
+  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+
+  if (migrationUrl) {
+    return migrationUrl;
+  }
+
+  return getPostgresConnectionString();
+}
+
 export function getPostgresPoolConfig(): PoolConfig {
   const sslMode = process.env.DB_SSL?.trim().toLowerCase();
   const ssl =

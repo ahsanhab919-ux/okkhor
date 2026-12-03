@@ -1,4 +1,8 @@
-import { getPostgresConnectionString, getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
+import {
+  getMigrationConnectionString,
+  getPostgresConnectionString,
+  getPostgresPoolConfig,
+} from "@/src/modules/platform/infrastructure/postgres-config";
 
 describe("postgres config", () => {
   const originalEnv = process.env;
@@ -46,5 +50,31 @@ describe("postgres config", () => {
     delete process.env.DATABASE_URL;
 
     expect(() => getPostgresConnectionString()).toThrow("DATABASE_URL is required");
+  });
+});
+
+describe("getMigrationConnectionString", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it("prefers MIGRATION_DATABASE_URL when set", () => {
+    process.env.DATABASE_URL = "postgres://app@host/db";
+    process.env.MIGRATION_DATABASE_URL = "postgres://owner@host/db";
+
+    expect(getMigrationConnectionString()).toBe("postgres://owner@host/db");
+  });
+
+  it("falls back to DATABASE_URL when MIGRATION_DATABASE_URL is unset", () => {
+    process.env.DATABASE_URL = "postgres://app@host/db";
+    delete process.env.MIGRATION_DATABASE_URL;
+
+    expect(getMigrationConnectionString()).toBe("postgres://app@host/db");
   });
 });
