@@ -26,8 +26,12 @@ environment:
   `DATABASE_URL` when unset, so local development keeps working.
 - `DB_SSL=require` and `DB_SSL_REJECT_UNAUTHORIZED=false` are required for Supabase poolers.
 
-The application reads `DATABASE_URL` through `getPostgresConnectionString()` and migrations
-resolve `MIGRATION_DATABASE_URL || DATABASE_URL` in `node-pg-migrate.config.cjs`.
+The application reads `DATABASE_URL` through `getPostgresConnectionString()`; migrations connect as
+the owner by resolving `MIGRATION_DATABASE_URL || DATABASE_URL`. Because `node-pg-migrate` reads
+`DATABASE_URL` by default, the `db:migrate*` scripts pass `--database-url-var MIGRATION_DATABASE_URL`
+and `node-pg-migrate.config.cjs` supplies the `DATABASE_URL` fallback (used by CI/local dev, which
+only set `DATABASE_URL`); the production compose runs its one-shot `migrate` service with
+`DATABASE_URL=${MIGRATION_DATABASE_URL:-…}`.
 
 ## How access is enforced
 
