@@ -25,6 +25,21 @@ Both phases operate on the live Supabase footprint. Destructive verification run
 
 ---
 
+## 1a. Scope decision (2026-12-03) — deferred in favour of launch
+
+The user chose to prioritise the **Phase-One paid-launch (P0)** work and do only the **cheap,
+isolated DB wins** here. Rationale: the live database holds **84 rows**; P4/P5 optimise ~10k-DAU
+scale that does not exist yet. Deferred ≠ deleted — the rest resumes after launch.
+
+| Status | Tasks |
+|---|---|
+| **Active (cheap, isolated)** | **5** pool sizing · **6** timeouts · **13** `pg_cron` maintenance |
+| **Deferred (expensive / scale-dependent)** | 1 replica · 2 baseline · 3 add indexes · 4 drop indexes · 7 replica routing · 8 Redis cache · 9 capacity model · 10 load test · 11 observability · 12 alerts · 14 alert verify · 15 governance |
+
+P4/P5 remain otherwise unchanged; tasks marked *deferred* above are the ones to re-open post-launch.
+
+---
+
 ## 2. Requirements (EARS)
 
 ### US-P4-1: Query performance baseline
