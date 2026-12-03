@@ -298,8 +298,41 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 ### `DATABASE_URL`
 
-- PostgreSQL connection string for migrations and runtime queries
-- local example: `postgres://postgres:postgres@localhost:5432/okkhor`
+- PostgreSQL connection string the **application** uses for runtime queries
+- in staging/production this is the least-privilege application role (`okkhor_app`), which holds only the DML it needs and is governed by row level security (RLS) — see the role model below
+- local example: `postgres://postgres:postgres@localhost:5432/okkhor` (local development has no role separation, so it reuses the owner)
+
+### `MIGRATION_DATABASE_URL`
+
+- owner connection string `node-pg-migrate` uses for DDL (`npm run db:migrate`, `db:migrate:down`, `db:migrate:redo`)
+- in staging/production this is the owner role (`postgres`); DDL must not run as the least-privilege app role
+- falls back to `DATABASE_URL` when unset, so local development without role separation keeps working
+- resolved in `node-pg-migrate.config.cjs` (which also supplies the TLS settings below)
+
+### `DB_SSL`
+
+- force TLS on the PostgreSQL connection; set to `require` (or `true`) for managed Postgres such as Supabase
+- local example: `false` (the local container does not serve TLS)
+- read by `getPostgresPoolConfig()` and by `node-pg-migrate.config.cjs`; when enabled, migrations and runtime queries both connect over TLS
+
+### `DB_SSL_REJECT_UNAUTHORIZED`
+
+- whether TLS verifies the server certificate: `true` verifies it, `false` disables verification
+- defaults to `true`; set `false` only when the server certificate chain is not locally trusted (the Supabase pooler example)
+- local example: `true`
+
+### Two-role database model
+
+Staging and production separate the role that owns the schema from the role the application runs as:
+
+| Role | Used by | Grants |
+| --- | --- | --- |
+| `postgres` (owner) | `MIGRATION_DATABASE_URL`, DDL | full ownership; runs migrations, role/policy/RLS changes |
+| `okkhor_app` (application) | `DATABASE_URL`, runtime | `SELECT/INSERT/UPDATE/DELETE` on the business tables only, subject to RLS policies |
+
+Every business table has `ENABLE ROW LEVEL SECURITY` and an `okkhor_app` policy; the Supabase API roles
+(`anon`, `authenticated`) hold no privileges on `public`. The operational runbook is
+[runbooks/database-roles-and-rls.md](runbooks/database-roles-and-rls.md).
 
 ### `DB_POOL_MAX`
 

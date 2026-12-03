@@ -91,3 +91,11 @@ describe("node-pg-migrate config", () => {
     expect(config).toContain("MIGRATION_DATABASE_URL");
   });
 });
+
+describe("environment documentation", () => {
+  it("documents MIGRATION_DATABASE_URL in the env example", () => {
+    const example = readFileSync(join(process.cwd(), ".env.example"), "utf8");
+
+    expect(example).toContain("MIGRATION_DATABASE_URL=");
+  });
+});
