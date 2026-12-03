@@ -17,6 +17,8 @@ describe("postgres config", () => {
     process.env.DB_POOL_IDLE_TIMEOUT_MS = "15000";
     process.env.DB_POOL_CONNECTION_TIMEOUT_MS = "3000";
     process.env.DB_POOL_MAX_USES = "4000";
+    process.env.DB_STATEMENT_TIMEOUT_MS = "20000";
+    process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS = "12000";
 
     const config = getPostgresPoolConfig();
 
@@ -25,6 +27,8 @@ describe("postgres config", () => {
     expect(config.idleTimeoutMillis).toBe(15000);
     expect(config.connectionTimeoutMillis).toBe(3000);
     expect(config.maxUses).toBe(4000);
+    expect(config.statement_timeout).toBe(20000);
+    expect(config.idle_in_transaction_session_timeout).toBe(12000);
   });
 
   it("falls back to safe defaults when optional pool settings are invalid", () => {
@@ -33,6 +37,8 @@ describe("postgres config", () => {
     process.env.DB_POOL_IDLE_TIMEOUT_MS = "abc";
     process.env.DB_POOL_CONNECTION_TIMEOUT_MS = "-1";
     process.env.DB_POOL_MAX_USES = "NaN";
+    process.env.DB_STATEMENT_TIMEOUT_MS = "abc";
+    process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS = "";
 
     const config = getPostgresPoolConfig();
 
@@ -40,6 +46,8 @@ describe("postgres config", () => {
     expect(config.idleTimeoutMillis).toBe(10000);
     expect(config.connectionTimeoutMillis).toBe(5000);
     expect(config.maxUses).toBe(7500);
+    expect(config.statement_timeout).toBe(15000);
+    expect(config.idle_in_transaction_session_timeout).toBe(15000);
   });
 
   it("fails explicitly when DATABASE_URL is missing", () => {

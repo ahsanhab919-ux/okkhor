@@ -42,6 +42,10 @@ export function getPostgresPoolConfig(): PoolConfig {
     connectionTimeoutMillis: readPositiveInteger(process.env.DB_POOL_CONNECTION_TIMEOUT_MS, 5_000),
     maxUses: readPositiveInteger(process.env.DB_POOL_MAX_USES, 7_500),
     statement_timeout: readPositiveInteger(process.env.DB_STATEMENT_TIMEOUT_MS, 15_000),
+    idle_in_transaction_session_timeout: readPositiveInteger(
+      process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+      15_000
+    ),
     allowExitOnIdle: process.env.NODE_ENV !== "production",
     ...(ssl ? { ssl } : {}),
   };
