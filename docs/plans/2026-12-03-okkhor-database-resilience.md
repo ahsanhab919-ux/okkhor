@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow added, Doppler secrets set; Tasks 1, 2, 4-Step1, 6 blocked on dashboard access)
+**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow + secrets done; Task 2 **deferred**; Tasks 1, 4-Step1, 6 blocked on dashboard access)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -14,7 +14,8 @@ Meet the Tier-1 recovery targets **RPO ≤ 5 min / RTO ≤ 1 h** for `okkhor-pro
 independent, verified backup media:
 
 1. **PITR** enabled on `okkhor-prod` (continuous WAL archive, ≤ 5-minute granularity).
-2. **Read replica** provisioned for reporting/analytics paths.
+2. ~~**Read replica** provisioned for reporting/analytics paths.~~ **Deferred** (user decision,
+   2026-12-03) — see *Deferred*.
 3. **Daily off-site logical dump** (`pg_dump -Fc`) exported to a **dedicated R2 DR bucket**,
    independent of Supabase.
 4. **Restore + failover runbook** extended with step-by-step validation.
@@ -102,12 +103,19 @@ Append to this plan's execution log: project ref, retention, `T0`, screenshot re
 
 ---
 
-## Task 2: Provision the read replica and wire its connection string
+## Task 2: Provision the read replica and wire its connection string — **DEFERRED**
 
 **Owner:** deployment-engineer · **Files:** Doppler `prd` (`REPLICA_DATABASE_URL`)
 
-**Rationale:** offloads analytics/reporting reads and provides a warm standby target. App-side
-routing decisions are **P4 (O4)**; P3 only provisions and stores the connection string.
+**Status: DEFERRED (user decision, 2026-12-03).** The read replica is skipped for P3. Rationale: it is
+a cost-bearing, Team/Pro add-on whose value overlaps the PITR + off-site-dump media already in scope, and
+the app does not read from it (routing is P4/O4). Provisioning requires the Supabase dashboard (the
+Management API token lacks `infra_read_replicas_write`). Revisit in P4 alongside read-routing, or on a
+later HA pass. Consequences: the **failover drill** (Task 6 Step 2) and the replica exit-gate items are
+**out of scope** for this phase; `REPLICA_DATABASE_URL` is **not** required in Doppler for P3.
+
+<details>
+<summary>Original steps (retained for when the replica is revisited)</summary>
 
 ### Step 1: Provision
 Dashboard → **`okkhor-prod`** → *Database → Replicas*: create one read replica in **ap-south-1**.
@@ -124,6 +132,8 @@ returns a small interval (< 5 s at idle).
 ### Step 4: Verify app isolation
 `REPLICA_DATABASE_URL` is **not** read by the app yet (routing is P4). Confirm
 `npm run test:postgres` still green — the app is unaffected.
+
+</details>
 
 ---
 
@@ -289,24 +299,24 @@ git commit -m "docs(db): extend DR runbook with PITR, failover, and off-site res
 
 ---
 
-## Task 6: Run the restore + failover drills
+## Task 6: Run the restore drill (failover drill **deferred**)
 
 **Owner:** qa-security-tester · **Files:** this plan's execution log
 
 **Rationale:** an un-rehearsed backup is not a backup. This task converts the runbook into
-measured evidence.
+measured evidence. **Scope note:** with Task 2 (replica) deferred, only the **restore drill** runs in
+P3; the failover drill is deferred alongside the replica.
 
 ### Step 1: Restore drill (scratch project)
 Provision a scratch Supabase project; restore **PITR** to `T0` and the **newest off-site dump**;
 run the validation block from Task 5. Record wall-clock restart time and the timestamp delta.
 
-### Step 2: Failover drill (weekend off-hours)
-In a weekend maintenance window, promote the replica (or simulate primary loss) and re-point
-`DATABASE_URL`; measure observed downtime = **RTO**.
+### Step 2: Failover drill (weekend off-hours) — **DEFERRED**
+Requires the read replica, which is deferred (Task 2). Run this in P4 or on the next HA pass.
 
 ### Step 3: Record RPO/RTO
 Append to the execution log: measured **RPO** (age of newest recoverable write) and **RTO**
-(time to service restore), both against the Tier-1 targets.
+(time to service restore from the restore drill), both against the Tier-1 targets.
 
 ### Step 4: Archive evidence
 Store drill output (validation block + timings) as a date-stamped evidence file under
@@ -317,13 +327,15 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 ## Exit gate (Phase P3)
 
 - [ ] PITR enabled on `okkhor-prod`, retention ≥ 7 days (evidence recorded).
-- [ ] Read replica healthy; `REPLICA_DATABASE_URL` in Doppler `prd`; lag < 5 s at idle.
+- [~] ~~Read replica healthy; `REPLICA_DATABASE_URL` in Doppler `prd`; lag < 5 s at idle.~~
+      **Deferred** (Task 2) — not required for P3 close.
 - [ ] Daily off-site dump lands in `okkhor-db-dr`; object non-empty; failure path exits non-zero.
 - [ ] R2 lifecycle retention (35 days) configured on `okkhor-db-dr`.
 - [x] DR runbook covers PITR restore, replica failover, and off-site restore, each with a validation block.
 - [ ] Restore drill validates row-count + checksum parity against source.
 - [ ] Measured **RPO ≤ 5 min** and **RTO ≤ 1 h** in a drill, both media verified restorable.
-- [ ] Drills run on scratch / off-hours; no destructive action against `okkhor-prod`.
+- [~] ~~Drills run on scratch / off-hours; no destructive action against `okkhor-prod`.~~
+      Restore drill applies; the **failover drill is deferred** with Task 2.
 
 ## Rollback
 
@@ -333,6 +345,7 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 ## Deferred (not in P3)
 
+- **Read replica provisioning** — deferred by user decision (2026-12-03); revisit in P4 with read-routing.
 - **Multi-AZ automated failover** — Team-tier only; revisit if the tier is upgraded.
 - **App read-routing to the replica** — P4 (open item O4).
 - **Alerting on backup/PITR failure** — P5 (this plan only emits the failure signal).
@@ -343,21 +356,21 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 | Task | Depends on | Parallel-safe with |
 |---|---|---|
-| 1 PITR | — | 2, 3 |
-| 2 Replica | — | 1, 3 |
-| 3 Backup script | — (prod run needs Task 1 for `T0`) | 1, 2 |
+| 1 PITR | — | 3 |
+| 2 Replica **(deferred)** | — | — |
+| 3 Backup script | — (prod run needs Task 1 for `T0`) | 1 |
 | 4 Schedule + lifecycle | 3 | — |
-| 5 Runbook | 2 | 3 |
-| 6 Drills | 3, 5 | — |
+| 5 Runbook | — | 3 |
+| 6 Drills (restore only; failover deferred) | 3, 5 | — |
 
-**Critical path:** (1 & 2) → 5 → 6.
+**Critical path:** 1 → 6 (PITR + off-site dump → restore drill).
 
 ## Execution order & milestones
 
 1. **M1 — Backup independence:** Task 3 → Task 4.
-2. **M2 — HA add-ons:** Task 1 ∥ Task 2.
+2. **M2 — HA add-on:** Task 1 (PITR). *(Task 2 replica deferred.)*
 3. **M3 — Runbook:** Task 5.
-4. **M4 — Drills:** Task 6.
+4. **M4 — Drills:** Task 6 (restore; failover deferred).
 
 ## Risk assessment (critical path)
 
@@ -447,11 +460,10 @@ The Management API token gained `projects_read`, so status is now API-readable (
 
 - **Task 1** — enable PITR (≥ 7 days) on `okkhor-prod`: Supabase dashboard action. **Confirmed
   `pitr_enabled: false` via the Management API.**
-- **Task 2** — provision the read replica and store `REPLICA_DATABASE_URL` in Doppler `prd`
-  (`REPLICA_DATABASE_URL` still absent from both configs).
-- **Task 4 Steps 1/3/4** — create the private `okkhor-db-dr` bucket + 35-day lifecycle (Cloudflare
-  dashboard), then a verified real run and the failure-signal check.
-- **Task 6** — restore + failover drills, which depend on Tasks 1, 2, and 4.
+- **Task 2** — **deferred** (user decision); no longer a blocker for P3.
+- **Task 4 Steps 1/3** — create the private `okkhor-db-dr` bucket + 35-day lifecycle (Cloudflare
+  dashboard), then a verified real run. *(Step 4 failure-signal already verified.)*
+- **Task 6** — restore drill, which depends on Tasks 1 and 4. *(Failover drill deferred with Task 2.)*
 
 **Done this session beyond the plan's agent-executable scope:** set `MIGRATION_DATABASE_URL` and
 `R2_DR_BUCKET` in Doppler `stg` **and** `prd` (owner string = the existing `DATABASE_URL`).
@@ -482,14 +494,20 @@ workflow already runs `--config prd`, so it is unaffected; (b) the staging rehea
 `--dry-run`. No action required unless a staging upload is later wanted, in which case a write-scoped
 R2 key is needed for `stg`.
 
-**Still blocked (dashboard-only):** Task 1 (PITR), Task 2 (replica), Task 4 Step 1 (`okkhor-db-dr`
-bucket + lifecycle), Task 6 (drills). See *Open blockers* above.
+### Scope decision — read replica deferred (2026-12-03)
+
+By user decision, **Task 2 (read replica) is deferred**. Effect: Task 2, its exit-gate item, the
+failover drill (Task 6 Step 2), and `REPLICA_DATABASE_URL` are **out of scope** for P3. The plan's
+critical path narrows to **PITR + off-site dump → restore drill**.
+
+**Still blocked (dashboard-only):** Task 1 (PITR), Task 4 Step 1 (`okkhor-db-dr` bucket + lifecycle),
+then Task 4 Step 3 + Task 6 restore drill. See *Open blockers* above.
 
 ---
 
 ## Appendix — Manual provisioning steps (copy-paste)
 
-Three console actions unblock the remaining P3 tasks. After each, the verification command
+**Two** console actions remain (step C is deferred). After each, the verification command
 shown is what the coordinator will run.
 
 ### A. Cloudflare R2 — create the `okkhor-db-dr` bucket + 35-day lifecycle  *(Task 4 Step 1)*
@@ -526,11 +544,16 @@ current creds are bucket-scoped and return 403):
 3. Enable PITR and set **retention = 7 days**. Confirm the add-on billing is active.
 4. Note the **earliest-restorable timestamp `T0`** (the drill input for Task 6).
 
-### C. Supabase — create the read replica + store its URL  *(Task 2)*
+### C. Supabase — ~~create the read replica~~  *(Task 2 — **DEFERRED**, skip)*
+
+Deferred by user decision (2026-12-03). `REPLICA_DATABASE_URL` is **not** required for P3. Retained
+below for the P4 revisit.
+
+<details>
+<summary>Deferred replica steps</summary>
 
 1. Project → **Database → Replicas** → **Add read replica**.
-2. Region: **`ap-south-1`** (same region → fastest failover; a cross-region replica adds geo-redundancy
-   at the cost of lag). Wait for status **Healthy**.
+2. Region: **`ap-south-1`** (same region → fastest failover). Wait for status **Healthy**.
 3. Copy the replica's **pooler** connection string and store it in Doppler `prd`:
 
    ```powershell
@@ -538,6 +561,8 @@ current creds are bucket-scoped and return 403):
      "REPLICA_DATABASE_URL=postgresql://postgres.<replica-ref>:<pw>@<pooler-host>:5432/postgres" `
      "DB_SSL=require" "DB_SSL_REJECT_UNAUTHORIZED=false" --no-interactive
    ```
+
+</details>
 
 ### D. Post-step verification (coordinator-run, no action needed from you)
 
