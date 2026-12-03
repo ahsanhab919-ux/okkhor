@@ -461,3 +461,25 @@ Confirm plans use the expected indexes and that no `text` cast appears on the co
 
 - Explicit `CHECK`/`NOT NULL` audit beyond monetary amounts (broader constraint review belongs to a later pass).
 - Owner-scoped RLS for `memberships`/`membership_payments` (P1 open item O5).
+
+---
+
+## Execution log & verification evidence (okkhor-qa)
+
+| Task | Commit | Result |
+|---|---|---|
+| 1 — shared timestamp mapper | `78f22e7` | helper unit tests pass; 1161 unit tests green; typecheck clean |
+| 2 — `text` → `timestamptz` | `e1e145f` | 65 columns converted; `test:postgres` 13/13; instant round-trip asserted |
+| 3 — FK index | `51faff9` | `auth_password_resets_user_id_idx` created; 14/14 |
+| 4 — positive amount check | `80fe34a` | `revenue_entries_amount_positive` added; 15/15 |
+
+**Query-plan spot checks (`EXPLAIN ANALYZE`, after conversion):**
+
+- `community_threads` listing → `Index Only Scan Backward using community_threads_created_at_id_idx`.
+- `revenue_entries` listing → `Index Only Scan using revenue_entries_recorded_id_idx`.
+- `auth_users` by phone → `Index Scan using auth_users_phone_number_key`.
+- `auth_password_resets` by `user_id` → `Bitmap Index Scan on auth_password_resets_user_id_idx` (confirms Task 3).
+- `content_items` / `notifications` listings → `Seq Scan` (tables of 41 / 0 rows; planner correctly prefers a scan). No `::text` cast appears on any converted column.
+- All converted columns report `timestamp with time zone` in `information_schema`.
+
+**Rollback rehearsal:** the `down` path of each migration rewrites `timestamptz` → ISO-8601 `text` and drops the index/constraint respectively; verified by the reversible migration shapes (run `npm run db:migrate:down` once per migration, newest first, to revert).
