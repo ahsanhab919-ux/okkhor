@@ -12,7 +12,7 @@ const DEMO_USERS = [
     id: "11111111-1111-4111-8111-111111110101",
     phoneNumber: "+8801711000101",
     displayName: "Dr. Miriam Gault",
-    email: "miriam.gault@demo.okkhor.org",
+    email: "miriam.gault@demo.okkhor.io",
     locale: "en-BD",
     roles: ["learner", "scholar"],
     verificationId: "22222222-2222-4222-8222-222222220101",
@@ -22,7 +22,7 @@ const DEMO_USERS = [
     affiliations: [
       { role: "Curator of Epigraphy", organization: "Dhaka Illuminated Archive Collective", since: "2021" },
     ],
-    portfolio: "https://okkhor.org/scholars/miriam-gault",
+    portfolio: "https://okkhor.io/scholars/miriam-gault",
     specializations: ["Bangla Paleography", "Multispectral Imaging", "Comparative Philology"],
     languages: ["en", "bn"],
   },
@@ -30,7 +30,7 @@ const DEMO_USERS = [
     id: "11111111-1111-4111-8111-111111110102",
     phoneNumber: "+8801711000102",
     displayName: "Dr. Elena Rostova",
-    email: "elena.rostova@demo.okkhor.org",
+    email: "elena.rostova@demo.okkhor.io",
     locale: "en-BD",
     roles: ["learner", "scholar"],
     verificationId: "22222222-2222-4222-8222-222222220102",
@@ -40,7 +40,7 @@ const DEMO_USERS = [
     affiliations: [
       { role: "Visiting Research Fellow", organization: "Okkhor Frontier Science Desk", since: "2023" },
     ],
-    portfolio: "https://okkhor.org/scholars/elena-rostova",
+    portfolio: "https://okkhor.io/scholars/elena-rostova",
     specializations: ["Quantum Optics", "CRISPR Kinetics", "Climate Telemetry"],
     languages: ["en", "bn"],
   },
@@ -48,7 +48,7 @@ const DEMO_USERS = [
     id: "11111111-1111-4111-8111-111111110103",
     phoneNumber: "+8801711000103",
     displayName: "Dr. Arnab Chatterjee",
-    email: "arnab.chatterjee@demo.okkhor.org",
+    email: "arnab.chatterjee@demo.okkhor.io",
     locale: "bn-BD",
     roles: ["learner", "scholar"],
     verificationId: "22222222-2222-4222-8222-222222220103",
@@ -58,7 +58,7 @@ const DEMO_USERS = [
     affiliations: [
       { role: "Principal Research Lead", organization: "Bengal Digital Humanities Lab", since: "2022" },
     ],
-    portfolio: "https://okkhor.org/scholars/arnab-chatterjee",
+    portfolio: "https://okkhor.io/scholars/arnab-chatterjee",
     specializations: ["Neural Linguistics", "Bangla NLP", "Post-Quantum Archives"],
     languages: ["bn", "en"],
   },
@@ -66,7 +66,7 @@ const DEMO_USERS = [
     id: "11111111-1111-4111-8111-111111110104",
     phoneNumber: "+8801711000104",
     displayName: "Nadia Rahman",
-    email: "nadia.rahman@demo.okkhor.org",
+    email: "nadia.rahman@demo.okkhor.io",
     locale: "bn-BD",
     roles: ["learner"],
     verificationId: null,
@@ -104,7 +104,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Bangla", "Linguistics", "Manuscript", "History"],
     status: "published",
     daysAgo: 1,
-    sourceUrl: "https://okkhor.org/papers/decoding-the-vellum",
+    sourceUrl: "https://okkhor.io/papers/decoding-the-vellum",
   },
   {
     id: "33333333-3333-4333-8333-333333330102",
@@ -118,7 +118,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Quantum", "Physics", "Computation"],
     status: "published",
     daysAgo: 2,
-    sourceUrl: "https://okkhor.org/papers/quantum-revolution-fault-tolerant",
+    sourceUrl: "https://okkhor.io/papers/quantum-revolution-fault-tolerant",
   },
   {
     id: "33333333-3333-4333-8333-333333330103",
@@ -132,7 +132,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["AI", "Neural", "Bangla", "Linguistics"],
     status: "published",
     daysAgo: 3,
-    sourceUrl: "https://okkhor.org/papers/neural-linguistics-bangla",
+    sourceUrl: "https://okkhor.io/papers/neural-linguistics-bangla",
   },
   {
     id: "33333333-3333-4333-8333-333333330104",
@@ -146,7 +146,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Climate", "Ocean", "Biotech", "Telemetry"],
     status: "published",
     daysAgo: 5,
-    sourceUrl: "https://okkhor.org/papers/deltaic-climate-sensors",
+    sourceUrl: "https://okkhor.io/papers/deltaic-climate-sensors",
   },
   {
     id: "33333333-3333-4333-8333-333333330105",
@@ -160,7 +160,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["History", "Archaeology", "Vellum", "Bangla"],
     status: "published",
     daysAgo: 7,
-    sourceUrl: "https://okkhor.org/papers/monasteries-of-mainamati",
+    sourceUrl: "https://okkhor.io/papers/monasteries-of-mainamati",
   },
   {
     id: "33333333-3333-4333-8333-333333330106",
@@ -174,7 +174,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Biotech", "Genetics", "Medicine", "Health"],
     status: "published",
     daysAgo: 9,
-    sourceUrl: "https://okkhor.org/papers/crispr-thalassaemia-models",
+    sourceUrl: "https://okkhor.io/papers/crispr-thalassaemia-models",
   },
   {
     id: "33333333-3333-4333-8333-333333330107",
@@ -188,7 +188,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["AGI", "AI", "ML", "Education"],
     status: "published",
     daysAgo: 11,
-    sourceUrl: "https://okkhor.org/papers/neuro-symbolic-world-models",
+    sourceUrl: "https://okkhor.io/papers/neuro-symbolic-world-models",
   },
   {
     id: "33333333-3333-4333-8333-333333330108",
@@ -202,7 +202,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["History", "Manuscript", "Chemistry", "Bangla"],
     status: "published",
     daysAgo: 14,
-    sourceUrl: "https://okkhor.org/papers/ink-road-scriptoria",
+    sourceUrl: "https://okkhor.io/papers/ink-road-scriptoria",
   },
   {
     id: "33333333-3333-4333-8333-333333330109",
@@ -216,7 +216,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Quantum", "Compute", "Cryptography", "Archives"],
     status: "published",
     daysAgo: 17,
-    sourceUrl: "https://okkhor.org/papers/post-quantum-archives",
+    sourceUrl: "https://okkhor.io/papers/post-quantum-archives",
   },
   {
     id: "33333333-3333-4333-8333-333333330110",
@@ -230,7 +230,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Climate", "Ocean", "Geology", "Bengal"],
     status: "published",
     daysAgo: 20,
-    sourceUrl: "https://okkhor.org/papers/bay-of-bengal-sediment-cores",
+    sourceUrl: "https://okkhor.io/papers/bay-of-bengal-sediment-cores",
   },
   {
     id: "33333333-3333-4333-8333-333333330111",
@@ -244,7 +244,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Education", "Data", "AI", "Bangla"],
     status: "published",
     daysAgo: 23,
-    sourceUrl: "https://okkhor.org/papers/computational-literacy-schools",
+    sourceUrl: "https://okkhor.io/papers/computational-literacy-schools",
   },
   {
     id: "33333333-3333-4333-8333-333333330112",
@@ -258,7 +258,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Neuroscience", "Biotech", "Health", "Education"],
     status: "published",
     daysAgo: 26,
-    sourceUrl: "https://okkhor.org/papers/neuroplasticity-bilingual-reading",
+    sourceUrl: "https://okkhor.io/papers/neuroplasticity-bilingual-reading",
   },
   // Review queue fixtures for /admin-console/content
   {
@@ -273,7 +273,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["Physics", "Climate", "Energy"],
     status: "submitted",
     daysAgo: 1,
-    sourceUrl: "https://okkhor.org/papers/perovskite-tropical-stability",
+    sourceUrl: "https://okkhor.io/papers/perovskite-tropical-stability",
   },
   {
     id: "33333333-3333-4333-8333-333333330202",
@@ -287,7 +287,7 @@ const DEMO_MONOGRAPHS: DemoMonograph[] = [
     tags: ["History", "Math", "Manuscript"],
     status: "under_review",
     daysAgo: 2,
-    sourceUrl: "https://okkhor.org/papers/bengal-almanac-astronomy",
+    sourceUrl: "https://okkhor.io/papers/bengal-almanac-astronomy",
   },
 ];
 

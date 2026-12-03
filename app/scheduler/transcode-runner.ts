@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
@@ -30,6 +31,7 @@ export type TranscodeOutput = {
   key: string;
   bytes: Uint8Array;
   contentType: string;
+  cacheControl?: string;
 };
 
 /** The seam that turns a claimed job into outputs. The production one shells out to ffmpeg. */
@@ -68,7 +70,7 @@ export async function runTranscodeQueue(now: Date, deps: TranscodeRunnerDeps): P
       const outputs = await deps.execute(job);
 
       for (const output of outputs) {
-        await store.putObject(output.key, output.bytes, output.contentType);
+        await store.putObject(output.key, output.bytes, output.contentType, output.cacheControl);
       }
 
       await repository.markSucceeded(job.id, timestamp);
@@ -87,6 +89,44 @@ const CONTENT_TYPES_BY_EXTENSION: Record<string, string> = {
   ".ts": "video/mp2t",
   ".m4s": "video/iso.segment",
 };
+
+/** Bump when the ffmpeg ladder changes, so a re-encode writes fresh, immutable keys (`D8`). */
+export const LADDER_VERSION = "l1";
+
+/**
+ * A short content-addressed token for one ladder version: the ladder revision plus a digest of the
+ * mezzanine bytes. Two different sources — or two ladder revisions — never share an output key, so
+ * the `immutable` Cache-Control on segments is never a lie (`§4.6`).
+ */
+export function computeLadderVersionToken(sourceBytes: Uint8Array): string {
+  const digest = createHash("sha256").update(sourceBytes).digest("hex").slice(0, 12);
+
+  return `${LADDER_VERSION}-${digest}`;
+}
+
+/** Normalizes OS-specific separators so Windows local runs still write POSIX R2 keys. */
+export function buildTranscodeOutputKey(
+  outputPrefix: string,
+  versionToken: string,
+  relativeFile: string,
+): string {
+  return `${outputPrefix}/${versionToken}/${relativeFile.replaceAll("\\", "/")}`;
+}
+
+/** Segments are immutable once encoded; playlists stay private behind the app broker. */
+export function cacheControlForHlsObject(extension: string): string | undefined {
+  const normalized = extension.toLowerCase();
+
+  if (normalized === ".ts" || normalized === ".m4s") {
+    return "public, max-age=31536000, immutable";
+  }
+
+  if (normalized === ".m3u8") {
+    return "private, no-store";
+  }
+
+  return undefined;
+}
 
 function spawnFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -137,14 +177,19 @@ export async function ffmpegTranscodeExecutor(job: TranscodeJob): Promise<Transc
     await spawnFfmpeg(buildHlsTranscodeArgs({ inputPath, outputDir }));
 
     const files = await walkFiles(outputDir);
+    const versionToken = computeLadderVersionToken(source.bytes);
 
     return Promise.all(
-      files.map(async (file) => ({
-        key: `${job.outputPrefix}/${file}`,
-        bytes: await readFile(join(outputDir, file)),
-        contentType:
-          CONTENT_TYPES_BY_EXTENSION[extname(file).toLowerCase()] ?? "application/octet-stream",
-      })),
+      files.map(async (file) => {
+        const ext = extname(file).toLowerCase();
+
+        return {
+          key: buildTranscodeOutputKey(job.outputPrefix, versionToken, file),
+          bytes: await readFile(join(outputDir, file)),
+          contentType: CONTENT_TYPES_BY_EXTENSION[ext] ?? "application/octet-stream",
+          cacheControl: cacheControlForHlsObject(ext),
+        };
+      }),
     );
   } finally {
     await rm(workDir, { recursive: true, force: true });

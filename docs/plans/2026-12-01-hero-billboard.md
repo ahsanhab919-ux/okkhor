@@ -2516,12 +2516,11 @@ with:
   ]);
   const published = publishedPage.items;
 
-  const objectStore = getObjectStore();
   const publishedById = new Map(published.map((item) => [item.id, item]));
 
   // A curated slot carries whatever the administrator overrode and falls back to the linked
-  // monograph for the rest. `publicUrl` is `undefined` under the memory driver, so the poster drops
-  // through to the shared archive cover artwork and an override video is simply omitted.
+  // monograph for the rest. A poster override resolves through the CDN base and otherwise drops
+  // through to the shared archive cover artwork; an override video is simply omitted.
   const heroSlides: HeroSlide[] = activeHeroSlots.map((slot) => {
     const item = slot.itemId ? publishedById.get(slot.itemId) : undefined;
     const year = item?.publishedAt
@@ -2535,10 +2534,10 @@ with:
       summary: slot.summary ?? item?.abstract ?? "",
       meta: metaParts.length > 0 ? metaParts.join(" · ") : undefined,
       posterSrc:
-        (slot.posterObjectKey ? objectStore.publicUrl(slot.posterObjectKey) : undefined) ??
+        (slot.posterObjectKey ? resolveCdnAssetUrl(`/${slot.posterObjectKey}`) : undefined) ??
         (item ? resolveResearchCover(item) : undefined) ??
         "/images/archive-hero.webp",
-      videoSrc: slot.videoObjectKey ? objectStore.publicUrl(slot.videoObjectKey) : undefined,
+      videoSrc: slot.videoObjectKey ? resolveCdnAssetUrl(`/${slot.videoObjectKey}`) : undefined,
       primaryCta:
         slot.kind === "item" && slot.itemId
           ? { label: slot.ctaLabel ?? "Watch", href: slot.ctaHref ?? `/archive/${slot.itemId}` }

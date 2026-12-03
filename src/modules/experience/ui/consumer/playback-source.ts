@@ -3,9 +3,9 @@
  * Any future streaming adapter is added here and nowhere else.
  *
  * - `url` → a progressive file the `<video>` element plays directly.
- * - `hls` → the gated master-playlist route (`§4.3`). The episode's reference is the storage key
- *   `media/{episodeId}/hls/master.m3u8`; it is turned into the access-checked delivery URL the
- *   player attaches to (hls.js, or native HLS on Safari).
+ * - `hls` → the gated master-playlist route (`§4.3`). The episode's reference is a storage key
+ *   ending in `/hls/master.m3u8` (e.g. `media/{batchId}/{assetId}/hls/master.m3u8`); it routes by
+ *   `episodeId` to `/api/media/hls/{episodeId}/master.m3u8`.
  */
 export type PlaybackSource =
   | { kind: "file"; src: string }
@@ -18,10 +18,11 @@ export type PlaybackSource =
  */
 const HLS_PROVIDER = "hls";
 
-/** `media/{episodeId}/hls/master.m3u8` → the episode id. */
+/** `media/.../hls/master.m3u8` → the prefix segment(s) before `/hls/master.m3u8`. */
 const MASTER_REFERENCE = /^media\/(.+)\/hls\/master\.m3u8$/;
 
 export function resolvePlaybackSource(episode: {
+  episodeId?: string;
   videoProvider?: string;
   videoReference?: string;
 }): PlaybackSource {
@@ -29,7 +30,11 @@ export function resolvePlaybackSource(episode: {
     const match = MASTER_REFERENCE.exec(episode.videoReference);
 
     if (match) {
-      return { kind: "hls", src: `/api/media/hls/${match[1]}/master.m3u8` };
+      const targetId = episode.episodeId?.trim() || (!match[1].includes("/") ? match[1] : undefined);
+
+      if (targetId) {
+        return { kind: "hls", src: `/api/media/hls/${encodeURIComponent(targetId)}/master.m3u8` };
+      }
     }
   }
 

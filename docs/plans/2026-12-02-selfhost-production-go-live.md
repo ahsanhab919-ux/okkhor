@@ -212,7 +212,7 @@ the **pooled** connection string (the host contains `-pooler`) and confirm it en
 
 **Grafana Cloud:** create a stack, then copy its OTLP gateway endpoint and a write token.
 **Sentry:** create the `okkhor` project and copy its DSN.
-**Uptime monitor:** add one HTTPS check on `https://okkhor.org/api/health/ready` expecting `200`.
+**Uptime monitor:** add one HTTPS check on `https://okkhor.io/api/health/ready` expecting `200`.
 
 Record every credential in the secrets manager. These five are the ones the HA topology introduces:
 
@@ -315,7 +315,7 @@ Estimated: 5 min
 Cloudflare's official `cf` CLI (beta) is installed and authenticated to the account that will own the
 zone (`cf auth whoami` reports `tokenValid: true`). If `cf` is unavailable or lacks the `zones`/`r2`
 subcommands used below, perform the same steps in the Cloudflare dashboard or with `wrangler` — the
-task does not depend on `cf` specifically. The domain `okkhor.org` is registered and its nameservers
+task does not depend on `cf` specifically. The domain `okkhor.io` is registered and its nameservers
 can be repointed to Cloudflare. **R2 is not enabled on the account yet** — until it is, the API
 answers every bucket call with `[10042] Please enable R2 through the Cloudflare Dashboard.` The Load
 Balancing add-on is active.
@@ -327,11 +327,11 @@ In the Cloudflare Dashboard, open R2 and click **Enable R2** (one-time). Then:
 ```bash
 cf auth whoami
 cf r2 buckets create okkhor-media
-cf zones create --name okkhor.org --account-id CF_ACCOUNT_ID
+cf zones create --name okkhor.io --account-id CF_ACCOUNT_ID
 ```
 
 Replace `CF_ACCOUNT_ID` with the account id printed by `cf auth whoami`. `cf zones create` leaves the
-zone in `pending`; copy the two Cloudflare nameservers it returns into the registrar for `okkhor.org`
+zone in `pending`; copy the two Cloudflare nameservers it returns into the registrar for `okkhor.io`
 and wait for propagation.
 
 In the dashboard, under **Zero Trust → Networks → Tunnels**, create two named tunnels. Each tunnel has
@@ -339,22 +339,22 @@ its own one-time token; store them as GitHub Actions repository secrets (`CF_TUN
 `CF_TUNNEL_TOKEN_IN`), because the single shared Doppler `prd` config cannot hold two different
 tokens. `release.yml` appends the right one to each node's `.env.node` (Task 7).
 
-- `okkhor-sg` — public hostname `sg.origin.okkhor.org` → `http://app:3000`
-- `okkhor-in` — public hostname `in.origin.okkhor.org` → `http://app:3000`
+- `okkhor-sg` — public hostname `sg.origin.okkhor.io` → `http://app:3000`
+- `okkhor-in` — public hostname `in.origin.okkhor.io` → `http://app:3000`
 
 Under **Traffic → Load Balancing**, create one monitor and two pools, then the load balancer. The
 monitor is defined by **path**, not an absolute URL, so it is resolved against each pool's own origin:
 
 - monitor `okkhor-ready` — type HTTPS, path `/api/health/ready`, expected `200`
-- pool `node-sg` — origin `sg.origin.okkhor.org:443`, monitor `okkhor-ready`
-- pool `node-in` — origin `in.origin.okkhor.org:443`, monitor `okkhor-ready`
+- pool `node-sg` — origin `sg.origin.okkhor.io:443`, monitor `okkhor-ready`
+- pool `node-in` — origin `in.origin.okkhor.io:443`, monitor `okkhor-ready`
 - load balancer `okkhor-edge` — pools `node-sg` + `node-in`, **Geo steering** `BD → node-sg`,
   `IN → node-in`, default `node-sg`
-- apex `okkhor.org` — a proxied DNS record pointing at the `okkhor-edge` load balancer
+- apex `okkhor.io` — a proxied DNS record pointing at the `okkhor-edge` load balancer
 
 ### Step 3: Expected output
 
-`cf r2 buckets list` includes `okkhor-media`. `cf zones list` includes `okkhor.org` with
+`cf r2 buckets list` includes `okkhor-media`. `cf zones list` includes `okkhor.io` with
 `status: active` after propagation. The dashboard shows both tunnels healthy, both pools with one
 origin each, and the load balancer serving the apex.
 
@@ -362,11 +362,11 @@ origin each, and the load balancer serving the apex.
 
 ```bash
 cf r2 buckets list
-cf zones list | Select-String "okkhor.org"
-curl -fsS https://okkhor.org/api/health/ready
+cf zones list | Select-String "okkhor.io"
+curl -fsS https://okkhor.io/api/health/ready
 ```
 
-Expect `okkhor-media` listed, `okkhor.org` present with `active` status, and a JSON readiness body
+Expect `okkhor-media` listed, `okkhor.io` present with `active` status, and a JSON readiness body
 once at least one node is running (the tunnel endpoints answer only after Task 11).
 
 ### Step 5: Commit
@@ -928,8 +928,8 @@ jobs:
           push: true
           tags: ${{ steps.ref.outputs.image }}
           build-args: |
-            NEXT_PUBLIC_SITE_URL=https://okkhor.org
-            NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.org
+            NEXT_PUBLIC_SITE_URL=https://okkhor.io
+            NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.io
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -1094,16 +1094,16 @@ jobs:
       - name: Probe the public hostname
         run: |
           set -euo pipefail
-          curl -fsS https://okkhor.org/api/health/ready
-          curl -fsSI https://okkhor.org/robots.txt
-          curl -fsSI https://okkhor.org/sitemap.xml
-          curl -fsSI https://okkhor.org/manifest.webmanifest
-          curl -fsSI https://okkhor.org/favicon.ico
+          curl -fsS https://okkhor.io/api/health/ready
+          curl -fsSI https://okkhor.io/robots.txt
+          curl -fsSI https://okkhor.io/sitemap.xml
+          curl -fsSI https://okkhor.io/manifest.webmanifest
+          curl -fsSI https://okkhor.io/favicon.ico
 ```
 
 ### Step 2: Validate
 
-Command: `docker build --build-arg NEXT_PUBLIC_SITE_URL=https://okkhor.org --build-arg NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.org -t okkhor:plan-check .`
+Command: `docker build --build-arg NEXT_PUBLIC_SITE_URL=https://okkhor.io --build-arg NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.io -t okkhor:plan-check .`
 
 ### Step 3: Expected output
 
@@ -1169,7 +1169,7 @@ File: `docs/runbooks/observability.md`
   spans, so cross-region database latency is visible.
 - **Errors** — Sentry (`SENTRY_DSN`) captures exceptions from both nodes.
 - **Logs** — container `json-file` logs stay on the node; `docker compose logs app` is the first stop.
-- **Availability** — the external uptime monitor polls `https://okkhor.org/api/health/ready` and the
+- **Availability** — the external uptime monitor polls `https://okkhor.io/api/health/ready` and the
   Cloudflare load balancer polls each tunnel origin with the same path.
 
 ## Alerts to configure
@@ -1399,9 +1399,9 @@ and collector unstarted. Bring the whole stack up once on each node, then probe 
 for host in NODE_SG_HOST NODE_IN_HOST; do
   ssh deploy@"$host" 'cd /opt/okkhor && docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.node up -d'
 done
-curl -fsS https://okkhor.org/api/health/ready
-curl -fsS https://sg.origin.okkhor.org/api/health/ready
-curl -fsS https://in.origin.okkhor.org/api/health/ready
+curl -fsS https://okkhor.io/api/health/ready
+curl -fsS https://sg.origin.okkhor.io/api/health/ready
+curl -fsS https://in.origin.okkhor.io/api/health/ready
 ```
 
 Then run the idempotent admin bootstrap once against Neon from a machine with the project's secrets:
@@ -1459,11 +1459,11 @@ Both nodes serve traffic (Task 11) and the Cloudflare load balancer has two heal
 ### Step 2: Command — run the acceptance checklist and the failover drill
 
 ```bash
-curl -fsS https://okkhor.org/api/health/ready
-curl -fsSI https://okkhor.org/robots.txt
-curl -fsSI http://okkhor.org/ | Select-String -Pattern "301|308|location"
-curl -fsSI https://okkhor.org/ | Select-String -Pattern "strict-transport-security"
-curl -fsSI https://media.okkhor.org/ | Select-String -Pattern "HTTP/|cf-cache-status"
+curl -fsS https://okkhor.io/api/health/ready
+curl -fsSI https://okkhor.io/robots.txt
+curl -fsSI http://okkhor.io/ | Select-String -Pattern "301|308|location"
+curl -fsSI https://okkhor.io/ | Select-String -Pattern "strict-transport-security"
+curl -fsSI https://media.okkhor.io/ | Select-String -Pattern "HTTP/|cf-cache-status"
 ```
 
 Then, in the Cloudflare dashboard, **disable the `node-sg` pool** and confirm the public host stays up;
@@ -1473,14 +1473,14 @@ then repeat the attempt through the other node's origin to confirm the limit is 
 ### Step 3: Expected output
 
 Readiness returns `{"status":"ready",...}`; each asset probe returns `HTTP/2 200`; the HTTP probe
-returns a `301`/`308` to `https://okkhor.org/`; the HTTPS response carries
+returns a `301`/`308` to `https://okkhor.io/`; the HTTPS response carries
 `strict-transport-security`; the media host answers with a `cf-cache-status` header. During the drill
 the site returns no user-visible error, and the login limit is enforced regardless of which node
 answers.
 
 ### Step 4: Verify
 
-- **Failover:** with one pool disabled, `curl -fsS https://okkhor.org/api/health/ready` still returns
+- **Failover:** with one pool disabled, `curl -fsS https://okkhor.io/api/health/ready` still returns
   `ready`, and the load-balancer analytics show traffic on the surviving pool only.
 - **Migration gate:** exactly one `Release` run applied the migrations; `schema_migrations` shows the
   current count; neither node ran `node-pg-migrate` (the node stack has no `migrate` service).
@@ -1532,13 +1532,13 @@ File: `docs/runbooks/ha-operations.md`
 
 Two app nodes (`node-sg`, `node-in`) run the same standalone image, reachable only through
 outbound Cloudflare Tunnels. A Cloudflare Load Balancer with one pool per node serves
-`okkhor.org`, polls `GET /api/health/ready`, and fails traffic over automatically. Data lives in
+`okkhor.io`, polls `GET /api/health/ready`, and fails traffic over automatically. Data lives in
 Neon Postgres (Singapore) and Upstash Redis. No node accepts inbound traffic except SSH.
 
 ## Failover drill
 
 1. In **Traffic → Load Balancing**, disable the pool you want to drain.
-2. Confirm `curl -fsS https://okkhor.org/api/health/ready` still returns `ready`.
+2. Confirm `curl -fsS https://okkhor.io/api/health/ready` still returns `ready`.
 3. Re-enable the pool and confirm both origins report healthy.
 
 ## Release and rollback
@@ -1598,10 +1598,10 @@ missing:
 | Variable | Requirement |
 |---|---|
 | `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars (boot fails otherwise) |
-| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`). Inlined at **build time** |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.io`). Inlined at **build time** |
 | `DATABASE_URL` | Neon pooled PostgreSQL 17 connection string (`DB_SSL=require`) |
 | `REDIS_URL` | Upstash Redis URL (`rediss://`; `EPHEMERAL_STORAGE_DRIVER=redis`) |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
 | `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`) |
 | `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`) |
 | `NEXT_PUBLIC_CDN_BASE_URL` *(recommended)* | Public CDN origin fronting R2 for cover art (`§4.5`). Inlined at **build time** |
@@ -1694,19 +1694,15 @@ Estimated: 5 min
 
 ### Step 1: Preconditions
 
-The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 4), and the `okkhor.org` zone is
+The R2 bucket `okkhor-media` exists with SigV4 credentials (Task 4), and the `okkhor.io` zone is
 active on Cloudflare. Local development keeps `MEDIA_OBJECT_DRIVER=auto`, which degrades to the
 in-memory object store when R2 is unconfigured — the CDN is a production-only concern.
 
 ### Step 2: Command — attach the custom domain, then allow-list it in `next.config.ts`
 
 In the Cloudflare dashboard, open R2 → `okkhor-media` → Settings → Custom Domains → Connect Domain,
-enter `media.okkhor.org`, and let Cloudflare create the proxied CNAME. Then set the public base URL in
-the secrets manager:
-
-```bash
-doppler secrets set R2_PUBLIC_BASE_URL="https://media.okkhor.org" --project okkhor --config prd
-```
+and enter `media.okkhor.io`, letting Cloudflare create the proxied CNAME. The platform no longer
+stores a public base URL for the bucket; public asset URLs resolve through `NEXT_PUBLIC_CDN_BASE_URL`.
 
 File: `next.config.ts` — the `images` block already allow-lists the media host (committed on
 `development`), so this task only corrects the stale breadcrumb comment that still points at the old
@@ -1717,25 +1713,25 @@ images: {
   formats: ["image/avif", "image/webp"],
   deviceSizes: [384, 490, 640, 828, 1080, 1376],
   remotePatterns: [
-    { protocol: "https", hostname: "media.okkhor.org", pathname: "/**" },
+    { protocol: "https", hostname: "media.okkhor.io", pathname: "/**" },
   ],
 },
 ```
 
 ### Step 3: Expected output
 
-Cloudflare shows `media.okkhor.org` as an active custom domain on the `okkhor-media` bucket with a
-proxied (orange-cloud) CNAME. `R2_PUBLIC_BASE_URL` reads `https://media.okkhor.org`.
+Cloudflare shows `media.okkhor.io` as an active custom domain on the `okkhor-media` bucket with a
+proxied (orange-cloud) CNAME.
 
 ### Step 4: Verify
 
 ```bash
-curl -fsSI https://media.okkhor.org/ | Select-String -Pattern "HTTP/|cf-cache-status|server"
+curl -fsSI https://media.okkhor.io/ | Select-String -Pattern "HTTP/|cf-cache-status|server"
 npx tsc --noEmit
 ```
 
 Expect an `HTTP/2` response with a `cf-cache-status` header and a clean `tsc` run. Then load the
-archive and confirm a cover renders from `media.okkhor.org`; request the same cover with an unlisted
+archive and confirm a cover renders from `media.okkhor.io`; request the same cover with an unlisted
 host to confirm `next/image` still rejects it.
 
 ### Step 5: Commit

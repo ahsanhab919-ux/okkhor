@@ -16,4 +16,11 @@ describe("next/image pipeline", () => {
     expect(nextConfig.images?.deviceSizes).toContain(490);
     expect(nextConfig.images?.deviceSizes).toContain(1376);
   });
+
+  it("allow-lists both production and QA Cloudflare R2 CDN hosts", () => {
+    const hostnames = (nextConfig.images?.remotePatterns ?? []).map((entry) => entry.hostname);
+
+    expect(hostnames).toContain("media.okkhor.io");
+    expect(hostnames).toContain("media-qa.okkhor.io");
+  });
 });

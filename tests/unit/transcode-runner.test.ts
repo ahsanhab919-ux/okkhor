@@ -1,4 +1,9 @@
-import { runTranscodeQueue } from "@/app/scheduler/transcode-runner";
+import {
+  buildTranscodeOutputKey,
+  cacheControlForHlsObject,
+  computeLadderVersionToken,
+  runTranscodeQueue,
+} from "@/app/scheduler/transcode-runner";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import type { MediaActor } from "@/src/modules/media/domain/media-types";
 import type { TranscodeJob } from "@/src/modules/media/domain/transcode-types";
@@ -93,5 +98,38 @@ describe("runTranscodeQueue", () => {
     expect(job?.status).toBe("queued");
     expect(job?.sourceKey).toBe(asset.objectKey);
     expect(job?.outputPrefix.endsWith("/hls")).toBe(true);
+  });
+
+  it("normalizes Windows backslashes in a versioned relative ffmpeg output path", () => {
+    expect(
+      buildTranscodeOutputKey("media/batch-1/asset-1/hls", "l1-abc123def456", "0\\segment_000.ts"),
+    ).toBe("media/batch-1/asset-1/hls/l1-abc123def456/0/segment_000.ts");
+  });
+
+  it("content-addresses the ladder so two sources never collide on an output key", () => {
+    const a = buildTranscodeOutputKey(
+      "media/batch-1/asset-1/hls",
+      computeLadderVersionToken(new TextEncoder().encode("source-a")),
+      "0/segment_000.ts",
+    );
+    const b = buildTranscodeOutputKey(
+      "media/batch-1/asset-1/hls",
+      computeLadderVersionToken(new TextEncoder().encode("source-b")),
+      "0/segment_000.ts",
+    );
+
+    expect(a).not.toBe(b);
+  });
+
+  it("gives the same source a stable token so an idempotent re-run shares keys", () => {
+    const bytes = new TextEncoder().encode("source-a");
+
+    expect(computeLadderVersionToken(bytes)).toBe(computeLadderVersionToken(bytes));
+  });
+
+  it("assigns immutable Cache-Control to HLS segments and no-store to playlists", () => {
+    expect(cacheControlForHlsObject(".ts")).toBe("public, max-age=31536000, immutable");
+    expect(cacheControlForHlsObject(".m4s")).toBe("public, max-age=31536000, immutable");
+    expect(cacheControlForHlsObject(".m3u8")).toBe("private, no-store");
   });
 });

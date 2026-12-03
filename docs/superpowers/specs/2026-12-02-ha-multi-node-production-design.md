@@ -108,7 +108,7 @@ Each of these is addressed below.
 ### 6.1 Topology
 
 ```
-                         okkhor.org   (Cloudflare proxied · WAF · geo-steering)
+                         okkhor.io   (Cloudflare proxied · WAF · geo-steering)
                               │
                Cloudflare Load Balancer ── health checks · automatic failover
                   │                                            │
@@ -214,7 +214,7 @@ never destructive within the same release, so the previous app version still run
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | collector / Grafana Cloud OTLP | New |
 | `SENTRY_DSN` | Sentry project DSN | New |
 | `OPERATIONAL_SCHEDULER_ENABLED` | `true` both nodes (advisory-lock leader) | Or `true`/`false` for the pin fallback |
-| `NEXT_PUBLIC_SITE_URL` | `https://okkhor.org` | Unchanged |
+| `NEXT_PUBLIC_SITE_URL` | `https://okkhor.io` | Unchanged |
 
 **Removed:** `POSTGRES_PASSWORD`, `POSTGRES_USER`, `POSTGRES_DB` (Neon-managed).
 
@@ -245,7 +245,7 @@ is infrastructure, CI, or configuration.
 
 ## 11. Acceptance (verification checklist)
 
-1. `curl -fsS https://okkhor.org/api/health/ready` → `{"status":"ready","database":"connected",…}`.
+1. `curl -fsS https://okkhor.io/api/health/ready` → `{"status":"ready","database":"connected",…}`.
 2. Both nodes are healthy origins in the Cloudflare LB; traffic reaches both (verified per-node via
    headers or logs).
 3. **Failover drill:** disable one pool; the site stays up with no user-visible error; re-enable

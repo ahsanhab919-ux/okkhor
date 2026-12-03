@@ -45,6 +45,19 @@ function pickResearchCover(input: { id: string; title: string; tags: readonly st
 }
 
 /**
+ * Resolves a leading-slash public asset path (`/images/…`, `/brand/…`) against the configured CDN
+ * origin (`NEXT_PUBLIC_CDN_BASE_URL`), or keeps it same-origin when unset.
+ */
+export function resolveCdnAssetUrl(
+  assetPath: string,
+  baseUrl: string | undefined = resolveCoverBaseUrl(),
+): string {
+  const normalizedBase = baseUrl ? baseUrl.replace(/\/+$/, "") : undefined;
+
+  return normalizedBase ? `${normalizedBase}${assetPath}` : assetPath;
+}
+
+/**
  * Resolves a cover to an absolute CDN URL when a base is configured, otherwise the same-origin path.
  * The base defaults to `NEXT_PUBLIC_CDN_BASE_URL`; tests and callers that pass no base are unchanged.
  */
@@ -52,8 +65,5 @@ export function resolveResearchCover(
   input: { id: string; title: string; tags: readonly string[] },
   baseUrl: string | undefined = resolveCoverBaseUrl(),
 ): string {
-  const asset = pickResearchCover(input);
-  const normalizedBase = baseUrl ? baseUrl.replace(/\/+$/, "") : undefined;
-
-  return normalizedBase ? `${normalizedBase}${asset}` : asset;
+  return resolveCdnAssetUrl(pickResearchCover(input), baseUrl);
 }

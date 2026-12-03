@@ -25,7 +25,7 @@ Verdicts are based on repository inspection. `Present` = shipped and wired; `Par
 |---|---|---|
 | Upload system | **Present** | Presigned-PUT direct-to-R2, admin-only, driver-selectable (`MEDIA_OBJECT_DRIVER`). `src/modules/media/application/media-service.ts`, `src/modules/media/infrastructure/r2-object-store.ts`, `src/modules/media/infrastructure/sigv4.ts`. Max 2 GiB, URL TTL 900 s. |
 | Player | **Present** | Bespoke chrome over a native `<video>`: `src/modules/experience/ui/consumer/watch-player.tsx`. Scrub, 10 s skip, rates, PiP, fullscreen, `<track>` captions (bn+en), server-backed resume. No autoplay (PRD-compliant). |
-| CDN | **Partial** | `media.okkhor.org` R2 custom domain + `R2_PUBLIC_BASE_URL` + `next/image` `remotePatterns` exist (`next.config.ts`). Cover art still served from local `public/images/*.webp`. |
+| CDN | **Partial** | `media.okkhor.io` R2 custom domain + `next/image` `remotePatterns` exist (`next.config.ts`); public asset URLs resolve through `NEXT_PUBLIC_CDN_BASE_URL`. Cover art still served from local `public/images/*.webp`. |
 | Adaptive streaming | **Absent** | Single `src={source.src}`; no HLS/DASH/m3u8/transcode/ffmpeg/bitrate. `src/modules/experience/ui/consumer/playback-source.ts` returns `{ kind: "file", src }`. |
 | Low-data option | **Absent** | No quality/bitrate/saveData/NetworkInformation logic. PRD requires "a low-data option". |
 | Cloudflare Durable Objects | **Absent** | No `wrangler`, no `@cloudflare/*`, no Workers, no realtime (WS/SSE). |
@@ -147,8 +147,8 @@ New module `src/modules/membership/` (domain / application / infrastructure / ap
 
 ### 4.5 CDN (§6)
 
-- Move **cover art and brand assets** to R2 under `media.okkhor.org` with long-lived cache headers; update the cover-art resolver (`src/modules/**/cover-art.ts` and `public/images/*.webp` usage) to use the CDN base.
-- Keep the existing `next/image` `remotePatterns` for `media.okkhor.org`.
+- Move **cover art and brand assets** to R2 under `media.okkhor.io` with long-lived cache headers; update the cover-art resolver (`src/modules/**/cover-art.ts` and `public/images/*.webp` usage) to use the CDN base.
+- Keep the existing `next/image` `remotePatterns` for `media.okkhor.io`.
 
 ### 4.6 Cross-device sync — Redis pub/sub + SSE (§7)
 

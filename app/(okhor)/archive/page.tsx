@@ -40,7 +40,11 @@ export default async function ArchivePage({
   const heroPlaybackByItemId = new Map(
     episodePage.episodes.map((entry) => [
       entry.researchItemId,
-      { videoProvider: entry.videoProvider, videoReference: entry.videoReference },
+      {
+        episodeId: entry.id,
+        videoProvider: entry.videoProvider,
+        videoReference: entry.videoReference,
+      },
     ]),
   );
 

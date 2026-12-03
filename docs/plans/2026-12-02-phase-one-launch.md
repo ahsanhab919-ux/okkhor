@@ -1019,10 +1019,10 @@ describe("sslcommerz provider", () => {
       amountMinor: 249900,
       currency: "BDT",
       planLabel: "Annual",
-      successUrl: "https://okkhor.org/ok",
-      failUrl: "https://okkhor.org/fail",
-      cancelUrl: "https://okkhor.org/cancel",
-      ipnUrl: "https://okkhor.org/ipn",
+      successUrl: "https://okkhor.io/ok",
+      failUrl: "https://okkhor.io/fail",
+      cancelUrl: "https://okkhor.io/cancel",
+      ipnUrl: "https://okkhor.io/ipn",
       customer: { name: "Rahim", phone: "01710000000" },
     });
     expect(result.url).toBe("https://sandbox.sslcommerz.test/pay/abc");
@@ -1133,7 +1133,7 @@ export function createSslCommerzProvider(
       cancel_url: request.cancelUrl,
       ipn_url: request.ipnUrl,
       cus_name: request.customer.name,
-      cus_email: request.customer.email ?? "noreply@okkhor.org",
+      cus_email: request.customer.email ?? "noreply@okkhor.io",
       cus_phone: request.customer.phone,
       product_name: request.planLabel,
       product_category: "membership",
@@ -1283,10 +1283,10 @@ describe("stripe provider", () => {
       amountMinor: 29900,
       currency: "BDT",
       planLabel: "Monthly",
-      successUrl: "https://okkhor.org/ok",
-      failUrl: "https://okkhor.org/fail",
-      cancelUrl: "https://okkhor.org/cancel",
-      ipnUrl: "https://okkhor.org/ipn",
+      successUrl: "https://okkhor.io/ok",
+      failUrl: "https://okkhor.io/fail",
+      cancelUrl: "https://okkhor.io/cancel",
+      ipnUrl: "https://okkhor.io/ipn",
       customer: { name: "Rahim", phone: "01710000000" },
     });
     expect(result.url).toBe("https://checkout.stripe.com/cs_1");
@@ -1684,10 +1684,10 @@ const FAKE_PROVIDER: PaymentProvider = {
 const CHECKOUT_CONTEXT = {
   provider: FAKE_PROVIDER,
   urls: {
-    successUrl: "https://okkhor.org/ok",
-    failUrl: "https://okkhor.org/fail",
-    cancelUrl: "https://okkhor.org/cancel",
-    ipnUrl: "https://okkhor.org/ipn",
+    successUrl: "https://okkhor.io/ok",
+    failUrl: "https://okkhor.io/fail",
+    cancelUrl: "https://okkhor.io/cancel",
+    ipnUrl: "https://okkhor.io/ipn",
   },
   customer: { name: "Rahim", phone: "01710000000" },
 };
@@ -3440,9 +3440,6 @@ export function createMemoryObjectStore(): MemoryObjectStore {
     },
     async remove(key) {
       objects.delete(key);
-    },
-    publicUrl() {
-      return undefined;
     },
     simulateUpload(key, sizeBytes) {
       objects.set(key, { bytes: new Uint8Array(0), contentType: "application/octet-stream", sizeBytes });
@@ -8262,15 +8259,15 @@ describe("research cover CDN base", () => {
     expect(
       resolveResearchCover(
         { id: "a", title: "The Atlantic overturning", tags: [] },
-        "https://media.okkhor.org",
+        "https://media.okkhor.io",
       ),
-    ).toBe("https://media.okkhor.org/images/archive-ocean.webp");
+    ).toBe("https://media.okkhor.io/images/archive-ocean.webp");
   });
 
   it("normalizes a trailing slash on the origin", () => {
     expect(
-      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.org/"),
-    ).toBe("https://media.okkhor.org/images/archive-neural.webp");
+      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.io/"),
+    ).toBe("https://media.okkhor.io/images/archive-neural.webp");
   });
 
   it("stays same-origin when no CDN base is configured", () => {
@@ -8280,16 +8277,16 @@ describe("research cover CDN base", () => {
   });
 
   it("reads the CDN base from `NEXT_PUBLIC_CDN_BASE_URL` by default", () => {
-    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.org");
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io");
 
     expect(resolveResearchCover({ id: "d", title: "The Atlantic overturning", tags: [] })).toBe(
-      "https://media.okkhor.org/images/archive-ocean.webp",
+      "https://media.okkhor.io/images/archive-ocean.webp",
     );
   });
 });
 ```
 
-Why: production serves covers from the R2 custom domain (`media.okkhor.org`, already allow-listed in `next.config.ts` `remotePatterns`), but `resolveResearchCover` returns a same-origin `/images/...` path — so the CDN is bypassed and every cover is fetched from the app node. The override is an explicit second argument *and* an env default, so the unit tests and any caller that passes no base keep their current same-origin behavior.
+Why: production serves covers from the R2 custom domain (`media.okkhor.io`, already allow-listed in `next.config.ts` `remotePatterns`), but `resolveResearchCover` returns a same-origin `/images/...` path — so the CDN is bypassed and every cover is fetched from the app node. The override is an explicit second argument *and* an env default, so the unit tests and any caller that passes no base keep their current same-origin behavior.
 
 ### Step 2: Run to confirm failure
 
@@ -8298,7 +8295,7 @@ Command: `npm test -- tests/unit/cover-art.test.ts`
 Expected output:
 ```
  FAIL  tests/unit/cover-art.test.ts > research cover CDN base > prefixes the configured CDN origin
-AssertionError: expected '/images/archive-ocean.webp' to be 'https://media.okkhor.org/images/archive-ocean.webp'
+AssertionError: expected '/images/archive-ocean.webp' to be 'https://media.okkhor.io/images/archive-ocean.webp'
 ```
 
 ### Step 3: Implement

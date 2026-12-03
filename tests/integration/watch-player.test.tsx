@@ -14,6 +14,9 @@ vi.mock("next/navigation", () => ({
 const playSpy = vi.fn(async () => {});
 const pauseSpy = vi.fn(() => {});
 
+/** The reduced-motion tests overwrite this; restore it so the override never leaks across suites. */
+const originalMatchMedia = window.matchMedia;
+
 function renderPlayer(overrides: Partial<WatchPlayerProps> = {}) {
   return render(
     <WatchPlayer
@@ -47,6 +50,7 @@ describe("watch player island", () => {
       "src",
       "https://cdn.example.test/ep-1.mp4",
     );
+    expect(container.querySelector("video")).toHaveAttribute("crossorigin", "anonymous");
     expect(container.querySelectorAll("track")).toHaveLength(2);
     expect(container.querySelector('track[srcLang="bn"]')).toHaveAttribute("default");
   });
@@ -202,6 +206,167 @@ describe("watch player buffering indicator", () => {
 
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
+
+  it("renders the brand lockup inside the buffering scrim", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    fireEvent.waiting(video);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(scrim(container).querySelector(".okkhor-brand-lockup")).not.toBeNull();
+  });
+});
+
+/*
+ * D4/D10 — the persistent watermark is a decoration for the full player only; the hero `compact`
+ * variant renders no interactive chrome and no watermark.
+ */
+describe("watch player brand watermark", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders for the normal player and is suppressed under compact", () => {
+    const { container, unmount } = renderPlayer();
+    expect(container.querySelector(".okkhor-brand-watermark")).not.toBeNull();
+    unmount();
+
+    const { container: hero } = renderPlayer({ compact: true });
+    expect(hero.querySelector(".okkhor-brand-watermark")).toBeNull();
+  });
+});
+
+/*
+ * D3/D6 — the intro sting. It must hold past the beat when the video has not reached canplay, and
+ * yield only once canplay has fired AND the beat has elapsed; reduced motion skips the beat.
+ */
+describe("watch player brand intro", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  const intro = (container: HTMLElement) => container.querySelector(".okkhor-brand-intro");
+
+  it("holds the sting past the beat until canplay, then dismisses", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    expect(intro(container)).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    // The beat elapsed, but the video has not reached canplay — the sting still holds.
+    expect(intro(container)).toHaveAttribute("data-dismissed", "false");
+
+    fireEvent.canPlay(video);
+    expect(intro(container)).toHaveAttribute("data-dismissed", "true");
+
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    expect(intro(container)).toBeNull();
+  });
+
+  it("skips the beat and shows the static lockup under reduced motion", () => {
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    expect(container.querySelector('img[src="/brand/okkhor-loader-static.svg"]')).not.toBeNull();
+
+    fireEvent.canPlay(video);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(intro(container)).toBeNull();
+  });
+});
+
+/*
+ * D5/D6 — the branded end-card. Within the final 20s with a nextUp it replaces the small card; its
+ * Cancel dismisses the takeover (and suppresses auto-advance); reduced motion shows no countdown.
+ */
+describe("watch player brand endcard", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  const nextUp = { id: "ep-2", title: "The next episode", posterSrc: "/images/archive-hero.webp" };
+
+  function setDuration(video: HTMLVideoElement, seconds: number): void {
+    Object.defineProperty(video, "duration", { value: seconds, configurable: true });
+  }
+
+  it("replaces the small card with the takeover inside the next-up window, and Cancel dismisses it", () => {
+    const { container } = renderPlayer({ nextUp });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    setDuration(video, 600);
+    video.currentTime = 590; // 10s left — inside the 20s window
+    fireEvent.timeUpdate(video);
+
+    expect(container.querySelector(".okkhor-brand-endcard")).not.toBeNull();
+    // Missing labels fall back to the English defaults (D7).
+    expect(container.querySelector(".okkhor-brand-endcard-count")).toHaveTextContent("Next in 10s");
+
+    fireEvent.click(
+      container.querySelector(".okkhor-brand-endcard-cancel") as HTMLButtonElement,
+    );
+    expect(container.querySelector(".okkhor-brand-endcard")).toBeNull();
+  });
+
+  it("shows an explicit Play next and no countdown under reduced motion", () => {
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const { container } = renderPlayer({ nextUp });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    setDuration(video, 600);
+    video.currentTime = 590;
+    fireEvent.timeUpdate(video);
+
+    expect(container.querySelector(".okkhor-brand-endcard-count")).toBeNull();
+    expect(container.querySelector(".okkhor-brand-endcard-cta")).toHaveTextContent("Play next");
+  });
 });
 
 /*
@@ -225,9 +390,16 @@ describe("watch player account sync", () => {
     vi.unstubAllGlobals();
   });
 
+  // The island also emits analytics at mount (`brand_intro_shown`) via the same `fetch` fallback,
+  // so the account assertions look only at the progress endpoint.
+  function progressCalls(): [string, RequestInit][] {
+    return (fetchSpy.mock.calls as unknown as [string, RequestInit][]).filter(
+      (call) => call[0] === "/api/watch/progress",
+    );
+  }
+
   function postedBodies(): Record<string, unknown>[] {
-    const calls = fetchSpy.mock.calls as unknown as [string, RequestInit][];
-    return calls.map((call) => JSON.parse(String(call[1].body)) as Record<string, unknown>);
+    return progressCalls().map((call) => JSON.parse(String(call[1].body)) as Record<string, unknown>);
   }
 
   /** jsdom exposes `duration` as a getter-only prototype property; shadow it per element. */
@@ -257,7 +429,7 @@ describe("watch player account sync", () => {
     setDuration(video, 600);
     fireEvent.timeUpdate(video);
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(progressCalls()).toHaveLength(0);
   });
 
   it("pushes throttled progress to the account while playing", () => {
@@ -268,9 +440,8 @@ describe("watch player account sync", () => {
     setDuration(video, 600);
     fireEvent.timeUpdate(video);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const [url] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/watch/progress");
+    expect(progressCalls()).toHaveLength(1);
+    expect(progressCalls()[0][0]).toBe("/api/watch/progress");
     expect(postedBodies()[0]).toEqual({
       episodeId: "ep-1",
       positionSeconds: 120,
@@ -305,7 +476,7 @@ describe("watch player account sync", () => {
 
     unmount();
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(progressCalls()).toHaveLength(1);
     expect(postedBodies()[0]).toEqual({
       episodeId: "ep-1",
       positionSeconds: 200,

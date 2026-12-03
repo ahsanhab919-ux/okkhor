@@ -12,6 +12,10 @@ export const ANALYTICS_EVENT_NAMES = [
   "first_paid_playback",
   "resume_success",
   "returning_watcher",
+  "playback_recovery",
+  "brand_intro_shown",
+  "brand_endcard_shown",
+  "brand_endcard_auto_advance",
 ] as const;
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];

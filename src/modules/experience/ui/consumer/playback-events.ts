@@ -11,6 +11,10 @@ export const PLAYBACK_EVENT_NAMES = [
   "playback_start_failure",
   "rebuffer",
   "resume_success",
+  "playback_recovery",
+  "brand_intro_shown",
+  "brand_endcard_shown",
+  "brand_endcard_auto_advance",
 ] as const;
 
 export type PlaybackEventName = (typeof PLAYBACK_EVENT_NAMES)[number];

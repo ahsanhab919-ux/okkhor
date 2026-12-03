@@ -1,0 +1,93 @@
+import { render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { WatchPlayer } from "@/src/modules/experience/ui/consumer/watch-player";
+
+const startLoad = vi.fn();
+const loadSource = vi.fn();
+const recoverMediaError = vi.fn();
+let errorHandler: ((event: unknown, data: unknown) => void) | undefined;
+
+const hlsMock = {
+  __esModule: true,
+  default: Object.assign(
+    class {
+      static isSupported: () => boolean = () => true;
+      static Events: { ERROR: string } = { ERROR: "hlsError" };
+      static ErrorTypes: { NETWORK_ERROR: string; MEDIA_ERROR: string } = {
+        NETWORK_ERROR: "networkError",
+        MEDIA_ERROR: "mediaError",
+      };
+      startLoad = startLoad;
+      loadSource = loadSource;
+      recoverMediaError = recoverMediaError;
+      attachMedia = vi.fn();
+      destroy = vi.fn();
+      autoLevelCapping = -1;
+      on = (_event: string, handler: (event: unknown, data: unknown) => void) => {
+        errorHandler = handler;
+      };
+    },
+    {},
+  ),
+};
+
+vi.mock("hls.js", () => hlsMock);
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+describe("watch player recovery", () => {
+  const beacon = vi.fn(() => true);
+
+  beforeEach(() => {
+    startLoad.mockClear();
+    loadSource.mockClear();
+    recoverMediaError.mockClear();
+    errorHandler = undefined;
+    vi.stubGlobal("navigator", { sendBeacon: beacon });
+    HTMLMediaElement.prototype.canPlayType = () => "";
+    HTMLMediaElement.prototype.load = vi.fn();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renderHlsPlayer() {
+    // jsdom's <video> reports no native HLS support, so the island takes the hls.js path.
+    return render(
+      <WatchPlayer
+        id="ep-1"
+        title="Adaptive"
+        posterSrc="/images/archive-hero.webp"
+        source={{ kind: "hls", src: "/api/media/hls/ep-1/master.m3u8" }}
+        captions={[]}
+      />,
+    );
+  }
+
+  it("retries a fatal network error and emits playback_recovery", async () => {
+    renderHlsPlayer();
+
+    await vi.waitFor(() => expect(errorHandler).toBeDefined());
+    errorHandler?.({}, { fatal: true, type: "networkError" });
+
+    expect(startLoad).toHaveBeenCalledTimes(1);
+    expect(beacon).toHaveBeenCalled();
+  });
+
+  it("re-brokers the playlist on a 403 and only fails past the budget", async () => {
+    renderHlsPlayer();
+
+    await vi.waitFor(() => expect(errorHandler).toBeDefined());
+
+    // The attach itself calls `loadSource` once; clear it so the count reflects only recoveries.
+    loadSource.mockClear();
+
+    // Three 403s: two recoveries, then terminal.
+    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+
+    expect(loadSource).toHaveBeenCalledTimes(2);
+  });
+});

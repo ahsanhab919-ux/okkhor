@@ -209,7 +209,11 @@ export function BulkUploadWorkbench({
       }
 
       try {
-        const put = await fetch(ticket.uploadUrl, { method: "PUT", body: file });
+        const put = await fetch(ticket.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": asset.contentType },
+          body: file,
+        });
 
         if (!put.ok) {
           failures.push(asset.filename);
@@ -379,7 +383,11 @@ export function BulkUploadWorkbench({
           return;
         }
 
-        const put = await fetch(body.upload.uploadUrl, { method: "PUT", body: file });
+        const put = await fetch(body.upload.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": asset.contentType },
+          body: file,
+        });
 
         if (!put.ok) {
           setErrorMessage(labels.errorUploadFile.replace("{filename}", asset.filename));

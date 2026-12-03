@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
+import { resolveCdnAssetUrl, resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 
 /*
  * S5 — the cover pipeline. Every asset under `public/images/` is WebP, so no resolver may hand back
@@ -48,15 +48,15 @@ describe("research cover CDN base", () => {
     expect(
       resolveResearchCover(
         { id: "a", title: "The Atlantic overturning", tags: [] },
-        "https://media.okkhor.org",
+        "https://media.okkhor.io",
       ),
-    ).toBe("https://media.okkhor.org/images/archive-ocean.webp");
+    ).toBe("https://media.okkhor.io/images/archive-ocean.webp");
   });
 
   it("normalizes a trailing slash on the origin", () => {
     expect(
-      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.org/"),
-    ).toBe("https://media.okkhor.org/images/archive-neural.webp");
+      resolveResearchCover({ id: "b", title: "Neural scaling laws", tags: [] }, "https://media.okkhor.io/"),
+    ).toBe("https://media.okkhor.io/images/archive-neural.webp");
   });
 
   it("stays same-origin when no CDN base is configured", () => {
@@ -66,10 +66,18 @@ describe("research cover CDN base", () => {
   });
 
   it("reads the CDN base from `NEXT_PUBLIC_CDN_BASE_URL` by default", () => {
-    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.org");
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io");
 
     expect(resolveResearchCover({ id: "d", title: "The Atlantic overturning", tags: [] })).toBe(
-      "https://media.okkhor.org/images/archive-ocean.webp",
+      "https://media.okkhor.io/images/archive-ocean.webp",
     );
+  });
+
+  it("resolves public brand assets against the CDN base when configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io/");
+    expect(resolveCdnAssetUrl("/brand/og-default.png")).toBe("https://media.okkhor.io/brand/og-default.png");
+
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "");
+    expect(resolveCdnAssetUrl("/brand/og-default.png")).toBe("/brand/og-default.png");
   });
 });

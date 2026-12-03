@@ -194,4 +194,4 @@ single-replica statement · `v0.1.0` tag.
 - Exact VPS provider, region, and sizing — operator decision (W1).
 - Domain name and DNS registrar access — operator-provided.
 - Whether content/demo seeds run in production or only the bootstrap admin — operator decision (W4).
-- R2 public bucket vs signed-URL-only access mode — depends on `R2_PUBLIC_BASE_URL` usage.
+- R2 public bucket vs signed-URL-only access mode — depends on `NEXT_PUBLIC_CDN_BASE_URL` usage.

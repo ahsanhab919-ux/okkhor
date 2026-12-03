@@ -174,6 +174,7 @@ export default async function ArchiveTitlePage({
         playback={
           canWatch
             ? resolvePlaybackSource({
+                episodeId: episode?.id,
                 videoProvider: episode?.videoProvider,
                 videoReference: episode?.videoReference,
               })

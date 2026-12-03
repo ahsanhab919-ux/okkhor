@@ -5,7 +5,8 @@ export type MediaErrorCode =
   | "MEDIA_VALIDATION_FAILED"
   | "MEDIA_CONFLICT"
   | "MEDIA_UPLOAD_INCOMPLETE"
-  | "MEDIA_OBJECT_MISSING";
+  | "MEDIA_OBJECT_MISSING"
+  | "MEDIA_DELIVERY_UNAVAILABLE";
 
 export class MediaError extends Error {
   constructor(

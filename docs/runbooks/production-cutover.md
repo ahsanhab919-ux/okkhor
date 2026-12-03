@@ -17,12 +17,12 @@ Compose). The `app` service **fails to boot** in production when a hard-required
 |---|---|
 | `POSTGRES_PASSWORD` | Password for the in-stack PostgreSQL 17 (compose default database) |
 | `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars (boot fails otherwise) |
-| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.org`). Inlined at **build time** — set before `up --build` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.io`). Inlined at **build time** — set before `up --build` |
 | `DATABASE_URL` | Managed PostgreSQL 17 connection string (`DB_SSL=true` in managed cloud). Leave blank to use the in-stack database |
 | `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`). Leave blank to use the in-stack Redis |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
 | `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`). Pair with `NOTIFICATION_EMAIL_FROM` / `NOTIFICATION_SMS_SENDER` |
-| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`). `sslcommerz` (default) needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`; `stripe` needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| `MEMBERSHIP_PAYMENT_PROVIDER` + credentials | Membership checkout (`§4.1`/`§4.2`). `bkash` (default) needs `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET` (and `BKASH_BASE_URL` — set the live host `https://tokenized.pay.bka.sh/v1.2.0-beta`; sandbox is the fallback); `sslcommerz` needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`; `stripe` needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | `NEXT_PUBLIC_CDN_BASE_URL` *(recommended)* | Public CDN origin fronting the R2 bucket for cover art (`§4.5`). Inlined at **build time** |
 | `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Initial administrator account (run once; script is idempotent) |
 | `GEMINI_API_KEY` *(optional)* | Enables AI Bangla auto-summarization (`AI_SUMMARY_DRIVER=auto`) |
@@ -56,13 +56,13 @@ The `app` service waits on `migrate` completing successfully, so migrations alwa
 ## 4. Cutover Health Verification
 
 ```bash
-curl -fsS https://okkhor.org/api/health/ready
+curl -fsS https://okkhor.io/api/health/ready
 # Expected: {"status":"ready","database":"connected","checkedAt":"..."}
 
-curl -fsSI https://okkhor.org/robots.txt
-curl -fsSI https://okkhor.org/sitemap.xml
-curl -fsSI https://okkhor.org/manifest.webmanifest
-curl -fsSI https://okkhor.org/favicon.ico
+curl -fsSI https://okkhor.io/robots.txt
+curl -fsSI https://okkhor.io/sitemap.xml
+curl -fsSI https://okkhor.io/manifest.webmanifest
+curl -fsSI https://okkhor.io/favicon.ico
 ```
 
 ## 5. Promote & Tag `v0.1.0`

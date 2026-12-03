@@ -203,10 +203,10 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
   });
 
   it("middleware blocks cross-site mutating API calls with 403 CSRF_FORBIDDEN", async () => {
-    const crossOrigin = new NextRequest("https://okkhor.org/api/admin/tasks", {
+    const crossOrigin = new NextRequest("https://okkhor.io/api/admin/tasks", {
       method: "POST",
       headers: {
-        host: "okkhor.org",
+        host: "okkhor.io",
         origin: "https://evil.example",
       },
     });
@@ -216,21 +216,21 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
       "CSRF_FORBIDDEN",
     );
 
-    const crossSiteFetch = new NextRequest("https://okkhor.org/api/admin/tasks", {
+    const crossSiteFetch = new NextRequest("https://okkhor.io/api/admin/tasks", {
       method: "DELETE",
       headers: {
-        host: "okkhor.org",
+        host: "okkhor.io",
         "sec-fetch-site": "cross-site",
       },
     });
     const crossSiteRes = await middleware(crossSiteFetch);
     expect(crossSiteRes.status).toBe(403);
 
-    const sameOrigin = new NextRequest("https://okkhor.org/api/admin/tasks", {
+    const sameOrigin = new NextRequest("https://okkhor.io/api/admin/tasks", {
       method: "POST",
       headers: {
-        host: "okkhor.org",
-        origin: "https://okkhor.org",
+        host: "okkhor.io",
+        origin: "https://okkhor.io",
         "sec-fetch-site": "same-origin",
       },
     });

@@ -57,9 +57,6 @@ export function createMemoryObjectStore(): MemoryObjectStore {
     async remove(key) {
       objects.delete(key);
     },
-    publicUrl() {
-      return undefined;
-    },
     simulateUpload(key, sizeBytes) {
       objects.set(key, { bytes: new Uint8Array(0), contentType: "application/octet-stream", sizeBytes });
     },

@@ -45,8 +45,6 @@ export type R2Config = {
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
-  /** The CDN base URL for public delivery, when the bucket is fronted publicly. */
-  publicBaseUrl?: string;
 };
 
 /**
@@ -64,13 +62,10 @@ export function resolveR2Config(): R2Config | undefined {
     return undefined;
   }
 
-  const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.trim();
-
   return {
     accountId,
     accessKeyId,
     secretAccessKey,
     bucket,
-    publicBaseUrl: publicBaseUrl && publicBaseUrl.length > 0 ? publicBaseUrl.replace(/\/+$/, "") : undefined,
   };
 }

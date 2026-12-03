@@ -140,8 +140,8 @@ Acceptance criteria:
   `FFmpeg`-based pipeline; nothing here processes bytes. The slice stores and verifies an uploaded
   object and stops there
 - **CDN delivery and Workers-based edge signing** — `ADR-003` Rollout items 6 and the public-delivery
-  path. The R2 driver exposes a `publicUrl` only when `R2_PUBLIC_BASE_URL` is set, but the platform
-  does not yet front a bucket with the CDN or sign `GET`s at the edge for product surfaces
+  path. Public asset URLs resolve through `NEXT_PUBLIC_CDN_BASE_URL` (`resolveCdnAssetUrl`), but the
+  platform does not yet front a bucket with the CDN or sign `GET`s at the edge for product surfaces
 - **a media library / asset browser** — assets belong to a batch; browsing, searching, or reusing a
   published asset elsewhere is a follow-up
 - **attaching an asset to a research item or a session** — the mapping table tags an asset; wiring a
@@ -211,12 +211,11 @@ Pure helpers in `src/modules/media/domain/media-state.ts`:
 | `presignGet(key, expiresInSeconds)` | A presigned `GET` for reading an object back |
 | `head(key)` | Reads an object's metadata (`{ sizeBytes }`), or `undefined` when absent — the upload-verification read |
 | `remove(key)` | Removes an object; **best-effort** (a missing object is not an error) |
-| `publicUrl(key)` | The public delivery URL for a key when the driver fronts a public bucket, else `undefined` |
 
 Two drivers satisfy it:
 
 - **`memory-object-store.ts`** — a process-global `Map` of object metadata (never bytes), a
-  `memory://object-store/<key>` URL, `publicUrl()` `undefined`, and a `simulateUpload(key, size)` /
+  `memory://object-store/<key>` URL, and a `simulateUpload(key, size)` /
   `has(key)` test stand-in for the browser's `PUT`.
 - **`r2-object-store.ts`** — `createR2ObjectStore(config)` signs URLs through R2's S3-compatible API
   in the `auto` region and performs only two network calls: a signed `HEAD` (verify) and a signed
@@ -518,7 +517,6 @@ Index `media_batches_created_at_idx` on `(created_at, id)` to support the regist
 | `R2_ACCESS_KEY_ID` | The scoped R2 access key id | — |
 | `R2_SECRET_ACCESS_KEY` | The scoped R2 secret | — |
 | `R2_BUCKET` | The bucket name | — |
-| `R2_PUBLIC_BASE_URL` | Optional CDN base URL for public delivery; trailing slashes are trimmed | — |
 
 - The R2 driver is selected only when `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and
   `R2_BUCKET` are all present (`resolveR2Config()` returns `undefined` otherwise), so an incomplete
@@ -550,7 +548,7 @@ accepted (Rollout items 2–4 and 7), plus the already-built identity session.
   their defaults and honour the overrides; `resolveR2Config()` is `undefined` when incomplete and
   trailing-slash-trimmed when complete.
 - **Unit (driver selection):** `getObjectStore()` returns the memory store by default (its
-  `simulateUpload` present, `publicUrl()` `undefined`); forcing `MEDIA_OBJECT_DRIVER=r2` with an empty
+  `simulateUpload` present); forcing `MEDIA_OBJECT_DRIVER=r2` with an empty
   R2 environment throws a `R2_*` misconfiguration error; `getMediaRepository().listBatches()` starts
   empty.
 - **Unit (SigV4):** `presignS3Url` produces the standard R2 query parameters against a fixed `now`

@@ -144,13 +144,11 @@ export type ObjectStore = {
   /** Reads an object's bytes and content type, or `undefined` when it is absent — the playlist-broker read. */
   getObject(key: string): Promise<ObjectBody | undefined>;
   /** Writes an object's bytes directly (server-side). Used by the transcode pipeline to store artifacts. */
-  putObject(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  putObject(key: string, bytes: Uint8Array, contentType: string, cacheControl?: string): Promise<void>;
   /** Reads an object's metadata, or `undefined` when it is absent — the upload-verification read. */
   head(key: string): Promise<ObjectMetadata | undefined>;
   /** Removes an object. Best-effort; a missing object is not an error. */
   remove(key: string): Promise<void>;
-  /** The public delivery URL for a key, when the driver fronts a public bucket; else `undefined`. */
-  publicUrl(key: string): string | undefined;
 };
 
 export type MediaRepository = {

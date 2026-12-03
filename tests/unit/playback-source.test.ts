@@ -32,6 +32,25 @@ describe("resolvePlaybackSource", () => {
     ).toEqual({ kind: "hls", src: "/api/media/hls/ep-7/master.m3u8" });
   });
 
+  it("routes multi-segment batch/asset hls keys by episodeId instead of embedding slashes", () => {
+    expect(
+      resolvePlaybackSource({
+        episodeId: "ep-9",
+        videoProvider: "hls",
+        videoReference: "media/batch-1/asset-1/hls/master.m3u8",
+      }),
+    ).toEqual({ kind: "hls", src: "/api/media/hls/ep-9/master.m3u8" });
+  });
+
+  it("returns unavailable for a multi-segment hls key when episodeId is missing", () => {
+    expect(
+      resolvePlaybackSource({
+        videoProvider: "hls",
+        videoReference: "media/batch-1/asset-1/hls/master.m3u8",
+      }),
+    ).toEqual({ kind: "unavailable" });
+  });
+
   it("returns unavailable for an hls reference that is not a master playlist", () => {
     expect(
       resolvePlaybackSource({ videoProvider: "hls", videoReference: "media/ep-7/hls/index.m3u8" }),

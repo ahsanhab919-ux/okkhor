@@ -29,6 +29,7 @@ import type { MediaActor, MediaAsset } from "@/src/modules/media/domain/media-ty
 import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
 import { getMediaRepository, resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructure/media-repository";
 import { getObjectStore, resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
+import { createR2ObjectStore } from "@/src/modules/media/infrastructure/r2-object-store";
 import { presignS3Url } from "@/src/modules/media/infrastructure/sigv4";
 
 const admin: MediaActor = { id: "user-admin", roles: ["admin"] };
@@ -158,7 +159,7 @@ describe("media configuration", () => {
     expect(resolveMediaUploadUrlTtlSeconds()).toBe(60);
   });
 
-  it("resolves R2 configuration only when complete, trimming a trailing slash", () => {
+  it("resolves R2 configuration only when complete", () => {
     vi.stubEnv("R2_ACCOUNT_ID", "");
     vi.stubEnv("R2_ACCESS_KEY_ID", "");
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "");
@@ -169,13 +170,11 @@ describe("media configuration", () => {
     vi.stubEnv("R2_ACCESS_KEY_ID", "key");
     vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
     vi.stubEnv("R2_BUCKET", "media");
-    vi.stubEnv("R2_PUBLIC_BASE_URL", "https://cdn.example.com/");
     expect(resolveR2Config()).toEqual({
       accountId: "acct",
       accessKeyId: "key",
       secretAccessKey: "secret",
       bucket: "media",
-      publicBaseUrl: "https://cdn.example.com",
     });
   });
 });
@@ -193,7 +192,6 @@ describe("media driver selection", () => {
     const store = getObjectStore();
 
     expect(typeof (store as ReturnType<typeof getMemoryObjectStore>).simulateUpload).toBe("function");
-    expect(store.publicUrl("media/batch-1/asset-1/clip.mp4")).toBeUndefined();
     expect(await getMediaRepository().listBatches()).toEqual([]);
   });
 
@@ -394,5 +392,32 @@ describe("media service", () => {
 
   it("exposes MediaError codes and statuses", () => {
     expect(new MediaError("nope", "MEDIA_FORBIDDEN", 403)).toMatchObject({ code: "MEDIA_FORBIDDEN", status: 403 });
+  });
+
+  it("sends cache-control header on R2 putObject when provided", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = createR2ObjectStore({
+      accountId: "acct",
+      accessKeyId: "key",
+      secretAccessKey: "secret",
+      bucket: "okkhor-media",
+    });
+
+    await store.putObject(
+      "media/b1/a1/hls/0/segment_000.ts",
+      new Uint8Array([1, 2, 3]),
+      "video/mp2t",
+      "public, max-age=31536000, immutable",
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toEqual({
+      "content-type": "video/mp2t",
+      "cache-control": "public, max-age=31536000, immutable",
+    });
+
+    vi.unstubAllGlobals();
   });
 });

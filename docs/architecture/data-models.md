@@ -541,8 +541,8 @@ expectedUpdatedAt)` writes the batch only when the stored `updatedAt` still matc
 
 The **object-storage port** `ObjectStore` — the platform's first outbound-network boundary — is also
 declared here: `presignPut(input)`, `presignGet(key, expiresInSeconds)`, `head(key)` (the
-upload-verification read; `undefined` when absent), `remove(key)` (best-effort), and
-`publicUrl(key)`. It is implemented by the in-memory driver and the R2 driver
+upload-verification read; `undefined` when absent), and `remove(key)` (best-effort). It is implemented
+by the in-memory driver and the R2 driver
 ([media-ingestion-slice.md](media-ingestion-slice.md) §5.2, §8).
 
 ### 2.16 `MemberPreferences` (settings)
