@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow + secrets done; Task 2 **deferred**; Tasks 1, 4-Step1, 6 blocked on dashboard access)
+**Status:** in progress (Tasks 3 + 4 + 5 complete; Tasks 1 + 2 **deferred**; Task 6 restore drill pending)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -10,24 +10,24 @@
 
 ## Objective
 
-Meet the Tier-1 recovery targets **RPO ≤ 5 min / RTO ≤ 1 h** for `okkhor-prod`, with two
-independent, verified backup media:
+Meet the recovery posture for `okkhor-prod`, with an independent, verified off-site backup medium:
 
-1. **PITR** enabled on `okkhor-prod` (continuous WAL archive, ≤ 5-minute granularity).
+1. ~~**PITR** enabled on `okkhor-prod` (continuous WAL archive, ≤ 5-minute granularity).~~
+   **Deferred** (user decision, 2026-12-03) — see *Deferred*.
 2. ~~**Read replica** provisioned for reporting/analytics paths.~~ **Deferred** (user decision,
    2026-12-03) — see *Deferred*.
 3. **Daily off-site logical dump** (`pg_dump -Fc`) exported to a **dedicated R2 DR bucket**,
    independent of Supabase.
-4. **Restore + failover runbook** extended with step-by-step validation.
-5. **Drills** executed (restore + failover) with measured RPO/RTO and archived evidence.
+4. **Restore runbook** extended with step-by-step validation.
+5. **Restore drill** executed with measured RTO and archived evidence.
 
-Enable/verify on **okkhor-qa (staging)** where a step is destructive; the DR add-ons and
-drills target **okkhor-prod**.
+Enable/verify on **okkhor-qa (staging)** where a step is destructive; the DR media and drills
+target **okkhor-prod**.
 
 ## Acceptance (EARS)
 
-- When `okkhor-prod` is configured, the platform shall report PITR enabled with retention ≥ 7 days.
-- When a write occurs, the system shall be restorable to an instant no older than 5 minutes (RPO ≤ 5 min).
+- ~~When `okkhor-prod` is configured, the platform shall report PITR enabled with retention ≥ 7 days.~~ *(Task 1 deferred.)*
+- ~~When a write occurs, the system shall be restorable to an instant no older than 5 minutes (RPO ≤ 5 min).~~ *(Requires PITR; deferred. Achieved RPO is bounded by the daily dump cadence.)*
 - When the primary is unavailable, service shall be restored within 1 hour (RTO ≤ 1 h).
 - Each day, the system shall write one off-site logical dump to the `okkhor-db-dr` bucket.
 - When a restored database is validated, its row counts and per-table checksums shall equal the source.
@@ -39,16 +39,18 @@ drills target **okkhor-prod**.
 
 - **Targets:** `okkhor-qa` = `qkvbgrtfjaeaulkaupck`, `okkhor-prod` = `djpvihxvjbcyxyomfvmi`;
   both PostgreSQL 17.12, ap-south-1 (Mumbai).
-- **Tier decided (O1):** **Pro** → PITR (≤ 7-day retention, 5-minute granularity) **and** read
-  replicas are available. **Multi-AZ automated failover is a Team-only feature → deferred**
-  (see *Deferred*), so P3 ships PITR + replica + off-site dumps as the HA/DR posture.
-- **Management API token scope:** `SUPABASE_ACCESS_TOKEN_TR` (Doppler `stg`/`prd`) can read
-  **advisors** but lacks `projects_read` (verified: `GET /v1/projects` → 403
-  `missing_permissions: ["projects_read"]`). Therefore PITR/replica **enablement and status
-  checks are dashboard actions**, not API calls; the plan verifies them via the dashboard and
-  via the app/DB (advisors, `pg_stat_replication`, restore proof).
+- **Tier decided (O1):** **Pro** → PITR and read replicas are *available*, but both are **deferred
+  for P3** by user decision (2026-12-03). **Multi-AZ automated failover is Team-only → deferred.**
+  P3 therefore ships the **off-site daily dump** as the HA/DR posture; PITR + replica remain
+  available for a later pass.
+- **Management API token scope:** `SUPABASE_ACCESS_TOKEN_TR` (Doppler `stg`/`prd`) reads
+  **advisors** and `GET /v1/projects/{ref}/database/backups` (verified `pitr_enabled:false`), but
+  lacks `projects_read` / `infra_read_replicas_write` / `infra_add_ons_read`. Add-on **enablement**
+  remains a dashboard action.
 - **R2 credentials present** in both Doppler `stg` and `prd`: `R2_ACCOUNT_ID`, `R2_BUCKET`,
-  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL`.
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL`. Added for DR:
+  `R2_DR_BUCKET=okkhor-db-dr` and a **bucket-scoped `R2_DR_ACCESS_KEY_ID`/`R2_DR_SECRET_ACCESS_KEY`**
+  (Object Read & Write on `okkhor-db-dr` only); the media keys 403 on the DR bucket.
 - **R2 upload path exists:** `src/modules/media/infrastructure/sigv4.ts` (SigV4 signer) and
   `r2-object-store.ts` (signed `PUT`). No `@aws-sdk/*` dependency — reuse the signer.
 - **Off-site target decided (O2):** a **dedicated bucket `okkhor-db-dr`**, so DR dumps do not
@@ -59,8 +61,8 @@ drills target **okkhor-prod**.
   - `scripts/backup-postgres.sh` — targets the **self-hosted** stack (being decommissioned); no
     Supabase path.
   - `docs/runbooks/backup-restore.md` — covers the self-hosted stack only.
-- **Carry-over blocker:** `pg_dump` needs an **owner** connection (RLS bypass); the
-  `MIGRATION_DATABASE_URL` secret is still **absent** from Doppler `stg`/`prd` (P1 open item).
+- **Resolved (carry-over):** `MIGRATION_DATABASE_URL` (owner connection, RLS bypass) has been added
+  to Doppler `stg`/`prd` — required for the off-site `pg_dump`.
 
 ---
 
@@ -79,16 +81,25 @@ drills target **okkhor-prod**.
 |---|---|
 | `package.json` | Add `db:backup` script |
 | `docs/runbooks/backup-restore.md` | Add Supabase PITR restore, replica failover, off-site restore |
-| `infrastructure/required-secrets.txt` | Add `MIGRATION_DATABASE_URL`, `REPLICA_DATABASE_URL`, `R2_DR_BUCKET` |
+| `infrastructure/required-secrets.txt` | Add `MIGRATION_DATABASE_URL`, `REPLICA_DATABASE_URL`, `R2_DR_BUCKET`, `R2_DR_ACCESS_KEY_ID`, `R2_DR_SECRET_ACCESS_KEY` |
 
 ---
 
-## Task 1: Enable PITR on okkhor-prod
+## Task 1: Enable PITR on okkhor-prod — **DEFERRED**
 
 **Owner:** deployment-engineer (dashboard action; agent drives verification) · **Files:** none (platform config)
 
-**Rationale:** continuous WAL archiving is the primary RPO ≤ 5 min control. Pro tier exposes PITR
-with configurable retention.
+**Status: DEFERRED (user decision, 2026-12-03).** PITR is skipped for P3. The off-site daily dump
+(Task 3/4) remains the recovery medium. Revisit on a later HA pass or when the RPO target is
+re-tightened.
+
+**⚠️ Consequence — RPO target.** Without PITR, the newest recoverable write is bounded by the
+**daily dump cadence**, so practical **RPO ≈ up to 24 h**, which **does not meet** the draft Tier-1
+target of **RPO ≤ 5 min**. The off-site dump still satisfies durability/off-site DR (restore-to-last-day),
+but sub-5-minute recovery is *not* achievable in this phase. The exit gate is adjusted accordingly.
+
+<details>
+<summary>Original steps (retained for when PITR is revisited)</summary>
 
 ### Step 1: Enable
 In the Supabase dashboard for **`okkhor-prod`** → *Settings → Database → Point in Time Recovery*:
@@ -100,6 +111,11 @@ enable PITR and set **retention = 7 days** (≥ the DR window). Confirm the bill
 
 ### Step 3: Record evidence
 Append to this plan's execution log: project ref, retention, `T0`, screenshot reference.
+
+**API status (verified 2026-12-03):** `GET /v1/projects/djpvihxvjbcyxyomfvmi/database/backups` →
+`pitr_enabled: false`, `walg_enabled: true` (2 daily physical backups).
+
+</details>
 
 ---
 
@@ -245,21 +261,24 @@ git commit -m "feat(platform): add off-site logical backup to the R2 DR bucket"
 
 **Owner:** deployment-engineer · **Files:** `.github/workflows/db-backup.yml`
 
-### Step 1: Create the `okkhor-db-dr` bucket
-In Cloudflare R2, create the bucket **`okkhor-db-dr`** (private). Add a **lifecycle rule**: expire
-objects under `db-backups/` after **35 days** (5 weeks of dailies).
+**Status: complete.** Bucket + lifecycle created; workflow committed; one real prod run verified; failure signal verified.
 
-### Step 2: Schedule the job
-Add a scheduled workflow (or an equivalent host cron) that, daily at **03:00 UTC**, runs
-`doppler run --config prd -- npm run db:backup`, injecting `DOPPLER_TOKEN` from GitHub secrets.
+### Step 1: Create the `okkhor-db-dr` bucket ✅
+Bucket **`okkhor-db-dr`** created (private). Lifecycle rule `delete-db-backups-35d` on prefix
+`db-backups/`, expire after **35 days** — verified with:
+`npx wrangler r2 bucket lifecycle list okkhor-db-dr`.
 
-### Step 3: Verify one real run
-Trigger the workflow manually once; confirm a `db-backups/okkhor-prod/…dump` object appears in
-R2 and is non-empty.
+### Step 2: Schedule the job ✅
+Scheduled workflow committed (`.github/workflows/db-backup.yml`, daily **03:00 UTC** running
+`doppler run --config prd -- npm run db:backup`).
 
-### Step 4: Verify failure signal
-Run the job with an intentionally wrong `MIGRATION_DATABASE_URL`; confirm it exits non-zero
-(the signal P5 will alert on).
+### Step 3: Verify one real run ✅
+Ran live against **okkhor-prod** — `uploaded 92678 bytes →
+db-backups/okkhor-prod/2026/12/okkhor-prod-20261203T065503Z.dump`; signed `HEAD` → **200**,
+`content-length=92678`.
+
+### Step 4: Verify failure signal ✅
+Wrong `MIGRATION_DATABASE_URL` → job exits **non-zero** with a clear `pg_dump` error (the signal P5 will alert on).
 
 ---
 
@@ -304,19 +323,20 @@ git commit -m "docs(db): extend DR runbook with PITR, failover, and off-site res
 **Owner:** qa-security-tester · **Files:** this plan's execution log
 
 **Rationale:** an un-rehearsed backup is not a backup. This task converts the runbook into
-measured evidence. **Scope note:** with Task 2 (replica) deferred, only the **restore drill** runs in
-P3; the failover drill is deferred alongside the replica.
+measured evidence. **Scope note:** with Tasks 1 (PITR) and 2 (replica) deferred, this is the
+**off-site-dump restore drill only**.
 
 ### Step 1: Restore drill (scratch project)
-Provision a scratch Supabase project; restore **PITR** to `T0` and the **newest off-site dump**;
-run the validation block from Task 5. Record wall-clock restart time and the timestamp delta.
+Provision a scratch Supabase project; restore the **newest off-site dump** from `okkhor-db-dr`;
+run the validation block from Task 5. Record wall-clock restore time and the dump-timestamp delta.
 
 ### Step 2: Failover drill (weekend off-hours) — **DEFERRED**
 Requires the read replica, which is deferred (Task 2). Run this in P4 or on the next HA pass.
 
 ### Step 3: Record RPO/RTO
-Append to the execution log: measured **RPO** (age of newest recoverable write) and **RTO**
-(time to service restore from the restore drill), both against the Tier-1 targets.
+Append to the execution log: achieved **RPO** (age of the newest dump — bounded by the daily
+cadence; the ≤ 5 min target requires PITR, which is deferred) and **RTO** (time to restore service
+from the scratch restore), against the targets.
 
 ### Step 4: Archive evidence
 Store drill output (validation block + timings) as a date-stamped evidence file under
@@ -326,29 +346,33 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 ## Exit gate (Phase P3)
 
-- [ ] PITR enabled on `okkhor-prod`, retention ≥ 7 days (evidence recorded).
+- [~] ~~PITR enabled on `okkhor-prod`, retention ≥ 7 days (evidence recorded).~~
+      **Deferred** (Task 1) — not required for P3 close.
 - [~] ~~Read replica healthy; `REPLICA_DATABASE_URL` in Doppler `prd`; lag < 5 s at idle.~~
       **Deferred** (Task 2) — not required for P3 close.
-- [ ] Daily off-site dump lands in `okkhor-db-dr`; object non-empty; failure path exits non-zero.
-- [ ] R2 lifecycle retention (35 days) configured on `okkhor-db-dr`.
+- [x] Daily off-site dump lands in `okkhor-db-dr`; object non-empty; failure path exits non-zero.
+- [x] R2 lifecycle retention (35 days) configured on `okkhor-db-dr`.
 - [x] DR runbook covers PITR restore, replica failover, and off-site restore, each with a validation block.
-- [ ] Restore drill validates row-count + checksum parity against source.
-- [ ] Measured **RPO ≤ 5 min** and **RTO ≤ 1 h** in a drill, both media verified restorable.
+- [ ] Restore drill validates row-count + checksum parity against source (off-site dump).
+- [~] ~~Measured **RPO ≤ 5 min** and **RTO ≤ 1 h** in a drill, both media verified restorable.~~
+      RTO target applies (measure in Task 6); **RPO ≤ 5 min is not achievable** with PITR deferred
+      (daily-dump cadence ⇒ RPO up to 24 h). Record the *achieved* RPO instead.
 - [~] ~~Drills run on scratch / off-hours; no destructive action against `okkhor-prod`.~~
       Restore drill applies; the **failover drill is deferred** with Task 2.
 
 ## Rollback
 
-- **PITR / replica** — disable in the dashboard (reversible; no data loss).
 - **Backup job** — remove the schedule; the `okkhor-db-dr` bucket and its objects are independent.
 - **Runbook / secrets** — revert the doc/secret commits.
 
 ## Deferred (not in P3)
 
+- **PITR enablement** — deferred by user decision (2026-12-03). Consequence: RPO is bounded by the
+  daily dump cadence (≤ 24 h), *not* the draft ≤ 5 min target. Revisit for the sub-5-minute RPO.
 - **Read replica provisioning** — deferred by user decision (2026-12-03); revisit in P4 with read-routing.
 - **Multi-AZ automated failover** — Team-tier only; revisit if the tier is upgraded.
 - **App read-routing to the replica** — P4 (open item O4).
-- **Alerting on backup/PITR failure** — P5 (this plan only emits the failure signal).
+- **Alerting on backup failure** — P5 (this plan only emits the failure signal).
 
 ---
 
@@ -356,31 +380,30 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 | Task | Depends on | Parallel-safe with |
 |---|---|---|
-| 1 PITR | — | 3 |
+| 1 PITR **(deferred)** | — | — |
 | 2 Replica **(deferred)** | — | — |
-| 3 Backup script | — (prod run needs Task 1 for `T0`) | 1 |
-| 4 Schedule + lifecycle | 3 | — |
+| 3 Backup script | — | 5 |
+| 4 Schedule + lifecycle | 3 | 5 |
 | 5 Runbook | — | 3 |
 | 6 Drills (restore only; failover deferred) | 3, 5 | — |
 
-**Critical path:** 1 → 6 (PITR + off-site dump → restore drill).
+**Critical path:** 3 → 4 → 6 (off-site dump → schedule → restore drill).
 
 ## Execution order & milestones
 
-1. **M1 — Backup independence:** Task 3 → Task 4.
-2. **M2 — HA add-on:** Task 1 (PITR). *(Task 2 replica deferred.)*
-3. **M3 — Runbook:** Task 5.
-4. **M4 — Drills:** Task 6 (restore; failover deferred).
+1. **M1 — Backup independence:** Task 3 → Task 4. *(complete)*
+2. **M3 — Runbook:** Task 5. *(complete)*
+3. **M4 — Drills:** Task 6 restore drill (failover deferred).
 
 ## Risk assessment (critical path)
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Pro tier / billing not active → PITR & replica unavailable | Blocks Tasks 1–2 (critical path) | Confirm add-on billing before starting; Task 1 Step 1 fails fast |
-| `MIGRATION_DATABASE_URL` missing in Doppler `stg`/`prd` | Blocks Task 3 rehearsal & prod backup | Add the owner string as Task 3 Step 5 (carry-over from P1) |
-| `pg_dump` v17 not on the scheduler host | Backup job cannot run | Install postgresql-client-17, or run `pg_dump` via the Supabase pooler image in CI |
+| No PITR (deferred) → coarse RPO | Recovery loses up to 24 h of writes | Off-site daily dump still restores to last dump; re-enable PITR to reach ≤ 5 min RPO |
+| `MIGRATION_DATABASE_URL` missing in Doppler `stg`/`prd` | Blocks Task 3 rehearsal & prod backup | Set in `stg`/`prd` (done) |
+| `pg_dump` v17 not on the scheduler host | Backup job cannot run | Workflow installs postgresql-client-17 |
 | Drill on `okkhor-prod` risks production | Data loss during rehearsal | All drills run on a **scratch project**, weekend off-hours |
-| Replica provisioning lag / cost | Delays M2 | Create replica early; it is independent of M1 |
+| R2 credential scope | Backup PUT 403s | Dedicated `R2_DR_*` token on `okkhor-db-dr` only (done) |
 
 ---
 
@@ -411,8 +434,9 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
   (`PG_DUMP_BIN=docker`, `PG_DUMP_ARGS_PREFIX="run --rm -i postgres:17 pg_dump"`). The scheduler
   host (Task 4) must provide `postgresql-client-17` or the same image.
 
-**Still open after Task 3:** Tasks 1 (PITR), 2 (replica), 4 (schedule + lifecycle),
-5 (runbook + secrets), 6 (drills).
+**Open after Task 3 (historical):** Tasks 1 (PITR), 2 (replica), 4 (schedule + lifecycle),
+5 (runbook + secrets), 6 (drills). *Since resolved: Tasks 4 + 5 complete; Tasks 1 + 2 deferred;
+Task 6 restore drill pending.*
 
 ### Task 5 — DR runbook + secrets inventory (complete, commit `f84c7ed`)
 
@@ -458,12 +482,32 @@ The Management API token gained `projects_read`, so status is now API-readable (
 
 ### Open blockers (require dashboard or credential access — not agent-executable)
 
-- **Task 1** — enable PITR (≥ 7 days) on `okkhor-prod`: Supabase dashboard action. **Confirmed
-  `pitr_enabled: false` via the Management API.**
-- **Task 2** — **deferred** (user decision); no longer a blocker for P3.
-- **Task 4 Steps 1/3** — create the private `okkhor-db-dr` bucket + 35-day lifecycle (Cloudflare
-  dashboard), then a verified real run. *(Step 4 failure-signal already verified.)*
-- **Task 6** — restore drill, which depends on Tasks 1 and 4. *(Failover drill deferred with Task 2.)*
+- **Task 1 (PITR)** — **DEFERRED** (user decision, 2026-12-03); no longer a blocker for P3.
+- **Task 2 (replica)** — **DEFERRED** (user decision); no longer a blocker for P3.
+- **Task 4 Steps 1/3** — ✅ **cleared.** Bucket + lifecycle created; live prod run verified.
+- **Task 6** — restore drill (off-site dump) remains; failover drill deferred with Task 2.
+
+**No console/dashboard steps remain.** Steps A–C in the appendix are retained for the P4/HA revisit.
+
+### Task 4 — bucket + lifecycle + real run (complete, 2026-12-03)
+
+- **Step 1 (done):** `okkhor-db-dr` created (private); lifecycle rule `delete-db-backups-35d`
+  on prefix `db-backups/`, expire **35 days** — `npx wrangler r2 bucket lifecycle list okkhor-db-dr`.
+  (A stale `CLOUDFLARE_ACCOUNT_ID=5ccda2a3…` in the shell was overriding wrangler; the correct
+  account is `a69397a4…`, per Doppler `R2_ACCOUNT_ID`.)
+- **Step 3 (done):** live run against **okkhor-prod** — `uploaded 92678 bytes →
+  db-backups/okkhor-prod/2026/12/okkhor-prod-20261203T065503Z.dump`; signed `HEAD` → **200**,
+  `content-length=92678`.
+- **Credential fix:** the media `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` are bucket-scoped and
+  returned **403** on `okkhor-db-dr`. A dedicated **`R2_DR_*`** token (Object Read & Write on
+  `okkhor-db-dr` only) was set in Doppler `stg`+`prd`; the script prefers it with a media-key
+  fallback (commit `5399423`).
+
+### Task 1 — PITR deferred (2026-12-03)
+
+By user decision, PITR is **deferred**. API-confirmed `pitr_enabled: false` on `okkhor-prod`.
+Consequence: achieved **RPO is bounded by the daily dump cadence** (≈ up to 24 h), so the draft
+**RPO ≤ 5 min** target is **not met** in P3; RTO is measured in Task 6.
 
 **Done this session beyond the plan's agent-executable scope:** set `MIGRATION_DATABASE_URL` and
 `R2_DR_BUCKET` in Doppler `stg` **and** `prd` (owner string = the existing `DATABASE_URL`).
@@ -497,39 +541,48 @@ R2 key is needed for `stg`.
 ### Scope decision — read replica deferred (2026-12-03)
 
 By user decision, **Task 2 (read replica) is deferred**. Effect: Task 2, its exit-gate item, the
-failover drill (Task 6 Step 2), and `REPLICA_DATABASE_URL` are **out of scope** for P3. The plan's
-critical path narrows to **PITR + off-site dump → restore drill**.
+failover drill (Task 6 Step 2), and `REPLICA_DATABASE_URL` are **out of scope** for P3.
 
-**Still blocked (dashboard-only):** Task 1 (PITR), Task 4 Step 1 (`okkhor-db-dr` bucket + lifecycle),
-then Task 4 Step 3 + Task 6 restore drill. See *Open blockers* above.
+### Scope decision — PITR deferred (2026-12-03)
+
+By user decision, **Task 1 (PITR) is also deferred**. Effect: the PITR exit-gate item and the
+≤ 5 min RPO target are **out of scope** for P3; achieved RPO is bounded by the daily dump cadence.
+The critical path narrows to **off-site dump → schedule → restore drill**.
+
+**Completed (2026-12-03):** Task 4 Step 1 (`okkhor-db-dr` bucket + 35-day lifecycle) and Task 4
+Step 3 (live prod backup → object verified in R2). **No dashboard steps remain.** Remaining P3 work
+is **Task 6 Step 1** (off-site-dump restore drill on a scratch project). Steps A–C in the appendix
+are retained for the P4/HA revisit.
 
 ---
 
 ## Appendix — Manual provisioning steps (copy-paste)
 
-**Two** console actions remain (step C is deferred). After each, the verification command
-shown is what the coordinator will run.
+**No console actions remain for P3** — the Cloudflare bucket is created and PITR/replica are
+deferred. Steps A–C and the verification block are retained for the P4/HA revisit.
 
-### A. Cloudflare R2 — create the `okkhor-db-dr` bucket + 35-day lifecycle  *(Task 4 Step 1)*
+### A. Cloudflare R2 — `okkhor-db-dr` bucket + 35-day lifecycle  *(Task 4 Step 1 — ✅ DONE)*
 
 **Dashboard:**
 1. <https://dash.cloudflare.com> → **R2** → **Create bucket**.
 2. Name: `okkhor-db-dr`. Location: **Automatic** (or a specific region). Leave **private** (default).
 3. **Create bucket**.
 4. Open the bucket → **Settings** → **Object lifecycle rules** → **Add rule**:
-   - Name: `expire-db-backups-35d`
+   - Name: `delete-db-backups-35d`
    - Prefix: `db-backups/`
    - Action: **Delete objects after** `35` days
    - Save.
 
-**S3-API equivalent** (`PutBucketLifecycleConfiguration` — needs an account-scoped R2 token; the
-current creds are bucket-scoped and return 403):
+**Verified (2026-12-03):** `npx wrangler r2 bucket lifecycle list okkhor-db-dr` shows the
+`delete-db-backups-35d` rule (prefix `db-backups/`, expire 35 days).
+
+**S3-API equivalent** (`PutBucketLifecycleConfiguration` — needs an account-scoped R2 token):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <LifecycleConfiguration>
   <Rule>
-    <ID>expire-db-backups-35d</ID>
+    <ID>delete-db-backups-35d</ID>
     <Filter><Prefix>db-backups/</Prefix></Filter>
     <Status>Enabled</Status>
     <Expiration><Days>35</Days></Expiration>
@@ -537,12 +590,19 @@ current creds are bucket-scoped and return 403):
 </LifecycleConfiguration>
 ```
 
-### B. Supabase — enable PITR on `okkhor-prod`  *(Task 1)*
+### B. Supabase — ~~enable PITR on `okkhor-prod`~~  *(Task 1 — **DEFERRED**, skip)*
+
+Deferred by user decision (2026-12-03). Retained below for the P4/HA revisit.
+
+<details>
+<summary>Deferred PITR steps</summary>
 
 1. <https://supabase.com/dashboard/project/djpvihxvjbcyxyomfvmi> → **Settings → Database**.
 2. Find **Point in Time Recovery** (also reachable via **Database → Backups**).
 3. Enable PITR and set **retention = 7 days**. Confirm the add-on billing is active.
 4. Note the **earliest-restorable timestamp `T0`** (the drill input for Task 6).
+
+</details>
 
 ### C. Supabase — ~~create the read replica~~  *(Task 2 — **DEFERRED**, skip)*
 
@@ -567,13 +627,11 @@ below for the P4 revisit.
 ### D. Post-step verification (coordinator-run, no action needed from you)
 
 ```powershell
-# A. bucket exists + is writable
-doppler run --project okkhor --config prd -- node --import tsx -e "import{presignS3Url}from'./src/modules/media/infrastructure/sigv4.ts';const ep='https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com';const u=presignS3Url({method:'GET',endpoint:ep,bucket:'okkhor-db-dr',key:'',region:'auto',accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY,expiresInSeconds:60});console.log((await fetch(u)).status)"
-# B. PITR status
+# A. bucket writable (done — R2_DR_* token)
+doppler run --project okkhor --config prd -- node --import tsx -e "import{presignS3Url}from'./src/modules/media/infrastructure/sigv4.ts';const ep='https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com';const u=presignS3Url({method:'GET',endpoint:ep,bucket:'okkhor-db-dr',key:'',region:'auto',accessKeyId:process.env.R2_DR_ACCESS_KEY_ID,secretAccessKey:process.env.R2_DR_SECRET_ACCESS_KEY,expiresInSeconds:60});console.log((await fetch(u)).status)"
+# B. PITR status (currently pitr_enabled:false — Task 1 deferred)
 doppler run --project okkhor --config prd -- node -e "const t=process.env.SUPABASE_ACCESS_TOKEN_TR;fetch('https://api.supabase.com/v1/projects/djpvihxvjbcyxyomfvmi/database/backups',{headers:{Authorization:'Bearer '+t}}).then(r=>r.text()).then(console.log)"
-# C. replica lag (from a replica connection)
-#    SELECT now() - pg_last_xact_replay_timestamp() AS lag;
 ```
 
-Then the coordinator runs **Task 4 Step 3** (one real `npm run db:backup` → confirm a non-empty
-`db-backups/okkhor-prod/…dump` in `okkhor-db-dr`) and the **Task 6** drills.
+Remaining P3 work: **Task 6 Step 1** (off-site-dump restore drill on a scratch project), which the
+coordinator runs without further console access.
