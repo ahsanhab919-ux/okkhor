@@ -484,3 +484,71 @@ R2 key is needed for `stg`.
 
 **Still blocked (dashboard-only):** Task 1 (PITR), Task 2 (replica), Task 4 Step 1 (`okkhor-db-dr`
 bucket + lifecycle), Task 6 (drills). See *Open blockers* above.
+
+---
+
+## Appendix — Manual provisioning steps (copy-paste)
+
+Three console actions unblock the remaining P3 tasks. After each, the verification command
+shown is what the coordinator will run.
+
+### A. Cloudflare R2 — create the `okkhor-db-dr` bucket + 35-day lifecycle  *(Task 4 Step 1)*
+
+**Dashboard:**
+1. <https://dash.cloudflare.com> → **R2** → **Create bucket**.
+2. Name: `okkhor-db-dr`. Location: **Automatic** (or a specific region). Leave **private** (default).
+3. **Create bucket**.
+4. Open the bucket → **Settings** → **Object lifecycle rules** → **Add rule**:
+   - Name: `expire-db-backups-35d`
+   - Prefix: `db-backups/`
+   - Action: **Delete objects after** `35` days
+   - Save.
+
+**S3-API equivalent** (`PutBucketLifecycleConfiguration` — needs an account-scoped R2 token; the
+current creds are bucket-scoped and return 403):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<LifecycleConfiguration>
+  <Rule>
+    <ID>expire-db-backups-35d</ID>
+    <Filter><Prefix>db-backups/</Prefix></Filter>
+    <Status>Enabled</Status>
+    <Expiration><Days>35</Days></Expiration>
+  </Rule>
+</LifecycleConfiguration>
+```
+
+### B. Supabase — enable PITR on `okkhor-prod`  *(Task 1)*
+
+1. <https://supabase.com/dashboard/project/djpvihxvjbcyxyomfvmi> → **Settings → Database**.
+2. Find **Point in Time Recovery** (also reachable via **Database → Backups**).
+3. Enable PITR and set **retention = 7 days**. Confirm the add-on billing is active.
+4. Note the **earliest-restorable timestamp `T0`** (the drill input for Task 6).
+
+### C. Supabase — create the read replica + store its URL  *(Task 2)*
+
+1. Project → **Database → Replicas** → **Add read replica**.
+2. Region: **`ap-south-1`** (same region → fastest failover; a cross-region replica adds geo-redundancy
+   at the cost of lag). Wait for status **Healthy**.
+3. Copy the replica's **pooler** connection string and store it in Doppler `prd`:
+
+   ```powershell
+   doppler secrets set --project okkhor --config prd `
+     "REPLICA_DATABASE_URL=postgresql://postgres.<replica-ref>:<pw>@<pooler-host>:5432/postgres" `
+     "DB_SSL=require" "DB_SSL_REJECT_UNAUTHORIZED=false" --no-interactive
+   ```
+
+### D. Post-step verification (coordinator-run, no action needed from you)
+
+```powershell
+# A. bucket exists + is writable
+doppler run --project okkhor --config prd -- node --import tsx -e "import{presignS3Url}from'./src/modules/media/infrastructure/sigv4.ts';const ep='https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com';const u=presignS3Url({method:'GET',endpoint:ep,bucket:'okkhor-db-dr',key:'',region:'auto',accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY,expiresInSeconds:60});console.log((await fetch(u)).status)"
+# B. PITR status
+doppler run --project okkhor --config prd -- node -e "const t=process.env.SUPABASE_ACCESS_TOKEN_TR;fetch('https://api.supabase.com/v1/projects/djpvihxvjbcyxyomfvmi/database/backups',{headers:{Authorization:'Bearer '+t}}).then(r=>r.text()).then(console.log)"
+# C. replica lag (from a replica connection)
+#    SELECT now() - pg_last_xact_replay_timestamp() AS lag;
+```
+
+Then the coordinator runs **Task 4 Step 3** (one real `npm run db:backup` → confirm a non-empty
+`db-backups/okkhor-prod/…dump` in `okkhor-db-dr`) and the **Task 6** drills.
