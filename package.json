@@ -26,6 +26,7 @@
     "db:seed:content": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-content.ts",
     "db:seed:episode": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-episode.ts",
     "db:seed-demo": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-demo.ts",
+    "db:backup": "node --env-file-if-exists=.env.local --import tsx ./scripts/backup-supabase-to-r2.ts",
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build"
   },
   "dependencies": {
