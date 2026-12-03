@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
     // docs/plans/2026-12-02-selfhost-production-go-live.md (Task 10).
     remotePatterns: [
       { protocol: "https", hostname: "media.okkhor.io", pathname: "/**" },
+      { protocol: "https", hostname: "media-qa.okkhor.io", pathname: "/**" },
     ],
   },
   async headers() {
