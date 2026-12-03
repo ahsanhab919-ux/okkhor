@@ -23,4 +23,15 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
     );
     expect(rows[0].ok).toBe(true);
   });
+
+  it("every public business table has RLS enabled", async () => {
+    const { rows } = await pool.query(`
+      select count(*)::int as n
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r'
+        and c.relname <> 'schema_migrations'
+        and not c.relrowsecurity`);
+    expect(rows[0].n).toBe(0);
+  });
 });
