@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** in progress (Task 3 complete; Tasks 1/2/4/5/6 open)
+**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow added; Tasks 1, 2, 6 blocked on dashboard/credentials)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -320,7 +320,7 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 - [ ] Read replica healthy; `REPLICA_DATABASE_URL` in Doppler `prd`; lag < 5 s at idle.
 - [ ] Daily off-site dump lands in `okkhor-db-dr`; object non-empty; failure path exits non-zero.
 - [ ] R2 lifecycle retention (35 days) configured on `okkhor-db-dr`.
-- [ ] DR runbook covers PITR restore, replica failover, and off-site restore, each with a validation block.
+- [x] DR runbook covers PITR restore, replica failover, and off-site restore, each with a validation block.
 - [ ] Restore drill validates row-count + checksum parity against source.
 - [ ] Measured **RPO ≤ 5 min** and **RTO ≤ 1 h** in a drill, both media verified restorable.
 - [ ] Drills run on scratch / off-hours; no destructive action against `okkhor-prod`.
@@ -400,3 +400,34 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 **Still open after Task 3:** Tasks 1 (PITR), 2 (replica), 4 (schedule + lifecycle),
 5 (runbook + secrets), 6 (drills).
+
+### Task 5 — DR runbook + secrets inventory (complete, commit `f84c7ed`)
+
+- `docs/runbooks/backup-restore.md` restructured: Supabase path leads (Backup → two media),
+  with three restore procedures — **A PITR**, **B replica failover**, **C off-site logical
+  restore** — each ending at the shared **validation block** (pg_restore exit 0, migration-ledger
+  count, per-table row-count + md5 parity via `scripts/_verify-checksum.mjs`, app smoke). The
+  self-hosted stack is retained under a clearly-marked **legacy** section.
+- `infrastructure/required-secrets.txt` extended with **`REPLICA_DATABASE_URL`** (Database) and
+  **`R2_DR_BUCKET`** (Object storage). `MIGRATION_DATABASE_URL` was **already** inventoried — no
+  duplicate added.
+
+### Task 4 — Schedule + DR-bucket retention (partial, commit `b5efbca`)
+
+- **Step 2 (done):** `.github/workflows/db-backup.yml` added — daily **03:00 UTC** (`workflow_dispatch`
+  also enabled), installs `postgresql-client-17`, and runs
+  `doppler run --project okkhor --config prd -- npm run db:backup` with `BACKUP_DATABASE_LABEL=okkhor-prod`.
+  Skips (does not fail) when `DOPPLER_TOKEN` is absent. YAML validated.
+- **Steps 1, 3, 4 (open — dashboard/credentials):** create the private `okkhor-db-dr` bucket with a
+  **35-day** lifecycle rule on `db-backups/`; trigger one real run and confirm a non-empty object;
+  run once with a wrong `MIGRATION_DATABASE_URL` to confirm the non-zero failure signal.
+- **Blocker to Step 3:** the job needs `MIGRATION_DATABASE_URL` in Doppler **`prd`** (carry-over from P1)
+  plus `R2_DR_BUCKET`; both must be set before a real run succeeds.
+
+### Open blockers (require dashboard or credential access — not agent-executable)
+
+- **Task 1** — enable PITR (≥ 7 days) on `okkhor-prod`: Supabase dashboard action (the Management API
+  token lacks `projects_read`).
+- **Task 2** — provision the read replica and store `REPLICA_DATABASE_URL` in Doppler `prd`.
+- **Task 4 Steps 1/3/4** — R2 bucket + lifecycle + verified real run (above).
+- **Task 6** — restore + failover drills, which depend on Tasks 1, 2, and 4.
