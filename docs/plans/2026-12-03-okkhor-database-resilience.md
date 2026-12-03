@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow added; Tasks 1, 2, 6 blocked on dashboard/credentials)
+**Status:** in progress (Tasks 3 + 5 complete; Task 4 partial — workflow added, Doppler secrets set; Tasks 1, 2, 4-Step1, 6 blocked on dashboard access)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -421,13 +421,36 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 - **Steps 1, 3, 4 (open — dashboard/credentials):** create the private `okkhor-db-dr` bucket with a
   **35-day** lifecycle rule on `db-backups/`; trigger one real run and confirm a non-empty object;
   run once with a wrong `MIGRATION_DATABASE_URL` to confirm the non-zero failure signal.
-- **Blocker to Step 3:** the job needs `MIGRATION_DATABASE_URL` in Doppler **`prd`** (carry-over from P1)
-  plus `R2_DR_BUCKET`; both must be set before a real run succeeds.
+- **Blocker to Step 3 (cleared):** `MIGRATION_DATABASE_URL` (owner string) and `R2_DR_BUCKET=okkhor-db-dr`
+  were **added to Doppler `stg` and `prd`**. A staging rehearsing dry-run now resolves both from Doppler
+  (no manual env): wrote **120 456 bytes**, key `db-backups/okkhor-qa/2026/12/okkhor-qa-20261203T054605Z.dump`.
+  The remaining blocker for a **real** run is the bucket itself (Step 1).
+- **Step 1 (open — Cloudflare dashboard only):** an attempt to create the bucket + lifecycle via the R2
+  S3 API returned **403 AccessDenied** on both `CreateBucket` and `PutBucketLifecycleConfiguration` —
+  the R2 token is **bucket-scoped** (can read/write `okkhor-media`, cannot create buckets). The bucket
+  and its 35-day lifecycle rule must be created in the Cloudflare dashboard.
+
+### Verification via the (now broadened) Supabase Management API
+
+The Management API token gained `projects_read`, so status is now API-readable (enablement is not):
+
+- `GET /v1/projects/{ref}/database/backups` on **okkhor-prod** →
+  `{"walg_enabled":true,"pitr_enabled":false, ...}` — **PITR is not enabled yet**; only two daily
+  physical backups are present (`2026-12-02T23:36:59Z`, `2026-12-02T08:39:05Z`). Confirms Task 1 is
+  outstanding.
+- Read replica: only `POST /v1/projects/{ref}/read-replicas/setup` exists (no list endpoint);
+  `GET /billing/addons` → 403 `infra_add_ons_read` — add-on state is not visible to this token, so
+  Task 2 remains a dashboard action.
 
 ### Open blockers (require dashboard or credential access — not agent-executable)
 
-- **Task 1** — enable PITR (≥ 7 days) on `okkhor-prod`: Supabase dashboard action (the Management API
-  token lacks `projects_read`).
-- **Task 2** — provision the read replica and store `REPLICA_DATABASE_URL` in Doppler `prd`.
-- **Task 4 Steps 1/3/4** — R2 bucket + lifecycle + verified real run (above).
+- **Task 1** — enable PITR (≥ 7 days) on `okkhor-prod`: Supabase dashboard action. **Confirmed
+  `pitr_enabled: false` via the Management API.**
+- **Task 2** — provision the read replica and store `REPLICA_DATABASE_URL` in Doppler `prd`
+  (`REPLICA_DATABASE_URL` still absent from both configs).
+- **Task 4 Steps 1/3/4** — create the private `okkhor-db-dr` bucket + 35-day lifecycle (Cloudflare
+  dashboard), then a verified real run and the failure-signal check.
 - **Task 6** — restore + failover drills, which depend on Tasks 1, 2, and 4.
+
+**Done this session beyond the plan's agent-executable scope:** set `MIGRATION_DATABASE_URL` and
+`R2_DR_BUCKET` in Doppler `stg` **and** `prd` (owner string = the existing `DATABASE_URL`).
