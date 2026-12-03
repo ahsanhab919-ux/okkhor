@@ -8,6 +8,7 @@ import type {
   NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresNotificationRow = {
   id: string;
@@ -17,8 +18,8 @@ type PostgresNotificationRow = {
   body: string;
   href: string;
   dedupe_key: string;
-  read_at: string | null;
-  created_at: string;
+  read_at: Date | string | null;
+  created_at: Date | string;
   params: NotificationParams | null;
 };
 
@@ -36,8 +37,8 @@ function mapNotificationRow(row: PostgresNotificationRow): Notification {
     href: row.href,
     dedupeKey: row.dedupe_key,
     params: row.params ?? undefined,
-    readAt: row.read_at ?? undefined,
-    createdAt: row.created_at,
+    readAt: toIso(row.read_at),
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

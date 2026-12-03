@@ -6,6 +6,7 @@ import type {
   WatchRetentionCohort,
 } from "@/src/modules/watch-progress/domain/watch-progress-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresWatchProgressRow = {
   user_id: string;
@@ -41,22 +42,13 @@ declare global {
   var __okkhorPostgresWatchProgressRepository: WatchProgressRepository | undefined;
 }
 
-/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
-}
-
-function toIsoOptional(value: Date | string | null): string | undefined {
-  return value === null || value === undefined ? undefined : toIso(value);
-}
-
 function mapProgressRow(row: PostgresWatchProgressRow): WatchProgressRecord {
   return {
     userId: row.user_id,
     episodeId: row.episode_id,
     positionSeconds: row.position_seconds,
-    completedAt: toIsoOptional(row.completed_at),
-    updatedAt: toIso(row.updated_at),
+    completedAt: toIso(row.completed_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 
@@ -153,7 +145,7 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
         completedRecords: Number(row?.completed_records ?? 0),
         activeUsers: Number(row?.active_users ?? 0),
         series: series.rows.map((entry) => ({
-          bucket: toIso(entry.bucket),
+          bucket: toIsoRequired(entry.bucket),
           records: entry.records,
           completions: entry.completions,
         })),
@@ -188,7 +180,7 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
       );
 
       return result.rows.map((row) => ({
-        weekStart: toIso(row.week_start),
+        weekStart: toIsoRequired(row.week_start),
         users: row.users,
         retention: [
           toPercent(row.w1, row.users),

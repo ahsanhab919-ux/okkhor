@@ -8,6 +8,7 @@ import type {
   UserRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresUserRow = {
   id: string;
@@ -15,10 +16,10 @@ type PostgresUserRow = {
   display_name: string;
   locale: string;
   roles: UserRole[];
-  created_at: string;
-  updated_at: string;
-  last_login_at: string | null;
-  password_updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  last_login_at: Date | string | null;
+  password_updated_at: Date | string;
   password_hash: string;
   email: string | null;
 };
@@ -27,18 +28,18 @@ type PostgresSessionRow = {
   id: string;
   user_id: string;
   refresh_token_hash: string;
-  created_at: string;
-  expires_at: string;
-  revoked_at: string | null;
+  created_at: Date | string;
+  expires_at: Date | string;
+  revoked_at: Date | string | null;
 };
 
 type PostgresPasswordResetRow = {
   id: string;
   user_id: string;
   token_hash: string;
-  created_at: string;
-  expires_at: string;
-  used_at: string | null;
+  created_at: Date | string;
+  expires_at: Date | string;
+  used_at: Date | string | null;
 };
 
 declare global {
@@ -52,10 +53,10 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     displayName: row.display_name,
     locale: row.locale,
     roles: row.roles,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    lastLoginAt: row.last_login_at || undefined,
-    passwordUpdatedAt: row.password_updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    lastLoginAt: toIso(row.last_login_at),
+    passwordUpdatedAt: toIsoRequired(row.password_updated_at),
     passwordHash: row.password_hash,
     email: row.email || undefined,
   };
@@ -66,9 +67,9 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     id: row.id,
     userId: row.user_id,
     refreshTokenHash: row.refresh_token_hash,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    revokedAt: row.revoked_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    expiresAt: toIsoRequired(row.expires_at),
+    revokedAt: toIso(row.revoked_at),
   };
 }
 
@@ -77,9 +78,9 @@ function mapPasswordResetRow(row: PostgresPasswordResetRow): PasswordResetRecord
     id: row.id,
     userId: row.user_id,
     tokenHash: row.token_hash,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    usedAt: row.used_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    expiresAt: toIsoRequired(row.expires_at),
+    usedAt: toIso(row.used_at),
   };
 }
 

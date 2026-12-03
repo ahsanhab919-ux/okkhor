@@ -8,6 +8,7 @@ import type {
   AnnouncementStatus,
 } from "@/src/modules/communications/domain/announcement-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresAnnouncementRow = {
   id: string;
@@ -17,8 +18,8 @@ type PostgresAnnouncementRow = {
   channel: AnnouncementChannel;
   status: AnnouncementStatus;
   created_by: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 const ANNOUNCEMENT_COLUMNS = "id, title, body, segment, channel, status, created_by, created_at, updated_at";
@@ -36,8 +37,8 @@ function mapAnnouncementRow(row: PostgresAnnouncementRow): Announcement {
     channel: row.channel,
     status: row.status,
     createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

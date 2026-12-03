@@ -2,11 +2,12 @@ import type { Pool } from "pg";
 
 import type { LibraryRepository, SavedItem } from "@/src/modules/library/domain/library-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresSavedItemRow = {
   user_id: string;
   item_id: string;
-  saved_at: string;
+  saved_at: Date | string;
 };
 
 declare global {
@@ -17,7 +18,7 @@ function mapSavedItemRow(row: PostgresSavedItemRow): SavedItem {
   return {
     userId: row.user_id,
     itemId: row.item_id,
-    savedAt: row.saved_at,
+    savedAt: toIsoRequired(row.saved_at),
   };
 }
 

@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 
 import type { FeedbackCategory, FeedbackRepository, FeedbackSubmission } from "@/src/modules/feedback/domain/feedback-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresFeedbackSubmissionRow = {
   id: string;
@@ -9,7 +10,7 @@ type PostgresFeedbackSubmissionRow = {
   category: FeedbackCategory;
   message: string;
   contact_email: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 declare global {
@@ -23,7 +24,7 @@ function mapSubmissionRow(row: PostgresFeedbackSubmissionRow): FeedbackSubmissio
     category: row.category,
     message: row.message,
     contactEmail: row.contact_email ?? undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

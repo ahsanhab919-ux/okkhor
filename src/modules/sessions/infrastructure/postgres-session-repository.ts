@@ -8,6 +8,7 @@ import type {
   SessionSummary,
 } from "@/src/modules/sessions/domain/session-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresSessionRow = {
   id: string;
@@ -15,13 +16,13 @@ type PostgresSessionRow = {
   research_item_id: string;
   title: string;
   description: string;
-  scheduled_at: string;
+  scheduled_at: Date | string;
   duration_minutes: number;
   location: string;
   status: string;
-  created_at: string;
-  updated_at: string;
-  cancelled_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  cancelled_at: Date | string | null;
 };
 
 type PostgresSessionSummaryRow = PostgresSessionRow & {
@@ -33,8 +34,8 @@ type PostgresRsvpRow = {
   session_id: string;
   member_id: string;
   status: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 declare global {
@@ -48,13 +49,13 @@ function mapSessionRow(row: PostgresSessionRow): JournalClubSession {
     researchItemId: row.research_item_id,
     title: row.title,
     description: row.description,
-    scheduledAt: row.scheduled_at,
+    scheduledAt: toIsoRequired(row.scheduled_at),
     durationMinutes: row.duration_minutes,
     location: row.location,
     status: row.status as SessionStatus,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    cancelledAt: row.cancelled_at ?? undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    cancelledAt: toIso(row.cancelled_at),
   };
 }
 
@@ -64,8 +65,8 @@ function mapRsvpRow(row: PostgresRsvpRow): SessionRsvp {
     sessionId: row.session_id,
     memberId: row.member_id,
     status: row.status as SessionRsvp["status"],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

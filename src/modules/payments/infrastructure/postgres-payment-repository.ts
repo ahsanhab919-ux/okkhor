@@ -7,6 +7,7 @@ import type {
   RevenueStatus,
 } from "@/src/modules/payments/domain/payment-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresRevenueEntryRow = {
   id: string;
@@ -15,8 +16,8 @@ type PostgresRevenueEntryRow = {
   amount: number;
   status: RevenueStatus;
   recorded_by: string;
-  recorded_at: string;
-  updated_at: string;
+  recorded_at: Date | string;
+  updated_at: Date | string;
 };
 
 const ENTRY_COLUMNS = "id, label, source, amount, status, recorded_by, recorded_at, updated_at";
@@ -33,8 +34,8 @@ function mapEntryRow(row: PostgresRevenueEntryRow): RevenueEntry {
     amount: row.amount,
     status: row.status,
     recordedBy: row.recorded_by,
-    recordedAt: row.recorded_at,
-    updatedAt: row.updated_at,
+    recordedAt: toIsoRequired(row.recorded_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

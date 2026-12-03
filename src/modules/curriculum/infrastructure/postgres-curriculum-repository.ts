@@ -7,6 +7,7 @@ import type {
   CurriculumUnit,
 } from "@/src/modules/curriculum/domain/curriculum-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresCurriculumUnitRow = {
   id: string;
@@ -16,8 +17,8 @@ type PostgresCurriculumUnitRow = {
   summary: string | null;
   status: CurriculumStatus;
   created_by: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 const UNIT_COLUMNS = "id, title, class_level, subject, summary, status, created_by, created_at, updated_at";
@@ -35,8 +36,8 @@ function mapUnitRow(row: PostgresCurriculumUnitRow): CurriculumUnit {
     summary: row.summary ?? undefined,
     status: row.status,
     createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

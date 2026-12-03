@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 import type { SearchDocument, SearchQuery, SearchRepository } from "@/src/modules/search/domain/search-types";
 
 type PostgresResearchRow = {
@@ -10,7 +11,7 @@ type PostgresResearchRow = {
   summary_bn: string;
   tags: string[];
   author_id: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 type PostgresThreadRow = {
@@ -19,7 +20,7 @@ type PostgresThreadRow = {
   body: string;
   category: string;
   author_id: string;
-  created_at: string;
+  created_at: Date | string;
 };
 
 declare global {
@@ -43,7 +44,7 @@ function mapResearchRow(row: PostgresResearchRow): SearchDocument {
     body: `${row.abstract} ${row.summary_bn}`.trim(),
     tags: row.tags,
     authorId: row.author_id || undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 
@@ -55,7 +56,7 @@ function mapThreadRow(row: PostgresThreadRow): SearchDocument {
     body: row.body,
     tags: [row.category],
     authorId: row.author_id || undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

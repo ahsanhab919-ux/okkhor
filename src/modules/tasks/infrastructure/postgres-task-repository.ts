@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 import { TaskError } from "../domain/task-schemas";
 import {
@@ -21,10 +22,10 @@ type PostgresTaskRow = {
   priority: string;
   status: string;
   category: string;
-  due_at: string | null;
+  due_at: Date | string | null;
   created_by: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 declare global {
@@ -49,10 +50,10 @@ function mapRow(row: PostgresTaskRow): AdminTask {
     priority: mapPriority(row.priority),
     status: mapStatus(row.status),
     category: row.category,
-    dueAt: row.due_at || undefined,
+    dueAt: toIso(row.due_at),
     createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

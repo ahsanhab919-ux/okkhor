@@ -12,15 +12,16 @@ import {
   type MediaRepository,
 } from "@/src/modules/media/domain/media-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresMediaBatchRow = {
   id: string;
   owner_id: string;
   label: string;
   status: string;
-  created_at: string;
-  updated_at: string;
-  published_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  published_at: Date | string | null;
   asset_count?: number;
   uploaded_count?: number;
 };
@@ -35,8 +36,8 @@ type PostgresMediaAssetRow = {
   kind: string;
   tags: string[];
   status: string;
-  created_at: string;
-  uploaded_at: string | null;
+  created_at: Date | string;
+  uploaded_at: Date | string | null;
 };
 
 const ASSET_STATUSES: readonly MediaAssetStatus[] = ["pending", "uploaded", "failed"];
@@ -66,9 +67,9 @@ function mapBatchRow(row: PostgresMediaBatchRow): MediaBatch {
     ownerId: row.owner_id,
     label: row.label,
     status: mapBatchStatus(row.status),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    publishedAt: row.published_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    publishedAt: toIso(row.published_at),
   };
 }
 
@@ -91,8 +92,8 @@ function mapAssetRow(row: PostgresMediaAssetRow): MediaAsset {
     kind: mapAssetKind(row.kind),
     tags: row.tags,
     status: mapAssetStatus(row.status),
-    createdAt: row.created_at,
-    uploadedAt: row.uploaded_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    uploadedAt: toIso(row.uploaded_at),
   };
 }
 

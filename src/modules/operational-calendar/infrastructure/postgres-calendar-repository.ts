@@ -10,12 +10,13 @@ import type {
   PreparationActionKind,
 } from "@/src/modules/operational-calendar/domain/calendar-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresCalendarEventRow = {
   id: string;
   name: string;
-  window_start: string;
-  window_end: string;
+  window_start: Date | string;
+  window_end: Date | string;
   timezone: string;
   region: string;
   recurrence: CalendarRecurrence;
@@ -23,7 +24,7 @@ type PostgresCalendarEventRow = {
   confidence: CalendarConfidence;
   expected_impact: CalendarImpact;
   critical_paths: string[];
-  expires_at: string | null;
+  expires_at: Date | string | null;
   owner: string;
   notes: string | null;
 };
@@ -34,7 +35,7 @@ type PostgresCalendarActionRow = {
   kind: PreparationActionKind;
   confirmed_by: string;
   note: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 const EVENT_COLUMNS =
@@ -50,8 +51,8 @@ function mapEventRow(row: PostgresCalendarEventRow): CalendarEvent {
   return {
     id: row.id,
     name: row.name,
-    windowStart: row.window_start,
-    windowEnd: row.window_end,
+    windowStart: toIsoRequired(row.window_start),
+    windowEnd: toIsoRequired(row.window_end),
     timezone: row.timezone,
     region: row.region,
     recurrence: row.recurrence,
@@ -59,7 +60,7 @@ function mapEventRow(row: PostgresCalendarEventRow): CalendarEvent {
     confidence: row.confidence,
     expectedImpact: row.expected_impact,
     criticalPaths: row.critical_paths ?? [],
-    expiresAt: row.expires_at ?? undefined,
+    expiresAt: toIso(row.expires_at),
     owner: row.owner,
     notes: row.notes ?? undefined,
   };
@@ -72,7 +73,7 @@ function mapActionRow(row: PostgresCalendarActionRow): PreparationAction {
     kind: row.kind,
     confirmedBy: row.confirmed_by,
     note: row.note ?? undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

@@ -7,6 +7,7 @@ import type {
   WeeklyRoundupRecipient,
 } from "@/src/modules/settings/domain/settings-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresMemberPreferencesRow = {
   user_id: string;
@@ -17,7 +18,7 @@ type PostgresMemberPreferencesRow = {
   weekly_roundups: boolean;
   screen_reader_optimized: boolean;
   auto_reconcile_payments: boolean;
-  updated_at: string;
+  updated_at: Date | string;
 };
 
 type PostgresWeeklyRoundupRecipientRow = {
@@ -39,7 +40,7 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     weeklyRoundups: row.weekly_roundups,
     screenReaderOptimized: row.screen_reader_optimized,
     autoReconcilePayments: row.auto_reconcile_payments,
-    updatedAt: row.updated_at,
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

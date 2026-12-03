@@ -6,6 +6,7 @@ import type {
   AnalyticsRepository,
 } from "@/src/modules/analytics/domain/analytics-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresAnalyticsEventRow = {
   id: string;
@@ -14,7 +15,7 @@ type PostgresAnalyticsEventRow = {
   episode_id: string | null;
   session_id: string;
   properties: Record<string, unknown> | null;
-  occurred_at: string;
+  occurred_at: Date | string;
 };
 
 declare global {
@@ -29,7 +30,7 @@ function mapEventRow(row: PostgresAnalyticsEventRow): AnalyticsEvent {
     episodeId: row.episode_id,
     sessionId: row.session_id,
     properties: row.properties ?? {},
-    occurredAt: row.occurred_at,
+    occurredAt: toIsoRequired(row.occurred_at),
   };
 }
 

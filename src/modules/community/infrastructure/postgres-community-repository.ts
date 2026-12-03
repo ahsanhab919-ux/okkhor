@@ -16,6 +16,7 @@ import type {
   ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 /**
  * The derived vote score, shared by every thread-list query. `COALESCE` keeps a vote-less thread at
@@ -38,12 +39,12 @@ type PostgresCommunityThreadRow = {
   title: string;
   body: string;
   category: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
   moderation_state: string;
   locked: boolean;
   moderated_by: string | null;
-  moderated_at: string | null;
+  moderated_at: Date | string | null;
   moderation_note: string | null;
   reply_count?: number;
   score?: number;
@@ -54,10 +55,10 @@ type PostgresCommunityReplyRow = {
   thread_id: string;
   author_id: string;
   body: string;
-  created_at: string;
+  created_at: Date | string;
   moderation_state: string;
   moderated_by: string | null;
-  moderated_at: string | null;
+  moderated_at: Date | string | null;
   moderation_note: string | null;
 };
 
@@ -74,9 +75,9 @@ type PostgresCommunityReportRow = {
   reason: string;
   detail: string | null;
   status: string;
-  created_at: string;
+  created_at: Date | string;
   resolved_by: string | null;
-  resolved_at: string | null;
+  resolved_at: Date | string | null;
   resolution_note: string | null;
 };
 
@@ -84,14 +85,14 @@ type PostgresThreadVoteRow = {
   thread_id: string;
   voter_id: string;
   value: number;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 type PostgresThreadSaveRow = {
   thread_id: string;
   user_id: string;
-  saved_at: string;
+  saved_at: Date | string;
 };
 
 /** The recent-comments join: a reply's columns aliased `reply_*` beside its thread's `thread_*`. */
@@ -100,22 +101,22 @@ type PostgresRecentReplyRow = {
   reply_thread_id: string;
   reply_author_id: string;
   reply_body: string;
-  reply_created_at: string;
+  reply_created_at: Date | string;
   reply_moderation_state: string;
   reply_moderated_by: string | null;
-  reply_moderated_at: string | null;
+  reply_moderated_at: Date | string | null;
   reply_moderation_note: string | null;
   thread_id: string;
   thread_author_id: string;
   thread_title: string;
   thread_body: string;
   thread_category: string;
-  thread_created_at: string;
-  thread_updated_at: string;
+  thread_created_at: Date | string;
+  thread_updated_at: Date | string;
   thread_moderation_state: string;
   thread_locked: boolean;
   thread_moderated_by: string | null;
-  thread_moderated_at: string | null;
+  thread_moderated_at: Date | string | null;
   thread_moderation_note: string | null;
 };
 
@@ -130,12 +131,12 @@ function mapThreadRow(row: PostgresCommunityThreadRow): CommunityThread {
     title: row.title,
     body: row.body,
     category: row.category,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
     moderationState: row.moderation_state as ModerationState,
     locked: row.locked,
     moderatedBy: row.moderated_by ?? undefined,
-    moderatedAt: row.moderated_at ?? undefined,
+    moderatedAt: toIso(row.moderated_at),
     moderationNote: row.moderation_note ?? undefined,
   };
 }
@@ -146,10 +147,10 @@ function mapReplyRow(row: PostgresCommunityReplyRow): CommunityReply {
     threadId: row.thread_id,
     authorId: row.author_id,
     body: row.body,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
     moderationState: row.moderation_state as ModerationState,
     moderatedBy: row.moderated_by ?? undefined,
-    moderatedAt: row.moderated_at ?? undefined,
+    moderatedAt: toIso(row.moderated_at),
     moderationNote: row.moderation_note ?? undefined,
   };
 }
@@ -163,9 +164,9 @@ function mapReportRow(row: PostgresCommunityReportRow): CommunityReport {
     reason: row.reason as ReportReason,
     detail: row.detail ?? undefined,
     status: row.status as ReportStatus,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
     resolvedBy: row.resolved_by ?? undefined,
-    resolvedAt: row.resolved_at ?? undefined,
+    resolvedAt: toIso(row.resolved_at),
     resolutionNote: row.resolution_note ?? undefined,
   };
 }
@@ -175,8 +176,8 @@ function mapVoteRow(row: PostgresThreadVoteRow): ThreadVote {
     threadId: row.thread_id,
     voterId: row.voter_id,
     value: row.value === 1 ? 1 : -1,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 
@@ -184,7 +185,7 @@ function mapThreadSaveRow(row: PostgresThreadSaveRow): ThreadSave {
   return {
     threadId: row.thread_id,
     userId: row.user_id,
-    savedAt: row.saved_at,
+    savedAt: toIsoRequired(row.saved_at),
   };
 }
 

@@ -4,6 +4,7 @@ import {
   getSharedPostgresPool,
   withTransaction,
 } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 import type {
   MembershipPayment,
@@ -42,17 +43,6 @@ type MembershipRow = {
   revoked_at: Date | string | null;
   updated_at: Date | string;
 };
-
-function toIso(value: Date | string | null): string | undefined {
-  if (value === null) {
-    return undefined;
-  }
-  return value instanceof Date ? value.toISOString() : value;
-}
-
-function toIsoRequired(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
-}
 
 function mapPaymentRow(row: PaymentRow): MembershipPayment {
   return {

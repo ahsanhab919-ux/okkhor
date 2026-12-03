@@ -9,6 +9,7 @@ import type {
   EpisodeStatus,
 } from "@/src/modules/episodes/domain/episode-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresEpisodeRow = {
   id: string;
@@ -42,19 +43,6 @@ type PostgresCaptionRow = {
 
 declare global {
   var __okkhorPostgresEpisodeRepository: EpisodeRepository | undefined;
-}
-
-/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
-function toIso(value: Date | string | null): string | undefined {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-
-  return value instanceof Date ? value.toISOString() : value;
-}
-
-function toIsoRequired(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapCaptionRow(row: PostgresCaptionRow): EpisodeCaptionTrack {

@@ -8,6 +8,7 @@ import type {
   VerificationStatus,
 } from "@/src/modules/verification/domain/verification-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresVerificationRow = {
   id: string;
@@ -21,10 +22,10 @@ type PostgresVerificationRow = {
   languages: string[];
   review_note: string | null;
   reviewed_by: string | null;
-  submitted_at: string | null;
-  reviewed_at: string | null;
-  created_at: string;
-  updated_at: string;
+  submitted_at: Date | string | null;
+  reviewed_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 declare global {
@@ -44,10 +45,10 @@ function mapVerificationRow(row: PostgresVerificationRow): ScholarVerification {
     languages: row.languages,
     reviewNote: row.review_note || undefined,
     reviewedBy: row.reviewed_by || undefined,
-    submittedAt: row.submitted_at || undefined,
-    reviewedAt: row.reviewed_at || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    submittedAt: toIso(row.submitted_at),
+    reviewedAt: toIso(row.reviewed_at),
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

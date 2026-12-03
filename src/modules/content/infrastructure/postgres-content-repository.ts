@@ -9,6 +9,7 @@ import {
   type TagCount,
 } from "@/src/modules/content/domain/content-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresContentItemRow = {
   id: string;
@@ -27,15 +28,15 @@ type PostgresContentItemRow = {
   paper_year: number | null;
   paper_pdf_asset_id: string | null;
   paper_pdf_redistribution_allowed: boolean;
-  published_at: string | null;
+  published_at: Date | string | null;
   author_id: string | null;
   updated_by: string | null;
   review_note: string | null;
   reviewed_by: string | null;
-  submitted_at: string | null;
-  reviewed_at: string | null;
-  created_at: string;
-  updated_at: string;
+  submitted_at: Date | string | null;
+  reviewed_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 /** Narrows a stored status string to the lifecycle union; an unknown value reads back as `draft`. */
@@ -72,15 +73,15 @@ function mapContentItemRow(row: PostgresContentItemRow): ResearchItem {
     paperYear: row.paper_year ?? undefined,
     paperPdfAssetId: row.paper_pdf_asset_id || undefined,
     paperPdfRedistributionAllowed: row.paper_pdf_redistribution_allowed,
-    publishedAt: row.published_at || undefined,
+    publishedAt: toIso(row.published_at),
     authorId: row.author_id || undefined,
     updatedBy: row.updated_by || undefined,
     reviewNote: row.review_note || undefined,
     reviewedBy: row.reviewed_by || undefined,
-    submittedAt: row.submitted_at || undefined,
-    reviewedAt: row.reviewed_at || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    submittedAt: toIso(row.submitted_at),
+    reviewedAt: toIso(row.reviewed_at),
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

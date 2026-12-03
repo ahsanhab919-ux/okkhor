@@ -8,6 +8,7 @@ import {
   type TranscodeJobsRepository,
 } from "@/src/modules/media/domain/transcode-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { toIso, toIsoRequired } from "@/src/modules/platform/infrastructure/timestamp-mapping";
 
 type PostgresTranscodeJobRow = {
   id: string;
@@ -17,10 +18,10 @@ type PostgresTranscodeJobRow = {
   status: string;
   attempts: number;
   error: string | null;
-  created_at: string;
-  updated_at: string;
-  started_at: string | null;
-  completed_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  started_at: Date | string | null;
+  completed_at: Date | string | null;
 };
 
 const COLUMNS =
@@ -42,10 +43,10 @@ function mapRow(row: PostgresTranscodeJobRow): TranscodeJob {
     status: mapStatus(row.status),
     attempts: Number(row.attempts),
     error: row.error || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    startedAt: row.started_at || undefined,
-    completedAt: row.completed_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    startedAt: toIso(row.started_at),
+    completedAt: toIso(row.completed_at),
   };
 }
 
