@@ -34,4 +34,20 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
         and not c.relrowsecurity`);
     expect(rows[0].n).toBe(0);
   });
+
+  it("denies anon SELECT on auth_users", async () => {
+    const { rows } = await pool.query(
+      "select has_table_privilege('anon', 'public.auth_users', 'SELECT') as ok",
+    );
+    expect(rows[0].ok).toBe(false);
+  });
+
+  it("grants okkhor_app SELECT on a protected table through a policy", async () => {
+    const { rows } = await pool.query(`
+      select count(*)::int as n
+      from pg_policies
+      where schemaname = 'public' and tablename = 'auth_users'
+        and 'okkhor_app' = any(roles)`);
+    expect(rows[0].n).toBeGreaterThan(0);
+  });
 });
