@@ -63,4 +63,14 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
          and count(*) filter (where cmd = 'SELECT') > 0`);
     expect(rows).toHaveLength(0);
   });
+
+  it("has no remaining text temporal columns", async () => {
+    const { rows } = await pool.query(`
+      select table_name, column_name
+      from information_schema.columns
+      where table_schema = 'public' and data_type = 'text'
+        and (column_name like '%\\_at'
+             or column_name in ('window_start','window_end'))`);
+    expect(rows).toHaveLength(0);
+  });
 });

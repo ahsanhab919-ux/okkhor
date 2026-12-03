@@ -62,6 +62,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     const fetched = await authRepo.getUserByPhone(scholarPhone);
     expect(fetched?.id).toBe(scholarId);
+    // A `timestamptz` column round-trips an ISO-8601 instant unchanged (§P2 acceptance).
+    expect(fetched?.createdAt).toBe(now);
 
     const scholars = await authRepo.listUsersByRole("scholar", { limit: 50 });
     expect(scholars.some((u) => u.id === scholarId)).toBe(true);
