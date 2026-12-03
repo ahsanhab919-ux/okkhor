@@ -32,7 +32,7 @@ one external merchant account, and the deploy** — not on writing features.
 ## The gap in one line
 
 The app is a complete paid product in code and is **almost fully configured**; it is blocked on
-**(a) live bKash credentials**, **(b) the first-admin phone**, and **(c) applying 11 pending
+**(a) live bKash credentials**, **(b) the first-admin phone**, and **(c) applying 10 pending
 migrations to `okkhor-prod` + deploy**.
 
 ---
@@ -44,7 +44,7 @@ migrations to `okkhor-prod` + deploy**.
 | **L1** | Real email/SMS gateway — **✅ satisfied**: `NOTIFICATION_EMAIL_*` is set to Resend (`https://api.resend.com/emails`); the boot guard `assertNotificationDeliveryConfigured` passes. SMS left empty (optional). | — | — | — |
 | **L2** | Live payment credentials — **open: `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD` are empty** while `MEMBERSHIP_PAYMENT_PROVIDER=bkash`. **Long pole: merchant KYC.** | user | merchant account | No way to take money |
 | **L3** | Remaining prod secrets — **✅ satisfied except `BOOTSTRAP_ADMIN_PHONE` (empty)**: `AUTH_JWT_SECRET`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `REDIS_URL`, R2 keys, `NEXT_PUBLIC_*` all set (verified 2026-12-03). | user | — | Cannot create the first admin (`db:bootstrap-admin` throws without the phone) |
-| **L4** | Apply **11 pending migrations** to `okkhor-prod` + bootstrap admin + deploy + tag `v0.1.0` (see "Verified go-live checklist") | deployment-engineer | L2, L3 | Nothing is live |
+| **L4** | Apply **10 pending migrations** to `okkhor-prod` + bootstrap admin + deploy + tag `v0.1.0` (see "Verified go-live checklist") | deployment-engineer | L2, L3 | Nothing is live |
 | **D1** | DB cheap win — statement/idle-in-transaction timeouts — **✅ applied to staging** | backend-engineer | — | — (cheap, isolated) |
 | **D2** | DB cheap win — `pg_cron` maintenance — **✅ applied to staging** | backend-engineer | — | — (cheap, isolated) |
 | **D3** | DB cheap win — pool sizing + `DB_POOL_MAX` — **✅ documented** (`DB_POOL_MAX=10` stands) | backend-engineer | — | — (cheap, isolated) |
@@ -59,7 +59,7 @@ migrations to `okkhor-prod` + deploy**.
 
 ## Verified go-live checklist (2026-12-03)
 
-Evidence gathered directly from Doppler `okkhor/prd` (87 keys) and the migrations directory (44
+Evidence gathered directly from Doppler `okkhor/prd` (87 keys) and the migrations directory (45
 files). This is the concrete, executable form of L2–L4.
 
 ### A. Secret gaps in `okkhor/prd` (14 empty of 87)
@@ -81,13 +81,12 @@ Already correct (value shapes verified): `AUTH_JWT_SECRET`; `DATABASE_URL` + `MI
 `NEXT_PUBLIC_CDN_BASE_URL=https://media.okkhor.io`; `NOTIFICATION_EMAIL_*` → Resend; `BKASH_BASE_URL`
 live host; `OPERATIONAL_SCHEDULER_ENABLED=true`.
 
-### B. Migrations — `okkhor-prod` is 11 behind (33 → 44)
+### B. Migrations — `okkhor-prod` is 10 behind (35 → 45)
 
-The 11 to apply (staging already at 44):
+Verified 2026-12-03 from the prod pooler: `okkhor-prod.schema_migrations` holds **35** rows;
+`20261203120000` + `20261203130000` were already applied out-of-band. The 10 remaining, to apply:
 
 ```
-20261203120000_membership_payment_gateway_ids
-20261203130000_add_member_auto_reconcile
 20261203140000_create_app_roles
 20261203150000_enable_rls_all_tables
 20261203160000_app_role_policies
@@ -97,10 +96,14 @@ The 11 to apply (staging already at 44):
 20261203200000_add_revenue_amount_check
 20261203210000_set_app_role_timeouts
 20261203220000_schedule_pg_cron_maintenance
+20261203230000_ensure_app_role_grants
 ```
 
+Staging (`okkhor-qa`) is at **45**. The prod ledger's application order matches the file order
+(`check-order` clean), so `db:migrate` will apply exactly these 10 with no reordering error.
+
 ```bash
-# run from CI or an allow-listed host — this dev host cannot reach the prod pooler
+# prefer CI/the deploy workflow; the prod pooler is also reachable from the dev host
 doppler run --project okkhor --config prd -- npm run db:migrate
 doppler run --project okkhor --config prd -- npm run db:verify:postgres
 ```
@@ -119,8 +122,9 @@ git tag -a v0.1.0 -m "Release v0.1.0"
 - **App role:** `DATABASE_URL` authenticates as the owner `postgres.<ref>`, not the least-privilege
   `okkhor_app.<ref>` created by P1. Role-level timeouts/RLS bind only after re-pointing it (needs
   `ALTER ROLE okkhor_app WITH PASSWORD`). Connection-level timeouts apply regardless.
-- **Prod reachability:** the dev host is **not** in the Supabase network allow-list
-  (`EADDRNOTALLOWED`) — migrations/deploy must run from CI or an allowed host.
+- **Prod reachability:** the prod **pooler** (`aws-1-ap-south-1.pooler.supabase.com:5432`) was
+  reachable from the dev host on 2026-12-03 (read-only connect + ledger check succeeded), so
+  migrations *can* run from here; CI/the deploy workflow remains the preferred path.
 - `REPLICA_DATABASE_URL` is a placeholder (read-replica routing is deferred, P4 Task 7).
 
 ---
