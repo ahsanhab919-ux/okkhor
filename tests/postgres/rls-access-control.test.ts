@@ -86,4 +86,20 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
             and (i.indkey::int2[])[0:array_length(con.conkey,1)-1] = con.conkey)`);
     expect(rows).toHaveLength(0);
   });
+
+  it("rejects a zero revenue amount", async () => {
+    let rejected = false;
+    try {
+      await pool.query(
+        `insert into public.revenue_entries
+           (id, label, source, amount, status, recorded_by, recorded_at, updated_at)
+         values ('zero-check', 'x', 'subscription', 0, 'pending', 'test', now(), now())`,
+      );
+    } catch {
+      rejected = true;
+    }
+    // Best-effort cleanup in case the CHECK constraint is absent.
+    await pool.query(`delete from public.revenue_entries where id = 'zero-check'`);
+    expect(rejected).toBe(true);
+  });
 });
