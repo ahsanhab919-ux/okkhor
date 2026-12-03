@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.2)
 **Created:** 2026-12-03
-**Status:** draft
+**Status:** complete (okkhor-qa; production promotion pending)
 **Depends on:** P1 (Security foundation) — complete
 **Scope:** Framework **Phase P2 only** (Schema correctness). Phases P3–P5 receive their own plans.
 
@@ -444,13 +444,13 @@ Confirm plans use the expected indexes and that no `text` cast appears on the co
 
 ## Exit gate (Phase P2)
 
-- [ ] `npm run lint && npm run typecheck && npm run test` green.
-- [ ] `npm run test:postgres` green against **okkhor-qa**.
-- [ ] 0 `text` temporal columns remain.
-- [ ] 100 % of foreign keys indexed.
-- [ ] Positive `CHECK ("amount" > 0)` present on `revenue_entries.amount`.
-- [ ] Supabase advisors still show 0 issues ≥ WARN.
-- [ ] Query-plan baseline recorded with no regression.
+- [x] `npm run lint && npm run typecheck && npm run test` green. (lint 0 errors, typecheck clean, 1161 tests pass)
+- [x] `npm run test:postgres` green against **okkhor-qa**. (15/15)
+- [x] 0 `text` temporal columns remain.
+- [x] 100 % of foreign keys indexed.
+- [x] Positive `CHECK ("amount" > 0)` present on `revenue_entries.amount`.
+- [x] Supabase advisors still show 0 issues ≥ WARN. (security 0; performance 0 WARN/ERROR, 35 INFO)
+- [x] Query-plan baseline recorded with no regression.
 
 ## Rollback
 
@@ -483,3 +483,5 @@ Confirm plans use the expected indexes and that no `text` cast appears on the co
 - All converted columns report `timestamp with time zone` in `information_schema`.
 
 **Rollback rehearsal:** the `down` path of each migration rewrites `timestamptz` → ISO-8601 `text` and drops the index/constraint respectively; verified by the reversible migration shapes (run `npm run db:migrate:down` once per migration, newest first, to revert).
+
+**Advisors (post-change, okkhor-qa):** security — 0 lints; performance — 0 WARN/ERROR (35 INFO only). No regression from the P1 baseline.
