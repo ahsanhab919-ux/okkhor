@@ -1,0 +1,472 @@
+{
+  "master": {
+    "metadata": {
+      "created": "2026-12-03",
+      "description": "Framework Phases P4 (Performance & scale) + P5 (Operations & maintenance) for the okkhor Supabase database.",
+      "spec": "docs/plans/2026-12-03-okkhor-database-performance-ops.md",
+      "source": "docs/superpowers/specs/2026-12-03-database-production-readiness-design.md",
+      "version": "1.0.0"
+    },
+    "tasks": [
+      {
+        "id": 1,
+        "title": "Provision read replica on okkhor-prod",
+        "description": "Create a read replica in ap-south-1 and store its read-only connection string so read traffic can be offloaded (unblocks task 7).",
+        "details": "Dashboard action: okkhor-prod > Database > Replicas > Add read replica, region ap-south-1, wait for Healthy. Store the replica pooler string as REPLICA_DATABASE_URL in Doppler prd (read-only role only). Verify lag is queryable via pg_last_xact_replay_timestamp(). This was deferred in P3 and is a prerequisite for P4 read routing.",
+        "testStrategy": "Connect via REPLICA_DATABASE_URL; run a read query; confirm SELECT now() - pg_last_xact_replay_timestamp() returns a small interval; confirm writes are rejected.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Create replica in ap-south-1",
+            "description": "Provision the replica and wait for Healthy.",
+            "details": "Supabase dashboard; same region as primary for fastest replay.",
+            "testStrategy": "Dashboard shows Healthy.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Store REPLICA_DATABASE_URL in Doppler prd",
+            "description": "Persist the read-only replica connection string.",
+            "details": "doppler secrets set --project okkhor --config prd REPLICA_DATABASE_URL=... --no-interactive; also DB_SSL flags.",
+            "testStrategy": "doppler secrets get confirms presence; node connects successfully.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "title": "Establish performance baseline",
+        "description": "Capture pg_stat_statements top queries and EXPLAIN plans so index changes can be proven.",
+        "details": "Query pg_stat_statements for top-N by total_exec_time and mean_exec_time on okkhor-prod. For each top query record EXPLAIN (ANALYZE, BUFFERS). Persist the baseline under docs/reports/ so it can be re-run and diffed before/after index work. Read-only against prod.",
+        "testStrategy": "Baseline file exists and is reproducible (re-run yields comparable plan shapes).",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Dump pg_stat_statements top-N",
+            "description": "Capture top queries by total and mean time.",
+            "details": "Read-only; run against okkhor-prod.",
+            "testStrategy": "Output lists top queries with call counts and timings.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Record EXPLAIN (ANALYZE, BUFFERS) plans",
+            "description": "Capture plans for the top 10 queries.",
+            "details": "Use representative bind values; note seq scans on large tables.",
+            "testStrategy": "Plans saved alongside the baseline.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "title": "Add indexes for top sequential scans",
+        "description": "Add supporting indexes where large tables are sequentially scanned, each as a reversible migration.",
+        "details": "Driven by task 2. For each candidate: add index in a node-pg-migrate CJS migration with a reversible down; apply to okkhor-qa first, validate plan improvement, then promote. Measure write-cost impact.",
+        "testStrategy": "EXPLAIN on the target query shows an index scan and lower cost; pre/post row-count + checksum parity; migration down reverts cleanly.",
+        "priority": "high",
+        "dependencies": [2],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Identify candidates",
+            "description": "Rank seq-scan candidates by table size and scan frequency.",
+            "details": "Join pg_stat_user_tables (seq_scan) with pg_class.reltuples.",
+            "testStrategy": "Shortlist with evidence.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Author + apply index migrations",
+            "description": "Create reversible migrations and apply to okkhor-qa.",
+            "details": "node-pg-migrate; one index per migration.",
+            "testStrategy": "Plan improves; down reverts.",
+            "dependencies": [1],
+            "status": "pending"
+          },
+          {
+            "id": 3,
+            "title": "Promote to okkhor-prod",
+            "description": "Apply the validated migrations to production.",
+            "details": "Off-hours; monitor write latency.",
+            "testStrategy": "Plans improve on prod; no regression.",
+            "dependencies": [2],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "title": "Drop redundant/overlapping indexes",
+        "description": "Remove indexes whose column set is a prefix of another, reducing write overhead and bloat.",
+        "details": "Audit per-table indexes; identify prefix-redundant or unused (pg_stat_user_indexes.idx_scan = 0) indexes. Verify nothing depends on them; drop via reversible migration on okkhor-qa first, then prod.",
+        "testStrategy": "No plan regressions on top queries; write paths unaffected; down recreates the index.",
+        "priority": "medium",
+        "dependencies": [2],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Audit overlapping indexes",
+            "description": "List prefix-redundant and unused indexes.",
+            "details": "Use pg_stat_user_indexes + pg_index column sets.",
+            "testStrategy": "Shortlist with evidence.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Drop via reversible migration",
+            "description": "Apply drops on okkhor-qa, then prod.",
+            "details": "One drop per migration; down recreates.",
+            "testStrategy": "No regressions; down reverts.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "title": "Tune connection pooling & DB_POOL_MAX",
+        "description": "Choose session vs transaction pooler per workload and size the app pool against Supabase connection limits.",
+        "details": "Document the pool-mode decision. Compute DB_POOL_MAX * app replicas <= Supabase connection budget. Update postgres-config and Doppler. Confirm no connection exhaustion under load.",
+        "testStrategy": "Sustained load does not exhaust connections; pg_stat_activity connection count stays within budget.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Decide pool mode",
+            "description": "Document session vs transaction pooler per workload.",
+            "details": "Consider prepared statements and RLS/GUC needs.",
+            "testStrategy": "Decision recorded with rationale.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Size and apply DB_POOL_MAX",
+            "description": "Tune pool size within the connection budget.",
+            "details": "Update config + Doppler; verify under load.",
+            "testStrategy": "No connection saturation.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "title": "Set statement & idle-in-transaction timeouts",
+        "description": "Configure statement_timeout and idle_in_transaction_session_timeout to protect the primary.",
+        "details": "Set role/database-level GUCs: statement_timeout and idle_in_transaction_session_timeout, excluding maintenance/eTL jobs. Apply on okkhor-qa first, then prod. Verify via a deliberately long statement.",
+        "testStrategy": "Long statement is aborted; idle transaction is terminated; normal queries unaffected.",
+        "priority": "medium",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Apply timeout GUCs",
+            "description": "Set the two timeouts at role/db level.",
+            "details": "Exclude the owner/maintenance role.",
+            "testStrategy": "SHOW confirms values.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Verify enforcement",
+            "description": "Prove a long statement and idle txn are killed.",
+            "details": "Run pg_sleep beyond the limit.",
+            "testStrategy": "Statement aborted; idle txn terminated.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "title": "Route read-only queries to the replica + lag monitor",
+        "description": "Add a read-only routing path to the replica and a lag health check with fallback.",
+        "details": "Introduce a read-replica resolver used when a query is read-only; periodic lag probe via pg_last_xact_replay_timestamp(); on breach mark unhealthy, fall back to primary, and emit a signal for P5 alerting. Depends on task 1.",
+        "testStrategy": "Read query executes on the replica; replica down -> writes unaffected and an alert signal is emitted.",
+        "priority": "high",
+        "dependencies": [1],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Implement replica resolver",
+            "description": "Route read-only queries to the replica pool.",
+            "details": "Feature-flagged; defaults to primary when unhealthy.",
+            "testStrategy": "Read hits replica; flag off -> primary.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Lag health probe + fallback",
+            "description": "Probe lag and fall back on breach.",
+            "details": "Threshold per spec; emit signal for P5.",
+            "testStrategy": "Breach -> unhealthy + fallback.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "title": "Introduce Redis caching for hot reads",
+        "description": "Cache read-heavy, low-churn queries in Redis where warranted.",
+        "details": "Identify cacheable queries from the baseline; add TTL-bounded caching with explicit invalidation on writes. Redis is already in the stack. Only where measurable benefit exists.",
+        "testStrategy": "Cache hit reduces DB calls; stale-data window bounded by TTL; invalidation verified on write.",
+        "priority": "low",
+        "dependencies": [2],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Select cacheable queries",
+            "description": "Pick read-heavy low-churn queries.",
+            "details": "From the baseline; document TTLs.",
+            "testStrategy": "Shortlist with hit-rate rationale.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Implement cache + invalidation",
+            "description": "Add TTL cache with write-through invalidation.",
+            "details": "Keys namespaced per table.",
+            "testStrategy": "Hits reduce DB calls; invalidation correct.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "title": "Author capacity model & scale triggers",
+        "description": "Document scaling thresholds (rows, QPS) and the next scaling action beyond mid-tier.",
+        "details": "Define triggers: row counts, QPS, connection saturation, disk %. For each, name the action (index, pool change, replica add, compute upgrade, partitioning). Include current headroom.",
+        "testStrategy": "Doc exists with measurable thresholds and actions tied to observed metrics.",
+        "priority": "medium",
+        "dependencies": [2],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Define thresholds",
+            "description": "Set measurable scale triggers.",
+            "details": "Rows, QPS, connections, disk.",
+            "testStrategy": "Thresholds are measurable from existing metrics.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Map actions per trigger",
+            "description": "Name the scaling action per trigger.",
+            "details": "Index/pool/replica/compute/partition.",
+            "testStrategy": "Each trigger has an owner and action.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 10,
+        "title": "Load test at target QPS (p95 budget)",
+        "description": "Validate the latency budget at 100–500 QPS after P4 changes.",
+        "details": "Use scripts/_verify-perf.mjs against a staging-like target; ramp to target QPS; record p50/p95/p99, error rate, connection count, replica lag. Gate the phase on meeting the budget.",
+        "testStrategy": "p95 within budget at target QPS; no connection saturation; lag under threshold.",
+        "priority": "high",
+        "dependencies": [3, 5, 6, 7],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Run ramp test",
+            "description": "Ramp to target QPS and capture metrics.",
+            "details": "p50/p95/p99, errors, connections, lag.",
+            "testStrategy": "Metrics captured at each step.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Assess against budget",
+            "description": "Compare results to the p95 budget.",
+            "details": "Gate P4 close on the result.",
+            "testStrategy": "Pass/fail with evidence.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 11,
+        "title": "Wire observability (Supabase + Sentry + uptime)",
+        "description": "Unify logs, metrics, and traces with correlation ids and an external uptime monitor.",
+        "details": "Enable Supabase native logs/metrics/Query Performance; confirm Sentry captures DB errors with correlation ids; add an uptime/synthetic monitor on critical endpoints. Confirm retention windows.",
+        "testStrategy": "A forced error appears in Sentry with a correlation id; uptime monitor reports up and alerts on a simulated outage.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Confirm Sentry correlation",
+            "description": "Ensure DB errors carry correlation ids.",
+            "details": "Trace a request end-to-end.",
+            "testStrategy": "Forced error shows in Sentry with id.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Add uptime monitor",
+            "description": "Monitor critical endpoints.",
+            "details": "Vendor per O7.",
+            "testStrategy": "Simulated outage alerts.",
+            "dependencies": [],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 12,
+        "title": "Configure critical alerts",
+        "description": "Alert on connection saturation, replica lag, backup failure, slow queries, RLS-denial spikes, disk usage.",
+        "details": "Define thresholds and routes (per O6). Each alert links a runbook. Depends on observability (11) and the replica lag probe (7).",
+        "testStrategy": "Each alert rule is created with a correct route and a runbook link.",
+        "priority": "high",
+        "dependencies": [11, 7],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Define thresholds + routes",
+            "description": "Set thresholds and delivery channels.",
+            "details": "One rule per failure mode.",
+            "testStrategy": "Rules documented.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Create alert rules",
+            "description": "Implement the rules with runbook links.",
+            "details": "Include the P3 backup-failure signal.",
+            "testStrategy": "Rules exist and are enabled.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 13,
+        "title": "Schedule pg_cron maintenance jobs",
+        "description": "Automate VACUUM/ANALYZE cadence and index-bloat reporting via pg_cron.",
+        "details": "Create pg_cron jobs: periodic VACUUM/ANALYZE on hot tables, index-bloat check with a report, stats refresh. Verify a job runs on schedule and logs its outcome.",
+        "testStrategy": "Job log shows a scheduled run; bloat report is produced.",
+        "priority": "medium",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Author cron jobs",
+            "description": "Create the maintenance schedules.",
+            "details": "VACUUM/ANALYZE cadence + bloat check.",
+            "testStrategy": "Jobs listed in cron.job.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Verify a scheduled run",
+            "description": "Confirm a job ran and logged.",
+            "details": "Check cron.job_run_details.",
+            "testStrategy": "Successful run recorded.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 14,
+        "title": "Verify alerts via synthetic failure",
+        "description": "Inject controlled failures and confirm each critical alert fires within the target window.",
+        "details": "Simulate: stop app writes (backup/slow-query), replica lag, disk/connection pressure as feasible. Confirm the alert fires, routes correctly, and includes a runbook link. No destructive action against prod data.",
+        "testStrategy": "Each critical alert fires within the window on its synthetic trigger.",
+        "priority": "high",
+        "dependencies": [12],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Inject synthetic failures",
+            "description": "Trigger each alert condition safely.",
+            "details": "Staging or non-destructive prod probes.",
+            "testStrategy": "Alert fires within window.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Record alert evidence",
+            "description": "Archive firing evidence + timing.",
+            "details": "Under docs/reports/.",
+            "testStrategy": "Evidence file exists.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      },
+      {
+        "id": 15,
+        "title": "Governance: review policy, rotation, postmortem",
+        "description": "Document migration review, role/secret rotation schedule, incident postmortem, and change log.",
+        "details": "Write the migration review policy (reviewed + reversible), a role/secret rotation schedule, link the existing postmortem template, and start a change log for schema/db changes.",
+        "testStrategy": "Policy docs exist; rotation dates recorded; changelog initialized.",
+        "priority": "low",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Migration review policy",
+            "description": "Require reviewed reversible migrations.",
+            "details": "Define the gate and template.",
+            "testStrategy": "Policy doc exists.",
+            "dependencies": [],
+            "status": "pending"
+          },
+          {
+            "id": 2,
+            "title": "Rotation schedule + postmortem + changelog",
+            "description": "Document rotation and incident process.",
+            "details": "Link existing postmortem template.",
+            "testStrategy": "Docs exist and are linked.",
+            "dependencies": [1],
+            "status": "pending"
+          }
+        ]
+      }
+    ]
+  }
+}
