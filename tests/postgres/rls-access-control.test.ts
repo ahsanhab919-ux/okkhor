@@ -50,4 +50,17 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
         and 'okkhor_app' = any(roles)`);
     expect(rows[0].n).toBeGreaterThan(0);
   });
+
+  it("does not stack an ALL policy with a SELECT policy for okkhor_app", async () => {
+    // Mirrors the Supabase `multiple_permissive_policies` advisor rule: a FOR ALL policy already
+    // covers SELECT, so pairing it with a FOR SELECT policy creates two permissive policies.
+    const { rows } = await pool.query(`
+      select tablename
+      from pg_policies
+      where schemaname = 'public' and 'okkhor_app' = any(roles)
+      group by tablename
+      having count(*) filter (where cmd = 'ALL') > 0
+         and count(*) filter (where cmd = 'SELECT') > 0`);
+    expect(rows).toHaveLength(0);
+  });
 });
