@@ -218,9 +218,19 @@ export function WatchPlayer({
   const [stalled, setStalled] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
 
-  // The motion contract for every brand surface (`D6`); read once — the OS setting is stable.
-  const [reducedMotion] = useState(() => prefersReducedMotion());
+  // The motion contract for every brand surface (`D6`). SSR has no `matchMedia`, so the setting is
+  // read after mount rather than during render — a reduced-motion client and the server would
+  // otherwise emit different intro markup and React would flag a hydration mismatch. The ref holds
+  // the settled value for effect bodies that run before this state update is applied.
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotionRef = useRef(false);
   const [introReady, setIntroReady] = useState(false);
+
+  useEffect(() => {
+    const value = prefersReducedMotion();
+    reducedMotionRef.current = value;
+    setReducedMotion(value);
+  }, []);
 
   const [nextUpCancelled, setNextUpCancelled] = useState(false);
   const endcardShownRef = useRef(false);
@@ -474,19 +484,22 @@ export function WatchPlayer({
   }, [episodeId, writeServerProgress]);
 
   // `D9` — the intro sting is one brand moment per playthrough, reported once, for the real player
-  // only (the hero `compact` variant has no sting).
+  // only (the hero `compact` variant has no sting). The guard keeps it single even though
+  // `reducedMotion` settles after mount; the ref carries that settled value.
+  const introShownRef = useRef(false);
   useEffect(() => {
-    if (compact) {
+    if (compact || introShownRef.current) {
       return;
     }
 
+    introShownRef.current = true;
     emitPlaybackEvent({
       name: "brand_intro_shown",
       sessionId,
       episodeId,
-      properties: { reducedMotion },
+      properties: { reducedMotion: reducedMotionRef.current },
     });
-  }, [compact, episodeId, reducedMotion, sessionId]);
+  }, [compact, episodeId, sessionId]);
 
   // `D9` — the end-card takeover is reported once, the first time it becomes visible.
   useEffect(() => {

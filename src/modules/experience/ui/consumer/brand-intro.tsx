@@ -32,6 +32,11 @@ export function BrandIntro({ ready, reducedMotion, alt }: BrandIntroProps) {
 
   useEffect(() => {
     if (reducedMotion) {
+      // No beat under reduced motion: the lockup is already the static one, so it may dismiss the
+      // moment `canplay` fires. Set on mount and, because the flag settles after hydration, again
+      // when it flips.
+      setBeatElapsed(true);
+
       return;
     }
 
