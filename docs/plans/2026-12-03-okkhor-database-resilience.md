@@ -418,9 +418,9 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
   also enabled), installs `postgresql-client-17`, and runs
   `doppler run --project okkhor --config prd -- npm run db:backup` with `BACKUP_DATABASE_LABEL=okkhor-prod`.
   Skips (does not fail) when `DOPPLER_TOKEN` is absent. YAML validated.
-- **Steps 1, 3, 4 (open — dashboard/credentials):** create the private `okkhor-db-dr` bucket with a
-  **35-day** lifecycle rule on `db-backups/`; trigger one real run and confirm a non-empty object;
-  run once with a wrong `MIGRATION_DATABASE_URL` to confirm the non-zero failure signal.
+- **Step 4 (done — see *Additional verification* below):** wrong `MIGRATION_DATABASE_URL` → exit **1**.
+- **Steps 1, 3 (open — dashboard):** create the private `okkhor-db-dr` bucket with a
+  **35-day** lifecycle rule on `db-backups/`; trigger one real run and confirm a non-empty object.
 - **Blocker to Step 3 (cleared):** `MIGRATION_DATABASE_URL` (owner string) and `R2_DR_BUCKET=okkhor-db-dr`
   were **added to Doppler `stg` and `prd`**. A staging rehearsing dry-run now resolves both from Doppler
   (no manual env): wrote **120 456 bytes**, key `db-backups/okkhor-qa/2026/12/okkhor-qa-20261203T054605Z.dump`.
@@ -455,3 +455,32 @@ The Management API token gained `projects_read`, so status is now API-readable (
 
 **Done this session beyond the plan's agent-executable scope:** set `MIGRATION_DATABASE_URL` and
 `R2_DR_BUCKET` in Doppler `stg` **and** `prd` (owner string = the existing `DATABASE_URL`).
+
+### Additional verification performed this session
+
+**Task 4 Step 4 — failure signal (verified ✅).** Running the job with `MIGRATION_DATABASE_URL` pointing
+at an unreachable host (`postgresql://postgres:wrong@127.0.0.1:1/postgres`, and bypassing `doppler run`
+so the value is not overridden) exits **non-zero** (exit code **1**) with a clear
+`pg_dump: … Connection refused` / `docker exited with code 1` message. This is the signal P5 alerting
+will attach to. *(Note: `doppler run` overrides outer-shell env, so a bad-URL test must run node
+directly or use `--preserve-env`.)*
+
+**Task 3 upload path — validated end-to-end against live R2 (✅, using a writable bucket).** The
+`upload()` branch had only ever run under `--dry-run`; it was exercised for real by overriding
+`R2_DR_BUCKET=okkhor-media`:
+
+| Step | Result |
+|---|---|
+| `PUT` (prd R2 creds) | `[db:backup] uploaded 120456 bytes → db-backups/okkhor-qa/2026/12/okkhor-qa-20261203T055002Z.dump` |
+| Signed `HEAD` | **200**, `content-length: 120456` |
+| Signed `DELETE` (cleanup) | **204** |
+| `HEAD` after delete | **404** (object gone) |
+
+**Finding — `stg` R2 credentials are read-only.** The same `PUT` using **`stg`** R2 credentials returned
+**403**. Consequences: (a) a *real* (non-dry-run) upload must use `prd` R2 creds — the scheduled
+workflow already runs `--config prd`, so it is unaffected; (b) the staging rehearsal is limited to
+`--dry-run`. No action required unless a staging upload is later wanted, in which case a write-scoped
+R2 key is needed for `stg`.
+
+**Still blocked (dashboard-only):** Task 1 (PITR), Task 2 (replica), Task 4 Step 1 (`okkhor-db-dr`
+bucket + lifecycle), Task 6 (drills). See *Open blockers* above.
