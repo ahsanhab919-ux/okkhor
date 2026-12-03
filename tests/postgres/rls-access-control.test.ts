@@ -1,0 +1,26 @@
+import { afterAll, describe, expect, it } from "vitest";
+import pg from "pg";
+
+const HAS_POSTGRES = Boolean(process.env.DATABASE_URL);
+
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 1,
+  ssl: process.env.DB_SSL === "require" ? { rejectUnauthorized: false } : undefined,
+});
+
+describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it("okkhor_app role exists with SELECT on auth_users", async () => {
+    const role = await pool.query("select 1 from pg_roles where rolname = 'okkhor_app'");
+    expect(role.rowCount).toBe(1);
+
+    const { rows } = await pool.query(
+      "select has_table_privilege('okkhor_app', 'public.auth_users', 'SELECT') as ok",
+    );
+    expect(rows[0].ok).toBe(true);
+  });
+});
