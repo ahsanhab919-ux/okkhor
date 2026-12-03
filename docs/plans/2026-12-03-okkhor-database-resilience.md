@@ -438,9 +438,10 @@ The Management API token gained `projects_read`, so status is now API-readable (
   `{"walg_enabled":true,"pitr_enabled":false, ...}` — **PITR is not enabled yet**; only two daily
   physical backups are present (`2026-12-02T23:36:59Z`, `2026-12-02T08:39:05Z`). Confirms Task 1 is
   outstanding.
-- Read replica: only `POST /v1/projects/{ref}/read-replicas/setup` exists (no list endpoint);
-  `GET /billing/addons` → 403 `infra_add_ons_read` — add-on state is not visible to this token, so
-  Task 2 remains a dashboard action.
+- Read replica: only `POST /v1/projects/{ref}/read-replicas/setup` exists (no list endpoint). Calling
+  it returned **403 `infra_read_replicas_write`**, and `GET /billing/addons` → 403
+  `infra_add_ons_read` — the token cannot create or read replica/add-on state, so Task 2 remains a
+  dashboard action.
 
 ### Open blockers (require dashboard or credential access — not agent-executable)
 
