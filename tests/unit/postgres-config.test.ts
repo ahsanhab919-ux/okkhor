@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   getMigrationConnectionString,
   getPostgresConnectionString,
@@ -76,5 +78,16 @@ describe("getMigrationConnectionString", () => {
     delete process.env.MIGRATION_DATABASE_URL;
 
     expect(getMigrationConnectionString()).toBe("postgres://app@host/db");
+  });
+});
+
+describe("node-pg-migrate config", () => {
+  it("resolves the migration connection string through MIGRATION_DATABASE_URL", () => {
+    const config = readFileSync(
+      join(process.cwd(), "node-pg-migrate.config.cjs"),
+      "utf8",
+    );
+
+    expect(config).toContain("MIGRATION_DATABASE_URL");
   });
 });
