@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** draft
+**Status:** in progress (Task 3 complete; Tasks 1/2/4/5/6 open)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -70,7 +70,7 @@ drills target **okkhor-prod**.
 |---|---|
 | `src/modules/platform/infrastructure/backup-object-key.ts` | Pure helpers: deterministic DR object-key naming + key predicate |
 | `tests/unit/backup-object-key.test.ts` | Unit tests for the helpers |
-| `scripts/backup-supabase-to-r2.mjs` | Daily `pg_dump -Fc` → dedicated R2 DR bucket; `--dry-run` for staging |
+| `scripts/backup-supabase-to-r2.ts` | Daily `pg_dump -Fc` → dedicated R2 DR bucket; `--dry-run` for staging |
 | `.github/workflows/db-backup.yml` | Scheduled daily backup job (or host cron — see Task 4) |
 
 ### Modify
@@ -129,7 +129,7 @@ returns a small interval (< 5 s at idle).
 
 ## Task 3: Implement the daily off-site logical backup to R2
 
-**Owner:** backend-engineer · **Files:** `src/modules/platform/infrastructure/backup-object-key.ts`, `tests/unit/backup-object-key.test.ts`, `scripts/backup-supabase-to-r2.mjs`, `package.json`
+**Owner:** backend-engineer · **Files:** `src/modules/platform/infrastructure/backup-object-key.ts`, `tests/unit/backup-object-key.test.ts`, `scripts/backup-supabase-to-r2.ts`, `package.json`
 
 **Rationale:** an independent second medium; a daily `pg_dump -Fc` in a dedicated bucket survives a Supabase-side failure.
 
@@ -186,11 +186,13 @@ export function isBackupObjectKey(key: string): boolean {
 
 ### Step 4: Implement the backup script
 
-`scripts/backup-supabase-to-r2.mjs` (new):
+`scripts/backup-supabase-to-r2.ts` (new):
 
 1. Read `MIGRATION_DATABASE_URL` (owner; RLS bypass) and `R2_DR_BUCKET ?? "okkhor-db-dr"`.
-2. Spawn `pg_dump --format=custom --no-owner --no-privileges -d "$MIGRATION_DATABASE_URL"` and
-   capture the dump to a temp file; abort if the process fails or the file is empty.
+2. Spawn `pg_dump --format=custom --no-owner --no-privileges --schema=public -d "$MIGRATION_DATABASE_URL"`
+   and capture the dump to a temp file; abort if the process fails or the file is empty.
+   (`--schema=public` is required: a Supabase owner dump otherwise includes `auth`/`graphql`/`pgbouncer`
+   and collides under `--clean` on any restore target.)
 3. Compute the key via `buildBackupObjectKey(...)` and `PUT` it to R2 using the existing
    SigV4 signer (`src/modules/media/infrastructure/sigv4.ts`), `Content-Type:
    application/octet-stream`.
@@ -200,7 +202,7 @@ export function isBackupObjectKey(key: string): boolean {
 Add to `package.json`:
 
 ```json
-"db:backup": "node --env-file-if-exists=.env.local ./scripts/backup-supabase-to-r2.mjs"
+"db:backup": "node --env-file-if-exists=.env.local --import tsx ./scripts/backup-supabase-to-r2.ts"
 ```
 
 ### Step 5: Verify against okkhor-qa (staging-first)
@@ -223,7 +225,7 @@ npm run test
 ### Step 7: Commit
 
 ```bash
-git add src/modules/platform/infrastructure/backup-object-key.ts tests/unit/backup-object-key.test.ts scripts/backup-supabase-to-r2.mjs package.json
+git add src/modules/platform/infrastructure/backup-object-key.ts tests/unit/backup-object-key.test.ts scripts/backup-supabase-to-r2.ts package.json
 git commit -m "feat(platform): add off-site logical backup to the R2 DR bucket"
 ```
 
@@ -371,4 +373,30 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 
 ## Execution log & verification evidence
 
-_(Populated during execution.)_
+### Task 3 — Off-site logical backup to R2 (complete, commit `eee6f6a`)
+
+**TDD cycle (okkhor-qa rehearsal):**
+
+| Step | Evidence |
+|---|---|
+| 1 Failing test | `tests/unit/backup-object-key.test.ts` written; run → module-not-found (expected). |
+| 3 Helper | `src/modules/platform/infrastructure/backup-object-key.ts` implemented. `npx vitest run tests/unit/backup-object-key.test.ts` → **3 passed**. |
+| 4 Script | `scripts/backup-supabase-to-r2.ts` added; `db:backup` added to `package.json`; `npm run typecheck` clean. |
+| 5 Rehearsal | Dry-run against **okkhor-qa** wrote a valid CUSTOM dump: **120 456 bytes**, **257 TOC entries**, **35 `public` tables**; key `db-backups/okkhor-qa/2026/12/okkhor-qa-20261203T053348Z.dump` matches `isBackupObjectKey`. |
+| 6 Full suite | `npm run test` → **180 files passed / 1164 tests passed / 15 skipped / 0 failed**. |
+| 7 Commit | `eee6f6a feat(platform): add off-site logical backup to the R2 DR bucket`. |
+
+**Findings during rehearsal:**
+- A Supabase **owner** dump pulls Supabase-internal schemas (`auth`, `extensions`, `graphql`,
+  `graphql_public`, `pgbouncer`) — 688 TOC entries / 76 `TABLE DATA` — which collide under
+  `--clean` on a restore target. Adding **`--schema=public`** reduced the dump to 257 TOC entries /
+  35 public tables.
+- `stg` currently connects as the **`postgres` owner**, so the rehearsal set
+  `MIGRATION_DATABASE_URL` = `DATABASE_URL` (Doppler `stg`). The real job still needs a
+  **dedicated owner secret** `MIGRATION_DATABASE_URL` added to Doppler `stg`/`prd` (carry-over, P1).
+- Local host has **no `pg_dump`**; the rehearsal ran it through Docker
+  (`PG_DUMP_BIN=docker`, `PG_DUMP_ARGS_PREFIX="run --rm -i postgres:17 pg_dump"`). The scheduler
+  host (Task 4) must provide `postgresql-client-17` or the same image.
+
+**Still open after Task 3:** Tasks 1 (PITR), 2 (replica), 4 (schedule + lifecycle),
+5 (runbook + secrets), 6 (drills).
