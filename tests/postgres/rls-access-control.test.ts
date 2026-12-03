@@ -73,4 +73,17 @@ describe.skipIf(!HAS_POSTGRES)("RLS access control", () => {
              or column_name in ('window_start','window_end'))`);
     expect(rows).toHaveLength(0);
   });
+
+  it("indexes every foreign key in public", async () => {
+    const { rows } = await pool.query(`
+      select con.conrelid::regclass::text as tbl, con.conname
+      from pg_constraint con
+      join pg_namespace n on n.oid = con.connamespace
+      where n.nspname = 'public' and con.contype = 'f'
+        and not exists (
+          select 1 from pg_index i
+          where i.indrelid = con.conrelid
+            and (i.indkey::int2[])[0:array_length(con.conkey,1)-1] = con.conkey)`);
+    expect(rows).toHaveLength(0);
+  });
 });
