@@ -5,6 +5,9 @@
  * The dump runs as the **owner** role (`MIGRATION_DATABASE_URL`) so RLS does not filter the export.
  * Uploads reuse the platform's hand-rolled SigV4 presigner, so no S3 SDK is required.
  *
+ * Credentials: prefers `R2_DR_ACCESS_KEY_ID`/`R2_DR_SECRET_ACCESS_KEY` (an R2 token scoped to
+ * `okkhor-db-dr` only), falling back to the media `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`.
+ *
  * Staging-first rehearsal (no upload):
  *   doppler run --project okkhor --config stg -- npm run db:backup -- --dry-run
  * Containerised `pg_dump` (no local Postgres client), e.g. in CI:
@@ -64,12 +67,17 @@ async function runPgDump(url: string, target: string): Promise<void> {
 
 async function upload(bytes: Buffer, key: string): Promise<void> {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  // Least privilege: prefer the DR-scoped token (Object Read & Write on `okkhor-db-dr` only) and
+  // fall back to the media key so a single-token setup still works.
+  const accessKeyId = process.env.R2_DR_ACCESS_KEY_ID?.trim() || process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey =
+    process.env.R2_DR_SECRET_ACCESS_KEY?.trim() || process.env.R2_SECRET_ACCESS_KEY?.trim();
   const bucket = process.env.R2_DR_BUCKET?.trim() || DEFAULT_DR_BUCKET;
 
   if (!accountId || !accessKeyId || !secretAccessKey) {
-    fail("R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY are required to upload.");
+    fail(
+      "R2_ACCOUNT_ID and R2 credentials are required to upload (R2_DR_ACCESS_KEY_ID/R2_DR_SECRET_ACCESS_KEY, or R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY).",
+    );
   }
 
   const contentType = "application/octet-stream";
