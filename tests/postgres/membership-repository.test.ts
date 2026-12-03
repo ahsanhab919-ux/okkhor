@@ -12,6 +12,11 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
 
   beforeAll(async () => {
     process.env.MEMBERSHIP_STORAGE_DRIVER = "postgres";
+    // `membership_payments.user_id` carries a foreign key onto `auth_users`, and
+    // `getAuthRepository()` resolves to the in-memory store whenever `NODE_ENV=test`. Without
+    // forcing the auth driver here, `registerUser` never writes `auth_users` and the payment insert
+    // fails the FK (it only passes locally because `test:postgres` loads `.env.local`).
+    process.env.AUTH_STORAGE_DRIVER = "postgres";
     const result = await registerUser({
       phoneNumber,
       displayName: "Membership Test",
@@ -24,6 +29,7 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
 
   afterAll(async () => {
     delete process.env.MEMBERSHIP_STORAGE_DRIVER;
+    delete process.env.AUTH_STORAGE_DRIVER;
     await closeSharedPostgresPool();
   });
 
