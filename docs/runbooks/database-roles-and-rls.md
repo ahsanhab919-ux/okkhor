@@ -43,6 +43,46 @@ Enforcement is verified continuously by
 - `anon` is denied `SELECT`.
 - At least one `okkhor_app` policy exists on each protected table.
 
+## Connection pooling and timeouts
+
+The application connects through the Supabase Supavisor pooler on port `5432` (session mode) with
+one shared `pg` pool ([`postgres-config.ts`](../../src/modules/platform/infrastructure/postgres-config.ts)).
+
+### Pool sizing (P4 Task 5)
+
+- `DB_POOL_MAX` is **10** in both the `stg` and `prd` Doppler configs.
+- The app runs a **single replica** (the ADR-008 scheduler is in-process), so the budget is
+  `DB_POOL_MAX × replicas = 10 × 1 = 10` connections.
+- The okkhor-prod instance reports `max_connections = 60`; the remaining headroom covers the owner
+  role (migrations, `pg_dump`), `pg_cron` jobs and ad-hoc sessions.
+- If the app is ever scaled to two nodes, drop `DB_POOL_MAX` to `5` so the total stays ≤ 10.
+- Rule of thumb: `DB_POOL_MAX × app replicas + reserved (≈10) ≤ max_connections`.
+
+### Statement and idle-in-transaction timeouts (P4 Task 6)
+
+Enforced at two layers:
+
+1. **Connection level** — `getPostgresPoolConfig()` sends `statement_timeout` and
+   `idle_in_transaction_session_timeout` (both default `15000` ms) on every connection it opens, via
+   `DB_STATEMENT_TIMEOUT_MS` / `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`.
+2. **Role level** — migration `20261203210000_set_app_role_timeouts` sets the same GUCs on
+   `okkhor_app`, so any session authenticating as that role inherits them regardless of the pooler
+   mode. The owner role keeps its defaults, so migrations, `pg_dump` and `pg_cron` jobs may run long.
+
+Verify (as the app role — expect `15s` / `15s`, and an abort):
+
+```sql
+SHOW statement_timeout;                       -- 15s
+SHOW idle_in_transaction_session_timeout;     -- 15s
+SELECT pg_sleep(20);                          -- ERROR: canceling statement due to statement timeout
+```
+
+> **Known gap (found 2026-12-03).** In both `stg` and `prd`, `DATABASE_URL` still authenticates as
+> the owner role `postgres.<ref>`, **not** `okkhor_app.<ref>`. The least-privilege role exists and
+> holds its grants and RLS policies, but the runtime does not use it yet, so the **role-level** GUCs
+> apply only once `DATABASE_URL` is re-pointed at `okkhor_app` (which additionally needs a password
+> on that role). The **connection-level** timeouts apply regardless of the role.
+
 ## Rotate the `okkhor_app` password
 
 Run against the target project (use the owner connection from `MIGRATION_DATABASE_URL`):

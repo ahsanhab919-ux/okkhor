@@ -354,6 +354,19 @@ Every business table has `ENABLE ROW LEVEL SECURITY` and an `okkhor_app` policy;
 - maximum reuse count per connection before recycling
 - default: `7500`
 
+### `DB_STATEMENT_TIMEOUT_MS`
+
+- how long a single statement may run on the application pool before it is aborted by the server
+- default: `15000`
+
+### `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`
+
+- how long a connection may sit idle inside an open transaction before the server terminates it
+- default: `15000`
+- the application role (`okkhor_app`) also carries `statement_timeout` and
+  `idle_in_transaction_session_timeout` set at the role level; see
+  [runbooks/database-roles-and-rls.md](runbooks/database-roles-and-rls.md)
+
 ### `EPHEMERAL_STORAGE_DRIVER`
 
 - supported values: `auto`, `memory`, `redis`
