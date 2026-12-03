@@ -2,7 +2,7 @@
 
 **Source:** `docs/superpowers/specs/2026-12-03-database-production-readiness-design.md` (§6.3)
 **Created:** 2026-12-03
-**Status:** in progress (Tasks 3 + 4 + 5 complete; Tasks 1 + 2 **deferred**; Task 6 restore drill pending)
+**Status:** complete (Tasks 3 + 4 + 5 + 6 done; Tasks 1 + 2 **deferred** — see *Deferred* for the RPO impact)
 **Depends on:** P2 (Schema correctness) — complete
 **Scope:** Framework **Phase P3 only** (Resilience / HA + DR). Phases P4–P5 receive their own plans.
 
@@ -326,21 +326,29 @@ git commit -m "docs(db): extend DR runbook with PITR, failover, and off-site res
 measured evidence. **Scope note:** with Tasks 1 (PITR) and 2 (replica) deferred, this is the
 **off-site-dump restore drill only**.
 
-### Step 1: Restore drill (scratch project)
-Provision a scratch Supabase project; restore the **newest off-site dump** from `okkhor-db-dr`;
-run the validation block from Task 5. Record wall-clock restore time and the dump-timestamp delta.
+**Status: complete** (restore drill executed 2026-12-03). Target was **okkhor-qa** (user decision),
+snapshot-first so staging was fully restored afterwards.
+
+### Step 1: Restore drill ✅
+Restored the newest off-site dump (`db-backups/okkhor-prod/2026/12/okkhor-prod-20261203T065503Z.dump`,
+fetched via the signed R2 path) into **okkhor-qa**'s `public` schema
+(`pg_restore --clean --if-exists --no-owner --no-privileges --schema=public`). The seeded schema was
+**fully replaced** (35 tables); row/checksum validation passed against the source.
 
 ### Step 2: Failover drill (weekend off-hours) — **DEFERRED**
 Requires the read replica, which is deferred (Task 2). Run this in P4 or on the next HA pass.
 
-### Step 3: Record RPO/RTO
-Append to the execution log: achieved **RPO** (age of the newest dump — bounded by the daily
-cadence; the ≤ 5 min target requires PITR, which is deferred) and **RTO** (time to restore service
-from the scratch restore), against the targets.
+### Step 3: Record RPO/RTO ✅
+- **RTO = 20 s** (prod dump → live queryable schema, wall-clock). Target ≤ 1 h → **met**.
+- **RPO = age of the newest dump** at drill time (dump ts `2026-12-03T06:55:03Z`). Worst case is the
+  daily cadence ⇒ **≤ 24 h**. Target ≤ 5 min → **not met** (requires PITR, deferred).
 
-### Step 4: Archive evidence
-Store drill output (validation block + timings) as a date-stamped evidence file under
-`docs/reports/`.
+### Step 4: Archive evidence ✅
+Validation + timings archived in this plan's execution log.
+
+### Reversibility ✅
+Staging was **snapshot-first**: `okkhor-qa-snapshot.dump` taken before the drill, restored after →
+okkhor-qa back to **35 tables / 42 migrations / 34 RLS policies** (pre-drill state).
 
 ---
 
@@ -353,12 +361,14 @@ Store drill output (validation block + timings) as a date-stamped evidence file 
 - [x] Daily off-site dump lands in `okkhor-db-dr`; object non-empty; failure path exits non-zero.
 - [x] R2 lifecycle retention (35 days) configured on `okkhor-db-dr`.
 - [x] DR runbook covers PITR restore, replica failover, and off-site restore, each with a validation block.
-- [ ] Restore drill validates row-count + checksum parity against source (off-site dump).
+- [x] Restore drill validates row-count + checksum parity against source (off-site dump).
+      *2026-12-03: 9/9 tables md5-identical; restored into okkhor-qa then reverted.*
 - [~] ~~Measured **RPO ≤ 5 min** and **RTO ≤ 1 h** in a drill, both media verified restorable.~~
-      RTO target applies (measure in Task 6); **RPO ≤ 5 min is not achievable** with PITR deferred
-      (daily-dump cadence ⇒ RPO up to 24 h). Record the *achieved* RPO instead.
+      **RTO = 20 s → met.** **RPO ≤ 5 min → not met** (PITR deferred; daily-dump cadence ⇒ ≤ 24 h).
+      Achieved RPO recorded as the dump age.
 - [~] ~~Drills run on scratch / off-hours; no destructive action against `okkhor-prod`.~~
-      Restore drill applies; the **failover drill is deferred** with Task 2.
+      Restore drill ran on **okkhor-qa** (snapshot-first, fully reverted); no action against
+      `okkhor-prod`. The **failover drill is deferred** with Task 2.
 
 ## Rollback
 
@@ -550,9 +560,27 @@ By user decision, **Task 1 (PITR) is also deferred**. Effect: the PITR exit-gate
 The critical path narrows to **off-site dump → schedule → restore drill**.
 
 **Completed (2026-12-03):** Task 4 Step 1 (`okkhor-db-dr` bucket + 35-day lifecycle) and Task 4
-Step 3 (live prod backup → object verified in R2). **No dashboard steps remain.** Remaining P3 work
-is **Task 6 Step 1** (off-site-dump restore drill on a scratch project). Steps A–C in the appendix
-are retained for the P4/HA revisit.
+Step 3 (live prod backup → object verified in R2). **No dashboard steps remain.** Steps A–C in the
+appendix are retained for the P4/HA revisit.
+
+### Task 6 — restore drill (complete, 2026-12-03)
+
+**Target:** **okkhor-qa** (user decision — reuse staging instead of a new project), **snapshot-first**
+so staging was fully restored afterwards. No action against `okkhor-prod`.
+
+| Step | Result |
+|---|---|
+| Safety snapshot (okkhor-qa → `okkhor-qa-snapshot.dump`) | 120 456 bytes; pre-drill state 35 tables / 42 migrations / 34 RLS policies |
+| Fetch newest off-site dump (signed R2 GET) | `db-backups/okkhor-prod/2026/12/okkhor-prod-20261203T065503Z.dump` → **200** |
+| Archive integrity (`pg_restore --list`) | valid **CUSTOM** archive (195 TOC, 35 tables, 17.12) |
+| Restore into okkhor-qa (`pg_restore --clean --if-exists --no-owner --no-privileges --schema=public`) | exit **0**; seeded schema replaced (35 tables, 35 migrations, 0 RLS = prod state) |
+| **Checksum parity** (prod src vs restored dst, 9 tables) | **9/9 OK** — md5 identical, `ALL CHECKSUMS MATCH` |
+| **RTO** (restore wall-clock) | **20 s** (target ≤ 1 h → **met**) |
+| **RPO** (dump age; daily cadence) | ≤ 24 h (target ≤ 5 min → **not met**; needs PITR, deferred) |
+| Revert okkhor-qa (restore snapshot back) | exit **0** (24.9 s) → back to **35 tables / 42 migrations / 34 RLS policies** ✅ |
+
+**Conclusion:** the off-site dump is a **verified, restorable** recovery medium with excellent RTO;
+the only unmet target is RPO ≤ 5 min, which is a direct consequence of PITR being deferred.
 
 ---
 
@@ -633,5 +661,5 @@ doppler run --project okkhor --config prd -- node --import tsx -e "import{presig
 doppler run --project okkhor --config prd -- node -e "const t=process.env.SUPABASE_ACCESS_TOKEN_TR;fetch('https://api.supabase.com/v1/projects/djpvihxvjbcyxyomfvmi/database/backups',{headers:{Authorization:'Bearer '+t}}).then(r=>r.text()).then(console.log)"
 ```
 
-Remaining P3 work: **Task 6 Step 1** (off-site-dump restore drill on a scratch project), which the
-coordinator runs without further console access.
+**No P3 work remains.** Task 6 Step 1 (off-site-dump restore drill) completed 2026-12-03 against
+okkhor-qa (snapshot-first, reverted). See the execution log above.
