@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "commands": {
+    "test": "npm run test",
+    "typecheck": "npm run typecheck",
+    "lint": "npm run lint",
+    "build": "npm run build"
+  },
+  "variants": {
+    "baseline": {
+      "description": "Full gate — used by session-end and session-start.",
+      "commands": ["npm run lint", "npm run typecheck", "npm run test"]
+    },
+    "incremental": {
+      "description": "Changed-scope gate — used by wave-executor inter-wave checkpoints.",
+      "commands": ["npm run lint", "npm run typecheck"]
+    },
+    "per-file": {
+      "description": "Single-file lint — used during focused edits.",
+      "commands": ["npx eslint <file>"]
+    }
+  }
+}

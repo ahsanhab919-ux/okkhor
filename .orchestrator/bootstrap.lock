@@ -1,0 +1,8 @@
+# .orchestrator/bootstrap.lock
+version: 1
+tier: deep
+archetype: nextjs-minimal
+timestamp: 2026-12-03T04:18:39Z
+source: plugin-template
+plugin-version: 3.8.0
+bootstrapped-at: 2026-12-03T04:18:39Z
