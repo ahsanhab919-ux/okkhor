@@ -46,6 +46,10 @@ describe("i18n catalog", () => {
     }
   });
 
+  it("no longer ships the removed phone-OTP demo copy", () => {
+    expect(Object.keys(catalogs.en).some((key) => key.startsWith("identity.phone."))).toBe(false);
+  });
+
   it("interpolates {name} placeholders from params", () => {
     expect(t("en", "shell.signedInAs", { name: "Ahsan" })).toBe("Signed in as Ahsan");
     expect(t("en", "chrome.unreadNotifications", { count: 3 })).toBe("3 unread notifications");

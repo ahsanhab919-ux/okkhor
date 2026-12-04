@@ -5,7 +5,6 @@ import React, { Suspense } from "react";
 import { t } from "@/src/modules/experience/i18n";
 import { AuthPageShell } from "@/src/modules/identity/ui/auth-page-shell";
 import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/credential-auth-panel";
-import type { PhoneAuthFlowLabels } from "@/src/modules/identity/ui/phone-auth-flow";
 
 import { getLocale } from "../../i18n";
 
@@ -15,56 +14,13 @@ export const metadata: Metadata = {
 
 /**
  * The sign-in surface, ported from `okhor-new`'s `SignInScreen` (top bar / split auth card /
- * editorial grid / federated footer) while keeping the app's real authentication: the phone OTP
- * island in the editorial column and the credential login/register/reset island in the form column.
- * It lives inside the `(okhor)` route group so it renders with the `okhor-new` design foundation
- * (`theme.css`), exactly like the other ported screens (`ADR-010`).
+ * editorial grid / federated footer) while keeping the app's real authentication: the credential
+ * login/register/reset island in the form column. It lives inside the `(okhor)` route group so it
+ * renders with the `okhor-new` design foundation (`theme.css`), exactly like the other ported
+ * screens (`ADR-010`).
  */
 export default async function AuthPage() {
   const locale = await getLocale();
-
-  const phoneLabels: PhoneAuthFlowLabels = {
-    eyebrow: t(locale, "identity.phone.eyebrow"),
-    title: t(locale, "identity.phone.title"),
-    lead: t(locale, "identity.phone.lead"),
-    trustOtp: t(locale, "identity.phone.trustOtp"),
-    trustLogout: t(locale, "identity.phone.trustLogout"),
-    trustBangla: t(locale, "identity.phone.trustBangla"),
-    tipsTitle: t(locale, "identity.phone.tipsTitle"),
-    tip1: t(locale, "identity.phone.tip1"),
-    tip2: t(locale, "identity.phone.tip2"),
-    tip3: t(locale, "identity.phone.tip3"),
-    step1: t(locale, "identity.phone.step1"),
-    step2: t(locale, "identity.phone.step2"),
-    stepComplete: t(locale, "identity.phone.stepComplete"),
-    loginConfirmed: t(locale, "identity.phone.loginConfirmed"),
-    secureSignIn: t(locale, "identity.phone.secureSignIn"),
-    quickLogout: t(locale, "identity.phone.quickLogout"),
-    statusPhoneEntry: t(locale, "identity.phone.statusPhoneEntry"),
-    statusOtpEntry: t(locale, "identity.phone.statusOtpEntry"),
-    statusSuccess: t(locale, "identity.phone.statusSuccess"),
-    errorInvalidPhone: t(locale, "identity.phone.errorInvalidPhone"),
-    errorOtpLength: t(locale, "identity.phone.errorOtpLength"),
-    errorOtpMismatch: t(locale, "identity.phone.errorOtpMismatch"),
-    fieldPhone: t(locale, "identity.phone.fieldPhone"),
-    numberReady: t(locale, "identity.phone.numberReady"),
-    numberRequired: t(locale, "identity.phone.numberRequired"),
-    defaultCountryNote: t(locale, "identity.phone.defaultCountryNote"),
-    sendOtp: t(locale, "identity.phone.sendOtp"),
-    codeSent: t(locale, "identity.phone.codeSent"),
-    fieldOtp: t(locale, "identity.phone.fieldOtp"),
-    placeholderOtp: t(locale, "identity.phone.placeholderOtp"),
-    demoOtp: t(locale, "identity.phone.demoOtp"),
-    resendIn: t(locale, "identity.phone.resendIn"),
-    resendNow: t(locale, "identity.phone.resendNow"),
-    verifyContinue: t(locale, "identity.phone.verifyContinue"),
-    resendOtp: t(locale, "identity.phone.resendOtp"),
-    changeNumber: t(locale, "identity.phone.changeNumber"),
-    loginSuccessful: t(locale, "identity.phone.loginSuccessful"),
-    successNote: t(locale, "identity.phone.successNote"),
-    continueToSignIn: t(locale, "identity.phone.continueToSignIn"),
-    requestedDestination: t(locale, "identity.phone.requestedDestination"),
-  };
 
   const credentialLabels: CredentialAuthPanelLabels = {
     heading: t(locale, "identity.auth.signInTitle"),
@@ -136,7 +92,7 @@ export default async function AuthPage() {
 
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <Suspense fallback={null}>
-          <AuthPageShell credentialLabels={credentialLabels} phoneLabels={phoneLabels} />
+          <AuthPageShell credentialLabels={credentialLabels} />
         </Suspense>
       </main>
 
