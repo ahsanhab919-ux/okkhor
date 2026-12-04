@@ -160,6 +160,23 @@ describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
     expect(rows).toEqual([]);
   });
 
+  it("removes anon and authenticated from the owner's public default privileges", async () => {
+    // Guards 20261204150000: Supabase's default privileges grant ALL on new `public` objects to the
+    // API roles, so without this every future migration that adds a table would re-expose it. Scoped
+    // to the `postgres` owner — the role migrations create tables as.
+    const { rows } = await pool.query<{ owner: string; grantee: string }>(
+      `SELECT DISTINCT pg_get_userbyid(d.defaclrole) AS owner, pg_get_userbyid(a.grantee) AS grantee
+         FROM pg_default_acl d
+         JOIN pg_namespace n ON n.oid = d.defaclnamespace
+         CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+        WHERE n.nspname = 'public'
+          AND pg_get_userbyid(d.defaclrole) = 'postgres'
+          AND pg_get_userbyid(a.grantee) IN ('anon', 'authenticated')`,
+    );
+
+    expect(rows).toEqual([]);
+  });
+
   it("lets okkhor_app read through its policy but denies anon at the grant layer", async () => {
     // The grant layer denies Supabase's API roles outright, whatever the policies say.
     const { rows: anonPrivilege } = await pool.query<{ allowed: boolean }>(
