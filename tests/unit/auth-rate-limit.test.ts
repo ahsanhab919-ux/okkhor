@@ -49,11 +49,34 @@ describe("auth rate limit", () => {
     });
   });
 
-  it("still degrades for the refresh scope when the ephemeral store is unavailable", async () => {
+  it("fails closed for the refresh scope when the ephemeral store is unavailable", async () => {
     process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
     delete process.env.REDIS_URL;
 
-    await expect(enforceAuthRateLimit("refresh", "203.0.113.9")).resolves.toBeUndefined();
+    await expect(enforceAuthRateLimit("refresh", "203.0.113.9")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
+
+  it("fails closed for the login step-up request scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("loginStepUpRequest", "member@example.com")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
+
+  it("fails closed for the login step-up confirm scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("loginStepUpConfirm", "member@example.com")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
   });
 
   it("fails closed for the email-verify request scope when the ephemeral store is unavailable", async () => {
