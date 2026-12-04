@@ -207,4 +207,19 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
     "কমপক্ষে ৮টি অক্ষর, যার মধ্যে একটি বর্ণ ও একটি সংখ্যা থাকবে। পাসওয়ার্ড পরিবর্তন করলে বাকি প্রতিটি সেশন সাইন আউট হয়ে যাবে।",
   "identity.securityWorkbench.working": "কাজ চলছে...",
   "identity.securityWorkbench.changePassword": "পাসওয়ার্ড পরিবর্তন করুন",
+
+  // app/(okhor)/auth/step-up/page.tsx + step-up-panel.tsx — the new-device step-up screen (2d §6.5/§6.9).
+  "identity.stepUp.title": "আপনি যে আপনিই তা নিশ্চিত করুন",
+  "identity.stepUp.subtitle": "এটি একটি নতুন ডিভাইস বলে মনে হচ্ছে। চালিয়ে যেতে আমরা পাঠানো ৬ সংখ্যার কোডটি লিখুন।",
+  "identity.stepUp.sentToEmail": "আমরা {destination}-এ একটি ৬ সংখ্যার কোড পাঠিয়েছি।",
+  "identity.stepUp.sentToEmailAndPhone": "আমরা {destination}-এ এবং আপনার মোবাইল নম্বরে একটি ৬ সংখ্যার কোড পাঠিয়েছি।",
+  "identity.stepUp.fieldCode": "সাইন-ইন কোড",
+  "identity.stepUp.submit": "নিশ্চিত করে সাইন ইন করুন",
+  "identity.stepUp.submitting": "নিশ্চিত করা হচ্ছে...",
+  "identity.stepUp.resend": "কোড পুনরায় পাঠান",
+  "identity.stepUp.resendIn": "{seconds} সেকেন্ডে পুনরায় পাঠান",
+  "identity.stepUp.resent": "একটি নতুন কোড পাঠানো হয়েছে।",
+  "identity.stepUp.invalid": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
+  "identity.stepUp.requestFailed": "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+  "identity.stepUp.signOut": "আবার শুরু করুন",
 };

@@ -209,4 +209,21 @@ export const identityMessages = {
     "At least 8 characters, including a letter and a number. Changing your password signs out every other session.",
   "identity.securityWorkbench.working": "Working...",
   "identity.securityWorkbench.changePassword": "Change password",
+
+  // app/(okhor)/auth/step-up/page.tsx + step-up-panel.tsx — the new-device step-up screen (2d §6.5/§6.9).
+  "identity.stepUp.title": "Confirm it's you",
+  "identity.stepUp.subtitle":
+    "This looks like a new device. Enter the 6-digit code we sent you to continue.",
+  "identity.stepUp.sentToEmail": "We sent a 6-digit code to {destination}.",
+  "identity.stepUp.sentToEmailAndPhone":
+    "We sent a 6-digit code to {destination} and to your mobile number.",
+  "identity.stepUp.fieldCode": "Sign-in code",
+  "identity.stepUp.submit": "Confirm and sign in",
+  "identity.stepUp.submitting": "Confirming...",
+  "identity.stepUp.resend": "Resend code",
+  "identity.stepUp.resendIn": "Resend in {seconds}s",
+  "identity.stepUp.resent": "A new code is on its way.",
+  "identity.stepUp.invalid": "That code is incorrect or has expired.",
+  "identity.stepUp.requestFailed": "Could not send the code. Please try again.",
+  "identity.stepUp.signOut": "Start over",
 } as const;

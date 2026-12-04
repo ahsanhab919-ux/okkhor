@@ -2,11 +2,14 @@ import { vi } from "vitest";
 
 import {
   confirmEmailVerification,
+  confirmLoginStepUp,
   confirmPhoneVerification,
   ensureSession,
   getUserInitials,
+  login,
   removePhoneNumber,
   requestEmailVerification,
+  requestLoginStepUp,
   requestPhoneVerification,
 } from "@/src/modules/identity/client/session-client";
 
@@ -126,6 +129,66 @@ describe("session client", () => {
       expect.objectContaining({
         method: "DELETE",
       }),
+    );
+  });
+
+  it("returns an authenticated result when the device is already trusted", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ status: "authenticated", user: { id: "u-1" }, tokenMeta: {} }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(login("member@example.com", "Okkhor2026")).resolves.toMatchObject({
+      status: "authenticated",
+      user: { id: "u-1" },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/login",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026" }),
+      }),
+    );
+  });
+
+  it("returns a step-up-required result with masked destinations for a new device", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ status: "step_up_required", destinations: { email: "m•••@example.com" } }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(login("member@example.com", "Okkhor2026")).resolves.toEqual({
+      status: "step_up_required",
+      destinations: { email: "m•••@example.com" },
+    });
+  });
+
+  it("drives the step-up confirm and resend endpoints", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: "u-1" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sent: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await confirmLoginStepUp("123456")).id).toBe("u-1");
+    await expect(requestLoginStepUp()).resolves.toEqual({ sent: true });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/auth/login/step-up",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ code: "123456" }) }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/login/step-up/request",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 });

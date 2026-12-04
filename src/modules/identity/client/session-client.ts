@@ -78,6 +78,49 @@ export async function logoutSession() {
   });
 }
 
+/** The step-up-required login branch, carrying the masked destinations the screen names (2d §6.5). */
+export type CredentialLoginResult =
+  | { status: "authenticated"; user: UserProfile }
+  | {
+      status: "step_up_required";
+      destinations: { email: string; phoneNumber?: string };
+    };
+
+/**
+ * Signs a member in. A known device returns `authenticated`; an unrecognised device (or any admin)
+ * returns `step_up_required` with the masked destinations — a 200 from the route, never an error
+ * (`2d` §6.5, D-14). Only the confirmed step-up mints a session.
+ */
+export async function login(email: string, password: string): Promise<CredentialLoginResult> {
+  const payload = await postAuthJson<{
+    status?: string;
+    user?: UserProfile;
+    destinations?: { email: string; phoneNumber?: string };
+  }>("/api/auth/login", { email, password });
+
+  if (payload.status === "step_up_required" && payload.destinations) {
+    return { status: "step_up_required", destinations: payload.destinations };
+  }
+
+  if (!payload.user) {
+    throw new Error("Authentication request failed.");
+  }
+
+  return { status: "authenticated", user: payload.user };
+}
+
+/** Confirms the emailed/SMS `login_stepup` code and returns the now-authenticated member (2d §6.5). */
+export async function confirmLoginStepUp(code: string): Promise<UserProfile> {
+  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/login/step-up", { code });
+
+  return payload.user;
+}
+
+/** Re-issues the pending `login_stepup` code; the account is bound by the `okkhor_stepup` cookie. */
+export async function requestLoginStepUp(): Promise<{ sent: boolean }> {
+  return postAuthJson<{ sent: boolean }>("/api/auth/login/step-up/request");
+}
+
 export async function requestEmailVerification(): Promise<{ sent: boolean }> {
   return postAuthJson<{ sent: boolean }>("/api/auth/verify-email");
 }
