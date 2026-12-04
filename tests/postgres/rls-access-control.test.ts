@@ -1,0 +1,208 @@
+import { Pool } from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+
+import {
+  closeSharedPostgresPool,
+  getSharedPostgresPool,
+} from "@/src/modules/platform/infrastructure/postgres-config";
+
+// Skips (does not fail) without a database, mirroring the rest of `tests/postgres`.
+const HAS_POSTGRES = Boolean(process.env.DATABASE_URL);
+
+/** The application runtime role (`ADR-011`). Least-privilege and `NOBYPASSRLS`. */
+const APP_ROLE = "okkhor_app";
+
+/**
+ * Every business table that carries the `okkhor_app` RLS backstop: RLS enabled, a permissive
+ * `"<table>_app_all"` policy `TO okkhor_app`, and `SELECT` granted to it. `auth_password_resets` is
+ * absent because `20261204120000_identity_email_first` replaced it with `auth_verification_codes`.
+ * `maintenance_reports` (owner-only `pg_cron` reporting) and `schema_migrations` (the migration
+ * ledger, RLS intentionally off with a read grant) are excluded for the same reasons the runbook
+ * documents.
+ */
+const BUSINESS_TABLES = [
+  "admin_tasks",
+  "analytics_events",
+  "announcements",
+  "auth_devices",
+  "auth_sessions",
+  "auth_users",
+  "auth_verification_codes",
+  "community_replies",
+  "community_reports",
+  "community_thread_saves",
+  "community_thread_votes",
+  "community_threads",
+  "content_items",
+  "curriculum_units",
+  "episode_caption_tracks",
+  "episode_publishers",
+  "episodes",
+  "feedback_submissions",
+  "journal_club_sessions",
+  "media_assets",
+  "media_batches",
+  "media_transcode_jobs",
+  "member_preferences",
+  "membership_payments",
+  "memberships",
+  "notifications",
+  "operational_calendar_actions",
+  "operational_calendar_events",
+  "revenue_entries",
+  "saved_items",
+  "scholar_verifications",
+  "scholar_waitlist",
+  "session_rsvps",
+  "video_productions",
+  "watch_progress",
+] as const;
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+/** True only for the local throwaway stack, where minting a test password on `okkhor_app` is safe. */
+function isLoopbackDatabase() {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(process.env.DATABASE_URL ?? "").hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The RLS backstop the runbook promises (`docs/runbooks/database-roles-and-rls.md`): every business
+ * table has RLS enabled and a permissive `okkhor_app` policy, `okkhor_app` is `NOBYPASSRLS` so it is
+ * still subject to them, and Supabase's `anon`/`authenticated` hold no grants — so a request that
+ * reaches Postgres without going through the app role is denied.
+ *
+ * The owner connection (`DATABASE_URL`) bypasses RLS, so the first checks read the catalogs
+ * (`pg_roles`, `pg_class`, `pg_policies`, `information_schema`, `has_table_privilege`). The final
+ * check then opens a real session as `okkhor_app` to prove it can read through its policy.
+ */
+describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
+  const pool = getSharedPostgresPool();
+
+  afterAll(async () => {
+    await closeSharedPostgresPool();
+  });
+
+  it("creates okkhor_app as a least-privilege, NOBYPASSRLS login role", async () => {
+    const { rows } = await pool.query<{
+      rolcanlogin: boolean;
+      rolbypassrls: boolean;
+      rolsuper: boolean;
+    }>(`SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = $1`, [APP_ROLE]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].rolcanlogin).toBe(true);
+    expect(rows[0].rolbypassrls).toBe(false);
+    expect(rows[0].rolsuper).toBe(false);
+  });
+
+  it("enables Row Level Security on every business table", async () => {
+    const { rows } = await pool.query<{ relname: string }>(
+      `SELECT c.relname
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND c.relkind = 'r'
+          AND c.relname = ANY($1::text[])
+          AND c.relrowsecurity = false`,
+      [BUSINESS_TABLES],
+    );
+
+    expect(rows.map((row) => row.relname)).toEqual([]);
+  });
+
+  it("gives okkhor_app at least one policy on every business table", async () => {
+    const { rows } = await pool.query<{ tablename: string }>(
+      `SELECT DISTINCT tablename
+         FROM pg_policies
+        WHERE schemaname = 'public'
+          AND $1::name = ANY(roles)
+          AND tablename = ANY($2::text[])`,
+      [APP_ROLE, BUSINESS_TABLES],
+    );
+
+    const covered = new Set(rows.map((row) => row.tablename));
+    const uncovered = BUSINESS_TABLES.filter((table) => !covered.has(table));
+
+    expect(uncovered).toEqual([]);
+  });
+
+  it("grants okkhor_app SELECT on every business table", async () => {
+    const { rows } = await pool.query<{ table_name: string }>(
+      `SELECT table_name
+         FROM information_schema.role_table_grants
+        WHERE grantee::text = $1
+          AND privilege_type = 'SELECT'
+          AND table_schema = 'public'
+          AND table_name = ANY($2::text[])`,
+      [APP_ROLE, BUSINESS_TABLES],
+    );
+
+    const granted = new Set(rows.map((row) => row.table_name));
+    const missing = BUSINESS_TABLES.filter((table) => !granted.has(table));
+
+    expect(missing).toEqual([]);
+  });
+
+  it("grants anon and authenticated no access to the business tables", async () => {
+    const { rows } = await pool.query<{ grantee: string; table_name: string }>(
+      `SELECT grantee::text AS grantee, table_name
+         FROM information_schema.role_table_grants
+        WHERE grantee IN ('anon', 'authenticated')
+          AND table_schema = 'public'
+          AND table_name = ANY($1::text[])`,
+      [BUSINESS_TABLES],
+    );
+
+    expect(rows).toEqual([]);
+  });
+
+  it("lets okkhor_app read through its policy but denies anon at the grant layer", async () => {
+    // The grant layer denies Supabase's API roles outright, whatever the policies say.
+    const { rows: anonPrivilege } = await pool.query<{ allowed: boolean }>(
+      `SELECT has_table_privilege('anon'::name, 'public.content_items', 'SELECT') AS allowed`,
+    );
+    expect(anonPrivilege[0].allowed).toBe(false);
+
+    const { rows: appPrivilege } = await pool.query<{ allowed: boolean }>(
+      `SELECT has_table_privilege($1::name, 'public.content_items', 'SELECT') AS allowed`,
+      [APP_ROLE],
+    );
+    expect(appPrivilege[0].allowed).toBe(true);
+
+    if (!isLoopbackDatabase()) {
+      // Never mutate roles on a shared database. The catalog assertions above still prove the grant
+      // layer; the live session is exercised only against the local throwaway stack.
+      return;
+    }
+
+    // The local `okkhor_app` has no password (the runbook notes the runtime still connects as the
+    // owner and that the app-role password is set out-of-band). Mint an ephemeral one for this
+    // session, then clear it — this runs only against loopback.
+    const password = `rls-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const { rows: minted } = await pool.query<{ statement: string }>(
+      `SELECT format('ALTER ROLE %I WITH PASSWORD %L', $1::text, $2::text) AS statement`,
+      [APP_ROLE, password],
+    );
+    await pool.query(minted[0].statement);
+
+    const appUrl = new URL(process.env.DATABASE_URL ?? "");
+    appUrl.username = APP_ROLE;
+    appUrl.password = password;
+    const appPool = new Pool({ connectionString: appUrl.toString(), max: 1 });
+
+    try {
+      const { rows } = await appPool.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM content_items",
+      );
+      // RLS is on and okkhor_app is NOBYPASSRLS, so this succeeds only through its policy.
+      expect(rows[0].count).toBeGreaterThanOrEqual(0);
+    } finally {
+      await appPool.end();
+      await pool.query(`ALTER ROLE ${APP_ROLE} WITH PASSWORD NULL`);
+    }
+  });
+});
