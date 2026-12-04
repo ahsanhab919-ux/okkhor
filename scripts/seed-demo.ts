@@ -310,20 +310,21 @@ export async function seedDemo(): Promise<{
   for (const user of DEMO_USERS) {
     const res = await pool.query<{ id: string }>(
       `INSERT INTO auth_users (
-         id, phone_number, email, display_name, locale, roles,
+         id, email, email_verified_at, phone_number, display_name, locale, roles,
          created_at, updated_at, password_updated_at, password_hash
-       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $7, $7, $8)
-       ON CONFLICT (phone_number) DO UPDATE SET
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $8, $8, $9)
+       ON CONFLICT (email) DO UPDATE SET
+         phone_number = EXCLUDED.phone_number,
          display_name = EXCLUDED.display_name,
-         email = EXCLUDED.email,
          locale = EXCLUDED.locale,
          roles = EXCLUDED.roles,
          updated_at = EXCLUDED.updated_at
        RETURNING id`,
       [
         user.id,
-        user.phoneNumber,
         user.email,
+        now,
+        user.phoneNumber,
         user.displayName,
         user.locale,
         JSON.stringify(user.roles),
