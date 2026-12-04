@@ -51,6 +51,7 @@ function applicationContext(id: string) {
 
 async function persona(roles: UserRole[], phoneNumber: string) {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Applicant Persona",
     password: "Okkhor2026",

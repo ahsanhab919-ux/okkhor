@@ -27,6 +27,7 @@ describe("admin tasks & role grant API routes", () => {
 
   it("enforces admin auth on /api/admin/tasks and supports CRUD", async () => {
     const learner = await provisionUser({
+      email: "member-01710000111@example.com",
       phoneNumber: "01710000111",
       displayName: "Learner User",
       password: "Password1",
@@ -34,6 +35,7 @@ describe("admin tasks & role grant API routes", () => {
       roles: ["learner"],
     });
     const admin = await provisionUser({
+      email: "member-01710000222@example.com",
       phoneNumber: "01710000222",
       displayName: "Admin User",
       password: "Password1",
@@ -79,6 +81,7 @@ describe("admin tasks & role grant API routes", () => {
 
   it("enforces admin-only role grants on POST /api/admin/users/[id]/roles", async () => {
     const learner = await provisionUser({
+      email: "member-01710000333@example.com",
       phoneNumber: "01710000333",
       displayName: "Target Learner",
       password: "Password1",
@@ -86,6 +89,7 @@ describe("admin tasks & role grant API routes", () => {
       roles: ["learner"],
     });
     const admin = await provisionUser({
+      email: "member-01710000444@example.com",
       phoneNumber: "01710000444",
       displayName: "Platform Admin",
       password: "Password1",

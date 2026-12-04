@@ -34,6 +34,7 @@ vi.mock("next/navigation", () => ({
 /** Seeds a published paper and a published free episode that links it, mirroring `db:seed:episode`. */
 async function seedPublishedEpisode() {
   const admin = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Dr. Samira Karim",
     password: "Okkhor2026",

@@ -54,6 +54,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
   it("renders All Episodes, Episode Detail, Scholars Directory, and Learner Home with real backend data", async () => {
     const admin = await provisionUser({
+      email: "member-01715550001@example.com",
       phoneNumber: "01715550001",
       displayName: "Prof. Nabila Chowdhury",
       password: "Password1",

@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 
 async function tokenFor(roles: UserRole[]): Promise<string> {
   const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Gate Tester",
     password: "Okkhor2026",

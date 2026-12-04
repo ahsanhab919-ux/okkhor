@@ -33,6 +33,7 @@ import {
   type ProvisionedUser,
   type ProvisionUserInput,
   provisionUserSchema,
+  type RegisteredUser,
   type RegistrationInput,
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
@@ -225,7 +226,7 @@ async function applyEmailChange(user: UserRecord, email: string) {
 }
 
 async function createUserWithRoles(
-  parsed: RegistrationInput | ProvisionedUser,
+  parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
   options: { verified: boolean },
 ): Promise<AuthSuccess> {

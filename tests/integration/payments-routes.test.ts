@@ -32,6 +32,7 @@ function jsonRequest(method: "POST" | "PATCH", body?: unknown, token?: string) {
 
 async function persona(phoneNumber: string, roles: UserRole[]) {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Payments Administrator",
     password: "Okkhor2026",

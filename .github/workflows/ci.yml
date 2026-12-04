@@ -131,6 +131,7 @@ jobs:
     env:
       DATABASE_URL: postgres://okkhor_ci:okkhor_ci_password@127.0.0.1:5432/okkhor_ci
       AUTH_JWT_SECRET: ci-test-secret-with-more-than-thirty-two-characters-2026
+      BOOTSTRAP_ADMIN_EMAIL: "admin@okkhor.example"
       BOOTSTRAP_ADMIN_PHONE: "+8801711000001"
       BOOTSTRAP_ADMIN_PASSWORD: "OkkhorAdmin2026"
       BOOTSTRAP_ADMIN_NAME: "CI Bootstrap Admin"

@@ -12,6 +12,7 @@ const CHECKOUT = "http://localhost/api/payments/checkout";
 async function learnerToken() {
   return (
     await provisionUser({
+      email: "member-01710000010@example.com",
       phoneNumber: "01710000010",
       displayName: "Buyer",
       password: "Okkhor2026",

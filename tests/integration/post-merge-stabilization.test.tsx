@@ -39,6 +39,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
 
   it("serves public published-only hits on GET /api/archive/search without auth", async () => {
     const author = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Dr. Archive Author",
       password: "Okkhor2026",
@@ -182,6 +183,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
 
   it("listVerifiedScholars excludes pure admin accounts and never exposes admin role badges", async () => {
     await provisionUser({
+      email: "member-01711111111@example.com",
       phoneNumber: "01711111111",
       displayName: "Platform Admin",
       password: "Okkhor2026",
@@ -189,6 +191,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
       roles: ["admin"],
     });
     const scholar = await provisionUser({
+      email: "member-01722222222@example.com",
       phoneNumber: "01722222222",
       displayName: "Dr. Verified Scholar",
       password: "Okkhor2026",
@@ -240,6 +243,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
 
   it("admin roles route projects without PII, returns 404 on unknown target, and blocks self-admin revocation", async () => {
     const admin = await provisionUser({
+      email: "member-01733333333@example.com",
       phoneNumber: "01733333333",
       displayName: "Root Admin",
       password: "Okkhor2026",

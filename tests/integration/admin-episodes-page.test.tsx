@@ -32,6 +32,7 @@ vi.mock("next/navigation", () => ({
 /** Seeds a published source paper and an editable episode draft, mirroring the editorial workflow. */
 async function seedDraftEpisode(): Promise<void> {
   const admin = await provisionUser({
+    email: "member-01718880010@example.com",
     phoneNumber: "01718880010",
     displayName: "Chief Governance Admin",
     password: "Password1",
@@ -70,6 +71,7 @@ async function seedDraftEpisode(): Promise<void> {
 
 async function signInAsLearner(): Promise<void> {
   const learner = await provisionUser({
+    email: "member-01718880011@example.com",
     phoneNumber: "01718880011",
     displayName: "Curious Learner",
     password: "Password1",

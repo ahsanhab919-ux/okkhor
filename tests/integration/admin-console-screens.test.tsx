@@ -55,6 +55,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
     );
 
     const scholar = await provisionUser({
+      email: "member-01718880001@example.com",
       phoneNumber: "01718880001",
       displayName: "Scholar Only",
       password: "Password1",
@@ -68,6 +69,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
 
   it("renders all 11 Admin Console screens for an authenticated administrator", async () => {
     const admin = await provisionUser({
+      email: "member-01718880002@example.com",
       phoneNumber: "01718880002",
       displayName: "Chief Governance Admin",
       password: "Password1",

@@ -105,6 +105,7 @@ describe("HLS master-playlist route", () => {
     await storeMaster(episode);
 
     const session = await provisionUser({
+      email: "member-01710000031@example.com",
       phoneNumber: "01710000031",
       displayName: "Member",
       password: "Okkhor2026",

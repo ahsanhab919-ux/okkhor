@@ -36,6 +36,7 @@ function jsonRequest(body: unknown, token?: string) {
 
 async function member(phoneNumber: string) {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Watch Member",
     password: "Okkhor2026",

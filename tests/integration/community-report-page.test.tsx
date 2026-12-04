@@ -32,6 +32,7 @@ vi.mock("next/navigation", () => ({
 
 async function signInAs(roles: UserRole[]): Promise<string> {
   const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

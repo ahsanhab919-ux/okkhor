@@ -29,6 +29,8 @@ const RATE_LIMIT_LABELS: Record<keyof typeof AUTH_RATE_LIMITS, string> = {
   refresh: "Session refresh",
   passwordResetRequest: "Reset request",
   passwordResetConfirm: "Reset confirmation",
+  emailVerifyRequest: "Email verification request",
+  emailVerifyConfirm: "Email verification confirmation",
 };
 
 /** A whole number of seconds as the largest unit it divides into exactly (604800 → "7 days"). */

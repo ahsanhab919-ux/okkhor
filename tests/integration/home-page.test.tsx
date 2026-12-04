@@ -45,6 +45,7 @@ describe("RootArchiveHomePage (/)", () => {
 
   it("renders the new Consumer Archive experience for unauthenticated visitors", async () => {
     const admin = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Dr. Samira Karim",
       password: "Okkhor2026",
@@ -77,6 +78,7 @@ describe("RootArchiveHomePage (/)", () => {
 
   it("redirects signed-in members directly to /home", async () => {
     const member = await provisionUser({
+      email: "member-01799999999@example.com",
       phoneNumber: "01799999999",
       displayName: "Signed In Reader",
       password: "Okkhor2026",

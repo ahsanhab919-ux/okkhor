@@ -42,6 +42,7 @@ function idContext(id: string) {
 
 async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Community Member",
     password: "Okkhor2026",

@@ -21,6 +21,7 @@ function stateRequest(token?: string) {
 
 async function learner() {
   return provisionUser({
+    email: "member-01710000011@example.com",
     phoneNumber: "01710000011",
     displayName: "Viewer",
     password: "Okkhor2026",

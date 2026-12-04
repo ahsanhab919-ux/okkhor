@@ -54,6 +54,7 @@ function researchItem(overrides: Partial<ResearchItem> & { id: string }): Resear
 
 async function persona(phoneNumber: string) {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Library Member",
     password: "Okkhor2026",

@@ -56,6 +56,7 @@ function seedEpisode(id: string, accessLevel: "free" | "members_only"): Episode 
 
 async function memberWithAccess(phoneNumber = "01710000021") {
   const session = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Member",
     password: "Okkhor2026",
@@ -95,6 +96,7 @@ describe("episode detail access gating", () => {
   it("locks a members-only episode for a signed-in member without an active membership", async () => {
     await getEpisodeRepository().saveEpisode(seedEpisode("ep-locked", "members_only"));
     const session = await provisionUser({
+      email: "member-01710000022@example.com",
       phoneNumber: "01710000022",
       displayName: "Free viewer",
       password: "Okkhor2026",

@@ -50,6 +50,7 @@ function itemContext(id: string) {
 
 async function register(roles: UserRole[], phoneNumber: string) {
   return provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Studio Author",
     password: "Okkhor2026",

@@ -56,7 +56,7 @@ async function member(phoneNumber: string, email?: string): Promise<string> {
     password: "Okkhor2026",
     locale: "bn-BD",
     roles: ["learner"],
-    email,
+    email: email ?? `${phoneNumber}@example.com`,
   });
 
   return result.user.id;

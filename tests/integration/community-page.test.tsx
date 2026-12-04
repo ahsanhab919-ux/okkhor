@@ -66,6 +66,7 @@ describe("community pages", () => {
 
   it("renders the community hub inside the session-backed workspace chrome", async () => {
     const result = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -112,6 +113,7 @@ describe("community pages", () => {
 
   it("labels a discussion with its author when the member is known", async () => {
     const result = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",

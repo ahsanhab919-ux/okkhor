@@ -135,7 +135,10 @@ export const passwordChangeSchema = z.object({
   newPassword: passwordSchema,
 });
 
-export type RegistrationInput = z.infer<typeof registrationSchema>;
+/** Public registration input: `phoneNumber` is optional, so `z.input` (not the parsed output). */
+export type RegistrationInput = z.input<typeof registrationSchema>;
+/** The validated registration shape (post-parse), with `locale` resolved and `phoneNumber` normalized. */
+export type RegisteredUser = z.output<typeof registrationSchema>;
 /** Public provisioning input: `roles` is optional and defaults to `["learner"]` when omitted. */
 export type ProvisionUserInput = z.input<typeof provisionUserSchema>;
 /** The validated provisioning shape (post-parse), with `roles` defaulted and `locale` resolved. */

@@ -41,6 +41,7 @@ function sessionUser(id: string) {
 
 async function seed() {
   const author = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Search Member",
     password: "Okkhor2026",
@@ -90,6 +91,7 @@ describe("search pages", () => {
 
   it("uses the session-backed workspace chrome", async () => {
     const result = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",

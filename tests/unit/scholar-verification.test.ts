@@ -259,6 +259,7 @@ describe("grantUserRole", () => {
 
   async function registeredUser(roles: ("learner" | "scholar" | "admin")[]) {
     const result = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Applicant",
       password: "Okkhor2026",

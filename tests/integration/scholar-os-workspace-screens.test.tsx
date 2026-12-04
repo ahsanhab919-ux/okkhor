@@ -57,6 +57,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
 
   it("renders real authored manuscripts in Repository and submits drafts via PATCH", async () => {
     const auth = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Dr. Tariq Hasan",
       password: "Okkhor2026",
@@ -100,6 +101,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
 
   it("renders real settled/pending BDT balances and published works in Revenue & Wallet", async () => {
     const admin = await provisionUser({
+      email: "member-01711111111@example.com",
       phoneNumber: "01711111111",
       displayName: "Admin Lead",
       password: "Okkhor2026",
@@ -163,6 +165,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
 
   it("renders real roles, active session count, and capability matrix in Permissions", async () => {
     const auth = await provisionUser({
+      email: "member-01722222222@example.com",
       phoneNumber: "01722222222",
       displayName: "Dr. Farhana Rahman",
       password: "Okkhor2026",

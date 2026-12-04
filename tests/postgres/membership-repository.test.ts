@@ -13,6 +13,7 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
     // missing from Postgres and trip the membership_payments_user_id_fkey constraint.
     process.env.AUTH_STORAGE_DRIVER = "postgres";
     const result = await provisionUser({
+      email: `membership-${Date.now()}@pg.example.com`,
       phoneNumber: `0171${String(Date.now()).slice(-7)}`,
       displayName: "Membership Test",
       password: "Okkhor2026",

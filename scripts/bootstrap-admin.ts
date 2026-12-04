@@ -8,31 +8,35 @@ import { getPostgresAuthRepository } from "../src/modules/identity/infrastructur
 import { closeSharedPostgresPool } from "../src/modules/platform/infrastructure/postgres-config";
 
 const PASSWORD_POLICY = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Idempotent initial administrator bootstrap script for fresh PostgreSQL deployments.
  *
- * Reads `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD`, and optional `BOOTSTRAP_ADMIN_NAME`
- * from the environment. If the account does not exist yet, creates it with
- * `["learner", "scholar", "admin"]` roles; if it already exists, ensures `"admin"` and `"scholar"`
- * are present without overwriting the existing password hash.
+ * Reads `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, optional `BOOTSTRAP_ADMIN_PHONE`, and
+ * optional `BOOTSTRAP_ADMIN_NAME` from the environment. The email is the account identifier (2b), so
+ * it is required while the phone number is optional. If the account does not exist yet, creates it —
+ * email verified so the account can use the platform immediately — with `["learner", "scholar",
+ * "admin"]` roles; if it already exists, ensures `"admin"` and `"scholar"` are present without
+ * overwriting the existing password hash.
  */
 async function main() {
+  const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim() ?? "";
   const rawPhone = process.env.BOOTSTRAP_ADMIN_PHONE?.trim() ?? "";
   const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "";
   const displayName = (process.env.BOOTSTRAP_ADMIN_NAME?.trim() || "Okkhor Administrator").slice(0, 80);
 
-  if (!rawPhone) {
-    throw new Error("BOOTSTRAP_ADMIN_PHONE is required (e.g. +8801712345678).");
+  if (!email || !EMAIL_PATTERN.test(email)) {
+    throw new Error("BOOTSTRAP_ADMIN_EMAIL is required (e.g. admin@example.com).");
   }
 
-  const phoneNumber = normalizeBangladeshPhone(rawPhone);
-  if (!isValidBangladeshPhone(phoneNumber)) {
-    throw new Error("BOOTSTRAP_ADMIN_PHONE must be a valid Bangladesh mobile number.");
+  const phoneNumber = rawPhone === "" ? undefined : normalizeBangladeshPhone(rawPhone);
+  if (phoneNumber !== undefined && !isValidBangladeshPhone(phoneNumber)) {
+    throw new Error("BOOTSTRAP_ADMIN_PHONE must be a valid Bangladesh mobile number when set.");
   }
 
   const repository = getPostgresAuthRepository();
-  const existing = await repository.getUserByPhone(phoneNumber);
+  const existing = await repository.getUserByEmail(email);
 
   if (existing) {
     const requiredRoles: UserRole[] = ["learner", "scholar", "admin"];
@@ -64,6 +68,7 @@ async function main() {
 
   await repository.createUser({
     id,
+    email,
     phoneNumber,
     displayName,
     locale: "bn-BD",
@@ -72,6 +77,7 @@ async function main() {
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash,
+    emailVerifiedAt: now,
   });
 
   console.log(`Created bootstrap admin account (${id}) for ${displayName}.`);

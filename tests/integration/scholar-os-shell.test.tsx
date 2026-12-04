@@ -82,6 +82,7 @@ const SHELL_LABELS: ScholarOsShellLabels = {
 
 async function signInAs(roles: ("learner" | "scholar" | "admin")[] = ["scholar"]): Promise<string> {
   const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

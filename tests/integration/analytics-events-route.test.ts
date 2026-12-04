@@ -34,6 +34,7 @@ function eventRequest(body: unknown, token?: string) {
 async function learnerToken() {
   return (
     await provisionUser({
+      email: "member-01710000020@example.com",
       phoneNumber: "01710000020",
       displayName: "Viewer",
       password: "Okkhor2026",

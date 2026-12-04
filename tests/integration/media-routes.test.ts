@@ -45,6 +45,7 @@ function context(id: string) {
 
 async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
   const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Ingestion Operator",
     password: "Okkhor2026",

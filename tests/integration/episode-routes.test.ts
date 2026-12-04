@@ -45,6 +45,7 @@ function episodeContext(id: string) {
 async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
   return (
     await provisionUser({
+      email: "member-" + (phoneNumber) + "@example.com",
       phoneNumber,
       displayName: "Episode Staff",
       password: "Okkhor2026",

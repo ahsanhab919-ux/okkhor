@@ -68,7 +68,7 @@ function sessionUser(id: string) {
   };
 }
 
-async function signInAs(email?: string): Promise<string> {
+async function signInAs(email = "ahsan.habib@example.com"): Promise<string> {
   const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
@@ -162,6 +162,7 @@ describe("member profile pages", () => {
 
   it("renders a public footprint to an anonymous visitor with a sign-in prompt for threads", async () => {
     const { user } = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
