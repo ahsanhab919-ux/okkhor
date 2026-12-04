@@ -99,6 +99,34 @@ export const emailVerificationConfirmSchema = z.object({
     ),
 });
 
+/**
+ * The required phone capture behind `POST /api/auth/verify-phone` (2c §6.1): the required variant of
+ * `optionalPhoneSchema`, so an empty or malformed number is refused with `AUTH_VALIDATION_FAILED`
+ * rather than treated as "no phone".
+ */
+export const phoneEnrollmentSchema = z.object({
+  phoneNumber: z
+    .string()
+    .trim()
+    .min(1, "Enter your mobile number.")
+    .transform((value) => normalizeBangladeshPhone(value))
+    .refine((value) => isValidBangladeshPhone(value), "Enter a valid Bangladesh mobile number."),
+});
+
+/**
+ * The phone-verification confirm behind `POST /api/auth/verify-phone/confirm` (2c §6.1): the 6-digit
+ * code the member typed. The account comes from the session, never the body.
+ */
+export const phoneVerificationConfirmSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(
+      new RegExp(`^\\d{${VERIFICATION_CODE_LENGTH}}$`),
+      `Enter the ${VERIFICATION_CODE_LENGTH}-digit verification code.`,
+    ),
+});
+
 /** The owner-only email edit: a valid address sets it, an empty string clears it. */
 export const profileEmailUpdateSchema = z.object({
   email: optionalEmailSchema,
@@ -150,3 +178,5 @@ export type EmailVerificationConfirmInput = z.infer<typeof emailVerificationConf
 export type ProfileEmailUpdateInput = z.infer<typeof profileEmailUpdateSchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
+export type PhoneEnrollmentInput = z.infer<typeof phoneEnrollmentSchema>;
+export type PhoneVerificationConfirmInput = z.infer<typeof phoneVerificationConfirmSchema>;
