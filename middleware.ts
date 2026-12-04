@@ -87,9 +87,17 @@ export async function middleware(request: NextRequest) {
   try {
     const claims = await verifyAccessTokenEdge(accessToken);
 
+    const { pathname } = request.nextUrl;
+    const isVerifyArea = pathname === "/auth/verify" || pathname.startsWith("/auth/verify/");
+
+    // The gate: an unproven email is confined to the verify screen. The verify screen itself is
+    // exempt, so the redirect cannot loop (2b §6.5).
+    if (!claims.emailVerified && !isVerifyArea) {
+      return redirectToVerify(request);
+    }
+
     // The edge sees the JWT only — no revocation check. A token minted before a role grant lacks
     // `admin` for up to the 15-minute access-token TTL; the server-side gate stays authoritative.
-    const { pathname } = request.nextUrl;
     const isAdminArea =
       pathname === "/admin" ||
       pathname.startsWith("/admin/") ||
@@ -115,9 +123,19 @@ function redirectToAuth(request: NextRequest) {
   return NextResponse.redirect(authUrl);
 }
 
+function redirectToVerify(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  const verifyUrl = new URL("/auth/verify", url.origin);
+
+  verifyUrl.searchParams.set("next", `${url.pathname}${url.search}`);
+
+  return NextResponse.redirect(verifyUrl);
+}
+
 export const config = {
   matcher: [
     "/api/:path*",
+    "/auth/verify",
     "/home/:path*",
     "/inbox/:path*",
     "/search/:path*",
