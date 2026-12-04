@@ -23,7 +23,7 @@ import {
   maskDestination,
 } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import { hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
 import {
   signAccessToken,
   signRefreshToken,
@@ -517,7 +517,7 @@ export async function confirmLoginStepUp(
   }
 
   const record = await repository.getLatestVerificationCode(user.id, "login_stepup");
-  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
 
   if (
     !record ||
@@ -749,7 +749,7 @@ export async function refreshUserSession(
     }
   }
 
-  if (session.refreshTokenHash !== hashOpaqueToken(refreshToken)) {
+  if (!constantTimeEqualsHex(session.refreshTokenHash, hashOpaqueToken(refreshToken))) {
     console.warn(`[security] refresh_hash_mismatch session=${session.id}`);
     throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
   }
@@ -863,7 +863,7 @@ export async function verifyEmail(
   }
 
   const record = await repository.getLatestVerificationCode(user.id, "email_verify");
-  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
 
   if (
     !record ||
@@ -955,7 +955,7 @@ export async function verifyPhone(
   }
 
   const record = await repository.getLatestVerificationCode(user.id, "phone_verify");
-  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
 
   if (
     !record ||
