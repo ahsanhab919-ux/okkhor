@@ -1,8 +1,17 @@
 import { vi } from "vitest";
 
-import { ensureSession, getUserInitials } from "@/src/modules/identity/client/session-client";
+import {
+  confirmEmailVerification,
+  ensureSession,
+  getUserInitials,
+  requestEmailVerification,
+} from "@/src/modules/identity/client/session-client";
 
 describe("session client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("returns initials from display names", () => {
     expect(getUserInitials("Ahsan Habib")).toBe("AH");
     expect(getUserInitials("Okkhor")).toBe("O");
@@ -25,7 +34,7 @@ describe("session client", () => {
           JSON.stringify({
             user: {
               id: "u-1",
-              phoneNumber: "+8801712345678",
+              email: "member@example.com",
               displayName: "Ahsan Habib",
               locale: "bn-BD",
               roles: ["learner"],
@@ -50,6 +59,33 @@ describe("session client", () => {
         method: "POST",
       }),
     );
-    expect(session.user.displayName).toBe("Ahsan Habib");
+    expect(session.user.email).toBe("member@example.com");
+  });
+
+  it("resends the verification code and confirms it through the verify-email endpoints", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sent: true }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ user: { id: "u-1" }, tokenMeta: {} }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(requestEmailVerification()).resolves.toEqual({ sent: true });
+    expect((await confirmEmailVerification("123456")).id).toBe("u-1");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/auth/verify-email",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/verify-email/confirm",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ code: "123456" }),
+      }),
+    );
   });
 });

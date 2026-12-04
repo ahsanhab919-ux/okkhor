@@ -49,7 +49,7 @@ describe("AuthPage", () => {
           JSON.stringify({
             user: {
               id: "u-1",
-              phoneNumber: "+8801712345678",
+              email: "member@example.com",
               displayName: "Ahsan Habib",
               locale: "bn-BD",
               roles: ["learner"],
@@ -73,7 +73,7 @@ describe("AuthPage", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
-  it("captures an optional email on the registration form", async () => {
+  it("captures a required email on the registration form", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -85,7 +85,9 @@ describe("AuthPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Register" }));
 
-    expect(screen.getByLabelText(/Email \(optional\)/i)).toBeInTheDocument();
+    const emailInput = screen.getByLabelText(/^Email address$/i);
+    expect(emailInput).toBeInTheDocument();
+    expect(emailInput).toBeRequired();
   });
 
   it("shows reset-code guidance and does not prefill a code from a production response", async () => {

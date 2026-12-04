@@ -188,7 +188,7 @@ export function ProtectedWorkspaceShell({ eyebrow, title, labels, items, childre
           <div>
             <strong>{labels.signedInAs.replace("{name}", session.user.displayName)}</strong>
             <span>
-              {session.user.phoneNumber} · {sessionRoleLabel} · Session {session.sessionId.slice(0, 8)}
+              {session.user.email} · {sessionRoleLabel} · Session {session.sessionId.slice(0, 8)}
             </span>
           </div>
           <div className="session-banner__actions">

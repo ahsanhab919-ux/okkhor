@@ -9,8 +9,8 @@ import {
 } from "@/src/modules/settings/infrastructure/settings-store";
 
 const destination: NotificationDestination = {
-  phoneNumber: "+8801712345678",
   email: "member@example.com",
+  phoneNumber: "+8801712345678",
 };
 
 async function savePreferences(userId: string, overrides: Partial<MemberPreferences> = {}) {
@@ -67,6 +67,17 @@ describe("notification preference gate", () => {
     expect(delivery.deliver).toBe(true);
     expect(delivery.destination).toEqual({ phoneNumber: destination.phoneNumber });
     expect(delivery.destination?.email).toBeUndefined();
+  });
+
+  it("leaves an email-only destination with no contact point when email dispatch is off", async () => {
+    await savePreferences("u-email-only", { emailDispatch: false });
+
+    const emailOnly: NotificationDestination = { email: "member@example.com" };
+
+    expect(await resolveNotificationDelivery("u-email-only", emailOnly)).toEqual({
+      deliver: true,
+      destination: {},
+    });
   });
 
   it("leaves a destination without an email untouched when email dispatch is off", async () => {

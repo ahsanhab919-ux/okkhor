@@ -21,7 +21,7 @@ export const identityMessages = {
   "identity.auth.rememberSession": "Remember my session for 30 days",
   "identity.auth.orContinueWith": "Or continue with",
   "identity.auth.federatedUnavailable":
-    "Federated sign-in isn't enabled for this workspace yet. Use your phone OTP or password.",
+    "Federated sign-in isn't enabled for this workspace yet. Use your email and password.",
   "identity.auth.newToArchive": "New to Okkhor?",
   "identity.auth.createAccount": "Create an account",
 
@@ -33,7 +33,7 @@ export const identityMessages = {
   "identity.credential.tabLogin": "Login",
   "identity.credential.tabRegister": "Register",
   "identity.credential.tabReset": "Reset",
-  "identity.credential.statusInitial": "Use phone number plus password for the backend-authenticated path.",
+  "identity.credential.statusInitial": "Use your email address plus password for the backend-authenticated path.",
   "identity.credential.sessionRestored": "Session restored for {name}. Redirecting to your requested workspace.",
   "identity.credential.sessionFound": "Active session found for {name}. You can continue directly.",
   "identity.credential.loginSuccess": "Login successful. Redirecting to your protected destination.",
@@ -43,16 +43,16 @@ export const identityMessages = {
   "identity.credential.resetIssued":
     "Reset code issued for this development environment. Enter it below with a new password.",
   "identity.credential.resetSent":
-    "If the account exists, we sent a 6-digit code to the phone number on file and any email on the account. Enter it below with a new password.",
+    "If the account exists, we sent a 6-digit code to the email address on file. Enter it below with a new password.",
   "identity.credential.resetRequestFailed": "Password reset request failed.",
   "identity.credential.passwordUpdated": "Password updated. You can now sign in with the new credential.",
   "identity.credential.resetConfirmFailed": "Password reset confirmation failed.",
   "identity.credential.sessionCleared": "Session cleared. You can sign in again.",
   "identity.credential.continue": "Continue",
   "identity.credential.logout": "Logout",
-  "identity.credential.fieldPhone": "Phone number",
+  "identity.credential.fieldEmail": "Email address",
   "identity.credential.fieldDisplayName": "Display name",
-  "identity.credential.fieldEmailOptional": "Email (optional)",
+  "identity.credential.fieldPhoneOptional": "Phone number (optional)",
   "identity.credential.fieldPassword": "Password",
   "identity.credential.fieldResetCode": "Reset code",
   "identity.credential.fieldNewPassword": "New password",
@@ -64,6 +64,19 @@ export const identityMessages = {
   "identity.credential.sendResetCode": "Send Reset Code",
   "identity.credential.updatingPassword": "Updating Password...",
   "identity.credential.confirmReset": "Confirm Password Reset",
+
+  // app/(okhor)/auth/verify/page.tsx + email-verification-panel.tsx — the proof-of-ownership screen.
+  "identity.verify.title": "Verify your email",
+  "identity.verify.lead": "We sent a 6-digit code to {email}. Enter it to unlock your account.",
+  "identity.verify.fieldCode": "Verification code",
+  "identity.verify.submit": "Verify email",
+  "identity.verify.submitting": "Verifying...",
+  "identity.verify.resend": "Resend code",
+  "identity.verify.resendIn": "Resend in {seconds}s",
+  "identity.verify.resent": "A new code is on its way.",
+  "identity.verify.invalid": "That code is incorrect or has expired.",
+  "identity.verify.requestFailed": "Could not send the code. Please try again.",
+  "identity.verify.signOut": "Sign out and start over",
 
   // email-settings-form.tsx — the account-email island on /profile.
   "identity.emailForm.statusSet": "Your account email is set. It is only used to send your password-reset code.",

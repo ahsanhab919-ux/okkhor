@@ -21,7 +21,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.rememberSession": "৩০ দিনের জন্য আমার সেশন মনে রাখুন",
   "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
   "identity.auth.federatedUnavailable":
-    "এই ওয়ার্কস্পেসে ফেডারেটেড সাইন-ইন এখনো চালু হয়নি। আপনার ফোন OTP বা পাসওয়ার্ড ব্যবহার করুন।",
+    "এই ওয়ার্কস্পেসে ফেডারেটেড সাইন-ইন এখনো চালু হয়নি। আপনার ইমেইল ও পাসওয়ার্ড ব্যবহার করুন।",
   "identity.auth.newToArchive": "অক্ষরে নতুন?",
   "identity.auth.createAccount": "একটি অ্যাকাউন্ট তৈরি করুন",
 
@@ -33,7 +33,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.tabLogin": "লগইন",
   "identity.credential.tabRegister": "নিবন্ধন",
   "identity.credential.tabReset": "রিসেট",
-  "identity.credential.statusInitial": "ব্যাকএন্ড-প্রমাণিত পথের জন্য ফোন নম্বর ও পাসওয়ার্ড ব্যবহার করুন।",
+  "identity.credential.statusInitial": "ব্যাকএন্ড-প্রমাণিত পথের জন্য ইমেইল ঠিকানা ও পাসওয়ার্ড ব্যবহার করুন।",
   "identity.credential.sessionRestored":
     "{name}-এর জন্য সেশন পুনরুদ্ধার হয়েছে। আপনার অনুরোধকৃত কর্মক্ষেত্রে পুনর্নির্দেশ করা হচ্ছে।",
   "identity.credential.sessionFound": "{name}-এর জন্য সক্রিয় সেশন পাওয়া গেছে। আপনি সরাসরি চালিয়ে যেতে পারেন।",
@@ -44,16 +44,16 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.resetIssued":
     "এই ডেভেলপমেন্ট পরিবেশের জন্য রিসেট কোড ইস্যু করা হয়েছে। নিচে নতুন পাসওয়ার্ডের সাথে এটি লিখুন।",
   "identity.credential.resetSent":
-    "অ্যাকাউন্টটি থাকলে, নথিভুক্ত ফোন নম্বরে এবং অ্যাকাউন্টের যেকোনো ইমেইলে আমরা একটি ৬ সংখ্যার কোড পাঠিয়েছি। নিচে নতুন পাসওয়ার্ডের সাথে এটি লিখুন।",
+    "অ্যাকাউন্টটি থাকলে, নথিভুক্ত ইমেইল ঠিকানায় আমরা একটি ৬ সংখ্যার কোড পাঠিয়েছি। নিচে নতুন পাসওয়ার্ডের সাথে এটি লিখুন।",
   "identity.credential.resetRequestFailed": "পাসওয়ার্ড রিসেটের অনুরোধ ব্যর্থ হয়েছে।",
   "identity.credential.passwordUpdated": "পাসওয়ার্ড হালনাগাদ হয়েছে। এখন নতুন ক্রেডেনশিয়াল দিয়ে সাইন ইন করতে পারেন।",
   "identity.credential.resetConfirmFailed": "পাসওয়ার্ড রিসেট নিশ্চিতকরণ ব্যর্থ হয়েছে।",
   "identity.credential.sessionCleared": "সেশন মুছে ফেলা হয়েছে। আপনি আবার সাইন ইন করতে পারেন।",
   "identity.credential.continue": "চালিয়ে যান",
   "identity.credential.logout": "লগআউট",
-  "identity.credential.fieldPhone": "ফোন নম্বর",
+  "identity.credential.fieldEmail": "ইমেইল ঠিকানা",
   "identity.credential.fieldDisplayName": "প্রদর্শিত নাম",
-  "identity.credential.fieldEmailOptional": "ইমেইল (ঐচ্ছিক)",
+  "identity.credential.fieldPhoneOptional": "ফোন নম্বর (ঐচ্ছিক)",
   "identity.credential.fieldPassword": "পাসওয়ার্ড",
   "identity.credential.fieldResetCode": "রিসেট কোড",
   "identity.credential.fieldNewPassword": "নতুন পাসওয়ার্ড",
@@ -65,6 +65,19 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.sendResetCode": "রিসেট কোড পাঠান",
   "identity.credential.updatingPassword": "পাসওয়ার্ড হালনাগাদ হচ্ছে...",
   "identity.credential.confirmReset": "পাসওয়ার্ড রিসেট নিশ্চিত করুন",
+
+  // app/(okhor)/auth/verify/page.tsx + email-verification-panel.tsx — the proof-of-ownership screen.
+  "identity.verify.title": "আপনার ইমেইল যাচাই করুন",
+  "identity.verify.lead": "আমরা {email}-এ একটি ৬ সংখ্যার কোড পাঠিয়েছি। আপনার অ্যাকাউন্ট খুলতে এটি লিখুন।",
+  "identity.verify.fieldCode": "যাচাইকরণ কোড",
+  "identity.verify.submit": "ইমেইল যাচাই করুন",
+  "identity.verify.submitting": "যাচাই হচ্ছে...",
+  "identity.verify.resend": "কোড পুনরায় পাঠান",
+  "identity.verify.resendIn": "{seconds} সেকেন্ডে পুনরায় পাঠান",
+  "identity.verify.resent": "একটি নতুন কোড পাঠানো হয়েছে।",
+  "identity.verify.invalid": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
+  "identity.verify.requestFailed": "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+  "identity.verify.signOut": "সাইন আউট করে আবার শুরু করুন",
 
   // email-settings-form.tsx — the account-email island on /profile.
   "identity.emailForm.statusSet": "আপনার অ্যাকাউন্ট ইমেইল সেট করা আছে। এটি শুধু আপনার পাসওয়ার্ড-রিসেট কোড পাঠাতে ব্যবহৃত হয়।",

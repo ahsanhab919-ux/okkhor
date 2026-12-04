@@ -17,6 +17,22 @@ async function parseJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+async function postAuthJson<T>(url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "include",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new Error(payload?.error?.message || "Authentication request failed.");
+  }
+
+  return parseJson<T>(response);
+}
+
 export async function fetchSession(): Promise<SessionPayload> {
   const response = await fetch("/api/auth/session", {
     method: "GET",
@@ -60,6 +76,16 @@ export async function logoutSession() {
     method: "POST",
     credentials: "include",
   });
+}
+
+export async function requestEmailVerification(): Promise<{ sent: boolean }> {
+  return postAuthJson<{ sent: boolean }>("/api/auth/verify-email");
+}
+
+export async function confirmEmailVerification(code: string): Promise<UserProfile> {
+  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/verify-email/confirm", { code });
+
+  return payload.user;
 }
 
 export function getUserInitials(displayName: string) {

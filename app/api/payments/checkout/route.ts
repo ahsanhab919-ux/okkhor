@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
         cancelUrl: `${billingUrl}?status=cancelled`,
         ipnUrl: `${origin}/api/payments/webhooks/${providerName}`,
       },
-      customer: { name: actor.displayName, phone: actor.phoneNumber },
+      customer: { name: actor.displayName, email: actor.email, phone: actor.phoneNumber ?? "" },
     });
 
     // `checkout_start` is server-authoritative: the browser may close before the gateway redirect,

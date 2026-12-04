@@ -50,6 +50,11 @@ describe("i18n catalog", () => {
     expect(Object.keys(catalogs.en).some((key) => key.startsWith("identity.phone."))).toBe(false);
   });
 
+  it("ships the email-verification screen copy", () => {
+    expect(t("en", "identity.verify.title").length).toBeGreaterThan(0);
+    expect(t("en", "identity.verify.fieldCode").length).toBeGreaterThan(0);
+  });
+
   it("interpolates {name} placeholders from params", () => {
     expect(t("en", "shell.signedInAs", { name: "Ahsan" })).toBe("Signed in as Ahsan");
     expect(t("en", "chrome.unreadNotifications", { count: 3 })).toBe("3 unread notifications");
