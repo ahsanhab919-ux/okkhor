@@ -22,6 +22,7 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
     key: string,
     expiresInSeconds: number,
     contentType?: string,
+    contentDisposition?: string,
   ): string {
     return presignS3Url({
       method,
@@ -33,13 +34,20 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
       secretAccessKey: config.secretAccessKey,
       expiresInSeconds,
       contentType,
+      contentDisposition,
     });
   }
 
   return {
     async presignPut(input: PresignedUploadInput): Promise<PresignedUrl> {
       return {
-        url: presign("PUT", input.key, input.expiresInSeconds, input.contentType),
+        url: presign(
+          "PUT",
+          input.key,
+          input.expiresInSeconds,
+          input.contentType,
+          input.contentDisposition,
+        ),
         expiresIn: input.expiresInSeconds,
       };
     },

@@ -53,18 +53,32 @@ export function isBatchPublishable(assets: readonly MediaAsset[]): boolean {
   return assets.length > 0 && assets.every((asset) => asset.status === "uploaded");
 }
 
+/** The filename suffix used both in the object key and in the stored `Content-Disposition`. */
+function sanitizeFilename(filename: string): string {
+  const sanitized = filename
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "")
+    .slice(0, 120);
+
+  return !sanitized || sanitized === "." || sanitized === ".." ? "file" : sanitized;
+}
+
 /**
  * Builds the object key for an asset. The key is opaque and collision-free (batch + asset id); the
  * original filename is preserved as a readable, sanitized suffix so the stored object is
  * recognizable in the bucket.
  */
 export function buildObjectKey(batchId: string, assetId: string, filename: string): string {
-  const sanitized = filename
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^[.-]+|[.-]+$/g, "")
-    .slice(0, 120);
+  return `media/${batchId}/${assetId}/${sanitizeFilename(filename)}`;
+}
 
-  const safeName = !sanitized || sanitized === "." || sanitized === ".." ? "file" : sanitized;
+/**
+ * The `Content-Disposition` an object is delivered with: `inline` for kinds a browser may safely
+ * render (image/video), `attachment` for everything else, so a mislabelled document cannot execute
+ * in the media origin (SP4 §6.8, D-7).
+ */
+export function contentDispositionFor(kind: MediaAssetKind, filename: string): string {
+  const disposition = kind === "image" || kind === "video" ? "inline" : "attachment";
 
-  return `media/${batchId}/${assetId}/${safeName}`;
+  return `${disposition}; filename="${sanitizeFilename(filename)}"`;
 }
