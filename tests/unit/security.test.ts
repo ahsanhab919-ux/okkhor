@@ -4,7 +4,7 @@ import {
   changePassword,
   listActiveSessions,
   loginUser,
-  registerUser,
+  provisionUser,
   revokeSession,
 } from "@/src/modules/identity/application/auth-service";
 import { passwordChangeSchema } from "@/src/modules/identity/domain/auth-schemas";
@@ -26,7 +26,7 @@ function makeSession(
 }
 
 async function registeredMember(phoneNumber = "01712345678") {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Security Member",
     password: PASSWORD,

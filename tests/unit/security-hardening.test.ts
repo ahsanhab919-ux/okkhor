@@ -5,7 +5,7 @@ import { POST as registerRoute } from "@/app/api/auth/register/route";
 import { createContentItem, updateContentItem } from "@/src/modules/content/application/content-service";
 import { createItemSchema } from "@/src/modules/content/domain/content-schemas";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { getSessionFromAccessToken, logoutUser, registerUser } from "@/src/modules/identity/application/auth-service";
+import { getSessionFromAccessToken, logoutUser, provisionUser } from "@/src/modules/identity/application/auth-service";
 import { getAuthSecret } from "@/src/modules/identity/domain/auth-config";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -61,7 +61,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
   });
 
   it("invalidates access tokens immediately after logout", async () => {
-    const session = await registerUser({
+    const session = await provisionUser({
       phoneNumber: "01712340000",
       displayName: "Session Check",
       password: "Password1",
