@@ -26,7 +26,8 @@ async function resolveUnverifiedActor(request: NextRequest) {
 
 /**
  * The email-verification confirm behind `POST /api/auth/verify-email/confirm` (2b §6.3, §6.7). The
- * code is brute-force limited per client; the account comes from the session.
+ * code is brute-force limited per client; the account comes from the session. The verified session
+ * rotates **within the caller's family** (2d D-11) rather than forking a second live session.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
 
     const actor = await resolveUnverifiedActor(request);
     const body = await request.json();
-    const result = await verifyEmail({ id: actor.user.id }, body);
+    const result = await verifyEmail({ id: actor.user.id, sessionId: actor.sessionId }, body);
 
     const response = authJson({
       user: result.user,

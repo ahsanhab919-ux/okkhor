@@ -34,12 +34,15 @@ function context(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-function extraSession(id: string, userId: string): AuthSessionRecord {
+function extraSession(id: string, userId: string, deviceId?: string): AuthSessionRecord {
   return {
     id,
     userId,
+    familyId: `family-${id}`,
+    deviceId,
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   };
 }
@@ -177,5 +180,26 @@ describe("security routes", () => {
 
     expect(weak.status).toBe(400);
     expect(((await weak.json()) as ErrorPayload).error.code).toBe("AUTH_VALIDATION_FAILED");
+  });
+
+  it("forgets the bound device when its session is revoked", async () => {
+    const member = await persona("01712345678");
+    const repository = getAuthRepository();
+    await repository.createDevice({
+      id: "d-extra",
+      userId: member.userId,
+      deviceHash: "hash-extra",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    });
+    await repository.createSession(extraSession("s-extra", member.userId, "d-extra"));
+
+    const response = await deleteSessionRoute(
+      jsonRequest("DELETE", `${SESSIONS_URL}/s-extra`, undefined, member.token),
+      context("s-extra"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await repository.getDeviceById("d-extra")).toBeUndefined();
   });
 });
