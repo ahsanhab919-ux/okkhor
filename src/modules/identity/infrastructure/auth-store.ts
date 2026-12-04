@@ -2,8 +2,8 @@ import type {
   AuthRepository,
   AuthSessionRecord,
   AuthStore,
-  PasswordResetRecord,
   UserRecord,
+  VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 
 declare global {
@@ -13,16 +13,37 @@ declare global {
 function createStore(): AuthStore {
   return {
     usersById: new Map(),
+    usersByEmail: new Map(),
     usersByPhone: new Map(),
     sessionsById: new Map(),
-    passwordResetById: new Map(),
+    verificationCodeById: new Map(),
   };
+}
+
+function clearUserIndexes(store: AuthStore, userId: string) {
+  for (const [email, id] of store.usersByEmail) {
+    if (id === userId) {
+      store.usersByEmail.delete(email);
+    }
+  }
+
+  for (const [phone, id] of store.usersByPhone) {
+    if (id === userId) {
+      store.usersByPhone.delete(phone);
+    }
+  }
 }
 
 function createMemoryAuthRepository(): AuthRepository {
   return {
     async getUserById(id) {
       return getAuthStore().usersById.get(id);
+    },
+    async getUserByEmail(email) {
+      const store = getAuthStore();
+      const userId = store.usersByEmail.get(email);
+
+      return userId ? store.usersById.get(userId) : undefined;
     },
     async getUserByPhone(phoneNumber) {
       const store = getAuthStore();
@@ -53,12 +74,21 @@ function createMemoryAuthRepository(): AuthRepository {
     async createUser(user) {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
-      store.usersByPhone.set(user.phoneNumber, user.id);
+      store.usersByEmail.set(user.email, user.id);
+
+      if (user.phoneNumber) {
+        store.usersByPhone.set(user.phoneNumber, user.id);
+      }
     },
     async updateUser(user) {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
-      store.usersByPhone.set(user.phoneNumber, user.id);
+      clearUserIndexes(store, user.id);
+      store.usersByEmail.set(user.email, user.id);
+
+      if (user.phoneNumber) {
+        store.usersByPhone.set(user.phoneNumber, user.id);
+      }
     },
     async getSessionById(id) {
       return getAuthStore().sessionsById.get(id);
@@ -72,14 +102,23 @@ function createMemoryAuthRepository(): AuthRepository {
     async listSessionsByUserId(userId) {
       return Array.from(getAuthStore().sessionsById.values()).filter((session) => session.userId === userId);
     },
-    async createPasswordReset(record) {
-      getAuthStore().passwordResetById.set(record.id, record);
+    async createVerificationCode(record) {
+      getAuthStore().verificationCodeById.set(record.id, record);
     },
-    async updatePasswordReset(record) {
-      getAuthStore().passwordResetById.set(record.id, record);
+    async getLatestVerificationCode(userId, purpose) {
+      const matches = Array.from(getAuthStore().verificationCodeById.values())
+        .filter((record) => record.userId === userId && record.purpose === purpose)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      return matches[0];
     },
-    async getPasswordResetByTokenHash(tokenHash) {
-      return Array.from(getAuthStore().passwordResetById.values()).find((record) => record.tokenHash === tokenHash);
+    async getVerificationCodeByHash(codeHash, purpose) {
+      return Array.from(getAuthStore().verificationCodeById.values()).find(
+        (record) => record.codeHash === codeHash && record.purpose === purpose,
+      );
+    },
+    async updateVerificationCode(record) {
+      getAuthStore().verificationCodeById.set(record.id, record);
     },
   };
 }
