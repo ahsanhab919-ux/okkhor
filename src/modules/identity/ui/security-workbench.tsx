@@ -49,7 +49,7 @@ const DEFAULT_LABELS: SecurityWorkbenchLabels = {
   fieldNewPassword: "New password",
   fieldConfirmPassword: "Confirm new password",
   passwordHint:
-    "At least 8 characters, including a letter and a number. Changing your password signs out every other session.",
+    "At least 8 characters, including a letter and a number. Common or breached passwords are rejected. Changing your password signs out every other session.",
   working: "Working...",
   changePassword: "Change password",
 };

@@ -204,7 +204,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.securityWorkbench.fieldNewPassword": "নতুন পাসওয়ার্ড",
   "identity.securityWorkbench.fieldConfirmPassword": "নতুন পাসওয়ার্ড নিশ্চিত করুন",
   "identity.securityWorkbench.passwordHint":
-    "কমপক্ষে ৮টি অক্ষর, যার মধ্যে একটি বর্ণ ও একটি সংখ্যা থাকবে। পাসওয়ার্ড পরিবর্তন করলে বাকি প্রতিটি সেশন সাইন আউট হয়ে যাবে।",
+    "কমপক্ষে ৮টি অক্ষর, যার মধ্যে একটি বর্ণ ও একটি সংখ্যা থাকবে। প্রচলিত বা ফাঁস হওয়া পাসওয়ার্ড গ্রহণ করা হয় না। পাসওয়ার্ড পরিবর্তন করলে বাকি প্রতিটি সেশন সাইন আউট হয়ে যাবে।",
   "identity.securityWorkbench.working": "কাজ চলছে...",
   "identity.securityWorkbench.changePassword": "পাসওয়ার্ড পরিবর্তন করুন",
 

@@ -206,7 +206,7 @@ export const identityMessages = {
   "identity.securityWorkbench.fieldNewPassword": "New password",
   "identity.securityWorkbench.fieldConfirmPassword": "Confirm new password",
   "identity.securityWorkbench.passwordHint":
-    "At least 8 characters, including a letter and a number. Changing your password signs out every other session.",
+    "At least 8 characters, including a letter and a number. Common or breached passwords are rejected. Changing your password signs out every other session.",
   "identity.securityWorkbench.working": "Working...",
   "identity.securityWorkbench.changePassword": "Change password",
 

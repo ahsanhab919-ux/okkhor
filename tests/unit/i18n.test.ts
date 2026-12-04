@@ -89,6 +89,11 @@ describe("i18n catalog", () => {
     expect(normalizeLocale("fr")).toBe("en");
     expect(normalizeLocale("bn")).toBe("bn");
   });
+
+  it("mentions the breach check in the change-password hint in both locales", () => {
+    expect(t("en", "identity.securityWorkbench.passwordHint")).toContain("breached");
+    expect(t("bn", "identity.securityWorkbench.passwordHint")).toContain("ফাঁস");
+  });
 });
 
 describe("shared chrome copy", () => {
