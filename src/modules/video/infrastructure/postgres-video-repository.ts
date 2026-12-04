@@ -16,14 +16,19 @@ type PostgresVideoProductionRow = {
   format: VideoFormat;
   status: VideoStatus;
   created_by: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 const PRODUCTION_COLUMNS = "id, title, language, format, status, created_by, created_at, updated_at";
 
 declare global {
   var __okkhorPostgresVideoRepository: VideoRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapProductionRow(row: PostgresVideoProductionRow): VideoProduction {
@@ -34,8 +39,8 @@ function mapProductionRow(row: PostgresVideoProductionRow): VideoProduction {
     format: row.format,
     status: row.status,
     createdBy: row.created_by,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

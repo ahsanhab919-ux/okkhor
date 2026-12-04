@@ -10,7 +10,7 @@ type PostgresResearchRow = {
   summary_bn: string;
   tags: string[];
   author_id: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 type PostgresThreadRow = {
@@ -19,7 +19,7 @@ type PostgresThreadRow = {
   body: string;
   category: string;
   author_id: string;
-  created_at: string;
+  created_at: Date | string;
 };
 
 declare global {
@@ -28,6 +28,11 @@ declare global {
 
 function getPool() {
   return getSharedPostgresPool();
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 /** A `%token%` pattern with LIKE metacharacters escaped, so a token is a literal substring. */
@@ -43,7 +48,7 @@ function mapResearchRow(row: PostgresResearchRow): SearchDocument {
     body: `${row.abstract} ${row.summary_bn}`.trim(),
     tags: row.tags,
     authorId: row.author_id || undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 
@@ -55,7 +60,7 @@ function mapThreadRow(row: PostgresThreadRow): SearchDocument {
     body: row.body,
     tags: [row.category],
     authorId: row.author_id || undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

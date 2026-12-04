@@ -17,13 +17,26 @@ type PostgresNotificationRow = {
   body: string;
   href: string;
   dedupe_key: string;
-  read_at: string | null;
-  created_at: string;
+  read_at: Date | string | null;
+  created_at: Date | string;
   params: NotificationParams | null;
 };
 
 declare global {
   var __okkhorPostgresNotificationRepository: NotificationRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapNotificationRow(row: PostgresNotificationRow): Notification {
@@ -36,8 +49,8 @@ function mapNotificationRow(row: PostgresNotificationRow): Notification {
     href: row.href,
     dedupeKey: row.dedupe_key,
     params: row.params ?? undefined,
-    readAt: row.read_at ?? undefined,
-    createdAt: row.created_at,
+    readAt: toIso(row.read_at),
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

@@ -9,11 +9,16 @@ type PostgresFeedbackSubmissionRow = {
   category: FeedbackCategory;
   message: string;
   contact_email: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 declare global {
   var __okkhorPostgresFeedbackRepository: FeedbackRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapSubmissionRow(row: PostgresFeedbackSubmissionRow): FeedbackSubmission {
@@ -23,7 +28,7 @@ function mapSubmissionRow(row: PostgresFeedbackSubmissionRow): FeedbackSubmissio
     category: row.category,
     message: row.message,
     contactEmail: row.contact_email ?? undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

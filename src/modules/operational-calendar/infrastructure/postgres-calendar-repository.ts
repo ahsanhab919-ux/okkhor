@@ -14,8 +14,8 @@ import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/pos
 type PostgresCalendarEventRow = {
   id: string;
   name: string;
-  window_start: string;
-  window_end: string;
+  window_start: Date | string;
+  window_end: Date | string;
   timezone: string;
   region: string;
   recurrence: CalendarRecurrence;
@@ -23,7 +23,7 @@ type PostgresCalendarEventRow = {
   confidence: CalendarConfidence;
   expected_impact: CalendarImpact;
   critical_paths: string[];
-  expires_at: string | null;
+  expires_at: Date | string | null;
   owner: string;
   notes: string | null;
 };
@@ -34,7 +34,7 @@ type PostgresCalendarActionRow = {
   kind: PreparationActionKind;
   confirmed_by: string;
   note: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 const EVENT_COLUMNS =
@@ -46,12 +46,25 @@ declare global {
   var __okkhorPostgresCalendarRepository: CalendarRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapEventRow(row: PostgresCalendarEventRow): CalendarEvent {
   return {
     id: row.id,
     name: row.name,
-    windowStart: row.window_start,
-    windowEnd: row.window_end,
+    windowStart: toIsoRequired(row.window_start),
+    windowEnd: toIsoRequired(row.window_end),
     timezone: row.timezone,
     region: row.region,
     recurrence: row.recurrence,
@@ -59,7 +72,7 @@ function mapEventRow(row: PostgresCalendarEventRow): CalendarEvent {
     confidence: row.confidence,
     expectedImpact: row.expected_impact,
     criticalPaths: row.critical_paths ?? [],
-    expiresAt: row.expires_at ?? undefined,
+    expiresAt: toIso(row.expires_at),
     owner: row.owner,
     notes: row.notes ?? undefined,
   };
@@ -72,7 +85,7 @@ function mapActionRow(row: PostgresCalendarActionRow): PreparationAction {
     kind: row.kind,
     confirmedBy: row.confirmed_by,
     note: row.note ?? undefined,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 

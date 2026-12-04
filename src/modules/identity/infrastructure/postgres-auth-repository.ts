@@ -19,10 +19,10 @@ type PostgresUserRow = {
   display_name: string;
   locale: string;
   roles: UserRole[];
-  created_at: string;
-  updated_at: string;
-  last_login_at: string | null;
-  password_updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  last_login_at: Date | string | null;
+  password_updated_at: Date | string;
   password_hash: string;
   email_verified_at: string | null;
   phone_verified_at: string | null;
@@ -35,11 +35,11 @@ type PostgresSessionRow = {
   parent_session_id: string | null;
   device_id: string | null;
   refresh_token_hash: string;
-  created_at: string;
+  created_at: Date | string;
   last_seen_at: string;
-  expires_at: string;
+  expires_at: Date | string;
   rotated_at: string | null;
-  revoked_at: string | null;
+  revoked_at: Date | string | null;
   revoke_reason: string | null;
 };
 
@@ -66,6 +66,19 @@ declare global {
   var __okkhorPostgresAuthRepository: AuthRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapUserRow(row: PostgresUserRow): UserRecord {
   return {
     id: row.id,
@@ -74,10 +87,10 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     displayName: row.display_name,
     locale: row.locale,
     roles: row.roles,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    lastLoginAt: row.last_login_at || undefined,
-    passwordUpdatedAt: row.password_updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    lastLoginAt: toIso(row.last_login_at),
+    passwordUpdatedAt: toIsoRequired(row.password_updated_at),
     passwordHash: row.password_hash,
     emailVerifiedAt: row.email_verified_at || undefined,
     phoneVerifiedAt: row.phone_verified_at || undefined,
@@ -92,11 +105,11 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     parentSessionId: row.parent_session_id ?? undefined,
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
-    createdAt: row.created_at,
+    createdAt: toIsoRequired(row.created_at),
     lastSeenAt: row.last_seen_at,
-    expiresAt: row.expires_at,
+    expiresAt: toIsoRequired(row.expires_at),
     rotatedAt: row.rotated_at ?? undefined,
-    revokedAt: row.revoked_at ?? undefined,
+    revokedAt: toIso(row.revoked_at),
     revokeReason: (row.revoke_reason ?? undefined) as SessionRevokeReason | undefined,
   };
 }
