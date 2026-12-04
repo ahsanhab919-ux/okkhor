@@ -3,28 +3,42 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  DEVICE_TOKEN_COOKIE,
+  DEVICE_TOKEN_MAX_AGE_SECONDS,
+  LOGIN_STEPUP_MAX_AGE_SECONDS,
   REFRESH_TOKEN_COOKIE,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
+  STEPUP_TOKEN_COOKIE,
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { AuthTokens } from "@/src/modules/identity/domain/auth-types";
 
-export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
-  const secure = process.env.NODE_ENV === "production";
+/**
+ * Every auth cookie is `HttpOnly` + `SameSite=Strict` (`Secure` in production). The refresh and
+ * step-up cookies are further narrowed to `/api/auth`, where both their readers live, so the
+ * long-lived token never rides along on ordinary app requests (2d spec §6.6). A `clear*` helper must
+ * repeat the exact `Path` its setter used or the browser keeps the stale cookie.
+ */
+const AUTH_API_PATH = "/api/auth";
 
+function isSecureCookie() {
+  return process.env.NODE_ENV === "production";
+}
+
+export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
   response.cookies.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
     httpOnly: true,
-    sameSite: "lax",
-    secure,
+    sameSite: "strict",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
   });
 
   response.cookies.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
     httpOnly: true,
-    sameSite: "lax",
-    secure,
-    path: "/",
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
     maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
   });
 }
@@ -32,17 +46,57 @@ export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
 export function clearAuthCookies(response: NextResponse) {
   response.cookies.set(ACCESS_TOKEN_COOKIE, "", {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: 0,
   });
 
   response.cookies.set(REFRESH_TOKEN_COOKIE, "", {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+}
+
+export function setDeviceCookie(response: NextResponse, rawDeviceId: string) {
+  response.cookies.set(DEVICE_TOKEN_COOKIE, rawDeviceId, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
     path: "/",
+    maxAge: DEVICE_TOKEN_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearDeviceCookie(response: NextResponse) {
+  response.cookies.set(DEVICE_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export function setStepUpCookie(response: NextResponse, token: string) {
+  response.cookies.set(STEPUP_TOKEN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: LOGIN_STEPUP_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearStepUpCookie(response: NextResponse) {
+  response.cookies.set(STEPUP_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
     maxAge: 0,
   });
 }
