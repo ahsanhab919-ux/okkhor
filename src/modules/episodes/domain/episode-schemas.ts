@@ -94,6 +94,12 @@ export const reviewEpisodeSchema = z.object({
   updatedAt: z.string().trim().min(1).optional(),
 });
 
+/** The publisher-grant payload. Administrators only; the route passes the raw body here. */
+export const grantPublishingPermissionSchema = z.object({
+  userId: z.string().trim().min(1, "A userId is required.").max(200, "The userId is too long."),
+});
+
 export type CreateEpisodePayload = z.infer<typeof createEpisodeSchema>;
 export type UpdateEpisodePayload = z.infer<typeof updateEpisodeSchema>;
 export type ReviewEpisodePayload = z.infer<typeof reviewEpisodeSchema>;
+export type GrantPublishingPermissionPayload = z.infer<typeof grantPublishingPermissionSchema>;

@@ -13,17 +13,9 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveEpisodeActor(request);
-    const body = (await request.json()) as { userId?: unknown };
-    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const body = (await request.json()) as unknown;
 
-    if (!userId) {
-      return episodeJson(
-        { error: { code: "EPISODE_VALIDATION_FAILED", message: "A userId is required." } },
-        { status: 400 },
-      );
-    }
-
-    await grantPublishingPermission(actor, userId);
+    await grantPublishingPermission(actor, body);
 
     return episodeJson({ granted: true });
   } catch (error) {
