@@ -27,19 +27,40 @@
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
 24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
 
-## Local PostgreSQL
+## Local Supabase stack (PostgreSQL, Auth, API)
 
-`infrastructure/docker-compose.yml` provisions a local PostgreSQL instance that matches the `DATABASE_URL` example below.
+The local database is the **Supabase CLI stack** (`supabase/config.jsonc`) — Supabase-managed
+Postgres 17 plus the local API (Kong/PostgREST), Auth, Studio and Mailpit sidecars. Ports are
+remapped to `643xx` so they never clash with another local Supabase project.
 
-- start: `docker compose -f infrastructure/docker-compose.yml up -d`
-- stop: `docker compose -f infrastructure/docker-compose.yml down`
-- stop and delete data: `docker compose -f infrastructure/docker-compose.yml down -v`
+- start: `npm run supabase:start`
+- stop: `npm run supabase:stop`
 
-The instance listens on `localhost:5432` with database `okkhor`, user `postgres`, and password `postgres`. Data lives in the `okkhor-postgres-data` volume, so it survives `down` and container restarts.
+The database listens on `127.0.0.1:64322` (database `postgres`, user `postgres`, password
+`postgres`), matching the `DATABASE_URL` example below. The other remapped ports are API `64321`,
+Studio `64323`, and Mailpit / local SMTP `64324`.
+
+Supabase's own migration mechanism (`supabase db reset` / `supabase migration`) is **not** used:
+the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this database. A new
+`public` table therefore requires an explicit `GRANT`; `auto_expose_new_tables` is set to `false`
+locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
+(it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
+
+### Plain-Docker PostgreSQL (alternative)
+
+A bare `postgres:17-alpine` container is an optional alternative DB host (database `okkhor`, user
+`postgres`, password `postgres`). Start it ad hoc:
+
+- start: `docker run -d --name okkhor-postgres -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=okkhor postgres:17-alpine`
+
+Point `DATABASE_URL` at `postgres://postgres:postgres@localhost:5432/okkhor` to use it. The
+application and the `tests/postgres` suite are `DATABASE_URL`-agnostic, so switching between the
+Supabase stack and this container needs no code or test change.
 
 ## Local Redis
 
-`infrastructure/docker-compose.yml` also provisions a local Redis instance that matches the `REDIS_URL` example below. It is optional: the application runs without it.
+`infrastructure/docker-compose.yml` provisions a local Redis instance that matches the `REDIS_URL`
+example below. It is optional: the application runs without it.
 
 - start: `docker compose -f infrastructure/docker-compose.yml up -d redis`
 - stop: `docker compose -f infrastructure/docker-compose.yml down`
@@ -333,7 +354,8 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `DATABASE_URL`
 
 - PostgreSQL connection string for migrations and runtime queries
-- local example: `postgres://postgres:postgres@localhost:5432/okkhor`
+- local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
+- alternative plain-Docker Postgres: `postgres://postgres:postgres@localhost:5432/okkhor`
 
 ### `DB_POOL_MAX`
 

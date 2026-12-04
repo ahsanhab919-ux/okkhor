@@ -25,7 +25,12 @@
     // `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
     // without explicit GRANTs, matching the cloud default. Set to `false` to require explicit GRANTs
     // instead. Left unset, a fresh project falls back to `true`.
-    // "auto_expose_new_tables": true,
+    //
+    // okkhor sets this to `false` locally so the Supabase default-privileges trap cannot recur in
+    // dev: a new `public` table must be granted explicitly, exactly as migration
+    // `20261204150000_lock_down_public_default_privileges.cjs` enforces in stg/prd. Keep the cloud
+    // default (`true`) in production and rely on that migration there.
+    "auto_expose_new_tables": false,
 
     "tls": {
       // Enable HTTPS endpoints locally using a self-signed certificate.
