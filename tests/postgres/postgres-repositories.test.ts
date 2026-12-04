@@ -30,6 +30,14 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     }
 
     const pool = getSharedPostgresPool();
+    // episodes.approved_by, episode_publishers.granted_by and membership_payments.user_id reference
+    // auth_users, and episodes.research_item_id references content_items, all without ON DELETE, so
+    // the dependents must be removed before the rows they point at.
+    await pool.query("DELETE FROM episode_publishers");
+    await pool.query("DELETE FROM episodes");
+    await pool.query("DELETE FROM content_items");
+    await pool.query("DELETE FROM membership_payments");
+    await pool.query("DELETE FROM memberships");
     await pool.query("DELETE FROM auth_verification_codes");
     await pool.query("DELETE FROM auth_devices");
     await pool.query("DELETE FROM auth_sessions");

@@ -298,7 +298,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
     revokeSessionsByFamilyId: async (familyId, reason) => {
       await pool.query(
         `UPDATE auth_sessions
-         SET revoked_at = now()::text, revoke_reason = $2
+         SET revoked_at = now(), revoke_reason = $2
          WHERE family_id = $1 AND revoked_at IS NULL`,
         [familyId, reason],
       );
