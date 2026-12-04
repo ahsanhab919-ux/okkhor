@@ -2,9 +2,12 @@ import { vi } from "vitest";
 
 import {
   confirmEmailVerification,
+  confirmPhoneVerification,
   ensureSession,
   getUserInitials,
+  removePhoneNumber,
   requestEmailVerification,
+  requestPhoneVerification,
 } from "@/src/modules/identity/client/session-client";
 
 describe("session client", () => {
@@ -85,6 +88,43 @@ describe("session client", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ code: "123456" }),
+      }),
+    );
+  });
+
+  it("drives the phone enrollment endpoints", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sent: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: "u-1" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: "u-1" } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(requestPhoneVerification("01712345678")).resolves.toEqual({ sent: true });
+    expect((await confirmPhoneVerification("123456")).id).toBe("u-1");
+    expect((await removePhoneNumber()).id).toBe("u-1");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/auth/verify-phone",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ phoneNumber: "01712345678" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/verify-phone/confirm",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ code: "123456" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/auth/verify-phone",
+      expect.objectContaining({
+        method: "DELETE",
       }),
     );
   });

@@ -88,6 +88,27 @@ export const identityMessages = {
   "identity.emailForm.saving": "Saving...",
   "identity.emailForm.save": "Save email",
 
+  // phone-enrollment-form.tsx — the account-mobile island on /profile.
+  "identity.phoneForm.fieldPhone": "Mobile number",
+  "identity.phoneForm.statusNone": "Add a mobile number to receive account alerts by SMS.",
+  "identity.phoneForm.statusUnverified": "This number is waiting for verification.",
+  "identity.phoneForm.statusVerified": "This mobile number is verified.",
+  "identity.phoneForm.send": "Send code",
+  "identity.phoneForm.sending": "Sending...",
+  "identity.phoneForm.fieldCode": "Verification code",
+  "identity.phoneForm.confirm": "Confirm",
+  "identity.phoneForm.confirming": "Confirming...",
+  "identity.phoneForm.resend": "Resend code",
+  "identity.phoneForm.resendIn": "Resend in {seconds}s",
+  "identity.phoneForm.resent": "A new code is on its way.",
+  "identity.phoneForm.change": "Change number",
+  "identity.phoneForm.remove": "Remove number",
+  "identity.phoneForm.removing": "Removing...",
+  "identity.phoneForm.invalid": "That code is incorrect or has expired.",
+  "identity.phoneForm.requestFailed": "Could not send the code. Please try again.",
+  "identity.phoneForm.saved": "Mobile number saved. Enter the code we sent you.",
+  "identity.phoneForm.savedVerified": "Mobile number verified.",
+
   // profile-card.tsx — the shared member hero.
   "identity.profileCard.memberSince": "Member since {date}",
 

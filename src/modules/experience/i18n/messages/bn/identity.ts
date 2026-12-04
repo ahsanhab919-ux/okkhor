@@ -89,6 +89,27 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.emailForm.saving": "সংরক্ষণ হচ্ছে...",
   "identity.emailForm.save": "ইমেইল সংরক্ষণ করুন",
 
+  // phone-enrollment-form.tsx — the account-mobile island on /profile.
+  "identity.phoneForm.fieldPhone": "মোবাইল নম্বর",
+  "identity.phoneForm.statusNone": "এসএমএস-এ অ্যাকাউন্ট সতর্কতা পেতে একটি মোবাইল নম্বর যোগ করুন।",
+  "identity.phoneForm.statusUnverified": "এই নম্বরটি যাচাইয়ের অপেক্ষায় আছে।",
+  "identity.phoneForm.statusVerified": "এই মোবাইল নম্বরটি যাচাইকৃত।",
+  "identity.phoneForm.send": "কোড পাঠান",
+  "identity.phoneForm.sending": "পাঠানো হচ্ছে...",
+  "identity.phoneForm.fieldCode": "যাচাইকরণ কোড",
+  "identity.phoneForm.confirm": "নিশ্চিত করুন",
+  "identity.phoneForm.confirming": "নিশ্চিত করা হচ্ছে...",
+  "identity.phoneForm.resend": "কোড পুনরায় পাঠান",
+  "identity.phoneForm.resendIn": "{seconds} সেকেন্ডে পুনরায় পাঠান",
+  "identity.phoneForm.resent": "একটি নতুন কোড পাঠানো হয়েছে।",
+  "identity.phoneForm.change": "নম্বর পরিবর্তন করুন",
+  "identity.phoneForm.remove": "নম্বর মুছুন",
+  "identity.phoneForm.removing": "মুছে ফেলা হচ্ছে...",
+  "identity.phoneForm.invalid": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
+  "identity.phoneForm.requestFailed": "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+  "identity.phoneForm.saved": "মোবাইল নম্বর সংরক্ষিত হয়েছে। আমরা যে কোড পাঠিয়েছি তা লিখুন।",
+  "identity.phoneForm.savedVerified": "মোবাইল নম্বর যাচাইকৃত।",
+
   // profile-card.tsx — the shared member hero.
   "identity.profileCard.memberSince": "{date} থেকে সদস্য",
 

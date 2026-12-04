@@ -88,6 +88,32 @@ export async function confirmEmailVerification(code: string): Promise<UserProfil
   return payload.user;
 }
 
+export async function requestPhoneVerification(phoneNumber: string): Promise<{ sent: boolean }> {
+  return postAuthJson<{ sent: boolean }>("/api/auth/verify-phone", { phoneNumber });
+}
+
+export async function confirmPhoneVerification(code: string): Promise<UserProfile> {
+  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/verify-phone/confirm", { code });
+
+  return payload.user;
+}
+
+export async function removePhoneNumber(): Promise<UserProfile> {
+  const response = await fetch("/api/auth/verify-phone", {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new Error(payload?.error?.message || "Authentication request failed.");
+  }
+
+  const payload = await parseJson<{ user: UserProfile }>(response);
+
+  return payload.user;
+}
+
 export function getUserInitials(displayName: string) {
   const tokens = displayName
     .split(/\s+/)

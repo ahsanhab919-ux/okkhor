@@ -50,6 +50,12 @@ describe("i18n catalog", () => {
     expect(Object.keys(catalogs.en).some((key) => key.startsWith("identity.phone."))).toBe(false);
   });
 
+  it("ships the phone-enrollment island copy in both locales", () => {
+    expect(t("en", "identity.phoneForm.fieldPhone").length).toBeGreaterThan(0);
+    expect(t("en", "identity.phoneForm.confirm").length).toBeGreaterThan(0);
+    expect(t("bn", "identity.phoneForm.fieldPhone").length).toBeGreaterThan(0);
+  });
+
   it("ships the email-verification screen copy", () => {
     expect(t("en", "identity.verify.title").length).toBeGreaterThan(0);
     expect(t("en", "identity.verify.fieldCode").length).toBeGreaterThan(0);
