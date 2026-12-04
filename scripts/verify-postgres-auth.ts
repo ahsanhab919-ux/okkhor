@@ -171,10 +171,10 @@ async function verifyCrudAndTransactions(pool: Pool) {
     await pool.query(
       `
         INSERT INTO auth_sessions (
-          id, user_id, refresh_token_hash, created_at, expires_at
-        ) VALUES ($1, $2, $3, $4, $5)
+          id, user_id, family_id, refresh_token_hash, created_at, last_seen_at, expires_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
       `,
-      [sessionId, verificationId, "refresh-hash", now, later],
+      [sessionId, verificationId, sessionId, "refresh-hash", now, now, later],
     );
 
     await pool.query(
