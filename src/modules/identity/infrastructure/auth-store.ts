@@ -17,6 +17,7 @@ function createStore(): AuthStore {
     usersByPhone: new Map(),
     sessionsById: new Map(),
     verificationCodeById: new Map(),
+    devicesById: new Map(),
   };
 }
 
@@ -35,6 +36,7 @@ function clearUserIndexes(store: AuthStore, userId: string) {
 }
 
 function createMemoryAuthRepository(): AuthRepository {
+  const store = getAuthStore();
   return {
     async getUserById(id) {
       return getAuthStore().usersById.get(id);
@@ -91,13 +93,61 @@ function createMemoryAuthRepository(): AuthRepository {
       }
     },
     async getSessionById(id) {
-      return getAuthStore().sessionsById.get(id);
+      const session = getAuthStore().sessionsById.get(id);
+
+      return session ? { ...session } : undefined;
     },
     async createSession(session) {
       getAuthStore().sessionsById.set(session.id, session);
     },
     async updateSession(session) {
       getAuthStore().sessionsById.set(session.id, session);
+    },
+    rotateSession: async (record) => {
+      const current = store.sessionsById.get(record.id);
+
+      if (!current || current.rotatedAt || current.revokedAt) {
+        return false;
+      }
+
+      current.rotatedAt = record.rotatedAt;
+      current.lastSeenAt = record.lastSeenAt;
+      return true;
+    },
+    revokeSessionsByFamilyId: async (familyId, reason) => {
+      const now = new Date().toISOString();
+
+      for (const record of store.sessionsById.values()) {
+        if (record.familyId === familyId && !record.revokedAt) {
+          record.revokedAt = now;
+          record.revokeReason = reason;
+        }
+      }
+    },
+    getDeviceByUserAndHash: async (userId, deviceHash) =>
+      Array.from(store.devicesById.values()).find(
+        (device) => device.userId === userId && device.deviceHash === deviceHash,
+      ),
+    getDeviceById: async (id) => store.devicesById.get(id),
+    createDevice: async (record) => {
+      store.devicesById.set(record.id, { ...record });
+    },
+    touchDevice: async (id, lastSeenAt) => {
+      const device = store.devicesById.get(id);
+
+      if (device) {
+        device.lastSeenAt = lastSeenAt;
+      }
+    },
+    deleteDevice: async (id) => {
+      store.devicesById.delete(id);
+    },
+    deleteDevicesByUserId: async (userId, exceptDeviceId) => {
+      for (const [id, device] of store.devicesById.entries()) {
+        if (device.userId === userId && id !== exceptDeviceId) {
+          store.devicesById.delete(id);
+        }
+      }
     },
     async listSessionsByUserId(userId) {
       return Array.from(getAuthStore().sessionsById.values()).filter((session) => session.userId === userId);

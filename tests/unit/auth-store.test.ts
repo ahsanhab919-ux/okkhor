@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { UserRecord, VerificationCodeRecord } from "@/src/modules/identity/domain/auth-types";
+import type {
+  AuthDeviceRecord,
+  AuthSessionRecord,
+  UserRecord,
+  VerificationCodeRecord,
+} from "@/src/modules/identity/domain/auth-types";
 import {
   getMemoryAuthRepository,
   resetAuthStoreForTesting,
@@ -89,5 +94,90 @@ describe("memory auth repository", () => {
     expect((await repository.getLatestVerificationCode("u-1", "email_verify"))?.usedAt).toBe(
       "2026-12-04T00:05:00.000Z",
     );
+  });
+});
+
+function session(
+  overrides: Partial<AuthSessionRecord> & { id: string; userId: string },
+): AuthSessionRecord {
+  return {
+    familyId: overrides.id,
+    refreshTokenHash: "hash",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    ...overrides,
+  };
+}
+
+describe("memory auth repository — sessions & devices", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+  });
+
+  it("rotates a live session exactly once (compare-and-set)", async () => {
+    const repository = getMemoryAuthRepository();
+    await repository.createSession(session({ id: "s-1", userId: "u-1" }));
+
+    const live = (await repository.getSessionById("s-1"))!;
+    live.rotatedAt = new Date().toISOString();
+
+    await expect(repository.rotateSession(live)).resolves.toBe(true);
+    await expect(repository.rotateSession(live)).resolves.toBe(false);
+  });
+
+  it("refuses to rotate a revoked session", async () => {
+    const repository = getMemoryAuthRepository();
+    await repository.createSession(
+      session({ id: "s-2", userId: "u-1", revokedAt: new Date().toISOString() }),
+    );
+
+    const revoked = (await repository.getSessionById("s-2"))!;
+    revoked.rotatedAt = new Date().toISOString();
+
+    await expect(repository.rotateSession(revoked)).resolves.toBe(false);
+  });
+
+  it("revokes every live row in a family and leaves dead rows untouched", async () => {
+    const repository = getMemoryAuthRepository();
+    await repository.createSession(session({ id: "s-3", userId: "u-1", familyId: "f-1" }));
+    await repository.createSession(
+      session({
+        id: "s-4",
+        userId: "u-1",
+        familyId: "f-1",
+        revokedAt: new Date().toISOString(),
+      }),
+    );
+
+    await repository.revokeSessionsByFamilyId("f-1", "family_reuse");
+
+    const live = (await repository.getSessionById("s-3"))!;
+    expect(live.revokedAt).toBeTruthy();
+    expect(live.revokeReason).toBe("family_reuse");
+    expect((await repository.getSessionById("s-4"))!.revokeReason).toBeUndefined();
+  });
+
+  it("stores, finds, touches, and deletes devices", async () => {
+    const repository = getMemoryAuthRepository();
+    const device: AuthDeviceRecord = {
+      id: "d-1",
+      userId: "u-1",
+      deviceHash: "h-1",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    await repository.createDevice(device);
+
+    expect(await repository.getDeviceById("d-1")).toEqual(device);
+    expect(await repository.getDeviceByUserAndHash("u-1", "h-1")).toEqual(device);
+    expect(await repository.getDeviceByUserAndHash("u-1", "other")).toBeUndefined();
+
+    await repository.touchDevice("d-1", "2026-02-02T00:00:00.000Z");
+    expect((await repository.getDeviceById("d-1"))!.lastSeenAt).toBe("2026-02-02T00:00:00.000Z");
+
+    await repository.deleteDevice("d-1");
+    expect(await repository.getDeviceById("d-1")).toBeUndefined();
   });
 });
