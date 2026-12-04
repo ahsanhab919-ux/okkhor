@@ -18,6 +18,7 @@ export type SecurityWorkbenchLabels = {
   activeSessions: string;
   started: string;
   expires: string;
+  lastSeen: string;
   thisDevice: string;
   signOut: string;
   changePasswordTitle: string;
@@ -40,6 +41,7 @@ const DEFAULT_LABELS: SecurityWorkbenchLabels = {
   activeSessions: "Active sessions",
   started: "Started {date}",
   expires: "Expires {date}",
+  lastSeen: "Last seen {date}",
   thisDevice: "This device",
   signOut: "Sign out",
   changePasswordTitle: "Change password",
@@ -153,6 +155,9 @@ export function SecurityWorkbench({
                 <div className="session-row__text">
                   <strong>{labels.started.replace("{date}", formatDay(session.createdAt))}</strong>
                   <span>{labels.expires.replace("{date}", formatDay(session.expiresAt))}</span>
+                  {session.lastSeenAt ? (
+                    <span>{labels.lastSeen.replace("{date}", formatDay(session.lastSeenAt))}</span>
+                  ) : null}
                 </div>
                 {session.isCurrent ? (
                   <span className="chip chip--accent">{labels.thisDevice}</span>

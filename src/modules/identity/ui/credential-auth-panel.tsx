@@ -4,7 +4,13 @@ import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { ensureSession, getUserInitials, logoutSession, type SessionPayload } from "@/src/modules/identity/client/session-client";
+import {
+  ensureSession,
+  getUserInitials,
+  login,
+  logoutSession,
+  type SessionPayload,
+} from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 
 type CredentialMode = "login" | "register" | "reset";
@@ -165,7 +171,24 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      await postJson("/api/auth/login", { email, password }, labels.requestFailed);
+      const result = await login(email, password);
+
+      if (result.status === "step_up_required") {
+        // 2d §6.8: an unrecognised device needs the emailed/SMS code first. Forward the masked
+        // destination the login response produced so the step-up screen can name where it went; the
+        // values are already masked, so no raw contact point is placed in the URL (D-8).
+        const params = new URLSearchParams({ next: nextPath });
+
+        params.set("to", result.destinations.email);
+
+        if (result.destinations.phoneNumber) {
+          params.set("also", "phone");
+        }
+
+        router.replace(`/auth/step-up?${params.toString()}`);
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage(labels.loginSuccess);
       router.replace(nextPath);

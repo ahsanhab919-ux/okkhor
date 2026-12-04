@@ -98,6 +98,24 @@ describe("security page", () => {
     );
   });
 
+  it("shows when a session was last seen", () => {
+    render(
+      <SecurityWorkbench
+        sessions={[
+          {
+            id: "s-current",
+            createdAt: "2026-03-01T00:00:00.000Z",
+            expiresAt: "2026-04-01T00:00:00.000Z",
+            lastSeenAt: "2026-03-20T00:00:00.000Z",
+            isCurrent: true,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Last seen 2026-03-20")).toBeInTheDocument();
+  });
+
   it("changes the password when the confirmation matches", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ changed: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
