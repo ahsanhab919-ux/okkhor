@@ -55,4 +55,24 @@ describe("auth rate limit", () => {
 
     await expect(enforceAuthRateLimit("refresh", "203.0.113.9")).resolves.toBeUndefined();
   });
+
+  it("fails closed for the email-verify request scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("emailVerifyRequest", "203.0.113.10")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
+
+  it("fails closed for the email-verify confirm scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("emailVerifyConfirm", "203.0.113.11")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
 });

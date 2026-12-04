@@ -3,14 +3,17 @@ import { vi } from "vitest";
 
 import {
   confirmPasswordReset,
+  getSessionFromAccessToken,
   listMembers,
   loginUser,
   provisionUser,
   refreshUserSession,
   registerUser,
+  requestEmailVerification,
   requestPasswordReset,
   setEmail,
   updateProfile,
+  verifyEmail,
 } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -24,6 +27,24 @@ import {
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
+const LEARNER = {
+  email: "member@example.com",
+  displayName: "Ahsan Habib",
+  password: "Okkhor2026",
+  locale: "bn-BD",
+} as const;
+
+function lastDeliveredCode(): string {
+  const body = getLastNotificationMessageForTesting()?.body ?? "";
+  const match = body.match(/\b\d{6}\b/);
+
+  if (!match) {
+    throw new Error("No verification code was delivered.");
+  }
+
+  return match[0];
+}
+
 describe("auth service", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -36,63 +57,76 @@ describe("auth service", () => {
     vi.restoreAllMocks();
   });
 
-  it("registers a user, hashes the password, and returns session tokens", async () => {
-    const result = await registerUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-    });
+  it("registers an email-first account, hashes the password, and opens an unverified session", async () => {
+    const result = await registerUser({ ...LEARNER });
 
-    expect(result.user.phoneNumber).toBe("+8801712345678");
+    expect(result.user.email).toBe("member@example.com");
+    expect(result.user.phoneNumber).toBeUndefined();
     expect(result.tokens.accessToken).toBeTruthy();
-    expect(result.tokens.refreshToken).toBeTruthy();
 
     const store = getAuthStore();
     const storedUser = Array.from(store.usersById.values())[0];
 
     expect(storedUser.passwordHash).not.toBe("Okkhor2026");
     expect(await compare("Okkhor2026", storedUser.passwordHash)).toBe(true);
+    expect(storedUser.emailVerifiedAt).toBeUndefined();
   });
 
-  it("stores an optional email captured at registration", async () => {
-    const result = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-      email: "member@example.com",
+  it("delivers a 6-digit email-verification code on registration", async () => {
+    await registerUser({ ...LEARNER });
+
+    expect(lastDeliveredCode()).toMatch(/^\d{6}$/);
+    expect(getLastNotificationMessageForTesting()?.destination).toEqual({ email: "member@example.com" });
+
+    const codes = Array.from(getAuthStore().verificationCodeById.values());
+    expect(codes).toHaveLength(1);
+    expect(codes[0].purpose).toBe("email_verify");
+  });
+
+  it("gates an unverified session and opens it once allowed", async () => {
+    const registered = await registerUser({ ...LEARNER });
+
+    await expect(getSessionFromAccessToken(registered.tokens.accessToken)).rejects.toMatchObject({
+      code: "AUTH_EMAIL_UNVERIFIED",
+      status: 403,
     });
 
-    expect(result.user.email).toBe("member@example.com");
+    const session = await getSessionFromAccessToken(registered.tokens.accessToken, { allowUnverified: true });
+    expect(session.user.email).toBe("member@example.com");
+  });
+
+  it("provisions a verified account whose session opens without the gate", async () => {
+    const provisioned = await provisionUser({ ...LEARNER, email: "scholar@example.com", roles: ["learner"] });
+
+    const session = await getSessionFromAccessToken(provisioned.tokens.accessToken);
+    expect(session.user.email).toBe("scholar@example.com");
+  });
+
+  it("stores an optional phone number captured at registration", async () => {
+    const result = await registerUser({ ...LEARNER, phoneNumber: "01712345678" });
+
+    expect(result.user.phoneNumber).toBe("+8801712345678");
+  });
+
+  it("rejects a duplicate email", async () => {
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
+
+    await expect(registerUser({ ...LEARNER })).rejects.toMatchObject({
+      code: "AUTH_USER_EXISTS",
+      status: 409,
+    });
   });
 
   it("rejects invalid credentials", async () => {
-    await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     await expect(
-      loginUser({
-        phoneNumber: "01712345678",
-        password: "WrongPassword1",
-      }),
+      loginUser({ email: "member@example.com", password: "WrongPassword1" }),
     ).rejects.toBeInstanceOf(AuthError);
   });
 
   it("rotates refresh sessions", async () => {
-    const registration = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    const registration = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     const refreshed = await refreshUserSession(registration.tokens.refreshToken);
 
@@ -102,18 +136,53 @@ describe("auth service", () => {
     expect(sessions.some((session) => session.revokedAt)).toBe(true);
   });
 
-  it("resets password and invalidates existing sessions", async () => {
-    await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
+  it("re-issues the email-verification code and delivers it", async () => {
+    const registered = await registerUser({ ...LEARNER });
+    const firstCode = lastDeliveredCode();
+
+    await requestEmailVerification({ id: registered.user.id });
+
+    expect(lastDeliveredCode()).not.toBe(firstCode);
+
+    const codes = Array.from(getAuthStore().verificationCodeById.values());
+    expect(codes.some((record) => record.usedAt !== undefined)).toBe(true);
+  });
+
+  it("redeems the email-verification code and re-mints a verified session", async () => {
+    const registered = await registerUser({ ...LEARNER });
+    const code = lastDeliveredCode();
+
+    const verified = await verifyEmail({ id: registered.user.id }, { code });
+
+    expect(verified.user.emailVerifiedAt).toBeTruthy();
+    await expect(getSessionFromAccessToken(verified.tokens.accessToken)).resolves.toBeTruthy();
+
+    const record = Array.from(getAuthStore().verificationCodeById.values())[0];
+    expect(record.usedAt).toBeTruthy();
+  });
+
+  it("rejects an unknown or already-used email-verification code", async () => {
+    const registered = await registerUser({ ...LEARNER });
+
+    await expect(verifyEmail({ id: registered.user.id }, { code: "000000" })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
     });
 
-    const resetRequest = await requestPasswordReset({
-      phoneNumber: "01712345678",
+    const code = lastDeliveredCode();
+    await verifyEmail({ id: registered.user.id }, { code });
+
+    await expect(verifyEmail({ id: registered.user.id }, { code })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
     });
+  });
+
+  it("resets the password by email code and invalidates existing sessions", async () => {
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
+
+    const resetRequest = await requestPasswordReset({ email: "member@example.com" });
+    expect(resetRequest.resetTokenPreview).toMatch(/^\d{6}$/);
 
     await confirmPasswordReset({
       token: String(resetRequest.resetTokenPreview),
@@ -121,43 +190,15 @@ describe("auth service", () => {
     });
 
     await expect(
-      loginUser({
-        phoneNumber: "01712345678",
-        password: "Okkhor2026",
-      }),
+      loginUser({ email: "member@example.com", password: "Okkhor2026" }),
     ).rejects.toBeInstanceOf(AuthError);
 
-    const login = await loginUser({
-      phoneNumber: "01712345678",
-      password: "Okkhor3030",
-    });
-
+    const login = await loginUser({ email: "member@example.com", password: "Okkhor3030" });
     expect(login.user.displayName).toBe("Ahsan Habib");
   });
 
-  it("issues a 6-digit code and delivers it through the log channel", async () => {
-    await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
-
-    const result = await requestPasswordReset({ phoneNumber: "01712345678" });
-
-    expect(result.accepted).toBe(true);
-    expect(result.resetTokenPreview).toMatch(/^\d{6}$/);
-    expect(result.expiresAt).toBeTruthy();
-
-    const delivered = getLastNotificationMessageForTesting();
-
-    expect(delivered?.destination.phoneNumber).toBe("+8801712345678");
-    expect(delivered?.body).toContain(String(result.resetTokenPreview));
-  });
-
   it("keeps the neutral response and sends nothing for an unknown account", async () => {
-    const result = await requestPasswordReset({ phoneNumber: "01712345678" });
+    const result = await requestPasswordReset({ email: "missing@example.com" });
 
     expect(result).toEqual({
       accepted: true,
@@ -168,19 +209,13 @@ describe("auth service", () => {
   });
 
   it("swallows a channel failure without changing the neutral response", async () => {
-    await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    await provisionUser({ ...LEARNER, phoneNumber: "01712345678", roles: ["learner"] });
     vi.stubEnv("NOTIFICATION_CHANNEL_DRIVER", "sms");
     vi.stubEnv("NOTIFICATION_SMS_WEBHOOK_URL", "https://sms.example/send");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await requestPasswordReset({ phoneNumber: "01712345678" });
+    const result = await requestPasswordReset({ email: "member@example.com" });
 
     expect(result.accepted).toBe(true);
     // A non-log channel never surfaces the code, even when its send fails.
@@ -188,43 +223,24 @@ describe("auth service", () => {
   });
 
   it("rejects an unknown reset code", async () => {
-    await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     await expect(
       confirmPasswordReset({ token: "000000", newPassword: "Okkhor3030" }),
     ).rejects.toMatchObject({ code: "AUTH_RESET_INVALID", status: 400 });
   });
 
-  it("sets and clears the owner's email", async () => {
-    const { user } = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
+  it("rejects clearing the required email", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+
+    await expect(setEmail({ id: user.id }, { email: "" })).rejects.toMatchObject({
+      code: "AUTH_VALIDATION_FAILED",
+      status: 400,
     });
-
-    const withEmail = await setEmail({ id: user.id }, { email: "member@example.com" });
-    expect(withEmail.email).toBe("member@example.com");
-
-    const cleared = await setEmail({ id: user.id }, { email: "" });
-    expect(cleared.email).toBeUndefined();
   });
 
   it("rejects an invalid email on setEmail", async () => {
-    const { user } = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     await expect(setEmail({ id: user.id }, { email: "not-an-email" })).rejects.toMatchObject({
       code: "AUTH_VALIDATION_FAILED",
@@ -232,15 +248,19 @@ describe("auth service", () => {
     });
   });
 
-  it("updates the display name and email together, leaving an omitted email untouched", async () => {
-    const { user } = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-      email: "member@example.com",
-    });
+  it("clears verification and re-issues a code when the email changes", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    resetLogNotificationChannelForTesting();
+
+    const changed = await setEmail({ id: user.id }, { email: "new@example.com" });
+
+    expect(changed.email).toBe("new@example.com");
+    expect(changed.emailVerifiedAt).toBeUndefined();
+    expect(getLastNotificationMessageForTesting()?.destination).toEqual({ email: "new@example.com" });
+  });
+
+  it("updates the display name and email together", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     const renamed = await updateProfile({ id: user.id }, { displayName: "Ahsan H. Habib" });
     expect(renamed.displayName).toBe("Ahsan H. Habib");
@@ -248,20 +268,11 @@ describe("auth service", () => {
 
     const both = await updateProfile({ id: user.id }, { displayName: "Ahsan Habib", email: "new@example.com" });
     expect(both.email).toBe("new@example.com");
-
-    const cleared = await updateProfile({ id: user.id }, { email: "" });
-    expect(cleared.email).toBeUndefined();
-    expect(cleared.displayName).toBe("Ahsan Habib");
+    expect(both.emailVerifiedAt).toBeUndefined();
   });
 
   it("rejects an empty profile update payload", async () => {
-    const { user } = await provisionUser({
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
     await expect(updateProfile({ id: user.id }, {})).rejects.toMatchObject({
       code: "AUTH_VALIDATION_FAILED",
@@ -279,7 +290,7 @@ async function seedMember(
 ) {
   await getMemoryAuthRepository().createUser({
     id,
-    phoneNumber: `+8801${id}`,
+    email: `${id}@example.com`,
     displayName,
     locale: "bn-BD",
     roles,

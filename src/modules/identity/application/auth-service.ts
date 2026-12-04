@@ -5,13 +5,19 @@ import { ZodError } from "zod";
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
-import { generatePasswordResetCode } from "@/src/modules/identity/domain/auth-codes";
+import {
+  generateVerificationCode,
+  type VerificationCodePurpose,
+} from "@/src/modules/identity/domain/auth-codes";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
 import {
+  type EmailVerificationConfirmInput,
+  emailVerificationConfirmSchema,
   type LoginInput,
   loginSchema,
   type PasswordChangeInput,
@@ -35,12 +41,12 @@ import type {
   AuthSessionRecord,
   AuthSuccess,
   MemberRosterEntry,
-  PasswordResetRecord,
   PublicProfile,
   UserProfile,
   UserProfileLabel,
   UserRecord,
   UserRole,
+  VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
@@ -133,6 +139,10 @@ async function getUserByPhone(phoneNumber: string) {
   return getAuthRepository().getUserByPhone(phoneNumber);
 }
 
+async function getUserByEmail(email: string) {
+  return getAuthRepository().getUserByEmail(email);
+}
+
 async function getSessionOrThrow(sessionId: string) {
   const session = await getAuthRepository().getSessionById(sessionId);
 
@@ -143,19 +153,96 @@ async function getSessionOrThrow(sessionId: string) {
   return session;
 }
 
+type IssuedVerificationCode = {
+  code: string;
+  expiresAt: string;
+};
+
+async function issueVerificationCode(
+  user: UserRecord,
+  purpose: VerificationCodePurpose,
+  destination: string,
+  maxAgeSeconds: number,
+): Promise<IssuedVerificationCode> {
+  const repository = getAuthRepository();
+  const prior = await repository.getLatestVerificationCode(user.id, purpose);
+
+  if (prior && !prior.usedAt) {
+    prior.usedAt = new Date().toISOString();
+    await repository.updateVerificationCode(prior);
+  }
+
+  const code = generateVerificationCode();
+  const record: VerificationCodeRecord = {
+    id: randomUUID(),
+    userId: user.id,
+    purpose,
+    destination,
+    codeHash: hashOpaqueToken(code),
+    createdAt: new Date().toISOString(),
+    expiresAt: toIsoDate(maxAgeSeconds),
+  };
+
+  await repository.createVerificationCode(record);
+
+  return { code, expiresAt: record.expiresAt };
+}
+
+async function issueAndDeliverEmailVerification(user: UserRecord) {
+  const { code } = await issueVerificationCode(
+    user,
+    "email_verify",
+    user.email,
+    EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(EMAIL_VERIFICATION_MAX_AGE_SECONDS / 60);
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { email: user.email },
+    subject: "Verify your Okkhor email address",
+    body: `Your Okkhor verification code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this, you can ignore this message.`,
+  });
+}
+
+/**
+ * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
+ * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
+ */
+async function applyEmailChange(user: UserRecord, email: string) {
+  const changed = email !== user.email;
+
+  if (changed) {
+    user.email = email;
+    user.emailVerifiedAt = undefined;
+  }
+
+  user.updatedAt = new Date().toISOString();
+  await getAuthRepository().updateUser(user);
+
+  if (changed) {
+    await issueAndDeliverEmailVerification(user);
+  }
+}
+
 async function createUserWithRoles(
   parsed: RegistrationInput | ProvisionedUser,
   roles: UserRole[],
+  options: { verified: boolean },
 ): Promise<AuthSuccess> {
   const repository = getAuthRepository();
 
-  if (await getUserByPhone(parsed.phoneNumber)) {
+  if (await getUserByEmail(parsed.email)) {
+    throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
+  }
+
+  if (parsed.phoneNumber && (await getUserByPhone(parsed.phoneNumber))) {
     throw new AuthError("A user already exists for this phone number.", "AUTH_USER_EXISTS", 409);
   }
 
   const now = new Date().toISOString();
   const user: UserRecord = {
     id: randomUUID(),
+    email: parsed.email,
     phoneNumber: parsed.phoneNumber,
     displayName: parsed.displayName,
     locale: parsed.locale,
@@ -164,29 +251,33 @@ async function createUserWithRoles(
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash: await hash(parsed.password, PASSWORD_SALT_ROUNDS),
-    email: parsed.email,
+    ...(options.verified ? { emailVerifiedAt: now } : {}),
   };
 
   await repository.createUser(user);
 
+  if (!options.verified) {
+    await issueAndDeliverEmailVerification(user);
+  }
+
   return createSessionForUser(user);
 }
 
-/** Self-service registration. Always creates a `learner`; caller-supplied roles are ignored. */
+/** Self-service registration. Always creates a `learner` and leaves the email unverified. */
 export async function registerUser(input: RegistrationInput): Promise<AuthSuccess> {
   const parsed = parseSchema(registrationSchema, input);
 
-  return createUserWithRoles(parsed, ["learner"]);
+  return createUserWithRoles(parsed, ["learner"], { verified: false });
 }
 
 /**
- * Trusted provisioning — the only creator that accepts explicit roles (spec §6.2). Not exposed on
- * any route; used by seeds and tests.
+ * Trusted provisioning — the only creator that accepts explicit roles and the only creator whose
+ * email is verified on creation (spec §6.2, §6.3). Not exposed on any route; used by seeds and tests.
  */
 export async function provisionUser(input: ProvisionUserInput): Promise<AuthSuccess> {
   const parsed = parseSchema(provisionUserSchema, input);
 
-  return createUserWithRoles(parsed, parsed.roles);
+  return createUserWithRoles(parsed, parsed.roles, { verified: true });
 }
 
 const DUMMY_PASSWORD_HASH =
@@ -194,23 +285,26 @@ const DUMMY_PASSWORD_HASH =
 
 export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
   const parsed = parseSchema(loginSchema, input);
-  const user = await getUserByPhone(parsed.phoneNumber);
+  const user = await getUserByEmail(parsed.email);
 
   if (!user) {
     await compare(parsed.password, DUMMY_PASSWORD_HASH).catch(() => false);
-    throw new AuthError("Invalid phone number or password.", "AUTH_INVALID_CREDENTIALS", 401);
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
   const passwordValid = await compare(parsed.password, user.passwordHash);
 
   if (!passwordValid) {
-    throw new AuthError("Invalid phone number or password.", "AUTH_INVALID_CREDENTIALS", 401);
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
   return createSessionForUser(user);
 }
 
-export async function getSessionFromAccessToken(accessToken: string) {
+export async function getSessionFromAccessToken(
+  accessToken: string,
+  options?: { allowUnverified?: boolean },
+) {
   const payload = await verifyAccessToken(accessToken);
   const session = await getSessionOrThrow(payload.sessionId);
 
@@ -222,6 +316,10 @@ export async function getSessionFromAccessToken(accessToken: string) {
 
   if (!user) {
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (!user.emailVerifiedAt && !options?.allowUnverified) {
+    throw new AuthError("Verify your email address to continue.", "AUTH_EMAIL_UNVERIFIED", 403);
   }
 
   return {
@@ -429,6 +527,67 @@ export async function logoutUser(refreshToken?: string) {
   }
 }
 
+/**
+ * Re-issues and re-delivers the acting member's email-verification code (2b §6.3). A no-op once the
+ * email is already proven, so a double-submit cannot re-open a closed gate.
+ */
+export async function requestEmailVerification(actor: { id: string }): Promise<{ sent: true }> {
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (!user.emailVerifiedAt) {
+    await issueAndDeliverEmailVerification(user);
+  }
+
+  return { sent: true };
+}
+
+/**
+ * Redeems the acting member's latest `email_verify` code and clears the gate (2b §6.3). The code is
+ * single-use, time-boxed, and bound to the destination it was sent to, so a code issued for a former
+ * address cannot be redeemed. On success the email is stamped verified and a fresh session — whose
+ * access token carries `emailVerified: true` — is minted.
+ */
+export async function verifyEmail(
+  actor: { id: string },
+  input: EmailVerificationConfirmInput,
+): Promise<AuthSuccess> {
+  const parsed = parseSchema(emailVerificationConfirmSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "email_verify");
+  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  record.usedAt = now;
+  user.emailVerifiedAt = now;
+  user.updatedAt = now;
+
+  await repository.updateVerificationCode(record);
+  await repository.updateUser(user);
+
+  return createSessionForUser(user);
+}
+
 const PASSWORD_RESET_NEUTRAL_MESSAGE = "If the account exists, a reset instruction has been issued.";
 
 /**
@@ -451,7 +610,7 @@ export type PasswordResetRequestResult = {
  */
 export async function requestPasswordReset(input: PasswordResetRequestInput): Promise<PasswordResetRequestResult> {
   const parsed = parseSchema(passwordResetRequestSchema, input);
-  const user = await getUserByPhone(parsed.phoneNumber);
+  const user = await getUserByEmail(parsed.email);
 
   if (!user) {
     return {
@@ -460,22 +619,18 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
     };
   }
 
-  const code = generatePasswordResetCode();
-  const record: PasswordResetRecord = {
-    id: randomUUID(),
-    userId: user.id,
-    tokenHash: hashOpaqueToken(code),
-    createdAt: new Date().toISOString(),
-    expiresAt: toIsoDate(PASSWORD_RESET_MAX_AGE_SECONDS),
-  };
-
-  await getAuthRepository().createPasswordReset(record);
+  const { code, expiresAt } = await issueVerificationCode(
+    user,
+    "password_reset",
+    user.email,
+    PASSWORD_RESET_MAX_AGE_SECONDS,
+  );
 
   const channels = getNotificationChannels();
   const expiresInMinutes = Math.round(PASSWORD_RESET_MAX_AGE_SECONDS / 60);
 
   await deliverNotification(channels, {
-    destination: { phoneNumber: user.phoneNumber, email: user.email },
+    destination: { email: user.email, phoneNumber: user.phoneNumber },
     subject: "Your Okkhor password reset code",
     body: `Your Okkhor password reset code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request a reset, you can ignore this message.`,
   });
@@ -485,30 +640,29 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   return {
     accepted: true,
     message: PASSWORD_RESET_NEUTRAL_MESSAGE,
-    ...(previewAllowed ? { resetTokenPreview: code, expiresAt: record.expiresAt } : {}),
+    ...(previewAllowed ? { resetTokenPreview: code, expiresAt } : {}),
   };
 }
 
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
   const repository = getAuthRepository();
-  const targetTokenHash = hashOpaqueToken(parsed.token);
-  const resetRecord = await repository.getPasswordResetByTokenHash(targetTokenHash);
+  const record = await repository.getVerificationCodeByHash(hashOpaqueToken(parsed.token), "password_reset");
 
-  if (!resetRecord || resetRecord.usedAt || new Date(resetRecord.expiresAt).getTime() <= Date.now()) {
-    throw new AuthError("Password reset token is invalid or expired.", "AUTH_RESET_INVALID", 400);
+  if (!record || record.usedAt || new Date(record.expiresAt).getTime() <= Date.now()) {
+    throw new AuthError("Password reset code is invalid or expired.", "AUTH_RESET_INVALID", 400);
   }
 
-  const user = await repository.getUserById(resetRecord.userId);
+  const user = await repository.getUserById(record.userId);
 
   if (!user) {
-    throw new AuthError("Password reset token is invalid.", "AUTH_RESET_INVALID", 400);
+    throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
   user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
   user.passwordUpdatedAt = new Date().toISOString();
   user.updatedAt = user.passwordUpdatedAt;
-  resetRecord.usedAt = new Date().toISOString();
+  record.usedAt = new Date().toISOString();
   await repository.updateUser(user);
 
   const activeSessions = await repository.listSessionsByUserId(user.id);
@@ -520,7 +674,7 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
     }),
   );
 
-  await repository.updatePasswordReset(resetRecord);
+  await repository.updateVerificationCode(record);
 }
 
 /**
@@ -538,9 +692,11 @@ export async function setEmail(actor: { id: string }, input: ProfileEmailUpdateI
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
 
-  user.email = parsed.email;
-  user.updatedAt = new Date().toISOString();
-  await repository.updateUser(user);
+  if (parsed.email === undefined) {
+    throw new AuthError("An email address is required.", "AUTH_VALIDATION_FAILED", 400);
+  }
+
+  await applyEmailChange(user, parsed.email);
 
   return sanitizeUser(user);
 }
@@ -565,7 +721,13 @@ export async function updateProfile(actor: { id: string }, input: ProfileUpdateI
   }
 
   if (Object.prototype.hasOwnProperty.call(parsed, "email")) {
-    user.email = parsed.email;
+    if (parsed.email === undefined) {
+      throw new AuthError("An email address is required.", "AUTH_VALIDATION_FAILED", 400);
+    }
+
+    await applyEmailChange(user, parsed.email);
+
+    return sanitizeUser(user);
   }
 
   user.updatedAt = new Date().toISOString();
@@ -587,7 +749,7 @@ export async function getNotificationDestinationById(id: string): Promise<Notifi
     return undefined;
   }
 
-  return { phoneNumber: user.phoneNumber, email: user.email };
+  return { email: user.email, phoneNumber: user.phoneNumber };
 }
 
 /**
@@ -601,7 +763,7 @@ export type BroadcastRecipient = {
 };
 
 function toBroadcastRecipient(user: UserRecord): BroadcastRecipient {
-  return { id: user.id, destination: { phoneNumber: user.phoneNumber, email: user.email } };
+  return { id: user.id, destination: { email: user.email, phoneNumber: user.phoneNumber } };
 }
 
 /**

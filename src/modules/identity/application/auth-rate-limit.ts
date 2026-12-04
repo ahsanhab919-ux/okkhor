@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
-import { PASSWORD_RESET_MAX_AGE_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import {
+  EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+  PASSWORD_RESET_MAX_AGE_SECONDS,
+} from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
@@ -36,6 +40,21 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:password-reset-confirm",
     limit: 10,
     windowSeconds: PASSWORD_RESET_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The resend window is the cooldown itself, so a member cannot spam new codes for one address.
+  emailVerifyRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:email-verify-request",
+    limit: 5,
+    windowSeconds: EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The short 6-digit code needs a brute-force floor; the window matches the code lifetime, so a code
+  // cannot be exhausted inside its validity (`password-reset-delivery-slice.md` §7, §9).
+  emailVerifyConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:email-verify-confirm",
+    limit: 10,
+    windowSeconds: EMAIL_VERIFICATION_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
 } as const;
