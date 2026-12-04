@@ -147,6 +147,7 @@ describe("auth routes", () => {
       method: "POST",
     });
     refreshRequest.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    refreshRequest.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
     const refreshResponse = await refresh(refreshRequest);
 
     expect(refreshResponse.status).toBe(200);
