@@ -75,4 +75,24 @@ describe("auth rate limit", () => {
       status: 429,
     });
   });
+
+  it("fails closed for the phone-verify request scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("phoneVerifyRequest", "203.0.113.12")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
+
+  it("fails closed for the phone-verify confirm scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("phoneVerifyConfirm", "203.0.113.13")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
 });

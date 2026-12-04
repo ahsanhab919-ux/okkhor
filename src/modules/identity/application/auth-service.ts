@@ -7,6 +7,7 @@ import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
 import {
@@ -26,6 +27,10 @@ import {
   passwordResetConfirmSchema,
   type PasswordResetRequestInput,
   passwordResetRequestSchema,
+  type PhoneEnrollmentInput,
+  phoneEnrollmentSchema,
+  type PhoneVerificationConfirmInput,
+  phoneVerificationConfirmSchema,
   type ProfileEmailUpdateInput,
   profileEmailUpdateSchema,
   type ProfileUpdateInput,
@@ -201,6 +206,22 @@ async function issueAndDeliverEmailVerification(user: UserRecord) {
   await deliverNotification(getNotificationChannels(), {
     destination: { email: user.email },
     subject: "Verify your Okkhor email address",
+    body: `Your Okkhor verification code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this, you can ignore this message.`,
+  });
+}
+
+async function issueAndDeliverPhoneVerification(user: UserRecord, phoneNumber: string) {
+  const { code } = await issueVerificationCode(
+    user,
+    "phone_verify",
+    phoneNumber,
+    PHONE_VERIFICATION_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(PHONE_VERIFICATION_MAX_AGE_SECONDS / 60);
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { phoneNumber },
+    subject: "Verify your Okkhor mobile number",
     body: `Your Okkhor verification code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this, you can ignore this message.`,
   });
 }
@@ -587,6 +608,104 @@ export async function verifyEmail(
   await repository.updateUser(user);
 
   return createSessionForUser(user);
+}
+
+/**
+ * Sets or changes the acting member's own mobile number and delivers a fresh `phone_verify` code
+ * (2c §6.2). A change clears the verified stamp — the new number is unproven — while an unchanged
+ * number that is already proven is a no-op, so a double-submit cannot re-open a closed stamp.
+ */
+export async function requestPhoneVerification(
+  actor: { id: string },
+  input: PhoneEnrollmentInput,
+): Promise<UserProfile> {
+  const parsed = parseSchema(phoneEnrollmentSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const existing = await getUserByPhone(parsed.phoneNumber);
+
+  if (existing && existing.id !== user.id) {
+    throw new AuthError("That mobile number is already in use.", "AUTH_USER_EXISTS", 409);
+  }
+
+  const changed = parsed.phoneNumber !== user.phoneNumber;
+
+  if (changed) {
+    user.phoneNumber = parsed.phoneNumber;
+    user.phoneVerifiedAt = undefined;
+    user.updatedAt = new Date().toISOString();
+    await repository.updateUser(user);
+  }
+
+  if (changed || !user.phoneVerifiedAt) {
+    await issueAndDeliverPhoneVerification(user, parsed.phoneNumber);
+  }
+
+  return sanitizeUser(user);
+}
+
+/**
+ * Redeems the acting member's latest `phone_verify` code and stamps `phoneVerifiedAt` (2c §6.2). The
+ * code is single-use, time-boxed, and bound to the number it was issued for, so a code issued for a
+ * former number cannot be redeemed after a change. No session is minted (D-6): the phone is not an
+ * auth factor and gates nothing.
+ */
+export async function verifyPhone(
+  actor: { id: string },
+  input: PhoneVerificationConfirmInput,
+): Promise<UserProfile> {
+  const parsed = parseSchema(phoneVerificationConfirmSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "phone_verify");
+  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.phoneNumber ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  record.usedAt = now;
+  user.phoneVerifiedAt = now;
+  user.updatedAt = now;
+
+  await repository.updateVerificationCode(record);
+  await repository.updateUser(user);
+
+  return sanitizeUser(user);
+}
+
+/** Clears the acting member's own mobile number and its verified stamp (2c §6.3, D-7). */
+export async function removePhoneNumber(actor: { id: string }): Promise<UserProfile> {
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  user.phoneNumber = undefined;
+  user.phoneVerifiedAt = undefined;
+  user.updatedAt = new Date().toISOString();
+  await repository.updateUser(user);
+
+  return sanitizeUser(user);
 }
 
 const PASSWORD_RESET_NEUTRAL_MESSAGE = "If the account exists, a reset instruction has been issued.";

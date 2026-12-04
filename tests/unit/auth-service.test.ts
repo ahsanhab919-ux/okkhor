@@ -9,11 +9,14 @@ import {
   provisionUser,
   refreshUserSession,
   registerUser,
+  removePhoneNumber,
   requestEmailVerification,
   requestPasswordReset,
+  requestPhoneVerification,
   setEmail,
   updateProfile,
   verifyEmail,
+  verifyPhone,
 } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -278,6 +281,100 @@ describe("auth service", () => {
       code: "AUTH_VALIDATION_FAILED",
       status: 400,
     });
+  });
+});
+
+describe("phone enrollment", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetLogNotificationChannelForTesting();
+  });
+
+  it("sets a phone number, clears the verified stamp, and delivers a phone-verify code", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+
+    const updated = await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+
+    expect(updated.phoneNumber).toBe("+8801712345678");
+    expect(updated.phoneVerifiedAt).toBeUndefined();
+    expect(getLastNotificationMessageForTesting()?.destination).toEqual({
+      phoneNumber: "+8801712345678",
+    });
+
+    const codes = Array.from(getAuthStore().verificationCodeById.values());
+    expect(codes).toHaveLength(1);
+    expect(codes[0].purpose).toBe("phone_verify");
+    expect(codes[0].destination).toBe("+8801712345678");
+  });
+
+  it("redeems the phone code and stamps phoneVerifiedAt without minting a session", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+    const code = lastDeliveredCode();
+
+    const verified = await verifyPhone({ id: user.id }, { code });
+
+    expect(verified.phoneVerifiedAt).toBeTruthy();
+    expect(verified.phoneNumber).toBe("+8801712345678");
+    // The phone flow mints no session (D-6): the provisioning session is the only one.
+    expect(getAuthStore().sessionsById.size).toBe(1);
+    expect(getAuthStore().verificationCodeById.size).toBe(1);
+    expect(
+      Array.from(getAuthStore().verificationCodeById.values())[0].usedAt,
+    ).toBeTruthy();
+  });
+
+  it("rejects a wrong phone code", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+
+    await expect(verifyPhone({ id: user.id }, { code: "000000" })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+  });
+
+  it("rejects a code issued for a former number once the phone changes", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+    const staleCode = lastDeliveredCode();
+
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01898765432" });
+
+    await expect(verifyPhone({ id: user.id }, { code: staleCode })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+  });
+
+  it("refuses a number already owned by another account", async () => {
+    await provisionUser({ ...LEARNER, phoneNumber: "01712345678", roles: ["learner"] });
+    const { user } = await provisionUser({ ...LEARNER, email: "other@example.com", roles: ["learner"] });
+
+    await expect(
+      requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" }),
+    ).rejects.toMatchObject({ code: "AUTH_USER_EXISTS", status: 409 });
+  });
+
+  it("is a no-op when the number is unchanged and already verified", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+    await verifyPhone({ id: user.id }, { code: lastDeliveredCode() });
+    resetLogNotificationChannelForTesting();
+
+    const result = await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+
+    expect(result.phoneVerifiedAt).toBeTruthy();
+    expect(getLastNotificationMessageForTesting()).toBeUndefined();
+  });
+
+  it("removes the phone number and the verified stamp", async () => {
+    const { user } = await provisionUser({ ...LEARNER, phoneNumber: "01712345678", roles: ["learner"] });
+
+    const cleared = await removePhoneNumber({ id: user.id });
+
+    expect(cleared.phoneNumber).toBeUndefined();
+    expect(cleared.phoneVerifiedAt).toBeUndefined();
   });
 });
 

@@ -4,6 +4,8 @@ import {
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemeral-store";
@@ -55,6 +57,21 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:email-verify-confirm",
     limit: 10,
     windowSeconds: EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The resend window is the cooldown itself, so a member cannot spam new codes for one number.
+  phoneVerifyRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:phone-verify-request",
+    limit: 5,
+    windowSeconds: PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The short 6-digit code needs a brute-force floor; the window matches the code lifetime, so a code
+  // cannot be exhausted inside its validity (2c §6.2, §6.3).
+  phoneVerifyConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:phone-verify-confirm",
+    limit: 10,
+    windowSeconds: PHONE_VERIFICATION_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
 } as const;
