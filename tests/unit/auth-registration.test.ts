@@ -4,7 +4,7 @@ import { provisionUser, registerUser } from "@/src/modules/identity/application/
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
 const base = {
-  phoneNumber: "01712345678",
+  email: "member@example.com",
   displayName: "Test Member",
   password: "Okkhor2026",
   locale: "bn-BD",
@@ -26,7 +26,7 @@ describe("registration vs provisioning", () => {
   });
 
   it("provisionUser defaults to learner when roles are omitted", async () => {
-    const result = await provisionUser({ ...base, phoneNumber: "01712345679" });
+    const result = await provisionUser({ ...base, email: "second@example.com" });
 
     expect(result.user.roles).toEqual(["learner"]);
   });

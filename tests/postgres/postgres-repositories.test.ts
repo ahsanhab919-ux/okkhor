@@ -19,6 +19,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const episodeId = randomUUID();
   const taskId = `pg-task-${randomUUID()}`;
   const suffix = Date.now().toString().slice(-6);
+  const scholarEmail = `scholar-${suffix}@pg.example.com`;
+  const adminEmail = `admin-${suffix}@pg.example.com`;
   const scholarPhone = `+8801712${suffix}`;
   const adminPhone = `+8801812${suffix}`;
 
@@ -28,6 +30,7 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     await pool.query("DELETE FROM episodes WHERE id = $1", [episodeId]);
     await pool.query("DELETE FROM episode_publishers WHERE user_id = $1", [adminId]);
     await pool.query("DELETE FROM content_items WHERE id = $1", [contentId]);
+    await pool.query("DELETE FROM auth_verification_codes WHERE user_id = ANY($1::text[])", [[scholarId, adminId]]);
     await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [[scholarId, adminId]]);
     await closeSharedPostgresPool();
   });
@@ -38,6 +41,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     await authRepo.createUser({
       id: scholarId,
+      email: scholarEmail,
+      emailVerifiedAt: now,
       phoneNumber: scholarPhone,
       displayName: "Dr. Postgres Scholar",
       locale: "bn-BD",
@@ -50,6 +55,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     await authRepo.createUser({
       id: adminId,
+      email: adminEmail,
+      emailVerifiedAt: now,
       phoneNumber: adminPhone,
       displayName: "Pure Admin Account",
       locale: "en-BD",
@@ -60,12 +67,37 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
       passwordHash: "$2a$04$testtesttesttesttesttesttesttesttesttesttesttesttestt",
     });
 
-    const fetched = await authRepo.getUserByPhone(scholarPhone);
+    const fetched = await authRepo.getUserByEmail(scholarEmail);
     expect(fetched?.id).toBe(scholarId);
+
+    const byPhone = await authRepo.getUserByPhone(scholarPhone);
+    expect(byPhone?.id).toBe(scholarId);
 
     const scholars = await authRepo.listUsersByRole("scholar", { limit: 50 });
     expect(scholars.some((u) => u.id === scholarId)).toBe(true);
     expect(scholars.some((u) => u.id === adminId)).toBe(false);
+  });
+
+  it("round-trips a verification code through PostgresAuthRepository", async () => {
+    const authRepo = getPostgresAuthRepository();
+    const now = new Date().toISOString();
+    const codeId = `pg-code-${randomUUID()}`;
+
+    await authRepo.createVerificationCode({
+      id: codeId,
+      userId: scholarId,
+      purpose: "email_verify",
+      destination: scholarEmail,
+      codeHash: "code-hash",
+      createdAt: now,
+      expiresAt: now,
+    });
+
+    const latest = await authRepo.getLatestVerificationCode(scholarId, "email_verify");
+    expect(latest?.id).toBe(codeId);
+
+    const byHash = await authRepo.getVerificationCodeByHash("code-hash", "email_verify");
+    expect(byHash?.id).toBe(codeId);
   });
 
   it("persists published research items and searches them via PostgresSearchRepository", async () => {

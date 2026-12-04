@@ -33,7 +33,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        phoneNumber: "01799998888",
+        email: "self-promoter@example.com",
         displayName: "Self Promoter",
         password: "Password1",
         roles: ["admin", "scholar"],
@@ -62,7 +62,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
 
   it("invalidates access tokens immediately after logout", async () => {
     const session = await provisionUser({
-      phoneNumber: "01712340000",
+      email: "session-check@example.com",
       displayName: "Session Check",
       password: "Password1",
       locale: "bn-BD",
