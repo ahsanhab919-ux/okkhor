@@ -202,4 +202,20 @@ describe("security routes", () => {
     expect(response.status).toBe(200);
     expect(await repository.getDeviceById("d-extra")).toBeUndefined();
   });
+
+  it("refuses a breached new password with AUTH_PASSWORD_BREACHED", async () => {
+    const member = await persona("01712345678");
+
+    const response = await patchPasswordRoute(
+      jsonRequest(
+        "PATCH",
+        PASSWORD_URL,
+        { currentPassword: "Okkhor2026", newPassword: "password1" },
+        member.token,
+      ),
+    );
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as ErrorPayload).error.code).toBe("AUTH_PASSWORD_BREACHED");
+  });
 });

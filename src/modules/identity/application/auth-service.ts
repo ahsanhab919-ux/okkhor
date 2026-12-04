@@ -24,6 +24,7 @@ import {
 } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
 import {
   signAccessToken,
   signRefreshToken,
@@ -121,6 +122,16 @@ function parseSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown
     }
 
     throw error;
+  }
+}
+
+async function assertPasswordNotBreached(password: string): Promise<void> {
+  if (await checkPasswordBreached(password)) {
+    throw new AuthError(
+      "Choose a different password — this one has appeared in a known data breach.",
+      "AUTH_PASSWORD_BREACHED",
+      400,
+    );
   }
 }
 
@@ -449,6 +460,7 @@ export async function registerUser(
   options?: { deviceHash?: string },
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(registrationSchema, input);
+  await assertPasswordNotBreached(parsed.password);
 
   return createUserWithRoles(parsed, ["learner"], { verified: false, deviceHash: options?.deviceHash });
 }
@@ -1053,6 +1065,7 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
 
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
+  await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
   const record = await repository.getVerificationCodeByHash(hashOpaqueToken(parsed.token), "password_reset");
 
@@ -1268,6 +1281,7 @@ export async function changePassword(
   input: PasswordChangeInput,
 ): Promise<{ changed: true }> {
   const parsed = parseSchema(passwordChangeSchema, input);
+  await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
   const user = await repository.getUserById(actor.id);
 

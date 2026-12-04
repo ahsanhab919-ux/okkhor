@@ -35,7 +35,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
       body: JSON.stringify({
         email: "self-promoter@example.com",
         displayName: "Self Promoter",
-        password: "Password1",
+        password: "vX9!qLm2#Rw7pTz",
         roles: ["admin", "scholar"],
       }),
     });

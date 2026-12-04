@@ -318,4 +318,41 @@ describe("auth routes", () => {
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
   });
+
+  it("rejects a breached password at register and reset confirm", async () => {
+    const blockedRegister = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody({ password: "password1" })),
+    );
+
+    expect(blockedRegister.status).toBe(400);
+    expect(
+      ((await blockedRegister.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_PASSWORD_BREACHED");
+
+    await register(
+      jsonRequest(
+        "http://localhost/api/auth/register",
+        registerBody({ email: "reset-target@example.com", password: "vX9!qLm2#Rw7pTz" }),
+      ),
+    );
+
+    const requestResponse = await requestReset(
+      jsonRequest("http://localhost/api/auth/password-reset/request", {
+        email: "reset-target@example.com",
+      }),
+    );
+    const requestPayload = (await requestResponse.json()) as { resetTokenPreview: string };
+
+    const blockedReset = await confirmReset(
+      jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        token: requestPayload.resetTokenPreview,
+        newPassword: "password1",
+      }),
+    );
+
+    expect(blockedReset.status).toBe(400);
+    expect(
+      ((await blockedReset.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_PASSWORD_BREACHED");
+  });
 });
