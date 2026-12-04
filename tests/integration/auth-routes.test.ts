@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AUTH_RATE_LIMITS } from "@/src/modules/identity/application/auth-rate-limit";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -53,6 +53,11 @@ function patchRequest(url: string, body: unknown, cookie?: string) {
     }),
     cookie,
   );
+}
+
+function withCookie(request: NextRequest, name: string, value: string) {
+  request.cookies.set(name, value);
+  return request;
 }
 
 const MEMBER_EMAIL = "member@example.com";
@@ -119,13 +124,20 @@ describe("auth routes", () => {
   });
 
   it("logs in, refreshes the session, and logs out", async () => {
-    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
+    );
 
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
     const loginResponse = await login(
-      jsonRequest("http://localhost/api/auth/login", {
-        email: MEMBER_EMAIL,
-        password: MEMBER_PASSWORD,
-      }),
+      withCookie(
+        jsonRequest("http://localhost/api/auth/login", {
+          email: MEMBER_EMAIL,
+          password: MEMBER_PASSWORD,
+        }),
+        DEVICE_TOKEN_COOKIE,
+        String(deviceCookie),
+      ),
     );
 
     const refreshCookie = loginResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
