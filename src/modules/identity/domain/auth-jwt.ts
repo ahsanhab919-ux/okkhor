@@ -14,6 +14,7 @@ export async function signAccessToken(user: UserProfile, sessionId: string) {
   return jwt.sign(
     {
       phoneNumber: user.phoneNumber,
+      emailVerified: user.emailVerifiedAt !== undefined,
       roles: user.roles,
       sessionId,
       type: "access",
@@ -53,7 +54,8 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenClaim
     return {
       sub: payload.sub,
       sessionId: payload.sessionId,
-      phoneNumber: String(payload.phoneNumber),
+      phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
+      emailVerified: payload.emailVerified === true,
       roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
       type: "access",
     };
@@ -91,7 +93,8 @@ export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenC
     return {
       sub: payload.sub,
       sessionId: payload.sessionId,
-      phoneNumber: String(payload.phoneNumber),
+      phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
+      emailVerified: payload.emailVerified === true,
       roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
       type: "access",
     };
