@@ -24,6 +24,7 @@ import {
   profileEmailUpdateSchema,
   type ProfileUpdateInput,
   profileUpdateSchema,
+  type ProvisionedUser,
   type ProvisionUserInput,
   provisionUserSchema,
   type RegistrationInput,
@@ -143,7 +144,7 @@ async function getSessionOrThrow(sessionId: string) {
 }
 
 async function createUserWithRoles(
-  parsed: RegistrationInput | ProvisionUserInput,
+  parsed: RegistrationInput | ProvisionedUser,
   roles: UserRole[],
 ): Promise<AuthSuccess> {
   const repository = getAuthRepository();

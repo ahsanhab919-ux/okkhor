@@ -109,7 +109,10 @@ export const passwordChangeSchema = z.object({
 });
 
 export type RegistrationInput = z.infer<typeof registrationSchema>;
-export type ProvisionUserInput = z.infer<typeof provisionUserSchema>;
+/** Public provisioning input: `roles` is optional and defaults to `["learner"]` when omitted. */
+export type ProvisionUserInput = z.input<typeof provisionUserSchema>;
+/** The validated provisioning shape (post-parse), with `roles` defaulted and `locale` resolved. */
+export type ProvisionedUser = z.output<typeof provisionUserSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
