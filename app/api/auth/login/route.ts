@@ -4,17 +4,15 @@ import { authErrorResponse, authJson, getClientIdentifier, setAuthCookies } from
 import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import { loginUser } from "@/src/modules/identity/application/auth-service";
 
-import { normalizeBangladeshPhone } from "@/src/modules/identity/domain/phone-auth";
-
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
     await enforceAuthRateLimit("login", getClientIdentifier(request));
 
-    const body = (await request.json()) as { phoneNumber?: unknown };
-    if (typeof body?.phoneNumber === "string" && body.phoneNumber.trim()) {
-      await enforceAuthRateLimit("loginAccount", normalizeBangladeshPhone(body.phoneNumber));
+    const body = (await request.json()) as { email?: unknown };
+    if (typeof body?.email === "string" && body.email.trim()) {
+      await enforceAuthRateLimit("loginAccount", body.email.trim());
     }
 
     const result = await loginUser(body as Parameters<typeof loginUser>[0]);
