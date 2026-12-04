@@ -47,7 +47,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
     expect(body.user.roles).toEqual(["learner"]);
   });
 
-  it("refuses fallback or short AUTH_JWT_SECRET in production", () => {
+  it("requires a configured AUTH_JWT_SECRET and a 32-character minimum in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("AUTH_JWT_SECRET", "");
 

@@ -5,27 +5,29 @@ export const ACCESS_TOKEN_MAX_AGE_SECONDS = 60 * 15;
 export const REFRESH_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 export const PASSWORD_RESET_MAX_AGE_SECONDS = 60 * 15;
 
-const FALLBACK_JWT_SECRET = "okkhor-dev-secret-change-me-before-production";
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
+/**
+ * The JWT signing secret. There is no development fallback: a constant in the repository would let
+ * anyone forge a token against a deployed instance (audit L13, spec §6.7). Every environment must
+ * configure `AUTH_JWT_SECRET`; local development sets it in `.env.local`.
+ */
 export function getAuthSecret() {
   const configured = process.env.AUTH_JWT_SECRET?.trim();
 
-  if (configured) {
-    if (process.env.NODE_ENV === "production" && configured.length < MIN_PRODUCTION_SECRET_LENGTH) {
-      throw new Error(
-        `AUTH_JWT_SECRET must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters in production.`,
-      );
-    }
-
-    return configured;
+  if (!configured) {
+    throw new Error(
+      "AUTH_JWT_SECRET is required. Set it in the environment (for local development, add it to .env.local).",
+    );
   }
 
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_JWT_SECRET is required in production.");
+  if (process.env.NODE_ENV === "production" && configured.length < MIN_PRODUCTION_SECRET_LENGTH) {
+    throw new Error(
+      `AUTH_JWT_SECRET must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters in production.`,
+    );
   }
 
-  return FALLBACK_JWT_SECRET;
+  return configured;
 }
 
 export function getAuthSecretKey(): Uint8Array {
