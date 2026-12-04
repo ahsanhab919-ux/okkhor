@@ -90,7 +90,7 @@ export default async function AdminAiPage() {
     },
   ];
 
-  const items = await listContentItems();
+  const items = await listContentItems(viewer.actor);
   const published = items.filter((item) => item.status === "published");
   const summarized = published.filter((item) => item.summaryBn.trim().length > 0);
   const coveragePercent = published.length === 0 ? 0 : Math.round((summarized.length / published.length) * 100);

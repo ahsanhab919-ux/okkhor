@@ -26,9 +26,9 @@ export default async function ProfilePage() {
 
   const memberId = viewer.user.id;
   const locale = await getLocale();
-  const [profile, allItems, threads, savedCount] = await Promise.all([
+  const [profile, items, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
-    listContentItems(),
+    listContentItems({ id: memberId, roles: viewer.user.roles }),
     listThreadsByAuthor(memberId, { limit: 20 }),
     countSavedItems({ id: memberId, roles: viewer.user.roles }),
   ]);
@@ -36,10 +36,6 @@ export default async function ProfilePage() {
   if (!profile) {
     redirect("/auth?next=/profile");
   }
-
-  // The owner's own view includes their drafts, flagged with a status pill; another member never
-  // sees a draft (`member-profile-slice.md` §13 decision 4).
-  const items = allItems.filter((item) => item.authorId === memberId);
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),

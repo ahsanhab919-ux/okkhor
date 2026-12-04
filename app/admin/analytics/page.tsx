@@ -59,7 +59,7 @@ export default async function AdminAnalyticsPage() {
   }
 
   const [items, topics, categories, applications] = await Promise.all([
-    listContentItems(),
+    listContentItems(viewer.actor),
     listDistinctPublishedTags(),
     listDistinctCategories(),
     listApplicationsForReview(viewer.actor),

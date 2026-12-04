@@ -52,7 +52,7 @@ export default async function AdminOverviewPage() {
   }
 
   const [items, categories, reports, applications, batches] = await Promise.all([
-    listContentItems(),
+    listContentItems(viewer.actor),
     listDistinctCategories(),
     listModerationReports(viewer.actor, { limit: 50 }),
     listApplicationsForReview(viewer.actor),

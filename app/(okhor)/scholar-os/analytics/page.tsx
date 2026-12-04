@@ -73,18 +73,13 @@ export default async function AnalyticsScreenPage() {
     return null;
   }
 
-  const [allItems, threads, sessions, ranges, cohortRecords] = await Promise.all([
-    listContentItems(),
+  const [scopedItems, threads, sessions, ranges, cohortRecords] = await Promise.all([
+    listContentItems({ id: viewer.user.id, roles: viewer.user.roles }),
     listThreads({ limit: 50 }),
     listSessions({ limit: 50 }),
     loadAnalyticsRanges(),
     listWatchRetentionCohorts(),
   ]);
-
-  const isAdmin = viewer.user.roles.includes("admin");
-  const scopedItems = isAdmin
-    ? allItems
-    : allItems.filter((item) => item.authorId === viewer.user.id || item.status === "published");
 
   const tagCounts = new Map<string, number>();
 

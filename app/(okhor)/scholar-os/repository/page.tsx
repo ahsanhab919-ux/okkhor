@@ -26,9 +26,8 @@ export default async function RepositoryScreenPage() {
     return null;
   }
 
-  const allItems = await listContentItems();
   const isAdmin = viewer.user.roles.includes("admin");
-  const scopedItems = allItems.filter((item) => isAdmin || item.authorId === viewer.user.id);
+  const scopedItems = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles });
 
   const initialItems: ScholarOsRepositoryItem[] = scopedItems.map((item) => ({
     id: item.id,

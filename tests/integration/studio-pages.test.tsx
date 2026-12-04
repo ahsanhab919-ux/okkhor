@@ -85,7 +85,7 @@ function sessionUser(roles: UserRole[]) {
   };
 }
 
-async function signInAs(roles: UserRole[]): Promise<void> {
+async function signInAs(roles: UserRole[]): Promise<string> {
   const result = await registerUser({
     phoneNumber: "01712345678",
     displayName: "Dr. Studio Author",
@@ -104,6 +104,8 @@ async function signInAs(roles: UserRole[]): Promise<void> {
       }),
     ),
   );
+
+  return result.user.id;
 }
 
 describe("studio pages", () => {
@@ -118,7 +120,8 @@ describe("studio pages", () => {
   });
 
   it("lists every item status for the author with a link to create a new one", async () => {
-    await getMemoryContentRepository().createItem(studioItem({ id: "a" }));
+    const authorId = await signInAs(["scholar"]);
+    await getMemoryContentRepository().createItem(studioItem({ id: "a", authorId }));
 
     await renderServer(StudioPage());
 
@@ -126,6 +129,15 @@ describe("studio pages", () => {
     expect(screen.getByText("Seeded draft title")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New item/i })).toHaveAttribute("href", "/studio/new");
     expect(screen.getByRole("link", { name: /Open item/i })).toHaveAttribute("href", "/studio/a");
+  });
+
+  it("hides another author's draft from the studio list", async () => {
+    await signInAs(["scholar"]);
+    await getMemoryContentRepository().createItem(studioItem({ id: "b", authorId: "someone-else" }));
+
+    await renderServer(StudioPage());
+
+    expect(screen.queryByText("Seeded draft title")).toBeNull();
   });
 
   it("renders authoring content for a scholar inside the protected workspace", async () => {

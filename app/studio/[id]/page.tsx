@@ -8,6 +8,7 @@ import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content
 import { t } from "@/src/modules/experience/i18n";
 
 import { getLocale } from "../../i18n";
+import { getStudioViewer } from "../studio-session";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,11 @@ type StudioItemPageProps = {
 export default async function StudioItemPage({ params }: StudioItemPageProps) {
   const { id } = await params;
   const locale = await getLocale();
-  const item = await getContentItem(id).catch((error: unknown) => {
+  const viewer = await getStudioViewer();
+  const item = await getContentItem(
+    { id: viewer?.user.id ?? "", roles: viewer?.user.roles ?? [] },
+    id,
+  ).catch((error: unknown) => {
     if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
       notFound();
     }

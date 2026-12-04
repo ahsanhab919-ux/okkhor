@@ -99,7 +99,7 @@ export async function updateItemWithSummary(
   assertCanAuthor(actor);
 
   const validated = validateBeforeSummarize(updateItemSchema, body);
-  const existing = await getContentItem(id);
+  const existing = await getContentItem(actor, id);
 
   if (!actor.roles.includes("admin") && existing.authorId !== actor.id) {
     throw new ContentError(
