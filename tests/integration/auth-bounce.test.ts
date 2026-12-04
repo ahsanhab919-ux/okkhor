@@ -25,9 +25,12 @@ import { middleware, config } from "@/middleware";
 const BOUNCE_PATH = "/auth/bounce";
 
 describe("auth bounce", () => {
-  it("keeps the bounce route out of the matcher so it is reachable pre-session", () => {
-    expect(config.matcher).not.toContain(BOUNCE_PATH);
-    expect(config.matcher).not.toContain(`${BOUNCE_PATH}/:path*`);
+  it("uses a single catch-all matcher and passes the bounce route through as unprotected", async () => {
+    expect(config.matcher).toHaveLength(1);
+
+    const response = await middleware(new NextRequest("http://localhost/auth/bounce"));
+
+    expect(response.status).toBe(200);
   });
 
   it("redirects a cross-site top-level deep link to the same-site bounce hop", async () => {

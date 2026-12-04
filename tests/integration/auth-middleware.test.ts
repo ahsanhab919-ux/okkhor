@@ -23,7 +23,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
   };
 });
 
-import { middleware, config } from "@/middleware";
+import { middleware } from "@/middleware";
 
 describe("auth middleware", () => {
   beforeEach(() => {
@@ -58,8 +58,6 @@ describe("auth middleware", () => {
   });
 
   it("guards the members-only category browse route at the edge", async () => {
-    expect(config.matcher).toContain("/categories/:path*");
-
     const response = await middleware(new NextRequest("http://localhost/categories/General"));
 
     expect(response.status).toBe(307);
@@ -87,8 +85,6 @@ describe("auth middleware", () => {
   });
 
   it("guards /auth/verify at the edge and lets an unverified member reach it without a loop", async () => {
-    expect(config.matcher).toContain("/auth/verify");
-
     vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
       sub: "u-1",
       sessionId: "sess-1",
@@ -133,5 +129,111 @@ describe("auth middleware", () => {
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
 
     expect((await middleware(request)).status).toBe(200);
+  });
+});
+
+describe("edge-IP gate (L3)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects an edge-less request in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const response = await middleware(new NextRequest("http://localhost/community"));
+
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("EDGE_UNTRUSTED");
+  });
+
+  it("exempts the health probes", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect((await middleware(new NextRequest("http://localhost/api/health"))).status).toBe(200);
+    expect((await middleware(new NextRequest("http://localhost/api/health/ready"))).status).toBe(200);
+  });
+
+  it("admits a request carrying the edge IP", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const request = new NextRequest("http://localhost/community", {
+      headers: { "cf-connecting-ip": "203.0.113.7" },
+    });
+
+    expect((await middleware(request)).status).toBe(307);
+  });
+});
+
+describe("CSRF deny-by-default (L2)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("rejects a provenance-less POST in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const request = new NextRequest("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "cf-connecting-ip": "203.0.113.7" },
+    });
+    const response = await middleware(request);
+
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("CSRF_FORBIDDEN");
+  });
+
+  it("allow-lists the payment webhook and the CSP report collector", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const edge = { "cf-connecting-ip": "203.0.113.7" };
+
+    const webhook = await middleware(
+      new NextRequest("http://localhost/api/payments/webhooks/stripe", { method: "POST", headers: edge }),
+    );
+    expect(webhook.status).toBe(200);
+
+    const report = await middleware(
+      new NextRequest("http://localhost/api/csp-report", { method: "POST", headers: edge }),
+    );
+    expect(report.status).toBe(200);
+  });
+
+  it("stays permissive outside production", async () => {
+    const request = new NextRequest("http://localhost/api/auth/login", { method: "POST" });
+
+    expect((await middleware(request)).status).toBe(200);
+  });
+});
+
+describe("CSP header (L1)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("attaches a report-only CSP with a nonce to a document response", async () => {
+    const response = await middleware(new NextRequest("http://localhost/"));
+    const csp = response.headers.get("content-security-policy-report-only");
+
+    expect(csp).toContain("script-src 'self' 'nonce-");
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).toContain("report-uri /api/csp-report");
+    expect(csp).not.toBeNull();
+  });
+
+  it("uses the enforcing header name when CSP_MODE=enforce", async () => {
+    vi.stubEnv("CSP_MODE", "enforce");
+
+    const response = await middleware(new NextRequest("http://localhost/"));
+
+    expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(response.headers.get("content-security-policy-report-only")).toBeNull();
+  });
+
+  it("emits nothing when CSP_MODE=off", async () => {
+    vi.stubEnv("CSP_MODE", "off");
+
+    const response = await middleware(new NextRequest("http://localhost/"));
+
+    expect(response.headers.get("content-security-policy")).toBeNull();
+    expect(response.headers.get("content-security-policy-report-only")).toBeNull();
   });
 });
