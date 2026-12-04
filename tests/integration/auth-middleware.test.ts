@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 import { NextRequest } from "next/server";
 
-import { registerUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
 vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
@@ -54,5 +54,37 @@ describe("auth middleware", () => {
     expect(response.headers.get("location")).toContain(
       `next=${encodeURIComponent("/categories/General")}`,
     );
+  });
+
+  it("redirects a non-admin token away from /admin", async () => {
+    const request = new NextRequest("http://localhost/admin");
+    request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
+    const response = await middleware(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth");
+  });
+
+  it("redirects a non-admin token away from /admin-console", async () => {
+    const request = new NextRequest("http://localhost/admin-console");
+    request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
+    const response = await middleware(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth");
+  });
+
+  it("admits an admin token to /admin", async () => {
+    vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
+      sub: "u-admin",
+      sessionId: "sess-admin",
+      phoneNumber: "+8801712345678",
+      roles: ["admin"],
+      type: "access" as const,
+    });
+    const request = new NextRequest("http://localhost/admin");
+    request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
+
+    expect((await middleware(request)).status).toBe(200);
   });
 });

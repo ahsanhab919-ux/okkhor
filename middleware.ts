@@ -85,7 +85,20 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    await verifyAccessTokenEdge(accessToken);
+    const claims = await verifyAccessTokenEdge(accessToken);
+
+    // The edge sees the JWT only — no revocation check. A token minted before a role grant lacks
+    // `admin` for up to the 15-minute access-token TTL; the server-side gate stays authoritative.
+    const { pathname } = request.nextUrl;
+    const isAdminArea =
+      pathname === "/admin" ||
+      pathname.startsWith("/admin/") ||
+      pathname === "/admin-console" ||
+      pathname.startsWith("/admin-console/");
+
+    if (isAdminArea && !claims.roles.includes("admin")) {
+      return redirectToAuth(request);
+    }
 
     return NextResponse.next();
   } catch {
