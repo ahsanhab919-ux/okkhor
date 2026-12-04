@@ -37,6 +37,17 @@ describe("auth middleware", () => {
     expect(response.headers.get("location")).toContain("/auth");
   });
 
+  it("sends a cross-site deep link to the same-site bounce hop, not straight to /auth", async () => {
+    const request = new NextRequest("http://localhost/community", {
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    const response = await middleware(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth/bounce");
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+  });
+
   it("allows authenticated requests through", async () => {
     const request = new NextRequest("http://localhost/community");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");

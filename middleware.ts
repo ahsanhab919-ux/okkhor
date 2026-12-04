@@ -114,11 +114,26 @@ export async function middleware(request: NextRequest) {
   }
 }
 
+/** A top-level navigation that arrived from another site (2d §6.6) — its Strict cookies are absent. */
+function isCrossSiteNavigation(request: NextRequest): boolean {
+  return request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site";
+}
+
 function redirectToAuth(request: NextRequest) {
   const url = request.nextUrl.clone();
-  const authUrl = new URL("/auth", url.origin);
+  const next = `${url.pathname}${url.search}`;
 
-  authUrl.searchParams.set("next", `${url.pathname}${url.search}`);
+  // With `SameSite=Strict` on every auth cookie, a top-level cross-site deep link arrives without
+  // them. Route it through the same-site bounce hop so the follow-up navigation presents the cookie;
+  // `/auth/bounce` is not in the matcher, so it is reachable pre-session and cannot loop (2d §6.6).
+  if (isCrossSiteNavigation(request)) {
+    const bounceUrl = new URL("/auth/bounce", url.origin);
+    bounceUrl.searchParams.set("next", next);
+    return NextResponse.redirect(bounceUrl);
+  }
+
+  const authUrl = new URL("/auth", url.origin);
+  authUrl.searchParams.set("next", next);
 
   return NextResponse.redirect(authUrl);
 }
