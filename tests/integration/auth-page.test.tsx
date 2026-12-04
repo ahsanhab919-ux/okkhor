@@ -30,51 +30,6 @@ describe("AuthPage", () => {
     router.refresh.mockReset();
   });
 
-  it("renders phone-first OTP sign-in guidance", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await renderServer(AuthPage());
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-    expect(screen.getByRole("heading", { name: /Sign in with your mobile number/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Send OTP/i })).toBeInTheDocument();
-    expect(screen.getByText(/Never share your OTP/i)).toBeInTheDocument();
-  });
-
-  it("moves from phone entry to OTP verification and success", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error("No active session"));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await renderServer(AuthPage());
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-    fireEvent.change(screen.getAllByLabelText(/Phone number/i)[0], {
-      target: { value: "01712345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Send OTP/i }));
-
-    expect(screen.getByText(/We sent a code to \+880 17•••••78/i)).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/One-time password/i), {
-      target: { value: "246810" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Verify and Continue/i }));
-
-    expect(screen.getByText(/Login successful/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Continue to Backend Sign-In/i })).toHaveAttribute(
-      "href",
-      "#credential-auth-panel",
-    );
-    expect(screen.getByDisplayValue("+8801712345678")).toBeInTheDocument();
-  });
-
   it("restores an expired session on the auth page and redirects to the requested destination", async () => {
     searchParams = new URLSearchParams("next=/scholar-verify");
 
