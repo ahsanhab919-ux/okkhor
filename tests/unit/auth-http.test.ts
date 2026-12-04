@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { vi } from "vitest";
 
 import {
@@ -11,6 +11,7 @@ import {
   clearAuthCookies,
   clearDeviceCookie,
   clearStepUpCookie,
+  getClientIdentifier,
   setAuthCookies,
   setDeviceCookie,
   setStepUpCookie,
@@ -102,5 +103,33 @@ describe("auth http cookies", () => {
 
     expect(pathOf(cookieFor(response, DEVICE_TOKEN_COOKIE))).toBe("/");
     expect(pathOf(cookieFor(response, STEPUP_TOKEN_COOKIE))).toBe("/api/auth");
+  });
+});
+
+describe("getClientIdentifier", () => {
+  it("prefers cf-connecting-ip, then x-real-ip, then the unknown sentinel", () => {
+    expect(
+      getClientIdentifier(
+        new NextRequest("http://localhost/", {
+          headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "198.51.100.9" },
+        }),
+      ),
+    ).toBe("203.0.113.7");
+
+    expect(
+      getClientIdentifier(
+        new NextRequest("http://localhost/", { headers: { "x-real-ip": "198.51.100.9" } }),
+      ),
+    ).toBe("198.51.100.9");
+
+    expect(getClientIdentifier(new NextRequest("http://localhost/"))).toBe("unknown");
+  });
+
+  it("never trusts the client-controllable x-forwarded-for header", () => {
+    const request = new NextRequest("http://localhost/", {
+      headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
+    });
+
+    expect(getClientIdentifier(request)).toBe("unknown");
   });
 });
