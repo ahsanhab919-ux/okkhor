@@ -1,8 +1,10 @@
 import type { Pool } from "pg";
 
 import type {
+  AuthDeviceRecord,
   AuthRepository,
   AuthSessionRecord,
+  SessionRevokeReason,
   UserRole,
   UserRecord,
   VerificationCodeRecord,
@@ -29,10 +31,24 @@ type PostgresUserRow = {
 type PostgresSessionRow = {
   id: string;
   user_id: string;
+  family_id: string;
+  parent_session_id: string | null;
+  device_id: string | null;
   refresh_token_hash: string;
   created_at: string;
+  last_seen_at: string;
   expires_at: string;
+  rotated_at: string | null;
   revoked_at: string | null;
+  revoke_reason: string | null;
+};
+
+type PostgresDeviceRow = {
+  id: string;
+  user_id: string;
+  device_hash: string;
+  created_at: string;
+  last_seen_at: string;
 };
 
 type PostgresVerificationCodeRow = {
@@ -72,10 +88,26 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
   return {
     id: row.id,
     userId: row.user_id,
+    familyId: row.family_id,
+    parentSessionId: row.parent_session_id ?? undefined,
+    deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
     createdAt: row.created_at,
+    lastSeenAt: row.last_seen_at,
     expiresAt: row.expires_at,
-    revokedAt: row.revoked_at || undefined,
+    rotatedAt: row.rotated_at ?? undefined,
+    revokedAt: row.revoked_at ?? undefined,
+    revokeReason: (row.revoke_reason ?? undefined) as SessionRevokeReason | undefined,
+  };
+}
+
+function mapDeviceRow(row: PostgresDeviceRow): AuthDeviceRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    deviceHash: row.device_hash,
+    createdAt: row.created_at,
+    lastSeenAt: row.last_seen_at,
   };
 }
 
@@ -217,33 +249,93 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows[0] ? mapSessionRow(result.rows[0]) : undefined;
     },
-    async createSession(session) {
+    createSession: async (record) => {
       await pool.query(
-        `
-          INSERT INTO auth_sessions (
-            id,
-            user_id,
-            refresh_token_hash,
-            created_at,
-            expires_at,
-            revoked_at
-          ) VALUES ($1, $2, $3, $4, $5, $6)
-        `,
-        [session.id, session.userId, session.refreshTokenHash, session.createdAt, session.expiresAt, session.revokedAt ?? null],
+        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          record.id,
+          record.userId,
+          record.familyId,
+          record.parentSessionId ?? null,
+          record.deviceId ?? null,
+          record.refreshTokenHash,
+          record.createdAt,
+          record.lastSeenAt,
+          record.expiresAt,
+          record.rotatedAt ?? null,
+          record.revokedAt ?? null,
+          record.revokeReason ?? null,
+        ],
       );
     },
-    async updateSession(session) {
+    updateSession: async (record) => {
       await pool.query(
-        `
-          UPDATE auth_sessions
-          SET user_id = $2,
-              refresh_token_hash = $3,
-              created_at = $4,
-              expires_at = $5,
-              revoked_at = $6
-          WHERE id = $1
-        `,
-        [session.id, session.userId, session.refreshTokenHash, session.createdAt, session.expiresAt, session.revokedAt ?? null],
+        `UPDATE auth_sessions
+         SET refresh_token_hash = $2, last_seen_at = $3, expires_at = $4, rotated_at = $5, revoked_at = $6, revoke_reason = $7
+         WHERE id = $1`,
+        [
+          record.id,
+          record.refreshTokenHash,
+          record.lastSeenAt,
+          record.expiresAt,
+          record.rotatedAt ?? null,
+          record.revokedAt ?? null,
+          record.revokeReason ?? null,
+        ],
+      );
+    },
+    rotateSession: async (record) => {
+      const result = await pool.query(
+        `UPDATE auth_sessions
+         SET rotated_at = $2, last_seen_at = $3
+         WHERE id = $1 AND rotated_at IS NULL AND revoked_at IS NULL`,
+        [record.id, record.rotatedAt ?? null, record.lastSeenAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    revokeSessionsByFamilyId: async (familyId, reason) => {
+      await pool.query(
+        `UPDATE auth_sessions
+         SET revoked_at = now()::text, revoke_reason = $2
+         WHERE family_id = $1 AND revoked_at IS NULL`,
+        [familyId, reason],
+      );
+    },
+    getDeviceByUserAndHash: async (userId, deviceHash) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE user_id = $1 AND device_hash = $2",
+        [userId, deviceHash],
+      );
+      const row = result.rows[0];
+      return row ? mapDeviceRow(row) : undefined;
+    },
+    getDeviceById: async (id) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE id = $1",
+        [id],
+      );
+      const row = result.rows[0];
+      return row ? mapDeviceRow(row) : undefined;
+    },
+    createDevice: async (record) => {
+      await pool.query(
+        `INSERT INTO auth_devices (id, user_id, device_hash, created_at, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [record.id, record.userId, record.deviceHash, record.createdAt, record.lastSeenAt],
+      );
+    },
+    touchDevice: async (id, lastSeenAt) => {
+      await pool.query("UPDATE auth_devices SET last_seen_at = $2 WHERE id = $1", [id, lastSeenAt]);
+    },
+    deleteDevice: async (id) => {
+      await pool.query("DELETE FROM auth_devices WHERE id = $1", [id]);
+    },
+    deleteDevicesByUserId: async (userId, exceptDeviceId) => {
+      await pool.query(
+        "DELETE FROM auth_devices WHERE user_id = $1 AND id <> COALESCE($2, '')",
+        [userId, exceptDeviceId ?? null],
       );
     },
     async listSessionsByUserId(userId) {
