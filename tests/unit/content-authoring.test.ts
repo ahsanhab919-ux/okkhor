@@ -60,6 +60,16 @@ describe("content input schemas", () => {
     expect(createItemSchema.safeParse({ ...base, status: "published" }).success).toBe(false);
     expect(updateItemSchema.safeParse({ status: "under_review" }).success).toBe(false);
   });
+
+  it("caps each tag at 50 characters and the count at 20", () => {
+    const base = { title: "T", abstract: "A", summaryBn: "S" };
+
+    expect(createItemSchema.safeParse({ ...base, tags: ["x".repeat(50)] }).success).toBe(true);
+    expect(createItemSchema.safeParse({ ...base, tags: ["x".repeat(51)] }).success).toBe(false);
+    expect(
+      createItemSchema.safeParse({ ...base, tags: Array.from({ length: 21 }, () => "t") }).success,
+    ).toBe(false);
+  });
 });
 
 describe("canAuthor", () => {

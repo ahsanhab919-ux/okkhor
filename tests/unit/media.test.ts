@@ -121,6 +121,11 @@ describe("media schemas", () => {
     expect(updateAssetSchema.safeParse({ tags: ["archaeology"] }).success).toBe(true);
     expect(updateAssetSchema.safeParse({ kind: "not-a-kind" }).success).toBe(false);
   });
+
+  it("caps each tag at 50 characters", () => {
+    expect(updateAssetSchema.safeParse({ tags: ["x".repeat(50)] }).success).toBe(true);
+    expect(updateAssetSchema.safeParse({ tags: ["x".repeat(51)] }).success).toBe(false);
+  });
 });
 
 describe("media configuration", () => {

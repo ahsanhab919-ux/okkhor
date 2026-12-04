@@ -8,7 +8,9 @@ const reviewStatusSchema = z.enum(["under_review", "published", "changes_request
   message: "A review outcome must be under_review, published, or changes_requested.",
 });
 
-const tagsSchema = z.array(z.string().trim().min(1)).max(20);
+const tagsSchema = z
+  .array(z.string().trim().min(1).max(50, "A tag is too long."))
+  .max(20, "Too many tags.");
 
 /**
  * When supplied, the Bangla summary must be non-empty and within the length cap. It is optional
