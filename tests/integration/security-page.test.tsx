@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import SecuritySettingsPage from "@/app/settings/security/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SecurityWorkbench } from "@/src/modules/identity/ui/security-workbench";
 import { renderServer } from "@/tests/support/render-server";
@@ -25,7 +25,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signIn() {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

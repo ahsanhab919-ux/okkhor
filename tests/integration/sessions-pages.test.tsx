@@ -8,7 +8,7 @@ import SessionsPage from "@/app/sessions/page";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar, Icon } from "@/src/modules/experience/ui";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
   getMemorySessionRepository,
@@ -46,7 +46,7 @@ function sessionUser(roles: string[], id: string) {
 }
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

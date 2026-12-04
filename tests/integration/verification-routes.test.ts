@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
@@ -50,7 +50,7 @@ function applicationContext(id: string) {
 }
 
 async function persona(roles: UserRole[], phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Applicant Persona",
     password: "Okkhor2026",

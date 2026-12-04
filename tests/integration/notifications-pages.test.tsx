@@ -6,7 +6,7 @@ import NotificationsLayout from "@/app/notifications/layout";
 import NotificationsPage from "@/app/notifications/page";
 import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar } from "@/src/modules/experience/ui";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
@@ -44,7 +44,7 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import ScholarVerifyPage from "@/app/scholar-verify/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
@@ -40,7 +40,7 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Dr. Nadia Islam",
     password: "Okkhor2026",

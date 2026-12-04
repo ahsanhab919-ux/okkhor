@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { PATCH as patchPaymentsRoute, POST as postPaymentsRoute } from "@/app/api/payments/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -31,7 +31,7 @@ function jsonRequest(method: "POST" | "PATCH", body?: unknown, token?: string) {
 }
 
 async function persona(phoneNumber: string, roles: UserRole[]) {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Payments Administrator",
     password: "Okkhor2026",

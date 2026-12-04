@@ -12,7 +12,7 @@ import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/m
 import { AdminCommunicationsConsoleScreen } from "@/src/modules/experience/ui/admin-console/admin-communications-screen";
 import { GlobalSearchOverlay } from "@/src/modules/experience/ui/consumer/global-search-overlay";
 import { ScholarOsChromeProvider } from "@/src/modules/experience/ui/scholar-os/scholar-os-chrome";
-import { listVerifiedScholars, registerUser } from "@/src/modules/identity/application/auth-service";
+import { listVerifiedScholars, provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
@@ -38,7 +38,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
   });
 
   it("serves public published-only hits on GET /api/archive/search without auth", async () => {
-    const author = await registerUser({
+    const author = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Dr. Archive Author",
       password: "Okkhor2026",
@@ -181,14 +181,14 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
   });
 
   it("listVerifiedScholars excludes pure admin accounts and never exposes admin role badges", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01711111111",
       displayName: "Platform Admin",
       password: "Okkhor2026",
       locale: "bn-BD",
       roles: ["admin"],
     });
-    const scholar = await registerUser({
+    const scholar = await provisionUser({
       phoneNumber: "01722222222",
       displayName: "Dr. Verified Scholar",
       password: "Okkhor2026",
@@ -239,14 +239,14 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
   });
 
   it("admin roles route projects without PII, returns 404 on unknown target, and blocks self-admin revocation", async () => {
-    const admin = await registerUser({
+    const admin = await provisionUser({
       phoneNumber: "01733333333",
       displayName: "Root Admin",
       password: "Okkhor2026",
       locale: "bn-BD",
       roles: ["admin"],
     });
-    const member = await registerUser({
+    const member = await provisionUser({
       phoneNumber: "01744444444",
       displayName: "Member One",
       password: "Okkhor2026",

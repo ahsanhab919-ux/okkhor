@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -44,7 +44,7 @@ function context(id: string) {
 }
 
 async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Ingestion Operator",
     password: "Okkhor2026",

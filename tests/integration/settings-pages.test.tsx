@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import SettingsLayout from "@/app/settings/layout";
 import SettingsPage from "@/app/settings/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createDefaultPreferences } from "@/src/modules/settings/domain/settings-config";
@@ -42,7 +42,7 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

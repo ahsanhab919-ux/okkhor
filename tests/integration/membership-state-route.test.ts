@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { GET as membershipStateRoute } from "@/app/api/membership/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
@@ -20,7 +20,7 @@ function stateRequest(token?: string) {
 }
 
 async function learner() {
-  return registerUser({
+  return provisionUser({
     phoneNumber: "01710000011",
     displayName: "Viewer",
     password: "Okkhor2026",

@@ -7,7 +7,7 @@ import SearchPage from "@/app/search/page";
 import { getMemoryCommunityRepository, resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { t } from "@/src/modules/experience/i18n";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SearchForm } from "@/src/modules/search/ui/search-form";
 import { renderServer } from "@/tests/support/render-server";
@@ -40,7 +40,7 @@ function sessionUser(id: string) {
 }
 
 async function seed() {
-  const author = await registerUser({
+  const author = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Search Member",
     password: "Okkhor2026",
@@ -89,7 +89,7 @@ describe("search pages", () => {
   });
 
   it("uses the session-backed workspace chrome", async () => {
-    const result = await registerUser({
+    const result = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",

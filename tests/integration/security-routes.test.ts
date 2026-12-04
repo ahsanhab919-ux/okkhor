@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { PATCH as patchPasswordRoute } from "@/app/api/auth/password/route";
 import { DELETE as deleteSessionRoute } from "@/app/api/auth/sessions/[id]/route";
 import { GET as getSessionsRoute } from "@/app/api/auth/sessions/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { AuthSessionRecord } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
@@ -45,7 +45,7 @@ function extraSession(id: string, userId: string): AuthSessionRecord {
 }
 
 async function persona(phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Security Member",
     password: "Okkhor2026",

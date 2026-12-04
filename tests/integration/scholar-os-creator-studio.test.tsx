@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import CreatorStudioScreenPage from "@/app/(okhor)/scholar-os/creator-studio/page";
 import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
