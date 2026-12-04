@@ -2,6 +2,11 @@
 
 exports.shorthands = undefined;
 
+// (2d) Refresh-token reuse detection must still find rotated/revoked `auth_sessions` rows, so this
+// job must retain them for at least this long. No scheduled statement here deletes those rows; the
+// weekly report only reads them.
+exports.SESSION_ROW_RETENTION_DAYS = 30;
+
 // P5 Task 13 — proactive maintenance on the managed Supabase primary.
 //
 // pg_cron installs in the `postgres` database and its jobs are owned by the role that scheduled
