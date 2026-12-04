@@ -76,6 +76,15 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
 - outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
 
+### `PASSWORD_BREACH_DRIVER`
+
+- supported values: `local`, `hibp`
+- selects the breached-password check the identity module runs on `registerUser`, `confirmPasswordReset`, and `changePassword`
+- `local` (the default; any other value falls back to `local`) uses only the bundled offline denylist — a roughly 10,000-entry common/breached-password set normalized with NFKC + lowercase
+- `hibp` additionally queries the Pwned Passwords range API (`https://api.pwnedpasswords.com/range/`) with k-anonymity: only the first 5 hex characters of `SHA-1(password)` leave the server and the remaining suffix is matched locally
+- the online layer is fail-open — a timeout (2.5 s, `AbortController`), a network error, or a non-2xx response accepts the password and logs `[security] password_breach_check_failed`; the offline denylist has already run
+- a refused password returns HTTP 400 with code `AUTH_PASSWORD_BREACHED`; the trusted `provisionUser`/seed path is not checked
+
 ### `CONTENT_STORAGE_DRIVER`
 
 - supported values: `auto`, `memory`, `postgres`
