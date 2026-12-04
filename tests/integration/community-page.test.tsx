@@ -12,7 +12,7 @@ import {
   resetCommunityStoreForTesting,
 } from "@/src/modules/community/infrastructure/community-store";
 import { ThreadForm } from "@/src/modules/community/ui/thread-form";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
 vi.mock("next/headers", () => ({
@@ -65,7 +65,7 @@ describe("community pages", () => {
   });
 
   it("renders the community hub inside the session-backed workspace chrome", async () => {
-    const result = await registerUser({
+    const result = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -111,7 +111,7 @@ describe("community pages", () => {
   });
 
   it("labels a discussion with its author when the member is known", async () => {
-    const result = await registerUser({
+    const result = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",

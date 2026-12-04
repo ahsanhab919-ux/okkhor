@@ -3,7 +3,7 @@ import { vi } from "vitest";
 
 import { getContentItem, listPublishedItems } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -41,7 +41,7 @@ function itemContext(id: string) {
 }
 
 async function accessTokenFor(roles: UserRole[]) {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Studio Author",
     password: "Okkhor2026",

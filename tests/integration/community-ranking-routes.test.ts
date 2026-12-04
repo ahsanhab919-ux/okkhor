@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { GET as listThreadsRoute, POST as createThreadRoute } from "@/app/api/community/threads/route";
 import { POST as voteRoute } from "@/app/api/community/threads/[id]/vote/route";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
@@ -36,7 +36,7 @@ function threadContext(id: string) {
 }
 
 async function persona(phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Community Member",
     password: "Okkhor2026",

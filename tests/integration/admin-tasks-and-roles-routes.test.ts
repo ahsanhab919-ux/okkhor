@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/admin/tasks/route";
 import { POST as grantRoleRoute } from "@/app/api/admin/users/[id]/roles/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetTaskStoreForTesting } from "@/src/modules/tasks/infrastructure/task-store";
@@ -26,14 +26,14 @@ describe("admin tasks & role grant API routes", () => {
   });
 
   it("enforces admin auth on /api/admin/tasks and supports CRUD", async () => {
-    const learner = await registerUser({
+    const learner = await provisionUser({
       phoneNumber: "01710000111",
       displayName: "Learner User",
       password: "Password1",
       locale: "bn-BD",
       roles: ["learner"],
     });
-    const admin = await registerUser({
+    const admin = await provisionUser({
       phoneNumber: "01710000222",
       displayName: "Admin User",
       password: "Password1",
@@ -78,14 +78,14 @@ describe("admin tasks & role grant API routes", () => {
   });
 
   it("enforces admin-only role grants on POST /api/admin/users/[id]/roles", async () => {
-    const learner = await registerUser({
+    const learner = await provisionUser({
       phoneNumber: "01710000333",
       displayName: "Target Learner",
       password: "Password1",
       locale: "bn-BD",
       roles: ["learner"],
     });
-    const admin = await registerUser({
+    const admin = await provisionUser({
       phoneNumber: "01710000444",
       displayName: "Platform Admin",
       password: "Password1",

@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import RootArchiveHomePage from "@/app/(okhor)/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
@@ -44,7 +44,7 @@ describe("RootArchiveHomePage (/)", () => {
   });
 
   it("renders the new Consumer Archive experience for unauthenticated visitors", async () => {
-    const admin = await registerUser({
+    const admin = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Dr. Samira Karim",
       password: "Okkhor2026",
@@ -76,7 +76,7 @@ describe("RootArchiveHomePage (/)", () => {
   });
 
   it("redirects signed-in members directly to /home", async () => {
-    const member = await registerUser({
+    const member = await provisionUser({
       phoneNumber: "01799999999",
       displayName: "Signed In Reader",
       password: "Okkhor2026",

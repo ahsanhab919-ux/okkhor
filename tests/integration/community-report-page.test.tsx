@@ -10,7 +10,7 @@ import CommunityThreadPage from "@/app/community/[id]/page";
 import { getMemoryCommunityRepository, resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { ReportControls } from "@/src/modules/community/ui/report-controls";
 import { ReportTriageControls } from "@/src/modules/community/ui/report-triage-controls";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

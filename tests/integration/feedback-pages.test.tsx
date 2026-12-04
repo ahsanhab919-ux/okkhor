@@ -6,7 +6,7 @@ import { renderServer } from "@/tests/support/render-server";
 
 import FeedbackLayout from "@/app/feedback/layout";
 import FeedbackPage from "@/app/feedback/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { FeedbackForm } from "@/src/modules/feedback/ui/feedback-form";
@@ -42,7 +42,7 @@ function sessionUser(roles: UserRole[], id: string, email?: string) {
 }
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

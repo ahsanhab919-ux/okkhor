@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import InboxPage from "@/app/(okhor)/inbox/page";
 import { inboxLabels, toInboxItems } from "@/app/(okhor)/inbox/inbox-copy";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
 import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signInAs(): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

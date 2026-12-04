@@ -7,7 +7,7 @@ import { createAnnouncement } from "@/src/modules/communications/application/ann
 import type { Announcement } from "@/src/modules/communications/domain/announcement-types";
 import { resetAnnouncementStoreForTesting } from "@/src/modules/communications/infrastructure/announcement-store";
 import { BroadcastCenterConsole } from "@/src/modules/communications/ui/broadcast-center-console";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
@@ -43,7 +43,7 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

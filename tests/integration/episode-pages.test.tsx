@@ -8,7 +8,7 @@ import {
   getMemoryEpisodeRepository,
   resetEpisodeStoreForTesting,
 } from "@/src/modules/episodes/infrastructure/episode-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 
 /** Seeds a published paper and a published free episode that links it, mirroring `db:seed:episode`. */
 async function seedPublishedEpisode() {
-  const admin = await registerUser({
+  const admin = await provisionUser({
     phoneNumber: "01712345678",
     displayName: "Dr. Samira Karim",
     password: "Okkhor2026",

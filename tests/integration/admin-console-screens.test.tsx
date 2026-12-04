@@ -14,7 +14,7 @@ import AdminConsoleSettingsPage from "@/app/(okhor)/admin-console/settings/page"
 import AdminConsoleTasksPage from "@/app/(okhor)/admin-console/tasks/page";
 import AdminConsoleUploadPage from "@/app/(okhor)/admin-console/upload/page";
 import AdminConsoleUsersPage from "@/app/(okhor)/admin-console/users/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { createAdminTask } from "@/src/modules/tasks/application/task-service";
@@ -54,7 +54,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
       "NEXT_REDIRECT:/auth?next=%2Fadmin-console",
     );
 
-    const scholar = await registerUser({
+    const scholar = await provisionUser({
       phoneNumber: "01718880001",
       displayName: "Scholar Only",
       password: "Password1",
@@ -69,7 +69,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
   });
 
   it("renders all 11 Admin Console screens for an authenticated administrator", async () => {
-    const admin = await registerUser({
+    const admin = await provisionUser({
       phoneNumber: "01718880002",
       displayName: "Chief Governance Admin",
       password: "Password1",

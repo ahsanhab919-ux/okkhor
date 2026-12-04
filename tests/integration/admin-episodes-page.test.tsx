@@ -8,7 +8,7 @@ import { createContentItem, reviewContentItem } from "@/src/modules/content/appl
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
 
 /** Seeds a published source paper and an editable episode draft, mirroring the editorial workflow. */
 async function seedDraftEpisode(): Promise<void> {
-  const admin = await registerUser({
+  const admin = await provisionUser({
     phoneNumber: "01718880010",
     displayName: "Chief Governance Admin",
     password: "Password1",
@@ -69,7 +69,7 @@ async function seedDraftEpisode(): Promise<void> {
 }
 
 async function signInAsLearner(): Promise<void> {
-  const learner = await registerUser({
+  const learner = await provisionUser({
     phoneNumber: "01718880011",
     displayName: "Curious Learner",
     password: "Password1",

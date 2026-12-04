@@ -4,7 +4,7 @@ import { GET as getEpisode } from "@/app/api/episodes/[id]/route";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
@@ -55,7 +55,7 @@ function seedEpisode(id: string, accessLevel: "free" | "members_only"): Episode 
 }
 
 async function memberWithAccess(phoneNumber = "01710000021") {
-  const session = await registerUser({
+  const session = await provisionUser({
     phoneNumber,
     displayName: "Member",
     password: "Okkhor2026",
@@ -94,7 +94,7 @@ describe("episode detail access gating", () => {
 
   it("locks a members-only episode for a signed-in member without an active membership", async () => {
     await getEpisodeRepository().saveEpisode(seedEpisode("ep-locked", "members_only"));
-    const session = await registerUser({
+    const session = await provisionUser({
       phoneNumber: "01710000022",
       displayName: "Free viewer",
       password: "Okkhor2026",

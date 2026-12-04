@@ -4,7 +4,7 @@ import { GET as masterPlaylist } from "@/app/api/media/hls/[episodeId]/master.m3
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
@@ -104,7 +104,7 @@ describe("HLS master-playlist route", () => {
     await getEpisodeRepository().saveEpisode(episode);
     await storeMaster(episode);
 
-    const session = await registerUser({
+    const session = await provisionUser({
       phoneNumber: "01710000031",
       displayName: "Member",
       password: "Okkhor2026",
