@@ -3,11 +3,15 @@
 Operational runbook for the two-role database model and row level security (RLS) on
 Supabase Postgres. Introduced by the P1 database-security-foundation plan.
 
-> **Status (2026-12-03).** The `okkhor_app` role, the connection- and role-level timeouts and the
-> `pg_cron` maintenance jobs are applied by migrations `20261203140000_*`, `20261203210000_*` and
-> `20261203220000_*`. RLS enablement, the `okkhor_app` policies and the `anon`/`authenticated`
-> lock-down land with the remaining P1 database-security migrations, so the access-enforcement
-> sections below describe that target model.
+> **Status (2026-12-05).** The model below is **fully applied**: the `okkhor_app` role
+> (`20261203140000_*`), the per-table policies (`20261203160000_*`, consolidated by
+> `20261203170000_*`), the `anon`/`authenticated` lock-down, the connection- and role-level timeouts
+> (`20261203210000_*`) and the `pg_cron` maintenance jobs (`20261203220000_*`) are all migrated, and
+> `tests/postgres/rls-access-control.test.ts` passes green against the local stack. Two corrective
+> migrations close gaps found while writing that test: `20261204140000_*` re-scopes the `auth_devices`
+> policy and revokes the API-role grants on `auth_devices`/`auth_verification_codes`, and
+> `20261204150000_*` removes `anon`/`authenticated` from the owner's `public` default privileges so
+> future tables cannot silently re-expose themselves.
 
 ## Role model
 
@@ -35,10 +39,13 @@ only set `DATABASE_URL`); the production compose runs its one-shot `migrate` ser
 
 ## How access is enforced
 
-Every business table has RLS **enabled** and its own policies:
+Every business table has RLS **enabled** and one consolidated policy:
 
-- `"<table>_app_read"` — `FOR SELECT TO okkhor_app USING (true)`.
-- `"<table>_app_write"` — `FOR ALL TO okkhor_app USING (true) WITH CHECK (true)`.
+- `"<table>_app_all"` — `FOR ALL TO okkhor_app USING (true) WITH CHECK (true)`.
+
+The original design split this into `"<table>_app_read"` (`FOR SELECT`) and `"<table>_app_write"`
+(`FOR ALL`); `20261203170000_consolidate_app_policies.cjs` folded the read policy into the single
+`FOR ALL` policy (which already covers reads) and renamed the survivor to `_app_all`.
 
 Because `okkhor_app` is `NOBYPASSRLS`, it can only touch a table if a policy grants it. `anon`
 and `authenticated` hold no grants, so every request through the Supabase API surface is denied.
@@ -48,10 +55,14 @@ plus a read grant for the app).
 Enforcement is verified continuously by
 [`tests/postgres/rls-access-control.test.ts`](../../tests/postgres/rls-access-control.test.ts):
 
-- `okkhor_app` exists and has `SELECT` on a business table.
+- `okkhor_app` exists as a least-privilege `NOBYPASSRLS` login role.
 - No public business table is missing RLS.
-- `anon` is denied `SELECT`.
-- At least one `okkhor_app` policy exists on each protected table.
+- Every business table has an `okkhor_app` policy and `SELECT`.
+- `anon` and `authenticated` hold no grants on any business table.
+- The owner's `public` default privileges exclude `anon`/`authenticated`.
+- `okkhor_app` can read through its policy while `anon` is denied at the grant layer (the live
+  session is exercised only against the local stack, where a throwaway password is minted and
+  cleared for the duration of the test).
 
 ## Connection pooling and timeouts
 
@@ -120,29 +131,35 @@ table:
 2. `GRANT USAGE ON SCHEMA public TO okkhor_app;` (already granted once).
 3. `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO okkhor_app;`
 4. `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`
-5. Add the app policies:
+5. Add the consolidated app policy:
    ```sql
-   CREATE POLICY "<table>_app_read" ON public."<table>"
-     FOR SELECT TO okkhor_app USING (true);
-   CREATE POLICY "<table>_app_write" ON public."<table>"
+   CREATE POLICY "<table>_app_all" ON public."<table>"
      FOR ALL TO okkhor_app USING (true) WITH CHECK (true);
    ```
-6. Never grant anything to `anon` or `authenticated`.
+   Scope it `TO okkhor_app` — a policy left `TO public` applies to migration-created API roles too.
+6. Never grant anything to `anon` or `authenticated`. The owner's `public` default privileges no
+   longer include them (`20261204150000_*`), so a new `public` table created by the owner is not
+   exposed by default; confirm with `npm run test:postgres` rather than trusting that.
 
 Existing migrations loop over a table list
 (`20261203140000_create_app_roles.cjs`, `20261203160000_app_role_policies.cjs`). Extend those
 lists when adding a table during P1, or include the statements above directly in the new
-migration. `npm run test:postgres` fails if a table is added without RLS.
+migration. `npm run test:postgres` fails if a table is added without RLS, a policy or a grant, or
+if the API roles regain access.
 
 ## Rollback
 
 Roll back one migration at a time with `npm run db:migrate:down`, newest first:
 
-1. `..._app_role_policies` — drops the `okkhor_app` policies. (`anon`/`authenticated` grants are
+1. `..._lock_down_public_default_privileges` — restores the API-role default grants on new `public`
+   objects (re-introducing the trap `20261204150000_*` removed).
+2. `..._enforce_app_role_rls_on_new_tables` — reverts the `auth_devices` policy back to `TO public`.
+3. `..._consolidate_app_policies` — restores the split `_app_read`/`_app_write` policies.
+4. `..._app_role_policies` — drops the `okkhor_app` policies. (`anon`/`authenticated` grants are
    **not** restored by `down`; re-grant manually if a rollback of the access lockdown is truly
    required.)
-2. `..._enable_rls_all_tables` — disables RLS on the original seven tables only.
-3. `..._create_app_roles` — revokes grants and drops `okkhor_app`.
+5. `..._enable_rls_all_tables` — disables RLS on the original seven tables only.
+6. `..._create_app_roles` — revokes grants and drops `okkhor_app`.
 
 Full rollback of the P1 phase also means:
 
