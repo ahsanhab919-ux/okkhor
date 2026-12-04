@@ -33,8 +33,15 @@ export const registrationSchema = z.object({
   displayName: z.string().trim().min(2).max(80),
   password: passwordSchema,
   locale: z.string().default("bn-BD"),
-  roles: z.array(z.enum(["learner", "scholar", "admin"])).default(["learner"]),
   email: optionalEmailSchema.optional(),
+});
+
+/**
+ * The trusted provisioning schema — the only shape that may carry explicit roles. Not reachable
+ * from any route handler; used by seeds and tests (spec §6.2, decision D4).
+ */
+export const provisionUserSchema = registrationSchema.extend({
+  roles: z.array(z.enum(["learner", "scholar", "admin"])).default(["learner"]),
 });
 
 export const loginSchema = z.object({
@@ -102,6 +109,7 @@ export const passwordChangeSchema = z.object({
 });
 
 export type RegistrationInput = z.infer<typeof registrationSchema>;
+export type ProvisionUserInput = z.infer<typeof provisionUserSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;

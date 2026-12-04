@@ -24,6 +24,8 @@ import {
   profileEmailUpdateSchema,
   type ProfileUpdateInput,
   profileUpdateSchema,
+  type ProvisionUserInput,
+  provisionUserSchema,
   type RegistrationInput,
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
@@ -140,9 +142,11 @@ async function getSessionOrThrow(sessionId: string) {
   return session;
 }
 
-export async function registerUser(input: RegistrationInput): Promise<AuthSuccess> {
+async function createUserWithRoles(
+  parsed: RegistrationInput | ProvisionUserInput,
+  roles: UserRole[],
+): Promise<AuthSuccess> {
   const repository = getAuthRepository();
-  const parsed = parseSchema(registrationSchema, input);
 
   if (await getUserByPhone(parsed.phoneNumber)) {
     throw new AuthError("A user already exists for this phone number.", "AUTH_USER_EXISTS", 409);
@@ -154,7 +158,7 @@ export async function registerUser(input: RegistrationInput): Promise<AuthSucces
     phoneNumber: parsed.phoneNumber,
     displayName: parsed.displayName,
     locale: parsed.locale,
-    roles: parsed.roles,
+    roles,
     createdAt: now,
     updatedAt: now,
     passwordUpdatedAt: now,
@@ -165,6 +169,23 @@ export async function registerUser(input: RegistrationInput): Promise<AuthSucces
   await repository.createUser(user);
 
   return createSessionForUser(user);
+}
+
+/** Self-service registration. Always creates a `learner`; caller-supplied roles are ignored. */
+export async function registerUser(input: RegistrationInput): Promise<AuthSuccess> {
+  const parsed = parseSchema(registrationSchema, input);
+
+  return createUserWithRoles(parsed, ["learner"]);
+}
+
+/**
+ * Trusted provisioning — the only creator that accepts explicit roles (spec §6.2). Not exposed on
+ * any route; used by seeds and tests.
+ */
+export async function provisionUser(input: ProvisionUserInput): Promise<AuthSuccess> {
+  const parsed = parseSchema(provisionUserSchema, input);
+
+  return createUserWithRoles(parsed, parsed.roles);
 }
 
 const DUMMY_PASSWORD_HASH =

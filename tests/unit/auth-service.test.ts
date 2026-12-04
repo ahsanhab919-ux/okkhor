@@ -5,6 +5,7 @@ import {
   confirmPasswordReset,
   listMembers,
   loginUser,
+  provisionUser,
   refreshUserSession,
   registerUser,
   requestPasswordReset,
@@ -41,7 +42,6 @@ describe("auth service", () => {
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["learner"],
     });
 
     expect(result.user.phoneNumber).toBe("+8801712345678");
@@ -56,7 +56,7 @@ describe("auth service", () => {
   });
 
   it("stores an optional email captured at registration", async () => {
-    const result = await registerUser({
+    const result = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -69,7 +69,7 @@ describe("auth service", () => {
   });
 
   it("rejects invalid credentials", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -86,7 +86,7 @@ describe("auth service", () => {
   });
 
   it("rotates refresh sessions", async () => {
-    const registration = await registerUser({
+    const registration = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -103,7 +103,7 @@ describe("auth service", () => {
   });
 
   it("resets password and invalidates existing sessions", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -136,7 +136,7 @@ describe("auth service", () => {
   });
 
   it("issues a 6-digit code and delivers it through the log channel", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -168,7 +168,7 @@ describe("auth service", () => {
   });
 
   it("swallows a channel failure without changing the neutral response", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -188,7 +188,7 @@ describe("auth service", () => {
   });
 
   it("rejects an unknown reset code", async () => {
-    await registerUser({
+    await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -202,7 +202,7 @@ describe("auth service", () => {
   });
 
   it("sets and clears the owner's email", async () => {
-    const { user } = await registerUser({
+    const { user } = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -218,7 +218,7 @@ describe("auth service", () => {
   });
 
   it("rejects an invalid email on setEmail", async () => {
-    const { user } = await registerUser({
+    const { user } = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -233,7 +233,7 @@ describe("auth service", () => {
   });
 
   it("updates the display name and email together, leaving an omitted email untouched", async () => {
-    const { user } = await registerUser({
+    const { user } = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",
@@ -255,7 +255,7 @@ describe("auth service", () => {
   });
 
   it("rejects an empty profile update payload", async () => {
-    const { user } = await registerUser({
+    const { user } = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Ahsan Habib",
       password: "Okkhor2026",

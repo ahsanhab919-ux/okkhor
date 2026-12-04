@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { authErrorResponse, authJson, getClientIdentifier, setAuthCookies } from "@/src/modules/identity/api/auth-http";
 import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import { registerUser } from "@/src/modules/identity/application/auth-service";
+import type { RegistrationInput } from "@/src/modules/identity/domain/auth-schemas";
 
 export const runtime = "nodejs";
 
@@ -11,11 +12,9 @@ export async function POST(request: NextRequest) {
     await enforceAuthRateLimit("register", getClientIdentifier(request));
 
     const body = await request.json();
-    const publicPayload =
-      body && typeof body === "object" && !Array.isArray(body)
-        ? { ...(body as Record<string, unknown>), roles: ["learner"] }
-        : body;
-    const result = await registerUser(publicPayload);
+    // Self-service registration is learner-only by construction (auth-schemas.ts); the previous
+    // `roles: ["learner"]` override was removed in the M2 hardening (spec §6.2).
+    const result = await registerUser(body as RegistrationInput);
     const response = authJson({
       user: result.user,
       tokenMeta: {
