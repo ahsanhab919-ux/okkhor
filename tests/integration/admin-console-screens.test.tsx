@@ -63,9 +63,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
     });
     state.accessToken = scholar.tokens.accessToken;
 
-    await renderServer(AdminConsoleLayout({ children: <p>Admin Body</p> }));
-    expect(screen.getByText("Administrator access required")).toBeInTheDocument();
-    expect(screen.queryByText("Admin Body")).not.toBeInTheDocument();
+    await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 
   it("renders all 11 Admin Console screens for an authenticated administrator", async () => {
