@@ -1,7 +1,9 @@
+// @vitest-environment node
 import { compare } from "bcryptjs";
 import { vi } from "vitest";
 
 import {
+  confirmLoginStepUp,
   confirmPasswordReset,
   getSessionFromAccessToken,
   listMembers,
@@ -18,6 +20,7 @@ import {
   verifyEmail,
   verifyPhone,
 } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import {
@@ -131,12 +134,14 @@ describe("auth service", () => {
   it("rotates refresh sessions", async () => {
     const registration = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
-    const refreshed = await refreshUserSession(registration.tokens.refreshToken);
+    const refreshed = await refreshUserSession(registration.tokens.refreshToken, {
+      deviceHash: hashDeviceId(registration.deviceToken!),
+    });
 
     expect(refreshed.tokens.refreshToken).not.toBe(registration.tokens.refreshToken);
 
     const sessions = Array.from(getAuthStore().sessionsById.values());
-    expect(sessions.some((session) => session.revokedAt)).toBe(true);
+    expect(sessions.some((session) => session.rotatedAt)).toBe(true);
   });
 
   it("re-issues the email-verification code and delivers it", async () => {
@@ -155,7 +160,8 @@ describe("auth service", () => {
     const registered = await registerUser({ ...LEARNER });
     const code = lastDeliveredCode();
 
-    const verified = await verifyEmail({ id: registered.user.id }, { code });
+    const sessionId = Array.from(getAuthStore().sessionsById.values())[0].id;
+    const verified = await verifyEmail({ id: registered.user.id, sessionId }, { code });
 
     expect(verified.user.emailVerifiedAt).toBeTruthy();
     await expect(getSessionFromAccessToken(verified.tokens.accessToken)).resolves.toBeTruthy();
@@ -166,19 +172,18 @@ describe("auth service", () => {
 
   it("rejects an unknown or already-used email-verification code", async () => {
     const registered = await registerUser({ ...LEARNER });
+    const sessionId = Array.from(getAuthStore().sessionsById.values())[0].id;
 
-    await expect(verifyEmail({ id: registered.user.id }, { code: "000000" })).rejects.toMatchObject({
-      code: "AUTH_VERIFICATION_INVALID",
-      status: 400,
-    });
+    await expect(
+      verifyEmail({ id: registered.user.id, sessionId }, { code: "000000" }),
+    ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID", status: 400 });
 
     const code = lastDeliveredCode();
-    await verifyEmail({ id: registered.user.id }, { code });
+    await verifyEmail({ id: registered.user.id, sessionId }, { code });
 
-    await expect(verifyEmail({ id: registered.user.id }, { code })).rejects.toMatchObject({
-      code: "AUTH_VERIFICATION_INVALID",
-      status: 400,
-    });
+    await expect(
+      verifyEmail({ id: registered.user.id, sessionId }, { code }),
+    ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID", status: 400 });
   });
 
   it("resets the password by email code and invalidates existing sessions", async () => {
@@ -196,8 +201,9 @@ describe("auth service", () => {
       loginUser({ email: "member@example.com", password: "Okkhor2026" }),
     ).rejects.toBeInstanceOf(AuthError);
 
+    // The reset wiped every remembered device, so the next login must step up again (D-8).
     const login = await loginUser({ email: "member@example.com", password: "Okkhor3030" });
-    expect(login.user.displayName).toBe("Ahsan Habib");
+    expect(login.status).toBe("step_up_required");
   });
 
   it("keeps the neutral response and sends nothing for an unknown account", async () => {
@@ -427,5 +433,65 @@ describe("listMembers", () => {
     expect(Object.keys(newest).sort()).toEqual(["createdAt", "displayName", "id", "lastLoginAt", "roles"]);
     expect((newest as Record<string, unknown>).phoneNumber).toBeUndefined();
     expect((newest as Record<string, unknown>).email).toBeUndefined();
+  });
+});
+
+describe("login step-up", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetLogNotificationChannelForTesting();
+  });
+
+  it("requires step-up for an unknown device and mints no session", async () => {
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
+    const before = getAuthStore().sessionsById.size;
+
+    const result = await loginUser({ email: LEARNER.email, password: LEARNER.password });
+
+    expect(result.status).toBe("step_up_required");
+    if (result.status === "step_up_required") {
+      expect(result.destinations.email).toBe("m•••@example.com");
+    }
+    expect(getAuthStore().sessionsById.size).toBe(before);
+    expect(lastDeliveredCode()).toMatch(/^\d{6}$/);
+  });
+
+  it("requires step-up for an admin even on a known device", async () => {
+    const provisioned = await provisionUser({ ...LEARNER, roles: ["admin"] });
+
+    const result = await loginUser(
+      { email: LEARNER.email, password: LEARNER.password },
+      { deviceHash: hashDeviceId(provisioned.deviceToken!) },
+    );
+
+    expect(result.status).toBe("step_up_required");
+  });
+
+  it("trusts the device on confirm and skips step-up on the next login", async () => {
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
+
+    const first = await loginUser({ email: LEARNER.email, password: LEARNER.password });
+    if (first.status !== "step_up_required") throw new Error("expected step-up");
+
+    const granted = await confirmLoginStepUp(first.stepUpToken, { code: lastDeliveredCode() });
+    expect(granted.status).toBe("authenticated");
+    expect(granted.deviceToken).toBeTruthy();
+
+    const second = await loginUser(
+      { email: LEARNER.email, password: LEARNER.password },
+      { deviceHash: hashDeviceId(granted.deviceToken!) },
+    );
+    expect(second.status).toBe("authenticated");
+  });
+
+  it("rejects a wrong step-up code", async () => {
+    await provisionUser({ ...LEARNER, roles: ["learner"] });
+    const first = await loginUser({ email: LEARNER.email, password: LEARNER.password });
+    if (first.status !== "step_up_required") throw new Error("expected step-up");
+
+    await expect(confirmLoginStepUp(first.stepUpToken, { code: "000000" })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
   });
 });

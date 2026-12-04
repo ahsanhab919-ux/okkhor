@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
@@ -6,6 +6,9 @@ import { ZodError } from "zod";
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  LOGIN_STEPUP_MAX_AGE_SECONDS,
+  MAX_ACTIVE_SESSIONS,
+  MAX_ACTIVE_SESSIONS_ADMIN,
   PASSWORD_RESET_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
@@ -14,12 +17,27 @@ import {
   generateVerificationCode,
   type VerificationCodePurpose,
 } from "@/src/modules/identity/domain/auth-codes";
+import {
+  generateDeviceId,
+  hashDeviceId,
+  maskDestination,
+} from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
+import { hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import {
+  signAccessToken,
+  signRefreshToken,
+  signStepUpToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+  verifyStepUpToken,
+} from "@/src/modules/identity/domain/auth-jwt";
 import {
   type EmailVerificationConfirmInput,
   emailVerificationConfirmSchema,
   type LoginInput,
+  loginStepUpConfirmSchema,
+  type LoginStepUpConfirmInput,
   loginSchema,
   type PasswordChangeInput,
   passwordChangeSchema,
@@ -44,6 +62,7 @@ import {
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
   ActiveSessionSummary,
+  AuthDeviceRecord,
   AuthSessionRecord,
   AuthSuccess,
   MemberRosterEntry,
@@ -62,10 +81,6 @@ const PASSWORD_SALT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
 
 function toIsoDate(secondsFromNow: number) {
   return new Date(Date.now() + secondsFromNow * 1000).toISOString();
-}
-
-function hashOpaqueToken(value: string) {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 /**
@@ -109,36 +124,150 @@ function parseSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown
   }
 }
 
-async function createSessionForUser(user: UserRecord): Promise<AuthSuccess> {
+export type AuthSessionGrant = AuthSuccess & {
+  /** The raw `okkhor_device` value to set when the use case minted a new device; absent otherwise. */
+  deviceToken?: string;
+};
+
+/** The step-up-required branch of a login (D-14): a 200 body, never an error. */
+export type LoginResult =
+  | (AuthSessionGrant & { status: "authenticated" })
+  | {
+      status: "step_up_required";
+      stepUpToken: string;
+      destinations: { email: string; phoneNumber?: string };
+    };
+
+type SessionLineage = {
+  familyId: string;
+  parentSessionId?: string;
+  deviceId?: string;
+};
+
+/**
+ * Mints one refresh-token row inside a family and its matching access/refresh token pair (2d §6.3).
+ * Every family has exactly one live row; a rotation creates a successor with `parentSessionId` set.
+ */
+async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<AuthSuccess> {
   const repository = getAuthRepository();
   const sessionId = randomUUID();
+  const now = new Date().toISOString();
   const accessToken = await signAccessToken(sanitizeUser(user), sessionId);
-  const refreshToken = await signRefreshToken(user.id, sessionId);
+  const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId);
   const accessExpiresAt = toIsoDate(ACCESS_TOKEN_MAX_AGE_SECONDS);
   const refreshExpiresAt = toIsoDate(REFRESH_TOKEN_MAX_AGE_SECONDS);
 
   const session: AuthSessionRecord = {
     id: sessionId,
     userId: user.id,
+    familyId: lineage.familyId,
+    parentSessionId: lineage.parentSessionId,
+    deviceId: lineage.deviceId,
     refreshTokenHash: hashOpaqueToken(refreshToken),
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    lastSeenAt: now,
     expiresAt: refreshExpiresAt,
   };
 
   await repository.createSession(session);
-  user.lastLoginAt = new Date().toISOString();
-  user.updatedAt = user.lastLoginAt;
+  user.lastLoginAt = now;
+  user.updatedAt = now;
   await repository.updateUser(user);
 
   return {
     user: sanitizeUser(user),
-    tokens: {
-      accessToken,
-      refreshToken,
-      accessExpiresAt,
-      refreshExpiresAt,
-    },
+    tokens: { accessToken, refreshToken, accessExpiresAt, refreshExpiresAt },
   };
+}
+
+/**
+ * Resolves the device for a family birth: a presented hash that is already known is reused (and
+ * touched); otherwise a fresh opaque id is generated, hashed, stored, and returned raw so the route
+ * can set `okkhor_device` (2d §6.5, D-9).
+ */
+async function resolveDevice(
+  user: UserRecord,
+  deviceHash?: string,
+): Promise<{ id: string; token?: string } | undefined> {
+  const repository = getAuthRepository();
+  const now = new Date().toISOString();
+
+  if (deviceHash) {
+    const known = await repository.getDeviceByUserAndHash(user.id, deviceHash);
+
+    if (known) {
+      await repository.touchDevice(known.id, now);
+      return { id: known.id };
+    }
+
+    const record: AuthDeviceRecord = {
+      id: randomUUID(),
+      userId: user.id,
+      deviceHash,
+      createdAt: now,
+      lastSeenAt: now,
+    };
+    await repository.createDevice(record);
+    return { id: record.id };
+  }
+
+  const raw = generateDeviceId();
+  const record: AuthDeviceRecord = {
+    id: randomUUID(),
+    userId: user.id,
+    deviceHash: hashDeviceId(raw),
+    createdAt: now,
+    lastSeenAt: now,
+  };
+  await repository.createDevice(record);
+  return { id: record.id, token: raw };
+}
+
+/**
+ * Enforces the active-family cap before a family is born (2d §6.4). Live families are the rows that
+ * are neither revoked nor rotated; the least-recently-used one (largest `now − lastSeenAt`) is evicted
+ * with reason `cap_evicted`. The family about to be minted is newest, so it is never the evictee.
+ */
+async function enforceSessionCap(user: UserRecord) {
+  const repository = getAuthRepository();
+  const cap = user.roles.includes("admin") ? MAX_ACTIVE_SESSIONS_ADMIN : MAX_ACTIVE_SESSIONS;
+  const sessions = await repository.listSessionsByUserId(user.id);
+  const live = new Map<string, AuthSessionRecord>();
+
+  for (const session of sessions) {
+    if (session.revokedAt || session.rotatedAt) {
+      continue;
+    }
+
+    const seen = live.get(session.familyId);
+
+    if (!seen || session.lastSeenAt > seen.lastSeenAt) {
+      live.set(session.familyId, session);
+    }
+  }
+
+  const victims = Array.from(live.values())
+    .sort((a, b) => a.lastSeenAt.localeCompare(b.lastSeenAt))
+    .slice(0, Math.max(live.size - cap + 1, 0));
+
+  for (const victim of victims) {
+    await repository.revokeSessionsByFamilyId(victim.familyId, "cap_evicted");
+  }
+}
+
+/** Births a new family root (login / registration / step-up confirm) with the cap applied first. */
+async function birthSessionFamily(
+  user: UserRecord,
+  options?: { deviceHash?: string; deviceId?: string },
+): Promise<AuthSessionGrant> {
+  await enforceSessionCap(user);
+
+  const device = options?.deviceId
+    ? { id: options.deviceId }
+    : await resolveDevice(user, options?.deviceHash);
+  const grant = await mintSession(user, { familyId: randomUUID(), deviceId: device?.id });
+
+  return { ...grant, ...(device && "token" in device && device.token ? { deviceToken: device.token } : {}) };
 }
 
 async function getUserByPhone(phoneNumber: string) {
@@ -226,6 +355,35 @@ async function issueAndDeliverPhoneVerification(user: UserRecord, phoneNumber: s
   });
 }
 
+/** Issues and delivers a `login_stepup` code to the email and (when proven) the mobile (2d §6.5). */
+async function issueLoginStepUp(user: UserRecord): Promise<{
+  stepUpToken: string;
+  destinations: { email: string; phoneNumber?: string };
+}> {
+  const { code } = await issueVerificationCode(
+    user,
+    "login_stepup",
+    user.email,
+    LOGIN_STEPUP_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(LOGIN_STEPUP_MAX_AGE_SECONDS / 60);
+  const verifiedPhone = user.phoneVerifiedAt ? user.phoneNumber : undefined;
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { email: user.email, phoneNumber: verifiedPhone },
+    subject: "Your Okkhor sign-in code",
+    body: `Your Okkhor sign-in code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not try to sign in, change your password.`,
+  });
+
+  return {
+    stepUpToken: await signStepUpToken(user.id),
+    destinations: {
+      email: maskDestination(user.email),
+      ...(verifiedPhone ? { phoneNumber: maskDestination(verifiedPhone) } : {}),
+    },
+  };
+}
+
 /**
  * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
  * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
@@ -249,8 +407,8 @@ async function applyEmailChange(user: UserRecord, email: string) {
 async function createUserWithRoles(
   parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
-  options: { verified: boolean },
-): Promise<AuthSuccess> {
+  options: { verified: boolean; deviceHash?: string },
+): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
 
   if (await getUserByEmail(parsed.email)) {
@@ -282,30 +440,39 @@ async function createUserWithRoles(
     await issueAndDeliverEmailVerification(user);
   }
 
-  return createSessionForUser(user);
+  return birthSessionFamily(user, { deviceHash: options.deviceHash });
 }
 
 /** Self-service registration. Always creates a `learner` and leaves the email unverified. */
-export async function registerUser(input: RegistrationInput): Promise<AuthSuccess> {
+export async function registerUser(
+  input: RegistrationInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant> {
   const parsed = parseSchema(registrationSchema, input);
 
-  return createUserWithRoles(parsed, ["learner"], { verified: false });
+  return createUserWithRoles(parsed, ["learner"], { verified: false, deviceHash: options?.deviceHash });
 }
 
 /**
  * Trusted provisioning — the only creator that accepts explicit roles and the only creator whose
  * email is verified on creation (spec §6.2, §6.3). Not exposed on any route; used by seeds and tests.
  */
-export async function provisionUser(input: ProvisionUserInput): Promise<AuthSuccess> {
+export async function provisionUser(
+  input: ProvisionUserInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant> {
   const parsed = parseSchema(provisionUserSchema, input);
 
-  return createUserWithRoles(parsed, parsed.roles, { verified: true });
+  return createUserWithRoles(parsed, parsed.roles, { verified: true, deviceHash: options?.deviceHash });
 }
 
 const DUMMY_PASSWORD_HASH =
   "$2a$04$invalidinvalidinvalidu8R8m0t1Q2w3e4r5t6y7u8i9o0p1a2s3d4f5";
 
-export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
+export async function loginUser(
+  input: LoginInput,
+  options?: { deviceHash?: string },
+): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
   const user = await getUserByEmail(parsed.email);
 
@@ -320,7 +487,68 @@ export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
     throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
-  return createSessionForUser(user);
+  const isAdmin = user.roles.includes("admin");
+  const known = options?.deviceHash
+    ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
+    : undefined;
+
+  if (!isAdmin && known) {
+    const grant = await birthSessionFamily(user, { deviceId: known.id });
+    return { status: "authenticated", ...grant };
+  }
+
+  const stepUp = await issueLoginStepUp(user);
+  return { status: "step_up_required", ...stepUp };
+}
+
+/** Confirms a `login_stepup` code, trusts the device, and mints the session (2d §6.5). */
+export async function confirmLoginStepUp(
+  stepUpToken: string,
+  input: LoginStepUpConfirmInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(loginStepUpConfirmSchema, input);
+  const { userId } = await verifyStepUpToken(stepUpToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "login_stepup");
+  const codeMatches = record?.codeHash === hashOpaqueToken(parsed.code);
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  record.usedAt = new Date().toISOString();
+  await repository.updateVerificationCode(record);
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/** Re-issues and re-delivers the `login_stepup` code behind a fresh resend (`2d §6.5`). */
+export async function requestLoginStepUp(stepUpToken: string): Promise<{ sent: true }> {
+  const { userId } = await verifyStepUpToken(stepUpToken);
+  const user = await getAuthRepository().getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  await issueLoginStepUp(user);
+
+  return { sent: true };
 }
 
 export async function getSessionFromAccessToken(
@@ -489,45 +717,94 @@ export async function listVerifiedScholars(limit = 100): Promise<PublicProfile[]
 }
 
 /**
- * How long a refresh token that was *just* rotated keeps working. Rotation revokes the old session
- * the instant a new one is minted, but a browser fires several requests at once (RSC prefetches,
- * islands hydrating, sibling tabs) that can all present the same refresh cookie. Without a grace
- * window the losers read an already-revoked session, 401, and — through the route's failure path —
- * clear the freshly-rotated cookies, bouncing the member to `/auth`. Within the window a concurrent
- * refresh is treated as a benign retry that mints its own session instead of failing.
+ * How long a refresh token that was *just* superseded by a rotation keeps working. A browser fires
+ * several requests at once (RSC prefetches, islands hydrating, sibling tabs) that can all present the
+ * same refresh cookie; within the window a concurrent refresh is treated as a benign retry that mints
+ * a successor in the same family instead of 401ing.
  */
-const REFRESH_ROTATION_GRACE_MS = 30_000;
+export const REFRESH_ROTATION_GRACE_MS = 15_000;
 
-export async function refreshUserSession(refreshToken: string): Promise<AuthSuccess> {
+/** How many successors one parent may spawn inside the grace window before its family is revoked. */
+export const MAX_GRACE_FORKS = 5;
+
+export async function refreshUserSession(
+  refreshToken: string,
+  options?: { deviceHash?: string },
+): Promise<AuthSuccess> {
   const payload = await verifyRefreshToken(refreshToken);
   const repository = getAuthRepository();
   const session = await repository.getSessionById(payload.sessionId);
-  const user = await repository.getUserById(payload.sub);
 
-  const hashMatches = session?.refreshTokenHash === hashOpaqueToken(refreshToken);
-  const expired = !session || new Date(session.expiresAt).getTime() <= Date.now();
-  const revokedAgo = session?.revokedAt ? Date.now() - new Date(session.revokedAt).getTime() : null;
-  const withinGrace = revokedAgo !== null && revokedAgo <= REFRESH_ROTATION_GRACE_MS;
-
-  if (
-    !user ||
-    !session ||
-    session.userId !== user.id ||
-    !hashMatches ||
-    expired ||
-    (revokedAgo !== null && !withinGrace)
-  ) {
+  // Unknown / forged session id: 401 with no family action.
+  if (!session || session.userId !== payload.sub) {
     throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
   }
 
-  // Rotate only when this call is the first to reach the session; a concurrent loser leaves the
-  // already-revoked session untouched and simply mints a fresh one.
-  if (!session.revokedAt) {
-    session.revokedAt = new Date().toISOString();
-    await repository.updateSession(session);
+  // Refresh→device binding (D-12): a bound token is useless without its device cookie.
+  if (session.deviceId) {
+    const device = await repository.getDeviceById(session.deviceId);
+
+    if (!device || device.deviceHash !== options?.deviceHash) {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
   }
 
-  return createSessionForUser(user);
+  if (session.refreshTokenHash !== hashOpaqueToken(refreshToken)) {
+    console.warn(`[security] refresh_hash_mismatch session=${session.id}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  const user = await repository.getUserById(session.userId);
+
+  if (!user || new Date(session.expiresAt).getTime() <= Date.now()) {
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  // Dead row (logout / password change / cap / theft): never grace-eligible (D-10).
+  if (session.revokedAt) {
+    console.warn(`[security] refresh_reuse_on_revoked session=${session.id}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  if (session.rotatedAt) {
+    const withinGrace = Date.now() - new Date(session.rotatedAt).getTime() <= REFRESH_ROTATION_GRACE_MS;
+    const forks = (await repository.listSessionsByUserId(session.userId)).filter(
+      (row) => row.parentSessionId === session.id,
+    ).length;
+
+    if (withinGrace && forks < MAX_GRACE_FORKS) {
+      return mintSession(user, {
+        familyId: session.familyId,
+        parentSessionId: session.id,
+        deviceId: session.deviceId,
+      });
+    }
+
+    await repository.revokeSessionsByFamilyId(session.familyId, "family_reuse");
+    console.warn(`[security] refresh_reuse_detected session=${session.id} family=${session.familyId}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  const rotated = await repository.rotateSession({
+    ...session,
+    rotatedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+  });
+
+  if (!rotated) {
+    // Lost the compare-and-set race: the winner just rotated (within grace) or a revocation landed.
+    const fresh = await repository.getSessionById(session.id);
+
+    if (!fresh || fresh.revokedAt) {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+  }
+
+  return mintSession(user, {
+    familyId: session.familyId,
+    parentSessionId: session.id,
+    deviceId: session.deviceId,
+  });
 }
 
 export async function logoutUser(refreshToken?: string) {
@@ -541,11 +818,10 @@ export async function logoutUser(refreshToken?: string) {
     const session = await repository.getSessionById(payload.sessionId);
 
     if (session) {
-      session.revokedAt = new Date().toISOString();
-      await repository.updateSession(session);
+      await repository.revokeSessionsByFamilyId(session.familyId, "logout");
     }
   } catch {
-    // Logout should remain idempotent even when the refresh token is already invalid.
+    // Logout stays idempotent even when the refresh token is already invalid.
   }
 }
 
@@ -575,7 +851,7 @@ export async function requestEmailVerification(actor: { id: string }): Promise<{
  * access token carries `emailVerified: true` — is minted.
  */
 export async function verifyEmail(
-  actor: { id: string },
+  actor: { id: string; sessionId: string },
   input: EmailVerificationConfirmInput,
 ): Promise<AuthSuccess> {
   const parsed = parseSchema(emailVerificationConfirmSchema, input);
@@ -607,7 +883,18 @@ export async function verifyEmail(
   await repository.updateVerificationCode(record);
   await repository.updateUser(user);
 
-  return createSessionForUser(user);
+  const caller = await repository.getSessionById(actor.sessionId);
+  const now2 = new Date().toISOString();
+
+  if (caller && !caller.rotatedAt && !caller.revokedAt) {
+    await repository.rotateSession({ ...caller, rotatedAt: now2, lastSeenAt: now2 });
+  }
+
+  return mintSession(user, {
+    familyId: caller?.familyId ?? randomUUID(),
+    parentSessionId: caller?.id,
+    deviceId: caller?.deviceId,
+  });
 }
 
 /**
@@ -785,15 +1072,13 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   record.usedAt = new Date().toISOString();
   await repository.updateUser(user);
 
-  const activeSessions = await repository.listSessionsByUserId(user.id);
+  const sessions = await repository.listSessionsByUserId(user.id);
 
-  await Promise.all(
-    activeSessions.map(async (session) => {
-      session.revokedAt = new Date().toISOString();
-      await repository.updateSession(session);
-    }),
-  );
+  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
+    await repository.revokeSessionsByFamilyId(familyId, "password_reset");
+  }
 
+  await repository.deleteDevicesByUserId(user.id);
   await repository.updateVerificationCode(record);
 }
 
@@ -929,12 +1214,16 @@ export async function listActiveSessions(
   const now = Date.now();
 
   return sessions
-    .filter((session) => !session.revokedAt && new Date(session.expiresAt).getTime() > now)
+    .filter(
+      (session) =>
+        !session.revokedAt && !session.rotatedAt && new Date(session.expiresAt).getTime() > now,
+    )
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((session) => ({
       id: session.id,
       createdAt: session.createdAt,
       expiresAt: session.expiresAt,
+      lastSeenAt: session.lastSeenAt,
       isCurrent: session.id === currentSessionId,
     }));
 }
@@ -957,7 +1246,12 @@ export async function revokeSession(
 
   const revokedAt = new Date().toISOString();
   session.revokedAt = revokedAt;
+  session.revokeReason = "device_revoke";
   await repository.updateSession(session);
+
+  if (session.deviceId) {
+    await repository.deleteDevice(session.deviceId);
+  }
 
   return { id: session.id, revokedAt };
 }
@@ -992,15 +1286,15 @@ export async function changePassword(
   await repository.updateUser(user);
 
   const sessions = await repository.listSessionsByUserId(user.id);
+  const current = sessions.find((session) => session.id === currentSessionId);
 
-  await Promise.all(
-    sessions
-      .filter((session) => session.id !== currentSessionId && !session.revokedAt)
-      .map(async (session) => {
-        session.revokedAt = new Date().toISOString();
-        await repository.updateSession(session);
-      }),
-  );
+  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
+    if (familyId !== current?.familyId) {
+      await repository.revokeSessionsByFamilyId(familyId, "password_change");
+    }
+  }
+
+  await repository.deleteDevicesByUserId(user.id, current?.deviceId);
 
   return { changed: true };
 }

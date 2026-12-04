@@ -18,8 +18,10 @@ function makeSession(
   overrides: Partial<AuthSessionRecord> & { id: string; userId: string },
 ): AuthSessionRecord {
   return {
+    familyId: overrides.id,
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     ...overrides,
   };
@@ -99,6 +101,7 @@ describe("listActiveSessions", () => {
       id: "s-current",
       createdAt: "2026-03-01T00:00:00.000Z",
       expiresAt: expect.any(String),
+      lastSeenAt: expect.any(String),
       isCurrent: true,
     });
     expect(sessions[1]?.isCurrent).toBe(false);
