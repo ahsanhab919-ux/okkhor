@@ -29,7 +29,12 @@ function pathOf(header: string) {
   return /path=([^;]*)/i.exec(header)?.[1] ?? "";
 }
 
-const TOKENS = { accessToken: "access-1", refreshToken: "refresh-1" };
+const TOKENS = {
+  accessToken: "access-1",
+  refreshToken: "refresh-1",
+  accessExpiresAt: "2026-12-04T00:15:00.000Z",
+  refreshExpiresAt: "2026-12-11T00:00:00.000Z",
+};
 
 describe("auth http cookies", () => {
   afterEach(() => {
