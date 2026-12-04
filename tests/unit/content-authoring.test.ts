@@ -169,10 +169,25 @@ describe("content authoring service", () => {
   it("lists items regardless of status through the authoring read path", async () => {
     await createContentItem(scholar, { title: "Draft", abstract: "A", summaryBn: "S" });
 
-    const items = await listContentItems();
+    const items = await listContentItems(scholar);
 
     expect(items).toHaveLength(1);
-    expect(await getContentItem(items[0].id)).toMatchObject({ title: "Draft", status: "draft" });
+    expect(await getContentItem(scholar, items[0].id)).toMatchObject({ title: "Draft", status: "draft" });
+  });
+
+  it("hides another author's draft from a scholar and shows it to an admin", async () => {
+    const other: ContentAuthor = { id: "user-other", roles: ["scholar"] };
+    const admin: ContentAuthor = { id: "user-admin", roles: ["admin"] };
+    const draft = await createContentItem(scholar, { title: "Secret", abstract: "A", summaryBn: "S" });
+
+    expect(await listContentItems(other)).toHaveLength(0);
+    await expect(getContentItem(other, draft.id)).rejects.toMatchObject({
+      code: "CONTENT_ITEM_NOT_FOUND",
+      status: 404,
+    });
+
+    expect(await listContentItems(admin)).toHaveLength(1);
+    expect((await getContentItem(admin, draft.id)).id).toBe(draft.id);
   });
 });
 
@@ -272,7 +287,15 @@ describe("memory content repository authoring surface", () => {
     await repository.createItem(buildItem({ id: "b", updatedAt: "2026-03-01T00:00:00.000Z" }));
     await repository.createItem(buildItem({ id: "c", updatedAt: "2026-02-01T00:00:00.000Z" }));
 
-    expect((await repository.listItems()).map((item) => item.id)).toEqual(["b", "c", "a"]);
+    expect((await repository.listItems({ kind: "all" })).map((item) => item.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("returns only the author's rows for an author scope", async () => {
+    const repository = getMemoryContentRepository();
+    await repository.createItem(buildItem({ id: "a", authorId: "user-1" }));
+    await repository.createItem(buildItem({ id: "b", authorId: "user-2" }));
+
+    expect((await repository.listItems({ kind: "author", authorId: "user-1" })).map((i) => i.id)).toEqual(["a"]);
   });
 
   it("writes only when the stored updatedAt still matches", async () => {

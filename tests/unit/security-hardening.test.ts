@@ -101,7 +101,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
 
     await expect(
       updateContentItem(authorB, created.id, { title: "Hijacked Draft" }),
-    ).rejects.toMatchObject({ code: "CONTENT_FORBIDDEN", status: 403 });
+    ).rejects.toMatchObject({ code: "CONTENT_ITEM_NOT_FOUND", status: 404 });
 
     expect(() =>
       createItemSchema.parse({

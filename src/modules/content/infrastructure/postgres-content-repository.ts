@@ -128,7 +128,16 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
         nextCursor: rows.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
-    async listItems() {
+    async listItems(scope) {
+      if (scope.kind === "author") {
+        const result = await pool.query<PostgresContentItemRow>(
+          "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC",
+          [scope.authorId],
+        );
+
+        return result.rows.map(mapContentItemRow);
+      }
+
       const result = await pool.query<PostgresContentItemRow>(
         "SELECT * FROM content_items ORDER BY updated_at DESC, id DESC",
       );

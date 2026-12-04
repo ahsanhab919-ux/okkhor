@@ -90,6 +90,10 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     const published = await contentRepo.listPublishedItems({ limit: 50 });
     expect(published.items.some((item) => item.id === contentId)).toBe(true);
 
+    const scoped = await contentRepo.listItems({ kind: "author", authorId: scholarId });
+    expect(scoped.some((item) => item.id === contentId)).toBe(true);
+    expect(scoped.every((item) => item.authorId === scholarId)).toBe(true);
+
     const byTag = await searchRepo.searchDocuments({
       tokens: ["sedimentology"],
       kind: "research",

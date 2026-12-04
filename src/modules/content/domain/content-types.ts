@@ -1,3 +1,4 @@
+import type { ContentScope } from "@/src/modules/content/domain/content-access";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
@@ -166,8 +167,8 @@ export type ListPublishedItemsByTagOptions = {
 
 export type ContentRepository = {
   listPublishedItems(options: ListPublishedItemsOptions): Promise<ListPublishedItemsResult>;
-  /** All items regardless of status, newest-edited first. The authoring view. */
-  listItems(): Promise<ResearchItem[]>;
+  /** All items visible to `scope`, newest-edited first. The authoring view. */
+  listItems(scope: ContentScope): Promise<ResearchItem[]>;
   getPublishedItemById(id: string): Promise<ResearchItem | undefined>;
   /**
    * Published items for the given ids, in the order requested; ids that do not resolve to a

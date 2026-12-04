@@ -87,7 +87,7 @@ function matchesFilters(document: SearchDocument, query: SearchQuery): boolean {
 function createMemorySearchRepository(): SearchRepository {
   return {
     async searchDocuments(query) {
-      const items = await getMemoryContentRepository().listItems();
+      const items = await getMemoryContentRepository().listItems({ kind: "all" });
       const { threads } = await getMemoryCommunityRepository().listThreads({ limit: query.limit });
 
       const documents: SearchDocument[] = [

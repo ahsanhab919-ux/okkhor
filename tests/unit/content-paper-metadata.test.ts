@@ -55,7 +55,7 @@ describe("content source-paper metadata", () => {
       paperPdfRedistributionAllowed: true,
     });
 
-    await expect(getContentItem(created.id)).resolves.toMatchObject({
+    await expect(getContentItem(scholar, created.id)).resolves.toMatchObject({
       paperDoi: "10.1000/xyz",
       paperAuthors: ["Ada Lovelace", "Alan Turing"],
       paperVenue: "Nature",
