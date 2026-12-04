@@ -8,25 +8,26 @@ import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemer
  * Auth rate limiting is the first workload on the ADR-005 ephemeral boundary.
  * Counters live in Redis when it is configured and fall back to memory otherwise.
  * Windows and namespacing are documented in docs/configuration.md.
+ *
+ * `onStoreFailure` narrows ADR-005's blanket "degrade" for the authentication surface (audit L5): a
+ * store outage must not remove the throttle on credential operations. Only `refresh` keeps degrading.
  */
 export const AUTH_RATE_LIMITS = {
-  login: { keyPrefix: "okkhor:ratelimit:auth:login", limit: 10, windowSeconds: 300 },
-  loginAccount: { keyPrefix: "okkhor:ratelimit:auth:login-account", limit: 10, windowSeconds: 300 },
-  register: { keyPrefix: "okkhor:ratelimit:auth:register", limit: 5, windowSeconds: 3600 },
+  login: { keyPrefix: "okkhor:ratelimit:auth:login", limit: 10, windowSeconds: 300, onStoreFailure: "fail-closed" },
+  loginAccount: { keyPrefix: "okkhor:ratelimit:auth:login-account", limit: 10, windowSeconds: 300, onStoreFailure: "fail-closed" },
+  register: { keyPrefix: "okkhor:ratelimit:auth:register", limit: 5, windowSeconds: 3600, onStoreFailure: "fail-closed" },
   passwordChange: {
     keyPrefix: "okkhor:ratelimit:auth:password-change",
     limit: 5,
     windowSeconds: 900,
+    onStoreFailure: "fail-closed",
   },
-  refresh: {
-    keyPrefix: "okkhor:ratelimit:auth:refresh",
-    limit: 30,
-    windowSeconds: 300,
-  },
+  refresh: { keyPrefix: "okkhor:ratelimit:auth:refresh", limit: 30, windowSeconds: 300, onStoreFailure: "degrade" },
   passwordResetRequest: {
     keyPrefix: "okkhor:ratelimit:auth:password-reset",
     limit: 5,
     windowSeconds: 3600,
+    onStoreFailure: "fail-closed",
   },
   // The short 6-digit reset code needs a brute-force floor; the window matches the code lifetime
   // (PASSWORD_RESET_MAX_AGE_SECONDS), so a code cannot be exhausted inside its validity
@@ -35,6 +36,7 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:password-reset-confirm",
     limit: 10,
     windowSeconds: PASSWORD_RESET_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
   },
 } as const;
 
@@ -50,10 +52,12 @@ function buildKey(keyPrefix: string, identifier: string) {
   return `${keyPrefix}:${digest}`;
 }
 
+const AUTH_STORE_FAILURE_MESSAGE = "Authentication is temporarily unavailable. Please try again later.";
+
 /**
  * Counts one attempt for the scope and throws a 429 when the window budget is spent.
- * If the ephemeral store is unavailable the request is allowed through: losing the
- * store must degrade behaviour rather than fail it (ADR-005).
+ * When the ephemeral store is unreachable, a `fail-closed` scope refuses the request (audit L5); a
+ * `degrade` scope is allowed through, per ADR-005.
  */
 export async function enforceAuthRateLimit(scope: AuthRateLimitScope, identifier: string) {
   const rule = AUTH_RATE_LIMITS[scope];
@@ -62,7 +66,13 @@ export async function enforceAuthRateLimit(scope: AuthRateLimitScope, identifier
 
   try {
     count = await getEphemeralStore().increment(buildKey(rule.keyPrefix, identifier), rule.windowSeconds);
-  } catch {
+  } catch (error) {
+    if (rule.onStoreFailure === "fail-closed") {
+      console.error(`[auth] Rate-limit store unavailable for the ${scope} scope.`, error);
+
+      throw new AuthError(AUTH_STORE_FAILURE_MESSAGE, "AUTH_RATE_LIMITED", 429);
+    }
+
     return;
   }
 

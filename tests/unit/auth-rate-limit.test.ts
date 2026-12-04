@@ -39,12 +39,20 @@ describe("auth rate limit", () => {
     await expect(enforceAuthRateLimit("login", "203.0.113.8")).resolves.toBeUndefined();
   });
 
-  it("degrades by allowing the request when the ephemeral store is unavailable", async () => {
+  it("fails closed for authentication scopes when the ephemeral store is unavailable", async () => {
     process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
     delete process.env.REDIS_URL;
 
-    for (let attempt = 0; attempt < AUTH_RATE_LIMITS.login.limit + 5; attempt += 1) {
-      await expect(enforceAuthRateLimit("login", "203.0.113.9")).resolves.toBeUndefined();
-    }
+    await expect(enforceAuthRateLimit("login", "203.0.113.9")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
+
+  it("still degrades for the refresh scope when the ephemeral store is unavailable", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("refresh", "203.0.113.9")).resolves.toBeUndefined();
   });
 });
