@@ -127,6 +127,20 @@ export const phoneVerificationConfirmSchema = z.object({
     ),
 });
 
+/**
+ * The step-up confirm behind `POST /api/auth/login/step-up` (2d §6.5): the 6-digit `login_stepup` code.
+ * The account comes from the signed step-up handle, never the body.
+ */
+export const loginStepUpConfirmSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(
+      new RegExp(`^\\d{${VERIFICATION_CODE_LENGTH}}$`),
+      `Enter the ${VERIFICATION_CODE_LENGTH}-digit verification code.`,
+    ),
+});
+
 /** The owner-only email edit: a valid address sets it, an empty string clears it. */
 export const profileEmailUpdateSchema = z.object({
   email: optionalEmailSchema,
@@ -180,3 +194,4 @@ export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
 export type PhoneEnrollmentInput = z.infer<typeof phoneEnrollmentSchema>;
 export type PhoneVerificationConfirmInput = z.infer<typeof phoneVerificationConfirmSchema>;
+export type LoginStepUpConfirmInput = z.infer<typeof loginStepUpConfirmSchema>;

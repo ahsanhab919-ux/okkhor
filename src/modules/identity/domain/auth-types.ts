@@ -56,13 +56,36 @@ export type MemberRosterEntry = {
   lastLoginAt?: string;
 };
 
+export type SessionRevokeReason =
+  | "logout"
+  | "password_change"
+  | "password_reset"
+  | "family_reuse"
+  | "cap_evicted"
+  | "admin_revoke"
+  | "device_revoke";
+
 export type AuthSessionRecord = {
   id: string;
   userId: string;
+  familyId: string;
+  parentSessionId?: string;
+  deviceId?: string;
   refreshTokenHash: string;
   createdAt: string;
+  lastSeenAt: string;
   expiresAt: string;
+  rotatedAt?: string;
   revokedAt?: string;
+  revokeReason?: SessionRevokeReason;
+};
+
+export type AuthDeviceRecord = {
+  id: string;
+  userId: string;
+  deviceHash: string;
+  createdAt: string;
+  lastSeenAt: string;
 };
 
 /**
@@ -74,6 +97,7 @@ export type ActiveSessionSummary = {
   id: string;
   createdAt: string;
   expiresAt: string;
+  lastSeenAt?: string;
   isCurrent: boolean;
 };
 
@@ -118,6 +142,7 @@ export type AccessTokenClaims = {
 export type RefreshTokenClaims = {
   sub: string;
   sessionId: string;
+  deviceId?: string;
   type: "refresh";
 };
 
@@ -127,6 +152,7 @@ export type AuthStore = {
   usersByPhone: Map<string, string>;
   sessionsById: Map<string, AuthSessionRecord>;
   verificationCodeById: Map<string, VerificationCodeRecord>;
+  devicesById: Map<string, AuthDeviceRecord>;
 };
 
 export type AuthRepository = {
@@ -157,4 +183,12 @@ export type AuthRepository = {
     purpose: VerificationCodePurpose,
   ): Promise<VerificationCodeRecord | undefined>;
   updateVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  rotateSession(session: AuthSessionRecord): Promise<boolean>;
+  revokeSessionsByFamilyId(familyId: string, reason: SessionRevokeReason): Promise<void>;
+  getDeviceByUserAndHash(userId: string, deviceHash: string): Promise<AuthDeviceRecord | undefined>;
+  getDeviceById(id: string): Promise<AuthDeviceRecord | undefined>;
+  createDevice(record: AuthDeviceRecord): Promise<void>;
+  touchDevice(id: string, lastSeenAt: string): Promise<void>;
+  deleteDevice(id: string): Promise<void>;
+  deleteDevicesByUserId(userId: string, exceptDeviceId?: string): Promise<void>;
 };

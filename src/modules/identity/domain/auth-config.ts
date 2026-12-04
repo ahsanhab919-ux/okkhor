@@ -9,6 +9,22 @@ export const EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 export const PHONE_VERIFICATION_MAX_AGE_SECONDS = 60 * 15;
 export const PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
+export const DEVICE_TOKEN_COOKIE = "okkhor_device";
+export const STEPUP_TOKEN_COOKIE = "okkhor_stepup";
+export const DEVICE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
+export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
+export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
+
+function readPositiveInt(name: string, fallback: number): number {
+  const parsed = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** Cap on a member's live session families; an account holding `admin` uses the smaller admin cap. */
+export const MAX_ACTIVE_SESSIONS = readPositiveInt("AUTH_MAX_ACTIVE_SESSIONS", 10);
+export const MAX_ACTIVE_SESSIONS_ADMIN = readPositiveInt("AUTH_MAX_ACTIVE_SESSIONS_ADMIN", 5);
+export const MAX_REMEMBERED_DEVICES = 20;
+
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
 /**
