@@ -261,6 +261,18 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the public/CDN base URL when the bucket is fronted for public delivery
 - when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
+### `CSP_MODE`
+
+- controls the Content-Security-Policy the edge middleware attaches to every document response:
+  `off` (emit nothing), `report-only` (emit `Content-Security-Policy-Report-Only`, block nothing), or
+  `enforce` (emit `Content-Security-Policy`, block violations)
+- default: `report-only`; any other value falls back to `report-only`
+- the policy is nonce-based (`script-src 'self' 'nonce-…' 'strict-dynamic'`) and reports violations
+  to `POST /api/csp-report`
+- the media origins in the policy come from `R2_PUBLIC_BASE_URL` (plus the QA media host
+  `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
+- promote to `enforce` only after `/api/csp-report` shows a clean report for the full navigation set
+
 ### `MEMBERSHIP_PAYMENT_PROVIDER`
 
 - supported values: `bkash` (default), `sslcommerz`, `stripe`
