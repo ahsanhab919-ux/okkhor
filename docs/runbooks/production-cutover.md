@@ -19,6 +19,7 @@ Compose). The `app` service **fails to boot** in production when a hard-required
 | `AUTH_JWT_SECRET` | Cryptographically random string, `>= 32` chars (boot fails otherwise) |
 | `NEXT_PUBLIC_SITE_URL` | Canonical HTTPS origin (e.g. `https://okkhor.io`). Inlined at **build time** — set before `up --build` |
 | `DATABASE_URL` | Managed PostgreSQL 17 connection string (`DB_SSL=true` in managed cloud). Leave blank to use the in-stack database |
+| `MIGRATION_DATABASE_URL` | Owner-role connection string for migrations and `pg_dump` (e.g. `postgres.<ref>`). `DATABASE_URL` carries the least-privilege `okkhor_app` role (ADR-011). Falls back to `DATABASE_URL` when unset |
 | `REDIS_URL` | Redis 7 connection string (`EPHEMERAL_STORAGE_DRIVER=redis`). Leave blank to use the in-stack Redis |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | Cloudflare R2 bucket + SigV4 credentials (`MEDIA_OBJECT_DRIVER=r2` — boot fails when incomplete) |
 | `NOTIFICATION_EMAIL_WEBHOOK_URL` and/or `NOTIFICATION_SMS_WEBHOOK_URL` | Real delivery gateway; **at least one is required** or the server refuses to boot (`§4.7`). Pair with `NOTIFICATION_EMAIL_FROM` / `NOTIFICATION_SMS_SENDER` |

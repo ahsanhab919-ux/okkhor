@@ -12,6 +12,9 @@ Supabase Postgres. Introduced by the P1 database-security-foundation plan.
 > policy and revokes the API-role grants on `auth_devices`/`auth_verification_codes`, and
 > `20261204150000_*` removes `anon`/`authenticated` from the owner's `public` default privileges so
 > future tables cannot silently re-expose themselves.
+>
+> As of 2026-12-05 the runtime `DATABASE_URL` on both `stg` (okkhor-qa) and `prd` (okkhor-prod)
+> authenticates as `okkhor_app`, not the owner — see *Connection role* below.
 
 ## Role model
 
@@ -98,11 +101,24 @@ SHOW idle_in_transaction_session_timeout;     -- 15s
 SELECT pg_sleep(20);                          -- ERROR: canceling statement due to statement timeout
 ```
 
-> **Known gap (found 2026-12-03).** In both `stg` and `prd`, `DATABASE_URL` still authenticates as
-> the owner role `postgres.<ref>`, **not** `okkhor_app.<ref>`. The least-privilege role exists and
-> holds its grants and RLS policies, but the runtime does not use it yet, so the **role-level** GUCs
-> apply only once `DATABASE_URL` is re-pointed at `okkhor_app` (which additionally needs a password
-> on that role). The **connection-level** timeouts apply regardless of the role.
+### Connection role (verified 2026-12-05)
+
+The gap first recorded on 2026-12-03 — `stg`/`prd` authenticating the runtime `DATABASE_URL` as the
+owner role `postgres.<ref>` — is **closed**. Both Doppler configs point the runtime at the
+least-privilege role while keeping DDL on the owner:
+
+| Config | `DATABASE_URL` (runtime) | `MIGRATION_DATABASE_URL` (DDL) |
+|---|---|---|
+| `stg` (okkhor-qa) | `okkhor_app.qkvbgrtfjaeaulkaupck` | `postgres.qkvbgrtfjaeaulkaupck` |
+| `prd` (okkhor-prod) | `okkhor_app.djpvihxvjbcyxyomfvmi` | `postgres.djpvihxvjbcyxyomfvmi` |
+
+Because the runtime now authenticates as `okkhor_app`, both the `NOBYPASSRLS` guarantee and the
+role-level GUCs (P4 Task 6) apply to it; the connection-level timeouts apply regardless of role.
+Verified live against both projects: `okkhor_app` is a `LOGIN`, non-superuser, `NOBYPASSRLS` role
+with a password; every `public` business table has RLS enabled (only the owner-only
+`schema_migrations` ledger is exempt) and an `okkhor_app` grant; and `anon`/`authenticated` hold
+zero table privileges. Local `dev` (Supabase CLI stack) and CI keep the single owner role — there is
+no production runtime there.
 
 ## Rotate the `okkhor_app` password
 
