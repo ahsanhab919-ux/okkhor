@@ -2,18 +2,19 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import SessionPage from "@/app/sessions/[id]/page";
-import SessionsLayout from "@/app/sessions/layout";
-import SessionsPage from "@/app/sessions/page";
+import SessionPage from "@/app/(okhor)/sessions/[id]/page";
+import SessionsPage from "@/app/(okhor)/sessions/page";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar, Icon } from "@/src/modules/experience/ui";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import {
   getMemorySessionRepository,
   resetSessionStoreForTesting,
 } from "@/src/modules/sessions/infrastructure/session-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
@@ -105,20 +106,13 @@ describe("sessions pages", () => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
     resetSessionStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("renders the sessions surface inside the session-backed workspace chrome", async () => {
-    await signInAs();
-
-    await renderServer(SessionsLayout({ children: <p>Sessions body</p> }));
-
-    expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
-    expect(screen.getByText("Sessions body")).toBeInTheDocument();
   });
 
   it("shows the restricted screen to an anonymous visitor", async () => {
