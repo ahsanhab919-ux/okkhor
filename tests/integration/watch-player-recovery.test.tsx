@@ -13,7 +13,10 @@ const hlsMock = {
   default: Object.assign(
     class {
       static isSupported: () => boolean = () => true;
-      static Events: { ERROR: string } = { ERROR: "hlsError" };
+      static Events: { ERROR: string; MANIFEST_PARSED: string } = {
+        ERROR: "hlsError",
+        MANIFEST_PARSED: "hlsManifestParsed",
+      };
       static ErrorTypes: { NETWORK_ERROR: string; MEDIA_ERROR: string } = {
         NETWORK_ERROR: "networkError",
         MEDIA_ERROR: "mediaError",
@@ -24,8 +27,13 @@ const hlsMock = {
       attachMedia = vi.fn();
       destroy = vi.fn();
       autoLevelCapping = -1;
-      on = (_event: string, handler: (event: unknown, data: unknown) => void) => {
-        errorHandler = handler;
+      levels: { height?: number }[] = [];
+      on = (event: string, handler: (event: unknown, data: unknown) => void) => {
+        // Capture only the error handler: the island also subscribes to MANIFEST_PARSED for the
+        // tier quality cap (§4.5-4), which must not shadow the recovery path under test.
+        if (event === "hlsError") {
+          errorHandler = handler;
+        }
       };
     },
     {},
