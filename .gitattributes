@@ -1,0 +1,13 @@
+# Keep line endings deterministic. The repository index is already 100% LF; without this file a
+# Windows checkout with `core.autocrlf=true` leaves a mix of LF/CRLF in the working tree and reports
+# phantom modifications that carry no real content change.
+* text=auto eol=lf
+
+# Binary assets — never apply text/eol handling (guards against content misdetection corrupting them).
+*.wav  binary
+*.m4a  binary
+*.mp4  binary
+*.webm binary
+*.png  binary
+*.webp binary
+*.ico  binary
