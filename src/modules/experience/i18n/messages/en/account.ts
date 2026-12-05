@@ -102,4 +102,23 @@ export const accountMessages = {
   "account.history.outcome.revoked": "Revoked",
   "account.history.outcome.expired": "Expired",
   "account.history.unknownDevice": "Unknown device",
+
+  // Member profile (§6, WP4)
+  "account.profile.bioEmpty": "Add a short bio so members know who you are.",
+  "account.profile.bioLabel": "Bio",
+  "account.profile.editTitle": "Profile details",
+  "account.profile.editLead": "Update how you appear across the archive and community.",
+  "account.profile.editDisplayName": "Display name",
+  "account.profile.editBio": "Bio",
+  "account.profile.save": "Save changes",
+  "account.profile.saving": "Saving…",
+  "account.profile.saved": "Profile updated.",
+  "account.profile.saveFailed": "We could not save your profile. Please try again.",
+  "account.profile.verificationBadge": "Verified scholar",
+  "account.profile.degreesLabel": "Degrees",
+  "account.profile.localeLabel": "Language",
+  "account.profile.statSaved": "Saved",
+  "account.profile.statAuthored": "Research items",
+  "account.profile.statThreads": "Threads",
+  "account.profile.shareHint": "This is how your profile appears to other members.",
 } as const;
