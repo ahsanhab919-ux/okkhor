@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
 import {
+  ADMIN_TOTP_MAX_AGE_SECONDS,
+  ADMIN_TOTP_MAX_FAILED_ATTEMPTS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
@@ -95,6 +97,27 @@ export const AUTH_RATE_LIMITS = {
     windowSeconds: PHONE_VERIFICATION_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
+  // The admin TOTP factor (WP-C, C11): the three confirms share the same coarse per-client floor as
+  // the member step-up — 10 attempts per handle lifetime — so a 6-digit code cannot be exhausted
+  // inside its validity. `recordAdminTotpFailure` is the per-handle burn counter beneath this.
+  adminTotpConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:admin-totp-confirm",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  adminTotpEnroll: {
+    keyPrefix: "okkhor:ratelimit:auth:admin-totp-enroll",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  adminRecoveryConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:admin-recovery-confirm",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
 } as const;
 
 export type AuthRateLimitScope = keyof typeof AUTH_RATE_LIMITS;
@@ -154,4 +177,19 @@ export async function recordLoginStepUpFailure(stepUpToken: string): Promise<boo
   );
 
   return count >= LOGIN_STEPUP_MAX_FAILED_ATTEMPTS;
+}
+
+/**
+ * Counts a failed admin TOTP/recovery confirm against one signed handle (WP-C, C11). Once
+ * `ADMIN_TOTP_MAX_FAILED_ATTEMPTS` misses accumulate, the handle is burned and the admin must start a
+ * fresh sign-in; the per-client scopes above are the coarse floor. Mirrors
+ * `recordLoginStepUpFailure`, hashing the handle before it reaches the keyspace.
+ */
+export async function recordAdminTotpFailure(adminToken: string): Promise<boolean> {
+  const count = await getEphemeralStore().increment(
+    buildKey("okkhor:auth:admin-totp-fail", adminToken),
+    ADMIN_TOTP_MAX_AGE_SECONDS,
+  );
+
+  return count >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS;
 }
