@@ -19,6 +19,18 @@ export function videoErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return videoJson(
+      {
+        error: {
+          code: "VIDEO_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return videoJson(
     {
       error: {

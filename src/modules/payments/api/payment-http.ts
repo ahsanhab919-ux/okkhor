@@ -19,6 +19,18 @@ export function paymentErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return paymentJson(
+      {
+        error: {
+          code: "PAYMENT_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return paymentJson(
     {
       error: {

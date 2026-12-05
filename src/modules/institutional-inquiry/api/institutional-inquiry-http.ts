@@ -19,6 +19,18 @@ export function institutionalInquiryErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return institutionalInquiryJson(
+      {
+        error: {
+          code: "INSTITUTIONAL_INQUIRY_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return institutionalInquiryJson(
     {
       error: {

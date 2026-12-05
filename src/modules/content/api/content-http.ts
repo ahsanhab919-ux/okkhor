@@ -19,6 +19,18 @@ export function contentErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return contentJson(
+      {
+        error: {
+          code: "CONTENT_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return contentJson(
     {
       error: {

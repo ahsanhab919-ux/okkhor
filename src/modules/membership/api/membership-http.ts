@@ -14,6 +14,13 @@ export function membershipErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return membershipJson(
+      { error: { code: "MEMBERSHIP_VALIDATION_FAILED", message: "Request body must be valid JSON." } },
+      { status: 400 },
+    );
+  }
+
   return membershipJson(
     { error: { code: "MEMBERSHIP_UNKNOWN", message: "Unexpected membership service failure." } },
     { status: 500 },

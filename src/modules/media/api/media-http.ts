@@ -19,6 +19,18 @@ export function mediaErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return mediaJson(
+      {
+        error: {
+          code: "MEDIA_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return mediaJson(
     {
       error: {

@@ -19,6 +19,18 @@ export function communityErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return communityJson(
+      {
+        error: {
+          code: "COMMUNITY_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return communityJson(
     {
       error: {

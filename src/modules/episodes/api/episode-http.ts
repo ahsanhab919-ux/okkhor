@@ -19,6 +19,18 @@ export function episodeErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return episodeJson(
+      {
+        error: {
+          code: "EPISODE_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return episodeJson(
     {
       error: {

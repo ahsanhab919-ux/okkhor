@@ -19,6 +19,18 @@ export function verificationErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return verificationJson(
+      {
+        error: {
+          code: "VERIFICATION_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return verificationJson(
     {
       error: {

@@ -19,6 +19,18 @@ export function analyticsErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return analyticsJson(
+      {
+        error: {
+          code: "ANALYTICS_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return analyticsJson(
     {
       error: {

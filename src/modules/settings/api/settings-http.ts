@@ -19,6 +19,18 @@ export function settingsErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return settingsJson(
+      {
+        error: {
+          code: "SETTINGS_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return settingsJson(
     {
       error: {

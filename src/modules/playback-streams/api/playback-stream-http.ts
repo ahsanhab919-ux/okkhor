@@ -14,6 +14,13 @@ export function playbackStreamErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return playbackStreamJson(
+      { error: { code: "PLAYBACK_STREAM_VALIDATION_FAILED", message: "Request body must be valid JSON." } },
+      { status: 400 },
+    );
+  }
+
   return playbackStreamJson(
     { error: { code: "PLAYBACK_STREAM_UNKNOWN", message: "Unexpected playback service failure." } },
     { status: 500 },

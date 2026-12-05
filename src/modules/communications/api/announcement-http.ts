@@ -19,6 +19,18 @@ export function communicationsErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return communicationsJson(
+      {
+        error: {
+          code: "COMMUNICATIONS_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return communicationsJson(
     {
       error: {

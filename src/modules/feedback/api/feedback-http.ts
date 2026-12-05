@@ -19,6 +19,18 @@ export function feedbackErrorResponse(error: unknown) {
     );
   }
 
+  if (error instanceof SyntaxError) {
+    return feedbackJson(
+      {
+        error: {
+          code: "FEEDBACK_VALIDATION_FAILED",
+          message: "Request body must be valid JSON.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   return feedbackJson(
     {
       error: {
