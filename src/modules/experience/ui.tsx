@@ -1,9 +1,8 @@
 import Link from "next/link";
 import React from "react";
-import type { ReactNode, SVGProps } from "react";
+import type { SVGProps } from "react";
 
 import type { ChromeLabels, NavItem } from "@/src/modules/experience/site-content";
-import type { UserProfile } from "@/src/modules/identity/domain/auth-types";
 
 import { LocaleSwitch } from "./ui/locale-switch";
 
@@ -177,42 +176,6 @@ export function BrandMark({ name }: { name: string }) {
   );
 }
 
-export function PublicTopNav({
-  items,
-  labels,
-}: {
-  items: NavItem[];
-  labels: Pick<
-    ChromeLabels,
-    "brandName" | "primaryNav" | "signIn" | "getStarted" | "locale" | "localeLabel" | "localeEn" | "localeBn"
-  >;
-}) {
-  return (
-    <header className="public-nav">
-      <BrandMark name={labels.brandName} />
-      <nav className="public-nav__links" aria-label={labels.primaryNav}>
-        {items.map((item) => (
-          <Link key={item.label} href={item.href}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-      <div className="public-nav__actions">
-        <LocaleSwitch
-          current={labels.locale}
-          labels={{ label: labels.localeLabel, en: labels.localeEn, bn: labels.localeBn }}
-        />
-        <Link className="button button--ghost" href="/auth">
-          {labels.signIn}
-        </Link>
-        <Link className="button button--primary" href="/auth">
-          {labels.getStarted}
-        </Link>
-      </div>
-    </header>
-  );
-}
-
 type SidebarLabels = Pick<
   ChromeLabels,
   | "brandName"
@@ -278,9 +241,9 @@ export function AppSidebar({
         <Link className="sidebar-link" href="/settings">
           {labels.settings}
         </Link>
-        <a className="sidebar-link" href="#support">
+        <Link className="sidebar-link" href="/feedback">
           {labels.support}
-        </a>
+        </Link>
       </div>
       <div className="app-sidebar__footer">
         <LocaleSwitch
@@ -293,62 +256,5 @@ export function AppSidebar({
         </button>
       </div>
     </aside>
-  );
-}
-
-export function AppTopBar({
-  eyebrow,
-  title,
-  user,
-  labels,
-}: {
-  eyebrow: string;
-  title: string;
-  user: UserProfile;
-  labels: Pick<ChromeLabels, "searchArchive" | "settings">;
-}) {
-  return (
-    <div className="app-topbar">
-      <div>
-        <p className="eyebrow eyebrow--blue">{eyebrow}</p>
-        <h1>{title}</h1>
-      </div>
-      <div className="app-topbar__tools">
-        <button className="icon-button" type="button" aria-label={labels.searchArchive}>
-          <Icon className="icon-sm" name="search" />
-        </button>
-        <button className="icon-button" type="button" aria-label={labels.settings}>
-          <Icon className="icon-sm" name="settings" />
-        </button>
-        <div className="topbar-user">
-          <div className="topbar-user__meta">
-            <strong>{user.displayName}</strong>
-            <span>{user.roles.join(", ")}</span>
-          </div>
-          <div className="avatar-chip">{user.displayName.slice(0, 2).toUpperCase()}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function GradientPanel({
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  description: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="gradient-panel">
-      <p className="eyebrow">{eyebrow}</p>
-      <h1>{title}</h1>
-      <p className="lead">{description}</p>
-      {children}
-    </div>
   );
 }
