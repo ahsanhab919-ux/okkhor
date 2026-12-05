@@ -1,3 +1,4 @@
+import { accountMessages } from "./account";
 import { communityMessages } from "./community";
 import { contentMessages } from "./content";
 import { coreMessages } from "./core";
@@ -14,6 +15,7 @@ import { studioMessages } from "./studio";
  * supplies it too (`bangla-localization-slice.md` §11).
  */
 export const enMessages = {
+  ...accountMessages,
   ...coreMessages,
   ...marketingMessages,
   ...contentMessages,

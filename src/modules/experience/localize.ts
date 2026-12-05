@@ -1,4 +1,8 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
+import type {
+  AccountMenuLabels,
+  AccountNavLabels,
+} from "@/src/modules/experience/ui/consumer/account/account-labels";
 
 import {
   ARCHIVE_CARDS,
@@ -104,5 +108,33 @@ export function buildStepRailLabels(locale: Locale): StepRailLabels {
     currentProgress: t(locale, "stepRail.currentProgress"),
     progressAria: t(locale, "stepRail.progressAria"),
     progress: t(locale, "stepRail.progress"),
+  };
+}
+
+/** The Hub sub-nav copy for a locale. Called by the account layout at the composition root. */
+export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
+  return {
+    ariaLabel: t(locale, "account.nav.ariaLabel"),
+    profile: t(locale, "account.nav.profile"),
+    plan: t(locale, "account.nav.plan"),
+    devices: t(locale, "account.nav.devices"),
+    security: t(locale, "account.nav.security"),
+    notifications: t(locale, "account.nav.notifications"),
+    preferences: t(locale, "account.nav.preferences"),
+  };
+}
+
+/** The shell account-menu copy for a locale. Called by the shell server wrapper. */
+export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
+  return {
+    ariaLabel: t(locale, "account.menu.ariaLabel"),
+    profile: t(locale, "account.menu.profile"),
+    plan: t(locale, "account.menu.plan"),
+    devices: t(locale, "account.menu.devices"),
+    security: t(locale, "account.menu.security"),
+    notifications: t(locale, "account.menu.notifications"),
+    preferences: t(locale, "account.menu.preferences"),
+    signOut: t(locale, "account.menu.signOut"),
+    signingOut: t(locale, "account.menu.signingOut"),
   };
 }
