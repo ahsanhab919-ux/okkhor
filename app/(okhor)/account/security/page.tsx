@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
 import { listActiveSessions } from "@/src/modules/identity/application/auth-service";
+import { EmailSettingsForm } from "@/src/modules/identity/ui/email-settings-form";
+import { PhoneEnrollmentForm } from "@/src/modules/identity/ui/phone-enrollment-form";
 import { SecurityWorkbench } from "@/src/modules/identity/ui/security-workbench";
 
 import { getLocale } from "../../../i18n";
@@ -11,7 +13,11 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Security · Okkhor" };
 
-/** The Hub Security tab: password change and the signed-in session list. */
+/**
+ * The Hub Security tab: password change, the signed-in session list, and the "Sign-in & contact"
+ * section that hosts the account-email and phone-enrollment forms (moved off the profile page in
+ * `WP4 §6`, because the email is the account identifier and recovery channel).
+ */
 export default async function AccountSecurityPage() {
   const viewer = await getSettingsViewer();
 
@@ -34,6 +40,54 @@ export default async function AccountSecurityPage() {
       </header>
 
       <SecurityWorkbench sessions={sessions} />
+
+      <div className="section-heading mt-8">
+        <div>
+          <p className="eyebrow eyebrow--blue">{t(locale, "account.security.contactEyebrow")}</p>
+          <h2>{t(locale, "account.security.contactTitle")}</h2>
+        </div>
+        <p>{t(locale, "account.security.contactLead")}</p>
+      </div>
+
+      <EmailSettingsForm
+        initialEmail={viewer.user.email}
+        labels={{
+          statusSet: t(locale, "identity.emailForm.statusSet"),
+          statusUnset: t(locale, "identity.emailForm.statusUnset"),
+          errorUpdate: t(locale, "identity.emailForm.errorUpdate"),
+          saved: t(locale, "identity.emailForm.saved"),
+          cleared: t(locale, "identity.emailForm.cleared"),
+          fieldEmail: t(locale, "identity.emailForm.fieldEmail"),
+          saving: t(locale, "identity.emailForm.saving"),
+          save: t(locale, "identity.emailForm.save"),
+        }}
+      />
+
+      <PhoneEnrollmentForm
+        initialPhoneNumber={viewer.user.phoneNumber}
+        initialVerified={Boolean(viewer.user.phoneVerifiedAt)}
+        labels={{
+          fieldPhone: t(locale, "identity.phoneForm.fieldPhone"),
+          statusNone: t(locale, "identity.phoneForm.statusNone"),
+          statusUnverified: t(locale, "identity.phoneForm.statusUnverified"),
+          statusVerified: t(locale, "identity.phoneForm.statusVerified"),
+          send: t(locale, "identity.phoneForm.send"),
+          sending: t(locale, "identity.phoneForm.sending"),
+          fieldCode: t(locale, "identity.phoneForm.fieldCode"),
+          confirm: t(locale, "identity.phoneForm.confirm"),
+          confirming: t(locale, "identity.phoneForm.confirming"),
+          resend: t(locale, "identity.phoneForm.resend"),
+          resendIn: t(locale, "identity.phoneForm.resendIn"),
+          resent: t(locale, "identity.phoneForm.resent"),
+          change: t(locale, "identity.phoneForm.change"),
+          remove: t(locale, "identity.phoneForm.remove"),
+          removing: t(locale, "identity.phoneForm.removing"),
+          invalid: t(locale, "identity.phoneForm.invalid"),
+          requestFailed: t(locale, "identity.phoneForm.requestFailed"),
+          saved: t(locale, "identity.phoneForm.saved"),
+          savedVerified: t(locale, "identity.phoneForm.savedVerified"),
+        }}
+      />
     </section>
   );
 }

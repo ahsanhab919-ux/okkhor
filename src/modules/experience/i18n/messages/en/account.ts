@@ -121,4 +121,9 @@ export const accountMessages = {
   "account.profile.statAuthored": "Research items",
   "account.profile.statThreads": "Threads",
   "account.profile.shareHint": "This is how your profile appears to other members.",
+
+  // Sign-in & contact (moved off the profile page, §6)
+  "account.security.contactEyebrow": "Sign-in & contact",
+  "account.security.contactTitle": "Email & phone",
+  "account.security.contactLead": "Your email is your account identifier and recovery channel.",
 } as const;

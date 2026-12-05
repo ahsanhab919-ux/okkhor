@@ -7,19 +7,23 @@ import { listContentItems } from "@/src/modules/content/application/content-serv
 import { ContentItemList, type ContentItemListLabels } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
-import { EmailSettingsForm } from "@/src/modules/identity/ui/email-settings-form";
-import { PhoneEnrollmentForm } from "@/src/modules/identity/ui/phone-enrollment-form";
-import { ProfileCard } from "@/src/modules/identity/ui/profile-card";
+import { ProfileDetailsForm } from "@/src/modules/identity/ui/profile-details-form";
+import { ProfileHero } from "@/src/modules/identity/ui/profile-hero";
+import { ProfileStats } from "@/src/modules/identity/ui/profile-stats";
 import { countSavedItems } from "@/src/modules/library/application/library-service";
 
 import { getLocale } from "../../../i18n";
+import { attachPublicScholar } from "../../../profile-scholar";
 import { getSettingsViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Profile · Okkhor" };
 
-/** The Hub Profile tab: the member's profile card, contact forms, library, research items, and threads. */
+/**
+ * The Hub Profile tab: the profile hero, the footprint stats, the details editor, and the member's
+ * research items and threads. Contact (email/phone) management lives on `/account/security` (`WP4 §6`).
+ */
 export default async function AccountProfilePage() {
   const viewer = await getSettingsViewer();
 
@@ -29,16 +33,18 @@ export default async function AccountProfilePage() {
 
   const memberId = viewer.user.id;
   const locale = await getLocale();
-  const [profile, items, threads, savedCount] = await Promise.all([
+  const [baseProfile, items, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
     listContentItems({ id: memberId, roles: viewer.user.roles }),
     listThreadsByAuthor(memberId, { limit: 20 }),
     countSavedItems({ id: memberId, roles: viewer.user.roles }),
   ]);
 
-  if (!profile) {
+  if (!baseProfile) {
     redirect("/auth?next=%2Faccount%2Fprofile");
   }
+
+  const profile = await attachPublicScholar(baseProfile, { id: memberId, roles: viewer.user.roles });
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),
@@ -57,52 +63,47 @@ export default async function AccountProfilePage() {
         </p>
       </header>
 
-      <ProfileCard labels={{ memberSince: t(locale, "identity.profileCard.memberSince") }} profile={profile} />
+      <ProfileHero
+        isOwner
+        labels={{
+          memberSince: t(locale, "identity.profileCard.memberSince"),
+          bioEmpty: t(locale, "account.profile.bioEmpty"),
+          verificationBadge: t(locale, "account.profile.verificationBadge"),
+          degreesLabel: t(locale, "account.profile.degreesLabel"),
+          localeLabel: t(locale, "account.profile.localeLabel"),
+        }}
+        locale={viewer.user.locale}
+        profile={profile}
+      />
+
+      <ProfileStats
+        authored={items.length}
+        labels={{
+          saved: t(locale, "account.profile.statSaved"),
+          authored: t(locale, "account.profile.statAuthored"),
+          threads: t(locale, "account.profile.statThreads"),
+        }}
+        saved={savedCount}
+        threads={threads.length}
+      />
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.accountEyebrow")}</p>
-          <h2>{t(locale, "identity.profile.accountTitle")}</h2>
+          <p className="eyebrow eyebrow--blue">{t(locale, "account.nav.profile")}</p>
+          <h2>{t(locale, "account.profile.editTitle")}</h2>
         </div>
-        <p>{t(locale, "identity.profile.accountLead")}</p>
+        <p>{t(locale, "account.profile.editLead")}</p>
       </div>
-      <EmailSettingsForm
-        initialEmail={viewer.user.email}
+      <ProfileDetailsForm
+        initialBio={profile.bio ?? ""}
+        initialDisplayName={profile.displayName}
         labels={{
-          statusSet: t(locale, "identity.emailForm.statusSet"),
-          statusUnset: t(locale, "identity.emailForm.statusUnset"),
-          errorUpdate: t(locale, "identity.emailForm.errorUpdate"),
-          saved: t(locale, "identity.emailForm.saved"),
-          cleared: t(locale, "identity.emailForm.cleared"),
-          fieldEmail: t(locale, "identity.emailForm.fieldEmail"),
-          saving: t(locale, "identity.emailForm.saving"),
-          save: t(locale, "identity.emailForm.save"),
-        }}
-      />
-
-      <PhoneEnrollmentForm
-        initialPhoneNumber={viewer.user.phoneNumber}
-        initialVerified={Boolean(viewer.user.phoneVerifiedAt)}
-        labels={{
-          fieldPhone: t(locale, "identity.phoneForm.fieldPhone"),
-          statusNone: t(locale, "identity.phoneForm.statusNone"),
-          statusUnverified: t(locale, "identity.phoneForm.statusUnverified"),
-          statusVerified: t(locale, "identity.phoneForm.statusVerified"),
-          send: t(locale, "identity.phoneForm.send"),
-          sending: t(locale, "identity.phoneForm.sending"),
-          fieldCode: t(locale, "identity.phoneForm.fieldCode"),
-          confirm: t(locale, "identity.phoneForm.confirm"),
-          confirming: t(locale, "identity.phoneForm.confirming"),
-          resend: t(locale, "identity.phoneForm.resend"),
-          resendIn: t(locale, "identity.phoneForm.resendIn"),
-          resent: t(locale, "identity.phoneForm.resent"),
-          change: t(locale, "identity.phoneForm.change"),
-          remove: t(locale, "identity.phoneForm.remove"),
-          removing: t(locale, "identity.phoneForm.removing"),
-          invalid: t(locale, "identity.phoneForm.invalid"),
-          requestFailed: t(locale, "identity.phoneForm.requestFailed"),
-          saved: t(locale, "identity.phoneForm.saved"),
-          savedVerified: t(locale, "identity.phoneForm.savedVerified"),
+          displayName: t(locale, "account.profile.editDisplayName"),
+          bio: t(locale, "account.profile.editBio"),
+          save: t(locale, "account.profile.save"),
+          saving: t(locale, "account.profile.saving"),
+          saved: t(locale, "account.profile.saved"),
+          saveFailed: t(locale, "account.profile.saveFailed"),
         }}
       />
 

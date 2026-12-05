@@ -117,4 +117,8 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.profile.statAuthored": "গবেষণা প্রবন্ধ",
   "account.profile.statThreads": "থ্রেড",
   "account.profile.shareHint": "অন্য সদস্যরা আপনার প্রোফাইল এভাবেই দেখতে পান।",
+
+  "account.security.contactEyebrow": "সাইন-ইন ও যোগাযোগ",
+  "account.security.contactTitle": "ইমেইল ও ফোন",
+  "account.security.contactLead": "আপনার ইমেইলই অ্যাকাউন্টের শনাক্তকারী এবং পুনরুদ্ধারের মাধ্যম।",
 };
