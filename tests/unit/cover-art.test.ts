@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
+import { resolveCdnAssetUrl, resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 
 /*
  * S5 — the cover pipeline. Every asset under `public/images/` is WebP, so no resolver may hand back
@@ -71,5 +71,13 @@ describe("research cover CDN base", () => {
     expect(resolveResearchCover({ id: "d", title: "The Atlantic overturning", tags: [] })).toBe(
       "https://media.okkhor.io/images/archive-ocean.webp",
     );
+  });
+
+  it("resolves public brand assets against the CDN base when configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "https://media.okkhor.io/");
+    expect(resolveCdnAssetUrl("/brand/og-default.png")).toBe("https://media.okkhor.io/brand/og-default.png");
+
+    vi.stubEnv("NEXT_PUBLIC_CDN_BASE_URL", "");
+    expect(resolveCdnAssetUrl("/brand/og-default.png")).toBe("/brand/og-default.png");
   });
 });

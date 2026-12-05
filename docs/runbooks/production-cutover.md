@@ -43,6 +43,17 @@ docker run --rm --env-file .env.production okkhor:v0.1.0 \
   node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs
 ```
 
+Then sync the CDN assets (`public/images` + `public/brand`) into the R2 bucket that fronts
+`NEXT_PUBLIC_CDN_BASE_URL`. The app resolves `/images/…` and `/brand/…` against the CDN origin, so a
+cover that is not in the bucket renders as a 404 in production. The script is idempotent:
+
+```bash
+doppler run --config prd -- npm run assets:sync:r2 -- --dry-run   # preview the 21 objects
+doppler run --config prd -- npm run assets:sync:r2                # upload
+```
+
+Re-run it whenever a cover or brand asset is added under `public/`.
+
 ## 3. Launch Production Stack
 
 The stack starts Caddy (TLS edge on 80/443), a one-shot `migrate` service, `app`, `postgres`, and
