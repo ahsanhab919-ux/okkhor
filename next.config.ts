@@ -35,6 +35,14 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      { source: "/settings/security", destination: "/account/security", permanent: true },
+      { source: "/settings/billing", destination: "/account/plan", permanent: true },
+      { source: "/settings", destination: "/account/preferences", permanent: true },
+      { source: "/profile", destination: "/account/profile", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;
