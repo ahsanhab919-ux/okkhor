@@ -33,4 +33,18 @@ describe("per-category notification preferences", () => {
     expect(stored?.notifySessions).toBe(false);
     expect(stored?.notifyContent).toBe(true);
   });
+
+  it("carries all five category toggles on the entity", () => {
+    const prefs = createDefaultPreferences("u3", "2026-12-05T00:00:00.000Z");
+
+    for (const key of [
+      "notifySecurity",
+      "notifyMembership",
+      "notifyContent",
+      "notifyCommunity",
+      "notifySessions",
+    ] as const) {
+      expect(typeof prefs[key]).toBe("boolean");
+    }
+  });
 });

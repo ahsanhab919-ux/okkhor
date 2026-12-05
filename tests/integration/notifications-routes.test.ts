@@ -89,6 +89,11 @@ async function setPreferencesFor(
     systemPush: true,
     weeklyRoundups: false,
     screenReaderOptimized: false,
+    notifySecurity: true,
+    notifyMembership: true,
+    notifyContent: true,
+    notifyCommunity: true,
+    notifySessions: true,
     updatedAt: "2026-11-29T00:00:00.000Z",
     ...overrides,
   });
@@ -792,5 +797,26 @@ describe("notification routes", () => {
 
     expect(response.status).toBe(200);
     expect((await listInbox(applicant.token)).notifications).toEqual([]);
+  });
+
+  it("round-trips the derived category on a persisted notification", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const member = await persona("01712345678");
+    const threadId = await createThreadFor(member.token, "Categorized thread");
+
+    await moderateThreadRoute(
+      jsonRequest("POST", { action: "hide" }, admin.token),
+      idContext(threadId),
+    );
+
+    const inbox = await listInbox(member.token);
+
+    expect(inbox.status).toBe(200);
+    expect(inbox.notifications).toHaveLength(1);
+    // `content_hidden` maps to the `community` bucket via `categoryForType`, stamped on the row.
+    expect(inbox.notifications[0]).toMatchObject({
+      type: "content_hidden",
+      category: "community",
+    });
   });
 });

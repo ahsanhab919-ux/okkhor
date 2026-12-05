@@ -549,3 +549,100 @@ nav entry, the `"bell"` icon, and the middleware matcher → tests → docs upda
 by the member-reporting and password-reset-delivery slices
 ([member-reporting-slice.md](member-reporting-slice.md) §15,
 [password-reset-delivery-slice.md](password-reset-delivery-slice.md) §15).
+
+## 16. WP3 — categories & preferences
+
+The Account & Identity Hub's Notifications work package
+([account-identity-hub-design.md](../superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
+extended this slice with **categories**, **per-category preferences**, **security/membership
+producers**, and an **inbox filter UI**. Nothing about the persist-first / best-effort-delivery model
+above changed; this section records the WP3 additions.
+
+### 16.1 The six categories (`NotificationCategory`)
+
+`NotificationCategory = "security" | "membership" | "content" | "community" | "sessions" |
+"announcement"`. The single `categoryForType(type)` switch
+(`src/modules/notifications/domain/notification-types.ts`) is the one `type → category` mapping every
+layer reads (`D8`); it is exhaustive over `NotificationType` by construction, so a new type is a
+compile error until it is mapped.
+
+| Category | Types | Preference |
+| --- | --- | --- |
+| `security` | `security_new_device`, `security_password_changed`, `security_reset_requested` | none — **transactional, never muted** (`D9`) |
+| `membership` | `membership_activated`, `membership_expiring` | `notifyMembership` |
+| `content` | `content_approved`, `content_changes_requested`, `verification_approved`, `verification_rejected`, `weekly_roundup` | `notifyContent` |
+| `community` | `content_hidden`, `report_resolved`, `report_dismissed`, `reply_posted` | `notifyCommunity` |
+| `sessions` | `session_confirmed`, `session_updated`, `session_cancelled` | `notifySessions` |
+| `announcement` | `announcement` | none — operator-authored, never muted |
+
+`createNotification` stamps `category: categoryForType(type)` on the persisted row (callers never
+pass it), and the column is nullable so rows written before WP3 read as `undefined`. The migration
+`20261205160000_account_identity_hub.cjs` adds `notifications.category` and the index
+`notifications_recipient_category_idx` on `(recipient_id, category, created_at)`.
+
+### 16.2 The five new types and their producers
+
+| Type | Producer seam | Gate |
+| --- | --- | --- |
+| `security_new_device` | `app/api/auth/login/route.ts` and `.../login/step-up/route.ts` — on the **authenticated** branch, when the sign-in created a new device (`result.deviceCreated`) | `security` — never muted |
+| `security_password_changed` | `app/api/auth/password/route.ts` after `changePassword` | `security` — never muted |
+| `security_reset_requested` | `app/api/auth/password-reset/request/route.ts` after `requestPasswordReset` (resolves the user id via `getUserIdByEmail`) | `security` — never muted |
+| `membership_activated` | `app/api/payments/webhooks/[provider]/route.ts` when the outcome is `activated` | `notifyMembership` |
+| `membership_expiring` | the daily in-process job (§16.5) | `notifyMembership` |
+
+All five live in composition-root producer helpers under `app/api/**`
+(`security/notify-producers.ts`, `membership/notify-producers.ts`). Each runs **after** its domain
+write commits, gates through `resolveNotificationDelivery`, and **swallows every failure**, so a
+notification can never fail the sign-in, password, or payment it reports on.
+
+### 16.3 The preference gate (`resolveNotificationDelivery`)
+
+`app/api/notification-preferences.ts` reads the recipient's `MemberPreferences` and returns
+`{ deliver, destination }`:
+
+- `systemPush === false` suppresses the row entirely; a per-category toggle off (`=== false`)
+  suppresses it too — because `createNotification` persists before it delivers, a muted category drops
+  both the in-app row and the outbound send;
+- `emailDispatch === false` drops only `destination.email`, leaving the SMS channel intact;
+- **`security` and `announcement` are never muted** regardless of any toggle (`D9`);
+- a preferences-**read failure fails open** (deliver as normal), so a store outage never silently
+  drops a notice nor fails the action it reports on.
+
+### 16.4 The new `notify_*` preferences
+
+The migration adds five `member_preferences` columns, each `boolean not null default true`:
+`notify_security`, `notify_membership`, `notify_content`, `notify_community`, `notify_sessions`. In
+TypeScript they are `MemberPreferences.notifySecurity … notifySessions` (`settings` module) — the
+`settings` module defines them **literally** and never imports `notifications`. Every toggle is
+compared `=== false`, so an absent field (a row predating the column) fails open. The Security toggle
+is persisted for completeness but is never consulted by the gate; the Settings UI renders it **on and
+non-interactive** with an explanatory hint.
+
+### 16.5 The `membership-expiring` job — in-process, not pg_cron
+
+The spec's §5.4 pointed `membership_expiring` at a cron file, but the pg_cron migration only runs
+vacuum/analyze; the **in-process** recurring runner (`app/scheduler/scheduled-jobs.ts`,
+`startRecurringJobs`) is the correct seam and is what shipped. `createMembershipExpiryJob()` runs
+`deliverMembershipExpiryReminders(now)` once a day: it selects memberships whose access ends within
+`EXPIRY_REMINDER_DAYS` (default **3**) via `listExpiringMemberships`, and creates one
+`membership_expiring` row per `(recipient, accessEndsAt)` — the dedupe key
+`membership_expiring:<user>:<accessEndsAt>` makes it **idempotent**, so the daily sweep never
+re-notifies for the same expiry.
+
+### 16.6 Inbox filters and refresh-on-focus
+
+The `okhor-new` Notification Center at `/inbox`
+(`src/modules/experience/ui/consumer/notification-center-screen.tsx`) renders a segmented
+**All / Unread** control and six **category chips** (Security, Membership, Content, Community,
+Sessions, Announcements). Filtering is client-side over the server-resolved items; clicking the active
+category chip clears the category filter, and an empty filter shows the "Nothing in this filter yet."
+copy. A `focus` listener calls `router.refresh()` so returning to the tab re-syncs the feed.
+
+### 16.7 Configuration added by WP3
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `EXPIRY_REMINDER_DAYS` (constant in `app/api/membership/notify-producers.ts`) | Days before access ends that a member is reminded | `3` |
+
+No new migration variable and no new channel are added; the columns shipped with `20261205160000`.
+See [configuration.md](../configuration.md) for the operator-facing summary.

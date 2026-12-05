@@ -7,7 +7,7 @@ import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import {
-  getLastNotificationMessageForTesting,
+  getNotificationMessagesForTesting,
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
@@ -180,7 +180,11 @@ describe("auth routes", () => {
     expect(requestResponse.status).toBe(200);
     expect(requestPayload.accepted).toBe(true);
     expect(requestPayload.resetTokenPreview).toMatch(/^\d{6}$/);
-    expect(getLastNotificationMessageForTesting()?.body).toContain(requestPayload.resetTokenPreview);
+    expect(
+      getNotificationMessagesForTesting().some((message) =>
+        message.body.includes(requestPayload.resetTokenPreview),
+      ),
+    ).toBe(true);
 
     const confirmResponse = await confirmReset(
       jsonRequest("http://localhost/api/auth/password-reset/confirm", {
