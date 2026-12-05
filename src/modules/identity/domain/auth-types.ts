@@ -1,4 +1,5 @@
 import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
+import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
 
 export type UserRole = "learner" | "scholar" | "admin";
 
@@ -86,6 +87,11 @@ export type AuthDeviceRecord = {
   deviceHash: string;
   createdAt: string;
   lastSeenAt: string;
+  deviceType?: DeviceType;
+  deviceName?: string;
+  userAgent?: string;
+  firstSeenAt?: string;
+  lastIp?: string;
 };
 
 /**
@@ -187,7 +193,10 @@ export type AuthRepository = {
   revokeSessionsByFamilyId(familyId: string, reason: SessionRevokeReason): Promise<void>;
   getDeviceByUserAndHash(userId: string, deviceHash: string): Promise<AuthDeviceRecord | undefined>;
   getDeviceById(id: string): Promise<AuthDeviceRecord | undefined>;
+  /** Every device the member has signed in from, newest-seen first. */
+  listDevicesByUserId(userId: string): Promise<AuthDeviceRecord[]>;
   createDevice(record: AuthDeviceRecord): Promise<void>;
+  setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;
   deleteDevicesByUserId(userId: string, exceptDeviceId?: string): Promise<void>;

@@ -49,6 +49,11 @@ type PostgresDeviceRow = {
   device_hash: string;
   created_at: Date | string;
   last_seen_at: Date | string;
+  device_type: string | null;
+  device_name: string | null;
+  user_agent: string | null;
+  first_seen_at: Date | string | null;
+  last_ip: string | null;
 };
 
 type PostgresVerificationCodeRow = {
@@ -121,6 +126,11 @@ function mapDeviceRow(row: PostgresDeviceRow): AuthDeviceRecord {
     deviceHash: row.device_hash,
     createdAt: toIsoRequired(row.created_at),
     lastSeenAt: toIsoRequired(row.last_seen_at),
+    deviceType: (row.device_type ?? undefined) as AuthDeviceRecord["deviceType"],
+    deviceName: row.device_name ?? undefined,
+    userAgent: row.user_agent ?? undefined,
+    firstSeenAt: toIso(row.first_seen_at),
+    lastIp: row.last_ip ?? undefined,
   };
 }
 
@@ -334,10 +344,32 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
     },
     createDevice: async (record) => {
       await pool.query(
-        `INSERT INTO auth_devices (id, user_id, device_hash, created_at, last_seen_at)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [record.id, record.userId, record.deviceHash, record.createdAt, record.lastSeenAt],
+        `INSERT INTO auth_devices
+           (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`,
+        [
+          record.id,
+          record.userId,
+          record.deviceHash,
+          record.createdAt,
+          record.lastSeenAt,
+          record.deviceType ?? "other",
+          record.deviceName ?? null,
+          record.userAgent ?? null,
+          record.firstSeenAt ?? record.createdAt,
+          record.lastIp ?? null,
+        ],
       );
+    },
+    listDevicesByUserId: async (userId) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE user_id = $1 ORDER BY last_seen_at DESC",
+        [userId],
+      );
+      return result.rows.map(mapDeviceRow);
+    },
+    setDeviceName: async (id, name) => {
+      await pool.query("UPDATE auth_devices SET device_name = $2 WHERE id = $1", [id, name]);
     },
     touchDevice: async (id, lastSeenAt) => {
       await pool.query("UPDATE auth_devices SET last_seen_at = $2 WHERE id = $1", [id, lastSeenAt]);

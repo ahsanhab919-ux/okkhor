@@ -16,6 +16,7 @@ export class AuthError extends Error {
       | "AUTH_PASSWORD_MISMATCH"
       | "AUTH_SESSION_NOT_FOUND"
       | "AUTH_USER_NOT_FOUND"
+      | "AUTH_DEVICE_NOT_FOUND"
       | "AUTH_PASSWORD_BREACHED",
     public readonly status: number,
   ) {

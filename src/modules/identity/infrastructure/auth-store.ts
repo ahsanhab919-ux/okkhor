@@ -129,8 +129,19 @@ function createMemoryAuthRepository(): AuthRepository {
         (device) => device.userId === userId && device.deviceHash === deviceHash,
       ),
     getDeviceById: async (id) => store.devicesById.get(id),
+    listDevicesByUserId: async (userId) =>
+      Array.from(store.devicesById.values())
+        .filter((device) => device.userId === userId)
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)),
     createDevice: async (record) => {
       store.devicesById.set(record.id, { ...record });
+    },
+    setDeviceName: async (id, name) => {
+      const device = store.devicesById.get(id);
+
+      if (device) {
+        device.deviceName = name;
+      }
     },
     touchDevice: async (id, lastSeenAt) => {
       const device = store.devicesById.get(id);
