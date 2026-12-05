@@ -17,6 +17,17 @@ export type MemberPreferences = {
   systemPush: boolean;
   weeklyRoundups: boolean;
   screenReaderOptimized: boolean;
+  /**
+   * Per-category notification toggles (`§5.3`, `D8`). Optional: the postgres row does not yet select
+   * the `notify_*` columns (Task B2), so a stored row read before then carries none of them. Security
+   * is transactional and never muted, so `notifySecurity` is persisted for completeness but is not
+   * consultable by the gate (`D9`).
+   */
+  notifySecurity?: boolean;
+  notifyMembership?: boolean;
+  notifyContent?: boolean;
+  notifyCommunity?: boolean;
+  notifySessions?: boolean;
   updatedAt: string;
 };
 
@@ -37,6 +48,11 @@ export type UpdatePreferencesInput = {
   systemPush?: boolean;
   weeklyRoundups?: boolean;
   screenReaderOptimized?: boolean;
+  notifySecurity?: boolean;
+  notifyMembership?: boolean;
+  notifyContent?: boolean;
+  notifyCommunity?: boolean;
+  notifySessions?: boolean;
 };
 
 export type SettingsRepository = {

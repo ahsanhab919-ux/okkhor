@@ -17,7 +17,85 @@ export type NotificationType =
   | "session_updated"
   | "session_cancelled"
   | "announcement"
-  | "weekly_roundup";
+  | "weekly_roundup"
+  | "security_new_device"
+  | "security_password_changed"
+  | "security_reset_requested"
+  | "membership_activated"
+  | "membership_expiring";
+
+/**
+ * The coarse bucket a notification belongs to. The six values drive the member's per-category
+ * preferences and the inbox filter chips (`§5.2`, `D8`). Empirical, not user-editable.
+ */
+export type NotificationCategory =
+  | "security"
+  | "membership"
+  | "content"
+  | "community"
+  | "sessions"
+  | "announcement";
+
+/**
+ * `type` → `category`, the **single** mapping every layer reads (`D8`, `§5.2`). Exhaustive over the
+ * union by construction: a new `NotificationType` is a compile error here until it is mapped. The
+ * `security` bucket holds the three transactional `security_*` notices, which are never muted
+ * (`D9`); `announcement` has no member preference.
+ */
+export function categoryForType(type: NotificationType): NotificationCategory {
+  switch (type) {
+    case "security_new_device":
+    case "security_password_changed":
+    case "security_reset_requested":
+      return "security";
+    case "membership_activated":
+    case "membership_expiring":
+      return "membership";
+    case "content_approved":
+    case "content_changes_requested":
+    case "verification_approved":
+    case "verification_rejected":
+    case "weekly_roundup":
+      return "content";
+    case "content_hidden":
+    case "report_resolved":
+    case "report_dismissed":
+    case "reply_posted":
+      return "community";
+    case "session_confirmed":
+    case "session_updated":
+    case "session_cancelled":
+      return "sessions";
+    case "announcement":
+      return "announcement";
+  }
+}
+
+const NOTIFICATION_TYPES: ReadonlySet<string> = new Set<NotificationType>([
+  "content_hidden",
+  "report_resolved",
+  "report_dismissed",
+  "reply_posted",
+  "content_approved",
+  "content_changes_requested",
+  "verification_approved",
+  "verification_rejected",
+  "session_confirmed",
+  "session_updated",
+  "session_cancelled",
+  "announcement",
+  "weekly_roundup",
+  "security_new_device",
+  "security_password_changed",
+  "security_reset_requested",
+  "membership_activated",
+  "membership_expiring",
+]);
+
+/** Narrowing guard for values that arrive as plain strings (a stored row, an HTTP body). */
+export function isNotificationType(value: unknown): value is NotificationType {
+  return typeof value === "string" && NOTIFICATION_TYPES.has(value);
+}
 
 /**
  * The interpolation values a system-authored notification carries so its copy can be resolved to
@@ -44,6 +122,11 @@ export type Notification = {
    * interpolate (and for every legacy row), in which case the stored `title`/`body` are used as-is.
    */
   params?: NotificationParams;
+  /**
+   * The derived bucket (`categoryForType`), stamped by `createNotification` and persisted for the
+   * inbox filter. Absent on legacy rows written before the column existed (`§5.2`, `D8`).
+   */
+  category?: NotificationCategory;
   readAt?: string;
   createdAt: string;
 };

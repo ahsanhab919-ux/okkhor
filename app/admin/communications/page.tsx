@@ -104,6 +104,26 @@ const OUTCOMES: Record<NotificationType, { label: string; description: string }>
     label: "Weekly roundup",
     description: "A member who opted in received their weekly digest of the week's activity.",
   },
+  security_new_device: {
+    label: "New device sign-in",
+    description: "A member's account was accessed from a new device.",
+  },
+  security_password_changed: {
+    label: "Password changed",
+    description: "A member changed their password.",
+  },
+  security_reset_requested: {
+    label: "Password reset requested",
+    description: "A password reset was requested for a member's account.",
+  },
+  membership_activated: {
+    label: "Membership activated",
+    description: "A member's payment was confirmed and access was granted.",
+  },
+  membership_expiring: {
+    label: "Membership expiring",
+    description: "A member's access is about to expire.",
+  },
 };
 
 /**

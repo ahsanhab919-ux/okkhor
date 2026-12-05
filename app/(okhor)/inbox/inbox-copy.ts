@@ -30,6 +30,11 @@ const TYPE_ART: Record<NotificationType, { icon: string; accent: "primary" | "te
   session_cancelled: { icon: "event_busy", accent: "tertiary" },
   announcement: { icon: "campaign", accent: "primary" },
   weekly_roundup: { icon: "summarize", accent: "primary" },
+  security_new_device: { icon: "gpp_maybe", accent: "primary" },
+  security_password_changed: { icon: "lock_reset", accent: "primary" },
+  security_reset_requested: { icon: "lock_open", accent: "tertiary" },
+  membership_activated: { icon: "workspace_premium", accent: "primary" },
+  membership_expiring: { icon: "event_busy", accent: "tertiary" },
 };
 
 /** The BCP-47 tag each supported locale formats its dates with. */

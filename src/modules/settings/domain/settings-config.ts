@@ -13,6 +13,11 @@ export const DEFAULT_EMAIL_DISPATCH = true;
 export const DEFAULT_SYSTEM_PUSH = true;
 export const DEFAULT_WEEKLY_ROUNDUPS = false;
 export const DEFAULT_SCREEN_READER_OPTIMIZED = false;
+export const DEFAULT_NOTIFY_SECURITY = true;
+export const DEFAULT_NOTIFY_MEMBERSHIP = true;
+export const DEFAULT_NOTIFY_CONTENT = true;
+export const DEFAULT_NOTIFY_COMMUNITY = true;
+export const DEFAULT_NOTIFY_SESSIONS = true;
 
 /** The settings/storage layer selection (`auto | memory | postgres`), read once in `infrastructure`. */
 export function resolveSettingsRepositoryDriver(): SettingsStorageDriver {
@@ -35,6 +40,11 @@ export function createDefaultPreferences(userId: string, updatedAt: string): Mem
     systemPush: DEFAULT_SYSTEM_PUSH,
     weeklyRoundups: DEFAULT_WEEKLY_ROUNDUPS,
     screenReaderOptimized: DEFAULT_SCREEN_READER_OPTIMIZED,
+    notifySecurity: DEFAULT_NOTIFY_SECURITY,
+    notifyMembership: DEFAULT_NOTIFY_MEMBERSHIP,
+    notifyContent: DEFAULT_NOTIFY_CONTENT,
+    notifyCommunity: DEFAULT_NOTIFY_COMMUNITY,
+    notifySessions: DEFAULT_NOTIFY_SESSIONS,
     updatedAt,
   };
 }
