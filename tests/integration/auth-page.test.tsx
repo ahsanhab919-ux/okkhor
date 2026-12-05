@@ -114,11 +114,14 @@ describe("AuthPage", () => {
     });
 
     fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
-    fireEvent.click(screen.getByRole("button", { name: /Send Reset Code/i }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
 
     await waitFor(() => {
       expect(screen.getByText(/we sent a 6-digit code/i)).toBeInTheDocument();
     });
-    expect(screen.getByLabelText(/Reset code/i)).toHaveValue("");
+    expect(screen.getByLabelText("Reset code 1")).toHaveValue("");
   });
 });
