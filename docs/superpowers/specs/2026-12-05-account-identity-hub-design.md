@@ -1,6 +1,6 @@
 # Account & Identity Hub — Design Spec
 
-- **Status:** Draft for review
+- **Status:** Reviewed — OD1–OD4 resolved (§11); WP1 shipped
 - **Date:** 2026-12-05
 - **Owner:** Founder (product + engineering)
 - **Related:**
@@ -52,6 +52,7 @@ It is decomposed this way because the request spans four independent subsystems;
 - **D10 — Tier config is code, membership is data.** Tier policy lives in `membership-plans.ts` (`MEMBERSHIP_TIERS`); `memberships` stores only `tier` + `plan_code`. No tier table.
 - **D11 — Legacy plan codes are mapped, never rewritten.** Historical `membership_payments.plan_code` values are left intact; a resolver maps `monthly|quarterly|annual → standard-<term>`.
 - **D12 — Reconfirm is a confirmation step, not a second field.** "Reconfirm" is the explicit final action on the password-change card (type the new password twice, then confirm), not a third input.
+- **D13 — The open decisions are closed.** OD1 (prices/terms), OD2 (Mobile playback scope), OD3 (device location) and OD4 (downgrade) are resolved; see §11 for the decision and §4.1/§4.5 for the normative values.
 
 ---
 
@@ -112,7 +113,17 @@ export const MEMBERSHIP_TIERS: Record<MembershipTier, MembershipTierPolicy> = {
 };
 ```
 
-`MembershipPlan` is extended to `{ code; tier: MembershipTier; term: BillingTerm; label; termDays; amountMinor; currency }`, with `code = \`${tier}-${term}\``. Proposed prices (OD1): **Mobile ৳149 / Standard ৳349 / Premium ৳549** per month; quarterly = 3 × monthly; annual = 10 × monthly. Legacy codes resolve to `standard-<term>` (D11).
+`MembershipPlan` is extended to `{ code; tier: MembershipTier; term: BillingTerm; label; termDays; amountMinor; currency }`, with `code = \`${tier}-${term}\``. Legacy codes resolve to `standard-<term>` (D11).
+
+**Prices & terms (OD1 — resolved).** All three terms are **retained** (monthly · quarterly · annual); dropping a term would churn live subscribers mid-commitment and remove the existing annual product. Amounts are stored **explicitly** in minor units (`amountMinor`, BDT) like the current `MEMBERSHIP_PLANS` — not derived from a multiplier:
+
+| Tier | Monthly | Quarterly | Annual |
+| --- | --- | --- | --- |
+| Mobile | ৳149 (`14900`) | ৳399 (`39900`) | ৳1,499 (`149900`) |
+| Standard | ৳349 (`34900`) | ৳939 (`93900`) | ৳3,499 (`349900`) |
+| Premium | ৳549 (`54900`) | ৳1,479 (`147900`) | ৳5,499 (`549900`) |
+
+Discount ladder: quarterly ≈ 10% off monthly, annual ≈ 17% off ("2 months free"). The entry price drops to **৳149** (vs the legacy single plan's ৳299) while Standard sits just above it at ৳349. The annual saving is shallower than the legacy plan's 30%, following the Netflix-style "small annual incentive" convention. Existing active members are mapped to `standard-<term>` and re-price at renewal (D11); no historical payment is rewritten.
 
 ### 4.2 Data changes (migrations)
 
@@ -178,15 +189,16 @@ CREATE INDEX playback_streams_user_active_idx ON playback_streams (user_id, ende
 
 ### 4.5 Enforcement
 
-1. **Playback device-type gate (D3):** `GET /archive/[id]` and `POST /api/playback/stream` both call `authorizePlayback`. Denied `device_type` → the player renders "Your plan can't play on this device" with a **Change plan** CTA; `canPlayOnDevice` is evaluated server-side using the member's stored `device_type`.
+1. **Playback device-type gate (D3, OD2 — resolved):** `GET /archive/[id]` and `POST /api/playback/stream` both call `authorizePlayback`. Denied `device_type` → the player renders "Your plan can't play on this device" with a **Change plan** CTA; `canPlayOnDevice` is evaluated server-side using the member's stored `device_type`. **Mobile blocks *playback* on `computer`/`tv`** (Netflix behaviour) — sign-in, browsing, saving and free titles remain available on any device (D6). An unclassified `other` device is **always allowed** (fail-open, D4): the allow-list rejects only confidently-classified types, so a Mobile subscriber is never locked out by UA-classification failure.
 2. **Concurrency gate (D5):** on `POST /api/playback/stream`, count non-stale `playback_streams` for the user; at the limit → `409 { reason: "concurrency", activeStreams: [...] }`; the player shows a "Watching on too many devices" dialog listing the active devices with **Stop**.
 3. **Device-count gate:** at sign-in, if distinct `auth_devices` ≥ `maxSignedInDevices` → the auth response carries `device_limit_reached`; the Hub shows "Remove a device to continue".
 4. **Quality cap:** `watch-player.tsx` caps `hls.js` level by `policy.maxVideoHeight`.
+5. **Downgrade (OD4 — resolved):** a downgrade or expiry **never force-removes signed-in devices**. It grandfathers them: the device-count limit is re-checked only at the **next sign-in** (a new device is rejected with `device_limit_reached` until the member removes one), while the device-type, concurrency and quality gates apply **immediately** because they are evaluated at playback. Grandfathered devices keep working for browsing and free titles. Rationale: least surprise and no destructive auto-logout of the member's own devices; the recovery path is the same `device_limit_reached` UI.
 
 ### 4.6 UI
 
 - `/account/plan` — tier cards with the limit matrix, current-tier state, upgrade/downgrade, renewal date, and usage ("2 of 4 devices", "1 of 2 streams").
-- `/account/devices` — device cards grouped by type with the brand device icons, "This device" marker, per-device Sign out, **Sign out of all devices**, and a login history list.
+- `/account/devices` — device cards grouped by type with the brand device icons, "This device" marker, per-device Sign out, **Sign out of all devices**, and a login history list. Each device shows its **name, type, first-seen, last-seen and a masked last IP** (e.g. `103.230.·.·`); **no third-party geolocation** (OD3 — resolved) — a coarse city would need an IP→geo data processor and adds PII for no Phase-1 benefit, so it is deferred behind a future provider decision.
 - Shell avatar menu — plan badge.
 
 ---
@@ -272,12 +284,14 @@ Risks & mitigations:
 
 ---
 
-## 11. Open decisions
+## 11. Resolved decisions (was: Open decisions)
 
-- **OD1 — Tier prices and terms.** Proposed above (Mobile ৳149 / Standard ৳349 / Premium ৳549; keep monthly/quarterly/annual). Confirm prices and whether quarterly is retained or reduced to monthly/annual.
-- **OD2 — Mobile-tier scope.** Confirm Mobile blocks *playback* on computer/TV (Netflix behaviour) rather than only downloads.
-- **OD3 — Device location.** Whether to show coarse geo on devices (needs an IP→geo source) or omit it.
-- **OD4 — Downgrade with over-limit devices.** On downgrade, force device removal immediately, or grandfather until the next sign-in.
+All four open decisions are now closed; the normative values live in §4.1 (prices) and §4.5 (enforcement).
+
+- **OD1 — Tier prices and terms → RESOLVED.** Keep all three terms (monthly · quarterly · annual). Prices: Mobile ৳149 / Standard ৳349 / Premium ৳549 monthly; quarterly ৳399 / ৳939 / ৳1,479; annual ৳1,499 / ৳3,499 / ৳5,499 (stored explicitly as `amountMinor`, BDT). Ladder: quarterly ≈ 10% off, annual ≈ 17% off. Full table in §4.1.
+- **OD2 — Mobile-tier scope → RESOLVED.** Mobile **blocks playback** on `computer`/`tv` (Netflix behaviour), not only downloads; `phone`/`tablet` (and unclassified `other`, fail-open) are allowed. Sign-in and browsing are never blocked by tier. See §4.5.1.
+- **OD3 — Device location → RESOLVED.** **Omit** third-party geolocation. Devices show name, type, first-seen, last-seen and a **masked** last IP; a coarse city is deferred behind a future provider decision (avoids a new PII data processor in Phase 1). See §4.6.
+- **OD4 — Downgrade with over-limit devices → RESOLVED.** **Grandfather** — a downgrade/expiry never force-removes devices; the device-count limit re-checks at the **next sign-in**, while device-type, concurrency and quality gates apply immediately at playback. See §4.5.5.
 
 ---
 
