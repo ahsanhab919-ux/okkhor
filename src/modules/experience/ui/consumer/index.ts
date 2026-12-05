@@ -30,9 +30,12 @@ export {
 } from "./research-exports";
 export { AccountNav } from "./account/account-nav";
 export { AccountMenu } from "./account/account-menu";
+export { AccountPlanScreen } from "./account/account-plan-screen";
 export { AccountDevicesScreen } from "./account/account-devices-screen";
 export type {
   AccountDevicesLabels,
   AccountMenuLabels,
   AccountNavLabels,
+  AccountPlanLabels,
+  TierCardView,
 } from "./account/account-labels";

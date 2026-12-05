@@ -2,7 +2,11 @@ import { t, type Locale } from "@/src/modules/experience/i18n";
 import type {
   AccountMenuLabels,
   AccountNavLabels,
+  AccountPlanLabels,
+  TierCardView,
 } from "@/src/modules/experience/ui/consumer/account/account-labels";
+import { MEMBERSHIP_TIERS, type MembershipTier } from "@/src/modules/membership/domain/membership-tiers";
+import { MEMBERSHIP_PLANS, type MembershipPlan } from "@/src/modules/membership/domain/membership-plans";
 
 import {
   ARCHIVE_CARDS,
@@ -137,4 +141,81 @@ export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
     signOut: t(locale, "account.menu.signOut"),
     signingOut: t(locale, "account.menu.signingOut"),
   };
+}
+
+/** The billing terms in display order. */
+const PLAN_TERMS = ["monthly", "quarterly", "annual"] as const;
+
+function formatBdt(amountMinor: number): string {
+  return `৳${(amountMinor / 100).toLocaleString("en-BD")}`;
+}
+
+/** The `/account/plan` copy for a locale. Called by the plan page at the composition root. */
+export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
+  return {
+    currentTier: t(locale, "account.plan.currentTier"),
+    none: t(locale, "account.plan.none"),
+    renewsOn: t(locale, "account.plan.renewsOn"),
+    usage: t(locale, "account.plan.usage"),
+    usageDevices: t(locale, "account.plan.usage.devices"),
+    usageStreams: t(locale, "account.plan.usage.streams"),
+    limitDevices: t(locale, "account.plan.limit.devices"),
+    limitStreams: t(locale, "account.plan.limit.streams"),
+    limitDownloads: t(locale, "account.plan.limit.downloads"),
+    limitQuality: t(locale, "account.plan.limit.quality"),
+    limitDeviceTypes: t(locale, "account.plan.limit.deviceTypes"),
+    compare: t(locale, "account.plan.compare"),
+    subscribe: t(locale, "account.plan.subscribe"),
+    starting: t(locale, "account.plan.starting"),
+    checkoutFailed: t(locale, "account.plan.checkoutFailed"),
+    unreachable: t(locale, "account.plan.unreachable"),
+    tierNames: {
+      mobile: t(locale, "account.plan.tier.mobile"),
+      standard: t(locale, "account.plan.tier.standard"),
+      premium: t(locale, "account.plan.tier.premium"),
+    },
+    termNames: {
+      monthly: t(locale, "account.plan.term.monthly"),
+      quarterly: t(locale, "account.plan.term.quarterly"),
+      annual: t(locale, "account.plan.term.annual"),
+    },
+    deviceTypeNames: {
+      phone: t(locale, "account.devices.type.phone"),
+      tablet: t(locale, "account.devices.type.tablet"),
+      computer: t(locale, "account.devices.type.computer"),
+      tv: t(locale, "account.devices.type.tv"),
+      other: t(locale, "account.devices.type.other"),
+    },
+  };
+}
+
+/**
+ * The three tier comparison cards, fully resolved for the client: policy numbers, device-type names,
+ * and per-term prices as display strings (§4.1, §4.6). `locale` localizes; `currentTier` marks the
+ * member's own card.
+ */
+export function buildTierCards(locale: Locale, currentTier?: MembershipTier): TierCardView[] {
+  const labels = buildAccountPlanLabels(locale);
+
+  return (["mobile", "standard", "premium"] as const).map((tier) => {
+    const policy = MEMBERSHIP_TIERS[tier];
+
+    return {
+      tier,
+      name: labels.tierNames[tier],
+      isCurrent: tier === currentTier,
+      maxSignedInDevices: policy.maxSignedInDevices,
+      maxConcurrentStreams: policy.maxConcurrentStreams,
+      maxDownloads: policy.maxDownloads,
+      maxVideoHeight: policy.maxVideoHeight,
+      allowedDeviceTypes: policy.allowedDeviceTypes.map((type) => labels.deviceTypeNames[type]),
+      plans: MEMBERSHIP_PLANS.filter((plan: MembershipPlan) => plan.tier === tier)
+        .sort((a, b) => PLAN_TERMS.indexOf(a.term) - PLAN_TERMS.indexOf(b.term))
+        .map((plan) => ({
+          code: plan.code,
+          term: labels.termNames[plan.term],
+          price: formatBdt(plan.amountMinor),
+        })),
+    };
+  });
 }
