@@ -3,7 +3,8 @@ import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import RootLayout from "@/app/layout";
-import SearchPage from "@/app/search/page";
+import SearchPage from "@/app/(okhor)/search/page";
+import TopicsPage from "@/app/(okhor)/topics/page";
 import { t } from "@/src/modules/experience/i18n";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
@@ -68,5 +69,14 @@ describe("locale at the render boundary", () => {
     await renderServer(SearchPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("heading", { name: t("en", "search.hero.title") })).toBeInTheDocument();
+  });
+
+  it("renders the topics browse page in Bangla for the bn locale", async () => {
+    cookieState.locale = "bn";
+
+    await renderServer(TopicsPage());
+
+    expect(screen.getByRole("heading", { name: t("bn", "marketing.topics.title") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("en", "marketing.topics.title") })).toBeNull();
   });
 });

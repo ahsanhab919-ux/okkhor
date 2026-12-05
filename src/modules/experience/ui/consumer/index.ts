@@ -48,6 +48,14 @@ export type {
   ConsumerInboxLabels,
 } from "./notification-center-screen";
 export { GlobalSearchOverlay } from "./global-search-overlay";
+export { ConsumerSearchForm } from "./search/search-form";
+export type {
+  ConsumerSearchAuthor,
+  ConsumerSearchFormLabels,
+  ConsumerSearchFormValues,
+} from "./search/search-form";
+export { SearchScreen } from "./search/search-screen";
+export type { SearchScreenHit, SearchScreenLabels } from "./search/search-screen";
 export { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
 export { resolveResearchCover } from "./cover-art";
 export {

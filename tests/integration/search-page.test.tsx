@@ -2,14 +2,13 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import SearchLayout from "@/app/search/layout";
-import SearchPage from "@/app/search/page";
+import SearchPage from "@/app/(okhor)/search/page";
 import { getMemoryCommunityRepository, resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { t } from "@/src/modules/experience/i18n";
+import { ConsumerSearchForm } from "@/src/modules/experience/ui/consumer";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
-import { SearchForm } from "@/src/modules/search/ui/search-form";
 import { renderServer } from "@/tests/support/render-server";
 
 const { pushMock, refreshMock } = vi.hoisted(() => ({ pushMock: vi.fn(), refreshMock: vi.fn() }));
@@ -25,19 +24,6 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-
-function sessionUser(id: string) {
-  return {
-    id,
-    phoneNumber: "+8801712345678",
-    displayName: "Ahsan Habib",
-    locale: "bn-BD",
-    roles: ["learner"],
-    createdAt: "2026-07-18T00:00:00.000Z",
-    updatedAt: "2026-07-18T00:00:00.000Z",
-    passwordUpdatedAt: "2026-07-18T00:00:00.000Z",
-  };
-}
 
 async function seed() {
   const author = await provisionUser({
@@ -89,31 +75,6 @@ describe("search pages", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses the session-backed workspace chrome", async () => {
-    const result = await provisionUser({
-      email: "member-01712345678@example.com",
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: sessionUser(result.user.id), sessionId: "sess-12345678" }), {
-          status: 200,
-        }),
-      ),
-    );
-
-    await renderServer(SearchLayout({ children: <p>Search body</p> }));
-
-    expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
-    expect(screen.getByText("Search body")).toBeInTheDocument();
-  });
-
   it("renders unified hits linking to research and community detail pages", async () => {
     await seed();
 
@@ -139,7 +100,7 @@ describe("search pages", () => {
 
   it("navigates with the chosen query and filters", () => {
     render(
-      <SearchForm
+      <ConsumerSearchForm
         authors={[]}
         initial={{ q: "", kind: "all", tag: "", category: "", author: "", sort: "relevance" }}
         labels={{

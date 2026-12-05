@@ -4,11 +4,11 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import CategoryBrowsePage from "@/app/categories/[category]/page";
+import CategoryBrowsePage from "@/app/(okhor)/categories/[category]/page";
 import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
 import ContentDetailPage from "@/app/(okhor)/content/[id]/page";
-import TagBrowsePage from "@/app/tags/[tag]/page";
-import TopicsPage from "@/app/topics/page";
+import TagBrowsePage from "@/app/(okhor)/tags/[tag]/page";
+import TopicsPage from "@/app/(okhor)/topics/page";
 import type { ModerationState } from "@/src/modules/community/domain/community-types";
 import {
   getMemoryCommunityRepository,
