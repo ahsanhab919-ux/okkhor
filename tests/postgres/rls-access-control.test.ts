@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   closeSharedPostgresPool,
@@ -80,7 +80,13 @@ function isLoopbackDatabase() {
  * check then opens a real session as `okkhor_app` to prove it can read through its policy.
  */
 describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
-  const pool = getSharedPostgresPool();
+  // Built in a hook, not at collection: `describe.skipIf` still runs this factory to register the
+  // tests, so a top-level pool would require DATABASE_URL even in the DB-less `test:ci` job.
+  let pool: Pool;
+
+  beforeAll(() => {
+    pool = getSharedPostgresPool();
+  });
 
   afterAll(async () => {
     await closeSharedPostgresPool();
@@ -178,11 +184,18 @@ describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
   });
 
   it("lets okkhor_app read through its policy but denies anon at the grant layer", async () => {
-    // The grant layer denies Supabase's API roles outright, whatever the policies say.
-    const { rows: anonPrivilege } = await pool.query<{ allowed: boolean }>(
-      `SELECT has_table_privilege('anon'::name, 'public.content_items', 'SELECT') AS allowed`,
+    // The grant layer denies Supabase's API roles outright, whatever the policies say. Those roles
+    // exist only on the Supabase-backed databases; CI runs a plain Postgres service, so the `anon`
+    // assertion is exercised only where the role is actually present.
+    const { rows: anonRole } = await pool.query<{ exists: boolean }>(
+      `SELECT to_regrole('anon') IS NOT NULL AS exists`,
     );
-    expect(anonPrivilege[0].allowed).toBe(false);
+    if (anonRole[0].exists) {
+      const { rows: anonPrivilege } = await pool.query<{ allowed: boolean }>(
+        `SELECT has_table_privilege('anon'::name, 'public.content_items', 'SELECT') AS allowed`,
+      );
+      expect(anonPrivilege[0].allowed).toBe(false);
+    }
 
     const { rows: appPrivilege } = await pool.query<{ allowed: boolean }>(
       `SELECT has_table_privilege($1::name, 'public.content_items', 'SELECT') AS allowed`,
