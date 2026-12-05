@@ -838,11 +838,11 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             type="button"
             aria-label={
               isOfflineCached
-                ? `Remove offline copy of ${episode.title}`
-                : `Download ${episode.title} for offline reading`
+                ? `Remove ${episode.title} from your reading list`
+                : `Add ${episode.title} to your reading list`
             }
             aria-pressed={isOfflineCached}
-            title={isOfflineCached ? "Available Offline (Click to remove)" : "Save for Offline Viewing"}
+            title={isOfflineCached ? "In your reading list (Click to remove)" : "Save to reading list"}
             onClick={(e) => {
               e.stopPropagation();
               onToggleOffline();
@@ -933,7 +933,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 <span aria-hidden="true" className="text-outline">
                   ·
                 </span>
-                <span className="text-emerald-500 font-semibold">Offline</span>
+                <span className="text-emerald-500 font-semibold">In List</span>
               </>
             )}
           </div>

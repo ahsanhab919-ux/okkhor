@@ -283,6 +283,7 @@ export function walletLabels(locale: Locale): ScholarOsWalletLabels {
     pending: t(locale, "shell.scholarOs.wallet.pending"),
     lifetime: t(locale, "shell.scholarOs.wallet.lifetime"),
     payoutRailTitle: t(locale, "shell.scholarOs.wallet.payoutRailTitle"),
+    payoutRailPreview: t(locale, "shell.scholarOs.wallet.payoutRailPreview"),
     payoutRailNotice: t(locale, "shell.scholarOs.wallet.payoutRailNotice"),
     ledgerTitle: t(locale, "shell.scholarOs.wallet.ledgerTitle"),
     searchPlaceholder: t(locale, "shell.scholarOs.wallet.searchPlaceholder"),

@@ -46,6 +46,7 @@ export type SessionDetailLabels = {
   going: string;
   on: string;
   signInToRsvp: string;
+  signInToRsvpCta: string;
   rsvp: SessionRsvpLabels;
 };
 
@@ -228,9 +229,19 @@ export function SessionDetailScreen({
           status={session.status}
         />
       ) : (
-        <p className="p-4 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant" role="status">
-          {labels.signInToRsvp}
-        </p>
+        <div
+          className="p-4 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant flex flex-wrap items-center gap-3"
+          role="status"
+        >
+          <span>{labels.signInToRsvp}</span>
+          <Link
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold"
+            href={`/auth?next=${encodeURIComponent(`/sessions/${session.id}`)}`}
+          >
+            <span className="material-symbols-outlined text-base">login</span>
+            {labels.signInToRsvpCta}
+          </Link>
+        </div>
       )}
     </div>
   );

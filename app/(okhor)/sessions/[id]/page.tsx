@@ -37,6 +37,7 @@ function buildLabels(locale: Locale): SessionDetailLabels {
     going: t(locale, "library.session.going.other"),
     on: t(locale, "library.session.on"),
     signInToRsvp: t(locale, "library.session.signInToRsvp"),
+    signInToRsvpCta: t(locale, "library.session.signInToRsvpCta"),
     rsvp: {
       cancelled: t(locale, "library.sessionActions.cancelled"),
       going: t(locale, "library.sessionActions.going"),

@@ -84,7 +84,7 @@ describe("Scholar OS Creator Studio screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Native Upload" }));
 
-    expect(screen.getByText("Drop encrypted lecture or click to browse")).toBeInTheDocument();
+    expect(screen.getByText("Native upload opens after editorial review")).toBeInTheDocument();
   });
 
   it("discards the draft and routes back to the repository", async () => {

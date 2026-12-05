@@ -51,6 +51,7 @@ const EXPECTED_TABLES = [
   "media_assets",
   "member_preferences",
   "feedback_submissions",
+  "institutional_inquiries",
   "curriculum_units",
   "revenue_entries",
   "video_productions",

@@ -21,6 +21,7 @@ export const identityMessages = {
   "identity.auth.orContinueWith": "Or continue with",
   "identity.auth.federatedUnavailable":
     "Federated sign-in isn't enabled for this workspace yet. Use your email and password.",
+  "identity.auth.federatedSoon": "Soon",
   "identity.auth.newToArchive": "New to Okkhor?",
   "identity.auth.createAccount": "Create an account",
 

@@ -39,6 +39,7 @@ const BUSINESS_TABLES = [
   "episode_publishers",
   "episodes",
   "feedback_submissions",
+  "institutional_inquiries",
   "journal_club_sessions",
   "media_assets",
   "media_batches",

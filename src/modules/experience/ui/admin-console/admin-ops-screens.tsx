@@ -20,13 +20,6 @@ export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaB
             controls.
           </p>
         </div>
-
-        <Link
-          href="/admin-console/upload"
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold self-start md:self-auto"
-        >
-          Open Upload Workbench
-        </Link>
       </div>
 
       {batches.length === 0 ? (

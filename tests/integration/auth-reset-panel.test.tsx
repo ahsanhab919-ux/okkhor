@@ -25,6 +25,7 @@ const labels: CredentialAuthPanelLabels = {
   lead: "Access your illuminated monographs, saved paths, and peer discussions.",
   forgotPassword: "Forgot Password?",
   orContinueWith: "Or continue with",
+  federatedSoon: "Soon",
   federatedUnavailable: "Federated sign-in isn't enabled for this workspace yet.",
   newToArchive: "New to Okkhor?",
   createAccount: "Create an account",

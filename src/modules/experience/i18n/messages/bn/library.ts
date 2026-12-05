@@ -66,6 +66,7 @@ export const libraryMessagesBn: Record<LibraryKey, string> = {
   "library.session.going.other": "{count} জন সদস্য",
   "library.session.on": "যার ওপর",
   "library.session.signInToRsvp": "এই সেশনে RSVP করতে সাইন ইন করুন।",
+  "library.session.signInToRsvpCta": "সাইন ইন করুন",
 
   // session-actions.tsx — the RSVP island.
   "library.sessionActions.cancelled": "এই সেশনটি আয়োজক বাতিল করেছেন।",

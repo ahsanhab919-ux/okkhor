@@ -442,8 +442,8 @@ export function WatchScreen({
     const exists = offlineIds.includes(episode.id);
     showToast(
       exists
-        ? `Removed ${episode.title} from your offline list.`
-        : `Added ${episode.title} to your offline list.`,
+        ? `Removed ${episode.title} from your reading list.`
+        : `Added ${episode.title} to your reading list.`,
       exists ? "info" : "success",
     );
     persistOffline(
@@ -771,7 +771,7 @@ export function WatchScreen({
     });
   }
   if (offlineOnly) {
-    activeChips.push({ key: "offline", label: "Offline Ready", onClear: () => setOfflineOnly(false) });
+    activeChips.push({ key: "offline", label: "Reading List", onClear: () => setOfflineOnly(false) });
   }
   if (unwatchedOnly) {
     activeChips.push({ key: "unwatched", label: "Unwatched Only", onClear: () => setUnwatchedOnly(false) });
@@ -1074,7 +1074,7 @@ export function WatchScreen({
                   }`}
                 >
                   <span className="material-symbols-outlined text-sm">offline_pin</span>
-                  <span>Offline Ready</span>
+                  <span>Reading List</span>
                   {offlineCachedCount > 0 && (
                     <span className="font-mono tabular-nums opacity-85">({offlineCachedCount})</span>
                   )}
@@ -1222,7 +1222,7 @@ export function WatchScreen({
                   </p>
                   <p className="text-xs text-on-surface-variant max-w-md mx-auto">
                     {offlineOnly && offlineCachedCount === 0
-                      ? "You have not cached any monographs for offline reading yet. Click the download icon on any card to save it offline."
+                      ? "You have not added any monographs to your reading list yet. Click the download icon on any card to save it to this device."
                       : "Try adjusting your search or filters, or reset the view."}
                   </p>
                   <button
@@ -2008,7 +2008,7 @@ export function WatchScreen({
                   <span className="material-symbols-outlined text-base text-emerald-500">
                     {offlineIds.includes(previewEpisode.id) ? "offline_pin" : "download_for_offline"}
                   </span>
-                  {offlineIds.includes(previewEpisode.id) ? "Offline" : "Save Offline"}
+                  {offlineIds.includes(previewEpisode.id) ? "In Reading List" : "Save to Reading List"}
                 </button>
 
                 <button

@@ -28,6 +28,7 @@ export default async function AuthPage() {
     forgotPassword: t(locale, "identity.auth.forgotPassword"),
     orContinueWith: t(locale, "identity.auth.orContinueWith"),
     federatedUnavailable: t(locale, "identity.auth.federatedUnavailable"),
+    federatedSoon: t(locale, "identity.auth.federatedSoon"),
     newToArchive: t(locale, "identity.auth.newToArchive"),
     createAccount: t(locale, "identity.auth.createAccount"),
     requestFailed: t(locale, "identity.credential.requestFailed"),

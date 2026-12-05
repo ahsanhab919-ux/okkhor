@@ -30,7 +30,6 @@ export function ScholarOsWalletScreen({
   const { showToast } = useScholarOsChrome();
   const [filter, setFilter] = useState<LedgerFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedRail, setSelectedRail] = useState<"mfs" | "bank">("mfs");
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -139,40 +138,29 @@ export function ScholarOsWalletScreen({
 
       {/* Disbursement Rail Readiness */}
       <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6">
-        <h2 className="font-headline font-bold text-base text-on-surface mb-3">
-          {labels.payoutRailTitle}
-        </h2>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="font-headline font-bold text-base text-on-surface">
+            {labels.payoutRailTitle}
+          </h2>
+          <span className="px-2.5 py-0.5 rounded-md bg-surface-container-high text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+            {labels.payoutRailPreview}
+          </span>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-          <button
-            type="button"
-            onClick={() => setSelectedRail("mfs")}
-            className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors ${
-              selectedRail === "mfs"
-                ? "bg-primary/10 border-primary/40 text-on-surface"
-                : "bg-surface-container-low border-outline-variant/20 text-on-surface-variant"
-            }`}
-          >
+          <div className="p-3.5 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center gap-3">
             <span className="material-symbols-outlined text-primary">smartphone</span>
             <div>
-              <div className="text-xs font-bold">bKash / Nagad (MFS)</div>
+              <div className="text-xs font-bold text-on-surface">bKash / Nagad (MFS)</div>
               <div className="text-[11px] text-on-surface-variant">Bangladesh mobile settlement</div>
             </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedRail("bank")}
-            className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors ${
-              selectedRail === "bank"
-                ? "bg-primary/10 border-primary/40 text-on-surface"
-                : "bg-surface-container-low border-outline-variant/20 text-on-surface-variant"
-            }`}
-          >
+          </div>
+          <div className="p-3.5 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center gap-3">
             <span className="material-symbols-outlined text-primary">account_balance</span>
             <div>
-              <div className="text-xs font-bold">BEFTN / Bank Transfer</div>
+              <div className="text-xs font-bold text-on-surface">BEFTN / Bank Transfer</div>
               <div className="text-[11px] text-on-surface-variant">Local & institutional bank rail</div>
             </div>
-          </button>
+          </div>
         </div>
         <p className="text-xs text-on-surface-variant">{labels.payoutRailNotice}</p>
       </section>

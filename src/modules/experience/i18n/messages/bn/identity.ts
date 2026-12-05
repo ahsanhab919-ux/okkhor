@@ -21,6 +21,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
   "identity.auth.federatedUnavailable":
     "এই ওয়ার্কস্পেসে ফেডারেটেড সাইন-ইন এখনো চালু হয়নি। আপনার ইমেইল ও পাসওয়ার্ড ব্যবহার করুন।",
+  "identity.auth.federatedSoon": "শীঘ্রই",
   "identity.auth.newToArchive": "অক্ষরে নতুন?",
   "identity.auth.createAccount": "একটি অ্যাকাউন্ট তৈরি করুন",
 

@@ -74,6 +74,7 @@ export type CredentialAuthPanelLabels = {
   forgotPassword: string;
   orContinueWith: string;
   federatedUnavailable: string;
+  federatedSoon: string;
   newToArchive: string;
   createAccount: string;
   requestFailed: string;
@@ -410,11 +411,6 @@ export function CredentialAuthPanel({
     setMode("login");
   }
 
-  function handleFederatedUnavailable() {
-    setStatusTone("neutral");
-    setStatusMessage(labels.federatedUnavailable);
-  }
-
   const statusToneClass =
     statusTone === "error"
       ? "text-error"
@@ -583,13 +579,27 @@ export function CredentialAuthPanel({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <button className={SECONDARY_BUTTON_CLASSES} onClick={handleFederatedUnavailable} type="button">
-              Google
+            <button
+              aria-disabled="true"
+              className={SECONDARY_BUTTON_CLASSES}
+              disabled
+              type="button"
+            >
+              Google · {labels.federatedSoon}
             </button>
-            <button className={SECONDARY_BUTTON_CLASSES} onClick={handleFederatedUnavailable} type="button">
-              Apple
+            <button
+              aria-disabled="true"
+              className={SECONDARY_BUTTON_CLASSES}
+              disabled
+              type="button"
+            >
+              Apple · {labels.federatedSoon}
             </button>
           </div>
+
+          <p className="text-center text-[11px] leading-relaxed text-on-surface-variant">
+            {labels.federatedUnavailable}
+          </p>
 
           <p className="text-center text-xs text-on-surface-variant">
             {labels.newToArchive}{" "}

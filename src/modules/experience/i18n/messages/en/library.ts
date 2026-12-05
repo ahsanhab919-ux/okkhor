@@ -69,6 +69,7 @@ export const libraryMessages = {
   "library.session.going.other": "{count} members",
   "library.session.on": "On",
   "library.session.signInToRsvp": "Sign in to RSVP to this session.",
+  "library.session.signInToRsvpCta": "Sign in",
 
   // session-actions.tsx — the RSVP island.
   "library.sessionActions.cancelled": "This session was cancelled by its host.",
