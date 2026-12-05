@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { notifyNewDeviceSignIn } from "@/app/api/security/notify-producers";
 import {
   authErrorResponse,
   authJson,
@@ -12,6 +13,7 @@ import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-ra
 import { loginUser } from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
 import { resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
@@ -61,6 +63,13 @@ export async function POST(request: NextRequest) {
 
     if (result.deviceToken) {
       setDeviceCookie(response, result.deviceToken);
+    }
+
+    if (result.deviceCreated && result.user) {
+      await notifyNewDeviceSignIn(result.user.id, {
+        deviceId: result.deviceId ?? "",
+        deviceName: classifyDevice(request.headers.get("user-agent")).suggestedName,
+      });
     }
 
     return response;

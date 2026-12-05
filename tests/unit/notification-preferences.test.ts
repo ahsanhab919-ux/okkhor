@@ -22,6 +22,11 @@ async function savePreferences(userId: string, overrides: Partial<MemberPreferen
     systemPush: true,
     weeklyRoundups: false,
     screenReaderOptimized: false,
+    notifySecurity: true,
+    notifyMembership: true,
+    notifyContent: true,
+    notifyCommunity: true,
+    notifySessions: true,
     updatedAt: "2026-11-29T00:00:00.000Z",
     ...overrides,
   });
@@ -38,7 +43,7 @@ describe("notification preference gate", () => {
   });
 
   it("delivers unchanged when the member has never saved any preferences", async () => {
-    expect(await resolveNotificationDelivery("u-unsaved", destination)).toEqual({
+    expect(await resolveNotificationDelivery("u-unsaved", "content_approved", destination)).toEqual({
       deliver: true,
       destination,
     });
@@ -47,13 +52,13 @@ describe("notification preference gate", () => {
   it("delivers unchanged when both channel flags are on", async () => {
     await savePreferences("u-on", { emailDispatch: true, systemPush: true });
 
-    expect(await resolveNotificationDelivery("u-on", destination)).toEqual({ deliver: true, destination });
+    expect(await resolveNotificationDelivery("u-on", "content_approved", destination)).toEqual({ deliver: true, destination });
   });
 
   it("suppresses the row when the member's system push is off", async () => {
     await savePreferences("u-muted-push", { systemPush: false });
 
-    expect(await resolveNotificationDelivery("u-muted-push", destination)).toEqual({
+    expect(await resolveNotificationDelivery("u-muted-push", "content_approved", destination)).toEqual({
       deliver: false,
       destination,
     });
@@ -62,7 +67,7 @@ describe("notification preference gate", () => {
   it("drops the email contact point when the member's email dispatch is off", async () => {
     await savePreferences("u-muted-email", { emailDispatch: false });
 
-    const delivery = await resolveNotificationDelivery("u-muted-email", destination);
+    const delivery = await resolveNotificationDelivery("u-muted-email", "content_approved", destination);
 
     expect(delivery.deliver).toBe(true);
     expect(delivery.destination).toEqual({ phoneNumber: destination.phoneNumber });
@@ -74,7 +79,7 @@ describe("notification preference gate", () => {
 
     const emailOnly: NotificationDestination = { email: "member@example.com" };
 
-    expect(await resolveNotificationDelivery("u-email-only", emailOnly)).toEqual({
+    expect(await resolveNotificationDelivery("u-email-only", "content_approved", emailOnly)).toEqual({
       deliver: true,
       destination: {},
     });
@@ -85,7 +90,7 @@ describe("notification preference gate", () => {
 
     const phoneOnly: NotificationDestination = { phoneNumber: "+8801712345678" };
 
-    expect(await resolveNotificationDelivery("u-phone-only", phoneOnly)).toEqual({
+    expect(await resolveNotificationDelivery("u-phone-only", "content_approved", phoneOnly)).toEqual({
       deliver: true,
       destination: phoneOnly,
     });
@@ -94,7 +99,7 @@ describe("notification preference gate", () => {
   it("keeps delivery when no destination was resolved", async () => {
     await savePreferences("u-no-destination", { emailDispatch: false });
 
-    expect(await resolveNotificationDelivery("u-no-destination", undefined)).toEqual({
+    expect(await resolveNotificationDelivery("u-no-destination", "content_approved", undefined)).toEqual({
       deliver: true,
       destination: undefined,
     });
@@ -103,7 +108,7 @@ describe("notification preference gate", () => {
   it("fails open and logs when the preferences read throws", async () => {
     vi.spyOn(getMemorySettingsRepository(), "getPreferences").mockRejectedValue(new Error("store down"));
 
-    expect(await resolveNotificationDelivery("u-error", destination)).toEqual({ deliver: true, destination });
+    expect(await resolveNotificationDelivery("u-error", "content_approved", destination)).toEqual({ deliver: true, destination });
     expect(console.error).toHaveBeenCalled();
   });
 });

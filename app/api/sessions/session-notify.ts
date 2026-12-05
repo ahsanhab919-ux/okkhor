@@ -31,7 +31,7 @@ type DeliverInput = {
 async function deliver(input: DeliverInput): Promise<void> {
   try {
     const destination = await getNotificationDestinationById(input.recipientId);
-    const delivery = await resolveNotificationDelivery(input.recipientId, destination);
+    const delivery = await resolveNotificationDelivery(input.recipientId, input.type, destination);
 
     if (!delivery.deliver) {
       return;

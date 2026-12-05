@@ -5,6 +5,7 @@ import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-ra
 import { changePassword } from "@/src/modules/identity/application/auth-service";
 
 import { resolveSecurityActor } from "../security-actor";
+import { notifyPasswordChanged } from "@/app/api/security/notify-producers";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,8 @@ export async function PATCH(request: NextRequest) {
     await enforceAuthRateLimit("passwordChange", `${actor.id}:${getClientIdentifier(request)}`);
     const body = await request.json();
     const result = await changePassword({ id: actor.id }, actor.sessionId, body);
+
+    await notifyPasswordChanged(actor.id);
 
     return authJson(result);
   } catch (error) {

@@ -54,7 +54,7 @@ export async function broadcastAnnouncement(
   await Promise.all(
     recipients.map(async (recipient) => {
       try {
-        const delivery = await resolveNotificationDelivery(recipient.id, recipient.destination);
+        const delivery = await resolveNotificationDelivery(recipient.id, "announcement", recipient.destination);
 
         if (!delivery.deliver) {
           return;

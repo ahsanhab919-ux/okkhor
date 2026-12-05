@@ -141,6 +141,16 @@ async function assertPasswordNotBreached(password: string): Promise<void> {
 export type AuthSessionGrant = AuthSuccess & {
   /** The raw `okkhor_device` value to set when the use case minted a new device; absent otherwise. */
   deviceToken?: string;
+  /**
+   * `true` when this call **created** a device (never for a remembered one). The
+   * `security_new_device` producer's trigger (`account-identity-hub-design.md` §5.1, §5.4).
+   */
+  deviceCreated?: boolean;
+  /**
+   * The resolved device's id — the `security_new_device` dedupe key, so one notice is sent per
+   * device. Never serialized to a response (the routes pick only `status`/`user`/`tokenMeta`).
+   */
+  deviceId?: string;
 };
 
 /** The step-up-required branch of a login (D-14): a 200 body, never an error. */
@@ -239,7 +249,7 @@ async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOpti
 async function resolveDevice(
   user: UserRecord,
   options?: DeviceSignInOptions,
-): Promise<{ id: string; token?: string } | undefined> {
+): Promise<{ id: string; token?: string; created: boolean } | undefined> {
   const repository = getAuthRepository();
   const now = new Date().toISOString();
   const classification = classifyDevice(options?.deviceContext?.userAgent);
@@ -249,7 +259,7 @@ async function resolveDevice(
 
     if (known) {
       await repository.touchDevice(known.id, now);
-      return { id: known.id };
+      return { id: known.id, created: false };
     }
 
     await assertDeviceCapacity(user, options);
@@ -266,7 +276,7 @@ async function resolveDevice(
       lastIp: options.deviceContext?.lastIp,
     };
     await repository.createDevice(record);
-    return { id: record.id };
+    return { id: record.id, created: true };
   }
 
   await assertDeviceCapacity(user, options);
@@ -284,7 +294,7 @@ async function resolveDevice(
     lastIp: options?.deviceContext?.lastIp,
   };
   await repository.createDevice(record);
-  return { id: record.id, token: raw };
+  return { id: record.id, token: raw, created: true };
 }
 
 /**
@@ -327,11 +337,15 @@ async function birthSessionFamily(
   await enforceSessionCap(user);
 
   const device = options?.deviceId
-    ? { id: options.deviceId }
+    ? { id: options.deviceId, created: false }
     : await resolveDevice(user, options);
   const grant = await mintSession(user, { familyId: randomUUID(), deviceId: device?.id });
 
-  return { ...grant, ...(device && "token" in device && device.token ? { deviceToken: device.token } : {}) };
+  return {
+    ...grant,
+    ...(device?.token ? { deviceToken: device.token } : {}),
+    ...(device ? { deviceCreated: device.created, deviceId: device.id } : {}),
+  };
 }
 
 async function getUserByPhone(phoneNumber: string) {
@@ -340,6 +354,18 @@ async function getUserByPhone(phoneNumber: string) {
 
 async function getUserByEmail(email: string) {
   return getAuthRepository().getUserByEmail(email);
+}
+
+/**
+ * The id of the account owning `email`, or `undefined`. Composition-root seam for the
+ * `security_reset_requested` producer (`account-identity-hub-design.md` §5.1, §5.4). Never
+ * surfaced on a response — the reset route's body is the same neutral message either way, so this
+ * is never an existence oracle.
+ */
+export async function getUserIdByEmail(email: string): Promise<string | undefined> {
+  const user = await getUserByEmail(email);
+
+  return user?.id;
 }
 
 async function getSessionOrThrow(sessionId: string) {

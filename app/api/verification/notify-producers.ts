@@ -39,7 +39,11 @@ export async function notifyVerificationDecision(
 
   try {
     const destination = await getNotificationDestinationById(application.applicantId);
-    const delivery = await resolveNotificationDelivery(application.applicantId, destination);
+    const delivery = await resolveNotificationDelivery(
+      application.applicantId,
+      isApproved ? "verification_approved" : "verification_rejected",
+      destination,
+    );
 
     if (!delivery.deliver) {
       return;

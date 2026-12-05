@@ -39,7 +39,11 @@ export async function notifyContentReviewDecision(actorId: string, item: Researc
 
   try {
     const destination = await getNotificationDestinationById(item.authorId);
-    const delivery = await resolveNotificationDelivery(item.authorId, destination);
+    const delivery = await resolveNotificationDelivery(
+      item.authorId,
+      isPublished ? "content_approved" : "content_changes_requested",
+      destination,
+    );
 
     if (!delivery.deliver) {
       return;

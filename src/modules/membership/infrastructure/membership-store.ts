@@ -57,6 +57,16 @@ export function getMemoryMembershipRepository(): MembershipRepository {
         memberships.set(userId, { ...record, revokedAt, updatedAt: new Date().toISOString() });
       }
     },
+    async listExpiringMemberships(withinDays, now) {
+      const horizon = now.getTime() + withinDays * 24 * 60 * 60 * 1000;
+      return [...memberships.values()]
+        .filter((record) => {
+          if (record.revokedAt) return false;
+          const ends = new Date(record.accessEndsAt).getTime();
+          return ends > now.getTime() && ends <= horizon;
+        })
+        .map((record) => ({ userId: record.userId, accessEndsAt: record.accessEndsAt }));
+    },
   };
 }
 

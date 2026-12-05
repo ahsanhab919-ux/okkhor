@@ -72,4 +72,13 @@ export interface MembershipRepository {
   getMembership(userId: string): Promise<MembershipRecord | undefined>;
   upsertMembership(record: MembershipRecord): Promise<void>;
   setMembershipRevoked(userId: string, revokedAt: string): Promise<void>;
+  /**
+   * Memberships that are still active but expire within `withinDays` of `now` — the
+   * `membership_expiring` sweep's input. Revoked memberships are excluded
+   * (`account-identity-hub-design.md` §5.4).
+   */
+  listExpiringMemberships(
+    withinDays: number,
+    now: Date,
+  ): Promise<{ userId: string; accessEndsAt: string }[]>;
 }

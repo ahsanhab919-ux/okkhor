@@ -1,3 +1,4 @@
+import { deliverMembershipExpiryReminders } from "@/app/api/membership/notify-producers";
 import { deliverWeeklyRoundups } from "@/app/api/notifications/roundup-producers";
 
 import type { RecurringJob } from "./recurring-job-runner";
@@ -16,12 +17,26 @@ import { createTranscodeRecurringJob } from "./transcode-runner";
 /** One ISO week — the weekly-roundups cadence (`weekly-roundups-slice.md` §4.1, §9.1). */
 export const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** One day — the membership-expiry reminder cadence (`account-identity-hub-design.md` §5.4). */
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Daily sweep: reminds members whose access ends within `EXPIRY_REMINDER_DAYS` (`§5.4`). */
+function createMembershipExpiryJob(): RecurringJob {
+  return {
+    name: "membership-expiring",
+    intervalMs: ONE_DAY_MS,
+    run: (now) => deliverMembershipExpiryReminders(now),
+  };
+}
+
 export const scheduledJobs: RecurringJob[] = [
   {
     name: "weekly-roundups",
     intervalMs: ONE_WEEK_MS,
     run: (now) => deliverWeeklyRoundups(now),
   },
+  // The membership-expiry sweep (`§5.4`): one reminder per member per expiry date, idempotent.
+  createMembershipExpiryJob(),
   // The self-hosted HLS ladder (`§4.3`): claim one job at a time, on every node.
   createTranscodeRecurringJob(),
 ];

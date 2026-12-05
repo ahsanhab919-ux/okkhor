@@ -1,3 +1,7 @@
+import {
+  categoryForType,
+  type NotificationType,
+} from "@/src/modules/notifications/domain/notification-types";
 import type { NotificationDestination } from "@/src/modules/platform/domain/notification-types";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 import type { MemberPreferences } from "@/src/modules/settings/domain/settings-types";
@@ -6,7 +10,7 @@ import type { MemberPreferences } from "@/src/modules/settings/domain/settings-t
  * Composition-root seam: joins `settings` and the notification producers without either module
  * importing the other. Every producer helper under `app/api/**` calls `resolveNotificationDelivery`
  * before it writes a row, so a member's saved `MemberPreferences` actually govern delivery
- * (`notification-preferences-slice.md` §5, §8, §13 decision 1).
+ * (`notification-preferences-slice.md` §5, §8, §13 decision 1; `account-identity-hub-design.md` §5.3).
  *
  * A preferences-read failure is **logged and swallowed here, failing open**: the gate returns
  * "deliver as normal", so a failure to read preferences can never fail the action a notification
@@ -15,7 +19,7 @@ import type { MemberPreferences } from "@/src/modules/settings/domain/settings-t
  */
 
 export type NotificationDelivery = {
-  /** `false` when the recipient's `systemPush` is off — the producer must create no row. */
+  /** `false` when the recipient's `systemPush` is off, or their toggle for `type`'s category is off. */
   deliver: boolean;
   /**
    * The target to pass to `createNotification`, with `email` dropped when the recipient's
@@ -27,14 +31,39 @@ export type NotificationDelivery = {
 };
 
 /**
- * Resolves whether `recipientId` should receive a notification, and what delivery target to use.
- * A member with no stored row is treated as the module defaults (both flags `true`), so an unsaved
- * member behaves exactly as before the slice. `systemPush = false` suppresses the in-app row and —
- * because `createNotification` persists before it delivers — the outbound send as well
- * (`notification-preferences-slice.md` §5, §13 decisions 2 and 6).
+ * The preference flag governing each discretionary category. `security` and `announcement` have no
+ * toggle — `security` is transactional and `announcement` is operator-authored — so both are
+ * **never muted** (`account-identity-hub-design.md` §5.2, `D9`). Each toggle is compared `=== false`
+ * so an absent field (a stored row that predates the column) fails **open**: an unknown preference
+ * never silences a notification.
+ */
+function isCategoryMuted(preferences: MemberPreferences, type: NotificationType): boolean {
+  switch (categoryForType(type)) {
+    case "security":
+    case "announcement":
+      return false;
+    case "membership":
+      return preferences.notifyMembership === false;
+    case "content":
+      return preferences.notifyContent === false;
+    case "community":
+      return preferences.notifyCommunity === false;
+    case "sessions":
+      return preferences.notifySessions === false;
+  }
+}
+
+/**
+ * Resolves whether `recipientId` should receive a `type` notification, and what delivery target to
+ * use. A member with no stored row is treated as the module defaults (every flag `true`), so an
+ * unsaved member behaves exactly as before the slice. `systemPush = false`, or a per-category toggle
+ * off, suppresses the in-app row and — because `createNotification` persists before it delivers —
+ * the outbound send as well (`notification-preferences-slice.md` §5, §13 decisions 2 and 6;
+ * `account-identity-hub-design.md` §5.3).
  */
 export async function resolveNotificationDelivery(
   recipientId: string,
+  type: NotificationType,
   destination: NotificationDestination | undefined,
 ): Promise<NotificationDelivery> {
   let preferences: MemberPreferences;
@@ -48,6 +77,10 @@ export async function resolveNotificationDelivery(
   }
 
   if (!preferences.systemPush) {
+    return { deliver: false, destination };
+  }
+
+  if (isCategoryMuted(preferences, type)) {
     return { deliver: false, destination };
   }
 

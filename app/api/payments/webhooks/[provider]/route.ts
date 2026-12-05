@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { notifyMembershipActivated } from "@/app/api/membership/notify-producers";
 import { recordEvent } from "@/src/modules/analytics/application/analytics-service";
 import { membershipErrorResponse, membershipJson } from "@/src/modules/membership/api/membership-http";
 import { activateFromProviderEvent } from "@/src/modules/membership/application/membership-service";
@@ -26,6 +27,14 @@ async function processProviderEvent(providerName: string, rawBody: string, heade
         { name: "checkout_success", sessionId: `server:${payment.userId}`, properties: { planCode: payment.planCode } },
         payment.userId,
       );
+
+      const membership = await getMembershipRepository().getMembership(payment.userId);
+
+      await notifyMembershipActivated(payment.userId, {
+        planCode: payment.planCode,
+        planLabel: payment.planCode ?? "archive",
+        accessEndsAt: membership?.accessEndsAt,
+      });
     }
   }
 

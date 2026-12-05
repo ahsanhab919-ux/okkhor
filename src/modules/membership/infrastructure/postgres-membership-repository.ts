@@ -209,6 +209,22 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
         [userId, revokedAt],
       );
     },
+
+    async listExpiringMemberships(withinDays, now) {
+      const { rows } = await pool.query<{ user_id: string; access_ends_at: Date | string }>(
+        `SELECT user_id, access_ends_at FROM memberships
+          WHERE revoked_at IS NULL
+            AND access_ends_at > $1::timestamptz
+            AND access_ends_at <= ($1::timestamptz + ($2 || ' days')::interval)
+          ORDER BY access_ends_at ASC`,
+        [now.toISOString(), withinDays],
+      );
+
+      return rows.map((row) => ({
+        userId: row.user_id,
+        accessEndsAt: toIsoRequired(row.access_ends_at),
+      }));
+    },
   };
 }
 
