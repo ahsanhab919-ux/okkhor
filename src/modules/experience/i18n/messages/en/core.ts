@@ -38,6 +38,19 @@ export const coreMessages = {
   "chrome.localeEn": "English",
   "chrome.localeBn": "বাংলা",
 
+  "failure.notFound.eyebrow": "404 · Not Found",
+  "failure.notFound.title": "Archive record not found",
+  "failure.notFound.lead":
+    "The page you requested could not be found. The link may have moved, or it has not been published yet.",
+  "failure.notFound.watch": "Go to Watch",
+  "failure.notFound.home": "Go to Home",
+  "failure.error.eyebrow": "Application Error",
+  "failure.error.title": "Something went wrong",
+  "failure.error.lead":
+    "An unexpected issue occurred while loading this page. Try again, or return to Watch.",
+  "failure.error.retry": "Try Again",
+  "failure.error.watch": "Back to Watch",
+
   "shell.restoringEyebrow": "Restoring Session",
   "shell.restoringTitle": "Loading protected workspace...",
   "shell.restoringLead": "We are validating your access token and restoring your working context.",

@@ -38,6 +38,19 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "chrome.localeEn": "English",
   "chrome.localeBn": "বাংলা",
 
+  "failure.notFound.eyebrow": "৪০৪ · পাওয়া যায়নি",
+  "failure.notFound.title": "আর্কাইভ রেকর্ড পাওয়া যায়নি",
+  "failure.notFound.lead":
+    "আপনি যে পৃষ্ঠাটি খুঁজছেন তা পাওয়া যায়নি। লিংকটি সরিয়ে ফেলা হয়েছে, অথবা এখনো প্রকাশিত হয়নি।",
+  "failure.notFound.watch": "দেখুন-এ যান",
+  "failure.notFound.home": "হোমে যান",
+  "failure.error.eyebrow": "অ্যাপ্লিকেশন ত্রুটি",
+  "failure.error.title": "কিছু একটা ভুল হয়েছে",
+  "failure.error.lead":
+    "এই পৃষ্ঠাটি লোড করার সময় একটি অপ্রত্যাশিত সমস্যা হয়েছে। আবার চেষ্টা করুন, অথবা দেখুন-এ ফিরে যান।",
+  "failure.error.retry": "আবার চেষ্টা করুন",
+  "failure.error.watch": "দেখুন-এ ফিরে যান",
+
   "shell.restoringEyebrow": "সেশন পুনরুদ্ধার",
   "shell.restoringTitle": "সুরক্ষিত কর্মক্ষেত্র লোড হচ্ছে...",
   "shell.restoringLead": "আমরা আপনার অ্যাক্সেস টোকেন যাচাই করছি এবং আপনার কাজের প্রসঙ্গ পুনরুদ্ধার করছি।",
