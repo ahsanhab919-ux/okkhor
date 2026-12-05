@@ -64,7 +64,7 @@ describe("analytics service", () => {
     });
   });
 
-  it("covers the full nine-event launch taxonomy", () => {
-    expect(ANALYTICS_EVENT_NAMES).toHaveLength(9);
+  it("covers the full thirteen-event launch taxonomy", () => {
+    expect(ANALYTICS_EVENT_NAMES).toHaveLength(13);
   });
 });

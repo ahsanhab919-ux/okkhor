@@ -12,6 +12,9 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { BrandEndcard } from "./brand-endcard";
+import { BrandIntro } from "./brand-intro";
+import { BrandWatermark } from "./brand-watermark";
 import { createPlaybackSessionId, emitPlaybackEvent } from "./playback-events";
 import type { PlaybackSource } from "./playback-source";
 import {
@@ -82,6 +85,10 @@ export type WatchPlayerLabels = {
   buffering?: string;
   stalled?: string;
   nextUp?: string;
+  introAlt?: string;
+  cancelAutoAdvance?: string;
+  playNext?: string;
+  nextIn?: string;
 };
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -90,6 +97,9 @@ const PROGRESS_WRITE_INTERVAL_MS = 5000;
 const SERVER_WRITE_INTERVAL_MS = 15000;
 const CHROME_HIDE_DELAY_MS = 3000;
 const NEXT_UP_WINDOW_SECONDS = 20;
+
+/** Self-heals allowed before a fatal hls.js error becomes terminal; reset on `canplay` (`D6`). */
+const PLAYBACK_RECOVERY_ATTEMPTS = 2;
 
 /** How often a stall may report `rebuffer` (`§4.8`); a flapping connection must not spam events. */
 const REBUFFER_REPORT_INTERVAL_MS = 10000;
@@ -115,6 +125,10 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
   buffering: "Buffering",
   stalled: "Still loading. Your connection may be slow.",
   nextUp: "Next up",
+  introAlt: "Okkhor",
+  cancelAutoAdvance: "Cancel",
+  playNext: "Play next",
+  nextIn: "Next in {n}s",
 };
 
 /*
@@ -184,6 +198,7 @@ export function WatchPlayer({
   const latestRef = useRef({ position: 0, duration: 0 });
   const startedRef = useRef(false);
   const lastRebufferRef = useRef(0);
+  const recoveryAttemptsRef = useRef(0);
   const hlsRef = useRef<{ destroy: () => void; autoLevelCapping: number } | null>(null);
   const [sessionId] = useState(() => createPlaybackSessionId());
 
@@ -202,6 +217,24 @@ export function WatchPlayer({
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
+
+  // The motion contract for every brand surface (`D6`). SSR has no `matchMedia`, so the setting is
+  // read after mount rather than during render — a reduced-motion client and the server would
+  // otherwise emit different intro markup and React would flag a hydration mismatch. The ref holds
+  // the settled value for effect bodies that run before this state update is applied.
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotionRef = useRef(false);
+  const [introReady, setIntroReady] = useState(false);
+
+  useEffect(() => {
+    const value = prefersReducedMotion();
+    reducedMotionRef.current = value;
+    setReducedMotion(value);
+  }, []);
+
+  const [nextUpCancelled, setNextUpCancelled] = useState(false);
+  const endcardShownRef = useRef(false);
+  const nextCountdown = nextUp ? Math.max(0, Math.ceil(duration - currentTime)) : 0;
 
   // S1 — buffering indicator, driven by a mutable ref so the timers never read stale state.
   const bufferVisibleRef = useRef(false);
@@ -257,6 +290,10 @@ export function WatchPlayer({
 
     let cancelled = false;
 
+    const resetRecovery = () => {
+      recoveryAttemptsRef.current = 0;
+    };
+
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled) {
         return;
@@ -270,23 +307,82 @@ export function WatchPlayer({
 
       const hls = new Hls({ enableWorker: true });
       hlsRef.current = hls;
+
+      video.addEventListener("canplay", resetRecovery);
+
+      /**
+       * A bounded self-heal (`D6`, `D7`). Returns `true` when the error was handled; only a
+       * recovery past the budget falls through to the terminal failure UI.
+       */
+      const recover = (
+        kind: "network" | "media" | "forbidden",
+        data: { type: string; response?: { code?: number } },
+      ): boolean => {
+        if (recoveryAttemptsRef.current >= PLAYBACK_RECOVERY_ATTEMPTS) {
+          return false;
+        }
+
+        recoveryAttemptsRef.current += 1;
+        emitPlaybackEvent({
+          name: "playback_recovery",
+          sessionId,
+          episodeId,
+          properties: {
+            engine: "hls.js",
+            type: data.type,
+            attempt: recoveryAttemptsRef.current,
+            status: data.response?.code,
+          },
+        });
+
+        if (kind === "forbidden") {
+          // The 4h segment TTL expired: re-broker the playlist for freshly-signed segments (`D7`).
+          hls.loadSource(src);
+        } else if (kind === "media") {
+          hls.recoverMediaError();
+        } else {
+          hls.startLoad();
+        }
+
+        return true;
+      };
+
       hls.loadSource(src);
       hls.attachMedia(video);
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          emitPlaybackEvent({
-            name: "playback_start_failure",
-            sessionId,
-            episodeId,
-            properties: { engine: "hls.js", type: data.type },
-          });
-          setFailed(true);
+        if (!data.fatal) {
+          return;
         }
+
+        if (
+          data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+          data.response?.code === 403 &&
+          recover("forbidden", data)
+        ) {
+          return;
+        }
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && recover("network", data)) {
+          return;
+        }
+
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && recover("media", data)) {
+          return;
+        }
+
+        emitPlaybackEvent({
+          name: "playback_start_failure",
+          sessionId,
+          episodeId,
+          properties: { engine: "hls.js", type: data.type },
+        });
+        setFailed(true);
       });
     });
 
     return () => {
       cancelled = true;
+      video.removeEventListener("canplay", resetRecovery);
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
@@ -386,6 +482,39 @@ export function WatchPlayer({
       }
     };
   }, [episodeId, writeServerProgress]);
+
+  // `D9` — the intro sting is one brand moment per playthrough, reported once, for the real player
+  // only (the hero `compact` variant has no sting). The guard keeps it single even though
+  // `reducedMotion` settles after mount; the ref carries that settled value.
+  const introShownRef = useRef(false);
+  useEffect(() => {
+    if (compact || introShownRef.current) {
+      return;
+    }
+
+    introShownRef.current = true;
+    emitPlaybackEvent({
+      name: "brand_intro_shown",
+      sessionId,
+      episodeId,
+      properties: { reducedMotion: reducedMotionRef.current },
+    });
+  }, [compact, episodeId, sessionId]);
+
+  // `D9` — the end-card takeover is reported once, the first time it becomes visible.
+  useEffect(() => {
+    if (compact || !showNextUp || !nextUp || nextUpCancelled || endcardShownRef.current) {
+      return;
+    }
+
+    endcardShownRef.current = true;
+    emitPlaybackEvent({
+      name: "brand_endcard_shown",
+      sessionId,
+      episodeId,
+      properties: { hasNextUp: true },
+    });
+  }, [compact, showNextUp, nextUp, nextUpCancelled, episodeId, sessionId]);
 
   const showBuffer = useCallback(() => {
     if (bufferVisibleRef.current) {
@@ -827,6 +956,7 @@ export function WatchPlayer({
       <video
         ref={videoRef}
         className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
+        crossOrigin="anonymous"
         poster={posterSrc}
         preload="metadata"
         playsInline
@@ -877,7 +1007,10 @@ export function WatchPlayer({
           seekingRef.current = false;
           hideBuffer();
         }}
-        onCanPlay={() => hideBuffer()}
+        onCanPlay={() => {
+          setIntroReady(true);
+          hideBuffer();
+        }}
         onError={() => {
           hideBuffer();
           emitPlaybackEvent({
@@ -894,7 +1027,15 @@ export function WatchPlayer({
           writeServerProgress(duration, true);
           setShowNextUp(false);
 
-          if (nextUp) {
+          // Only the countdown auto-advances; a cancelled takeover and reduced motion wait for the
+          // explicit "Play next" affordance on the end-card.
+          if (nextUp && !nextUpCancelled && !reducedMotion) {
+            emitPlaybackEvent({
+              name: "brand_endcard_auto_advance",
+              sessionId,
+              episodeId,
+              properties: { nextId: nextUp.id },
+            });
             router.push(`/archive/${nextUp.id}`);
           }
         }}
@@ -911,9 +1052,16 @@ export function WatchPlayer({
         ))}
       </video>
 
+      {/* D3 — the load-time brand sting. Sits above the scrim (z 24 > 20) until it fades. */}
+      {!compact && (
+        <BrandIntro ready={introReady} reducedMotion={reducedMotion} alt={labels.introAlt} />
+      )}
+
       {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
       <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
         <div className="flex flex-col items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
+          <img src="/brand/okkhor-lockup-horizontal.svg" alt="" className="okkhor-brand-lockup" />
           {/* The brand loader (M8) — an animated SVG, so it is deliberately not routed through
               next/image (the optimizer would strip the embedded animation). */}
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative animated brand SVG */}
@@ -932,6 +1080,8 @@ export function WatchPlayer({
       <p role="status" aria-live="polite" className="sr-only">
         {bufferVisible ? (stalled ? labels.stalled : labels.buffering) : ""}
       </p>
+
+      {!compact && <BrandWatermark />}
 
       {!compact && (
         <div
@@ -987,22 +1137,19 @@ export function WatchPlayer({
         </div>
       )}
 
-      {!compact && showNextUp && nextUp && (
-        <div className="absolute bottom-20 right-3 w-64 overflow-hidden rounded-2xl border border-white/20 bg-black/80 p-3 sm:bottom-24 sm:right-4">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/70">
-            {labels.nextUp}
-          </p>
-          <Link href={`/archive/${nextUp.id}`} className="flex items-center gap-3">
-            <Image
-              src={nextUp.posterSrc}
-              alt=""
-              width={80}
-              height={48}
-              className="h-12 w-20 rounded-lg object-cover"
-            />
-            <span className="line-clamp-2 text-xs font-bold text-white">{nextUp.title}</span>
-          </Link>
-        </div>
+      {!compact && showNextUp && nextUp && !nextUpCancelled && (
+        <BrandEndcard
+          nextUp={nextUp}
+          secondsLeft={nextCountdown}
+          reducedMotion={reducedMotion}
+          labels={{
+            title: labels.nextUp,
+            nextIn: labels.nextIn,
+            playNext: labels.playNext,
+            cancel: labels.cancelAutoAdvance,
+          }}
+          onCancel={() => setNextUpCancelled(true)}
+        />
       )}
 
       {!compact && (

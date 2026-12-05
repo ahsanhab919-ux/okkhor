@@ -41,7 +41,7 @@ export type { ArchiveCardItem, DisciplineFacet };
 /** Hero playback lookup fallback, so the island renders without a server-provided map. */
 const EMPTY_HERO_PLAYBACK: ReadonlyMap<
   string,
-  { videoProvider?: string; videoReference?: string }
+  { episodeId?: string; videoProvider?: string; videoReference?: string }
 > = new Map();
 
 /** Real per-item episode runtime fallback, so the island renders without a server-provided map. */
@@ -259,7 +259,7 @@ export function WatchScreen({
   disciplines?: DisciplineFacet[];
   heroPlaybackByItemId?: ReadonlyMap<
     string,
-    { videoProvider?: string; videoReference?: string }
+    { episodeId?: string; videoProvider?: string; videoReference?: string }
   >;
   episodeDurationByItemId?: ReadonlyMap<string, number>;
 }) {
@@ -1529,6 +1529,7 @@ export function WatchScreen({
                         title={activeHero.title}
                         posterSrc={activeHero.image}
                         source={resolvePlaybackSource({
+                          episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
                           videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
                           videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
                         })}
