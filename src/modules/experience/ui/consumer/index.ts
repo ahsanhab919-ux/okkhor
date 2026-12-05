@@ -28,3 +28,5 @@ export {
   downloadResearchMonographHtml,
   downloadResearchNotesMarkdown,
 } from "./research-exports";
+export { AccountNav } from "./account/account-nav";
+export type { AccountNavLabels } from "./account/account-labels";
