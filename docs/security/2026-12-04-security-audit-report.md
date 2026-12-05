@@ -230,6 +230,8 @@ and M4 (no MFA on any account, including administrators).
   to non-admins.
 - **Remediation:** Introduce a single root admin layout that enforces the admin role once and redirects;
   make per-page checks defence-in-depth.
+- **Status (2026-12-05): Resolved.** `app/admin/layout.tsx` now exists and enforces the admin role once,
+  so per-page checks are defence-in-depth.
 
 #### L7 — Edge middleware does not enforce role or session revocation for `/admin`
 
@@ -241,6 +243,9 @@ and M4 (no MFA on any account, including administrators).
   revocation at the edge (it verifies the JWT only).
 - **Remediation:** Treat the page/service guard as authoritative (it already is) and add role checks to the
   admin layout (L6); document that edge checks are coarse.
+- **Status (2026-12-05): Resolved (role check).** `middleware.ts` (L206-214) now role-checks `/admin` and
+  rejects non-admin JWTs; server-side session revocation stays enforced in the app layer (edge verify is
+  JWT-only by design).
 
 Docs/UX only:
 

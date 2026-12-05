@@ -19,10 +19,10 @@ document sequences them, states their gates, and tracks the decisions still owed
 | Area | State |
 |---|---|
 | Local dev DB | Supabase CLI stack, Postgres PG 17 on `127.0.0.1:64322` (`npm run supabase:start`). The old plain-Docker `okkhor-postgres` container is **retired**. |
-| Supabase QA (`qkvbgrtfjaeaulkaupck`) | Healthy. 37 public tables, 49 applied migrations. `get_issues` clean at warning+ (only info-level advisories). |
-| Supabase PRD (`djpvihxvjbcyxyomfvmi`) | Healthy. **Schema parity confirmed** with QA — same 37 tables and an identical column `data_type` histogram (212 text / 80 timestamptz / 10 jsonb / …). |
+| Supabase QA (`qkvbgrtfjaeaulkaupck`) | Healthy. 38 public tables, 52 applied migrations. `get_issues` clean at warning+ (only info-level advisories). |
+| Supabase PRD (`djpvihxvjbcyxyomfvmi`) | Healthy. 37 public tables, 49 applied migrations — **deliberately 3 behind QA** (`20261205120000` identity timestamp normalization, `20261205160000` account-identity hub, `20261205170000` profile bio); PRD is held at the launch baseline until the L4 `main` deploy applies them. |
 | stage | == QA (same Supabase project). |
-| Migration ledger | QA and PRD both at 49 migrations; matches disk. |
+| Migration ledger | QA = 52 applied; PRD = 49 (deliberately 3 behind, pending the L4 `main` deploy). Disk also carries `20261205180000_playback_streams_covering_indexes` (created 2026-12-05), not yet applied to any hosted database. |
 | Dopppler (`okkhor`) | `dev` / `dev_personal` / `stg` / `prd` all carry the same 99 key names. dev points at the local stack; stg → QA, prd → PRD via the correct poolers (`aws-0-…` / `aws-1-…`). |
 | Cloudflare | Zone `okkhor.io` healthy; R2 buckets `okkhor-media`, `okkhor-media-qa`, `okkhor-db-dr`. Media response-header hardening **done** (issue #218, closed). |
 | GitHub | `origin/main` = `e485126`; local `main` fast-forwarded and in sync; `development` in sync. **0 open issues.** Stale local branches pruned. |
@@ -58,7 +58,7 @@ The product surface is built and configured. Launch is gated on three things.
 | ID | Task | Owner | Depends on | Exit gate |
 |---|---|---|---|---|
 | **L2** | Live bKash credentials — `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD` are empty while `MEMBERSHIP_PAYMENT_PROVIDER=bkash`. | user | merchant KYC | A live checkout can take money end-to-end. **Long pole: merchant KYC.** |
-| **L3** | Set `BOOTSTRAP_ADMIN_PHONE` (empty) — the only remaining prod secret gap. Email/SMS (L1) and all other prod secrets are already satisfied. | user | — | `npm run db:bootstrap-admin` can create the first admin. |
+| **L3** | Set `BOOTSTRAP_ADMIN_EMAIL` + `BOOTSTRAP_ADMIN_PASSWORD` for the first administrator. The bootstrap is **email-first** (`scripts/bootstrap-admin.ts` requires the email; `phone` is optional since `20261204120000_identity_email_first`), so an empty `BOOTSTRAP_ADMIN_PHONE` does **not** block the first admin — the earlier "phone is the only remaining prod secret gap" note was stale. | user | — | `npm run db:bootstrap-admin` can create the first admin. |
 | **L4** | Apply pending migrations to PRD → bootstrap admin → deploy → tag `v0.1.0`. | deployment-engineer | L2, L3 | Production serves the phase-one paid journey; `v0.1.0` released. |
 
 **Critical path:** `L2 (merchant KYC)` → `L4 (deploy)`. L3 can be cleared immediately and is only
