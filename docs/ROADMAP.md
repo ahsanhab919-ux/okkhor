@@ -1,0 +1,170 @@
+# Okkhor — Development Roadmap
+
+- **Created:** 2026-12-05
+- **Branch:** `development` → `main` (via CI + CD)
+- **Status:** code complete for phase-one paid launch — remaining work is configuration, one merchant
+  account, and the production deploy.
+- **Sources reconciled:** `docs/phase-one-prd.md`, `docs/plans/2026-12-03-okkhor-phase-one-paid-launch.md`,
+  `docs/plans/2026-12-05-api-gate-matrix.md`, `docs/plans/2026-12-03-okkhor-supabase-migration.md`,
+  `docs/runbooks/*`, `docs/security/*`, and the 2026-12-05 environment reconciliation (GitHub /
+  Supabase QA+PRD / Cloudflare / Doppler).
+
+This is the single forward-looking plan. Plans under `docs/plans/` are the task-level detail; this
+document sequences them, states their gates, and tracks the decisions still owed.
+
+---
+
+## 1. Verified baseline (2026-12-05)
+
+| Area | State |
+|---|---|
+| Local dev DB | Supabase CLI stack, Postgres PG 17 on `127.0.0.1:64322` (`npm run supabase:start`). The old plain-Docker `okkhor-postgres` container is **retired**. |
+| Supabase QA (`qkvbgrtfjaeaulkaupck`) | Healthy. 37 public tables, 49 applied migrations. `get_issues` clean at warning+ (only info-level advisories). |
+| Supabase PRD (`djpvihxvjbcyxyomfvmi`) | Healthy. **Schema parity confirmed** with QA — same 37 tables and an identical column `data_type` histogram (212 text / 80 timestamptz / 10 jsonb / …). |
+| stage | == QA (same Supabase project). |
+| Migration ledger | QA and PRD both at 49 migrations; matches disk. |
+| Dopppler (`okkhor`) | `dev` / `dev_personal` / `stg` / `prd` all carry the same 99 key names. dev points at the local stack; stg → QA, prd → PRD via the correct poolers (`aws-0-…` / `aws-1-…`). |
+| Cloudflare | Zone `okkhor.io` healthy; R2 buckets `okkhor-media`, `okkhor-media-qa`, `okkhor-db-dr`. Media response-header hardening **done** (issue #218, closed). |
+| GitHub | `origin/main` = `e485126`; local `main` fast-forwarded and in sync; `development` in sync. **0 open issues.** Stale local branches pruned. |
+| Deploy pipeline | CI → `workflow_run` → `deploy.yml`: `development` → QA (`qa.okkhor.io`), `main` → production (`okkhor.io`), via SSH to VPS. |
+| Live health | `https://okkhor.io/api/health/ready` and `https://qa.okkhor.io/api/health/ready` both return `{"status":"ready","database":"connected"}`. |
+| Releases | Only tag `brand-v1.0`. **No `v0.1.0` product tag yet.** |
+
+**Reconciliation outcome:** no hard mismatches remain. Every environment sits on one shared schema
+and one shared secret contract. The items that surfaced are either **intentional deviations** or
+**latent debt** — both enumerated below as roadmap work, not as defects.
+
+---
+
+## 2. Intentional deviations (do NOT "fix")
+
+These are deliberate designs. They were reviewed on 2026-12-05 and left as-is.
+
+| Finding | Why it is correct |
+|---|---|
+| `public.maintenance_reports` — RLS enabled, no policy | Owner-only `pg_cron` reporting table (`migrations/20261203220000_schedule_pg_cron_maintenance.cjs`). No `okkhor_app` grant, so no policy is needed or wanted. |
+| `public.schema_migrations` — RLS disabled | Migration ledger. RLS is intentionally off; API-role (`anon` / `authenticated`) grants are revoked, so PostgREST cannot reach it. |
+| `auth_db_connections_absolute` (info) | Informational connection-count advisory, not a fault. |
+
+`tests/postgres/rls-access-control.test.ts` already excludes both tables from `BUSINESS_TABLES`,
+which is why the parity suite is green.
+
+---
+
+## 3. Launch-blocking work (P0) — the critical path
+
+The product surface is built and configured. Launch is gated on three things.
+
+| ID | Task | Owner | Depends on | Exit gate |
+|---|---|---|---|---|
+| **L2** | Live bKash credentials — `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD` are empty while `MEMBERSHIP_PAYMENT_PROVIDER=bkash`. | user | merchant KYC | A live checkout can take money end-to-end. **Long pole: merchant KYC.** |
+| **L3** | Set `BOOTSTRAP_ADMIN_PHONE` (empty) — the only remaining prod secret gap. Email/SMS (L1) and all other prod secrets are already satisfied. | user | — | `npm run db:bootstrap-admin` can create the first admin. |
+| **L4** | Apply pending migrations to PRD → bootstrap admin → deploy → tag `v0.1.0`. | deployment-engineer | L2, L3 | Production serves the phase-one paid journey; `v0.1.0` released. |
+
+**Critical path:** `L2 (merchant KYC)` → `L4 (deploy)`. L3 can be cleared immediately and is only
+blocking the admin bootstrap step inside L4.
+
+Acceptance is the PRD §5 criteria: an authorized publisher ships a paper-backed episode draft→catalog;
+a learner on desktop and mobile can find a free sample and play it; a subscriber can start a paid
+episode and resume on another signed-in device; a visitor cannot obtain paid playback; replayed
+payment events leave membership consistent; the launch metrics are instrumented.
+
+---
+
+## 4. Technical-debt backlog (non-blocking, sequenced)
+
+| ID | Item | Detail | Risk if deferred |
+|---|---|---|---|
+| **D1** | Timestamp columns stored as `text` | Several genuine `*_at` fields in `auth_*` tables are `text`, e.g. `auth_devices.created_at`, `auth_sessions.last_seen_at`, `auth_sessions.rotated_at`, `auth_users.email_verified_at`, `auth_verification_codes.expires_at`. A `normalize_timestamp_columns` migration already exists on the unmerged `fix/cdn-r2-delivery` branch. | String ordering ≠ chronological ordering; range queries and time arithmetic are unsafe. |
+| **D2** | 42 unused indexes (`unused_index` advisory, QA+PRD) | Re-audit after the initial cohort; drop indexes with zero scans. | Wasted write amplification and storage. |
+| **D3** | Runtime connects as owner, not least-privilege | `DATABASE_URL` still authenticates as `postgres.<ref>` instead of `okkhor_app.<ref>` (ADR-011 two-role model). | RLS is not exercised by the runtime connection in production. |
+| **D4** | `REPLICA_DATABASE_URL` is a placeholder | No read replica wired. | Read scaling deferred — acceptable for launch. |
+| **D5** | `fix/cdn-r2-delivery` salvage decision | 44 commits not patch-equivalent to `main`/`development`; 181-file diff. Carries R2 off-site DR backup, timestamp normalization (D1), and policy consolidation. | Either salvage the DR + D1 work into `development`, or formally retire the branch. **Decision owed.** |
+| **D6** | CDN-ize cover art / brand assets | Currently served from local `public/images/*.webp`. | Origin bandwidth + cache behaviour. |
+
+---
+
+## 5. Product roadmap (milestones)
+
+Rollout runs alongside the product phases. The web launch is a phase-one requirement; mobile and TV
+extend the learner experience; verified scholar publishing is phase two.
+
+### Phase 1 — Paid launch on the responsive web (now)
+
+- Complete L2 → L4 above.
+- Gate: pass discovery, sample playback, checkout, captions, paid playback, and resume on desktop,
+  Android Chrome, and iPhone Safari, including one constrained-network test per mobile platform.
+- Publish and admin tools stay web-only.
+- Measures: sample→checkout conversion, checkout→paid-playback conversion, playback start failures,
+  rebuffering, successful resumes by browser.
+
+### Phase 1.5 — Hardening after launch
+
+- Clear the debt backlog (§4), starting with D1 (timestamps) and D3 (app-role connection).
+- CDN-ize static assets (D6) and finish media delivery increments.
+- bKash robustness increments beyond the idempotency work already landed.
+
+### Phase 2 — Android and iOS subscriber apps
+
+- Deliverable: dedicated apps reusing existing accounts, membership access, catalog, and progress.
+- Gate: web↔app resume verified both ways; store billing and distribution requirements confirmed
+  **before** release; release order chosen from web-cohort device usage and playback friction.
+- Measures: app sign-in→first-play conversion, playback start/rebuffering by OS, cross-device resume
+  success, seven-day return rate.
+
+### Phase 3 — TV pilot
+
+- Deliverable: casting to compatible TVs.
+- Gate: playback authorization, captions, and progress sync validated for phone-start → TV-finish.
+- Decision: whether to build dedicated TV apps (remote navigation, large-screen layouts) based on
+  pilot demand and reliability.
+- Measures: cast session start success, playback failures by receiver, resume success after TV
+  viewing, repeat TV usage.
+
+### Phase 4 — Verified scholar publishing (product phase two)
+
+- Deliverable: verified scholar uploads and linked videos, supporting assets (datasets), and final
+  approval by designated platform staff. Paid scholar offerings, commission, refunds, and payouts
+  follow once the submission workflow works.
+- Shares the episode catalog and player with phase one.
+
+### Shared platform requirements (all phases)
+
+- Stable episode IDs and shared server-side rules for catalog, membership access, playback
+  authorization, and watch progress.
+- Adaptive streaming with a low-data rendition and reusable caption tracks; interrupted sessions
+  resume near the last saved position.
+- Consistent measurement definitions across platforms; report sample sizes with rates and segment by
+  device and connection. Baseline web metrics with the first cohort before setting mobile/TV targets.
+
+---
+
+## 6. Open product decisions (owed before/at launch)
+
+From PRD §"Phase two and open decisions":
+
+- Initial markets
+- Membership price and term
+- Renewal policy
+- Payment provider (currently bKash; `sslcommerz` and `stripe` providers exist in code)
+- Playback hosting
+- Release cadence
+
+Optional expansions (not committed): audio editions, release emails, team seats, courses. The first
+release assumes an individual membership plus free samples.
+
+---
+
+## 7. Working agreements
+
+- **Branches:** feature work on `development`; promotion to `main` triggers production CD.
+- **Migrations:** `node-pg-migrate` (`npm run db:migrate`) — **not** `supabase migration`. Two-role
+  model (ADR-011): `DATABASE_URL` = runtime (`okkhor_app`, NOBYPASSRLS);
+  `MIGRATION_DATABASE_URL` = DDL owner (`postgres`).
+- **New tables:** require an explicit `GRANT`; `auto_expose_new_tables = false` locally, enforced in
+  `stg`/`prd` by `migrations/20261204150000_*`.
+- **RLS:** one `"<table>_app_all"` `FOR ALL TO okkhor_app USING (true) WITH CHECK (true)` policy per
+  business table; authorization stays application-layer authoritative (ADR-011).
+- **Commits:** conventional commits; commit at task boundaries.
+- **Verification:** `npm run db:verify:postgres`, the `tests/postgres` suite, and the API gate matrix
+  (`tests/postgres/api-gate-matrix.test.ts`) before promotion.

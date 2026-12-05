@@ -4,6 +4,7 @@ This directory contains the engineering documentation baseline for `Journal Club
 
 ## Sections
 
+- `ROADMAP.md` - the forward-looking development roadmap (baseline, launch blockers, debt, milestones)
 - `architecture/` - system design, boundaries, flows, and context
 - `adr/` - Architecture Decision Records and ADR templates
 - `configuration.md` - environment variables, migration commands, and local validation setup
