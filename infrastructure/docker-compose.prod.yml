@@ -56,7 +56,9 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}
+      # Migrations are DDL and must run as the schema owner. Prefer `MIGRATION_DATABASE_URL` so this
+      # keeps working after the app runtime is re-pointed at the least-privilege `okkhor_app` role.
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}}
     command: ["node", "./node_modules/node-pg-migrate/bin/node-pg-migrate.js", "up", "--config-file", "node-pg-migrate.config.cjs"]
     logging:
       driver: json-file

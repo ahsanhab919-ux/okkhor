@@ -14,7 +14,7 @@ import AdminConsoleSettingsPage from "@/app/(okhor)/admin-console/settings/page"
 import AdminConsoleTasksPage from "@/app/(okhor)/admin-console/tasks/page";
 import AdminConsoleUploadPage from "@/app/(okhor)/admin-console/upload/page";
 import AdminConsoleUsersPage from "@/app/(okhor)/admin-console/users/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { createAdminTask } from "@/src/modules/tasks/application/task-service";
@@ -54,7 +54,8 @@ describe("Unified Admin Console (/admin-console/*)", () => {
       "NEXT_REDIRECT:/auth?next=%2Fadmin-console",
     );
 
-    const scholar = await registerUser({
+    const scholar = await provisionUser({
+      email: "member-01718880001@example.com",
       phoneNumber: "01718880001",
       displayName: "Scholar Only",
       password: "Password1",
@@ -63,13 +64,12 @@ describe("Unified Admin Console (/admin-console/*)", () => {
     });
     state.accessToken = scholar.tokens.accessToken;
 
-    await renderServer(AdminConsoleLayout({ children: <p>Admin Body</p> }));
-    expect(screen.getByText("Administrator access required")).toBeInTheDocument();
-    expect(screen.queryByText("Admin Body")).not.toBeInTheDocument();
+    await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 
   it("renders all 11 Admin Console screens for an authenticated administrator", async () => {
-    const admin = await registerUser({
+    const admin = await provisionUser({
+      email: "member-01718880002@example.com",
       phoneNumber: "01718880002",
       displayName: "Chief Governance Admin",
       password: "Password1",

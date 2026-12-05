@@ -9,6 +9,7 @@ import { ContentItemList, type ContentItemListLabels } from "@/src/modules/conte
 import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { EmailSettingsForm } from "@/src/modules/identity/ui/email-settings-form";
+import { PhoneEnrollmentForm } from "@/src/modules/identity/ui/phone-enrollment-form";
 import { ProfileCard } from "@/src/modules/identity/ui/profile-card";
 import { countSavedItems } from "@/src/modules/library/application/library-service";
 
@@ -26,9 +27,9 @@ export default async function ProfilePage() {
 
   const memberId = viewer.user.id;
   const locale = await getLocale();
-  const [profile, allItems, threads, savedCount] = await Promise.all([
+  const [profile, items, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
-    listContentItems(),
+    listContentItems({ id: memberId, roles: viewer.user.roles }),
     listThreadsByAuthor(memberId, { limit: 20 }),
     countSavedItems({ id: memberId, roles: viewer.user.roles }),
   ]);
@@ -36,10 +37,6 @@ export default async function ProfilePage() {
   if (!profile) {
     redirect("/auth?next=/profile");
   }
-
-  // The owner's own view includes their drafts, flagged with a status pill; another member never
-  // sees a draft (`member-profile-slice.md` §13 decision 4).
-  const items = allItems.filter((item) => item.authorId === memberId);
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),
@@ -69,6 +66,32 @@ export default async function ProfilePage() {
           fieldEmail: t(locale, "identity.emailForm.fieldEmail"),
           saving: t(locale, "identity.emailForm.saving"),
           save: t(locale, "identity.emailForm.save"),
+        }}
+      />
+
+      <PhoneEnrollmentForm
+        initialPhoneNumber={viewer.user.phoneNumber}
+        initialVerified={Boolean(viewer.user.phoneVerifiedAt)}
+        labels={{
+          fieldPhone: t(locale, "identity.phoneForm.fieldPhone"),
+          statusNone: t(locale, "identity.phoneForm.statusNone"),
+          statusUnverified: t(locale, "identity.phoneForm.statusUnverified"),
+          statusVerified: t(locale, "identity.phoneForm.statusVerified"),
+          send: t(locale, "identity.phoneForm.send"),
+          sending: t(locale, "identity.phoneForm.sending"),
+          fieldCode: t(locale, "identity.phoneForm.fieldCode"),
+          confirm: t(locale, "identity.phoneForm.confirm"),
+          confirming: t(locale, "identity.phoneForm.confirming"),
+          resend: t(locale, "identity.phoneForm.resend"),
+          resendIn: t(locale, "identity.phoneForm.resendIn"),
+          resent: t(locale, "identity.phoneForm.resent"),
+          change: t(locale, "identity.phoneForm.change"),
+          remove: t(locale, "identity.phoneForm.remove"),
+          removing: t(locale, "identity.phoneForm.removing"),
+          invalid: t(locale, "identity.phoneForm.invalid"),
+          requestFailed: t(locale, "identity.phoneForm.requestFailed"),
+          saved: t(locale, "identity.phoneForm.saved"),
+          savedVerified: t(locale, "identity.phoneForm.savedVerified"),
         }}
       />
 

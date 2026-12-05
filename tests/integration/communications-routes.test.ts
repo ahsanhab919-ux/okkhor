@@ -7,7 +7,7 @@ import {
   getAnnouncementStore,
   resetAnnouncementStoreForTesting,
 } from "@/src/modules/communications/infrastructure/announcement-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -48,7 +48,8 @@ function jsonRequest(method: "POST" | "PATCH", body?: unknown, token?: string, u
 }
 
 async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Broadcast Center Member",
     password: "Okkhor2026",

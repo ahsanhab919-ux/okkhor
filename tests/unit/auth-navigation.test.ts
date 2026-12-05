@@ -16,4 +16,8 @@ describe("auth navigation", () => {
     expect(resolveSafeNextPath("//evil.example")).toBe("/home");
     expect(resolveSafeNextPath("/auth?next=/community")).toBe("/home");
   });
+
+  it("refuses a next that points back into the verify screen", () => {
+    expect(resolveSafeNextPath("/auth/verify?next=/settings")).toBe("/home");
+  });
 });

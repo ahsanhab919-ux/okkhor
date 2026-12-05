@@ -194,12 +194,12 @@ describe("episode service", () => {
   });
 
   it("grants publishing permission, after which a granted learner may approve", async () => {
-    await expect(grantPublishingPermission(EDITOR, "learner-1")).rejects.toMatchObject({
+    await expect(grantPublishingPermission(EDITOR, { userId: "learner-1" })).rejects.toMatchObject({
       code: "EPISODE_FORBIDDEN",
       status: 403,
     });
 
-    await grantPublishingPermission(PUBLISHER, "learner-1");
+    await grantPublishingPermission(PUBLISHER, { userId: "learner-1" });
 
     const granted: EpisodeActor = { id: "learner-1", roles: ["learner"], canPublish: true };
 
@@ -210,6 +210,18 @@ describe("episode service", () => {
     });
 
     expect(published.approvedBy).toBe("learner-1");
+  });
+
+  it("rejects a publisher grant whose body carries no usable userId", async () => {
+    await expect(grantPublishingPermission(PUBLISHER, {})).rejects.toMatchObject({
+      code: "EPISODE_VALIDATION_FAILED",
+      status: 400,
+    });
+
+    await expect(grantPublishingPermission(PUBLISHER, "learner-1")).rejects.toMatchObject({
+      code: "EPISODE_VALIDATION_FAILED",
+      status: 400,
+    });
   });
 
   it("rejects a stale edit with 409", async () => {

@@ -17,14 +17,27 @@ type PostgresTranscodeJobRow = {
   status: string;
   attempts: number;
   error: string | null;
-  created_at: string;
-  updated_at: string;
-  started_at: string | null;
-  completed_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  started_at: Date | string | null;
+  completed_at: Date | string | null;
 };
 
 const COLUMNS =
   "id, asset_id, source_key, output_prefix, status, attempts, error, created_at, updated_at, started_at, completed_at";
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
 
 /** Narrows a stored status string to the union; an unknown value reads back as `queued`. */
 function mapStatus(status: string): TranscodeJobStatus {
@@ -42,10 +55,10 @@ function mapRow(row: PostgresTranscodeJobRow): TranscodeJob {
     status: mapStatus(row.status),
     attempts: Number(row.attempts),
     error: row.error || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    startedAt: row.started_at || undefined,
-    completedAt: row.completed_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    startedAt: toIso(row.started_at),
+    completedAt: toIso(row.completed_at),
   };
 }
 

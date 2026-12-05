@@ -11,7 +11,7 @@ import {
 } from "@/src/modules/content/infrastructure/content-store";
 import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
 import { t } from "@/src/modules/experience/i18n";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { renderServer } from "@/tests/support/render-server";
@@ -85,8 +85,9 @@ function sessionUser(roles: UserRole[]) {
   };
 }
 
-async function signInAs(roles: UserRole[]): Promise<void> {
-  const result = await registerUser({
+async function signInAs(roles: UserRole[]): Promise<string> {
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Dr. Studio Author",
     password: "Okkhor2026",
@@ -104,6 +105,8 @@ async function signInAs(roles: UserRole[]): Promise<void> {
       }),
     ),
   );
+
+  return result.user.id;
 }
 
 describe("studio pages", () => {
@@ -118,7 +121,8 @@ describe("studio pages", () => {
   });
 
   it("lists every item status for the author with a link to create a new one", async () => {
-    await getMemoryContentRepository().createItem(studioItem({ id: "a" }));
+    const authorId = await signInAs(["scholar"]);
+    await getMemoryContentRepository().createItem(studioItem({ id: "a", authorId }));
 
     await renderServer(StudioPage());
 
@@ -126,6 +130,15 @@ describe("studio pages", () => {
     expect(screen.getByText("Seeded draft title")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New item/i })).toHaveAttribute("href", "/studio/new");
     expect(screen.getByRole("link", { name: /Open item/i })).toHaveAttribute("href", "/studio/a");
+  });
+
+  it("hides another author's draft from the studio list", async () => {
+    await signInAs(["scholar"]);
+    await getMemoryContentRepository().createItem(studioItem({ id: "b", authorId: "someone-else" }));
+
+    await renderServer(StudioPage());
+
+    expect(screen.queryByText("Seeded draft title")).toBeNull();
   });
 
   it("renders authoring content for a scholar inside the protected workspace", async () => {

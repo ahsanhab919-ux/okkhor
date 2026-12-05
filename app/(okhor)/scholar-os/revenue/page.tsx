@@ -55,11 +55,9 @@ export default async function RevenueScreenPage() {
     return null;
   }
 
-  const allItems = await listContentItems();
   const isAdmin = viewer.user.roles.includes("admin");
-  const publishedItems = allItems.filter(
-    (item) => item.status === "published" && (isAdmin || item.authorId === viewer.user.id),
-  );
+  const visibleItems = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles });
+  const publishedItems = visibleItems.filter((item) => item.status === "published");
 
   let settledBdt = 0;
   let pendingBdt = 0;

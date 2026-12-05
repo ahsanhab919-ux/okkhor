@@ -5,7 +5,9 @@ const assetKindSchema = z.enum(["video", "document", "image", "archive", "other"
   message: "An asset kind must be video, document, image, archive, or other.",
 });
 
-const tagsSchema = z.array(z.string().trim().min(1)).max(20);
+const tagsSchema = z
+  .array(z.string().trim().min(1).max(50, "A tag is too long."))
+  .max(20, "Too many tags.");
 
 /**
  * The declared metadata for one file. The application never sees the bytes; it stores this

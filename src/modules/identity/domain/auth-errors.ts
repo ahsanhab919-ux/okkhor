@@ -10,10 +10,13 @@ export class AuthError extends Error {
       | "AUTH_TOKEN_INVALID"
       | "AUTH_TOKEN_EXPIRED"
       | "AUTH_RESET_INVALID"
+      | "AUTH_VERIFICATION_INVALID"
+      | "AUTH_EMAIL_UNVERIFIED"
       | "AUTH_RATE_LIMITED"
       | "AUTH_PASSWORD_MISMATCH"
       | "AUTH_SESSION_NOT_FOUND"
-      | "AUTH_USER_NOT_FOUND",
+      | "AUTH_USER_NOT_FOUND"
+      | "AUTH_PASSWORD_BREACHED",
     public readonly status: number,
   ) {
     super(message);

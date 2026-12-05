@@ -3,7 +3,7 @@ import { vi } from "vitest";
 
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -49,7 +49,8 @@ function itemContext(id: string) {
 }
 
 async function register(roles: UserRole[], phoneNumber: string) {
-  return registerUser({
+  return provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Studio Author",
     password: "Okkhor2026",

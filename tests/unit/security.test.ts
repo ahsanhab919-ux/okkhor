@@ -4,7 +4,7 @@ import {
   changePassword,
   listActiveSessions,
   loginUser,
-  registerUser,
+  provisionUser,
   revokeSession,
 } from "@/src/modules/identity/application/auth-service";
 import { passwordChangeSchema } from "@/src/modules/identity/domain/auth-schemas";
@@ -18,16 +18,18 @@ function makeSession(
   overrides: Partial<AuthSessionRecord> & { id: string; userId: string },
 ): AuthSessionRecord {
   return {
+    familyId: overrides.id,
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
     ...overrides,
   };
 }
 
-async function registeredMember(phoneNumber = "01712345678") {
-  const result = await registerUser({
-    phoneNumber,
+async function registeredMember(email = "member@example.com") {
+  const result = await provisionUser({
+    email,
     displayName: "Security Member",
     password: PASSWORD,
     locale: "bn-BD",
@@ -99,6 +101,7 @@ describe("listActiveSessions", () => {
       id: "s-current",
       createdAt: "2026-03-01T00:00:00.000Z",
       expiresAt: expect.any(String),
+      lastSeenAt: expect.any(String),
       isCurrent: true,
     });
     expect(sessions[1]?.isCurrent).toBe(false);
@@ -170,9 +173,9 @@ describe("changePassword", () => {
     expect((await repository.getSessionById("s-extra"))?.revokedAt).toBeDefined();
 
     await expect(
-      loginUser({ phoneNumber: "01712345678", password: "BrandNew2026" }),
+      loginUser({ email: "member@example.com", password: "BrandNew2026" }),
     ).resolves.toBeDefined();
-    await expect(loginUser({ phoneNumber: "01712345678", password: PASSWORD })).rejects.toMatchObject({
+    await expect(loginUser({ email: "member@example.com", password: PASSWORD })).rejects.toMatchObject({
       code: "AUTH_INVALID_CREDENTIALS",
     });
   });
@@ -190,7 +193,7 @@ describe("changePassword", () => {
     ).rejects.toMatchObject({ code: "AUTH_PASSWORD_MISMATCH", status: 400 });
 
     expect((await repository.getSessionById("s-extra"))?.revokedAt).toBeUndefined();
-    await expect(loginUser({ phoneNumber: "01712345678", password: PASSWORD })).resolves.toBeDefined();
+    await expect(loginUser({ email: "member@example.com", password: PASSWORD })).resolves.toBeDefined();
   });
 
   it("rejects a new password that breaks the policy", async () => {

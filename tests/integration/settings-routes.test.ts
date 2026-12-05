@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { GET as getSettingsRoute, PATCH as patchSettingsRoute } from "@/app/api/settings/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
@@ -27,7 +27,8 @@ function jsonRequest(method: string, body?: unknown, token?: string) {
 }
 
 async function persona(phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Settings Member",
     password: "Okkhor2026",

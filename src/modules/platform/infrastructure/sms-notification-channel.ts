@@ -8,7 +8,7 @@ function resolveTimeoutMs(): number {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_MS;
 }
 
-function buildRequestBody(message: { destination: { phoneNumber: string }; body: string }) {
+function buildRequestBody(message: { destination: { phoneNumber?: string }; body: string }) {
   const sender = process.env.NOTIFICATION_SMS_SENDER;
 
   return {
@@ -28,6 +28,10 @@ export function createSmsNotificationChannel(): NotificationChannel {
   return {
     kind: "sms",
     async send(message) {
+      if (!message.destination.phoneNumber) {
+        return;
+      }
+
       const url = process.env.NOTIFICATION_SMS_WEBHOOK_URL;
 
       if (!url) {

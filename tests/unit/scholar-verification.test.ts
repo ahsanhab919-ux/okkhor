@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import { grantUserRole, registerUser } from "@/src/modules/identity/application/auth-service";
+import { grantUserRole, provisionUser } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
@@ -258,7 +258,8 @@ describe("grantUserRole", () => {
   });
 
   async function registeredUser(roles: ("learner" | "scholar" | "admin")[]) {
-    const result = await registerUser({
+    const result = await provisionUser({
+      email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
       displayName: "Applicant",
       password: "Okkhor2026",

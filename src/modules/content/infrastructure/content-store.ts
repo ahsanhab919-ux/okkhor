@@ -1,3 +1,4 @@
+import { isWithinScope } from "@/src/modules/content/domain/content-access";
 import {
   compareItemsByPublishedDesc,
   getItemCursor,
@@ -53,8 +54,10 @@ function createMemoryContentRepository(): ContentRepository {
         nextCursor: remaining.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
-    async listItems() {
-      return Array.from(getContentStore().items.values()).sort(compareItemsByUpdatedDesc);
+    async listItems(scope) {
+      return Array.from(getContentStore().items.values())
+        .filter((item) => isWithinScope(scope, item))
+        .sort(compareItemsByUpdatedDesc);
     },
     async getPublishedItemById(id) {
       const item = getContentStore().items.get(id);

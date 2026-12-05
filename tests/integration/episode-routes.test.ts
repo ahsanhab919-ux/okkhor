@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -44,7 +44,8 @@ function episodeContext(id: string) {
 
 async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
   return (
-    await registerUser({
+    await provisionUser({
+      email: "member-" + (phoneNumber) + "@example.com",
       phoneNumber,
       displayName: "Episode Staff",
       password: "Okkhor2026",

@@ -58,7 +58,7 @@ export function EmailSettingsForm({
       const savedEmail = payload.user?.email ?? "";
       setEmail(savedEmail);
       setStatusTone("success");
-      setStatusMessage(savedEmail ? labels.saved : labels.cleared);
+      setStatusMessage(labels.saved);
     } catch (error) {
       setStatusTone("error");
       setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);

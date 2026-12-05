@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import SecuritySettingsPage from "@/app/settings/security/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SecurityWorkbench } from "@/src/modules/identity/ui/security-workbench";
 import { renderServer } from "@/tests/support/render-server";
@@ -25,7 +25,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signIn() {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
@@ -95,6 +96,24 @@ describe("security page", () => {
       "/api/auth/sessions/s-other",
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+
+  it("shows when a session was last seen", () => {
+    render(
+      <SecurityWorkbench
+        sessions={[
+          {
+            id: "s-current",
+            createdAt: "2026-03-01T00:00:00.000Z",
+            expiresAt: "2026-04-01T00:00:00.000Z",
+            lastSeenAt: "2026-03-20T00:00:00.000Z",
+            isCurrent: true,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Last seen 2026-03-20")).toBeInTheDocument();
   });
 
   it("changes the password when the confirmation matches", async () => {

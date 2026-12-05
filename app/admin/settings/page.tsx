@@ -24,11 +24,17 @@ export const metadata: Metadata = {
 const RATE_LIMIT_LABELS: Record<keyof typeof AUTH_RATE_LIMITS, string> = {
   login: "Sign in",
   loginAccount: "Sign in (account)",
+  loginStepUpRequest: "Sign-in step-up code request",
+  loginStepUpConfirm: "Sign-in step-up confirmation",
   register: "Registration",
   passwordChange: "Password change",
   refresh: "Session refresh",
   passwordResetRequest: "Reset request",
   passwordResetConfirm: "Reset confirmation",
+  emailVerifyRequest: "Email verification request",
+  emailVerifyConfirm: "Email verification confirmation",
+  phoneVerifyRequest: "Mobile verification request",
+  phoneVerifyConfirm: "Mobile verification confirmation",
 };
 
 /** A whole number of seconds as the largest unit it divides into exactly (604800 → "7 days"). */

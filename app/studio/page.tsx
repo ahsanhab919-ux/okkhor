@@ -7,12 +7,14 @@ import { t } from "@/src/modules/experience/i18n";
 import { Icon } from "@/src/modules/experience/ui";
 
 import { getLocale } from "../i18n";
+import { getStudioViewer } from "./studio-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function StudioPage() {
   const locale = await getLocale();
-  const items = await listContentItems();
+  const viewer = await getStudioViewer();
+  const items = viewer ? await listContentItems({ id: viewer.user.id, roles: viewer.user.roles }) : [];
 
   return (
     <section className="content-band">

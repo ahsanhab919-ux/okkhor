@@ -18,9 +18,9 @@ type PostgresMediaBatchRow = {
   owner_id: string;
   label: string;
   status: string;
-  created_at: string;
-  updated_at: string;
-  published_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  published_at: Date | string | null;
   asset_count?: number;
   uploaded_count?: number;
 };
@@ -35,8 +35,8 @@ type PostgresMediaAssetRow = {
   kind: string;
   tags: string[];
   status: string;
-  created_at: string;
-  uploaded_at: string | null;
+  created_at: Date | string;
+  uploaded_at: Date | string | null;
 };
 
 const ASSET_STATUSES: readonly MediaAssetStatus[] = ["pending", "uploaded", "failed"];
@@ -60,15 +60,28 @@ declare global {
   var __okkhorPostgresMediaRepository: MediaRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapBatchRow(row: PostgresMediaBatchRow): MediaBatch {
   return {
     id: row.id,
     ownerId: row.owner_id,
     label: row.label,
     status: mapBatchStatus(row.status),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    publishedAt: row.published_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    publishedAt: toIso(row.published_at),
   };
 }
 
@@ -91,8 +104,8 @@ function mapAssetRow(row: PostgresMediaAssetRow): MediaAsset {
     kind: mapAssetKind(row.kind),
     tags: row.tags,
     status: mapAssetStatus(row.status),
-    createdAt: row.created_at,
-    uploadedAt: row.uploaded_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    uploadedAt: toIso(row.uploaded_at),
   };
 }
 

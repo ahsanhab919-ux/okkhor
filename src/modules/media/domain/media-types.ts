@@ -106,6 +106,8 @@ export type MediaUploadTicket = {
   objectKey: string;
   uploadUrl: string;
   expiresIn: number;
+  /** The exact `Content-Disposition` the browser must send with the `PUT` (signature-bound). */
+  contentDisposition: string;
 };
 
 export type CreateBatchResult = {
@@ -118,6 +120,8 @@ export type CreateBatchResult = {
 export type PresignedUploadInput = {
   key: string;
   contentType: string;
+  /** The `Content-Disposition` to sign into the `PUT`, when one should be stored on the object. */
+  contentDisposition?: string;
   expiresInSeconds: number;
 };
 

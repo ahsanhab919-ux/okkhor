@@ -6,7 +6,7 @@ import { canManageMedia } from "@/src/modules/media/domain/media-authorization";
 import { resolveMediaMaxUploadBytes, resolveMediaUploadUrlTtlSeconds } from "@/src/modules/media/domain/media-config";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { createBatchSchema, updateAssetSchema } from "@/src/modules/media/domain/media-schemas";
-import { buildObjectKey, classifyContentType, isBatchPublishable } from "@/src/modules/media/domain/media-state";
+import { buildObjectKey, classifyContentType, contentDispositionFor, isBatchPublishable } from "@/src/modules/media/domain/media-state";
 import type {
   CreateBatchInput,
   CreateBatchResult,
@@ -72,15 +72,23 @@ function assertBatchDraft(batch: MediaBatch) {
   }
 }
 
-/** Issues the presigned `PUT` instruction for one asset. */
+/** Issues the presigned `PUT` instruction for one asset, binding its stored disposition. */
 async function issueUploadTicket(asset: MediaAsset): Promise<MediaUploadTicket> {
+  const contentDisposition = contentDispositionFor(asset.kind, asset.filename);
   const { url, expiresIn } = await getObjectStore().presignPut({
     key: asset.objectKey,
     contentType: asset.contentType,
+    contentDisposition,
     expiresInSeconds: resolveMediaUploadUrlTtlSeconds(),
   });
 
-  return { assetId: asset.id, objectKey: asset.objectKey, uploadUrl: url, expiresIn };
+  return {
+    assetId: asset.id,
+    objectKey: asset.objectKey,
+    uploadUrl: url,
+    expiresIn,
+    contentDisposition,
+  };
 }
 
 const BLOCKED_MEDIA_MIME_TYPES = new Set([

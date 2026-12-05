@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminVideoPage from "@/app/admin/video/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createVideoProduction } from "@/src/modules/video/application/video-service";
@@ -39,7 +39,8 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

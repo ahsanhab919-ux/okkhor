@@ -9,7 +9,7 @@ import ScholarsDirectoryPage from "@/app/(okhor)/scholars/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { buildResearchBibtex } from "@/src/modules/experience/ui/consumer";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
@@ -53,7 +53,8 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
   });
 
   it("renders All Episodes, Episode Detail, Scholars Directory, and Learner Home with real backend data", async () => {
-    const admin = await registerUser({
+    const admin = await provisionUser({
+      email: "member-01715550001@example.com",
       phoneNumber: "01715550001",
       displayName: "Prof. Nabila Chowdhury",
       password: "Password1",

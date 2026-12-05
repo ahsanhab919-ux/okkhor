@@ -8,7 +8,7 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
@@ -53,7 +53,8 @@ function researchItem(overrides: Partial<ResearchItem> & { id: string }): Resear
 }
 
 async function persona(phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Library Member",
     password: "Okkhor2026",

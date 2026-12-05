@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { PATCH as patchPasswordRoute } from "@/app/api/auth/password/route";
 import { DELETE as deleteSessionRoute } from "@/app/api/auth/sessions/[id]/route";
 import { GET as getSessionsRoute } from "@/app/api/auth/sessions/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { AuthSessionRecord } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
@@ -34,18 +34,22 @@ function context(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-function extraSession(id: string, userId: string): AuthSessionRecord {
+function extraSession(id: string, userId: string, deviceId?: string): AuthSessionRecord {
   return {
     id,
     userId,
+    familyId: `family-${id}`,
+    deviceId,
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   };
 }
 
 async function persona(phoneNumber: string) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Security Member",
     password: "Okkhor2026",
@@ -176,5 +180,42 @@ describe("security routes", () => {
 
     expect(weak.status).toBe(400);
     expect(((await weak.json()) as ErrorPayload).error.code).toBe("AUTH_VALIDATION_FAILED");
+  });
+
+  it("forgets the bound device when its session is revoked", async () => {
+    const member = await persona("01712345678");
+    const repository = getAuthRepository();
+    await repository.createDevice({
+      id: "d-extra",
+      userId: member.userId,
+      deviceHash: "hash-extra",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastSeenAt: "2026-01-01T00:00:00.000Z",
+    });
+    await repository.createSession(extraSession("s-extra", member.userId, "d-extra"));
+
+    const response = await deleteSessionRoute(
+      jsonRequest("DELETE", `${SESSIONS_URL}/s-extra`, undefined, member.token),
+      context("s-extra"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await repository.getDeviceById("d-extra")).toBeUndefined();
+  });
+
+  it("refuses a breached new password with AUTH_PASSWORD_BREACHED", async () => {
+    const member = await persona("01712345678");
+
+    const response = await patchPasswordRoute(
+      jsonRequest(
+        "PATCH",
+        PASSWORD_URL,
+        { currentPassword: "Okkhor2026", newPassword: "password1" },
+        member.token,
+      ),
+    );
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as ErrorPayload).error.code).toBe("AUTH_PASSWORD_BREACHED");
   });
 });

@@ -16,7 +16,7 @@ type PostgresMemberPreferencesRow = {
   system_push: boolean;
   weekly_roundups: boolean;
   screen_reader_optimized: boolean;
-  updated_at: string;
+  updated_at: Date | string;
 };
 
 type PostgresWeeklyRoundupRecipientRow = {
@@ -28,6 +28,11 @@ declare global {
   var __okkhorPostgresSettingsRepository: SettingsRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences {
   return {
     userId: row.user_id,
@@ -37,7 +42,7 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     systemPush: row.system_push,
     weeklyRoundups: row.weekly_roundups,
     screenReaderOptimized: row.screen_reader_optimized,
-    updatedAt: row.updated_at,
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

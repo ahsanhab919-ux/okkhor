@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deliverWeeklyRoundups } from "@/app/api/notifications/roundup-producers";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
   composeWeeklyDigest,
@@ -54,13 +54,13 @@ function preferences(userId: string, overrides: Partial<MemberPreferences> = {})
 }
 
 async function member(phoneNumber: string, email?: string): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Weekly Member",
     password: "Okkhor2026",
     locale: "bn-BD",
     roles: ["learner"],
-    email,
+    email: email ?? `${phoneNumber}@example.com`,
   });
 
   return result.user.id;

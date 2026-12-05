@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
 import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import {
@@ -275,20 +276,28 @@ export async function getRecommendationsForItem(
     .map((entry) => entry.item);
 }
 
-/** The authoring list: every item regardless of status, newest-edited first. */
-export async function listContentItems(): Promise<ResearchItem[]> {
-  return getContentRepository().listItems();
-}
-
-/** Fetches any item regardless of status — the authoring path. */
-export async function getContentItem(id: string): Promise<ResearchItem> {
+/**
+ * The single predicate for single-item authoring access: missing **or** out-of-scope resolves to
+ * the same not-found error, so a non-owner cannot probe for an item's existence (spec §6.1).
+ */
+async function loadScopedItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
   const item = await getContentRepository().getItemById(id);
 
-  if (!item) {
-    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  if (!item || !isWithinScope(resolveContentScope(actor), item)) {
+    throw new ContentError("Research item not found.", "CONTENT_ITEM_NOT_FOUND", 404);
   }
 
   return item;
+}
+
+/** The authoring list: items visible to the actor, newest-edited first. */
+export async function listContentItems(actor: ContentAuthor): Promise<ResearchItem[]> {
+  return getContentRepository().listItems(resolveContentScope(actor));
+}
+
+/** Fetches an item the actor may author, regardless of status. */
+export async function getContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  return loadScopedItem(actor, id);
 }
 
 export async function createContentItem(actor: ContentAuthor, input: CreateItemInput): Promise<ResearchItem> {
@@ -335,19 +344,7 @@ export async function updateContentItem(
 
   const parsed = parseContentSchema(updateItemSchema, input);
   const repository = getContentRepository();
-  const existing = await repository.getItemById(id);
-
-  if (!existing) {
-    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
-  }
-
-  if (!actor.roles.includes("admin") && existing.authorId !== actor.id) {
-    throw new ContentError(
-      "You can only edit research items that you authored.",
-      "CONTENT_FORBIDDEN",
-      403,
-    );
-  }
+  const existing = await loadScopedItem(actor, id);
 
   if (!canAuthorEdit(existing.status)) {
     throw conflict("An item that is in review or published cannot be edited.");
@@ -408,7 +405,7 @@ export async function listItemsForReview(actor: ContentAuthor, status?: string):
     throw new ContentError("Unknown content status filter.", "CONTENT_VALIDATION_FAILED", 400);
   }
 
-  const items = await getContentRepository().listItems();
+  const items = await getContentRepository().listItems({ kind: "all" });
 
   return status ? items.filter((item) => item.status === status) : items;
 }
@@ -417,13 +414,7 @@ export async function listItemsForReview(actor: ContentAuthor, status?: string):
 export async function getItemForReview(actor: ContentAuthor, id: string): Promise<ResearchItem> {
   assertCanReview(actor);
 
-  const item = await getContentRepository().getItemById(id);
-
-  if (!item) {
-    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
-  }
-
-  return item;
+  return loadScopedItem(actor, id);
 }
 
 /**
@@ -439,11 +430,7 @@ export async function reviewContentItem(
 
   const parsed = parseContentSchema(reviewItemSchema, input);
   const repository = getContentRepository();
-  const existing = await repository.getItemById(id);
-
-  if (!existing) {
-    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
-  }
+  const existing = await loadScopedItem(actor, id);
 
   if (!canReviewStatus(existing.status)) {
     throw conflict("Only a submitted or under-review item can be reviewed.");
@@ -491,11 +478,7 @@ export async function correctPublishedNotes(
 
   const parsed = parseContentSchema(correctNotesSchema, input);
   const repository = getContentRepository();
-  const existing = await repository.getItemById(id);
-
-  if (!existing) {
-    throw new ContentError("Content item was not found.", "CONTENT_ITEM_NOT_FOUND", 404);
-  }
+  const existing = await loadScopedItem(actor, id);
 
   if (existing.status !== "published") {
     throw conflict("Only a published item can be corrected; edit it through review instead.");

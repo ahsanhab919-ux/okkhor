@@ -6,7 +6,7 @@ import { GET as getSessionRoute, PATCH as updateSessionRoute } from "@/app/api/s
 import { POST as rsvpRoute } from "@/app/api/sessions/[id]/rsvp/route";
 import { GET as listSessionsRoute, POST as createSessionRoute } from "@/app/api/sessions/route";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -51,7 +51,8 @@ function idContext(id: string) {
 }
 
 async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Session Member",
     password: "Okkhor2026",
@@ -309,7 +310,7 @@ describe("sessions routes", () => {
   it("keeps the confirmation but drops the email contact point when email dispatch is off", async () => {
     await publishItem("item-1");
     const scholar = await persona("01710000001", ["scholar"]);
-    const registered = await registerUser({
+    const registered = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Session Member",
       password: "Okkhor2026",

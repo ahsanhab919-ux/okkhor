@@ -52,7 +52,10 @@ export async function resolveNotificationDelivery(
   }
 
   if (!preferences.emailDispatch && destination?.email) {
-    return { deliver: true, destination: { phoneNumber: destination.phoneNumber } };
+    const rest = { ...destination };
+    delete rest.email;
+
+    return { deliver: true, destination: rest };
   }
 
   return { deliver: true, destination };

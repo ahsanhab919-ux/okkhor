@@ -6,12 +6,13 @@
  */
 
 /**
- * The recipient's contact points. SMS reaches `phoneNumber`; email reaches `email` when it is
- * present. A channel skips itself silently when the contact point it needs is missing.
+ * The recipient's contact points. Email is the account identifier (2b §6.1); SMS reaches
+ * `phoneNumber` only when the member has enrolled a mobile. A channel skips itself silently when
+ * the contact point it needs is missing.
  */
 export type NotificationDestination = {
-  phoneNumber: string;
   email?: string;
+  phoneNumber?: string;
 };
 
 /** A single outbound message. The port carries text and contact points, never a domain entity. */

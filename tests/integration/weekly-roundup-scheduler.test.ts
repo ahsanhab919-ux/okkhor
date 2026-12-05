@@ -10,7 +10,7 @@ import {
   getContentStore,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import type { Notification } from "@/src/modules/notifications/domain/notification-types";
 import {
@@ -51,13 +51,13 @@ function preferences(userId: string, overrides: Partial<MemberPreferences> = {})
 
 /** Registers a member and returns their id. */
 async function member(phoneNumber: string, email?: string): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
     phoneNumber,
     displayName: "Scheduled Member",
     password: "Okkhor2026",
     locale: "bn-BD",
     roles: ["learner"],
-    email,
+    email: email ?? `${phoneNumber}@example.com`,
   });
 
   return result.user.id;

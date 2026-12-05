@@ -15,7 +15,8 @@ export function createLogNotificationChannel(): NotificationChannel {
     kind: "log",
     async send(message) {
       globalThis.__okkhorLastNotificationMessage = message;
-      console.info(`[notification:log] ${message.destination.phoneNumber} :: ${message.body}`);
+      const recipient = message.destination.email ?? message.destination.phoneNumber ?? "(unknown)";
+      console.info(`[notification:log] ${recipient} :: ${message.body}`);
     },
   };
 }

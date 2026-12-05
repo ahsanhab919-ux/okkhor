@@ -14,11 +14,16 @@ type PostgresAnalyticsEventRow = {
   episode_id: string | null;
   session_id: string;
   properties: Record<string, unknown> | null;
-  occurred_at: string;
+  occurred_at: Date | string;
 };
 
 declare global {
   var __okkhorPostgresAnalyticsRepository: AnalyticsRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapEventRow(row: PostgresAnalyticsEventRow): AnalyticsEvent {
@@ -29,7 +34,7 @@ function mapEventRow(row: PostgresAnalyticsEventRow): AnalyticsEvent {
     episodeId: row.episode_id,
     sessionId: row.session_id,
     properties: row.properties ?? {},
-    occurredAt: row.occurred_at,
+    occurredAt: toIsoRequired(row.occurred_at),
   };
 }
 

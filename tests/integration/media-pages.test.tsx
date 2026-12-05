@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import AdminUploadLayout from "@/app/admin/upload/layout";
 import AdminUploadPage from "@/app/admin/upload/page";
 import AdminUploadDetailPage from "@/app/admin/upload/[id]/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import type { MediaAsset, MediaAssetKind, MediaBatch, MediaBatchStatus } from "@/src/modules/media/domain/media-types";
@@ -42,7 +42,8 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",

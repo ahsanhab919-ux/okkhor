@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminUsersPage from "@/app/admin/users/page";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import {
   getMemoryAuthRepository,
@@ -41,7 +41,8 @@ function sessionUser(roles: UserRole[], id: string) {
 }
 
 async function signInAs(roles: UserRole[]): Promise<string> {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
@@ -75,6 +76,7 @@ async function seedMember(id: string, options: SeedMemberOptions = {}) {
 
   await getMemoryAuthRepository().createUser({
     id,
+    email: "member-" + (`+8801${id}`) + "@example.com",
     phoneNumber: `+8801${id}`,
     displayName: options.displayName ?? `Member ${id}`,
     locale: "bn-BD",

@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AUTH_RATE_LIMITS } from "@/src/modules/identity/application/auth-rate-limit";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import {
@@ -54,6 +55,37 @@ function patchRequest(url: string, body: unknown, cookie?: string) {
   );
 }
 
+function withCookie(request: NextRequest, name: string, value: string) {
+  request.cookies.set(name, value);
+  return request;
+}
+
+const MEMBER_EMAIL = "member@example.com";
+const MEMBER_PASSWORD = "Okkhor2026";
+
+function registerBody(overrides: Record<string, unknown> = {}) {
+  return {
+    email: MEMBER_EMAIL,
+    displayName: "Ahsan Habib",
+    password: MEMBER_PASSWORD,
+    locale: "bn-BD",
+    ...overrides,
+  };
+}
+
+/** A verified member (provisioned, not self-registered) plus the access cookie its session minted. */
+async function verifiedAccessCookie(email = MEMBER_EMAIL) {
+  const result = await provisionUser({
+    email,
+    displayName: "Ahsan Habib",
+    password: MEMBER_PASSWORD,
+    locale: "bn-BD",
+    roles: ["learner"],
+  });
+
+  return `${ACCESS_TOKEN_COOKIE}=${result.tokens.accessToken}`;
+}
+
 describe("auth routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -68,13 +100,7 @@ describe("auth routes", () => {
 
   it("registers, returns cookies, and exposes the session endpoint", async () => {
     const registerResponse = await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-      }),
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
     );
 
     expect(registerResponse.status).toBe(200);
@@ -90,29 +116,28 @@ describe("auth routes", () => {
     const sessionResponse = await session(sessionRequest);
 
     const sessionPayload = (await sessionResponse.json()) as {
-      user: { phoneNumber: string };
+      user: { email: string };
     };
 
     expect(sessionResponse.status).toBe(200);
-    expect(sessionPayload.user.phoneNumber).toBe("+8801712345678");
+    expect(sessionPayload.user.email).toBe(MEMBER_EMAIL);
   });
 
   it("logs in, refreshes the session, and logs out", async () => {
-    await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-      }),
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
     );
 
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
     const loginResponse = await login(
-      jsonRequest("http://localhost/api/auth/login", {
-        phoneNumber: "01712345678",
-        password: "Okkhor2026",
-      }),
+      withCookie(
+        jsonRequest("http://localhost/api/auth/login", {
+          email: MEMBER_EMAIL,
+          password: MEMBER_PASSWORD,
+        }),
+        DEVICE_TOKEN_COOKIE,
+        String(deviceCookie),
+      ),
     );
 
     const refreshCookie = loginResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
@@ -122,6 +147,7 @@ describe("auth routes", () => {
       method: "POST",
     });
     refreshRequest.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    refreshRequest.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
     const refreshResponse = await refresh(refreshRequest);
 
     expect(refreshResponse.status).toBe(200);
@@ -138,19 +164,11 @@ describe("auth routes", () => {
   });
 
   it("delivers the reset code through the log channel and confirms with it", async () => {
-    await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-      }),
-    );
+    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
 
     const requestResponse = await requestReset(
       jsonRequest("http://localhost/api/auth/password-reset/request", {
-        phoneNumber: "01712345678",
+        email: MEMBER_EMAIL,
       }),
     );
 
@@ -175,22 +193,14 @@ describe("auth routes", () => {
   });
 
   it("never returns the reset code in the response under a real channel", async () => {
-    await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-      }),
-    );
+    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
     vi.stubEnv("NOTIFICATION_CHANNEL_DRIVER", "sms");
     vi.stubEnv("NOTIFICATION_SMS_WEBHOOK_URL", "https://sms.example/send");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
 
     const requestResponse = await requestReset(
       jsonRequest("http://localhost/api/auth/password-reset/request", {
-        phoneNumber: "01712345678",
+        email: MEMBER_EMAIL,
       }),
     );
 
@@ -209,8 +219,8 @@ describe("auth routes", () => {
     for (let attempt = 0; attempt < limit; attempt += 1) {
       const response = await login(
         jsonRequest("http://localhost/api/auth/login", {
-          phoneNumber: "01712345678",
-          password: "Okkhor2026",
+          email: MEMBER_EMAIL,
+          password: MEMBER_PASSWORD,
         }),
       );
 
@@ -219,8 +229,8 @@ describe("auth routes", () => {
 
     const blockedResponse = await login(
       jsonRequest("http://localhost/api/auth/login", {
-        phoneNumber: "01712345678",
-        password: "Okkhor2026",
+        email: MEMBER_EMAIL,
+        password: MEMBER_PASSWORD,
       }),
     );
 
@@ -261,35 +271,28 @@ describe("auth routes", () => {
     expect(blockedPayload.error.code).toBe("AUTH_RATE_LIMITED");
   });
 
-  it("sets and clears the owner's account email through the profile endpoint", async () => {
-    const registerResponse = await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-        email: "member@example.com",
-      }),
-    );
-
-    const accessCookie = `${ACCESS_TOKEN_COOKIE}=${registerResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value}`;
+  it("updates the owner's account email through the profile endpoint", async () => {
+    const accessCookie = await verifiedAccessCookie();
 
     const setResponse = await updateProfile(
       patchRequest("http://localhost/api/auth/profile", { email: "new@example.com" }, accessCookie),
     );
-    const setPayload = (await setResponse.json()) as { user: { email?: string } };
+    const setPayload = (await setResponse.json()) as { user: { email: string } };
 
     expect(setResponse.status).toBe(200);
     expect(setPayload.user.email).toBe("new@example.com");
+  });
 
-    const clearResponse = await updateProfile(
+  it("refuses to clear the required account email", async () => {
+    const accessCookie = await verifiedAccessCookie();
+
+    const response = await updateProfile(
       patchRequest("http://localhost/api/auth/profile", { email: "" }, accessCookie),
     );
-    const clearPayload = (await clearResponse.json()) as { user: { email?: string } };
+    const payload = (await response.json()) as { error: { code: string } };
 
-    expect(clearResponse.status).toBe(200);
-    expect(clearPayload.user.email).toBeUndefined();
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
   });
 
   it("rejects an unauthenticated profile update", async () => {
@@ -304,17 +307,7 @@ describe("auth routes", () => {
   });
 
   it("rejects a malformed email on the profile endpoint", async () => {
-    const registerResponse = await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        phoneNumber: "01712345678",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-        roles: ["learner"],
-      }),
-    );
-
-    const accessCookie = `${ACCESS_TOKEN_COOKIE}=${registerResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value}`;
+    const accessCookie = await verifiedAccessCookie();
 
     const response = await updateProfile(
       patchRequest("http://localhost/api/auth/profile", { email: "not-an-email" }, accessCookie),
@@ -324,5 +317,42 @@ describe("auth routes", () => {
 
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+  });
+
+  it("rejects a breached password at register and reset confirm", async () => {
+    const blockedRegister = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody({ password: "password1" })),
+    );
+
+    expect(blockedRegister.status).toBe(400);
+    expect(
+      ((await blockedRegister.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_PASSWORD_BREACHED");
+
+    await register(
+      jsonRequest(
+        "http://localhost/api/auth/register",
+        registerBody({ email: "reset-target@example.com", password: "vX9!qLm2#Rw7pTz" }),
+      ),
+    );
+
+    const requestResponse = await requestReset(
+      jsonRequest("http://localhost/api/auth/password-reset/request", {
+        email: "reset-target@example.com",
+      }),
+    );
+    const requestPayload = (await requestResponse.json()) as { resetTokenPreview: string };
+
+    const blockedReset = await confirmReset(
+      jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        token: requestPayload.resetTokenPreview,
+        newPassword: "password1",
+      }),
+    );
+
+    expect(blockedReset.status).toBe(400);
+    expect(
+      ((await blockedReset.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_PASSWORD_BREACHED");
   });
 });

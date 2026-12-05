@@ -6,18 +6,23 @@ import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/pos
 type PostgresSavedItemRow = {
   user_id: string;
   item_id: string;
-  saved_at: string;
+  saved_at: Date | string;
 };
 
 declare global {
   var __okkhorPostgresLibraryRepository: LibraryRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapSavedItemRow(row: PostgresSavedItemRow): SavedItem {
   return {
     userId: row.user_id,
     itemId: row.item_id,
-    savedAt: row.saved_at,
+    savedAt: toIsoRequired(row.saved_at),
   };
 }
 

@@ -1,0 +1,66 @@
+/**
+ * The Content-Security-Policy the edge middleware attaches to every document response (SP4 §6.2,
+ * D-1/D-2). A nonce defeats `unsafe-inline` where hashes cannot enumerate the App Router's bootstrap
+ * scripts; the policy is emitted **report-only** by default so the real policy can be observed
+ * against a live app before enforcement can break anything.
+ */
+export type CspMode = "off" | "report-only" | "enforce";
+
+/** The QA media host already allow-listed in `next.config.ts` (`images.remotePatterns`). */
+const QA_MEDIA_ORIGIN = "https://media-qa.okkhor.io";
+
+/** The CSP posture, defaulting to the non-breaking `report-only`. */
+export function resolveCspMode(): CspMode {
+  const value = process.env.CSP_MODE?.trim().toLowerCase();
+
+  return value === "off" || value === "enforce" ? value : "report-only";
+}
+
+/** `Content-Security-Policy` when enforcing, `Content-Security-Policy-Report-Only` otherwise. */
+export function contentSecurityPolicyHeaderName(mode: CspMode): string {
+  return mode === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
+}
+
+/**
+ * The origins the policy must allow beyond `'self'`: the media CDN (`R2_PUBLIC_BASE_URL` and the QA
+ * media host) and the R2 S3 endpoint the ingestion workbench `PUT`s bytes straight to
+ * (`https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`). De-duplicated; the QA host is always present.
+ */
+export function resolveCspOrigins(): string[] {
+  const origins = new Set<string>([QA_MEDIA_ORIGIN]);
+
+  const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.trim();
+  if (publicBaseUrl) {
+    origins.add(publicBaseUrl.replace(/\/+$/, ""));
+  }
+
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  if (accountId) {
+    origins.add(`https://${accountId}.r2.cloudflarestorage.com`);
+  }
+
+  return [...origins];
+}
+
+/** The full policy literal for one request, single-spaced and nonce-bound (SP4 §6.2). */
+export function buildContentSecurityPolicy(nonce: string): string {
+  const origins = resolveCspOrigins();
+  const originSuffix = origins.length > 0 ? ` ${origins.join(" ")}` : "";
+
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+    "form-action 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob:${originSuffix}`,
+    `media-src 'self' blob:${originSuffix}`,
+    "worker-src 'self' blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${originSuffix}`,
+    "frame-src 'self'",
+    "report-uri /api/csp-report",
+  ].join("; ");
+}

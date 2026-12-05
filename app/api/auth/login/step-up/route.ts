@@ -1,0 +1,85 @@
+import { NextRequest } from "next/server";
+
+import {
+  authErrorResponse,
+  authJson,
+  clearStepUpCookie,
+  getClientIdentifier,
+  setAuthCookies,
+  setDeviceCookie,
+} from "@/src/modules/identity/api/auth-http";
+import { confirmLoginStepUp } from "@/src/modules/identity/application/auth-service";
+import {
+  enforceAuthRateLimit,
+  recordLoginStepUpFailure,
+} from "@/src/modules/identity/application/auth-rate-limit";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import { DEVICE_TOKEN_COOKIE, STEPUP_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+
+export const runtime = "nodejs";
+
+/**
+ * Confirms the emailed/SMS `login_stepup` code behind `POST /api/auth/login/step-up` (2d §6.5). The
+ * account is bound by the signed `okkhor_stepup` handle, never the body, so a caller can only finish
+ * the sign-in they started. The confirmed device is trusted and cookie-bound; on the fifth wrong code
+ * the handle is burned (`okkhor_stepup` cleared), forcing a fresh sign-in.
+ */
+export async function POST(request: NextRequest) {
+  try {
+    await enforceAuthRateLimit("loginStepUpConfirm", getClientIdentifier(request));
+
+    const stepUpToken = request.cookies.get(STEPUP_TOKEN_COOKIE)?.value;
+
+    if (!stepUpToken) {
+      throw new AuthError(
+        "The sign-in cannot be completed. Please sign in again.",
+        "AUTH_UNAUTHORIZED",
+        401,
+      );
+    }
+
+    const body = await request.json();
+    const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+
+    try {
+      const result = await confirmLoginStepUp(
+        stepUpToken,
+        body as Parameters<typeof confirmLoginStepUp>[1],
+        { deviceHash: deviceToken ? hashDeviceId(deviceToken) : undefined },
+      );
+
+      const response = authJson({
+        status: "authenticated",
+        user: result.user,
+        tokenMeta: {
+          accessExpiresAt: result.tokens.accessExpiresAt,
+          refreshExpiresAt: result.tokens.refreshExpiresAt,
+        },
+      });
+
+      setAuthCookies(response, result.tokens);
+      clearStepUpCookie(response);
+
+      if (result.deviceToken) {
+        setDeviceCookie(response, result.deviceToken);
+      }
+
+      return response;
+    } catch (error) {
+      if (error instanceof AuthError && error.code === "AUTH_VERIFICATION_INVALID") {
+        const burned = await recordLoginStepUpFailure(stepUpToken);
+
+        if (burned) {
+          const response = authErrorResponse(error);
+          clearStepUpCookie(response);
+          return response;
+        }
+      }
+
+      throw error;
+    }
+  } catch (error) {
+    return authErrorResponse(error);
+  }
+}

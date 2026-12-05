@@ -12,7 +12,7 @@
 8. Set `LIBRARY_STORAGE_DRIVER=postgres` (the example default) for durable per-member saved items ("My Library"); use `memory` only for non-durable local work.
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
-11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `GEMINI_API_KEY` to exercise the Gemini provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
+11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
 12. Set `DATABASE_URL` to your local PostgreSQL instance.
 13. Run `npm run db:migrate` before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
@@ -27,19 +27,40 @@
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
 24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
 
-## Local PostgreSQL
+## Local Supabase stack (PostgreSQL, Auth, API)
 
-`infrastructure/docker-compose.yml` provisions a local PostgreSQL instance that matches the `DATABASE_URL` example below.
+The local database is the **Supabase CLI stack** (`supabase/config.jsonc`) — Supabase-managed
+Postgres 17 plus the local API (Kong/PostgREST), Auth, Studio and Mailpit sidecars. Ports are
+remapped to `643xx` so they never clash with another local Supabase project.
 
-- start: `docker compose -f infrastructure/docker-compose.yml up -d`
-- stop: `docker compose -f infrastructure/docker-compose.yml down`
-- stop and delete data: `docker compose -f infrastructure/docker-compose.yml down -v`
+- start: `npm run supabase:start`
+- stop: `npm run supabase:stop`
 
-The instance listens on `localhost:5432` with database `okkhor`, user `postgres`, and password `postgres`. Data lives in the `okkhor-postgres-data` volume, so it survives `down` and container restarts.
+The database listens on `127.0.0.1:64322` (database `postgres`, user `postgres`, password
+`postgres`), matching the `DATABASE_URL` example below. The other remapped ports are API `64321`,
+Studio `64323`, and Mailpit / local SMTP `64324`.
+
+Supabase's own migration mechanism (`supabase db reset` / `supabase migration`) is **not** used:
+the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this database. A new
+`public` table therefore requires an explicit `GRANT`; `auto_expose_new_tables` is set to `false`
+locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
+(it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
+
+### Plain-Docker PostgreSQL (alternative)
+
+A bare `postgres:17-alpine` container is an optional alternative DB host (database `okkhor`, user
+`postgres`, password `postgres`). Start it ad hoc:
+
+- start: `docker run -d --name okkhor-postgres -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=okkhor postgres:17-alpine`
+
+Point `DATABASE_URL` at `postgres://postgres:postgres@localhost:5432/okkhor` to use it. The
+application and the `tests/postgres` suite are `DATABASE_URL`-agnostic, so switching between the
+Supabase stack and this container needs no code or test change.
 
 ## Local Redis
 
-`infrastructure/docker-compose.yml` also provisions a local Redis instance that matches the `REDIS_URL` example below. It is optional: the application runs without it.
+`infrastructure/docker-compose.yml` provisions a local Redis instance that matches the `REDIS_URL`
+example below. It is optional: the application runs without it.
 
 - start: `docker compose -f infrastructure/docker-compose.yml up -d redis`
 - stop: `docker compose -f infrastructure/docker-compose.yml down`
@@ -75,6 +96,15 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - `memory` forces the in-memory repository and is only valid for local, non-durable work and tests
 - `auto` uses `memory` when `NODE_ENV=test`, and PostgreSQL when `DATABASE_URL` is present
 - outside tests, `auto` or `postgres` without a `DATABASE_URL` fails loudly instead of falling back to `memory`
+
+### `PASSWORD_BREACH_DRIVER`
+
+- supported values: `local`, `hibp`
+- selects the breached-password check the identity module runs on `registerUser`, `confirmPasswordReset`, and `changePassword`
+- `local` (the default; any other value falls back to `local`) uses only the bundled offline denylist — a roughly 10,000-entry common/breached-password set normalized with NFKC + lowercase
+- `hibp` additionally queries the Pwned Passwords range API (`https://api.pwnedpasswords.com/range/`) with k-anonymity: only the first 5 hex characters of `SHA-1(password)` leave the server and the remaining suffix is matched locally
+- the online layer is fail-open — a timeout (2.5 s, `AbortController`), a network error, or a non-2xx response accepts the password and logs `[security] password_breach_check_failed`; the offline denylist has already run
+- a refused password returns HTTP 400 with code `AUTH_PASSWORD_BREACHED`; the trusted `provisionUser`/seed path is not checked
 
 ### `CONTENT_STORAGE_DRIVER`
 
@@ -261,14 +291,48 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the public/CDN base URL when the bucket is fronted for public delivery
 - when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
+### `CSP_MODE`
+
+- controls the Content-Security-Policy the edge middleware attaches to every document response:
+  `off` (emit nothing), `report-only` (emit `Content-Security-Policy-Report-Only`, block nothing), or
+  `enforce` (emit `Content-Security-Policy`, block violations)
+- default: `report-only`; any other value falls back to `report-only`
+- the policy is nonce-based (`script-src 'self' 'nonce-…' 'strict-dynamic'`) and reports violations
+  to `POST /api/csp-report`
+- the media origins in the policy come from `R2_PUBLIC_BASE_URL` (plus the QA media host
+  `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
+- promote to `enforce` only after `/api/csp-report` shows a clean report for the full navigation set
+
+### `MEMBERSHIP_PAYMENT_PROVIDER`
+
+- supported values: `bkash` (default), `sslcommerz`, `stripe`
+- `bkash` uses bKash Tokenized Checkout and requires `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`
+- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/settings/billing?status=success|failed|cancelled`
+
+### `BKASH_BASE_URL`
+
+- default (blank): sandbox `https://tokenized.sandbox.bka.sh/v1.2.0-beta`
+- production: `https://tokenized.pay.bka.sh/v1.2.0-beta` with live merchant credentials; never use sandbox credentials in `prd`
+
 ### `AI_SUMMARY_DRIVER`
 
-- supported values: `auto`, `fake`, `gemini`
+- supported values: `auto`, `fake`, `openrouter`, `gemini`
 - selects the `summarization` module's provider (there is no repository or store)
 - `fake` forces the deterministic offline provider (no network); useful for local work and tests
+- `openrouter` forces the OpenRouter provider and requires `OPENROUTER_API_KEY`
 - `gemini` forces the Google Gemini provider and requires `GEMINI_API_KEY`
-- `auto` (the default) uses `fake` when `NODE_ENV=test`, `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a submit tries to summarize
+- `auto` (the default) uses `fake` when `NODE_ENV=test`, `openrouter` when `OPENROUTER_API_KEY` is present, then `gemini` when `GEMINI_API_KEY` is present, and otherwise fails with `AI_UNAVAILABLE` (503) when a submit tries to summarize
 - independent of the storage drivers above; only scholars/admins can trigger a summarization call (on submit)
+
+### `OPENROUTER_API_KEY`
+
+- the OpenRouter API key (https://openrouter.ai/keys) used by the `openrouter` provider; preferred over Gemini under `auto`
+- read in `src/modules/summarization/infrastructure/openrouter-summary-provider.ts`, `summarization-config.ts`, and reported (set / not set only) on `/admin/ai`
+
+### `OPENROUTER_MODEL`
+
+- the OpenRouter model slug; must support structured outputs (`response_format: json_schema`)
+- default: `google/gemini-3.1-flash-lite`
 
 ### `GEMINI_API_KEY`
 
@@ -290,7 +354,8 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `DATABASE_URL`
 
 - PostgreSQL connection string for migrations and runtime queries
-- local example: `postgres://postgres:postgres@localhost:5432/okkhor`
+- local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
+- alternative plain-Docker Postgres: `postgres://postgres:postgres@localhost:5432/okkhor`
 
 ### `DB_POOL_MAX`
 
@@ -311,6 +376,19 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - maximum reuse count per connection before recycling
 - default: `7500`
+
+### `DB_STATEMENT_TIMEOUT_MS`
+
+- how long a single statement may run on the application pool before it is aborted by the server
+- default: `15000`
+
+### `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`
+
+- how long a connection may sit idle inside an open transaction before the server terminates it
+- default: `15000`
+- the application role (`okkhor_app`) also carries `statement_timeout` and
+  `idle_in_transaction_session_timeout` set at the role level; see
+  [runbooks/database-roles-and-rls.md](runbooks/database-roles-and-rls.md)
 
 ### `EPHEMERAL_STORAGE_DRIVER`
 

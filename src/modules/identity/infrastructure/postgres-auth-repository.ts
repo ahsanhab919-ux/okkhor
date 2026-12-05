@@ -1,41 +1,62 @@
 import type { Pool } from "pg";
 
 import type {
+  AuthDeviceRecord,
   AuthRepository,
   AuthSessionRecord,
-  PasswordResetRecord,
+  SessionRevokeReason,
   UserRole,
   UserRecord,
+  VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
+import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresUserRow = {
   id: string;
-  phone_number: string;
+  email: string;
+  phone_number: string | null;
   display_name: string;
   locale: string;
   roles: UserRole[];
-  created_at: string;
-  updated_at: string;
-  last_login_at: string | null;
-  password_updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  last_login_at: Date | string | null;
+  password_updated_at: Date | string;
   password_hash: string;
-  email: string | null;
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
 };
 
 type PostgresSessionRow = {
   id: string;
   user_id: string;
+  family_id: string;
+  parent_session_id: string | null;
+  device_id: string | null;
   refresh_token_hash: string;
-  created_at: string;
-  expires_at: string;
-  revoked_at: string | null;
+  created_at: Date | string;
+  last_seen_at: string;
+  expires_at: Date | string;
+  rotated_at: string | null;
+  revoked_at: Date | string | null;
+  revoke_reason: string | null;
 };
 
-type PostgresPasswordResetRow = {
+type PostgresDeviceRow = {
   id: string;
   user_id: string;
-  token_hash: string;
+  device_hash: string;
+  created_at: string;
+  last_seen_at: string;
+};
+
+type PostgresVerificationCodeRow = {
+  id: string;
+  user_id: string;
+  purpose: VerificationCodePurpose;
+  destination: string;
+  code_hash: string;
   created_at: string;
   expires_at: string;
   used_at: string | null;
@@ -45,19 +66,34 @@ declare global {
   var __okkhorPostgresAuthRepository: AuthRepository | undefined;
 }
 
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function mapUserRow(row: PostgresUserRow): UserRecord {
   return {
     id: row.id,
-    phoneNumber: row.phone_number,
+    email: row.email,
+    phoneNumber: row.phone_number || undefined,
     displayName: row.display_name,
     locale: row.locale,
     roles: row.roles,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    lastLoginAt: row.last_login_at || undefined,
-    passwordUpdatedAt: row.password_updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    lastLoginAt: toIso(row.last_login_at),
+    passwordUpdatedAt: toIsoRequired(row.password_updated_at),
     passwordHash: row.password_hash,
-    email: row.email || undefined,
+    emailVerifiedAt: row.email_verified_at || undefined,
+    phoneVerifiedAt: row.phone_verified_at || undefined,
   };
 }
 
@@ -65,18 +101,36 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
   return {
     id: row.id,
     userId: row.user_id,
+    familyId: row.family_id,
+    parentSessionId: row.parent_session_id ?? undefined,
+    deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    revokedAt: row.revoked_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    lastSeenAt: row.last_seen_at,
+    expiresAt: toIsoRequired(row.expires_at),
+    rotatedAt: row.rotated_at ?? undefined,
+    revokedAt: toIso(row.revoked_at),
+    revokeReason: (row.revoke_reason ?? undefined) as SessionRevokeReason | undefined,
   };
 }
 
-function mapPasswordResetRow(row: PostgresPasswordResetRow): PasswordResetRecord {
+function mapDeviceRow(row: PostgresDeviceRow): AuthDeviceRecord {
   return {
     id: row.id,
     userId: row.user_id,
-    tokenHash: row.token_hash,
+    deviceHash: row.device_hash,
+    createdAt: row.created_at,
+    lastSeenAt: row.last_seen_at,
+  };
+}
+
+function mapVerificationCodeRow(row: PostgresVerificationCodeRow): VerificationCodeRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    purpose: row.purpose,
+    destination: row.destination,
+    codeHash: row.code_hash,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     usedAt: row.used_at || undefined,
@@ -91,6 +145,11 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
   return {
     async getUserById(id) {
       const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users WHERE id = $1 LIMIT 1", [id]);
+
+      return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
+    },
+    async getUserByEmail(email) {
+      const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users WHERE email = $1 LIMIT 1", [email]);
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
@@ -132,6 +191,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         `
           INSERT INTO auth_users (
             id,
+            email,
             phone_number,
             display_name,
             locale,
@@ -141,12 +201,14 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             last_login_at,
             password_updated_at,
             password_hash,
-            email
-          ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11)
+            email_verified_at,
+            phone_verified_at
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)
         `,
         [
           user.id,
-          user.phoneNumber,
+          user.email,
+          user.phoneNumber ?? null,
           user.displayName,
           user.locale,
           JSON.stringify(user.roles),
@@ -155,7 +217,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           user.lastLoginAt ?? null,
           user.passwordUpdatedAt,
           user.passwordHash,
-          user.email ?? null,
+          user.emailVerifiedAt ?? null,
+          user.phoneVerifiedAt ?? null,
         ],
       );
     },
@@ -163,21 +226,24 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       await pool.query(
         `
           UPDATE auth_users
-          SET phone_number = $2,
-              display_name = $3,
-              locale = $4,
-              roles = $5::jsonb,
-              created_at = $6,
-              updated_at = $7,
-              last_login_at = $8,
-              password_updated_at = $9,
-              password_hash = $10,
-              email = $11
+          SET email = $2,
+              phone_number = $3,
+              display_name = $4,
+              locale = $5,
+              roles = $6::jsonb,
+              created_at = $7,
+              updated_at = $8,
+              last_login_at = $9,
+              password_updated_at = $10,
+              password_hash = $11,
+              email_verified_at = $12,
+              phone_verified_at = $13
           WHERE id = $1
         `,
         [
           user.id,
-          user.phoneNumber,
+          user.email,
+          user.phoneNumber ?? null,
           user.displayName,
           user.locale,
           JSON.stringify(user.roles),
@@ -186,7 +252,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           user.lastLoginAt ?? null,
           user.passwordUpdatedAt,
           user.passwordHash,
-          user.email ?? null,
+          user.emailVerifiedAt ?? null,
+          user.phoneVerifiedAt ?? null,
         ],
       );
     },
@@ -195,33 +262,93 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows[0] ? mapSessionRow(result.rows[0]) : undefined;
     },
-    async createSession(session) {
+    createSession: async (record) => {
       await pool.query(
-        `
-          INSERT INTO auth_sessions (
-            id,
-            user_id,
-            refresh_token_hash,
-            created_at,
-            expires_at,
-            revoked_at
-          ) VALUES ($1, $2, $3, $4, $5, $6)
-        `,
-        [session.id, session.userId, session.refreshTokenHash, session.createdAt, session.expiresAt, session.revokedAt ?? null],
+        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          record.id,
+          record.userId,
+          record.familyId,
+          record.parentSessionId ?? null,
+          record.deviceId ?? null,
+          record.refreshTokenHash,
+          record.createdAt,
+          record.lastSeenAt,
+          record.expiresAt,
+          record.rotatedAt ?? null,
+          record.revokedAt ?? null,
+          record.revokeReason ?? null,
+        ],
       );
     },
-    async updateSession(session) {
+    updateSession: async (record) => {
       await pool.query(
-        `
-          UPDATE auth_sessions
-          SET user_id = $2,
-              refresh_token_hash = $3,
-              created_at = $4,
-              expires_at = $5,
-              revoked_at = $6
-          WHERE id = $1
-        `,
-        [session.id, session.userId, session.refreshTokenHash, session.createdAt, session.expiresAt, session.revokedAt ?? null],
+        `UPDATE auth_sessions
+         SET refresh_token_hash = $2, last_seen_at = $3, expires_at = $4, rotated_at = $5, revoked_at = $6, revoke_reason = $7
+         WHERE id = $1`,
+        [
+          record.id,
+          record.refreshTokenHash,
+          record.lastSeenAt,
+          record.expiresAt,
+          record.rotatedAt ?? null,
+          record.revokedAt ?? null,
+          record.revokeReason ?? null,
+        ],
+      );
+    },
+    rotateSession: async (record) => {
+      const result = await pool.query(
+        `UPDATE auth_sessions
+         SET rotated_at = $2, last_seen_at = $3
+         WHERE id = $1 AND rotated_at IS NULL AND revoked_at IS NULL`,
+        [record.id, record.rotatedAt ?? null, record.lastSeenAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    revokeSessionsByFamilyId: async (familyId, reason) => {
+      await pool.query(
+        `UPDATE auth_sessions
+         SET revoked_at = now(), revoke_reason = $2
+         WHERE family_id = $1 AND revoked_at IS NULL`,
+        [familyId, reason],
+      );
+    },
+    getDeviceByUserAndHash: async (userId, deviceHash) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE user_id = $1 AND device_hash = $2",
+        [userId, deviceHash],
+      );
+      const row = result.rows[0];
+      return row ? mapDeviceRow(row) : undefined;
+    },
+    getDeviceById: async (id) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE id = $1",
+        [id],
+      );
+      const row = result.rows[0];
+      return row ? mapDeviceRow(row) : undefined;
+    },
+    createDevice: async (record) => {
+      await pool.query(
+        `INSERT INTO auth_devices (id, user_id, device_hash, created_at, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [record.id, record.userId, record.deviceHash, record.createdAt, record.lastSeenAt],
+      );
+    },
+    touchDevice: async (id, lastSeenAt) => {
+      await pool.query("UPDATE auth_devices SET last_seen_at = $2 WHERE id = $1", [id, lastSeenAt]);
+    },
+    deleteDevice: async (id) => {
+      await pool.query("DELETE FROM auth_devices WHERE id = $1", [id]);
+    },
+    deleteDevicesByUserId: async (userId, exceptDeviceId) => {
+      await pool.query(
+        "DELETE FROM auth_devices WHERE user_id = $1 AND id <> COALESCE($2, '')",
+        [userId, exceptDeviceId ?? null],
       );
     },
     async listSessionsByUserId(userId) {
@@ -232,42 +359,72 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map(mapSessionRow);
     },
-    async createPasswordReset(record) {
+    async createVerificationCode(record) {
       await pool.query(
         `
-          INSERT INTO auth_password_resets (
+          INSERT INTO auth_verification_codes (
             id,
             user_id,
-            token_hash,
+            purpose,
+            destination,
+            code_hash,
             created_at,
             expires_at,
             used_at
-          ) VALUES ($1, $2, $3, $4, $5, $6)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         `,
-        [record.id, record.userId, record.tokenHash, record.createdAt, record.expiresAt, record.usedAt ?? null],
+        [
+          record.id,
+          record.userId,
+          record.purpose,
+          record.destination,
+          record.codeHash,
+          record.createdAt,
+          record.expiresAt,
+          record.usedAt ?? null,
+        ],
       );
     },
-    async updatePasswordReset(record) {
-      await pool.query(
-        `
-          UPDATE auth_password_resets
-          SET user_id = $2,
-              token_hash = $3,
-              created_at = $4,
-              expires_at = $5,
-              used_at = $6
-          WHERE id = $1
-        `,
-        [record.id, record.userId, record.tokenHash, record.createdAt, record.expiresAt, record.usedAt ?? null],
-      );
-    },
-    async getPasswordResetByTokenHash(tokenHash) {
-      const result = await pool.query<PostgresPasswordResetRow>(
-        "SELECT * FROM auth_password_resets WHERE token_hash = $1 LIMIT 1",
-        [tokenHash],
+    async getLatestVerificationCode(userId, purpose) {
+      const result = await pool.query<PostgresVerificationCodeRow>(
+        "SELECT * FROM auth_verification_codes WHERE user_id = $1 AND purpose = $2 ORDER BY created_at DESC LIMIT 1",
+        [userId, purpose],
       );
 
-      return result.rows[0] ? mapPasswordResetRow(result.rows[0]) : undefined;
+      return result.rows[0] ? mapVerificationCodeRow(result.rows[0]) : undefined;
+    },
+    async getVerificationCodeByHash(codeHash, purpose) {
+      const result = await pool.query<PostgresVerificationCodeRow>(
+        "SELECT * FROM auth_verification_codes WHERE code_hash = $1 AND purpose = $2 ORDER BY created_at DESC LIMIT 1",
+        [codeHash, purpose],
+      );
+
+      return result.rows[0] ? mapVerificationCodeRow(result.rows[0]) : undefined;
+    },
+    async updateVerificationCode(record) {
+      await pool.query(
+        `
+          UPDATE auth_verification_codes
+          SET user_id = $2,
+              purpose = $3,
+              destination = $4,
+              code_hash = $5,
+              created_at = $6,
+              expires_at = $7,
+              used_at = $8
+          WHERE id = $1
+        `,
+        [
+          record.id,
+          record.userId,
+          record.purpose,
+          record.destination,
+          record.codeHash,
+          record.createdAt,
+          record.expiresAt,
+          record.usedAt ?? null,
+        ],
+      );
     },
   };
 }

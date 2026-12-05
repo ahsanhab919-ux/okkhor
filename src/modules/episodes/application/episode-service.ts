@@ -9,7 +9,12 @@ import {
 } from "@/src/modules/episodes/application/playback-access";
 import { canApproveEpisodes, canPrepareEpisodes } from "@/src/modules/episodes/domain/episode-authorization";
 import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
-import { createEpisodeSchema, reviewEpisodeSchema, updateEpisodeSchema } from "@/src/modules/episodes/domain/episode-schemas";
+import {
+  createEpisodeSchema,
+  grantPublishingPermissionSchema,
+  reviewEpisodeSchema,
+  updateEpisodeSchema,
+} from "@/src/modules/episodes/domain/episode-schemas";
 import { canEditEpisode, canReviewEpisode } from "@/src/modules/episodes/domain/episode-state";
 import {
   EPISODE_STATUSES,
@@ -390,12 +395,15 @@ export async function reviewEpisode(
 
 /**
  * Grants explicit publishing permission to a user, recording who granted it. Only an `admin` may
- * grant — this is how the platform owner bootstraps the first publisher.
+ * grant — this is how the platform owner bootstraps the first publisher. The raw body is validated
+ * here, uniformly with the other episode routes (SP4 §6.6, L8).
  */
 export async function grantPublishingPermission(
   actor: EpisodeActor,
-  userId: string,
+  input: unknown,
 ): Promise<void> {
+  const parsed = parseEpisodeSchema(grantPublishingPermissionSchema, input);
+
   if (!actor.roles.includes("admin")) {
     throw new EpisodeError(
       "Only an administrator can grant publishing permission.",
@@ -404,5 +412,5 @@ export async function grantPublishingPermission(
     );
   }
 
-  await getEpisodeRepository().grantPublisher(userId, actor.id);
+  await getEpisodeRepository().grantPublisher(parsed.userId, actor.id);
 }

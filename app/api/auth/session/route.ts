@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
       throw new AuthError("Access token is required.", "AUTH_UNAUTHORIZED", 401);
     }
 
-    const session = await getSessionFromAccessToken(accessToken);
+    const session = await getSessionFromAccessToken(accessToken, { allowUnverified: true });
 
     return authJson(session);
   } catch (error) {

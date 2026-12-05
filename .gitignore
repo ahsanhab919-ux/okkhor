@@ -50,6 +50,9 @@ temp/
 *.seed
 *.pid.lock
 
+# Supabase CLI local state
+supabase/.temp/
+
 # Test artifacts
 playwright-report/
 test-results/

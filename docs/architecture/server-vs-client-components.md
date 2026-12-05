@@ -59,8 +59,7 @@ Exactly these files carry `"use client"` (the interactive islands):
 
 | File | Why it is client | Notes |
 | --- | --- | --- |
-| `src/modules/identity/ui/auth-page-shell.tsx` | holds prefill `useState` bridging the OTP flow into the credentials panel | the only state it owns is the prefilled phone number |
-| `src/modules/identity/ui/phone-auth-flow.tsx` | OTP flow: `useState`, countdown `useEffect`, `useSearchParams`, handlers | largest interactive island |
+| `src/modules/identity/ui/auth-page-shell.tsx` | thin card wrapper that mounts the credential island | no state of its own; the former OTP prefill bridge was removed (M4) |
 | `src/modules/identity/ui/credential-auth-panel.tsx` | login/register form state and submit handlers | |
 | `src/modules/identity/ui/protected-workspace-shell.tsx` | session restore effect, `useRouter`/`usePathname`, logout handler | gates protected pages from the client side |
 | `src/modules/verification/ui/verification-form.tsx` | applicant form `useState`, draft/submit handlers, `useRouter` | drives `POST`/`PATCH /api/verification/application` |

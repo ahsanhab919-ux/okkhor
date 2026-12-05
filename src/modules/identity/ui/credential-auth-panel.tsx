@@ -4,7 +4,13 @@ import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { ensureSession, getUserInitials, logoutSession, type SessionPayload } from "@/src/modules/identity/client/session-client";
+import {
+  ensureSession,
+  getUserInitials,
+  login,
+  logoutSession,
+  type SessionPayload,
+} from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 
 type CredentialMode = "login" | "register" | "reset";
@@ -53,9 +59,9 @@ export type CredentialAuthPanelLabels = {
   sessionCleared: string;
   continue: string;
   logout: string;
-  fieldPhone: string;
+  fieldEmail: string;
   fieldDisplayName: string;
-  fieldEmailOptional: string;
+  fieldPhoneOptional: string;
   fieldPassword: string;
   fieldResetCode: string;
   fieldNewPassword: string;
@@ -108,9 +114,9 @@ export function CredentialAuthPanel({
 
   const isProd = process.env.NODE_ENV === "production";
   const [mode, setMode] = useState<CredentialMode>("login");
-  const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber || (isProd ? "" : "01712345678"));
+  const [email, setEmail] = useState(initialPhoneNumber || (isProd ? "" : "member@example.com"));
   const [displayName, setDisplayName] = useState(isProd ? "" : "Ahsan Habib");
-  const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState(isProd ? "" : "01712345678");
   const [password, setPassword] = useState(isProd ? "" : "Okkhor2026");
   const [rememberSession, setRememberSession] = useState(true);
   const [resetToken, setResetToken] = useState("");
@@ -165,7 +171,24 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      await postJson("/api/auth/login", { phoneNumber, password }, labels.requestFailed);
+      const result = await login(email, password);
+
+      if (result.status === "step_up_required") {
+        // 2d §6.8: an unrecognised device needs the emailed/SMS code first. Forward the masked
+        // destination the login response produced so the step-up screen can name where it went; the
+        // values are already masked, so no raw contact point is placed in the URL (D-8).
+        const params = new URLSearchParams({ next: nextPath });
+
+        params.set("to", result.destinations.email);
+
+        if (result.destinations.phoneNumber) {
+          params.set("also", "phone");
+        }
+
+        router.replace(`/auth/step-up?${params.toString()}`);
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage(labels.loginSuccess);
       router.replace(nextPath);
@@ -185,12 +208,12 @@ export function CredentialAuthPanel({
       await postJson(
         "/api/auth/register",
         {
-          phoneNumber,
+          email,
           displayName,
           password,
           locale: "bn-BD",
           roles: ["learner"],
-          email: email.trim(),
+          phoneNumber: phoneNumber.trim() || undefined,
         },
         labels.requestFailed,
       );
@@ -212,7 +235,7 @@ export function CredentialAuthPanel({
     try {
       const payload = (await postJson(
         "/api/auth/password-reset/request",
-        { phoneNumber },
+        { email },
         labels.requestFailed,
       )) as {
         resetTokenPreview?: string;
@@ -315,7 +338,7 @@ export function CredentialAuthPanel({
           <div className="flex flex-col">
             <strong className="text-sm font-bold text-on-surface">{activeSession.user.displayName}</strong>
             <span className="text-[11px] text-on-surface-variant">
-              {activeSession.user.phoneNumber} · {activeSession.user.roles.join(", ")}
+              {activeSession.user.email} · {activeSession.user.roles.join(", ")}
             </span>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -352,16 +375,18 @@ export function CredentialAuthPanel({
           }}
         >
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
-              {labels.fieldPhone}
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-email">
+              {labels.fieldEmail}
             </label>
             <input
-              autoComplete="tel"
+              autoComplete="email"
               className={INPUT_CLASSES}
-              id="credential-phone"
-              name="credential-phone"
-              onChange={(event) => setPhoneNumber(event.target.value)}
-              value={phoneNumber}
+              id="credential-email"
+              name="credential-email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
             />
           </div>
 
@@ -448,16 +473,18 @@ export function CredentialAuthPanel({
           }}
         >
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
-              {labels.fieldPhone}
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-email">
+              {labels.fieldEmail}
             </label>
             <input
-              autoComplete="tel"
+              autoComplete="email"
               className={INPUT_CLASSES}
-              id="credential-phone"
-              name="credential-phone"
-              onChange={(event) => setPhoneNumber(event.target.value)}
-              value={phoneNumber}
+              id="register-email"
+              name="register-email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
             />
           </div>
 
@@ -475,17 +502,16 @@ export function CredentialAuthPanel({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-email">
-              {labels.fieldEmailOptional}
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-phone">
+              {labels.fieldPhoneOptional}
             </label>
             <input
+              autoComplete="tel"
               className={INPUT_CLASSES}
-              id="register-email"
-              name="register-email"
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="member@example.com"
-              type="email"
-              value={email}
+              id="register-phone"
+              name="register-phone"
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              value={phoneNumber}
             />
           </div>
 
@@ -519,16 +545,18 @@ export function CredentialAuthPanel({
           }}
         >
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-phone">
-              {labels.fieldPhone}
+            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="reset-email">
+              {labels.fieldEmail}
             </label>
             <input
-              autoComplete="tel"
+              autoComplete="email"
               className={INPUT_CLASSES}
-              id="credential-phone"
-              name="credential-phone"
-              onChange={(event) => setPhoneNumber(event.target.value)}
-              value={phoneNumber}
+              id="reset-email"
+              name="reset-email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
             />
           </div>
 

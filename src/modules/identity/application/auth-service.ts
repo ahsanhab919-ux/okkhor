@@ -1,18 +1,44 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  LOGIN_STEPUP_MAX_AGE_SECONDS,
+  MAX_ACTIVE_SESSIONS,
+  MAX_ACTIVE_SESSIONS_ADMIN,
   PASSWORD_RESET_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
-import { generatePasswordResetCode } from "@/src/modules/identity/domain/auth-codes";
-import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
 import {
+  generateVerificationCode,
+  type VerificationCodePurpose,
+} from "@/src/modules/identity/domain/auth-codes";
+import {
+  generateDeviceId,
+  hashDeviceId,
+  maskDestination,
+} from "@/src/modules/identity/domain/auth-devices";
+import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
+import {
+  signAccessToken,
+  signRefreshToken,
+  signStepUpToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+  verifyStepUpToken,
+} from "@/src/modules/identity/domain/auth-jwt";
+import {
+  type EmailVerificationConfirmInput,
+  emailVerificationConfirmSchema,
   type LoginInput,
+  loginStepUpConfirmSchema,
+  type LoginStepUpConfirmInput,
   loginSchema,
   type PasswordChangeInput,
   passwordChangeSchema,
@@ -20,24 +46,33 @@ import {
   passwordResetConfirmSchema,
   type PasswordResetRequestInput,
   passwordResetRequestSchema,
+  type PhoneEnrollmentInput,
+  phoneEnrollmentSchema,
+  type PhoneVerificationConfirmInput,
+  phoneVerificationConfirmSchema,
   type ProfileEmailUpdateInput,
   profileEmailUpdateSchema,
   type ProfileUpdateInput,
   profileUpdateSchema,
+  type ProvisionedUser,
+  type ProvisionUserInput,
+  provisionUserSchema,
+  type RegisteredUser,
   type RegistrationInput,
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
   ActiveSessionSummary,
+  AuthDeviceRecord,
   AuthSessionRecord,
   AuthSuccess,
   MemberRosterEntry,
-  PasswordResetRecord,
   PublicProfile,
   UserProfile,
   UserProfileLabel,
   UserRecord,
   UserRole,
+  VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
@@ -47,10 +82,6 @@ const PASSWORD_SALT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
 
 function toIsoDate(secondsFromNow: number) {
   return new Date(Date.now() + secondsFromNow * 1000).toISOString();
-}
-
-function hashOpaqueToken(value: string) {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 /**
@@ -94,40 +125,168 @@ function parseSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown
   }
 }
 
-async function createSessionForUser(user: UserRecord): Promise<AuthSuccess> {
+async function assertPasswordNotBreached(password: string): Promise<void> {
+  if (await checkPasswordBreached(password)) {
+    throw new AuthError(
+      "Choose a different password — this one has appeared in a known data breach.",
+      "AUTH_PASSWORD_BREACHED",
+      400,
+    );
+  }
+}
+
+export type AuthSessionGrant = AuthSuccess & {
+  /** The raw `okkhor_device` value to set when the use case minted a new device; absent otherwise. */
+  deviceToken?: string;
+};
+
+/** The step-up-required branch of a login (D-14): a 200 body, never an error. */
+export type LoginResult =
+  | (AuthSessionGrant & { status: "authenticated" })
+  | {
+      status: "step_up_required";
+      stepUpToken: string;
+      destinations: { email: string; phoneNumber?: string };
+    };
+
+type SessionLineage = {
+  familyId: string;
+  parentSessionId?: string;
+  deviceId?: string;
+};
+
+/**
+ * Mints one refresh-token row inside a family and its matching access/refresh token pair (2d §6.3).
+ * Every family has exactly one live row; a rotation creates a successor with `parentSessionId` set.
+ */
+async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<AuthSuccess> {
   const repository = getAuthRepository();
   const sessionId = randomUUID();
+  const now = new Date().toISOString();
   const accessToken = await signAccessToken(sanitizeUser(user), sessionId);
-  const refreshToken = await signRefreshToken(user.id, sessionId);
+  const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId);
   const accessExpiresAt = toIsoDate(ACCESS_TOKEN_MAX_AGE_SECONDS);
   const refreshExpiresAt = toIsoDate(REFRESH_TOKEN_MAX_AGE_SECONDS);
 
   const session: AuthSessionRecord = {
     id: sessionId,
     userId: user.id,
+    familyId: lineage.familyId,
+    parentSessionId: lineage.parentSessionId,
+    deviceId: lineage.deviceId,
     refreshTokenHash: hashOpaqueToken(refreshToken),
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    lastSeenAt: now,
     expiresAt: refreshExpiresAt,
   };
 
   await repository.createSession(session);
-  user.lastLoginAt = new Date().toISOString();
-  user.updatedAt = user.lastLoginAt;
+  user.lastLoginAt = now;
+  user.updatedAt = now;
   await repository.updateUser(user);
 
   return {
     user: sanitizeUser(user),
-    tokens: {
-      accessToken,
-      refreshToken,
-      accessExpiresAt,
-      refreshExpiresAt,
-    },
+    tokens: { accessToken, refreshToken, accessExpiresAt, refreshExpiresAt },
   };
+}
+
+/**
+ * Resolves the device for a family birth: a presented hash that is already known is reused (and
+ * touched); otherwise a fresh opaque id is generated, hashed, stored, and returned raw so the route
+ * can set `okkhor_device` (2d §6.5, D-9).
+ */
+async function resolveDevice(
+  user: UserRecord,
+  deviceHash?: string,
+): Promise<{ id: string; token?: string } | undefined> {
+  const repository = getAuthRepository();
+  const now = new Date().toISOString();
+
+  if (deviceHash) {
+    const known = await repository.getDeviceByUserAndHash(user.id, deviceHash);
+
+    if (known) {
+      await repository.touchDevice(known.id, now);
+      return { id: known.id };
+    }
+
+    const record: AuthDeviceRecord = {
+      id: randomUUID(),
+      userId: user.id,
+      deviceHash,
+      createdAt: now,
+      lastSeenAt: now,
+    };
+    await repository.createDevice(record);
+    return { id: record.id };
+  }
+
+  const raw = generateDeviceId();
+  const record: AuthDeviceRecord = {
+    id: randomUUID(),
+    userId: user.id,
+    deviceHash: hashDeviceId(raw),
+    createdAt: now,
+    lastSeenAt: now,
+  };
+  await repository.createDevice(record);
+  return { id: record.id, token: raw };
+}
+
+/**
+ * Enforces the active-family cap before a family is born (2d §6.4). Live families are the rows that
+ * are neither revoked nor rotated; the least-recently-used one (largest `now − lastSeenAt`) is evicted
+ * with reason `cap_evicted`. The family about to be minted is newest, so it is never the evictee.
+ */
+async function enforceSessionCap(user: UserRecord) {
+  const repository = getAuthRepository();
+  const cap = user.roles.includes("admin") ? MAX_ACTIVE_SESSIONS_ADMIN : MAX_ACTIVE_SESSIONS;
+  const sessions = await repository.listSessionsByUserId(user.id);
+  const live = new Map<string, AuthSessionRecord>();
+
+  for (const session of sessions) {
+    if (session.revokedAt || session.rotatedAt) {
+      continue;
+    }
+
+    const seen = live.get(session.familyId);
+
+    if (!seen || session.lastSeenAt > seen.lastSeenAt) {
+      live.set(session.familyId, session);
+    }
+  }
+
+  const victims = Array.from(live.values())
+    .sort((a, b) => a.lastSeenAt.localeCompare(b.lastSeenAt))
+    .slice(0, Math.max(live.size - cap + 1, 0));
+
+  for (const victim of victims) {
+    await repository.revokeSessionsByFamilyId(victim.familyId, "cap_evicted");
+  }
+}
+
+/** Births a new family root (login / registration / step-up confirm) with the cap applied first. */
+async function birthSessionFamily(
+  user: UserRecord,
+  options?: { deviceHash?: string; deviceId?: string },
+): Promise<AuthSessionGrant> {
+  await enforceSessionCap(user);
+
+  const device = options?.deviceId
+    ? { id: options.deviceId }
+    : await resolveDevice(user, options?.deviceHash);
+  const grant = await mintSession(user, { familyId: randomUUID(), deviceId: device?.id });
+
+  return { ...grant, ...(device && "token" in device && device.token ? { deviceToken: device.token } : {}) };
 }
 
 async function getUserByPhone(phoneNumber: string) {
   return getAuthRepository().getUserByPhone(phoneNumber);
+}
+
+async function getUserByEmail(email: string) {
+  return getAuthRepository().getUserByEmail(email);
 }
 
 async function getSessionOrThrow(sessionId: string) {
@@ -140,55 +299,274 @@ async function getSessionOrThrow(sessionId: string) {
   return session;
 }
 
-export async function registerUser(input: RegistrationInput): Promise<AuthSuccess> {
-  const repository = getAuthRepository();
-  const parsed = parseSchema(registrationSchema, input);
+type IssuedVerificationCode = {
+  code: string;
+  expiresAt: string;
+};
 
-  if (await getUserByPhone(parsed.phoneNumber)) {
+async function issueVerificationCode(
+  user: UserRecord,
+  purpose: VerificationCodePurpose,
+  destination: string,
+  maxAgeSeconds: number,
+): Promise<IssuedVerificationCode> {
+  const repository = getAuthRepository();
+  const prior = await repository.getLatestVerificationCode(user.id, purpose);
+
+  if (prior && !prior.usedAt) {
+    prior.usedAt = new Date().toISOString();
+    await repository.updateVerificationCode(prior);
+  }
+
+  const code = generateVerificationCode();
+  const record: VerificationCodeRecord = {
+    id: randomUUID(),
+    userId: user.id,
+    purpose,
+    destination,
+    codeHash: hashOpaqueToken(code),
+    createdAt: new Date().toISOString(),
+    expiresAt: toIsoDate(maxAgeSeconds),
+  };
+
+  await repository.createVerificationCode(record);
+
+  return { code, expiresAt: record.expiresAt };
+}
+
+async function issueAndDeliverEmailVerification(user: UserRecord) {
+  const { code } = await issueVerificationCode(
+    user,
+    "email_verify",
+    user.email,
+    EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(EMAIL_VERIFICATION_MAX_AGE_SECONDS / 60);
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { email: user.email },
+    subject: "Verify your Okkhor email address",
+    body: `Your Okkhor verification code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this, you can ignore this message.`,
+  });
+}
+
+async function issueAndDeliverPhoneVerification(user: UserRecord, phoneNumber: string) {
+  const { code } = await issueVerificationCode(
+    user,
+    "phone_verify",
+    phoneNumber,
+    PHONE_VERIFICATION_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(PHONE_VERIFICATION_MAX_AGE_SECONDS / 60);
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { phoneNumber },
+    subject: "Verify your Okkhor mobile number",
+    body: `Your Okkhor verification code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this, you can ignore this message.`,
+  });
+}
+
+/** Issues and delivers a `login_stepup` code to the email and (when proven) the mobile (2d §6.5). */
+async function issueLoginStepUp(user: UserRecord): Promise<{
+  stepUpToken: string;
+  destinations: { email: string; phoneNumber?: string };
+}> {
+  const { code } = await issueVerificationCode(
+    user,
+    "login_stepup",
+    user.email,
+    LOGIN_STEPUP_MAX_AGE_SECONDS,
+  );
+  const expiresInMinutes = Math.round(LOGIN_STEPUP_MAX_AGE_SECONDS / 60);
+  const verifiedPhone = user.phoneVerifiedAt ? user.phoneNumber : undefined;
+
+  await deliverNotification(getNotificationChannels(), {
+    destination: { email: user.email, phoneNumber: verifiedPhone },
+    subject: "Your Okkhor sign-in code",
+    body: `Your Okkhor sign-in code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not try to sign in, change your password.`,
+  });
+
+  return {
+    stepUpToken: await signStepUpToken(user.id),
+    destinations: {
+      email: maskDestination(user.email),
+      ...(verifiedPhone ? { phoneNumber: maskDestination(verifiedPhone) } : {}),
+    },
+  };
+}
+
+/**
+ * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
+ * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
+ */
+async function applyEmailChange(user: UserRecord, email: string) {
+  const changed = email !== user.email;
+
+  if (changed) {
+    user.email = email;
+    user.emailVerifiedAt = undefined;
+  }
+
+  user.updatedAt = new Date().toISOString();
+  await getAuthRepository().updateUser(user);
+
+  if (changed) {
+    await issueAndDeliverEmailVerification(user);
+  }
+}
+
+async function createUserWithRoles(
+  parsed: RegisteredUser | ProvisionedUser,
+  roles: UserRole[],
+  options: { verified: boolean; deviceHash?: string },
+): Promise<AuthSessionGrant> {
+  const repository = getAuthRepository();
+
+  if (await getUserByEmail(parsed.email)) {
+    throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
+  }
+
+  if (parsed.phoneNumber && (await getUserByPhone(parsed.phoneNumber))) {
     throw new AuthError("A user already exists for this phone number.", "AUTH_USER_EXISTS", 409);
   }
 
   const now = new Date().toISOString();
   const user: UserRecord = {
     id: randomUUID(),
+    email: parsed.email,
     phoneNumber: parsed.phoneNumber,
     displayName: parsed.displayName,
     locale: parsed.locale,
-    roles: parsed.roles,
+    roles,
     createdAt: now,
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash: await hash(parsed.password, PASSWORD_SALT_ROUNDS),
-    email: parsed.email,
+    ...(options.verified ? { emailVerifiedAt: now } : {}),
   };
 
   await repository.createUser(user);
 
-  return createSessionForUser(user);
+  if (!options.verified) {
+    await issueAndDeliverEmailVerification(user);
+  }
+
+  return birthSessionFamily(user, { deviceHash: options.deviceHash });
+}
+
+/** Self-service registration. Always creates a `learner` and leaves the email unverified. */
+export async function registerUser(
+  input: RegistrationInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant> {
+  const parsed = parseSchema(registrationSchema, input);
+  await assertPasswordNotBreached(parsed.password);
+
+  return createUserWithRoles(parsed, ["learner"], { verified: false, deviceHash: options?.deviceHash });
+}
+
+/**
+ * Trusted provisioning — the only creator that accepts explicit roles and the only creator whose
+ * email is verified on creation (spec §6.2, §6.3). Not exposed on any route; used by seeds and tests.
+ */
+export async function provisionUser(
+  input: ProvisionUserInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant> {
+  const parsed = parseSchema(provisionUserSchema, input);
+
+  return createUserWithRoles(parsed, parsed.roles, { verified: true, deviceHash: options?.deviceHash });
 }
 
 const DUMMY_PASSWORD_HASH =
   "$2a$04$invalidinvalidinvalidu8R8m0t1Q2w3e4r5t6y7u8i9o0p1a2s3d4f5";
 
-export async function loginUser(input: LoginInput): Promise<AuthSuccess> {
+export async function loginUser(
+  input: LoginInput,
+  options?: { deviceHash?: string },
+): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
-  const user = await getUserByPhone(parsed.phoneNumber);
+  const user = await getUserByEmail(parsed.email);
 
   if (!user) {
     await compare(parsed.password, DUMMY_PASSWORD_HASH).catch(() => false);
-    throw new AuthError("Invalid phone number or password.", "AUTH_INVALID_CREDENTIALS", 401);
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
   const passwordValid = await compare(parsed.password, user.passwordHash);
 
   if (!passwordValid) {
-    throw new AuthError("Invalid phone number or password.", "AUTH_INVALID_CREDENTIALS", 401);
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
-  return createSessionForUser(user);
+  const isAdmin = user.roles.includes("admin");
+  const known = options?.deviceHash
+    ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
+    : undefined;
+
+  if (!isAdmin && known) {
+    const grant = await birthSessionFamily(user, { deviceId: known.id });
+    return { status: "authenticated", ...grant };
+  }
+
+  const stepUp = await issueLoginStepUp(user);
+  return { status: "step_up_required", ...stepUp };
 }
 
-export async function getSessionFromAccessToken(accessToken: string) {
+/** Confirms a `login_stepup` code, trusts the device, and mints the session (2d §6.5). */
+export async function confirmLoginStepUp(
+  stepUpToken: string,
+  input: LoginStepUpConfirmInput,
+  options?: { deviceHash?: string },
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(loginStepUpConfirmSchema, input);
+  const { userId } = await verifyStepUpToken(stepUpToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "login_stepup");
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  record.usedAt = new Date().toISOString();
+  await repository.updateVerificationCode(record);
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/** Re-issues and re-delivers the `login_stepup` code behind a fresh resend (`2d §6.5`). */
+export async function requestLoginStepUp(stepUpToken: string): Promise<{ sent: true }> {
+  const { userId } = await verifyStepUpToken(stepUpToken);
+  const user = await getAuthRepository().getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  await issueLoginStepUp(user);
+
+  return { sent: true };
+}
+
+export async function getSessionFromAccessToken(
+  accessToken: string,
+  options?: { allowUnverified?: boolean },
+) {
   const payload = await verifyAccessToken(accessToken);
   const session = await getSessionOrThrow(payload.sessionId);
 
@@ -200,6 +578,10 @@ export async function getSessionFromAccessToken(accessToken: string) {
 
   if (!user) {
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (!user.emailVerifiedAt && !options?.allowUnverified) {
+    throw new AuthError("Verify your email address to continue.", "AUTH_EMAIL_UNVERIFIED", 403);
   }
 
   return {
@@ -347,45 +729,94 @@ export async function listVerifiedScholars(limit = 100): Promise<PublicProfile[]
 }
 
 /**
- * How long a refresh token that was *just* rotated keeps working. Rotation revokes the old session
- * the instant a new one is minted, but a browser fires several requests at once (RSC prefetches,
- * islands hydrating, sibling tabs) that can all present the same refresh cookie. Without a grace
- * window the losers read an already-revoked session, 401, and — through the route's failure path —
- * clear the freshly-rotated cookies, bouncing the member to `/auth`. Within the window a concurrent
- * refresh is treated as a benign retry that mints its own session instead of failing.
+ * How long a refresh token that was *just* superseded by a rotation keeps working. A browser fires
+ * several requests at once (RSC prefetches, islands hydrating, sibling tabs) that can all present the
+ * same refresh cookie; within the window a concurrent refresh is treated as a benign retry that mints
+ * a successor in the same family instead of 401ing.
  */
-const REFRESH_ROTATION_GRACE_MS = 30_000;
+export const REFRESH_ROTATION_GRACE_MS = 15_000;
 
-export async function refreshUserSession(refreshToken: string): Promise<AuthSuccess> {
+/** How many successors one parent may spawn inside the grace window before its family is revoked. */
+export const MAX_GRACE_FORKS = 5;
+
+export async function refreshUserSession(
+  refreshToken: string,
+  options?: { deviceHash?: string },
+): Promise<AuthSuccess> {
   const payload = await verifyRefreshToken(refreshToken);
   const repository = getAuthRepository();
   const session = await repository.getSessionById(payload.sessionId);
-  const user = await repository.getUserById(payload.sub);
 
-  const hashMatches = session?.refreshTokenHash === hashOpaqueToken(refreshToken);
-  const expired = !session || new Date(session.expiresAt).getTime() <= Date.now();
-  const revokedAgo = session?.revokedAt ? Date.now() - new Date(session.revokedAt).getTime() : null;
-  const withinGrace = revokedAgo !== null && revokedAgo <= REFRESH_ROTATION_GRACE_MS;
-
-  if (
-    !user ||
-    !session ||
-    session.userId !== user.id ||
-    !hashMatches ||
-    expired ||
-    (revokedAgo !== null && !withinGrace)
-  ) {
+  // Unknown / forged session id: 401 with no family action.
+  if (!session || session.userId !== payload.sub) {
     throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
   }
 
-  // Rotate only when this call is the first to reach the session; a concurrent loser leaves the
-  // already-revoked session untouched and simply mints a fresh one.
-  if (!session.revokedAt) {
-    session.revokedAt = new Date().toISOString();
-    await repository.updateSession(session);
+  // Refresh→device binding (D-12): a bound token is useless without its device cookie.
+  if (session.deviceId) {
+    const device = await repository.getDeviceById(session.deviceId);
+
+    if (!device || device.deviceHash !== options?.deviceHash) {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
   }
 
-  return createSessionForUser(user);
+  if (!constantTimeEqualsHex(session.refreshTokenHash, hashOpaqueToken(refreshToken))) {
+    console.warn(`[security] refresh_hash_mismatch session=${session.id}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  const user = await repository.getUserById(session.userId);
+
+  if (!user || new Date(session.expiresAt).getTime() <= Date.now()) {
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  // Dead row (logout / password change / cap / theft): never grace-eligible (D-10).
+  if (session.revokedAt) {
+    console.warn(`[security] refresh_reuse_on_revoked session=${session.id}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  if (session.rotatedAt) {
+    const withinGrace = Date.now() - new Date(session.rotatedAt).getTime() <= REFRESH_ROTATION_GRACE_MS;
+    const forks = (await repository.listSessionsByUserId(session.userId)).filter(
+      (row) => row.parentSessionId === session.id,
+    ).length;
+
+    if (withinGrace && forks < MAX_GRACE_FORKS) {
+      return mintSession(user, {
+        familyId: session.familyId,
+        parentSessionId: session.id,
+        deviceId: session.deviceId,
+      });
+    }
+
+    await repository.revokeSessionsByFamilyId(session.familyId, "family_reuse");
+    console.warn(`[security] refresh_reuse_detected session=${session.id} family=${session.familyId}`);
+    throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  const rotated = await repository.rotateSession({
+    ...session,
+    rotatedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+  });
+
+  if (!rotated) {
+    // Lost the compare-and-set race: the winner just rotated (within grace) or a revocation landed.
+    const fresh = await repository.getSessionById(session.id);
+
+    if (!fresh || fresh.revokedAt) {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+  }
+
+  return mintSession(user, {
+    familyId: session.familyId,
+    parentSessionId: session.id,
+    deviceId: session.deviceId,
+  });
 }
 
 export async function logoutUser(refreshToken?: string) {
@@ -399,12 +830,181 @@ export async function logoutUser(refreshToken?: string) {
     const session = await repository.getSessionById(payload.sessionId);
 
     if (session) {
-      session.revokedAt = new Date().toISOString();
-      await repository.updateSession(session);
+      await repository.revokeSessionsByFamilyId(session.familyId, "logout");
     }
   } catch {
-    // Logout should remain idempotent even when the refresh token is already invalid.
+    // Logout stays idempotent even when the refresh token is already invalid.
   }
+}
+
+/**
+ * Re-issues and re-delivers the acting member's email-verification code (2b §6.3). A no-op once the
+ * email is already proven, so a double-submit cannot re-open a closed gate.
+ */
+export async function requestEmailVerification(actor: { id: string }): Promise<{ sent: true }> {
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (!user.emailVerifiedAt) {
+    await issueAndDeliverEmailVerification(user);
+  }
+
+  return { sent: true };
+}
+
+/**
+ * Redeems the acting member's latest `email_verify` code and clears the gate (2b §6.3). The code is
+ * single-use, time-boxed, and bound to the destination it was sent to, so a code issued for a former
+ * address cannot be redeemed. On success the email is stamped verified and a fresh session — whose
+ * access token carries `emailVerified: true` — is minted.
+ */
+export async function verifyEmail(
+  actor: { id: string; sessionId: string },
+  input: EmailVerificationConfirmInput,
+): Promise<AuthSuccess> {
+  const parsed = parseSchema(emailVerificationConfirmSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "email_verify");
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  record.usedAt = now;
+  user.emailVerifiedAt = now;
+  user.updatedAt = now;
+
+  await repository.updateVerificationCode(record);
+  await repository.updateUser(user);
+
+  const caller = await repository.getSessionById(actor.sessionId);
+  const now2 = new Date().toISOString();
+
+  if (caller && !caller.rotatedAt && !caller.revokedAt) {
+    await repository.rotateSession({ ...caller, rotatedAt: now2, lastSeenAt: now2 });
+  }
+
+  return mintSession(user, {
+    familyId: caller?.familyId ?? randomUUID(),
+    parentSessionId: caller?.id,
+    deviceId: caller?.deviceId,
+  });
+}
+
+/**
+ * Sets or changes the acting member's own mobile number and delivers a fresh `phone_verify` code
+ * (2c §6.2). A change clears the verified stamp — the new number is unproven — while an unchanged
+ * number that is already proven is a no-op, so a double-submit cannot re-open a closed stamp.
+ */
+export async function requestPhoneVerification(
+  actor: { id: string },
+  input: PhoneEnrollmentInput,
+): Promise<UserProfile> {
+  const parsed = parseSchema(phoneEnrollmentSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const existing = await getUserByPhone(parsed.phoneNumber);
+
+  if (existing && existing.id !== user.id) {
+    throw new AuthError("That mobile number is already in use.", "AUTH_USER_EXISTS", 409);
+  }
+
+  const changed = parsed.phoneNumber !== user.phoneNumber;
+
+  if (changed) {
+    user.phoneNumber = parsed.phoneNumber;
+    user.phoneVerifiedAt = undefined;
+    user.updatedAt = new Date().toISOString();
+    await repository.updateUser(user);
+  }
+
+  if (changed || !user.phoneVerifiedAt) {
+    await issueAndDeliverPhoneVerification(user, parsed.phoneNumber);
+  }
+
+  return sanitizeUser(user);
+}
+
+/**
+ * Redeems the acting member's latest `phone_verify` code and stamps `phoneVerifiedAt` (2c §6.2). The
+ * code is single-use, time-boxed, and bound to the number it was issued for, so a code issued for a
+ * former number cannot be redeemed after a change. No session is minted (D-6): the phone is not an
+ * auth factor and gates nothing.
+ */
+export async function verifyPhone(
+  actor: { id: string },
+  input: PhoneVerificationConfirmInput,
+): Promise<UserProfile> {
+  const parsed = parseSchema(phoneVerificationConfirmSchema, input);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const record = await repository.getLatestVerificationCode(user.id, "phone_verify");
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
+
+  if (
+    !record ||
+    record.usedAt ||
+    record.destination !== user.phoneNumber ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    throw new AuthError("The verification code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  record.usedAt = now;
+  user.phoneVerifiedAt = now;
+  user.updatedAt = now;
+
+  await repository.updateVerificationCode(record);
+  await repository.updateUser(user);
+
+  return sanitizeUser(user);
+}
+
+/** Clears the acting member's own mobile number and its verified stamp (2c §6.3, D-7). */
+export async function removePhoneNumber(actor: { id: string }): Promise<UserProfile> {
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(actor.id);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  user.phoneNumber = undefined;
+  user.phoneVerifiedAt = undefined;
+  user.updatedAt = new Date().toISOString();
+  await repository.updateUser(user);
+
+  return sanitizeUser(user);
 }
 
 const PASSWORD_RESET_NEUTRAL_MESSAGE = "If the account exists, a reset instruction has been issued.";
@@ -429,7 +1029,7 @@ export type PasswordResetRequestResult = {
  */
 export async function requestPasswordReset(input: PasswordResetRequestInput): Promise<PasswordResetRequestResult> {
   const parsed = parseSchema(passwordResetRequestSchema, input);
-  const user = await getUserByPhone(parsed.phoneNumber);
+  const user = await getUserByEmail(parsed.email);
 
   if (!user) {
     return {
@@ -438,22 +1038,18 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
     };
   }
 
-  const code = generatePasswordResetCode();
-  const record: PasswordResetRecord = {
-    id: randomUUID(),
-    userId: user.id,
-    tokenHash: hashOpaqueToken(code),
-    createdAt: new Date().toISOString(),
-    expiresAt: toIsoDate(PASSWORD_RESET_MAX_AGE_SECONDS),
-  };
-
-  await getAuthRepository().createPasswordReset(record);
+  const { code, expiresAt } = await issueVerificationCode(
+    user,
+    "password_reset",
+    user.email,
+    PASSWORD_RESET_MAX_AGE_SECONDS,
+  );
 
   const channels = getNotificationChannels();
   const expiresInMinutes = Math.round(PASSWORD_RESET_MAX_AGE_SECONDS / 60);
 
   await deliverNotification(channels, {
-    destination: { phoneNumber: user.phoneNumber, email: user.email },
+    destination: { email: user.email, phoneNumber: user.phoneNumber },
     subject: "Your Okkhor password reset code",
     body: `Your Okkhor password reset code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request a reset, you can ignore this message.`,
   });
@@ -463,42 +1059,40 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   return {
     accepted: true,
     message: PASSWORD_RESET_NEUTRAL_MESSAGE,
-    ...(previewAllowed ? { resetTokenPreview: code, expiresAt: record.expiresAt } : {}),
+    ...(previewAllowed ? { resetTokenPreview: code, expiresAt } : {}),
   };
 }
 
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
+  await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
-  const targetTokenHash = hashOpaqueToken(parsed.token);
-  const resetRecord = await repository.getPasswordResetByTokenHash(targetTokenHash);
+  const record = await repository.getVerificationCodeByHash(hashOpaqueToken(parsed.token), "password_reset");
 
-  if (!resetRecord || resetRecord.usedAt || new Date(resetRecord.expiresAt).getTime() <= Date.now()) {
-    throw new AuthError("Password reset token is invalid or expired.", "AUTH_RESET_INVALID", 400);
+  if (!record || record.usedAt || new Date(record.expiresAt).getTime() <= Date.now()) {
+    throw new AuthError("Password reset code is invalid or expired.", "AUTH_RESET_INVALID", 400);
   }
 
-  const user = await repository.getUserById(resetRecord.userId);
+  const user = await repository.getUserById(record.userId);
 
   if (!user) {
-    throw new AuthError("Password reset token is invalid.", "AUTH_RESET_INVALID", 400);
+    throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
   user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
   user.passwordUpdatedAt = new Date().toISOString();
   user.updatedAt = user.passwordUpdatedAt;
-  resetRecord.usedAt = new Date().toISOString();
+  record.usedAt = new Date().toISOString();
   await repository.updateUser(user);
 
-  const activeSessions = await repository.listSessionsByUserId(user.id);
+  const sessions = await repository.listSessionsByUserId(user.id);
 
-  await Promise.all(
-    activeSessions.map(async (session) => {
-      session.revokedAt = new Date().toISOString();
-      await repository.updateSession(session);
-    }),
-  );
+  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
+    await repository.revokeSessionsByFamilyId(familyId, "password_reset");
+  }
 
-  await repository.updatePasswordReset(resetRecord);
+  await repository.deleteDevicesByUserId(user.id);
+  await repository.updateVerificationCode(record);
 }
 
 /**
@@ -516,9 +1110,11 @@ export async function setEmail(actor: { id: string }, input: ProfileEmailUpdateI
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
 
-  user.email = parsed.email;
-  user.updatedAt = new Date().toISOString();
-  await repository.updateUser(user);
+  if (parsed.email === undefined) {
+    throw new AuthError("An email address is required.", "AUTH_VALIDATION_FAILED", 400);
+  }
+
+  await applyEmailChange(user, parsed.email);
 
   return sanitizeUser(user);
 }
@@ -543,7 +1139,13 @@ export async function updateProfile(actor: { id: string }, input: ProfileUpdateI
   }
 
   if (Object.prototype.hasOwnProperty.call(parsed, "email")) {
-    user.email = parsed.email;
+    if (parsed.email === undefined) {
+      throw new AuthError("An email address is required.", "AUTH_VALIDATION_FAILED", 400);
+    }
+
+    await applyEmailChange(user, parsed.email);
+
+    return sanitizeUser(user);
   }
 
   user.updatedAt = new Date().toISOString();
@@ -565,7 +1167,7 @@ export async function getNotificationDestinationById(id: string): Promise<Notifi
     return undefined;
   }
 
-  return { phoneNumber: user.phoneNumber, email: user.email };
+  return { email: user.email, phoneNumber: user.phoneNumber };
 }
 
 /**
@@ -579,7 +1181,7 @@ export type BroadcastRecipient = {
 };
 
 function toBroadcastRecipient(user: UserRecord): BroadcastRecipient {
-  return { id: user.id, destination: { phoneNumber: user.phoneNumber, email: user.email } };
+  return { id: user.id, destination: { email: user.email, phoneNumber: user.phoneNumber } };
 }
 
 /**
@@ -625,12 +1227,16 @@ export async function listActiveSessions(
   const now = Date.now();
 
   return sessions
-    .filter((session) => !session.revokedAt && new Date(session.expiresAt).getTime() > now)
+    .filter(
+      (session) =>
+        !session.revokedAt && !session.rotatedAt && new Date(session.expiresAt).getTime() > now,
+    )
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((session) => ({
       id: session.id,
       createdAt: session.createdAt,
       expiresAt: session.expiresAt,
+      lastSeenAt: session.lastSeenAt,
       isCurrent: session.id === currentSessionId,
     }));
 }
@@ -653,7 +1259,12 @@ export async function revokeSession(
 
   const revokedAt = new Date().toISOString();
   session.revokedAt = revokedAt;
+  session.revokeReason = "device_revoke";
   await repository.updateSession(session);
+
+  if (session.deviceId) {
+    await repository.deleteDevice(session.deviceId);
+  }
 
   return { id: session.id, revokedAt };
 }
@@ -670,6 +1281,7 @@ export async function changePassword(
   input: PasswordChangeInput,
 ): Promise<{ changed: true }> {
   const parsed = parseSchema(passwordChangeSchema, input);
+  await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
   const user = await repository.getUserById(actor.id);
 
@@ -688,15 +1300,15 @@ export async function changePassword(
   await repository.updateUser(user);
 
   const sessions = await repository.listSessionsByUserId(user.id);
+  const current = sessions.find((session) => session.id === currentSessionId);
 
-  await Promise.all(
-    sessions
-      .filter((session) => session.id !== currentSessionId && !session.revokedAt)
-      .map(async (session) => {
-        session.revokedAt = new Date().toISOString();
-        await repository.updateSession(session);
-      }),
-  );
+  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
+    if (familyId !== current?.familyId) {
+      await repository.revokeSessionsByFamilyId(familyId, "password_change");
+    }
+  }
+
+  await repository.deleteDevicesByUserId(user.id, current?.deviceId);
 
   return { changed: true };
 }

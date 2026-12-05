@@ -13,7 +13,8 @@ import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 export type MembershipActorContext = {
   id: string;
   displayName: string;
-  phoneNumber: string;
+  email: string;
+  phoneNumber?: string;
 };
 
 export async function resolveMembershipActor(request: NextRequest): Promise<MembershipActorContext> {
@@ -28,6 +29,7 @@ export async function resolveMembershipActor(request: NextRequest): Promise<Memb
   return {
     id: session.user.id,
     displayName: session.user.displayName,
+    email: session.user.email,
     phoneNumber: session.user.phoneNumber,
   };
 }

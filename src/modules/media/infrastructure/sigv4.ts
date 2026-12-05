@@ -6,9 +6,9 @@ import { createHash, createHmac } from "node:crypto";
  * The signer is pure — it reads a clock value passed in, does no I/O — which is what makes it
  * unit-testable against fixed vectors.
  *
- * Only the `host` header is signed, and the payload hash is `UNSIGNED-PAYLOAD`, which is the
- * standard presigned-URL form: the client that later performs the request must send exactly the
- * signed headers (just `host`, which the HTTP stack always sends).
+ * The signed-header set is always `host`, plus `content-type` and/or `content-disposition` when the
+ * caller supplies them; the payload hash is `UNSIGNED-PAYLOAD`, which is the standard presigned-URL
+ * form: the client that later performs the request must send exactly the signed headers.
  */
 export type PresignS3Input = {
   method: "GET" | "PUT" | "HEAD" | "DELETE";
@@ -23,6 +23,8 @@ export type PresignS3Input = {
   expiresInSeconds: number;
   /** Optional Content-Type to bind into SigV4 signed headers (recommended for PUT uploads). */
   contentType?: string;
+  /** Optional Content-Disposition to bind into SigV4 signed headers alongside `content-type`. */
+  contentDisposition?: string;
   now?: Date;
 };
 
@@ -78,10 +80,19 @@ export function presignS3Url(input: PresignS3Input): string {
   const host = new URL(input.endpoint).host;
   const canonicalUri = `/${encodeRfc3986(input.bucket)}/${encodePath(input.key)}`;
   const normalizedContentType = input.contentType?.trim();
-  const signedHeaders = normalizedContentType ? "content-type;host" : "host";
-  const canonicalHeaders = normalizedContentType
-    ? `content-type:${normalizedContentType}\nhost:${host}\n`
-    : `host:${host}\n`;
+  const normalizedDisposition = input.contentDisposition?.trim();
+
+  const signedHeaderPairs: [string, string][] = [["host", host]];
+  if (normalizedContentType) {
+    signedHeaderPairs.push(["content-type", normalizedContentType]);
+  }
+  if (normalizedDisposition) {
+    signedHeaderPairs.push(["content-disposition", normalizedDisposition]);
+  }
+  signedHeaderPairs.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+
+  const signedHeaders = signedHeaderPairs.map(([name]) => name).join(";");
+  const canonicalHeaders = signedHeaderPairs.map(([name, value]) => `${name}:${value}\n`).join("");
 
   const queryParams: [string, string][] = [
     ["X-Amz-Algorithm", ALGORITHM],

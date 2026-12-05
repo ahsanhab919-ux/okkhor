@@ -46,6 +46,27 @@ describe("i18n catalog", () => {
     }
   });
 
+  it("no longer ships the removed phone-OTP demo copy", () => {
+    expect(Object.keys(catalogs.en).some((key) => key.startsWith("identity.phone."))).toBe(false);
+  });
+
+  it("ships the phone-enrollment island copy in both locales", () => {
+    expect(t("en", "identity.phoneForm.fieldPhone").length).toBeGreaterThan(0);
+    expect(t("en", "identity.phoneForm.confirm").length).toBeGreaterThan(0);
+    expect(t("bn", "identity.phoneForm.fieldPhone").length).toBeGreaterThan(0);
+  });
+
+  it("ships the email-verification screen copy", () => {
+    expect(t("en", "identity.verify.title").length).toBeGreaterThan(0);
+    expect(t("en", "identity.verify.fieldCode").length).toBeGreaterThan(0);
+  });
+
+  it("ships the new-device step-up screen copy in both locales", () => {
+    expect(t("en", "identity.stepUp.title").length).toBeGreaterThan(0);
+    expect(t("en", "identity.stepUp.fieldCode").length).toBeGreaterThan(0);
+    expect(t("bn", "identity.stepUp.fieldCode").length).toBeGreaterThan(0);
+  });
+
   it("interpolates {name} placeholders from params", () => {
     expect(t("en", "shell.signedInAs", { name: "Ahsan" })).toBe("Signed in as Ahsan");
     expect(t("en", "chrome.unreadNotifications", { count: 3 })).toBe("3 unread notifications");
@@ -67,6 +88,11 @@ describe("i18n catalog", () => {
     expect(normalizeLocale(undefined)).toBe("en");
     expect(normalizeLocale("fr")).toBe("en");
     expect(normalizeLocale("bn")).toBe("bn");
+  });
+
+  it("mentions the breach check in the change-password hint in both locales", () => {
+    expect(t("en", "identity.securityWorkbench.passwordHint")).toContain("breached");
+    expect(t("bn", "identity.securityWorkbench.passwordHint")).toContain("ফাঁস");
   });
 });
 

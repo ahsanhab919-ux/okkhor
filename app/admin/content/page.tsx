@@ -76,7 +76,7 @@ export default async function AdminContentPage({ searchParams }: AdminContentPag
     );
   }
 
-  const items = await listContentItems();
+  const items = await listContentItems(viewer.actor);
   const published = items.filter((item) => item.status === "published");
   const drafts = items.filter((item) => item.status === "draft");
   const awaitingReview = items.filter((item) => REVIEW_STATUSES.includes(item.status));

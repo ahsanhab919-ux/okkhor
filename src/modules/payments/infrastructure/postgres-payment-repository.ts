@@ -15,14 +15,19 @@ type PostgresRevenueEntryRow = {
   amount: number;
   status: RevenueStatus;
   recorded_by: string;
-  recorded_at: string;
-  updated_at: string;
+  recorded_at: Date | string;
+  updated_at: Date | string;
 };
 
 const ENTRY_COLUMNS = "id, label, source, amount, status, recorded_by, recorded_at, updated_at";
 
 declare global {
   var __okkhorPostgresRevenueRepository: RevenueRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapEntryRow(row: PostgresRevenueEntryRow): RevenueEntry {
@@ -33,8 +38,8 @@ function mapEntryRow(row: PostgresRevenueEntryRow): RevenueEntry {
     amount: row.amount,
     status: row.status,
     recordedBy: row.recorded_by,
-    recordedAt: row.recorded_at,
-    updatedAt: row.updated_at,
+    recordedAt: toIsoRequired(row.recorded_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

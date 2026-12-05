@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
 import { POST as checkoutRoute } from "@/app/api/payments/checkout/route";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
@@ -11,7 +11,8 @@ const CHECKOUT = "http://localhost/api/payments/checkout";
 
 async function learnerToken() {
   return (
-    await registerUser({
+    await provisionUser({
+      email: "member-01710000010@example.com",
       phoneNumber: "01710000010",
       displayName: "Buyer",
       password: "Okkhor2026",

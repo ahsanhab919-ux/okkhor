@@ -21,14 +21,27 @@ type PostgresVerificationRow = {
   languages: string[];
   review_note: string | null;
   reviewed_by: string | null;
-  submitted_at: string | null;
-  reviewed_at: string | null;
-  created_at: string;
-  updated_at: string;
+  submitted_at: Date | string | null;
+  reviewed_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 declare global {
   var __okkhorPostgresVerificationRepository: VerificationRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapVerificationRow(row: PostgresVerificationRow): ScholarVerification {
@@ -44,10 +57,10 @@ function mapVerificationRow(row: PostgresVerificationRow): ScholarVerification {
     languages: row.languages,
     reviewNote: row.review_note || undefined,
     reviewedBy: row.reviewed_by || undefined,
-    submittedAt: row.submitted_at || undefined,
-    reviewedAt: row.reviewed_at || undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    submittedAt: toIso(row.submitted_at),
+    reviewedAt: toIso(row.reviewed_at),
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 

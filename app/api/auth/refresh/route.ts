@@ -4,27 +4,45 @@ import {
   authErrorResponse,
   authJson,
   clearAuthCookies,
-  getClientIdentifier,
   setAuthCookies,
 } from "@/src/modules/identity/api/auth-http";
 import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import { refreshUserSession } from "@/src/modules/identity/application/auth-service";
-import { REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import { DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
 
 export const runtime = "nodejs";
 
+/**
+ * Rotates the refresh-token pair behind `POST /api/auth/refresh` (2d §6.7, D-13). The `refresh` budget
+ * is keyed by the **session id** — `getClientIdentifier` is IP-based and collides behind a NAT — so the
+ * token is verified first; a bad signature is a cheap 401 that never touches the rate-limit store. A
+ * token bound to a device (D-12) is useless without the matching `okkhor_device` cookie.
+ */
 export async function POST(request: NextRequest) {
   try {
-    await enforceAuthRateLimit("refresh", getClientIdentifier(request));
-
     const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
 
     if (!refreshToken) {
-      throw new Error("MISSING_REFRESH");
+      const response = authJson(
+        { error: { code: "AUTH_UNAUTHORIZED", message: "Refresh token is required." } },
+        { status: 401 },
+      );
+      clearAuthCookies(response);
+      return response;
     }
 
-    const result = await refreshUserSession(refreshToken);
+    const payload = await verifyRefreshToken(refreshToken).catch(() => {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    });
+    await enforceAuthRateLimit("refresh", payload.sessionId);
+
+    const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+    const result = await refreshUserSession(refreshToken, {
+      deviceHash: deviceToken ? hashDeviceId(deviceToken) : undefined,
+    });
     const response = authJson({
       user: result.user,
       tokenMeta: {
@@ -41,19 +59,7 @@ export async function POST(request: NextRequest) {
       return authErrorResponse(error);
     }
 
-    const response =
-      error instanceof Error && error.message === "MISSING_REFRESH"
-        ? authJson(
-            {
-              error: {
-                code: "AUTH_UNAUTHORIZED",
-                message: "Refresh token is required.",
-              },
-            },
-            { status: 401 },
-          )
-        : authErrorResponse(error);
-
+    const response = authErrorResponse(error);
     clearAuthCookies(response);
 
     return response;

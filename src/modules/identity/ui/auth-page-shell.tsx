@@ -1,41 +1,15 @@
 "use client";
 
-import { useState } from "react";
-
-import {
-  CredentialAuthPanel,
-  type CredentialAuthPanelLabels,
-} from "./credential-auth-panel";
-import { PhoneAuthFlow, type PhoneAuthFlowLabels } from "./phone-auth-flow";
-
-const DEFAULT_PHONE_NUMBER = "01712345678";
+import { CredentialAuthPanel, type CredentialAuthPanelLabels } from "./credential-auth-panel";
 
 /**
- * The `okhor-new` split sign-in card: the phone OTP island as the editorial column and the
- * credential island as the form column. Holds the shared prefill so a verified OTP carries the
- * confirmed number into the credential form (the `#credential-auth-panel` hand-off).
+ * The sign-in card. The former phone-OTP demo island was removed (audit M4, spec §6.8); the
+ * credential island is the sign-in surface until the server-backed step-up flow lands in sub-phase 2d.
  */
-export function AuthPageShell({
-  credentialLabels,
-  phoneLabels,
-}: {
-  credentialLabels: CredentialAuthPanelLabels;
-  phoneLabels: PhoneAuthFlowLabels;
-}) {
-  const [prefilledPhoneNumber, setPrefilledPhoneNumber] = useState(DEFAULT_PHONE_NUMBER);
-
+export function AuthPageShell({ credentialLabels }: { credentialLabels: CredentialAuthPanelLabels }) {
   return (
-    <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden bg-surface-container border border-outline-variant/30 shadow-2xl">
-      <PhoneAuthFlow
-        credentialPanelId="credential-auth-panel"
-        labels={phoneLabels}
-        onOtpVerified={setPrefilledPhoneNumber}
-      />
-      <CredentialAuthPanel
-        initialPhoneNumber={prefilledPhoneNumber}
-        labels={credentialLabels}
-        panelId="credential-auth-panel"
-      />
+    <div className="w-full max-w-md rounded-2xl overflow-hidden bg-surface-container border border-outline-variant/30 shadow-2xl">
+      <CredentialAuthPanel labels={credentialLabels} panelId="credential-auth-panel" />
     </div>
   );
 }

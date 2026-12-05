@@ -1,4 +1,4 @@
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { closeSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
@@ -12,7 +12,8 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
     // Under NODE_ENV=test the auth repository defaults to memory, which would leave the user
     // missing from Postgres and trip the membership_payments_user_id_fkey constraint.
     process.env.AUTH_STORAGE_DRIVER = "postgres";
-    const result = await registerUser({
+    const result = await provisionUser({
+      email: `membership-${Date.now()}@pg.example.com`,
       phoneNumber: `0171${String(Date.now()).slice(-7)}`,
       displayName: "Membership Test",
       password: "Okkhor2026",

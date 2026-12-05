@@ -3,7 +3,7 @@ import { vi } from "vitest";
 
 import { getContentItem, listPublishedItems } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -41,7 +41,8 @@ function itemContext(id: string) {
 }
 
 async function accessTokenFor(roles: UserRole[]) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Studio Author",
     password: "Okkhor2026",
@@ -49,7 +50,7 @@ async function accessTokenFor(roles: UserRole[]) {
     roles,
   });
 
-  return result.tokens.accessToken;
+  return { token: result.tokens.accessToken, actor: { id: result.user.id, roles: result.user.roles } };
 }
 
 describe("ai summarization routes", () => {
@@ -64,7 +65,7 @@ describe("ai summarization routes", () => {
   });
 
   it("generates and persists a Bangla summary and returns the English preview on submit", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token, actor } = await accessTokenFor(["scholar"]);
     const response = await createItemRoute(
       jsonRequest("POST", { title: "T", abstract: "A", status: "submitted" }, token),
     );
@@ -75,13 +76,13 @@ describe("ai summarization routes", () => {
     expect(payload.item.summaryBn).not.toBe("");
     expect(payload.summary?.summaryEn).toBeTruthy();
 
-    const stored = await getContentItem(payload.item.id);
+    const stored = await getContentItem(actor, payload.item.id);
 
     expect(stored.summaryBn).toBe(payload.item.summaryBn);
   });
 
   it("keeps the author's summary but still returns the English preview", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token } = await accessTokenFor(["scholar"]);
     const authorSummary = "আমার নিজের সারসংক্ষেপ";
     const response = await createItemRoute(
       jsonRequest("POST", { title: "T", abstract: "A", status: "submitted", summaryBn: authorSummary }, token),
@@ -94,7 +95,7 @@ describe("ai summarization routes", () => {
   });
 
   it("generates a summary when a draft is submitted through PATCH", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token } = await accessTokenFor(["scholar"]);
     const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const draft = (await draftResponse.json()) as ItemPayload;
 
@@ -113,7 +114,7 @@ describe("ai summarization routes", () => {
   });
 
   it("blocks submit, keeps the item a draft, and returns 502 when the provider fails", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token, actor } = await accessTokenFor(["scholar"]);
     const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const draft = (await draftResponse.json()) as ItemPayload;
 
@@ -130,7 +131,7 @@ describe("ai summarization routes", () => {
     expect(submitResponse.status).toBe(502);
     expect(payload.error.code).toBe("AI_SUMMARY_FAILED");
 
-    const stored = await getContentItem(draft.item.id);
+    const stored = await getContentItem(actor, draft.item.id);
 
     expect(stored.status).toBe("draft");
 
@@ -140,7 +141,7 @@ describe("ai summarization routes", () => {
   });
 
   it("does not generate a summary when a draft is edited without submitting", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token } = await accessTokenFor(["scholar"]);
     const draftResponse = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const draft = (await draftResponse.json()) as ItemPayload;
 
@@ -156,7 +157,7 @@ describe("ai summarization routes", () => {
   });
 
   it("saves a draft without a Bangla summary", async () => {
-    const token = await accessTokenFor(["scholar"]);
+    const { token } = await accessTokenFor(["scholar"]);
     const response = await createItemRoute(jsonRequest("POST", { title: "T", abstract: "A" }, token));
     const payload = (await response.json()) as ItemPayload;
 
@@ -166,7 +167,7 @@ describe("ai summarization routes", () => {
   });
 
   it("rejects a learner with 403 and an anonymous caller with 401", async () => {
-    const learnerToken = await accessTokenFor(["learner"]);
+    const { token: learnerToken } = await accessTokenFor(["learner"]);
     const learnerResponse = await createItemRoute(
       jsonRequest("POST", { title: "T", abstract: "A", status: "submitted" }, learnerToken),
     );

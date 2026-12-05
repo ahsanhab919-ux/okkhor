@@ -7,7 +7,7 @@ import { POST as moderateThreadRoute } from "@/app/api/community/moderation/thre
 import { POST as createReplyRoute } from "@/app/api/community/threads/[id]/replies/route";
 import { POST as createThreadRoute } from "@/app/api/community/threads/route";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -47,7 +47,8 @@ function idContext(id: string) {
 }
 
 async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
-  const result = await registerUser({
+  const result = await provisionUser({
+    email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
     displayName: "Community Member",
     password: "Okkhor2026",

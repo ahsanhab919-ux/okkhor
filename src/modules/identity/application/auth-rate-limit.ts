@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 
-import { PASSWORD_RESET_MAX_AGE_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import {
+  EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+  LOGIN_STEPUP_MAX_AGE_SECONDS,
+  LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS,
+  PASSWORD_RESET_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_MAX_AGE_SECONDS,
+  PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+} from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
@@ -8,25 +16,45 @@ import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemer
  * Auth rate limiting is the first workload on the ADR-005 ephemeral boundary.
  * Counters live in Redis when it is configured and fall back to memory otherwise.
  * Windows and namespacing are documented in docs/configuration.md.
+ *
+ * `onStoreFailure` narrows ADR-005's blanket "degrade" for the authentication surface (audit L5): a
+ * store outage must never remove the throttle on credential or token operations, so every scope here
+ * is `fail-closed`.
  */
 export const AUTH_RATE_LIMITS = {
-  login: { keyPrefix: "okkhor:ratelimit:auth:login", limit: 10, windowSeconds: 300 },
-  loginAccount: { keyPrefix: "okkhor:ratelimit:auth:login-account", limit: 10, windowSeconds: 300 },
-  register: { keyPrefix: "okkhor:ratelimit:auth:register", limit: 5, windowSeconds: 3600 },
+  login: { keyPrefix: "okkhor:ratelimit:auth:login", limit: 10, windowSeconds: 300, onStoreFailure: "fail-closed" },
+  loginAccount: { keyPrefix: "okkhor:ratelimit:auth:login-account", limit: 10, windowSeconds: 300, onStoreFailure: "fail-closed" },
+  register: { keyPrefix: "okkhor:ratelimit:auth:register", limit: 5, windowSeconds: 3600, onStoreFailure: "fail-closed" },
   passwordChange: {
     keyPrefix: "okkhor:ratelimit:auth:password-change",
     limit: 5,
     windowSeconds: 900,
+    onStoreFailure: "fail-closed",
   },
-  refresh: {
-    keyPrefix: "okkhor:ratelimit:auth:refresh",
-    limit: 30,
-    windowSeconds: 300,
+  // 2d flips the last `degrade` scope to `fail-closed` (audit L5): an outage must not lift the
+  // token-endpoint throttle. Task 9 keys it by session, so the budget is 60/5 min.
+  refresh: { keyPrefix: "okkhor:ratelimit:auth:refresh", limit: 60, windowSeconds: 300, onStoreFailure: "fail-closed" },
+  // The request window is the resend cooldown, so a member cannot spam codes for one account while an
+  // unknown device is trying to sign in (2d spec §6.5, §6.7).
+  loginStepUpRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:login-stepup-request",
+    limit: 5,
+    windowSeconds: LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The short 6-digit step-up code needs a brute-force floor; the window matches the handle lifetime
+  // (LOGIN_STEPUP_MAX_AGE_SECONDS) so the code cannot be exhausted inside its validity.
+  loginStepUpConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:login-stepup-confirm",
+    limit: 10,
+    windowSeconds: LOGIN_STEPUP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
   },
   passwordResetRequest: {
     keyPrefix: "okkhor:ratelimit:auth:password-reset",
     limit: 5,
     windowSeconds: 3600,
+    onStoreFailure: "fail-closed",
   },
   // The short 6-digit reset code needs a brute-force floor; the window matches the code lifetime
   // (PASSWORD_RESET_MAX_AGE_SECONDS), so a code cannot be exhausted inside its validity
@@ -35,6 +63,37 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:password-reset-confirm",
     limit: 10,
     windowSeconds: PASSWORD_RESET_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The resend window is the cooldown itself, so a member cannot spam new codes for one address.
+  emailVerifyRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:email-verify-request",
+    limit: 5,
+    windowSeconds: EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The short 6-digit code needs a brute-force floor; the window matches the code lifetime, so a code
+  // cannot be exhausted inside its validity (`password-reset-delivery-slice.md` §7, §9).
+  emailVerifyConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:email-verify-confirm",
+    limit: 10,
+    windowSeconds: EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The resend window is the cooldown itself, so a member cannot spam new codes for one number.
+  phoneVerifyRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:phone-verify-request",
+    limit: 5,
+    windowSeconds: PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  // The short 6-digit code needs a brute-force floor; the window matches the code lifetime, so a code
+  // cannot be exhausted inside its validity (2c §6.2, §6.3).
+  phoneVerifyConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:phone-verify-confirm",
+    limit: 10,
+    windowSeconds: PHONE_VERIFICATION_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
   },
 } as const;
 
@@ -50,10 +109,12 @@ function buildKey(keyPrefix: string, identifier: string) {
   return `${keyPrefix}:${digest}`;
 }
 
+const AUTH_STORE_FAILURE_MESSAGE = "Authentication is temporarily unavailable. Please try again later.";
+
 /**
  * Counts one attempt for the scope and throws a 429 when the window budget is spent.
- * If the ephemeral store is unavailable the request is allowed through: losing the
- * store must degrade behaviour rather than fail it (ADR-005).
+ * When the ephemeral store is unreachable, a `fail-closed` scope refuses the request (audit L5); a
+ * `degrade` scope is allowed through, per ADR-005.
  */
 export async function enforceAuthRateLimit(scope: AuthRateLimitScope, identifier: string) {
   const rule = AUTH_RATE_LIMITS[scope];
@@ -62,11 +123,35 @@ export async function enforceAuthRateLimit(scope: AuthRateLimitScope, identifier
 
   try {
     count = await getEphemeralStore().increment(buildKey(rule.keyPrefix, identifier), rule.windowSeconds);
-  } catch {
+  } catch (error) {
+    if (rule.onStoreFailure === "fail-closed") {
+      console.error(`[auth] Rate-limit store unavailable for the ${scope} scope.`, error);
+
+      throw new AuthError(AUTH_STORE_FAILURE_MESSAGE, "AUTH_RATE_LIMITED", 429);
+    }
+
     return;
   }
 
   if (count > rule.limit) {
     throw new AuthError("Too many attempts. Please try again later.", "AUTH_RATE_LIMITED", 429);
   }
+}
+
+/** How many failed `login_stepup` confirms burn the step-up handle (2d §6.5). */
+const LOGIN_STEPUP_MAX_FAILED_ATTEMPTS = 5;
+
+/**
+ * Counts a failed `login_stepup` confirm against one signed handle (2d §6.5). Once
+ * `LOGIN_STEPUP_MAX_FAILED_ATTEMPTS` misses accumulate, the handle is burned and the caller must
+ * start a fresh sign-in; the `loginStepUpConfirm` scope (10 / code lifetime) is the coarse per-client
+ * floor above this. The handle is hashed before it reaches the keyspace, like every other identifier.
+ */
+export async function recordLoginStepUpFailure(stepUpToken: string): Promise<boolean> {
+  const count = await getEphemeralStore().increment(
+    buildKey("okkhor:auth:stepup-fail", stepUpToken),
+    LOGIN_STEPUP_MAX_AGE_SECONDS,
+  );
+
+  return count >= LOGIN_STEPUP_MAX_FAILED_ATTEMPTS;
 }

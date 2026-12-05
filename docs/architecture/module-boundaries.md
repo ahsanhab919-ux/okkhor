@@ -82,8 +82,8 @@ src/modules/identity/
                   postgres-auth-repository.ts
   api/            auth-http.ts        (cookie + error helpers)
   client/         session-client.ts   ("use client" session fetch helpers)
-  ui/             auth-page-shell.tsx, phone-auth-flow.tsx,
-                  credential-auth-panel.tsx, protected-workspace-shell.tsx,
+  ui/             auth-page-shell.tsx, credential-auth-panel.tsx,
+                  protected-workspace-shell.tsx,
                   profile-card.tsx      (server-safe member header)
                   email-settings-form.tsx (owner-only account-email island on /profile)
                   security-workbench.tsx (the active-sessions + change-password island on /settings/security)

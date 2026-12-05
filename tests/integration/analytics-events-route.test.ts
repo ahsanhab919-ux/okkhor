@@ -8,7 +8,7 @@ import { POST as checkoutRoute } from "@/app/api/payments/checkout/route";
 import { POST as webhookRoute } from "@/app/api/payments/webhooks/[provider]/route";
 import { countEventsByName } from "@/src/modules/analytics/application/analytics-service";
 import { getAnalyticsStore, resetAnalyticsStoreForTesting } from "@/src/modules/analytics/infrastructure/analytics-store";
-import { registerUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
@@ -33,7 +33,8 @@ function eventRequest(body: unknown, token?: string) {
 
 async function learnerToken() {
   return (
-    await registerUser({
+    await provisionUser({
+      email: "member-01710000020@example.com",
       phoneNumber: "01710000020",
       displayName: "Viewer",
       password: "Okkhor2026",

@@ -121,6 +121,11 @@ describe("media schemas", () => {
     expect(updateAssetSchema.safeParse({ tags: ["archaeology"] }).success).toBe(true);
     expect(updateAssetSchema.safeParse({ kind: "not-a-kind" }).success).toBe(false);
   });
+
+  it("caps each tag at 50 characters", () => {
+    expect(updateAssetSchema.safeParse({ tags: ["x".repeat(50)] }).success).toBe(true);
+    expect(updateAssetSchema.safeParse({ tags: ["x".repeat(51)] }).success).toBe(false);
+  });
 });
 
 describe("media configuration", () => {
@@ -240,6 +245,16 @@ describe("sigv4 presigning", () => {
 
     expect(deleteUrl).not.toBe(presignS3Url(input));
   });
+
+  it("signs content-type and content-disposition when they are supplied", () => {
+    const url = presignS3Url({
+      ...input,
+      contentType: "video/mp4",
+      contentDisposition: 'inline; filename="clip.mp4"',
+    });
+
+    expect(url).toContain("X-Amz-SignedHeaders=content-disposition%3Bcontent-type%3Bhost");
+  });
 });
 
 describe("media service", () => {
@@ -272,6 +287,18 @@ describe("media service", () => {
     expect(result.uploads).toHaveLength(2);
     expect(result.uploads[0]).toMatchObject({ assetId: result.assets[0].id, objectKey: result.assets[0].objectKey });
     expect(result.uploads[0].uploadUrl.startsWith("memory://")).toBe(true);
+  });
+
+  it("binds a signature-scoped content disposition onto each upload ticket", async () => {
+    const result = await createBatch(admin, {
+      files: [
+        { filename: "clip.mp4", contentType: "video/mp4", sizeBytes: 1024 },
+        { filename: "paper.pdf", contentType: "application/pdf", sizeBytes: 2048 },
+      ],
+    });
+
+    expect(result.uploads[0].contentDisposition).toBe('inline; filename="clip.mp4"');
+    expect(result.uploads[1].contentDisposition).toBe('attachment; filename="paper.pdf"');
   });
 
   it("refuses a file over the configured ceiling", async () => {

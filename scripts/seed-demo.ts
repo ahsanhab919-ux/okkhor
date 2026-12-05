@@ -295,9 +295,21 @@ function isoOffsetDays(days: number): string {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 }
 
+/**
+ * A published `members_only` episode (audit F1). The demo set otherwise ships only `free` episodes,
+ * so the paid content-lock path could not be exercised in dev: a free/anonymous viewer sees the
+ * lock on `/archive/{researchItemId}` while an active member can watch it end to end.
+ */
+const DEMO_GATED_EPISODE_ID = "2b3c4d5e-6f70-4a81-9b02-c3d4e5f60719";
+const DEMO_GATED_VIDEO_URL =
+  process.env.SEED_EPISODE_VIDEO_URL?.trim() || "/media/first-episode.mp4";
+const DEMO_GATED_CAPTIONS_EN = "/captions/first-episode.en.vtt";
+const DEMO_GATED_CAPTIONS_BN = "/captions/first-episode.bn.vtt";
+
 export async function seedDemo(): Promise<{
   users: number;
   monographs: number;
+  episodes: number;
   sessions: number;
   threads: number;
 }> {
@@ -310,20 +322,21 @@ export async function seedDemo(): Promise<{
   for (const user of DEMO_USERS) {
     const res = await pool.query<{ id: string }>(
       `INSERT INTO auth_users (
-         id, phone_number, email, display_name, locale, roles,
+         id, email, email_verified_at, phone_number, display_name, locale, roles,
          created_at, updated_at, password_updated_at, password_hash
-       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $7, $7, $8)
-       ON CONFLICT (phone_number) DO UPDATE SET
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $8, $8, $9)
+       ON CONFLICT (email) DO UPDATE SET
+         phone_number = EXCLUDED.phone_number,
          display_name = EXCLUDED.display_name,
-         email = EXCLUDED.email,
          locale = EXCLUDED.locale,
          roles = EXCLUDED.roles,
          updated_at = EXCLUDED.updated_at
        RETURNING id`,
       [
         user.id,
-        user.phoneNumber,
         user.email,
+        now,
+        user.phoneNumber,
         user.displayName,
         user.locale,
         JSON.stringify(user.roles),
@@ -411,6 +424,66 @@ export async function seedDemo(): Promise<{
         item.status === "published" ? miriamId : null,
         publishedAt,
       ],
+    );
+  }
+
+  // One published members_only episode, linked to the first monograph, so the paid content-lock
+  // path is exercisable: free/anonymous viewers see the lock, active members can watch it.
+  const gatedItemId = DEMO_MONOGRAPHS[0].id;
+  const episodeTs = isoOffsetDays(-3);
+
+  await pool.query(
+    `INSERT INTO episodes (
+       id, research_item_id, title, narration_language, video_provider, video_reference,
+       duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
+       approved_by, published_at, reviewed_at, created_at, updated_at
+     ) VALUES (
+       $1, $2, $3, 'en', 'url', $4,
+       15, 'members_only', 'published', $5, $6, $7, $8,
+       $9, $10::timestamptz, $10::timestamptz, $10::timestamptz, $10::timestamptz
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       research_item_id = EXCLUDED.research_item_id,
+       title = EXCLUDED.title,
+       video_provider = EXCLUDED.video_provider,
+       video_reference = EXCLUDED.video_reference,
+       duration_seconds = EXCLUDED.duration_seconds,
+       access_level = EXCLUDED.access_level,
+       status = EXCLUDED.status,
+       discipline = EXCLUDED.discipline,
+       notes_en = EXCLUDED.notes_en,
+       notes_bn = EXCLUDED.notes_bn,
+       editorial_brief = EXCLUDED.editorial_brief,
+       approved_by = EXCLUDED.approved_by,
+       published_at = EXCLUDED.published_at,
+       reviewed_at = EXCLUDED.reviewed_at,
+       updated_at = EXCLUDED.updated_at`,
+    [
+      DEMO_GATED_EPISODE_ID,
+      gatedItemId,
+      "Members' Deep Dive: Reading the Vellum Under Multispectral Light",
+      DEMO_GATED_VIDEO_URL,
+      "Manuscript Studies",
+      "A members-only walkthrough of the multispectral imaging pipeline behind the monograph: raking-light capture, folio flattening, and the vowel-ligature reconstructions the paper's claims rest on.",
+      "দশম-একাদশ শতাব্দীর তালপাতার পুঁথিতে মাল্টিস্পেকট্রাল ইমেজিং প্রয়োগের ধাপে ধাপে বিশ্লেষণ — আলো-ছায়া ক্যাপচার, পুঁথি সমতলকরণ থেকে গবেষণাপত্রে বর্ণিত স্বরবর্ণের যুক্তাক্ষর পুনর্গঠন পর্যন্ত সদস্যদের জন্য বিশেষ আলোচনা।",
+      "Findings: multispectral capture resolves vowel ligatures invisible to the naked eye. Why it matters: it makes the monograph's vowel-shift claims auditable. What remains uncertain: how far the scribal hand diverges between the Varendra and Vanga regions.",
+      miriamId,
+      episodeTs,
+    ],
+  );
+
+  await pool.query("DELETE FROM episode_caption_tracks WHERE episode_id = $1", [
+    DEMO_GATED_EPISODE_ID,
+  ]);
+
+  for (const [language, reference] of [
+    ["en", DEMO_GATED_CAPTIONS_EN],
+    ["bn", DEMO_GATED_CAPTIONS_BN],
+  ] as const) {
+    await pool.query(
+      `INSERT INTO episode_caption_tracks (episode_id, language, asset_id, provider_reference)
+       VALUES ($1, $2, NULL, $3)`,
+      [DEMO_GATED_EPISODE_ID, language, reference],
     );
   }
 
@@ -667,6 +740,7 @@ export async function seedDemo(): Promise<{
   return {
     users: DEMO_USERS.length,
     monographs: DEMO_MONOGRAPHS.length,
+    episodes: 1,
     sessions: demoSessions.length,
     threads: demoThreads.length,
   };
@@ -676,7 +750,7 @@ if (require.main === module) {
   seedDemo()
     .then((summary) => {
       console.log(
-        `Seeded Okkhor demo dataset: ${summary.users} users (3 scholars + 1 learner), ${summary.monographs} monographs (12 published + 2 review queue), ${summary.sessions} upcoming sessions, ${summary.threads} discussions.`,
+        `Seeded Okkhor demo dataset: ${summary.users} users (3 scholars + 1 learner), ${summary.monographs} monographs (12 published + 2 review queue), ${summary.episodes} members-only episode, ${summary.sessions} upcoming sessions, ${summary.threads} discussions.`,
       );
     })
     .catch((error: unknown) => {

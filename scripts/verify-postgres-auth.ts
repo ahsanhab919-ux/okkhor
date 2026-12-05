@@ -35,7 +35,7 @@ const EXPECTED_TABLES = [
   "schema_migrations",
   "auth_users",
   "auth_sessions",
-  "auth_password_resets",
+  "auth_verification_codes",
   "content_items",
   "scholar_verifications",
   "community_threads",
@@ -141,9 +141,10 @@ async function verifyConnectionReuse(pool: Pool) {
 
 async function verifyCrudAndTransactions(pool: Pool) {
   const verificationId = `verify-${randomUUID()}`;
+  const email = `verify-${randomUUID()}@example.com`;
   const phoneNumber = `+88019${Date.now().toString().slice(-8)}`;
   const sessionId = `session-${randomUUID()}`;
-  const resetId = `reset-${randomUUID()}`;
+  const codeId = `code-${randomUUID()}`;
   const now = new Date().toISOString();
   const later = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
@@ -151,14 +152,15 @@ async function verifyCrudAndTransactions(pool: Pool) {
     await pool.query(
       `
         INSERT INTO auth_users (
-          id, phone_number, display_name, locale, roles, created_at, updated_at, password_updated_at, password_hash
-        ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)
+          id, email, email_verified_at, phone_number, display_name, locale, roles,
+          created_at, updated_at, password_updated_at, password_hash
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
       `,
-      [verificationId, phoneNumber, "Verification User", "en-BD", JSON.stringify(["learner"]), now, now, now, "hash"],
+      [verificationId, email, now, phoneNumber, "Verification User", "en-BD", JSON.stringify(["learner"]), now, now, now, "hash"],
     );
 
-    const insertedUser = await pool.query<{ id: string; phone_number: string }>(
-      "SELECT id, phone_number FROM auth_users WHERE id = $1",
+    const insertedUser = await pool.query<{ id: string; email: string }>(
+      "SELECT id, email FROM auth_users WHERE id = $1",
       [verificationId],
     );
 
@@ -169,19 +171,19 @@ async function verifyCrudAndTransactions(pool: Pool) {
     await pool.query(
       `
         INSERT INTO auth_sessions (
-          id, user_id, refresh_token_hash, created_at, expires_at
-        ) VALUES ($1, $2, $3, $4, $5)
+          id, user_id, family_id, refresh_token_hash, created_at, last_seen_at, expires_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
       `,
-      [sessionId, verificationId, "refresh-hash", now, later],
+      [sessionId, verificationId, sessionId, "refresh-hash", now, now, later],
     );
 
     await pool.query(
       `
-        INSERT INTO auth_password_resets (
-          id, user_id, token_hash, created_at, expires_at
-        ) VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO auth_verification_codes (
+          id, user_id, purpose, destination, code_hash, created_at, expires_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
       `,
-      [resetId, verificationId, "token-hash", now, later],
+      [codeId, verificationId, "password_reset", email, "code-hash", now, later],
     );
 
     const client = await pool.connect();
@@ -216,7 +218,7 @@ async function verifyCrudAndTransactions(pool: Pool) {
       throw new Error("Transaction rollback verification failed.");
     }
   } finally {
-    await pool.query("DELETE FROM auth_password_resets WHERE id = $1", [resetId]);
+    await pool.query("DELETE FROM auth_verification_codes WHERE id = $1", [codeId]);
     await pool.query("DELETE FROM auth_sessions WHERE id = $1", [sessionId]);
     await pool.query("DELETE FROM auth_users WHERE id = $1", [verificationId]);
   }

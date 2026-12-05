@@ -19,17 +19,29 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const episodeId = randomUUID();
   const taskId = `pg-task-${randomUUID()}`;
   const suffix = Date.now().toString().slice(-6);
+  const scholarEmail = `scholar-${suffix}@pg.example.com`;
+  const adminEmail = `admin-${suffix}@pg.example.com`;
   const scholarPhone = `+8801712${suffix}`;
   const adminPhone = `+8801812${suffix}`;
 
   afterAll(async () => {
+    if (!HAS_POSTGRES) {
+      return;
+    }
+
     const pool = getSharedPostgresPool();
-    await pool.query("DELETE FROM admin_tasks WHERE id = $1", [taskId]);
-    await pool.query("DELETE FROM episodes WHERE id = $1", [episodeId]);
-    await pool.query("DELETE FROM episode_publishers WHERE user_id = $1", [adminId]);
-    await pool.query("DELETE FROM content_items WHERE id = $1", [contentId]);
-    await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [[scholarId, adminId]]);
-    await closeSharedPostgresPool();
+    // episodes.approved_by, episode_publishers.granted_by and membership_payments.user_id reference
+    // auth_users, and episodes.research_item_id references content_items, all without ON DELETE, so
+    // the dependents must be removed before the rows they point at.
+    await pool.query("DELETE FROM episode_publishers");
+    await pool.query("DELETE FROM episodes");
+    await pool.query("DELETE FROM content_items");
+    await pool.query("DELETE FROM membership_payments");
+    await pool.query("DELETE FROM memberships");
+    await pool.query("DELETE FROM auth_verification_codes");
+    await pool.query("DELETE FROM auth_devices");
+    await pool.query("DELETE FROM auth_sessions");
+    await pool.query("DELETE FROM auth_users");
   });
 
   it("persists users and filters scholars via GIN-indexed JSONB roles query", async () => {
@@ -38,6 +50,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     await authRepo.createUser({
       id: scholarId,
+      email: scholarEmail,
+      emailVerifiedAt: now,
       phoneNumber: scholarPhone,
       displayName: "Dr. Postgres Scholar",
       locale: "bn-BD",
@@ -50,6 +64,8 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     await authRepo.createUser({
       id: adminId,
+      email: adminEmail,
+      emailVerifiedAt: now,
       phoneNumber: adminPhone,
       displayName: "Pure Admin Account",
       locale: "en-BD",
@@ -60,12 +76,37 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
       passwordHash: "$2a$04$testtesttesttesttesttesttesttesttesttesttesttesttestt",
     });
 
-    const fetched = await authRepo.getUserByPhone(scholarPhone);
+    const fetched = await authRepo.getUserByEmail(scholarEmail);
     expect(fetched?.id).toBe(scholarId);
+
+    const byPhone = await authRepo.getUserByPhone(scholarPhone);
+    expect(byPhone?.id).toBe(scholarId);
 
     const scholars = await authRepo.listUsersByRole("scholar", { limit: 50 });
     expect(scholars.some((u) => u.id === scholarId)).toBe(true);
     expect(scholars.some((u) => u.id === adminId)).toBe(false);
+  });
+
+  it("round-trips a verification code through PostgresAuthRepository", async () => {
+    const authRepo = getPostgresAuthRepository();
+    const now = new Date().toISOString();
+    const codeId = `pg-code-${randomUUID()}`;
+
+    await authRepo.createVerificationCode({
+      id: codeId,
+      userId: scholarId,
+      purpose: "email_verify",
+      destination: scholarEmail,
+      codeHash: "code-hash",
+      createdAt: now,
+      expiresAt: now,
+    });
+
+    const latest = await authRepo.getLatestVerificationCode(scholarId, "email_verify");
+    expect(latest?.id).toBe(codeId);
+
+    const byHash = await authRepo.getVerificationCodeByHash("code-hash", "email_verify");
+    expect(byHash?.id).toBe(codeId);
   });
 
   it("persists published research items and searches them via PostgresSearchRepository", async () => {
@@ -89,6 +130,10 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     const published = await contentRepo.listPublishedItems({ limit: 50 });
     expect(published.items.some((item) => item.id === contentId)).toBe(true);
+
+    const scoped = await contentRepo.listItems({ kind: "author", authorId: scholarId });
+    expect(scoped.some((item) => item.id === contentId)).toBe(true);
+    expect(scoped.every((item) => item.authorId === scholarId)).toBe(true);
 
     const byTag = await searchRepo.searchDocuments({
       tokens: ["sedimentology"],
@@ -177,5 +222,67 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
 
     await episodeRepo.grantPublisher(adminId, adminId);
     expect(await episodeRepo.isPublisher(adminId)).toBe(true);
+  });
+
+  it("round-trips a session family and a bound device", async () => {
+    const repository = getPostgresAuthRepository();
+    const now = new Date().toISOString();
+    await repository.createUser({
+      id: "pg-user-1",
+      email: "pg-family@example.com",
+      displayName: "PG Family",
+      passwordUpdatedAt: now,
+      passwordHash: "x",
+      roles: ["learner"],
+      locale: "bn-BD",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await repository.createDevice({
+      id: "pg-device-1",
+      userId: "pg-user-1",
+      deviceHash: "pg-hash-1",
+      createdAt: now,
+      lastSeenAt: now,
+    });
+
+    await repository.createSession({
+      id: "pg-session-1",
+      userId: "pg-user-1",
+      familyId: "pg-family-1",
+      deviceId: "pg-device-1",
+      refreshTokenHash: "pg-token-hash",
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    const loaded = await repository.getSessionById("pg-session-1");
+    expect(loaded?.familyId).toBe("pg-family-1");
+    expect(loaded?.deviceId).toBe("pg-device-1");
+
+    const live = (await repository.getSessionById("pg-session-1"))!;
+    live.rotatedAt = new Date().toISOString();
+    await expect(repository.rotateSession(live)).resolves.toBe(true);
+    await expect(repository.rotateSession(live)).resolves.toBe(false);
+
+    await repository.createSession({
+      id: "pg-session-2",
+      userId: "pg-user-1",
+      familyId: "pg-family-1",
+      parentSessionId: "pg-session-1",
+      refreshTokenHash: "pg-token-hash-2",
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    await repository.revokeSessionsByFamilyId("pg-family-1", "family_reuse");
+    expect((await repository.getSessionById("pg-session-2"))?.revokeReason).toBe("family_reuse");
+
+    expect(await repository.getDeviceByUserAndHash("pg-user-1", "pg-hash-1")).toBeDefined();
+    await repository.deleteDevice("pg-device-1");
+    expect(await repository.getDeviceById("pg-device-1")).toBeUndefined();
   });
 });

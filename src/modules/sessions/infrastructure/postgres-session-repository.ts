@@ -15,13 +15,13 @@ type PostgresSessionRow = {
   research_item_id: string;
   title: string;
   description: string;
-  scheduled_at: string;
+  scheduled_at: Date | string;
   duration_minutes: number;
   location: string;
   status: string;
-  created_at: string;
-  updated_at: string;
-  cancelled_at: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  cancelled_at: Date | string | null;
 };
 
 type PostgresSessionSummaryRow = PostgresSessionRow & {
@@ -33,12 +33,25 @@ type PostgresRsvpRow = {
   session_id: string;
   member_id: string;
   status: string;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 declare global {
   var __okkhorPostgresSessionRepository: SessionRepository | undefined;
+}
+
+/** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
+function toIso(value: Date | string | null): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function toIsoRequired(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 function mapSessionRow(row: PostgresSessionRow): JournalClubSession {
@@ -48,13 +61,13 @@ function mapSessionRow(row: PostgresSessionRow): JournalClubSession {
     researchItemId: row.research_item_id,
     title: row.title,
     description: row.description,
-    scheduledAt: row.scheduled_at,
+    scheduledAt: toIsoRequired(row.scheduled_at),
     durationMinutes: row.duration_minutes,
     location: row.location,
     status: row.status as SessionStatus,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    cancelledAt: row.cancelled_at ?? undefined,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+    cancelledAt: toIso(row.cancelled_at),
   };
 }
 
@@ -64,8 +77,8 @@ function mapRsvpRow(row: PostgresRsvpRow): SessionRsvp {
     sessionId: row.session_id,
     memberId: row.member_id,
     status: row.status as SessionRsvp["status"],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
   };
 }
 
