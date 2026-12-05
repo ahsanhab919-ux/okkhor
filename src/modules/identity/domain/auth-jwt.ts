@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ADMIN_TOTP_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
   getAuthSecret,
@@ -120,6 +121,46 @@ export async function verifyStepUpToken(token: string): Promise<{ userId: string
   }
 
   return { userId: payload.sub };
+}
+
+const ADMIN_TOTP_TOKEN_TYPE = "admin_totp";
+
+/**
+ * Mints the short-lived admin TOTP handle (WP-C, C8): a signed JWT carrying only the user id. It is
+ * deliberately distinct from the member step-up handle so an admin handle cannot be redeemed at the
+ * member step-up endpoint and vice-versa (`2026-12-05-admin-signin-hardening-design.md` §3 C8).
+ */
+export async function signAdminTotpToken(userId: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    jwt.sign(
+      { type: ADMIN_TOTP_TOKEN_TYPE },
+      getAuthSecret(),
+      { algorithm: "HS256", subject: userId, expiresIn: ADMIN_TOTP_MAX_AGE_SECONDS },
+      (error, token) => {
+        if (error || !token) {
+          reject(error ?? new Error("Could not sign the admin TOTP token."));
+          return;
+        }
+
+        resolve(token);
+      },
+    );
+  });
+}
+
+/** Verifies the admin TOTP handle and returns its subject; throws on a bad signature, expiry, or type. */
+export async function verifyAdminTotpToken(token: string): Promise<{ userId: string }> {
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecretKey(), { algorithms: ["HS256"] });
+
+    if (payload.type !== ADMIN_TOTP_TOKEN_TYPE || typeof payload.sub !== "string") {
+      throw new AuthError("The admin verification handle is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+
+    return { userId: payload.sub };
+  } catch {
+    throw new AuthError("The admin verification handle is invalid or expired.", "AUTH_TOKEN_INVALID", 401);
+  }
 }
 
 export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenClaims> {

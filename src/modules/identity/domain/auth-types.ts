@@ -155,6 +155,52 @@ export type VerificationCodeRecord = {
   usedAt?: string;
 };
 
+/**
+ * An administrator's authenticator enrolment and replay guard (WP-C, C5/C11). `secretCiphertext` is
+ * the AES-256-GCM `iv:tag:ciphertext` blob; `confirmedAt` stays unset until the member proves a live
+ * code, and `lastUsedStep` records the last TOTP step spent so a code cannot be replayed
+ * (`2026-12-05-admin-signin-hardening-design.md` §5).
+ */
+export type TotpCredentialRecord = {
+  userId: string;
+  secretCiphertext: string;
+  confirmedAt?: string;
+  lastUsedStep?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** A single-use recovery code, stored only as a hash; `usedAt` marks it spent (WP-C, C6). */
+export type RecoveryCodeRecord = {
+  id: string;
+  userId: string;
+  codeHash: string;
+  usedAt?: string;
+  createdAt: string;
+};
+
+/** The admin sign-in events the audit trail records (WP-C, C7). */
+export type AdminAuditEvent =
+  | "password_ok"
+  | "totp_enroll_started"
+  | "totp_enrolled"
+  | "totp_success"
+  | "totp_failure"
+  | "recovery_success"
+  | "recovery_failure"
+  | "totp_reset";
+
+/** One row of the queryable admin authn audit trail (WP-C, C7/C10). */
+export type AdminAuditRecord = {
+  id: string;
+  userId?: string;
+  event: AdminAuditEvent;
+  ip?: string;
+  userAgent?: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
 export type AuthTokens = {
   accessToken: string;
   refreshToken: string;
@@ -191,6 +237,9 @@ export type AuthStore = {
   sessionsById: Map<string, AuthSessionRecord>;
   verificationCodeById: Map<string, VerificationCodeRecord>;
   devicesById: Map<string, AuthDeviceRecord>;
+  totpCredentialsByUserId: Map<string, TotpCredentialRecord>;
+  recoveryCodesByUserId: Map<string, RecoveryCodeRecord[]>;
+  adminAudit: AdminAuditRecord[];
 };
 
 export type AuthRepository = {
@@ -232,4 +281,20 @@ export type AuthRepository = {
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;
   deleteDevicesByUserId(userId: string, exceptDeviceId?: string): Promise<void>;
+  /** The admin authenticator credential for a user, confirmed or pending (WP-C). */
+  getTotpCredential(userId: string): Promise<TotpCredentialRecord | undefined>;
+  /** Insert or replace the admin authenticator credential for a user (WP-C). */
+  upsertTotpCredential(record: TotpCredentialRecord): Promise<void>;
+  /** Every recovery code a user holds, spent or not (WP-C). */
+  getRecoveryCodesByUserId(userId: string): Promise<RecoveryCodeRecord[]>;
+  /** Mint a fresh batch of recovery codes, replacing nothing on its own (WP-C). */
+  createRecoveryCodes(records: RecoveryCodeRecord[]): Promise<void>;
+  /** Mark one recovery code spent; returns whether an unused row was stamped (WP-C). */
+  consumeRecoveryCode(id: string, usedAt: string): Promise<boolean>;
+  /** Remove every recovery code a user holds, used when re-enrolling (WP-C). */
+  deleteRecoveryCodesByUserId(userId: string): Promise<void>;
+  /** Append one admin authn audit row (best-effort at the call site) (WP-C). */
+  createAdminAudit(record: AdminAuditRecord): Promise<void>;
+  /** The admin authn audit trail, newest-first, optionally scoped to a user (WP-C). */
+  listAdminAudit(options?: { limit?: number; userId?: string }): Promise<AdminAuditRecord[]>;
 };

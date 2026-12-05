@@ -16,6 +16,17 @@ export const DEVICE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
 export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
 
+/**
+ * The admin second factor (WP-C, decision C8): a dedicated handle cookie and JWT type, separate from
+ * the member `okkhor_stepup`, so an admin handle cannot be redeemed at the member step-up endpoint and
+ * vice-versa. The handle lifetime matches the member step-up window, and five wrong codes burn it.
+ */
+export const ADMIN_TOTP_TOKEN_COOKIE = "okkhor_admin_totp";
+export const ADMIN_TOTP_MAX_AGE_SECONDS = 600;
+export const ADMIN_TOTP_MAX_FAILED_ATTEMPTS = 5;
+/** How many single-use recovery codes enrolment mints (decision C6). */
+export const ADMIN_RECOVERY_CODE_COUNT = 10;
+
 function readPositiveInt(name: string, fallback: number): number {
   const parsed = Number.parseInt(process.env[name] ?? "", 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;

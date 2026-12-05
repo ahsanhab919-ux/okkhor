@@ -141,6 +141,31 @@ export const loginStepUpConfirmSchema = z.object({
     ),
 });
 
+/**
+ * The admin TOTP confirm behind `POST /api/auth/admin/totp` and `POST /api/auth/admin/totp/enroll`
+ * (WP-C, C2): the current authenticator code. The account comes from the signed admin TOTP handle,
+ * never the body.
+ */
+export const adminTotpCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(new RegExp(`^\\d{6}$`), "Enter the 6-digit authenticator code."),
+});
+
+/**
+ * The admin recovery redeem behind `POST /api/auth/admin/recovery` (WP-C, C12): a formatted
+ * `XXXXX-XXXXX` code, normalized (uppercase, non-alphanumerics stripped) before it is hashed and
+ * compared, so `abcde-fghij` and `ABCDE FGHIJ` redeem identically.
+ */
+export const adminRecoveryCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(6, "Enter a recovery code.")
+    .max(32, "Enter a recovery code."),
+});
+
 /** The owner-only email edit: a valid address sets it, an empty string clears it. */
 export const profileEmailUpdateSchema = z.object({
   email: optionalEmailSchema,
@@ -196,3 +221,5 @@ export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
 export type PhoneEnrollmentInput = z.infer<typeof phoneEnrollmentSchema>;
 export type PhoneVerificationConfirmInput = z.infer<typeof phoneVerificationConfirmSchema>;
 export type LoginStepUpConfirmInput = z.infer<typeof loginStepUpConfirmSchema>;
+export type AdminTotpCodeInput = z.infer<typeof adminTotpCodeSchema>;
+export type AdminRecoveryCodeInput = z.infer<typeof adminRecoveryCodeSchema>;

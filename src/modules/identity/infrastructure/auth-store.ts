@@ -1,7 +1,10 @@
 import type {
+  AdminAuditRecord,
   AuthRepository,
   AuthSessionRecord,
   AuthStore,
+  RecoveryCodeRecord,
+  TotpCredentialRecord,
   UserRecord,
   VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
@@ -18,6 +21,9 @@ function createStore(): AuthStore {
     sessionsById: new Map(),
     verificationCodeById: new Map(),
     devicesById: new Map(),
+    totpCredentialsByUserId: new Map(),
+    recoveryCodesByUserId: new Map(),
+    adminAudit: [],
   };
 }
 
@@ -180,6 +186,53 @@ function createMemoryAuthRepository(): AuthRepository {
     },
     async updateVerificationCode(record) {
       getAuthStore().verificationCodeById.set(record.id, record);
+    },
+    async getTotpCredential(userId) {
+      const credential = getAuthStore().totpCredentialsByUserId.get(userId);
+
+      return credential ? { ...credential } : undefined;
+    },
+    async upsertTotpCredential(record) {
+      getAuthStore().totpCredentialsByUserId.set(record.userId, { ...record });
+    },
+    async getRecoveryCodesByUserId(userId) {
+      return [...(getAuthStore().recoveryCodesByUserId.get(userId) ?? [])];
+    },
+    async createRecoveryCodes(records) {
+      const store = getAuthStore();
+
+      for (const record of records) {
+        const existing = store.recoveryCodesByUserId.get(record.userId) ?? [];
+        existing.push({ ...record });
+        store.recoveryCodesByUserId.set(record.userId, existing);
+      }
+    },
+    async consumeRecoveryCode(id, usedAt) {
+      for (const codes of getAuthStore().recoveryCodesByUserId.values()) {
+        const match = codes.find((code) => code.id === id && !code.usedAt);
+
+        if (match) {
+          match.usedAt = usedAt;
+          return true;
+        }
+      }
+
+      return false;
+    },
+    async deleteRecoveryCodesByUserId(userId) {
+      getAuthStore().recoveryCodesByUserId.delete(userId);
+    },
+    async createAdminAudit(record) {
+      getAuthStore().adminAudit.push({ ...record });
+    },
+    async listAdminAudit(options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+
+      return getAuthStore()
+        .adminAudit.filter((record) => (options?.userId ? record.userId === options.userId : true))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((record) => ({ ...record }));
     },
   };
 }

@@ -1,10 +1,14 @@
 import type { Pool } from "pg";
 
 import type {
+  AdminAuditEvent,
+  AdminAuditRecord,
   AuthDeviceRecord,
   AuthRepository,
   AuthSessionRecord,
+  RecoveryCodeRecord,
   SessionRevokeReason,
+  TotpCredentialRecord,
   UserRole,
   UserRecord,
   VerificationCodeRecord,
@@ -66,6 +70,34 @@ type PostgresVerificationCodeRow = {
   created_at: Date | string;
   expires_at: Date | string;
   used_at: Date | string | null;
+};
+
+type PostgresTotpCredentialRow = {
+  user_id: string;
+  secret_ciphertext: string;
+  confirmed_at: Date | string | null;
+  /** `bigint`, which the `pg` driver returns as a string. */
+  last_used_step: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+};
+
+type PostgresRecoveryCodeRow = {
+  id: string;
+  user_id: string;
+  code_hash: string;
+  used_at: Date | string | null;
+  created_at: Date | string;
+};
+
+type PostgresAdminAuditRow = {
+  id: string;
+  user_id: string | null;
+  event: AdminAuditEvent;
+  ip: string | null;
+  user_agent: string | null;
+  metadata: Record<string, unknown> | null;
+  created_at: Date | string;
 };
 
 declare global {
@@ -146,6 +178,39 @@ function mapVerificationCodeRow(row: PostgresVerificationCodeRow): VerificationC
     createdAt: toIsoRequired(row.created_at),
     expiresAt: toIsoRequired(row.expires_at),
     usedAt: toIso(row.used_at),
+  };
+}
+
+function mapTotpCredentialRow(row: PostgresTotpCredentialRow): TotpCredentialRecord {
+  return {
+    userId: row.user_id,
+    secretCiphertext: row.secret_ciphertext,
+    confirmedAt: toIso(row.confirmed_at),
+    lastUsedStep: row.last_used_step === null ? undefined : Number(row.last_used_step),
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+  };
+}
+
+function mapRecoveryCodeRow(row: PostgresRecoveryCodeRow): RecoveryCodeRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    codeHash: row.code_hash,
+    usedAt: toIso(row.used_at),
+    createdAt: toIsoRequired(row.created_at),
+  };
+}
+
+function mapAdminAuditRow(row: PostgresAdminAuditRow): AdminAuditRecord {
+  return {
+    id: row.id,
+    userId: row.user_id ?? undefined,
+    event: row.event,
+    ip: row.ip ?? undefined,
+    userAgent: row.user_agent ?? undefined,
+    metadata: row.metadata ?? {},
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 
@@ -463,6 +528,116 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.usedAt ?? null,
         ],
       );
+    },
+    async getTotpCredential(userId) {
+      const result = await pool.query<PostgresTotpCredentialRow>(
+        "SELECT * FROM auth_totp_credentials WHERE user_id = $1 LIMIT 1",
+        [userId],
+      );
+
+      return result.rows[0] ? mapTotpCredentialRow(result.rows[0]) : undefined;
+    },
+    async upsertTotpCredential(record) {
+      await pool.query(
+        `
+          INSERT INTO auth_totp_credentials (
+            user_id,
+            secret_ciphertext,
+            confirmed_at,
+            last_used_step,
+            created_at,
+            updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (user_id) DO UPDATE SET
+            secret_ciphertext = EXCLUDED.secret_ciphertext,
+            confirmed_at = EXCLUDED.confirmed_at,
+            last_used_step = EXCLUDED.last_used_step,
+            updated_at = EXCLUDED.updated_at
+        `,
+        [
+          record.userId,
+          record.secretCiphertext,
+          record.confirmedAt ?? null,
+          record.lastUsedStep ?? null,
+          record.createdAt,
+          record.updatedAt,
+        ],
+      );
+    },
+    async getRecoveryCodesByUserId(userId) {
+      const result = await pool.query<PostgresRecoveryCodeRow>(
+        "SELECT * FROM auth_recovery_codes WHERE user_id = $1 ORDER BY created_at ASC",
+        [userId],
+      );
+
+      return result.rows.map(mapRecoveryCodeRow);
+    },
+    async createRecoveryCodes(records) {
+      if (records.length === 0) {
+        return;
+      }
+
+      const values: unknown[] = [];
+      const placeholders = records.map((record, index) => {
+        const base = index * 5;
+        values.push(record.id, record.userId, record.codeHash, record.usedAt ?? null, record.createdAt);
+
+        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`;
+      });
+
+      await pool.query(
+        `INSERT INTO auth_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES ${placeholders.join(", ")}`,
+        values,
+      );
+    },
+    async consumeRecoveryCode(id, usedAt) {
+      const result = await pool.query(
+        "UPDATE auth_recovery_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL",
+        [id, usedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    async deleteRecoveryCodesByUserId(userId) {
+      await pool.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
+    },
+    async createAdminAudit(record) {
+      await pool.query(
+        `
+          INSERT INTO auth_admin_audit (
+            id,
+            user_id,
+            event,
+            ip,
+            user_agent,
+            metadata,
+            created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+        `,
+        [
+          record.id,
+          record.userId ?? null,
+          record.event,
+          record.ip ?? null,
+          record.userAgent ?? null,
+          JSON.stringify(record.metadata),
+          record.createdAt,
+        ],
+      );
+    },
+    async listAdminAudit(options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+      const result = options?.userId
+        ? await pool.query<PostgresAdminAuditRow>(
+            "SELECT * FROM auth_admin_audit WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+            [options.userId, limit],
+          )
+        : await pool.query<PostgresAdminAuditRow>(
+            "SELECT * FROM auth_admin_audit ORDER BY created_at DESC LIMIT $1",
+            [limit],
+          );
+
+      return result.rows.map(mapAdminAuditRow);
     },
   };
 }
