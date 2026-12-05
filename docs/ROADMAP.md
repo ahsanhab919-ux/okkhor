@@ -75,7 +75,7 @@ payment events leave membership consistent; the launch metrics are instrumented.
 
 | ID | Item | Detail | Risk if deferred |
 |---|---|---|---|
-| **D1** | Timestamp columns stored as `text` — **fix authored 2026-12-05, pending apply** | The email-first identity tables added their `*_at` columns as ISO-8601 `text`, escaping the earlier `20261203180000_normalize_timestamp_columns` pass. A widening migration `20261205120000_normalize_identity_timestamp_columns` now converts the remaining nine text columns (`auth_users.email_verified_at`/`phone_verified_at`, `auth_sessions.last_seen_at`/`rotated_at`, `auth_devices.created_at`/`last_seen_at`, `auth_verification_codes.created_at`/`expires_at`/`used_at`) to `timestamptz`, and `postgres-auth-repository.ts` maps them through `toIso`/`toIsoRequired` (safe whether or not the migration has run). **Outstanding:** apply to QA and PRD via `node-pg-migrate` (deploy pipeline / L4). | String ordering ≠ chronological ordering; range queries and time arithmetic are unsafe. |
+| **D1** | Timestamp columns stored as `text` — **fix authored 2026-12-05, applied to QA** | The email-first identity tables added their `*_at` columns as ISO-8601 `text`, escaping the earlier `20261203180000_normalize_timestamp_columns` pass. A widening migration `20261205120000_normalize_identity_timestamp_columns` now converts the remaining nine text columns (`auth_users.email_verified_at`/`phone_verified_at`, `auth_sessions.last_seen_at`/`rotated_at`, `auth_devices.created_at`/`last_seen_at`, `auth_verification_codes.created_at`/`expires_at`/`used_at`) to `timestamptz`, and `postgres-auth-repository.ts` maps them through `toIso`/`toIsoRequired` (safe whether or not the migration has run). **Applied to QA 2026-12-05** (verified: all nine columns are `timestamp with time zone` and the ledger lists `20261205120000`); **PRD pending** the L4 `main` deploy. | String ordering ≠ chronological ordering; range queries and time arithmetic are unsafe. |
 | **D2** | 42 unused indexes (`unused_index` advisory, QA+PRD) | Re-audit after the initial cohort; drop indexes with zero scans. | Wasted write amplification and storage. |
 | **D3** | Runtime connects as owner, not least-privilege — **resolved 2026-12-05** | Both `stg` and `prd` now authenticate the runtime `DATABASE_URL` as `okkhor_app.<ref>` while `MIGRATION_DATABASE_URL` keeps DDL on the owner (`postgres.<ref>`). Verified live: `okkhor_app` is a `LOGIN`, non-superuser, `NOBYPASSRLS` role with a password, holding a grant + RLS policy on every business table, with `anon`/`authenticated` holding none. Local `dev`/CI keep the single owner role on the throwaway stack. | None. |
 | **D4** | `REPLICA_DATABASE_URL` is a placeholder | No read replica wired. | Read scaling deferred — acceptable for launch. |
@@ -100,9 +100,9 @@ extend the learner experience; verified scholar publishing is phase two.
 
 ### Phase 1.5 — Hardening after launch
 
-- Debt backlog (§4): **D1** (authored — apply pending) and **D3** (resolved 2026-12-05) are cleared;
-  next are **D2** (unused indexes, re-audit after the first cohort), **D4** (`REPLICA_DATABASE_URL`),
-  **D5** (remaining CDN-delivery salvage) and **D6** (CDN-ize assets).
+- Debt backlog (§4): **D1** (applied to QA; PRD pending L4) and **D3** (resolved 2026-12-05) are
+  cleared; next are **D2** (unused indexes, re-audit after the first cohort), **D4**
+  (`REPLICA_DATABASE_URL`), **D5** (remaining CDN-delivery salvage) and **D6** (CDN-ize assets).
 - CDN-ize static assets (D6) and finish media delivery increments.
 - bKash robustness increments beyond the idempotency work already landed.
 
