@@ -3965,7 +3965,7 @@ exports.down = (pgm) => {
 
 ### Step 4 — Run to pass
 
-Ensure the local Postgres is up (`docker compose up -d okkhor-postgres`), then:
+Ensure the local Supabase CLI stack is up (`npm run supabase:start`), then:
 
 ```
 npm run db:migrate

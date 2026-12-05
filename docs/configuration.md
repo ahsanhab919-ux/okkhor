@@ -46,16 +46,12 @@ the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this
 locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
 (it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
 
-### Plain-Docker PostgreSQL (alternative)
+### Other PostgreSQL hosts
 
-A bare `postgres:17-alpine` container is an optional alternative DB host (database `okkhor`, user
-`postgres`, password `postgres`). Start it ad hoc:
-
-- start: `docker run -d --name okkhor-postgres -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=okkhor postgres:17-alpine`
-
-Point `DATABASE_URL` at `postgres://postgres:postgres@localhost:5432/okkhor` to use it. The
-application and the `tests/postgres` suite are `DATABASE_URL`-agnostic, so switching between the
-Supabase stack and this container needs no code or test change.
+The local Supabase stack above is the default development database. The application and the
+`tests/postgres` suite are `DATABASE_URL`-agnostic, so they can also run against any other PG 17
+host (for example a plain Docker Postgres container) by pointing `DATABASE_URL` at it — no code or
+test change is needed.
 
 ## Local Redis
 
@@ -355,7 +351,6 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - PostgreSQL connection string for migrations and runtime queries
 - local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
-- alternative plain-Docker Postgres: `postgres://postgres:postgres@localhost:5432/okkhor`
 
 ### `DB_POOL_MAX`
 
