@@ -41,6 +41,7 @@ const nextConfig: NextConfig = {
       { source: "/settings/billing", destination: "/account/plan", permanent: true },
       { source: "/settings", destination: "/account/preferences", permanent: true },
       { source: "/profile", destination: "/account/profile", permanent: true },
+      { source: "/notifications", destination: "/account/notifications", permanent: true },
     ];
   },
 };

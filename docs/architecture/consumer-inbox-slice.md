@@ -139,8 +139,9 @@ the endpoints are not an existence oracle (`notifications-slice.md` §6, §7).
   repository, no catalog).
 - **The composition root** stays in `app/(okhor)/inbox/**`: the page resolves the viewer, the inbox,
   and the locale, and hands the island plain strings (`ADR-002`).
-- It reuses the pre-existing `resolveNotificationCopy` (`app/notifications/notification-copy.ts`),
-  so the locale-resolution rule for stored notification copy is declared once.
+- It reuses the pre-existing `resolveNotificationCopy` (`app/notification-copy.ts`, relocated from
+  the retired `/notifications` route dir in the legacy-Stitch consolidation), so the
+  locale-resolution rule for stored notification copy is declared once.
 
 ## 9. Persistence and Migration
 

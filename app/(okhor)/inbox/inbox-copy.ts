@@ -11,7 +11,7 @@ import {
   type NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
 
-import { resolveNotificationCopy } from "../../notifications/notification-copy";
+import { resolveNotificationCopy } from "../../notification-copy";
 
 /**
  * The glyph and accent a notification's real `type` renders in the feed (okhor-new draws one per

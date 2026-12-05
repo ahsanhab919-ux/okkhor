@@ -2,68 +2,20 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import SecuritySettingsPage from "@/app/settings/security/page";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
-import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { SecurityWorkbench } from "@/src/modules/identity/ui/security-workbench";
-import { renderServer } from "@/tests/support/render-server";
-
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
-
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
-  }),
-}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/settings/security",
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  },
 }));
 
-async function signIn() {
-  const result = await provisionUser({
-    email: "member-01712345678@example.com",
-    phoneNumber: "01712345678",
-    displayName: "Ahsan Habib",
-    password: "Okkhor2026",
-    locale: "bn-BD",
-    roles: ["learner"],
-  });
-
-  cookieState.accessToken = result.tokens.accessToken;
-
-  return result;
-}
-
-describe("security page", () => {
-  beforeEach(() => {
-    resetAuthStoreForTesting();
-    cookieState.accessToken = undefined;
-  });
-
+/**
+ * The legacy `/settings/security` page was retired in WP-L0 — the config now 308s it to
+ * `/account/security`. The `SecurityWorkbench` island it mounted is still the account hub's
+ * security workbench, so its behaviour stays covered here.
+ */
+describe("security workbench", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("redirects an anonymous visitor to sign-in", async () => {
-    await expect(SecuritySettingsPage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=/settings/security");
-  });
-
-  it("lists the member's sessions and the change-password form", async () => {
-    await signIn();
-
-    await renderServer(SecuritySettingsPage());
-
-    expect(screen.getByRole("heading", { name: "Security" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Active sessions" })).toBeInTheDocument();
-    expect(screen.getByText("This device")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Current password$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^New password$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Confirm new password$/i)).toBeInTheDocument();
   });
 
   it("signs a session out through the API", async () => {

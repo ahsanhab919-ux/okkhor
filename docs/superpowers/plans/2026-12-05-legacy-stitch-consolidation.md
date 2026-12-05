@@ -68,15 +68,25 @@ Collapse the two parallel design systems (legacy **Stitch** on `app/globals.css`
 
 **Verify:** `npm run build` succeeds; after commit+deploy, `curl -I https://qa.okkhor.io/notifications` returns a 308 to `/account/notifications`.
 
-### Task 2 — Delete the legacy `/notifications` surface
+### Task 2 — Retire the legacy `/notifications` surface
 
 **Files (delete):**
 - `app/notifications/page.tsx`
 - `app/notifications/layout.tsx`
-- `app/notifications/notification-copy.ts`
+- `app/notifications-session.ts` (the legacy viewer helper — orphaned once the page above is gone)
 
-- [ ] Confirm nothing else imports `notification-copy.ts` (grep `notification-copy` under `app/` and `src/`) and that the sidebar's `/notifications` badge link ([ui.tsx L259](../../../src/modules/experience/ui.tsx#L259)) is repointed in Task 4.
-- [ ] Delete the three files.
+**Files (relocate, do NOT delete):**
+- `app/notifications/notification-copy.ts` → `app/notification-copy.ts` (`git mv`). It is **shared**:
+  `app/(okhor)/inbox/inbox-copy.ts` and `tests/unit/i18n.test.ts` import it, so it stays in the
+  composition root (it joins `notifications` domain types with `experience` i18n — `ADR-001` forbids
+  hanging it off the module).
+
+- [ ] `git mv app/notifications/notification-copy.ts app/notification-copy.ts`; update the two
+  importers (`app/(okhor)/inbox/inbox-copy.ts`, `tests/unit/i18n.test.ts`) and the doc reference in
+  `docs/architecture/consumer-inbox-slice.md`.
+- [ ] Delete the two route files and the orphaned `notifications-session.ts`.
+- [ ] Repoint the sidebar's unread badge link ([ui.tsx L259](../../../src/modules/experience/ui.tsx#L259))
+  in Task 4 (`/notifications` → `/account/notifications`).
 
 **Verify:** `npm run typecheck` passes (no dangling import); `npm run build` succeeds.
 
@@ -91,8 +101,12 @@ Collapse the two parallel design systems (legacy **Stitch** on `app/globals.css`
 
 **Note:** `/profile` has a config redirect but **no page file** — nothing to delete for it.
 
+**Note:** `tests/integration/settings-pages.test.tsx` and `tests/integration/security-page.test.tsx`
+import the page shells being deleted; **trim** them to their still-live `SettingsWorkbench` /
+`SecurityWorkbench` cases (the workbench islands remain the Account Hub's, so their coverage stays).
+
 - [ ] Confirm the four config redirects (Task 1 block) are present and cover every deleted route before deleting.
-- [ ] Delete the files.
+- [ ] Delete the files and trim the two tests.
 
 **Verify:** `npm run build` succeeds; each deleted URL still 308s via `next.config.ts`.
 

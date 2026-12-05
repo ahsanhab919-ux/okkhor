@@ -256,7 +256,7 @@ export function AppSidebar({
             href={item.href}
           >
             {item.label}
-            {item.href === "/notifications" && unreadCount > 0 ? (
+            {item.href === "/account/notifications" && unreadCount > 0 ? (
               <span
                 className="sidebar-badge"
                 aria-label={labels.unreadNotifications.replace("{count}", String(unreadCount))}
