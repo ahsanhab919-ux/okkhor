@@ -58,7 +58,8 @@ The `app` service waits on `migrate` completing successfully, so migrations alwa
 
 ```bash
 curl -fsS https://okkhor.io/api/health/ready
-# Expected: {"status":"ready","database":"connected","checkedAt":"..."}
+# Expected: {"status":"ready","database":"connected","delivery":"ok","checkedAt":"..."}
+# `delivery` is advisory: `degraded` (the R2 sentinel probe failed) does NOT fail readiness.
 
 curl -fsSI https://okkhor.io/robots.txt
 curl -fsSI https://okkhor.io/sitemap.xml
