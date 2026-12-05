@@ -10,6 +10,8 @@ export type UserProfile = {
   /** Optional personal contact; unique when present (`phone_number` is unique-when-present, 2b §7). */
   phoneNumber?: string;
   displayName: string;
+  /** Optional member-authored public self-description shown on the profile (`WP4 §6`). */
+  bio?: string;
   locale: string;
   roles: UserRole[];
   createdAt: string;
@@ -32,16 +34,32 @@ export type UserProfileLabel = {
   displayName: string;
 };
 
+/** A single publicly renderable academic degree: no evidence link, no contact data (`WP4 §6`). */
+export type PublicDegree = {
+  degreeType: string;
+  institution: string;
+  year: string;
+};
+
+/** The public scholar footprint: present only when the member holds an **approved** verification. */
+export type PublicScholar = {
+  degrees: PublicDegree[];
+};
+
 /**
  * The public footprint of a member: the only member shape a profile page may render. It deliberately
  * excludes `email`, `phoneNumber`, `locale`, `lastLoginAt`, `updatedAt`, and `passwordUpdatedAt` so no
- * sensitive field can leak through a profile route (`member-profile-slice.md` §5, §7).
+ * sensitive field can leak through a profile route (`member-profile-slice.md` §5, §7). WP4 adds
+ * `bio` (member-authored and public by design) and `scholar` (present only when approved); `locale`
+ * stays owner-only (`WP4 §6`).
  */
 export type PublicProfile = {
   id: string;
   displayName: string;
+  bio?: string;
   roles: UserRole[];
   createdAt: string;
+  scholar?: PublicScholar;
 };
 
 /**

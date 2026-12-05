@@ -17,6 +17,7 @@ type PostgresUserRow = {
   email: string;
   phone_number: string | null;
   display_name: string;
+  bio: string | null;
   locale: string;
   roles: UserRole[];
   created_at: Date | string;
@@ -90,6 +91,7 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     email: row.email,
     phoneNumber: row.phone_number || undefined,
     displayName: row.display_name,
+    bio: row.bio ?? undefined,
     locale: row.locale,
     roles: row.roles,
     createdAt: toIsoRequired(row.created_at),
@@ -204,6 +206,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             email,
             phone_number,
             display_name,
+            bio,
             locale,
             roles,
             created_at,
@@ -213,13 +216,14 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             password_hash,
             email_verified_at,
             phone_verified_at
-          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)
         `,
         [
           user.id,
           user.email,
           user.phoneNumber ?? null,
           user.displayName,
+          user.bio ?? null,
           user.locale,
           JSON.stringify(user.roles),
           user.createdAt,
@@ -239,15 +243,16 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           SET email = $2,
               phone_number = $3,
               display_name = $4,
-              locale = $5,
-              roles = $6::jsonb,
-              created_at = $7,
-              updated_at = $8,
-              last_login_at = $9,
-              password_updated_at = $10,
-              password_hash = $11,
-              email_verified_at = $12,
-              phone_verified_at = $13
+              bio = $5,
+              locale = $6,
+              roles = $7::jsonb,
+              created_at = $8,
+              updated_at = $9,
+              last_login_at = $10,
+              password_updated_at = $11,
+              password_hash = $12,
+              email_verified_at = $13,
+              phone_verified_at = $14
           WHERE id = $1
         `,
         [
@@ -255,6 +260,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           user.email,
           user.phoneNumber ?? null,
           user.displayName,
+          user.bio ?? null,
           user.locale,
           JSON.stringify(user.roles),
           user.createdAt,

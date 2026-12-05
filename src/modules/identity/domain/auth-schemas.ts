@@ -153,18 +153,19 @@ const editableDisplayNameSchema = z
   .max(80, "Display name must be 80 characters or fewer.");
 
 /**
- * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): either a
- * display name, an email, or both. Every field is optional but the payload must carry one, and an
- * empty email string still carries the key (so the presence of the key, not its value, decides
- * whether the email branch runs).
+ * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): a display
+ * name, a bio, an email, or any combination. Every field is optional but the payload must carry one,
+ * and an empty email string still carries the key (so the presence of the key, not its value, decides
+ * whether the email branch runs). The bio is public and capped at 280 characters (`WP4 §6`).
  */
 export const profileUpdateSchema = z
   .object({
     displayName: editableDisplayNameSchema.optional(),
+    bio: z.string().trim().max(280, "Bio must be 280 characters or fewer.").optional(),
     email: optionalEmailSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
-    message: "Provide a display name or an email to update.",
+    message: "Provide a display name, a bio, or an email to update.",
   });
 
 /**

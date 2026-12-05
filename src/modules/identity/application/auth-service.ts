@@ -768,6 +768,7 @@ export async function getPublicProfile(id: string): Promise<PublicProfile | unde
   return {
     id: user.id,
     displayName: user.displayName,
+    bio: user.bio,
     roles: user.roles,
     createdAt: user.createdAt,
   };
@@ -1219,6 +1220,11 @@ export async function updateProfile(actor: { id: string }, input: ProfileUpdateI
 
   if (parsed.displayName !== undefined) {
     user.displayName = parsed.displayName;
+  }
+
+  if (parsed.bio !== undefined) {
+    // An empty bio clears the field (the key, not the value, decides whether it is written).
+    user.bio = parsed.bio.length > 0 ? parsed.bio : undefined;
   }
 
   if (Object.prototype.hasOwnProperty.call(parsed, "email")) {
