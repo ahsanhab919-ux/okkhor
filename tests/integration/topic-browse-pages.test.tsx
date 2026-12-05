@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { renderServer } from "@/tests/support/render-server";
 
 import CategoryBrowsePage from "@/app/categories/[category]/page";
-import CommunityThreadPage from "@/app/community/[id]/page";
+import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
 import ContentDetailPage from "@/app/content/[id]/page";
 import TagBrowsePage from "@/app/tags/[tag]/page";
 import TopicsPage from "@/app/topics/page";

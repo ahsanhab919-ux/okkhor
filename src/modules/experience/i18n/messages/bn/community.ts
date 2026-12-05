@@ -4,6 +4,7 @@ type CommunityKey = keyof typeof communityMessages;
 
 /** Bangla translations for the `community` area. Exhaustive over the English keys. */
 export const communityMessagesBn: Record<CommunityKey, string> = {
+  "community.hero.eyebrow": "আলোচনা",
   "community.hero.title": "সম্প্রদায় হাব",
   "community.hero.lead":
     "পণ্ডিতদের সঙ্গে যুক্ত হোন, ধারণাকে চ্যালেঞ্জ করুন, এবং দক্ষিণ এশীয় শিক্ষার্থীদের জন্য গবেষণাকে কীভাবে জীবন্ত পাঠক্রমে রূপান্তর করা উচিত তা নিয়ে বিতর্ক করুন।",

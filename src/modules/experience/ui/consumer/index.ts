@@ -13,6 +13,17 @@ export { ConsumerHomeScreen } from "./home-screen";
 export type { HomeSessionItem, HomeThreadItem } from "./home-screen";
 export { ScholarsDirectoryScreen } from "./scholars-directory-screen";
 export type { ScholarDirectoryCard } from "./scholars-directory-screen";
+export { CommunityHubScreen } from "./community/community-hub-screen";
+export type {
+  CommunityHubCardLabels,
+  CommunityHubCategory,
+  CommunityHubLabels,
+  CommunityHubReply,
+} from "./community/community-hub-screen";
+export { CommunityComposerScreen } from "./community/community-composer-screen";
+export type { CommunityComposerFormLabels } from "./community/community-composer-screen";
+export { CommunityThreadScreen } from "./community/community-thread-screen";
+export type { CommunityThreadLabels } from "./community/community-thread-screen";
 export { NotificationCenterScreen } from "./notification-center-screen";
 export type {
   ConsumerInboxGroup,

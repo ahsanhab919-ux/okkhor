@@ -1,36 +1,60 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import { renderServer } from "@/tests/support/render-server";
-
-import CommunityThreadPage from "@/app/community/[id]/page";
-import CommunityLayout from "@/app/community/layout";
-import CommunityPage from "@/app/community/page";
+import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
+import CommunityNewThreadPage from "@/app/(okhor)/community/new/page";
+import CommunityPage from "@/app/(okhor)/community/page";
 import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
 } from "@/src/modules/community/infrastructure/community-store";
-import { ThreadForm } from "@/src/modules/community/ui/thread-form";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
+import { renderServer } from "@/tests/support/render-server";
+
+const state = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  pathname: "/community",
+  push: vi.fn(),
+  refresh: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => undefined }),
+  cookies: async () => ({
+    get: (name: string) => (state.accessToken ? { name, value: state.accessToken } : undefined),
+  }),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/community",
+  useRouter: () => ({ replace: vi.fn(), push: state.push, refresh: state.refresh }),
+  usePathname: () => state.pathname,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
 
-async function seedThread(id: string, title = "Indus Valley thread") {
+async function signInAs(): Promise<string> {
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
+    phoneNumber: "01712345678",
+    displayName: "Ahsan Habib",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: ["learner"],
+  });
+
+  state.accessToken = result.tokens.accessToken;
+
+  return result.user.id;
+}
+
+async function seedThread(id: string, title = "Indus Valley thread", authorId = "u-author") {
   await getMemoryCommunityRepository().createThread({
     id,
-    authorId: "u-author",
+    authorId,
     title,
     body: "A discussion about the Lothal excavation record.",
     category: "History of Science",
@@ -41,62 +65,51 @@ async function seedThread(id: string, title = "Indus Valley thread") {
   });
 }
 
-function sessionUser(id: string) {
-  return {
-    id,
-    phoneNumber: "+8801712345678",
-    displayName: "Ahsan Habib",
-    locale: "bn-BD",
-    roles: ["learner"],
-    createdAt: "2026-07-18T00:00:00.000Z",
-    updatedAt: "2026-07-18T00:00:00.000Z",
-    passwordUpdatedAt: "2026-07-18T00:00:00.000Z",
-  };
-}
-
 describe("community pages", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetCommunityStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
+    state.accessToken = undefined;
+    state.pathname = "/community";
+    state.push.mockReset();
+    state.refresh.mockReset();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it("renders the community hub inside the session-backed workspace chrome", async () => {
-    const result = await provisionUser({
-      email: "member-01712345678@example.com",
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: sessionUser(result.user.id), sessionId: "sess-12345678" }), {
-          status: 200,
-        }),
-      ),
-    );
-
-    await renderServer(CommunityLayout({ children: <p>Community body</p> }));
-
-    expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
-    expect(screen.getByText("Community body")).toBeInTheDocument();
-  });
-
-  it("lists persisted threads with a link to open one and to start a new one", async () => {
+  it("renders the hub inside the session-backed consumer shell with a start-thread entry", async () => {
+    await signInAs();
     await seedThread("t1");
 
     await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByRole("link", { name: /Start a Thread/i })).toHaveAttribute("href", "/community/new");
-    expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute("href", "/community/t1");
-    expect(screen.getByText("History of Science", { selector: ".discussion-card__badge" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Community Hub" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Start a Thread/i })).toHaveAttribute(
+      "href",
+      "/community/new",
+    );
+    // The community nav link is auth-gated, so it only appears when a member is resolved.
+    expect(screen.getByRole("link", { name: "Community" })).toHaveAttribute("href", "/community");
+  });
+
+  it("lists persisted threads with a link to open one", async () => {
+    await seedThread("t1");
+
+    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute(
+      "href",
+      "/community/t1",
+    );
+    expect(screen.getByRole("link", { name: "History of Science" })).toHaveAttribute(
+      "href",
+      "/categories/History%20of%20Science",
+    );
   });
 
   it("builds the hub rail from live categories and the contributor prompt", async () => {
@@ -104,38 +117,23 @@ describe("community pages", () => {
 
     await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByRole("link", { name: /History of Science/ })).toHaveAttribute(
-      "href",
-      "/categories/History%20of%20Science",
-    );
+    expect(screen.getByText("Knowledge Domains")).toBeInTheDocument();
+    const categoryLinks = screen.getAllByRole("link", { name: /History of Science/ });
+    expect(categoryLinks.length).toBeGreaterThan(0);
+    for (const link of categoryLinks) {
+      expect(link).toHaveAttribute("href", "/categories/History%20of%20Science");
+    }
     expect(screen.getByRole("link", { name: /Apply Now/i })).toHaveAttribute("href", "/scholar-verify");
   });
 
   it("labels a discussion with its author when the member is known", async () => {
-    const result = await provisionUser({
-      email: "member-01712345678@example.com",
-      phoneNumber: "01712345678",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles: ["learner"],
-    });
-
-    await getMemoryCommunityRepository().createThread({
-      id: "t1",
-      authorId: result.user.id,
-      title: "Indus Valley thread",
-      body: "A discussion about the Lothal excavation record.",
-      category: "History of Science",
-      createdAt: "2026-03-01T00:00:00.000Z",
-      updatedAt: "2026-03-01T00:00:00.000Z",
-      moderationState: "visible",
-      locked: false,
-    });
+    const userId = await signInAs();
+    await seedThread("t1", "Indus Valley thread", userId);
 
     await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByText(/Posted by/i)).toHaveTextContent("Ahsan Habib");
+    expect(screen.getByText("Posted by")).toBeInTheDocument();
+    expect(screen.getByText("Ahsan Habib")).toBeInTheDocument();
   });
 
   it("renders a thread with its replies and a reply form", async () => {
@@ -162,7 +160,20 @@ describe("community pages", () => {
     );
   });
 
+  it("renders the create-thread composer with the live category suggestions", async () => {
+    await seedThread("t1");
+
+    await renderServer(CommunityNewThreadPage());
+
+    expect(screen.getByLabelText(/^Title$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Body$/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "History of Science" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Post thread/i })).toBeInTheDocument();
+  });
+
   it("surfaces a server validation error when the thread post fails", async () => {
+    await seedThread("t1");
+
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -173,7 +184,7 @@ describe("community pages", () => {
       ),
     );
 
-    render(<ThreadForm />);
+    await renderServer(CommunityNewThreadPage());
 
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "New title" } });
     fireEvent.change(screen.getByLabelText(/^Body$/i), { target: { value: "Body text" } });
