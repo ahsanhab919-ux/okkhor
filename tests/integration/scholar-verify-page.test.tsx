@@ -103,7 +103,7 @@ describe("ScholarVerifyPage", () => {
 
     expect(await screen.findByRole("link", { name: /Open the review queue/i })).toHaveAttribute(
       "href",
-      "/admin/verifications",
+      "/admin-console/scholars",
     );
   });
 

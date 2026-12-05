@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-05
 **Branch:** `development` → `main` (via CI + CD)
-**Status:** Proposed — awaiting approval before any implementation (brainstorming HARD-GATE)
+**Status:** Approved and executed. WP-0, WP-A, WP-B (part 1), WP-C, WP-D, WP-E, and WP-G are **done**;
+WP-B part 2 is resolved by **D2** (sting overlay only); **WP-F** is deferred (time-gated on live traffic);
+**Launch L2–L4** is business-gated (the user owns merchant KYC).
 **Guiding skill:** `brainstorming` (design/workplan approved before code)
 **Sources reconciled:** the 2026-12-05 full-project audit (§1 done / §2 attention A1–A14 / §3 ranked),
 [ROADMAP.md](../../ROADMAP.md), [2026-12-05-auth-reset-ux-design.md](../specs/2026-12-05-auth-reset-ux-design.md),
@@ -46,7 +48,11 @@ doc truth (WP-0).
 
 ## 2. Workstreams
 
-### WP-0 — Truth fixes (docs + env) · XS · **not gated**
+### WP-0 — Truth fixes (docs + env) · XS · **done**
+
+Status: **`Implemented`** — committed as `bcc498d docs(truth): align ROADMAP, audit, and env with
+email-first bootstrap`. ROADMAP L3/L4 reworded email-first, `.env.example` comments set (email required,
+phone optional), and the stale audit findings corrected.
 
 Align the documentation with what the code already does, so the audit's stale findings stop
 propagating.
@@ -62,7 +68,13 @@ propagating.
 
 ---
 
-### WP-A — Reset / sign-in UX + shared `CodeInput` · S–M · **not gated (design approved)**
+### WP-A — Reset / sign-in UX + shared `CodeInput` · S–M · **done**
+
+Status: **`Implemented`** — committed as `bda775a feat(identity): rebuild password reset as a 3-screen
+wizard with shared CodeInput`. The reset is a 3-screen wizard (Identify → Verify → Renew → Done), the
+shared `CodeInput` ([code-input.tsx](../../../src/modules/identity/ui/code-input.tsx)) is adopted by the
+reset / verification / step-up panels, dev prefill + the `resetTokenPreview` echo are gone, and the dead
+`rememberSession` control is removed.
 
 **Fixes:** audit **A3** (highest user-visible credibility defect) and **A10**-adjacent a11y.
 **Design:** approved — [2026-12-05-auth-reset-ux-design.md §4–6](../specs/2026-12-05-auth-reset-ux-design.md).
@@ -85,7 +97,14 @@ unit); `npm run typecheck && npm run lint && npm test && npm run build` green.
 
 ---
 
-### WP-B — Sonic sting + loader + sign→Watch transition · M · **partly gated (D2)**
+### WP-B — Sonic sting + loader + sign→Watch transition · M · **done (part 1; part 2 resolved by D2)**
+
+Status: **`Implemented`** — part 1 committed as `a170c20 feat(auth): play a brand sting after sign-in
+with a member sound preference` (the `BrandSignInSting` overlay +
+`migrations/20261205190000_add_member_brand_sound.cjs` + the settings toggle). **Part 2** is gated by
+**D2**, whose approved resolution is the design's **D8** choice — *keep the destination and play the sting
+overlay only*; the global sign→`/archive` redirect is an optional follow-on and is **not** required, so
+part 2 is closed by decision rather than by code.
 
 **Fixes:** audit **A4**. **Assets already shipped** (`public/audio/okkhor-sonic-logo.*`,
 `public/brand/*.svg`) — currently unreferenced.
@@ -113,7 +132,13 @@ migration applies + rolls back; settings round-trip test.
 
 ---
 
-### WP-C — Admin-login hardening · M–L · **gated by D1**
+### WP-C — Admin-login hardening · M–L · **done**
+
+Status: **`Implemented`** — the dedicated `/auth/admin` entry shipped (commits `953810d` … `3b1d885`,
+closing with `3b1d885 docs(identity): document the admin-auth slice`). **D1** resolved as recommended:
+a **dedicated route + TOTP**. Admins get an RFC 6238 authenticator factor, single-use recovery codes, and
+an `auth_admin_audit` trail; the member email/SMS step-up path is unchanged.
+See [admin-signin-hardening.md](2026-12-05-admin-signin-hardening.md).
 
 **Fixes:** audit **A5**. Security-led.
 **Scope:** dedicated admin sign-in entry; **TOTP / authenticator** second factor; **recovery codes**;
@@ -145,9 +170,14 @@ plus `20261205180000` once committed) — applied to PRD as part of L4.
 
 ---
 
-### WP-D — Player / Archive truthfulness + scale · L · **not gated**
+### WP-D — Player / Archive truthfulness + scale · L · **done**
 
-**Fixes:** audit **A6, A7, A9, A10**.
+**Fixes:** audit **A6, A7, A9, A10**. Status: **`Implemented`** — see
+[watch-catalog-slice.md](../../architecture/watch-catalog-slice.md).
+
+- **A9 decision (recorded):** `/content` is now a `permanentRedirect("/archive")` that forwards `tag`
+  and `cursor`; every internal list link was repointed to `/archive`. `/content/[id]` item-detail
+  routes and the `/admin*/content` routes are **not** catalogue surfaces and were deliberately kept.
 
 - **A6 truthfulness:** remove synthetic rails from `watch-screen.tsx` L211–213 (`index%4` / `first 6`
   / `index%7`) and the hash-assigned discipline/category/difficulty (L187–189); drive rails from real
@@ -163,15 +193,30 @@ plus `20261205180000` once committed) — applied to PRD as part of L4.
 
 ---
 
-### WP-E — Admin-console consolidation · L · **blocked by WP-C**
+### WP-E — Admin-console consolidation · L · **done**
 
-**Fixes:** audit **A8.** Two parallel admin consoles (`app/admin/**` ≈15 pages +
-`app/(okhor)/admin-console/**` 13 pages) → one. **Blocked by WP-C** so the surviving console already
-carries the hardened admin entry.
+**Fixes:** audit **A8.** Status: **`Implemented`** — see
+[admin-console-slice.md](../../architecture/admin-console-slice.md).
+
+- Two parallel admin consoles (`app/admin/**` ≈21 leaves + `app/(okhor)/admin-console/**`) → one
+  survivor, `/admin-console`.
+- Every legacy `/admin/**` leaf is now a `permanentRedirect` into its console counterpart, forwarding
+  the query string through a shared `app/admin/_redirect-to-console.ts` helper; the five legacy admin
+  layouts (and their `admin-gate` test) are deleted; residual in-app `/admin` links are repointed; and
+  `ADMIN_CONSOLE_NAV` is extended with the five console-only screens.
+- `middleware.ts` `isAdminArea` is **not** weakened — `/admin` stays gated at the edge, and the
+  console layout re-asserts the `admin` role.
+
+**Exit gate:** every retired URL `308`s to a live console route; `typecheck`, `lint`, `test`, and
+`build` are green.
 
 ---
 
-### WP-F — Debt · S · **partly time-gated**
+### WP-F — Debt · S · **deferred (time-gated)**
+
+Status: **`Deferred`** — both items need production signals, so there is no code change to make yet.
+The index re-audit cannot start until the first real cohort generates traffic, and the read replica is a
+post-launch concern. No action this wave.
 
 **Fixes:** audit **A11.**
 - **D2** (42 unused indexes) — re-audit after the first real cohort, then drop zero-scan indexes.
@@ -180,7 +225,12 @@ carries the hardened admin entry.
 
 ---
 
-### WP-G — Repo hygiene · XS · **not gated**
+### WP-G — Repo hygiene · XS · **done**
+
+Status: **`Implemented`** — `.gitattributes` (`* text=auto eol=lf` + binary guards) committed as
+`de50adb chore: add .gitattributes to normalize line endings to LF`; the `members_only` dev-seed episode
+committed as `97e6f64 feat(seed): add members-only episode fixture for the paid content-lock path`
+(`DEMO_GATED_EPISODE_ID` in [seed-demo.ts](../../../scripts/seed-demo.ts)).
 
 **Fixes:** audit **A12, A13.**
 - **A12:** add `.gitattributes` `* text=auto eol=lf` (or `core.autocrlf` guidance) to kill the 18
@@ -189,12 +239,12 @@ carries the hardened admin entry.
 
 ---
 
-### Pending commit (carried from the Supabase audit)
+### Playback-streams indexes (carried from the Supabase audit) · **done**
 
-`migrations/20261205180000_playback_streams_covering_indexes.cjs` — created, applied locally, and
-rollback-verified this session, **not yet committed**. Adds the two coverings indexes for the
-`playback_streams.device_id` / `.episode_id` FKs flagged by the Supabase performance advisor. It
-should be committed to `development` (so QA picks it up) as an early, independent item.
+`migrations/20261205180000_playback_streams_covering_indexes.cjs` — created, applied locally,
+rollback-verified, and **committed** as `3f7b7f0 chore(db): index playback_streams foreign keys`. Adds the
+two covering indexes for the `playback_streams.device_id` / `.episode_id` FKs flagged by the Supabase
+performance advisor.
 
 ---
 
@@ -205,8 +255,9 @@ should be committed to `development` (so QA picks it up) as an early, independen
 | **D1** | WP-C | Dedicated admin sign-in **route** + TOTP authenticator, or harden the existing `/auth` with TOTP? | **Dedicated route + TOTP.** A separate admin entry isolates the admin second factor, enables a distinct audit trail, and keeps member authn unchanged. |
 | **D2** | WP-B part 2 | Post-sign-in destination — route **all** sign-ins to `/archive` ("Watch"), or keep the destination and play the sting overlay only? | **Sting overlay now (design D8); `/archive` redirect as a followed-on nicety** behind WP-D, so the redirect lands on a catalogue that is not yet synthetic (A6). |
 
-Both gates are the *only* open decisions blocking their workstreams. WP-0, WP-A, WP-G, the pending
-commit, and Launch L2–L4 are **not** gated.
+**Both gates are resolved** (as recommended): **D1** → dedicated `/auth/admin` route + TOTP (WP-C done);
+**D2** → keep the post-sign-in destination and play the sting overlay only (WP-B part 1 done). No decision
+gate remains open.
 
 ---
 
@@ -216,27 +267,27 @@ commit, and Launch L2–L4 are **not** gated.
 **Critical path to launch (audit §3):** L2 (KYC) → L4 (deploy).
 
 ```
-Wave 1 (now, ungated)     WP-0 truth fixes
-                          + commit playback_streams migration
-                          + WP-A  reset/sign-in UX + CodeInput        ← highest user-visible value
-                          + WP-G  repo hygiene
+Wave 1 (ungated)          WP-0 truth fixes                              ✔ done
+                          + commit playback_streams migration          ✔ done
+                          + WP-A  reset/sign-in UX + CodeInput         ✔ done
+                          + WP-G  repo hygiene                         ✔ done
 
-Wave 2                    WP-B part 1  sign-in sting + brandSound pref (design approved)
-                          WP-B part 2  loader + sign→Watch             ← needs D2
+Wave 2                    WP-B part 1  sign-in sting + brandSound pref ✔ done
+                          WP-B part 2  loader + sign→Watch             ✔ resolved by D2 (overlay only)
 
-Wave 3                    WP-C  admin hardening                        ← needs D1, after WP-A
+Wave 3                    WP-C  admin hardening                        ✔ done (D1)
 
 Launch (business-gated)   L2 → L3 → L4                                ← runs in parallel; user owns KYC
 
-Wave 4 (post-launch)      WP-D  player/archive truth + scale
-                          WP-E  admin-console consolidation            ← after WP-C
+Wave 4 (post-launch)      WP-D  player/archive truth + scale          ✔ done
+                          WP-E  admin-console consolidation            ✔ done
 
-Backlog                   WP-F  debt (D2 after cohort; D4 at read-scale)
+Backlog                   WP-F  debt (index re-audit after cohort; D4 at read-scale)   ← deferred
 ```
 
 **Parallelism:** Launch (L2–L4) is business-gated, not engineering-gated — it runs whenever the user
-clears merchant KYC, independent of Waves 1–4. Within Wave 1, WP-0/WP-G and the pending commit can
-land immediately; WP-A is the first substantive build.
+clears merchant KYC, independent of Waves 1–4. **Every engineering wave is now complete**; the only
+remaining items are the user-owned **Launch L2–L4** and the time-gated **WP-F** backlog.
 
 ---
 
@@ -251,9 +302,12 @@ land immediately; WP-A is the first substantive build.
 
 ## 6. Next step
 
-1. **Approve** this workplan (or amend the sequence / the two decisions D1 and D2).
-2. Per the brainstorming skill, each approved workstream then gets a **writing-plans** artifact
-   (`docs/superpowers/plans/YYYY-MM-DD-<workstream>.md`) before any code.
-3. First build: **WP-A** (design already approved) — no decision gate.
+All engineering workstreams are **done** (WP-0, WP-A, WP-B part 1, WP-C, WP-D, WP-E, WP-G), and both
+decision gates (D1, D2) are resolved. What remains is not engineering:
+
+1. **Launch L2 → L3 → L4** — business-gated on merchant **KYC**. Once live bKash credentials exist, set
+   `BOOTSTRAP_ADMIN_EMAIL` + `BOOTSTRAP_ADMIN_PASSWORD`, apply the pending migrations to PRD, bootstrap the
+   first admin, deploy, and tag `v0.1.0`. Owned by the user + deployment-engineer.
+2. **WP-F** — deferred until live traffic exists (index re-audit) / read scale is reached (replica).
 
 <!-- END OF DOCUMENT -->

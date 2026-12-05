@@ -109,7 +109,7 @@ export function AdminScholarsConsoleScreen({
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Link
-                    href={`/admin/verifications/${app.id}`}
+                    href={`/admin-console/scholars/${app.id}`}
                     className="px-3 py-1.5 rounded-xl bg-surface-container-high text-xs font-bold text-on-surface"
                   >
                     Inspect Dossier

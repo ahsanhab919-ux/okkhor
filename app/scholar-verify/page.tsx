@@ -251,7 +251,7 @@ export default async function ScholarVerifyPage() {
       {isAdmin ? (
         <div className="section-heading">
           <div />
-          <Link className="inline-link" href="/admin/verifications">
+          <Link className="inline-link" href="/admin-console/scholars">
             {t(locale, "identity.scholarVerify.openReviewQueue")}
           </Link>
         </div>
