@@ -65,7 +65,12 @@ export function createSslCommerzProvider(
       );
     }
 
-    return { url: payload.GatewayPageURL, providerReference: request.providerReference };
+    return {
+      url: payload.GatewayPageURL,
+      providerReference: request.providerReference,
+      // SSLCommerz's `tran_id` is our own reference — it doubles as the gateway id.
+      gatewayPaymentId: request.providerReference,
+    };
   }
 
   async function parseWebhook(input: RawWebhookInput): Promise<NormalizedEvent> {

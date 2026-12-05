@@ -13,7 +13,11 @@ import type { PaymentProvider } from "@/src/modules/membership/domain/payment-pr
 const FAKE_PROVIDER: PaymentProvider = {
   name: "fake",
   async createCheckout(request) {
-    return { url: `https://pay.test/${request.providerReference}`, providerReference: request.providerReference };
+    return {
+      url: `https://pay.test/${request.providerReference}`,
+      providerReference: request.providerReference,
+      gatewayPaymentId: `gw-${request.providerReference}`,
+    };
   },
   async parseWebhook() {
     throw new Error("parseWebhook is not used in this test.");

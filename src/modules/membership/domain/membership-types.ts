@@ -25,6 +25,10 @@ export type MembershipPayment = {
   status: MembershipPaymentStatus;
   confirmedAt?: string;
   accessAppliedAt?: string;
+  gatewayPaymentId?: string;
+  gatewayTrxId?: string;
+  refundedAt?: string;
+  refundReference?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -43,15 +47,22 @@ export type MembershipState = {
   planCode?: string;
 };
 
-export type MembershipActor = { id: string };
+export type MembershipActor = { id: string; roles?: readonly string[] };
 
 export interface MembershipRepository {
   createPayment(payment: MembershipPayment): Promise<void>;
+  getPaymentById(id: string): Promise<MembershipPayment | undefined>;
   getPaymentByReference(
     provider: string,
     providerReference: string,
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
+  setGatewayPaymentId(id: string, gatewayPaymentId: string): Promise<void>;
+  listPayments(options: {
+    limit: number;
+    status?: MembershipPaymentStatus;
+  }): Promise<MembershipPayment[]>;
   getMembership(userId: string): Promise<MembershipRecord | undefined>;
   upsertMembership(record: MembershipRecord): Promise<void>;
+  setMembershipRevoked(userId: string, revokedAt: string): Promise<void>;
 }

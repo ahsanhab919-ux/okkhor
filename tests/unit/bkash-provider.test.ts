@@ -62,7 +62,11 @@ describe("bkash provider", () => {
     });
     const result = await createBkashProvider(CONFIG, fetchImpl).createCheckout(REQUEST);
 
-    expect(result).toEqual({ url: "https://sandbox.bkash.test/pay/P1", providerReference: "bkash-pay-1" });
+    expect(result).toEqual({
+      url: "https://sandbox.bkash.test/pay/P1",
+      providerReference: "bkash-pay-1",
+      gatewayPaymentId: "P1",
+    });
     const create = calls.find((call) => call.path === "/create");
     expect(create?.body).toMatchObject({
       mode: "0011",

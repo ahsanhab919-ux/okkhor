@@ -49,4 +49,29 @@ describe.skipIf(!HAS_POSTGRES)("postgres membership repository", () => {
     const found = await repo.getPaymentByReference("stripe", reference);
     expect(found?.planCode).toBe("monthly");
   });
+
+  it("records a gateway payment id and lists payments", async () => {
+    const repo = getMembershipRepository();
+    const id = crypto.randomUUID();
+    const reference = `gw-${Date.now()}`;
+    const now = new Date().toISOString();
+    await repo.createPayment({
+      id,
+      userId,
+      provider: "stripe",
+      providerReference: reference,
+      planCode: "monthly",
+      amountMinor: 29900,
+      currency: "BDT",
+      accessDays: 30,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await repo.setGatewayPaymentId(id, "cs_123");
+    expect((await repo.getPaymentById(id))?.gatewayPaymentId).toBe("cs_123");
+
+    const listed = await repo.listPayments({ limit: 5 });
+    expect(listed.some((payment) => payment.id === id)).toBe(true);
+  });
 });

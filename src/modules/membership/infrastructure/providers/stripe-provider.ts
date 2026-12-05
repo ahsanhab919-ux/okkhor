@@ -53,11 +53,19 @@ export function createStripeProvider(
 
     const payload = (await response.json()) as { id?: string; url?: string };
 
-    if (!payload.url) {
-      throw new MembershipError("Stripe returned no checkout URL.", "MEMBERSHIP_PROVIDER_INVALID", 502);
+    if (!payload.url || !payload.id) {
+      throw new MembershipError(
+        "Stripe returned no checkout session.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
     }
 
-    return { url: payload.url, providerReference: request.providerReference };
+    return {
+      url: payload.url,
+      providerReference: request.providerReference,
+      gatewayPaymentId: payload.id,
+    };
   }
 
   function verifySignature(rawBody: string, header: string): void {

@@ -6,6 +6,8 @@ import type {
   NormalizedEvent,
   PaymentProvider,
   RawWebhookInput,
+  RefundRequest,
+  RefundResult,
 } from "../../domain/payment-provider";
 
 /**
@@ -41,6 +43,7 @@ type PaymentResponse = BkashEnvelope & {
   currency?: string;
   merchantInvoiceNumber?: string;
 };
+type RefundResponse = BkashEnvelope & { trxID?: string; amount?: string; currency?: string };
 
 // Tokens live ~1h; refresh a few minutes early. Keyed per credential set so sandbox and live never mix.
 const TOKEN_SAFETY_MS = 5 * 60 * 1000;
@@ -130,7 +133,7 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
       );
     }
 
-    return { url: payload.bkashURL, providerReference: request.providerReference };
+    return { url: payload.bkashURL, providerReference: request.providerReference, gatewayPaymentId: payload.paymentID };
   }
 
   function toEvent(payment: PaymentResponse, fallbackStatus: NormalizedEvent["status"]): NormalizedEvent {
@@ -146,6 +149,7 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
       status: completed ? "confirmed" : fallbackStatus,
       amountMinor: Number.isFinite(amount) ? Math.round(amount * 100) : 0,
       currency: (payment.currency ?? "BDT").toUpperCase(),
+      gatewayTrxId: payment.trxID,
     };
   }
 
@@ -180,5 +184,31 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
     return toEvent(current, "failed");
   }
 
-  return { name: "bkash", createCheckout, parseWebhook };
+  async function refund(request: RefundRequest): Promise<RefundResult> {
+    const payload = await authed<RefundResponse>("/payment/refund", {
+      paymentID: request.gatewayPaymentId,
+      trxID: request.gatewayTrxId,
+      amount: (request.amountMinor / 100).toFixed(2),
+      currency: request.currency,
+      reason: request.reason,
+    });
+
+    if (payload.statusCode !== "0000" || !payload.trxID) {
+      throw new MembershipError(
+        payload.statusMessage ?? payload.errorMessage ?? "bKash did not confirm the refund.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
+    }
+
+    const amount = Number(payload.amount);
+    return {
+      providerReference: request.providerReference,
+      refundReference: payload.trxID,
+      amountMinor: Number.isFinite(amount) ? Math.round(amount * 100) : request.amountMinor,
+      status: "refunded",
+    };
+  }
+
+  return { name: "bkash", createCheckout, parseWebhook, refund };
 }

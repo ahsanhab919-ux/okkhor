@@ -21,6 +21,10 @@ type PaymentRow = {
   status: string;
   confirmed_at: Date | string | null;
   access_applied_at: Date | string | null;
+  gateway_payment_id: string | null;
+  gateway_trx_id: string | null;
+  refunded_at: Date | string | null;
+  refund_reference: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -57,6 +61,10 @@ function mapPaymentRow(row: PaymentRow): MembershipPayment {
     status: row.status as MembershipPaymentStatus,
     confirmedAt: toIso(row.confirmed_at),
     accessAppliedAt: toIso(row.access_applied_at),
+    gatewayPaymentId: row.gateway_payment_id ?? undefined,
+    gatewayTrxId: row.gateway_trx_id ?? undefined,
+    refundedAt: toIso(row.refunded_at),
+    refundReference: row.refund_reference ?? undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
   };
@@ -98,6 +106,14 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       );
     },
 
+    async getPaymentById(id) {
+      const { rows } = await pool.query<PaymentRow>(
+        `SELECT * FROM membership_payments WHERE id = $1 LIMIT 1`,
+        [id],
+      );
+      return rows[0] ? mapPaymentRow(rows[0]) : undefined;
+    },
+
     async getPaymentByReference(provider, providerReference) {
       const { rows } = await pool.query<PaymentRow>(
         `SELECT * FROM membership_payments WHERE provider = $1 AND provider_reference = $2 LIMIT 1`,
@@ -110,7 +126,9 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       await pool.query(
         `UPDATE membership_payments
             SET plan_code = $2, amount_minor = $3, currency = $4, access_days = $5,
-                status = $6, confirmed_at = $7::timestamptz, access_applied_at = $8::timestamptz, updated_at = $9::timestamptz
+                status = $6, confirmed_at = $7::timestamptz, access_applied_at = $8::timestamptz,
+                gateway_payment_id = $10, gateway_trx_id = $11, refunded_at = $12::timestamptz,
+                refund_reference = $13, updated_at = $9::timestamptz
           WHERE id = $1`,
         [
           payment.id,
@@ -122,8 +140,32 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
           payment.confirmedAt ?? null,
           payment.accessAppliedAt ?? null,
           payment.updatedAt,
+          payment.gatewayPaymentId ?? null,
+          payment.gatewayTrxId ?? null,
+          payment.refundedAt ?? null,
+          payment.refundReference ?? null,
         ],
       );
+    },
+
+    async setGatewayPaymentId(id, gatewayPaymentId) {
+      await pool.query(
+        `UPDATE membership_payments SET gateway_payment_id = $2, updated_at = now() WHERE id = $1`,
+        [id, gatewayPaymentId],
+      );
+    },
+
+    async listPayments({ limit, status }) {
+      const { rows } = status
+        ? await pool.query<PaymentRow>(
+            `SELECT * FROM membership_payments WHERE status = $1 ORDER BY created_at DESC LIMIT $2`,
+            [status, limit],
+          )
+        : await pool.query<PaymentRow>(
+            `SELECT * FROM membership_payments ORDER BY created_at DESC LIMIT $1`,
+            [limit],
+          );
+      return rows.map(mapPaymentRow);
     },
 
     async getMembership(userId) {
@@ -150,6 +192,13 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
           record.revokedAt ?? null,
           record.updatedAt,
         ],
+      );
+    },
+
+    async setMembershipRevoked(userId, revokedAt) {
+      await pool.query(
+        `UPDATE memberships SET revoked_at = $2::timestamptz, updated_at = now() WHERE user_id = $1`,
+        [userId, revokedAt],
       );
     },
   };

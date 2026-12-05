@@ -8,10 +8,13 @@ import { checkoutSchema } from "../domain/membership-schemas";
 import type {
   MembershipActor,
   MembershipPayment,
+  MembershipPaymentStatus,
   MembershipState,
 } from "../domain/membership-types";
 import type { NormalizedEvent, PaymentProvider } from "../domain/payment-provider";
 import { getMembershipRepository } from "../infrastructure/membership-repository";
+import { logPaymentEvent } from "../infrastructure/payment-log";
+import { getPaymentProvider } from "../infrastructure/providers/payment-provider-selector";
 
 function parseInput<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -98,6 +101,9 @@ export async function startCheckout(
     customer: context.customer,
   });
 
+  // Persist the gateway's own id so a later refund can address the payment at the provider.
+  await getMembershipRepository().setGatewayPaymentId(paymentId, checkout.gatewayPaymentId);
+
   return { paymentId, providerReference, redirectUrl: checkout.url };
 }
 
@@ -124,6 +130,11 @@ export async function activateFromProviderEvent(
 
   if (payment.status === "confirmed") {
     return { status: "already_confirmed" };
+  }
+
+  // A refunded payment is terminal: a late or replayed webhook must not re-grant access.
+  if (payment.status === "refunded") {
+    return { status: "ignored" };
   }
 
   if (event.status !== "confirmed") {
@@ -168,6 +179,7 @@ export async function activateFromProviderEvent(
     status: "confirmed",
     confirmedAt,
     accessAppliedAt: confirmedAt,
+    gatewayTrxId: event.gatewayTrxId ?? payment.gatewayTrxId,
     updatedAt: confirmedAt,
   });
 
@@ -203,4 +215,105 @@ export async function getMembershipState(userId: string): Promise<MembershipStat
     accessStartsAt: record.accessStartsAt,
     accessEndsAt: record.accessEndsAt,
   };
+}
+
+/** Guards the admin-only membership operator surfaces. */
+function requireAdmin(actor: MembershipActor): void {
+  if (!actor.roles?.includes("admin")) {
+    throw new MembershipError("Administrator access is required.", "MEMBERSHIP_FORBIDDEN", 403);
+  }
+}
+
+/**
+ * The admin-only membership-payment ledger, most recent first. Read-only: the operator surface
+ * lists every payment regardless of status so a refund can be issued deliberately.
+ */
+export async function listMembershipPayments(
+  actor: MembershipActor,
+  options: { limit?: number; status?: MembershipPaymentStatus } = {},
+): Promise<MembershipPayment[]> {
+  requireAdmin(actor);
+
+  return getMembershipRepository().listPayments({
+    limit: options.limit ?? 100,
+    status: options.status,
+  });
+}
+
+/**
+ * Admin-initiated refund of a confirmed payment. There is no member-facing flow and no policy
+ * classifier: Bangladesh has no refund-policy framework, so the operator decides deliberately and
+ * the gateway records the reason. `revokeAccess` additionally ends the member's access window.
+ */
+export async function refundMembershipPayment(
+  actor: MembershipActor,
+  paymentId: string,
+  options: { reason: string; revokeAccess: boolean },
+  deps: { provider?: PaymentProvider } = {},
+): Promise<MembershipPayment> {
+  requireAdmin(actor);
+  const repository = getMembershipRepository();
+  const payment = await repository.getPaymentById(paymentId);
+
+  if (!payment) {
+    throw new MembershipError("The payment does not exist.", "MEMBERSHIP_NOT_FOUND", 404);
+  }
+
+  if (payment.status !== "confirmed" || !payment.gatewayPaymentId || !payment.providerReference) {
+    throw new MembershipError(
+      "Only a confirmed payment with a gateway id can be refunded.",
+      "MEMBERSHIP_VALIDATION_FAILED",
+      400,
+    );
+  }
+
+  const provider = deps.provider ?? getPaymentProvider(payment.provider);
+
+  if (!provider.refund) {
+    throw new MembershipError(
+      "The payment provider does not support refunds.",
+      "MEMBERSHIP_PROVIDER_INVALID",
+      400,
+    );
+  }
+
+  logPaymentEvent("refund_requested", {
+    provider: payment.provider,
+    providerReference: payment.providerReference,
+    gatewayPaymentId: payment.gatewayPaymentId,
+    outcome: "requested",
+  });
+
+  const result = await provider.refund({
+    gatewayPaymentId: payment.gatewayPaymentId,
+    gatewayTrxId: payment.gatewayTrxId ?? "",
+    providerReference: payment.providerReference,
+    amountMinor: payment.amountMinor,
+    currency: payment.currency,
+    reason: options.reason,
+  });
+
+  const at = new Date().toISOString();
+  const refunded: MembershipPayment = {
+    ...payment,
+    status: "refunded",
+    refundedAt: at,
+    refundReference: result.refundReference,
+    updatedAt: at,
+  };
+
+  await repository.updatePayment(refunded);
+
+  if (options.revokeAccess) {
+    await repository.setMembershipRevoked(payment.userId, at);
+  }
+
+  logPaymentEvent("refund_settled", {
+    provider: payment.provider,
+    providerReference: payment.providerReference,
+    gatewayPaymentId: payment.gatewayPaymentId,
+    outcome: "refunded",
+  });
+
+  return refunded;
 }
