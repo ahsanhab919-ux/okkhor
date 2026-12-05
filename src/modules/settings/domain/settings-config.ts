@@ -18,6 +18,11 @@ export const DEFAULT_NOTIFY_MEMBERSHIP = true;
 export const DEFAULT_NOTIFY_CONTENT = true;
 export const DEFAULT_NOTIFY_COMMUNITY = true;
 export const DEFAULT_NOTIFY_SESSIONS = true;
+/**
+ * The post-sign-in brand sting plays its sonic logo by default: it follows the member's own sign-in
+ * gesture, so it is expected rather than intrusive. Members opt out via the Settings toggle.
+ */
+export const DEFAULT_BRAND_SOUND = true;
 
 /** The settings/storage layer selection (`auto | memory | postgres`), read once in `infrastructure`. */
 export function resolveSettingsRepositoryDriver(): SettingsStorageDriver {
@@ -45,6 +50,7 @@ export function createDefaultPreferences(userId: string, updatedAt: string): Mem
     notifyContent: DEFAULT_NOTIFY_CONTENT,
     notifyCommunity: DEFAULT_NOTIFY_COMMUNITY,
     notifySessions: DEFAULT_NOTIFY_SESSIONS,
+    brandSound: DEFAULT_BRAND_SOUND,
     updatedAt,
   };
 }

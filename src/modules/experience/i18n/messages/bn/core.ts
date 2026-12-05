@@ -5,6 +5,8 @@ type CoreKey = keyof typeof coreMessages;
 /** Bangla translations for the `core` area. Exhaustive over the English keys (a gap is a type error). */
 export const coreMessagesBn: Record<CoreKey, string> = {
   "brand.name": "অক্ষর",
+  "brand.tagline": "গবেষণা, চলমান।",
+  "brand.stingSkip": "এড়িয়ে যান",
 
   "nav.home": "হোম",
   "nav.watch": "দেখুন",

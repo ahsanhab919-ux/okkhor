@@ -21,6 +21,7 @@ type PostgresMemberPreferencesRow = {
   notify_content: boolean;
   notify_community: boolean;
   notify_sessions: boolean;
+  brand_sound: boolean;
   updated_at: Date | string;
 };
 
@@ -52,6 +53,7 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     notifyContent: row.notify_content,
     notifyCommunity: row.notify_community,
     notifySessions: row.notify_sessions,
+    brandSound: row.brand_sound,
     updatedAt: toIsoRequired(row.updated_at),
   };
 }
@@ -77,7 +79,7 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
           SELECT user_id, theme, font_scale, email_dispatch, system_push,
                  weekly_roundups, screen_reader_optimized,
                  notify_security, notify_membership, notify_content,
-                 notify_community, notify_sessions, updated_at
+                 notify_community, notify_sessions, brand_sound, updated_at
           FROM member_preferences
           WHERE user_id = $1
           LIMIT 1
@@ -94,9 +96,9 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
             user_id, theme, font_scale, email_dispatch, system_push,
             weekly_roundups, screen_reader_optimized,
             notify_security, notify_membership, notify_content,
-            notify_community, notify_sessions, updated_at
+            notify_community, notify_sessions, brand_sound, updated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT (user_id) DO UPDATE SET
             theme = EXCLUDED.theme,
             font_scale = EXCLUDED.font_scale,
@@ -109,11 +111,12 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
             notify_content = EXCLUDED.notify_content,
             notify_community = EXCLUDED.notify_community,
             notify_sessions = EXCLUDED.notify_sessions,
+            brand_sound = EXCLUDED.brand_sound,
             updated_at = EXCLUDED.updated_at
           RETURNING user_id, theme, font_scale, email_dispatch, system_push,
                     weekly_roundups, screen_reader_optimized,
                     notify_security, notify_membership, notify_content,
-                    notify_community, notify_sessions, updated_at
+                    notify_community, notify_sessions, brand_sound, updated_at
         `,
         [
           preferences.userId,
@@ -128,6 +131,7 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
           preferences.notifyContent,
           preferences.notifyCommunity,
           preferences.notifySessions,
+          preferences.brandSound,
           preferences.updatedAt,
         ],
       );

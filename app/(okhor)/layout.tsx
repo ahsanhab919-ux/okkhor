@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
+import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sign-in-sting";
 import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
 
 import "./theme.css";
 
@@ -15,7 +19,9 @@ import "./theme.css";
  * the legacy routes, so `.dark` is applied to the shell wrapper here instead; `theme.css` mirrors
  * the dark canvas onto `<html>` via `html:has(.okhor-shell)`.
  */
-export default function OkhorLayout({ children }: { children: ReactNode }) {
+export default async function OkhorLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale();
+
   return (
     <>
       {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
@@ -28,6 +34,10 @@ export default function OkhorLayout({ children }: { children: ReactNode }) {
       <div className="okhor-shell-root min-h-screen font-body antialiased">
         <ServiceWorkerRegistrar />
         {children}
+        <BrandSignInSting
+          skipLabel={t(locale, "brand.stingSkip")}
+          tagline={t(locale, "brand.tagline")}
+        />
       </div>
     </>
   );

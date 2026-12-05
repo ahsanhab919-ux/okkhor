@@ -23,6 +23,7 @@ export const updatePreferencesSchema = z
     notifyContent: z.boolean().optional(),
     notifyCommunity: z.boolean().optional(),
     notifySessions: z.boolean().optional(),
+    brandSound: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Provide at least one preference to update.",

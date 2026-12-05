@@ -255,6 +255,7 @@ describe("communications routes", () => {
       notifyContent: true,
       notifyCommunity: true,
       notifySessions: true,
+      brandSound: true,
       updatedAt: "2026-11-29T00:00:00.000Z",
     });
 

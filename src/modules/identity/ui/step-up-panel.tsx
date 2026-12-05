@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import { confirmLoginStepUp, requestLoginStepUp } from "@/src/modules/identity/client/session-client";
 import { LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
 const PRIMARY_BUTTON_CLASSES =
   "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
@@ -76,6 +77,7 @@ export function StepUpPanel({
 
     try {
       await confirmLoginStepUp(code.trim());
+      markSignInSting();
       router.replace(nextPath);
       router.refresh();
     } catch (error) {

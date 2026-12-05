@@ -48,3 +48,26 @@ describe("per-category notification preferences", () => {
     }
   });
 });
+
+describe("brand sound preference", () => {
+  it("defaults on — the sting follows the member's own sign-in gesture", () => {
+    const prefs = createDefaultPreferences("u1", "2026-12-05T00:00:00.000Z");
+    expect(prefs.brandSound).toBe(true);
+  });
+
+  it("accepts the toggle in a partial update", () => {
+    const parsed = updatePreferencesSchema.parse({ brandSound: false });
+    expect(parsed.brandSound).toBe(false);
+  });
+
+  it("round-trips through the memory repository", async () => {
+    resetSettingsStoreForTesting();
+    const repo = getMemorySettingsRepository();
+    await repo.upsertPreferences({
+      ...createDefaultPreferences("u4", "2026-12-05T00:00:00.000Z"),
+      brandSound: false,
+    });
+    const stored = await repo.getPreferences("u4");
+    expect(stored?.brandSound).toBe(false);
+  });
+});

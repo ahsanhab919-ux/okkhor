@@ -395,6 +395,78 @@
   color: #ffffff;
 }
 
+/* D8 — the post-sign-in brand sting. A full-viewport overlay mirroring `video/episode-intro` scene
+   1 (mark → wordmark → tagline), mounted once in the shell. The stage is the brand "paper", not the
+   theme surface, so the dark-ink wordmark reads in both themes (the offline ident is paper-backed).
+   It is decorative (`aria-hidden`), takes no pointer events, and never blocks navigation; its one
+   interactive control (Skip) sits outside it. See `brand-sign-in-sting.tsx`. */
+@keyframes okkhor-sting-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.okkhor-brand-sting {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: #f4f6fb;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out);
+}
+.okkhor-brand-sting[data-dismissed="true"] {
+  opacity: 0;
+}
+.okkhor-brand-sting__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+}
+.okkhor-brand-sting__mark {
+  width: clamp(64px, 12vw, 96px);
+  height: auto;
+  opacity: 0;
+  animation: okkhor-sting-rise var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) 450ms both;
+}
+.okkhor-brand-sting__wordmark {
+  width: clamp(180px, 40%, 300px);
+  height: auto;
+  opacity: 0;
+  animation: okkhor-fade-in var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) 850ms both;
+}
+.okkhor-brand-sting__tagline {
+  margin: 0;
+  font-size: clamp(13px, 1.8vw, 16px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #475569;
+  opacity: 0;
+  animation: okkhor-fade-in var(--okkhor-motion-duration-base) var(--okkhor-motion-ease-out) 1250ms both;
+}
+.okkhor-brand-sting__skip {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 61;
+  border-radius: 12px;
+  border: 1px solid rgb(15 23 42 / 0.25);
+  padding: 8px 16px;
+  background: rgb(255 255 255 / 0.9);
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* Rotation is the one motion that reliably triggers vestibular discomfort — hold it still. */
 @media (prefers-reduced-motion: reduce) {
   .animate-okkhor-slide-up,
@@ -412,6 +484,14 @@
   }
   .okkhor-brand-endcard {
     animation: none;
+  }
+  .okkhor-brand-sting,
+  .okkhor-brand-sting__mark,
+  .okkhor-brand-sting__wordmark,
+  .okkhor-brand-sting__tagline {
+    animation: none;
+    transition: none;
+    opacity: 1;
   }
 }
 

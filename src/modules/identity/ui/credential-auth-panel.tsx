@@ -14,6 +14,7 @@ import {
 } from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { PASSWORD_RESET_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
 type CredentialMode = "login" | "register" | "reset";
 type ResetStep = "identify" | "verify" | "renew" | "done";
@@ -279,6 +280,7 @@ export function CredentialAuthPanel({
 
       setStatusTone("success");
       setStatusMessage(labels.loginSuccess);
+      markSignInSting();
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
@@ -307,6 +309,7 @@ export function CredentialAuthPanel({
       );
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
+      markSignInSting();
       router.replace(`/auth/verify?next=${encodeURIComponent(nextPath)}`);
       router.refresh();
     } catch (error) {

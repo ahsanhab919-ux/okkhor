@@ -5,6 +5,8 @@
  */
 export const coreMessages = {
   "brand.name": "Okkhor",
+  "brand.tagline": "Research, in motion.",
+  "brand.stingSkip": "Skip",
 
   "nav.home": "Home",
   "nav.watch": "Watch",
