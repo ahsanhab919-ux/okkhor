@@ -278,6 +278,13 @@ export function CredentialAuthPanel({
         return;
       }
 
+      if (result.status === "totp_required" || result.status === "totp_enroll_required") {
+        // WP-C C2: an admin is routed to the dedicated screen; the `okkhor_admin_totp` cookie
+        // carries the second-factor handle across.
+        router.replace(`/auth/admin?next=${encodeURIComponent(nextPath)}`);
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage(labels.loginSuccess);
       markSignInSting();

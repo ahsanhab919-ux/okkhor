@@ -247,4 +247,45 @@ export const identityMessages = {
   "identity.stepUp.invalid": "That code is incorrect or has expired.",
   "identity.stepUp.requestFailed": "Could not send the code. Please try again.",
   "identity.stepUp.signOut": "Start over",
+
+  // app/(okhor)/auth/admin/page.tsx + admin-signin-panel.tsx — the admin sign-in screen (WP-C).
+  "identity.adminAuth.heading": "Administrator Sign-In",
+  "identity.adminAuth.lead":
+    "Administrator accounts require a password and an authenticator code. Members sign in on the standard screen.",
+  "identity.adminAuth.fieldEmail": "Email address",
+  "identity.adminAuth.fieldPassword": "Password",
+  "identity.adminAuth.signIn": "Continue",
+  "identity.adminAuth.signingIn": "Checking...",
+  "identity.adminAuth.totpTitle": "Enter your authenticator code",
+  "identity.adminAuth.totpLead": "Open your authenticator app and enter the current 6-digit code.",
+  "identity.adminAuth.fieldCode": "Authenticator code",
+  "identity.adminAuth.verify": "Verify and sign in",
+  "identity.adminAuth.verifying": "Verifying...",
+  "identity.adminAuth.useRecovery": "Use a recovery code instead",
+  "identity.adminAuth.useAuthenticator": "Use your authenticator instead",
+  "identity.adminAuth.recoveryTitle": "Enter a recovery code",
+  "identity.adminAuth.recoveryLead":
+    "Enter one of the single-use recovery codes you saved when you set up your authenticator.",
+  "identity.adminAuth.recoveryField": "Recovery code",
+  "identity.adminAuth.redeem": "Redeem and sign in",
+  "identity.adminAuth.redeeming": "Redeeming...",
+  "identity.adminAuth.enrolTitle": "Set up your authenticator",
+  "identity.adminAuth.enrolLead":
+    "Add this secret to your authenticator app, then enter the code it shows to finish securing your account.",
+  "identity.adminAuth.secretLabel": "Setup key",
+  "identity.adminAuth.uriLabel": "Setup link",
+  "identity.adminAuth.copy": "Copy",
+  "identity.adminAuth.copied": "Copied",
+  "identity.adminAuth.enrolConfirm": "Confirm and continue",
+  "identity.adminAuth.enrolling": "Confirming...",
+  "identity.adminAuth.recoveryCodesTitle": "Save your recovery codes",
+  "identity.adminAuth.recoveryCodesLead":
+    "Each code signs you in once if you lose access to your authenticator.",
+  "identity.adminAuth.recoveryCodesNote":
+    "Store these codes somewhere safe. They are shown only once and cannot be retrieved later.",
+  "identity.adminAuth.continue": "Continue to the console",
+  "identity.adminAuth.notAdmin": "This account is not an administrator. Use the standard sign-in screen.",
+  "identity.adminAuth.backToMember": "Go to member sign-in",
+  "identity.adminAuth.invalid": "That code is incorrect or has expired.",
+  "identity.adminAuth.requestFailed": "The sign-in request failed. Please try again.",
 } as const;

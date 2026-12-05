@@ -243,4 +243,45 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.stepUp.invalid": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
   "identity.stepUp.requestFailed": "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
   "identity.stepUp.signOut": "আবার শুরু করুন",
+
+  // app/(okhor)/auth/admin/page.tsx + admin-signin-panel.tsx — the admin sign-in screen (WP-C).
+  "identity.adminAuth.heading": "প্রশাসক সাইন-ইন",
+  "identity.adminAuth.lead":
+    "প্রশাসক অ্যাকাউন্টে পাসওয়ার্ড ও একটি অথেনটিকেটর কোড প্রয়োজন। সদস্যরা সাধারণ স্ক্রিনে সাইন ইন করেন।",
+  "identity.adminAuth.fieldEmail": "ইমেইল ঠিকানা",
+  "identity.adminAuth.fieldPassword": "পাসওয়ার্ড",
+  "identity.adminAuth.signIn": "চালিয়ে যান",
+  "identity.adminAuth.signingIn": "যাচাই করা হচ্ছে...",
+  "identity.adminAuth.totpTitle": "আপনার অথেনটিকেটর কোড লিখুন",
+  "identity.adminAuth.totpLead": "আপনার অথেনটিকেটর অ্যাপ খুলে বর্তমান ৬ সংখ্যার কোডটি লিখুন।",
+  "identity.adminAuth.fieldCode": "অথেনটিকেটর কোড",
+  "identity.adminAuth.verify": "যাচাই করে সাইন ইন করুন",
+  "identity.adminAuth.verifying": "যাচাই করা হচ্ছে...",
+  "identity.adminAuth.useRecovery": "বরং একটি রিকভারি কোড ব্যবহার করুন",
+  "identity.adminAuth.useAuthenticator": "বরং আপনার অথেনটিকেটর ব্যবহার করুন",
+  "identity.adminAuth.recoveryTitle": "একটি রিকভারি কোড লিখুন",
+  "identity.adminAuth.recoveryLead":
+    "অথেনটিকেটর সেট আপ করার সময় আপনি যে একবার-ব্যবহারযোগ্য রিকভারি কোডগুলো সংরক্ষণ করেছিলেন তার একটি লিখুন।",
+  "identity.adminAuth.recoveryField": "রিকভারি কোড",
+  "identity.adminAuth.redeem": "ভাঙিয়ে সাইন ইন করুন",
+  "identity.adminAuth.redeeming": "ভাঙানো হচ্ছে...",
+  "identity.adminAuth.enrolTitle": "আপনার অথেনটিকেটর সেট আপ করুন",
+  "identity.adminAuth.enrolLead":
+    "এই সিক্রেটটি আপনার অথেনটিকেটর অ্যাপে যোগ করুন, তারপর অ্যাকাউন্ট সুরক্ষিত করতে অ্যাপটি যে কোড দেখায় তা লিখুন।",
+  "identity.adminAuth.secretLabel": "সেটআপ কী",
+  "identity.adminAuth.uriLabel": "সেটআপ লিংক",
+  "identity.adminAuth.copy": "কপি",
+  "identity.adminAuth.copied": "কপি হয়েছে",
+  "identity.adminAuth.enrolConfirm": "নিশ্চিত করে চালিয়ে যান",
+  "identity.adminAuth.enrolling": "নিশ্চিত করা হচ্ছে...",
+  "identity.adminAuth.recoveryCodesTitle": "আপনার রিকভারি কোডগুলো সংরক্ষণ করুন",
+  "identity.adminAuth.recoveryCodesLead":
+    "আপনি অথেনটিকেটরে ঢুকতে না পারলে প্রতিটি কোড আপনাকে একবার সাইন ইন করাবে।",
+  "identity.adminAuth.recoveryCodesNote":
+    "এই কোডগুলো নিরাপদ স্থানে রাখুন। এগুলো কেবল একবার দেখানো হয় এবং পরে পুনরুদ্ধার করা যায় না।",
+  "identity.adminAuth.continue": "কনসোলে চালিয়ে যান",
+  "identity.adminAuth.notAdmin": "এই অ্যাকাউন্টটি প্রশাসক নয়। সাধারণ সাইন-ইন স্ক্রিন ব্যবহার করুন।",
+  "identity.adminAuth.backToMember": "সদস্য সাইন-ইনে যান",
+  "identity.adminAuth.invalid": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
+  "identity.adminAuth.requestFailed": "সাইন-ইন অনুরোধ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।",
 };
