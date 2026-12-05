@@ -4,6 +4,7 @@ import { vi } from "vitest";
 
 import {
   ACCESS_TOKEN_COOKIE,
+  ADMIN_TOTP_TOKEN_COOKIE,
   DEVICE_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   STEPUP_TOKEN_COOKIE,
@@ -142,7 +143,7 @@ describe("login step-up routes", () => {
     expect(codeFromNotification()).toMatch(/^\d{6}$/);
   });
 
-  it("always steps up an admin, even on a device it already trusts", async () => {
+  it("routes an admin to TOTP enrolment instead of email step-up, even on a trusted device", async () => {
     const admin = await provisionUser({
       email: "admin@example.com",
       displayName: "Admin",
@@ -158,11 +159,13 @@ describe("login step-up routes", () => {
         { [DEVICE_TOKEN_COOKIE]: String(admin.deviceToken) },
       ),
     );
-    const payload = (await adminLogin.json()) as { status: string };
+    const payload = (await adminLogin.json()) as { status: string; secret?: string };
 
-    expect(payload.status).toBe("step_up_required");
+    expect(payload.status).toBe("totp_enroll_required");
+    expect(payload.secret).toBeTruthy();
     expect(cookieValue(adminLogin, ACCESS_TOKEN_COOKIE)).toBeFalsy();
-    expect(cookieValue(adminLogin, STEPUP_TOKEN_COOKIE)).toBeTruthy();
+    expect(cookieValue(adminLogin, ADMIN_TOTP_TOKEN_COOKIE)).toBeTruthy();
+    expect(cookieValue(adminLogin, STEPUP_TOKEN_COOKIE)).toBeFalsy();
   });
 
   it("rejects a wrong code and burns the handle after five failed confirms", async () => {
