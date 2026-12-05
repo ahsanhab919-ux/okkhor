@@ -104,8 +104,11 @@ describe("Consumer inbox (/inbox)", () => {
     expect(screen.getByText("Your thread was hidden")).toBeInTheDocument();
     expect(screen.getByText("Today")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeEnabled();
-    // The shell's bell now targets the new route, not the legacy `/notifications`.
-    expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/inbox");
+    // The shell's bell now targets the new hub route, not the legacy `/inbox`.
+    expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute(
+      "href",
+      "/account/notifications",
+    );
   });
 
   it("shows the all-caught-up empty state and disables mark-all when the inbox is empty", async () => {
