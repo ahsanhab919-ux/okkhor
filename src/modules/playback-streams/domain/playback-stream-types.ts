@@ -19,6 +19,8 @@ export type PlaybackStreamActor = {
 export type OpenStreamInput = {
   episodeId: string;
   deviceId?: string;
+  /** Present on a heartbeat: refresh this stream instead of opening a new one. */
+  streamId?: string;
 };
 
 export type PlaybackStreamRepository = {
