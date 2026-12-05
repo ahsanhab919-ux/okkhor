@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ADMIN_TOTP_MAX_AGE_SECONDS,
+  ADMIN_TOTP_TOKEN_COOKIE,
   DEVICE_TOKEN_COOKIE,
   DEVICE_TOKEN_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
@@ -93,6 +95,30 @@ export function setStepUpCookie(response: NextResponse, token: string) {
 
 export function clearStepUpCookie(response: NextResponse) {
   response.cookies.set(STEPUP_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+}
+
+/**
+ * The admin second-factor handle (WP-C, C8). A distinct cookie from the member step-up handle so the
+ * two can never be exchanged; scoped to `/api/auth` where its readers live.
+ */
+export function setAdminTotpCookie(response: NextResponse, token: string) {
+  response.cookies.set(ADMIN_TOTP_TOKEN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: ADMIN_TOTP_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearAdminTotpCookie(response: NextResponse) {
+  response.cookies.set(ADMIN_TOTP_TOKEN_COOKIE, "", {
     httpOnly: true,
     sameSite: "strict",
     secure: isSecureCookie(),

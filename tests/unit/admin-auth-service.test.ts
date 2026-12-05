@@ -1,0 +1,208 @@
+// @vitest-environment node
+import { vi } from "vitest";
+
+import {
+  confirmAdminRecovery,
+  confirmAdminTotp,
+  confirmTotpEnrollment,
+  listAdminAudit,
+  loginUser,
+  provisionUser,
+} from "@/src/modules/identity/application/auth-service";
+import { generateTotpCode } from "@/src/modules/identity/domain/totp";
+import {
+  getAuthStore,
+  getMemoryAuthRepository,
+  resetAuthStoreForTesting,
+} from "@/src/modules/identity/infrastructure/auth-store";
+import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/infrastructure/log-notification-channel";
+
+const ADMIN = {
+  email: "admin@example.com",
+  displayName: "Root Admin",
+  password: "Okkhor2026",
+  locale: "en",
+} as const;
+
+function firstUserId(): string {
+  return Array.from(getAuthStore().usersById.values())[0].id;
+}
+
+/** Signs an existing admin in and returns the enrolment branch (secret + handle). */
+async function beginEnrolment() {
+  const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+
+  if (result.status !== "totp_enroll_required") {
+    throw new Error(`expected totp_enroll_required, got ${result.status}`);
+  }
+
+  return result;
+}
+
+/** Completes enrolment and returns the secret plus the freshly minted recovery codes. */
+async function enrolAdmin() {
+  const pending = await beginEnrolment();
+  const grant = await confirmTotpEnrollment(pending.adminToken, {
+    code: generateTotpCode(pending.secret),
+  });
+
+  return { secret: pending.secret, recoveryCodes: grant.recoveryCodes };
+}
+
+describe("admin auth service", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetLogNotificationChannelForTesting();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("forces authenticator enrolment on the first admin sign-in and audits it", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const before = getAuthStore().sessionsById.size;
+
+    const result = await beginEnrolment();
+
+    expect(result.otpAuthUri).toContain("otpauth://totp/");
+    const events = getAuthStore().adminAudit.map((entry) => entry.event);
+    expect(events).toContain("password_ok");
+    expect(events).toContain("totp_enroll_started");
+    // No session is minted and no email/SMS code is issued while the factor is unproven.
+    expect(getAuthStore().sessionsById.size).toBe(before);
+  });
+
+  it("enrols an admin, mints a session, and returns ten single-use recovery codes", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const pending = await beginEnrolment();
+
+    const grant = await confirmTotpEnrollment(pending.adminToken, {
+      code: generateTotpCode(pending.secret),
+    });
+
+    expect(grant.status).toBe("authenticated");
+    expect(grant.user.email).toBe(ADMIN.email);
+    expect(grant.recoveryCodes).toHaveLength(10);
+    expect(new Set(grant.recoveryCodes).size).toBe(10);
+
+    const stored = await getMemoryAuthRepository().getRecoveryCodesByUserId(firstUserId());
+    expect(stored).toHaveLength(10);
+    expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("totp_enrolled");
+  });
+
+  it("rejects a wrong enrolment code and audits the failure", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const pending = await beginEnrolment();
+
+    await expect(
+      confirmTotpEnrollment(pending.adminToken, { code: "000000" }),
+    ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID", status: 400 });
+
+    const user = Array.from(getAuthStore().usersById.values())[0];
+    const credential = await getMemoryAuthRepository().getTotpCredential(user.id);
+    expect(credential?.confirmedAt).toBeUndefined();
+    expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("totp_failure");
+  });
+
+  it("routes a confirmed admin to the authenticator challenge", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await enrolAdmin();
+
+    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+
+    expect(result.status).toBe("totp_required");
+    if (result.status === "totp_required") {
+      expect(result.adminToken).toBeTruthy();
+    }
+  });
+
+  it("confirms a valid authenticator code and mints a session", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const { secret } = await enrolAdmin();
+
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
+
+    const grant = await confirmAdminTotp(challenge.adminToken, { code: generateTotpCode(secret) });
+
+    expect(grant.status).toBe("authenticated");
+    expect(grant.user.email).toBe(ADMIN.email);
+    expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("totp_success");
+  });
+
+  it("rejects a replayed authenticator step", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const { secret } = await enrolAdmin();
+
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
+
+    // Freeze time so both confirms land in the same 30-second step and the replay guard is exercised.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+
+    const code = generateTotpCode(secret);
+    await confirmAdminTotp(challenge.adminToken, { code });
+
+    await expect(confirmAdminTotp(challenge.adminToken, { code })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+  });
+
+  it("redeems a recovery code once and refuses the same code again", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const { recoveryCodes } = await enrolAdmin();
+    const [recoveryCode] = recoveryCodes;
+
+    const first = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (first.status !== "totp_required") throw new Error("expected totp_required");
+    const granted = await confirmAdminRecovery(first.adminToken, { code: recoveryCode });
+    expect(granted.status).toBe("authenticated");
+
+    const second = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (second.status !== "totp_required") throw new Error("expected totp_required");
+    await expect(confirmAdminRecovery(second.adminToken, { code: recoveryCode })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+
+    const events = getAuthStore().adminAudit.map((entry) => entry.event);
+    expect(events).toContain("recovery_success");
+    expect(events).toContain("recovery_failure");
+  });
+
+  it("normalizes a recovery code before matching", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const { recoveryCodes } = await enrolAdmin();
+    const [recoveryCode] = recoveryCodes;
+
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
+
+    const grant = await confirmAdminRecovery(challenge.adminToken, {
+      code: recoveryCode.toLowerCase().replace("-", " "),
+    });
+
+    expect(grant.status).toBe("authenticated");
+  });
+
+  it("lists the admin audit trail for an admin and refuses a non-admin", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await beginEnrolment();
+
+    const admin = { id: firstUserId(), roles: ["admin" as const] };
+    const entries = await listAdminAudit(admin);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries[0].createdAt.localeCompare(entries[entries.length - 1].createdAt)).toBeGreaterThanOrEqual(0);
+
+    await expect(listAdminAudit({ id: admin.id, roles: ["learner"] })).rejects.toMatchObject({
+      code: "AUTH_FORBIDDEN",
+      status: 403,
+    });
+  });
+});

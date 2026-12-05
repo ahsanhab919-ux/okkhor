@@ -4,7 +4,15 @@ import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
 import {
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+} from "@/src/modules/identity/domain/admin-totp";
+import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ADMIN_RECOVERY_CODE_COUNT,
+  ADMIN_TOTP_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   MAX_ACTIVE_SESSIONS,
@@ -25,16 +33,23 @@ import {
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
+import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from "@/src/modules/identity/domain/totp";
 import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
 import {
   signAccessToken,
+  signAdminTotpToken,
   signRefreshToken,
   signStepUpToken,
   verifyAccessToken,
+  verifyAdminTotpToken,
   verifyRefreshToken,
   verifyStepUpToken,
 } from "@/src/modules/identity/domain/auth-jwt";
 import {
+  adminRecoveryCodeSchema,
+  type AdminRecoveryCodeInput,
+  adminTotpCodeSchema,
+  type AdminTotpCodeInput,
   type EmailVerificationConfirmInput,
   emailVerificationConfirmSchema,
   type LoginInput,
@@ -64,6 +79,8 @@ import {
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
   ActiveSessionSummary,
+  AdminAuditEvent,
+  AdminAuditRecord,
   AuthDeviceRecord,
   AuthSessionRecord,
   AuthSuccess,
@@ -153,14 +170,21 @@ export type AuthSessionGrant = AuthSuccess & {
   deviceId?: string;
 };
 
-/** The step-up-required branch of a login (D-14): a 200 body, never an error. */
+/**
+ * The non-session branches of a login (D-14): 200 bodies, never errors. Members get the email/SMS
+ * `step_up_required` branch; administrators (WP-C, C2/C4) get `totp_required` when their authenticator
+ * is confirmed, or `totp_enroll_required` — carrying the fresh secret and a copyable `otpauth://` URI
+ * — on the first sign-in or while enrolment is pending.
+ */
 export type LoginResult =
   | (AuthSessionGrant & { status: "authenticated" })
   | {
       status: "step_up_required";
       stepUpToken: string;
       destinations: { email: string; phoneNumber?: string };
-    };
+    }
+  | { status: "totp_required"; adminToken: string }
+  | { status: "totp_enroll_required"; adminToken: string; secret: string; otpAuthUri: string };
 
 /**
  * Shared sign-in options for the create/login/step-up use cases. `deviceContext` carries the
@@ -474,6 +498,79 @@ async function issueLoginStepUp(user: UserRecord): Promise<{
   };
 }
 
+/** The composition-root device facts an admin audit row records, if any (`DeviceSignInOptions`). */
+function adminAuditContext(options?: DeviceSignInOptions): { userAgent?: string; ip?: string } {
+  return {
+    userAgent: options?.deviceContext?.userAgent ?? undefined,
+    ip: options?.deviceContext?.lastIp,
+  };
+}
+
+/**
+ * Appends one admin authn audit row (`2026-12-05-admin-signin-hardening-design.md` §7). Best-effort
+ * by design: a logging failure is reported and swallowed so it can never block or fail a sign-in.
+ */
+async function recordAdminAudit(
+  event: AdminAuditEvent,
+  details: { userId?: string; ip?: string; userAgent?: string; metadata?: Record<string, unknown> },
+): Promise<void> {
+  const record: AdminAuditRecord = {
+    id: randomUUID(),
+    userId: details.userId,
+    event,
+    ip: details.ip,
+    userAgent: details.userAgent,
+    metadata: details.metadata ?? {},
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await getAuthRepository().createAdminAudit(record);
+  } catch (error) {
+    console.error("[admin-auth] audit write failed.", error);
+  }
+}
+
+/**
+ * The admin second-factor entry (WP-C, C2/C3/C4): an administrator never receives an email/SMS
+ * `login_stepup` code. A confirmed authenticator routes to `totp_required`; a first sign-in — or one
+ * whose enrolment was started but never confirmed — forces enrolment and returns the secret plus a
+ * copyable `otpauth://` URI. Both branches hand back only a short-lived `admin_totp` handle; no
+ * session is minted until the factor is proven.
+ */
+async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions): Promise<LoginResult> {
+  const repository = getAuthRepository();
+  await recordAdminAudit("password_ok", { userId: user.id, ...adminAuditContext(options) });
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (credential?.confirmedAt) {
+    return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
+  }
+
+  const now = new Date().toISOString();
+  // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
+  // brand-new enrolment mints (and audits) a fresh secret.
+  const secret = credential ? decryptTotpSecret(credential.secretCiphertext) : generateTotpSecret();
+
+  if (!credential) {
+    await repository.upsertTotpCredential({
+      userId: user.id,
+      secretCiphertext: encryptTotpSecret(secret),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await recordAdminAudit("totp_enroll_started", { userId: user.id, ...adminAuditContext(options) });
+  }
+
+  return {
+    status: "totp_enroll_required",
+    adminToken: await signAdminTotpToken(user.id),
+    secret,
+    otpAuthUri: buildOtpAuthUri({ secret, accountName: user.email, issuer: "Okkhor" }),
+  };
+}
+
 /**
  * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
  * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
@@ -578,12 +675,17 @@ export async function loginUser(
     throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
-  const isAdmin = user.roles.includes("admin");
+  // Administrators take the possession-factor branch (WP-C, C2/C3): the admin TOTP entry returns
+  // before `issueLoginStepUp`, so an admin account is never sent an email/SMS sign-in code.
+  if (user.roles.includes("admin")) {
+    return beginAdminSignIn(user, options);
+  }
+
   const known = options?.deviceHash
     ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
     : undefined;
 
-  if (!isAdmin && known) {
+  if (known) {
     const grant = await birthSessionFamily(user, { deviceId: known.id });
     return { status: "authenticated", ...grant };
   }
@@ -644,6 +746,164 @@ export async function requestLoginStepUp(stepUpToken: string): Promise<{ sent: t
   await issueLoginStepUp(user);
 
   return { sent: true };
+}
+
+/**
+ * Confirms an admin's authenticator code and mints the session (WP-C, C11). The handle is the
+ * dedicated `admin_totp` JWT, so a member step-up handle cannot be redeemed here. The matched step is
+ * stored as `lastUsedStep` — a code cannot be replayed inside its window — and every outcome is
+ * audited (best-effort).
+ */
+export async function confirmAdminTotp(
+  adminToken: string,
+  input: AdminTotpCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(adminTotpCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (!credential?.confirmedAt) {
+    throw new AuthError("Authenticator verification is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, parsed.code);
+  const replay = result.valid && result.step === credential.lastUsedStep;
+
+  if (!result.valid || replay) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { reason: replay ? "replay" : "mismatch" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  await repository.upsertTotpCredential({ ...credential, lastUsedStep: result.step, updatedAt: now });
+  await recordAdminAudit("totp_success", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/**
+ * Confirms a first-time admin enrolment (WP-C, C4/C6): the pending secret is proven, stamped
+ * confirmed, and the account is issued its single-use recovery codes. The codes are returned in
+ * plaintext exactly once; only their hashes are stored.
+ */
+export async function confirmTotpEnrollment(
+  adminToken: string,
+  input: AdminTotpCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated"; recoveryCodes: string[] }> {
+  const parsed = parseSchema(adminTotpCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (!credential || credential.confirmedAt) {
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+
+  if (!verifyTotpCode(secret, parsed.code).valid) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { stage: "enrol" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
+
+  await repository.deleteRecoveryCodesByUserId(user.id);
+  await repository.createRecoveryCodes(
+    recoveryCodes.map((code) => ({
+      id: randomUUID(),
+      userId: user.id,
+      codeHash: hashOpaqueToken(normalizeRecoveryCode(code)),
+      createdAt: now,
+    })),
+  );
+  await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
+  await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant, recoveryCodes };
+}
+
+/**
+ * Redeems a single-use recovery code when the authenticator is unavailable (WP-C, C6). The presented
+ * code is normalized, hashed, and compared constant-time against the stored hashes; a match is
+ * consumed so the same code cannot be used twice. Every outcome is audited.
+ */
+export async function confirmAdminRecovery(
+  adminToken: string,
+  input: AdminRecoveryCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(adminRecoveryCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const presentedHash = hashOpaqueToken(normalizeRecoveryCode(parsed.code));
+  const codes = await repository.getRecoveryCodesByUserId(user.id);
+  const match = codes.find(
+    (code) => !code.usedAt && constantTimeEqualsHex(code.codeHash, presentedHash),
+  );
+
+  if (!match) {
+    await recordAdminAudit("recovery_failure", { userId: user.id, ...adminAuditContext(options) });
+    throw new AuthError("The recovery code is invalid.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  await repository.consumeRecoveryCode(match.id, now);
+  await recordAdminAudit("recovery_success", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/**
+ * Reads the admin authn audit trail (WP-C, C10). Admin-only; the privilege check is re-applied here
+ * so it never rests solely on the route (`grantUserRole` is the model).
+ */
+export async function listAdminAudit(
+  actor: { id: string; roles: UserRole[] },
+  options?: { limit?: number },
+): Promise<AdminAuditRecord[]> {
+  if (!actor.roles.includes("admin")) {
+    throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  return getAuthRepository().listAdminAudit(options);
 }
 
 export async function getSessionFromAccessToken(

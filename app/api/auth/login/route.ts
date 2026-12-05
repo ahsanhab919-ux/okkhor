@@ -5,6 +5,7 @@ import {
   authErrorResponse,
   authJson,
   getClientIdentifier,
+  setAdminTotpCookie,
   setAuthCookies,
   setDeviceCookie,
   setStepUpCookie,
@@ -38,14 +39,29 @@ export async function POST(request: NextRequest) {
     });
 
     if (result.status === "step_up_required") {
-      // 2d §6.5, D-14: an unrecognised device (or any admin) gets a 200 body plus the short-lived
-      // `okkhor_stepup` handle; no session is minted until the code is confirmed.
+      // 2d §6.5, D-14: an unrecognised device gets a 200 body plus the short-lived `okkhor_stepup`
+      // handle; no session is minted until the code is confirmed.
       const response = authJson({
         status: result.status,
         destinations: result.destinations,
       });
 
       setStepUpCookie(response, result.stepUpToken);
+
+      return response;
+    }
+
+    if (result.status === "totp_required" || result.status === "totp_enroll_required") {
+      // WP-C, C2/C3: an administrator gets the `admin_totp` handle (a distinct cookie) instead of an
+      // email/SMS code. On a first sign-in the fresh secret and `otpauth://` URI travel in the body so
+      // the client can show them; the handle itself stays in the HttpOnly cookie.
+      const response = authJson(
+        result.status === "totp_enroll_required"
+          ? { status: result.status, secret: result.secret, otpAuthUri: result.otpAuthUri }
+          : { status: result.status },
+      );
+
+      setAdminTotpCookie(response, result.adminToken);
 
       return response;
     }

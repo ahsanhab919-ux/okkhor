@@ -456,15 +456,28 @@ describe("login step-up", () => {
     expect(lastDeliveredCode()).toMatch(/^\d{6}$/);
   });
 
-  it("requires step-up for an admin even on a known device", async () => {
+  it("routes an admin to TOTP enrolment instead of email step-up, even on a known device", async () => {
     const provisioned = await provisionUser({ ...LEARNER, roles: ["admin"] });
+    const before = getAuthStore().sessionsById.size;
 
     const result = await loginUser(
       { email: LEARNER.email, password: LEARNER.password },
       { deviceHash: hashDeviceId(provisioned.deviceToken!) },
     );
 
-    expect(result.status).toBe("step_up_required");
+    // WP-C C2/C3/C4: an admin never receives an email/SMS `login_stepup` code; the first sign-in
+    // forces authenticator enrolment and hands back a secret plus a copyable `otpauth://` URI.
+    expect(result.status).toBe("totp_enroll_required");
+
+    if (result.status === "totp_enroll_required") {
+      expect(result.secret).toMatch(/^[A-Z2-7]+$/);
+      expect(result.otpAuthUri).toContain("otpauth://totp/");
+      expect(result.adminToken).toBeTruthy();
+    }
+
+    const user = Array.from(getAuthStore().usersById.values())[0];
+    expect(await getMemoryAuthRepository().getLatestVerificationCode(user.id, "login_stepup")).toBeUndefined();
+    expect(getAuthStore().sessionsById.size).toBe(before);
   });
 
   it("trusts the device on confirm and skips step-up on the next login", async () => {
