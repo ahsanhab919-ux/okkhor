@@ -12,17 +12,45 @@ export type AccountMenuLabels = {
   signingOut: string;
 } & Record<AccountSectionKey, string>;
 
-/** The interim `/account/devices` list copy, resolved server-side. */
-export type AccountDevicesLabels = {
-  activeSessions: string;
-  started: string;
-  expires: string;
-  lastSeen: string;
+/** The pre-resolved copy for the `/account/devices` island. */
+export type AccountDeviceLabels = {
+  title: string;
+  lead: string;
   thisDevice: string;
+  firstSeen: string;
+  lastSeen: string;
+  maskedIp: string;
+  rename: string;
+  renamePlaceholder: string;
+  save: string;
+  cancel: string;
+  renamed: string;
+  renameFailed: string;
   signOut: string;
+  signOutAll: string;
+  signOutAllHint: string;
   signedOut: string;
   signOutFailed: string;
+  allSignedOut: string;
+  gone: string;
+  /** Device-type display names, keyed by device-type code. */
+  typeNames: Record<"phone" | "tablet" | "computer" | "tv" | "other", string>;
+};
+
+/** The pre-resolved copy for the login-history list. */
+export type AccountHistoryLabels = {
+  title: string;
   empty: string;
+  unknownDevice: string;
+  outcomes: Record<"active" | "signed_out" | "revoked" | "expired", string>;
+};
+
+/** One login-history row, date pre-formatted. */
+export type HistoryRowView = {
+  id: string;
+  date: string;
+  deviceName: string;
+  outcome: "active" | "signed_out" | "revoked" | "expired";
 };
 
 /** The pre-resolved copy for the `/account/plan` island; every string comes from the catalog. */

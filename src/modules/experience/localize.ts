@@ -1,5 +1,7 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import type {
+  AccountDeviceLabels,
+  AccountHistoryLabels,
   AccountMenuLabels,
   AccountNavLabels,
   AccountPlanLabels,
@@ -218,4 +220,51 @@ export function buildTierCards(locale: Locale, currentTier?: MembershipTier): Ti
         })),
     };
   });
+}
+
+/** The `/account/devices` copy for a locale. Called by the devices page at the composition root. */
+export function buildAccountDeviceLabels(locale: Locale): AccountDeviceLabels {
+  return {
+    title: t(locale, "account.devices.title"),
+    lead: t(locale, "account.devices.lead"),
+    thisDevice: t(locale, "account.devices.thisDevice"),
+    firstSeen: t(locale, "account.devices.firstSeen"),
+    lastSeen: t(locale, "account.devices.lastSeenShort"),
+    maskedIp: t(locale, "account.devices.maskedIp"),
+    rename: t(locale, "account.devices.rename"),
+    renamePlaceholder: t(locale, "account.devices.renamePlaceholder"),
+    save: t(locale, "account.devices.save"),
+    cancel: t(locale, "account.devices.cancel"),
+    renamed: t(locale, "account.devices.renamed"),
+    renameFailed: t(locale, "account.devices.renameFailed"),
+    signOut: t(locale, "account.devices.signOut"),
+    signOutAll: t(locale, "account.devices.signOutAll"),
+    signOutAllHint: t(locale, "account.devices.signOutAllHint"),
+    signedOut: t(locale, "account.devices.signedOut"),
+    signOutFailed: t(locale, "account.devices.signOutFailed"),
+    allSignedOut: t(locale, "account.devices.allSignedOut"),
+    gone: t(locale, "account.devices.gone"),
+    typeNames: {
+      phone: t(locale, "account.devices.type.phone"),
+      tablet: t(locale, "account.devices.type.tablet"),
+      computer: t(locale, "account.devices.type.computer"),
+      tv: t(locale, "account.devices.type.tv"),
+      other: t(locale, "account.devices.type.other"),
+    },
+  };
+}
+
+/** The login-history copy for a locale. Called by the devices page at the composition root. */
+export function buildAccountHistoryLabels(locale: Locale): AccountHistoryLabels {
+  return {
+    title: t(locale, "account.history.title"),
+    empty: t(locale, "account.history.empty"),
+    unknownDevice: t(locale, "account.history.unknownDevice"),
+    outcomes: {
+      active: t(locale, "account.history.outcome.active"),
+      signed_out: t(locale, "account.history.outcome.signed_out"),
+      revoked: t(locale, "account.history.outcome.revoked"),
+      expired: t(locale, "account.history.outcome.expired"),
+    },
+  };
 }

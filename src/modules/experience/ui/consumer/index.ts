@@ -33,7 +33,8 @@ export { AccountMenu } from "./account/account-menu";
 export { AccountPlanScreen } from "./account/account-plan-screen";
 export { AccountDevicesScreen } from "./account/account-devices-screen";
 export type {
-  AccountDevicesLabels,
+  AccountDeviceLabels,
+  AccountHistoryLabels,
   AccountMenuLabels,
   AccountNavLabels,
   AccountPlanLabels,
