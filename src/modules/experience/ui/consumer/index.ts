@@ -29,4 +29,5 @@ export {
   downloadResearchNotesMarkdown,
 } from "./research-exports";
 export { AccountNav } from "./account/account-nav";
-export type { AccountNavLabels } from "./account/account-labels";
+export { AccountMenu } from "./account/account-menu";
+export type { AccountMenuLabels, AccountNavLabels } from "./account/account-labels";
