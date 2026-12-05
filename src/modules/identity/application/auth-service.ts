@@ -67,6 +67,8 @@ import type {
   AuthDeviceRecord,
   AuthSessionRecord,
   AuthSuccess,
+  LoginActivityOutcome,
+  LoginActivitySummary,
   MemberRosterEntry,
   PublicProfile,
   UserProfile,
@@ -1293,6 +1295,45 @@ export async function listActiveSessions(
       expiresAt: session.expiresAt,
       lastSeenAt: session.lastSeenAt,
       isCurrent: session.id === currentSessionId,
+    }));
+}
+
+/** Maps a session's end state to the history vocabulary. A revoked session is a sign-out only when
+ *  the member (or a device revoke) initiated it; a cap eviction or reuse is reported as `revoked`. */
+function loginOutcomeOf(session: AuthSessionRecord, now: number): LoginActivityOutcome {
+  if (session.revokedAt) {
+    return session.revokeReason === "logout" || session.revokeReason === "device_revoke"
+      ? "signed_out"
+      : "revoked";
+  }
+
+  if (new Date(session.expiresAt).getTime() <= now) {
+    return "expired";
+  }
+
+  return "active";
+}
+
+/**
+ * The member's session history, newest first, bounded by `limit` (`§4.4`). Derived from
+ * `auth_sessions` alone — created instant, the device it was born on, and the outcome — so no audit
+ * table is needed for Phase 1. The route joins device names; this stays free of device policy.
+ */
+export async function listSessionHistory(
+  actor: { id: string },
+  limit = 20,
+): Promise<LoginActivitySummary[]> {
+  const now = Date.now();
+
+  return (await getAuthRepository().listSessionsByUserId(actor.id))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, Math.max(limit, 0))
+    .map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt,
+      deviceId: session.deviceId,
+      lastSeenAt: session.lastSeenAt,
+      outcome: loginOutcomeOf(session, now),
     }));
 }
 

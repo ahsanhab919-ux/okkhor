@@ -107,6 +107,20 @@ export type ActiveSessionSummary = {
   isCurrent: boolean;
 };
 
+export type LoginActivityOutcome = "active" | "signed_out" | "revoked" | "expired";
+
+/**
+ * One row of the member's login/activity history (`§4.4 GET /api/account/sessions?history=1`). It is
+ * a *session* view — never the refresh-token hash — with the device it was born on and how it ended.
+ */
+export type LoginActivitySummary = {
+  id: string;
+  createdAt: string;
+  deviceId?: string;
+  lastSeenAt?: string;
+  outcome: LoginActivityOutcome;
+};
+
 /**
  * A single-use, hashed-at-rest, time-boxed verification code. One record per `(user, purpose)`: a new
  * issue marks the prior ones used, so only the latest code is redeemable (2b §6.2).
