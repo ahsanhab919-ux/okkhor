@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,19 +11,15 @@ import {
   ArchiveShelfRow,
   ArchiveShowcaseCard,
   ThumbnailProgressOverlay,
-  ThumbnailStatusBadge,
   downloadEpisodeMonograph,
   formatTimestamp,
-  getEpisodeStatusBadge,
   getEpisodeWatchStats,
   getRelatedEpisodes,
-  getThumbnailSeed,
   isEpisodeWatched,
   parseEpisodeDate,
-  type ArchiveDifficulty,
   type ArchiveEpisode,
 } from "./archive-rail";
-import type { ArchiveCardItem, DisciplineFacet } from "./catalog-types";
+import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
 import { resolvePlaybackSource } from "./playback-source";
 import { WatchPlayer } from "./watch-player";
@@ -44,95 +41,13 @@ const EMPTY_HERO_PLAYBACK: ReadonlyMap<
   { episodeId?: string; videoProvider?: string; videoReference?: string }
 > = new Map();
 
-/** Real per-item episode runtime fallback, so the island renders without a server-provided map. */
-const EMPTY_EPISODE_DURATIONS: ReadonlyMap<string, number> = new Map();
+/** Real per-item episode facets fallback, so the island renders without a server-provided map. */
+const EMPTY_EPISODE_FACETS: ReadonlyMap<string, ArchiveItemFacet> = new Map();
 
 const ARCHIVE_SCROLL_KEY = "okkhor-archive-scroll-y";
 
-/** How many of the newest monographs the Trending rail surfaces. */
-const TRENDING_LIMIT = 12;
-
-const ARCHIVE_DISCIPLINES = [
-  "Computer Vision",
-  "Model Training",
-  "Genetics",
-  "Edge Computing",
-  "IoT",
-  "CNNs",
-  "LLMs",
-  "Robotics",
-  "Deep Learning",
-  "Algorithm",
-  "Distributed Systems",
-  "Nano Tech",
-  "Forgotten Gems",
-] as const;
-
-const ARCHIVE_DISCIPLINE_META: Record<string, { title: string; subtitle: string }> = {
-  "Computer Vision": {
-    title: "Computer Vision",
-    subtitle: "3D scene reconstruction, metric depth, and sub-10ms edge perception",
-  },
-  "Model Training": {
-    title: "Model Training",
-    subtitle: "Distributed sharding, FP8 numerics, orthogonal optimizers, and RL curricula",
-  },
-  Genetics: {
-    title: "Genetics",
-    subtitle: "CRISPR gene drives, spatial transcriptomics, and chromatin reprogramming",
-  },
-  "Edge Computing": {
-    title: "Edge Computing",
-    subtitle: "TinyML microcontrollers, NPU compiler tiling, and analog crossbar silicon",
-  },
-  IoT: {
-    title: "IoT",
-    subtitle: "LoRaWAN climate telemetry, Matter meshes, and batteryless ambient nodes",
-  },
-  CNNs: {
-    title: "CNNs",
-    subtitle: "Modernized ConvNeXt backbones, equivariance, and clinical segmentation",
-  },
-  LLMs: {
-    title: "Large Language Models & Reasoning",
-    subtitle: "Frontier architectures, mechanistic interpretability, and long-context synthesis",
-  },
-  Robotics: {
-    title: "Robotics",
-    subtitle: "Visuomotor manipulation, tactile skins, and sim-to-real quadrupeds",
-  },
-  "Deep Learning": {
-    title: "Deep Learning",
-    subtitle: "Rectified flow matching, selective state spaces, and grokking dynamics",
-  },
-  Algorithm: {
-    title: "Algorithm",
-    subtitle: "Sublinear sketches, dynamic graph min-cut, and post-quantum lattice bounds",
-  },
-  "Distributed Systems": {
-    title: "Distributed Systems",
-    subtitle: "Deterministic simulation, Multi-Raft pipelining, and local-first CRDT sync",
-  },
-  "Nano Tech": {
-    title: "Nano Tech",
-    subtitle: "Roll-to-roll graphene, DNA origami carriers, and atomic-layer 2D channels",
-  },
-  "Forgotten Gems": {
-    title: "Forgotten Gems",
-    subtitle: "Overlooked breakthroughs in manuscript guilds, early calculus, and precision craft",
-  },
-};
-
-const ARCHIVE_CATEGORIES = [
-  "Science",
-  "Technology",
-  "Energy Science",
-  "Telecommunication",
-  "Data Science",
-  "Humanities",
-] as const;
-
-const DIFFICULTIES: readonly ArchiveDifficulty[] = ["Beginner", "Intermediate", "Advanced"];
+/** How many of the newest monographs the New Releases rail surfaces. */
+const NEW_RELEASES_LIMIT = 12;
 
 const MONTHS = [
   "JAN",
@@ -149,10 +64,14 @@ const MONTHS = [
   "DEC",
 ];
 
-type SearchScope = "all" | "title" | "author" | "description";
-type SortMode = "relevant" | "newest" | "duration";
-type DifficultyFilter = "All" | ArchiveDifficulty;
-type DurationFilter = "All" | "short" | "medium" | "long";
+/** The public-list orderings the archive accepts; mirrors the server's `sort` search param. */
+type ArchiveSort = "newest" | "oldest" | "title";
+
+const SORT_LABELS: Record<ArchiveSort, string> = {
+  newest: "Newest",
+  oldest: "Oldest",
+  title: "Title A–Z",
+};
 
 function formatEpisodeDate(iso: string): string {
   const parsed = new Date(iso);
@@ -175,19 +94,19 @@ function extractTakeaways(text: string, limit = 3): string[] {
 /**
  * Adapts a real published monograph to the `okhor-new` `Episode` view model so the Watch screen can
  * render its episode-oriented UX (watch state, queue, offline cache) on top of this app's real
- * `ArchiveCardItem` catalog. Runtime comes from the monograph's real published episode; when no
- * episode has been published for an item the runtime is left unknown rather than invented.
+ * `ArchiveCardItem` catalog. Every catalogue attribute comes from the monograph's real published
+ * episode: its discipline, its real runtime and its real access level. When no episode has been
+ * published for an item the runtime is unknown and the discipline falls back to the item's own
+ * first tag — never to an invented value.
  */
-function toArchiveEpisodes(
+export function toArchiveEpisodes(
   items: ArchiveCardItem[],
-  episodeDurationByItemId: ReadonlyMap<string, number>,
+  episodeFacetsByItemId: ReadonlyMap<string, ArchiveItemFacet>,
 ): ArchiveEpisode[] {
-  return items.map((item, index) => {
-    const seed = getThumbnailSeed(item.id);
-    const discipline = ARCHIVE_DISCIPLINES[seed % ARCHIVE_DISCIPLINES.length];
-    const category = ARCHIVE_CATEGORIES[seed % ARCHIVE_CATEGORIES.length];
-    const difficulty = DIFFICULTIES[seed % DIFFICULTIES.length];
-    const durationSeconds = episodeDurationByItemId.get(item.id);
+  return items.map((item) => {
+    const facet = episodeFacetsByItemId.get(item.id);
+    const discipline = facet?.discipline?.trim() || item.tags[0] || "General";
+    const durationSeconds = facet?.durationSeconds;
     const summary = item.abstract.trim() || item.summaryBn.trim() || item.title;
     const takeaways = extractTakeaways(summary);
 
@@ -200,17 +119,13 @@ function toArchiveEpisodes(
       title: item.title,
       subtitle: item.tags.slice(0, 3).join(" · ") || undefined,
       discipline,
-      category,
       duration: durationSeconds ? `${Math.max(1, Math.round(durationSeconds / 60))}m` : undefined,
-      difficulty,
       authors: item.authorName,
       scholarId: item.authorId ?? `scholar-${item.id}`,
       date: formatEpisodeDate(item.publishedAt),
       publishedAtIso: item.publishedAt,
       image: resolveResearchCover(item),
-      isFreeSample: index % 4 === 0,
-      isLatest: index < 6,
-      isExclusive: index % 7 === 3,
+      isFree: facet?.accessLevel === "free",
       summary,
       keyTakeaways: takeaways,
       sections: [
@@ -229,16 +144,17 @@ function toArchiveEpisodes(
 
 /**
  * The Watch catalog: sticky archive index sidebar with a mobile drawer, scoped search,
- * difficulty/length/offline/unwatched facets, removable active chips, an auto-rotating featured
- * billboard with a muted preview, Continue Watching / Free to Watch / Trending Now / New Releases /
- * Okkhor Exclusives / Coming Soon rails, the Energy Science spotlight, all 13 discipline rails, a
- * floating back-to-top control, and the Quick-Peek preview modal with row navigation and "More like
- * this".
+ * length/offline/unwatched facets, removable active chips, an auto-rotating featured billboard with
+ * a muted preview, Continue Watching / Free to Watch / New Releases rails, a discipline spotlight,
+ * one rail per real discipline, a tag index, a floating back-to-top control, and the Quick-Peek
+ * preview modal with row navigation and "More like this".
  *
  * The catalog is the app's real published monographs (`listPublishedItems`) and the Library save
- * action hits the real `POST /api/library/items` endpoint. Personal state (resume position, Up Next
- * queue, offline list) comes from this device through `watch-state`, so a first-time visitor sees no
- * fabricated progress and a returning visitor sees their own.
+ * action hits the real `POST /api/library/items` endpoint. Every catalogue attribute — discipline,
+ * runtime, access level — comes from the monograph's real published episode; a monograph with no
+ * published episode shows an unknown runtime and degrades to a neutral discipline. Personal state
+ * (resume position, Up Next queue, offline list) comes from this device through `watch-state`, so a
+ * first-time visitor sees no fabricated progress and a returning visitor sees their own.
  *
  * A row with no items is never rendered.
  */
@@ -247,38 +163,49 @@ export function WatchScreen({
   initialSavedIds,
   isAuthenticated,
   initialQuery = "",
-  initialTag = "ALL",
+  initialTag = "",
+  initialDiscipline = "",
+  initialSort = "newest",
+  nextCursor,
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
-  episodeDurationByItemId = EMPTY_EPISODE_DURATIONS,
+  episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
+  tagFacets = [],
+  disciplineFacets = [],
 }: {
   items: ArchiveCardItem[];
   initialSavedIds: string[];
   isAuthenticated: boolean;
+  /** The active server-side search query (`?q`). */
   initialQuery?: string;
+  /** The active server-side topic filter (`?tag`). */
   initialTag?: string;
-  disciplines?: DisciplineFacet[];
+  /** The active server-side discipline filter (`?discipline`). */
+  initialDiscipline?: string;
+  /** The active server-side ordering (`?sort`). */
+  initialSort?: ArchiveSort;
+  /** The keyset cursor for the next page of the filtered catalogue, when more exist. */
+  nextCursor?: string;
+  /** The real published tag facets from the page, shown as the sidebar's topic index. */
+  tagFacets?: DisciplineFacet[];
+  /** The real published discipline facets, shown as the sidebar's discipline index. */
+  disciplineFacets?: DisciplineFacet[];
   heroPlaybackByItemId?: ReadonlyMap<
     string,
     { episodeId?: string; videoProvider?: string; videoReference?: string }
   >;
-  episodeDurationByItemId?: ReadonlyMap<string, number>;
+  episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
 }) {
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
 
   const episodes = useMemo(
-    () => toArchiveEpisodes(items, episodeDurationByItemId),
-    [items, episodeDurationByItemId],
+    () => toArchiveEpisodes(items, episodeFacetsByItemId),
+    [items, episodeFacetsByItemId],
   );
 
-  const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedFilter, setSelectedFilter] = useState(
-    initialTag && initialTag !== "ALL" ? initialTag : "All",
-  );
-  const [searchScope, setSearchScope] = useState<SearchScope>("all");
-  const [sortMode, setSortMode] = useState<SortMode>("relevant");
-  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>("All");
-  const [durationFilter, setDurationFilter] = useState<DurationFilter>("All");
+  // The catalogue-wide facets live in the URL and are resolved by the server; the island keeps only
+  // device-local facets (saved, offline, queue, unwatched, resume) as client state.
+  const [selectedFilter, setSelectedFilter] = useState("All");
   const [offlineOnly, setOfflineOnly] = useState(false);
   const [unwatchedOnly, setUnwatchedOnly] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -466,8 +393,8 @@ export function WatchScreen({
         event.preventDefault();
         searchInputRef.current?.focus();
       } else if (event.key === "Escape" && target === searchInputRef.current) {
-        if (searchQuery) {
-          setSearchQuery("");
+        if (searchInputRef.current?.value) {
+          searchInputRef.current.value = "";
         } else {
           searchInputRef.current?.blur();
         }
@@ -476,7 +403,7 @@ export function WatchScreen({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [searchQuery, previewContext]);
+  }, [previewContext]);
 
   const openEpisode = (episodeId: string) => {
     try {
@@ -602,20 +529,15 @@ export function WatchScreen({
     }
   }
 
-  const isSearching = searchQuery.trim().length > 0;
-  const hasActiveFacets =
-    difficultyFilter !== "All" ||
-    durationFilter !== "All" ||
-    offlineOnly ||
-    unwatchedOnly;
-  const isFilteredView = isSearching || selectedFilter !== "All" || hasActiveFacets;
+  // The catalogue-wide facets (search, topic, discipline, sort) are resolved by the server from the
+  // URL; only the device-local facets below filter in the island.
+  const hasQuery = initialQuery.trim().length > 0;
+  const isServerFiltered =
+    hasQuery || initialTag !== "" || initialDiscipline !== "" || initialSort !== "newest";
+  const isFilteredView = isServerFiltered || selectedFilter !== "All" || offlineOnly || unwatchedOnly;
 
   const activeFilterCount =
-    (selectedFilter !== "All" ? 1 : 0) +
-    (difficultyFilter !== "All" ? 1 : 0) +
-    (durationFilter !== "All" ? 1 : 0) +
-    (offlineOnly ? 1 : 0) +
-    (unwatchedOnly ? 1 : 0);
+    (selectedFilter !== "All" ? 1 : 0) + (offlineOnly ? 1 : 0) + (unwatchedOnly ? 1 : 0);
 
   const resumeWatchingEpisodes = useMemo(
     () =>
@@ -628,26 +550,18 @@ export function WatchScreen({
     [episodes, watchProgress],
   );
 
-  // Trending is the newest published work — a real signal — rather than an invented read count.
-  const trendingEpisodes = useMemo(
+  // New Releases is the newest published work — a real recency signal.
+  const latestEpisodes = useMemo(
     () =>
       [...episodes]
         .sort((a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso))
-        .slice(0, TRENDING_LIMIT),
+        .slice(0, NEW_RELEASES_LIMIT),
     [episodes],
   );
 
-  const trendingIds = useMemo(
-    () => new Set(trendingEpisodes.map((ep) => ep.id)),
-    [trendingEpisodes],
-  );
+  const latestIds = useMemo(() => new Set(latestEpisodes.map((ep) => ep.id)), [latestEpisodes]);
 
-  const sampleEpisodes = useMemo(
-    () => episodes.filter((ep) => ep.isFreeSample),
-    [episodes],
-  );
-
-  const latestEpisodes = useMemo(() => episodes.filter((ep) => ep.isLatest), [episodes]);
+  const sampleEpisodes = useMemo(() => episodes.filter((ep) => ep.isFree), [episodes]);
 
   const customQueueEpisodes = useMemo(
     () =>
@@ -657,60 +571,31 @@ export function WatchScreen({
     [queueIds, episodes],
   );
 
-  const exclusiveEpisodes = useMemo(() => episodes.filter((ep) => ep.isExclusive), [episodes]);
-
-  const disciplineCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const ep of episodes) {
-      const key = ep.discipline.toLowerCase();
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [episodes]);
-
   const unwatchedCount = useMemo(
     () => episodes.filter((ep) => !isEpisodeWatched(ep, watchProgress[ep.id])).length,
     [episodes, watchProgress],
   );
 
+  // The island filters only over the server-returned page: the device-local shelves (saved, queue,
+  // resume) and the device-local facets (offline, unwatched). The catalogue-wide search, topic,
+  // discipline and sort facets are already applied by the server, so the page arrives pre-filtered
+  // and pre-ordered.
   const filteredEpisodes = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
     const offlineSet = new Set(offlineIds);
     const list = episodes.filter((ep) => {
-      const filterLower = selectedFilter.toLowerCase();
       const watchedSec = watchProgress[ep.id] ?? 0;
       const matchesFilter =
         selectedFilter === "All" ||
         (selectedFilter === "Continue Watching" &&
           watchedSec > 0 &&
           !isEpisodeWatched(ep, watchedSec)) ||
-        (selectedFilter === "Trending Now" && trendingIds.has(ep.id)) ||
-        (selectedFilter === "Free to Watch" && Boolean(ep.isFreeSample)) ||
-        (selectedFilter === "New Releases" && Boolean(ep.isLatest)) ||
-        (selectedFilter === "Exclusive" && Boolean(ep.isExclusive)) ||
+        (selectedFilter === "Free to Watch" && ep.isFree) ||
+        (selectedFilter === "New Releases" && latestIds.has(ep.id)) ||
         (selectedFilter === "Saved" && savedIds.has(ep.id)) ||
-        (selectedFilter === "Up Next" && queueIds.includes(ep.id)) ||
-        ep.discipline.toLowerCase() === filterLower ||
-        ep.category.toLowerCase() === filterLower;
+        (selectedFilter === "Up Next" && queueIds.includes(ep.id));
 
       if (!matchesFilter) {
         return false;
-      }
-
-      if (difficultyFilter !== "All" && ep.difficulty !== difficultyFilter) {
-        return false;
-      }
-
-      // Length only classifies titles whose real runtime is known.
-      if (durationFilter !== "All") {
-        const seconds = ep.audioDurationSeconds;
-        if (seconds <= 0) {
-          return false;
-        }
-        const mins = seconds / 60;
-        if (durationFilter === "short" && mins >= 15) return false;
-        if (durationFilter === "medium" && (mins < 15 || mins > 20)) return false;
-        if (durationFilter === "long" && mins <= 20) return false;
       }
 
       if (offlineOnly && !offlineSet.has(ep.id)) {
@@ -721,97 +606,62 @@ export function WatchScreen({
         return false;
       }
 
-      if (!query) {
-        return true;
-      }
-
-      const titleMatch = ep.title.toLowerCase().includes(query);
-      const authorMatch = ep.authors.toLowerCase().includes(query);
-      const descriptionMatch =
-        ep.summary.toLowerCase().includes(query) ||
-        (ep.subtitle?.toLowerCase().includes(query) ?? false);
-
-      return searchScope === "title"
-        ? titleMatch
-        : searchScope === "author"
-          ? authorMatch
-          : searchScope === "description"
-            ? descriptionMatch
-            : titleMatch || authorMatch || descriptionMatch;
+      return true;
     });
 
-    // "Relevant" over the Trending shelf is the real publish order; the other modes are explicit.
-    if (sortMode === "relevant" && selectedFilter === "Trending Now") {
-      return [...list].sort(
-        (a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso),
-      );
-    }
-    if (sortMode === "newest") {
-      return [...list].sort(
-        (a, b) => parseEpisodeDate(b.publishedAtIso) - parseEpisodeDate(a.publishedAtIso),
-      );
-    }
-    if (sortMode === "duration") {
-      // Titles whose real runtime is unknown sort last.
-      return [...list].sort(
-        (a, b) =>
-          (a.audioDurationSeconds > 0 ? a.audioDurationSeconds : Number.MAX_SAFE_INTEGER) -
-          (b.audioDurationSeconds > 0 ? b.audioDurationSeconds : Number.MAX_SAFE_INTEGER),
-      );
-    }
+    // "Continue Watching" is a device-local recency ordering; every other mode keeps the server's.
     if (selectedFilter === "Continue Watching") {
-      return [...list].sort(
-        (a, b) => (watchProgress[b.id] ?? 0) - (watchProgress[a.id] ?? 0),
-      );
+      return [...list].sort((a, b) => (watchProgress[b.id] ?? 0) - (watchProgress[a.id] ?? 0));
     }
+
     return list;
   }, [
     episodes,
-    searchQuery,
-    searchScope,
     selectedFilter,
     savedIds,
     queueIds,
     watchProgress,
-    sortMode,
-    difficultyFilter,
-    durationFilter,
     offlineOnly,
     unwatchedOnly,
     offlineIds,
-    trendingIds,
+    latestIds,
   ]);
 
   const activeHero = heroBillboards[heroIndex % heroBillboards.length] ?? episodes[0];
   const heroWatchedSeconds = activeHero ? watchProgress[activeHero.id] ?? 0 : 0;
   const isHeroSaved = activeHero ? savedIds.has(activeHero.id) : false;
 
-  const energySpotlight = episodes[15] ?? episodes[episodes.length - 1] ?? episodes[0];
-  const batterySpotlight = episodes[16] ?? episodes[episodes.length - 1] ?? episodes[0];
+  // The catalog's real disciplines, grouped from the episodes themselves and ordered by how many
+  // monographs each holds — never from a hardcoded taxonomy.
+  const disciplineSections = useMemo(() => {
+    const groups = new Map<string, ArchiveEpisode[]>();
+    for (const ep of episodes) {
+      const bucket = groups.get(ep.discipline);
+      if (bucket) {
+        bucket.push(ep);
+      } else {
+        groups.set(ep.discipline, [ep]);
+      }
+    }
+    return [...groups.entries()]
+      .map(([discipline, groupEpisodes]) => ({
+        discipline,
+        title: discipline,
+        subtitle: `Curated research monographs and studio briefings in ${discipline}`,
+        episodes: groupEpisodes,
+      }))
+      .sort(
+        (a, b) => b.episodes.length - a.episodes.length || a.discipline.localeCompare(b.discipline),
+      );
+  }, [episodes]);
 
-  const disciplineSections = useMemo(
-    () =>
-      ARCHIVE_DISCIPLINES.map((disc) => {
-        const meta = ARCHIVE_DISCIPLINE_META[disc] ?? {
-          title: disc,
-          subtitle: `Curated research monographs and studio briefings in ${disc}`,
-        };
-        const sectionEpisodes = episodes.filter(
-          (ep) => ep.discipline.toLowerCase() === disc.toLowerCase(),
-        );
-        return {
-          discipline: disc,
-          title: meta.title,
-          subtitle: meta.subtitle,
-          episodes: sectionEpisodes,
-        };
-      }).filter((section) => section.episodes.length > 0),
-    [episodes],
-  );
+  // The most-populated real discipline, spotlighted only when it holds a companion study.
+  const disciplineSpotlight =
+    disciplineSections.find((section) => section.episodes.length >= 2) ?? null;
 
   const offlineCachedCount = offlineIds.length;
 
-  const primaryIndexTabs = [
+  const primaryIndexTabs: { label: string; icon: string; count?: number }[] = [
     { label: "All", icon: "library_books" },
     ...(resumeWatchingEpisodes.length > 0
       ? [
@@ -825,25 +675,45 @@ export function WatchScreen({
     ...(customQueueEpisodes.length > 0
       ? [{ label: "Up Next", icon: "playlist_play", count: customQueueEpisodes.length }]
       : []),
-    { label: "Trending Now", icon: "trending_up" },
-    { label: "Free to Watch", icon: "auto_awesome" },
-    { label: "New Releases", icon: "schedule" },
-    { label: "Exclusive", icon: "workspace_premium", count: exclusiveEpisodes.length },
+    { label: "Free to Watch", icon: "auto_awesome", count: sampleEpisodes.length },
+    { label: "New Releases", icon: "schedule", count: latestEpisodes.length },
     { label: "Saved", icon: "bookmark", count: savedIds.size },
-    { label: "Energy Science", icon: "bolt" },
-    { label: "Telecommunication", icon: "cell_tower" },
-    { label: "Data Science", icon: "analytics" },
   ];
+
+  // A catalogue-wide facet change is a navigation back to the server; device-local facets reset here.
+  const buildArchiveHref = (
+    overrides: Partial<Record<"q" | "tag" | "discipline" | "sort", string | undefined>>,
+  ) => {
+    const params = new URLSearchParams();
+    const merged: Record<string, string | undefined> = {
+      q: initialQuery || undefined,
+      tag: initialTag || undefined,
+      discipline: initialDiscipline || undefined,
+      sort: initialSort !== "newest" ? initialSort : undefined,
+      ...overrides,
+    };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value) {
+        params.set(key, value);
+      }
+    }
+    const qs = params.toString();
+    return qs ? `/archive?${qs}` : "/archive";
+  };
+
+  const loadMoreParams = new URLSearchParams();
+  if (initialQuery) loadMoreParams.set("q", initialQuery);
+  if (initialTag) loadMoreParams.set("tag", initialTag);
+  if (initialDiscipline) loadMoreParams.set("discipline", initialDiscipline);
+  if (initialSort !== "newest") loadMoreParams.set("sort", initialSort);
+  if (nextCursor) loadMoreParams.set("cursor", nextCursor);
+  const loadMoreHref = nextCursor ? `/archive?${loadMoreParams.toString()}` : undefined;
 
   const resetAllFilters = () => {
     setSelectedFilter("All");
-    setSearchQuery("");
-    setDifficultyFilter("All");
-    setDurationFilter("All");
     setOfflineOnly(false);
     setUnwatchedOnly(false);
-    setSearchScope("all");
-    setSortMode("relevant");
+    router.push("/archive");
   };
 
   const handleSelectSidebarFilter = (label: string) => {
@@ -853,11 +723,44 @@ export function WatchScreen({
   };
 
   const handleJumpToLatest = () => {
-    resetAllFilters();
+    setSelectedFilter("All");
+    setOfflineOnly(false);
+    setUnwatchedOnly(false);
     window.setTimeout(() => {
       recentSectionRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 50);
   };
+
+  // The catalogue-wide facets currently in the URL, each removable via a server round-trip.
+  const serverChips: { key: string; label: string; href: string }[] = [];
+  if (hasQuery) {
+    serverChips.push({
+      key: "query",
+      label: `Search: "${initialQuery.trim()}"`,
+      href: buildArchiveHref({ q: undefined }),
+    });
+  }
+  if (initialDiscipline) {
+    serverChips.push({
+      key: "discipline",
+      label: `Discipline: ${initialDiscipline}`,
+      href: buildArchiveHref({ discipline: undefined }),
+    });
+  }
+  if (initialTag) {
+    serverChips.push({
+      key: "tag",
+      label: `Topic: ${initialTag}`,
+      href: buildArchiveHref({ tag: undefined }),
+    });
+  }
+  if (initialSort !== "newest") {
+    serverChips.push({
+      key: "sort",
+      label: `Sort: ${SORT_LABELS[initialSort]}`,
+      href: buildArchiveHref({ sort: undefined }),
+    });
+  }
 
   const activeChips: { key: string; label: string; onClear: () => void }[] = [];
   if (selectedFilter !== "All") {
@@ -867,35 +770,22 @@ export function WatchScreen({
       onClear: () => setSelectedFilter("All"),
     });
   }
-  if (difficultyFilter !== "All") {
-    activeChips.push({
-      key: "difficulty",
-      label: `Level: ${difficultyFilter}`,
-      onClear: () => setDifficultyFilter("All"),
-    });
-  }
-  if (durationFilter !== "All") {
-    const lengthLabel =
-      durationFilter === "short" ? "< 15m" : durationFilter === "medium" ? "15–20m" : "20m+";
-    activeChips.push({
-      key: "duration",
-      label: `Length: ${lengthLabel}`,
-      onClear: () => setDurationFilter("All"),
-    });
-  }
   if (offlineOnly) {
     activeChips.push({ key: "offline", label: "Offline Ready", onClear: () => setOfflineOnly(false) });
   }
   if (unwatchedOnly) {
     activeChips.push({ key: "unwatched", label: "Unwatched Only", onClear: () => setUnwatchedOnly(false) });
   }
-  if (isSearching) {
-    activeChips.push({
-      key: "query",
-      label: `Search: "${searchQuery.trim()}"`,
-      onClear: () => setSearchQuery(""),
-    });
-  }
+
+  // The sidebar discipline index: the catalogue-wide facet when the page provides one, else the
+  // disciplines present on this page.
+  const sidebarDisciplines: DisciplineFacet[] =
+    disciplineFacets.length > 0
+      ? disciplineFacets
+      : disciplineSections.map((section) => ({
+          name: section.discipline,
+          count: section.episodes.length,
+        }));
 
   const renderSidebarContent = () => (
     <>
@@ -936,39 +826,78 @@ export function WatchScreen({
           Disciplines
         </p>
         <div className="flex flex-wrap lg:flex-col gap-1">
-          {ARCHIVE_DISCIPLINES.map((disc) => {
-            const count = disciplineCounts[disc.toLowerCase()] ?? 0;
-            const isActive = selectedFilter === disc;
+          {sidebarDisciplines.map((facet) => {
+            const isActive = initialDiscipline === facet.name;
             return (
-              <button
-                key={disc}
-                type="button"
-                onClick={() => handleSelectSidebarFilter(disc)}
-                aria-pressed={isActive}
+              <Link
+                key={facet.name}
+                href={buildArchiveHref({ discipline: facet.name })}
+                onClick={() => setMobileFiltersOpen(false)}
+                aria-current={isActive ? "true" : undefined}
                 className={`flex items-center justify-between gap-2 text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${
                   isActive
                     ? "bg-tertiary/15 text-tertiary font-bold"
                     : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
                 }`}
               >
-                <span className="truncate">{disc}</span>
-                {count > 0 && (
-                  <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
-                    {count}
-                  </span>
-                )}
-              </button>
+                <span className="truncate">{facet.name}</span>
+                <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
+                  {facet.count}
+                </span>
+              </Link>
             );
           })}
         </div>
       </div>
+
+      {tagFacets.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-outline px-2">
+            Topics
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {tagFacets.map((tag) => (
+              <Link
+                key={tag.name}
+                href={buildArchiveHref({ tag: tag.name })}
+                onClick={() => setMobileFiltersOpen(false)}
+                aria-current={initialTag === tag.name ? "true" : undefined}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] transition-colors ${
+                  initialTag === tag.name
+                    ? "bg-primary/15 text-primary font-bold"
+                    : "bg-surface-container text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <span className="truncate max-w-[9rem]">{tag.name}</span>
+                <span className="font-mono tabular-nums text-outline">{tag.count}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
+
+  const pageTitle =
+    initialDiscipline ||
+    initialTag ||
+    (hasQuery ? `Search: ${initialQuery.trim()}` : selectedFilter !== "All" ? selectedFilter : "Watch");
+
+  // The heading of the focused results grid, derived from the server-side facets in the URL.
+  const resultsHeading = initialDiscipline
+    ? `${initialDiscipline} Monographs`
+    : initialTag
+      ? `Topic: ${initialTag}`
+      : hasQuery
+        ? `Results for "${initialQuery.trim()}"`
+        : selectedFilter !== "All"
+          ? selectedFilter
+          : "Filtered Monographs";
 
   const pageHeader = (
     <header className="space-y-2">
       <h1 className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface">
-        {selectedFilter === "All" ? "Watch" : selectedFilter}
+        {pageTitle}
       </h1>
       <p className="text-sm text-on-surface-variant max-w-2xl">
         Research-paper-backed video explainers, with bilingual Bangla notes and the original study
@@ -978,6 +907,30 @@ export function WatchScreen({
   );
 
   if (episodes.length === 0) {
+    // A filtered search that found nothing is a different story from an empty catalogue.
+    if (isServerFiltered || selectedFilter !== "All") {
+      return (
+        <>
+          {pageHeader}
+          <section className="p-12 rounded-2xl bg-surface-container border border-outline-variant/25 text-center space-y-3">
+            <span className="material-symbols-outlined text-4xl text-outline">search_off</span>
+            <h2 className="font-headline font-bold text-base text-on-surface mt-3">
+              No matching monographs found
+            </h2>
+            <p className="text-xs text-on-surface-variant mt-1">
+              Try a different search or topic, or clear the active filters.
+            </p>
+            <Link
+              href="/archive"
+              className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold"
+            >
+              Show Full Archive
+            </Link>
+          </section>
+        </>
+      );
+    }
+
     return (
       <>
         {pageHeader}
@@ -1049,9 +1002,13 @@ export function WatchScreen({
         <main className="flex-1 min-w-0 space-y-8">
           {pageHeader}
 
-          {/* Top Real-Time Archive Search Bar + Multi-Facet Chips */}
+          {/* Top Archive Search Bar — a GET form so search and sort round-trip to the server */}
           <section aria-label="Archive article search and filters" className="space-y-3">
-            <div className="flex flex-col xl:flex-row xl:items-center gap-3">
+            <form
+              method="get"
+              action="/archive"
+              className="flex flex-col xl:flex-row xl:items-center gap-3"
+            >
               <div className="relative flex-1 flex items-center">
                 <span className="material-symbols-outlined text-xl text-primary absolute left-4 pointer-events-none">
                   search
@@ -1059,107 +1016,53 @@ export function WatchScreen({
                 <input
                   ref={searchInputRef}
                   id="archive-search-input"
-                  name="archive-search"
+                  name="q"
                   type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  aria-label="Search papers, topics, or authors"
-                  placeholder="Search papers, authors, or topics... (Press / to focus)"
-                  className="w-full pl-12 pr-28 py-3 rounded-xl bg-surface-container border border-outline-variant/35 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary transition-colors"
+                  defaultValue={initialQuery}
+                  aria-label="Search papers by title, abstract, or summary"
+                  placeholder="Search papers by title, abstract, or summary... (Press / to focus)"
+                  className="w-full pl-12 pr-24 py-3 rounded-xl bg-surface-container border border-outline-variant/35 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary transition-colors"
                 />
                 <div className="absolute right-3 flex items-center gap-2">
                   <span className="text-[11px] font-mono tabular-nums text-on-surface-variant">
-                    {filteredEpisodes.length} {filteredEpisodes.length === 1 ? "title" : "titles"}
+                    {episodes.length} {episodes.length === 1 ? "title" : "titles"}
                   </span>
-                  {isSearching && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear search query"
-                      className="p-1 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-base">close</span>
-                    </button>
-                  )}
                 </div>
               </div>
 
-              <div
-                role="group"
-                aria-label="Search fields"
-                className="flex items-center gap-1 p-1 rounded-xl bg-surface-container border border-outline-variant/25 overflow-x-auto no-scrollbar shrink-0"
-              >
-                {(
-                  [
-                    { id: "all", label: "All Fields" },
-                    { id: "title", label: "Title" },
-                    { id: "author", label: "Author" },
-                    { id: "description", label: "Abstract" },
-                  ] as const
-                ).map((scope) => (
-                  <button
-                    key={scope.id}
-                    type="button"
-                    onClick={() => setSearchScope(scope.id)}
-                    aria-pressed={searchScope === scope.id}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      searchScope === scope.id
-                        ? "bg-primary text-on-primary"
-                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
-                    }`}
-                  >
-                    {scope.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <label htmlFor="archive-sort-select" className="text-xs text-on-surface-variant">
+                  Sort:
+                </label>
+                <select
+                  id="archive-sort-select"
+                  name="sort"
+                  defaultValue={initialSort}
+                  onChange={(event) => event.currentTarget.form?.requestSubmit()}
+                  className="px-2.5 py-1.5 rounded-lg bg-surface-container border border-outline-variant/30 text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
+                >
+                  <option value="newest">{SORT_LABELS.newest}</option>
+                  <option value="oldest">{SORT_LABELS.oldest}</option>
+                  <option value="title">{SORT_LABELS.title}</option>
+                </select>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-base">search</span>
+                  <span>Search</span>
+                </button>
               </div>
-            </div>
 
-            {/* Multi-Facet Filter Bar: Difficulty, Duration, Offline & Unwatched */}
+              {initialTag && <input type="hidden" name="tag" value={initialTag} />}
+              {initialDiscipline && (
+                <input type="hidden" name="discipline" value={initialDiscipline} />
+              )}
+            </form>
+
+            {/* Device-local facet bar: Offline & Unwatched */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant/25">
-                  {(["All", "Beginner", "Intermediate", "Advanced"] as const).map((level) => (
-                    <button
-                      key={level}
-                      type="button"
-                      onClick={() => setDifficultyFilter(level)}
-                      aria-pressed={difficultyFilter === level}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                        difficultyFilter === level
-                          ? "bg-primary text-on-primary"
-                          : "text-on-surface-variant hover:text-on-surface"
-                      }`}
-                    >
-                      {level === "All" ? "All Levels" : level}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant/25">
-                  {(
-                    [
-                      { id: "All", label: "Any Length" },
-                      { id: "short", label: "< 15m" },
-                      { id: "medium", label: "15–20m" },
-                      { id: "long", label: "20m+" },
-                    ] as const
-                  ).map((bucket) => (
-                    <button
-                      key={bucket.id}
-                      type="button"
-                      onClick={() => setDurationFilter(bucket.id)}
-                      aria-pressed={durationFilter === bucket.id}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap tabular-nums ${
-                        durationFilter === bucket.id
-                          ? "bg-primary text-on-primary"
-                          : "text-on-surface-variant hover:text-on-surface"
-                      }`}
-                    >
-                      {bucket.label}
-                    </button>
-                  ))}
-                </div>
-
                 <button
                   type="button"
                   onClick={() => setOfflineOnly((v) => !v)}
@@ -1204,9 +1107,19 @@ export function WatchScreen({
               )}
             </div>
 
-            {/* Individual Removable Active Filter Chips */}
-            {activeChips.length > 0 && (
+            {/* Removable active chips: catalogue-wide facets (server) and device-local facets */}
+            {(serverChips.length > 0 || activeChips.length > 0) && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {serverChips.map((chip) => (
+                  <Link
+                    key={chip.key}
+                    href={chip.href}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/12 text-primary border border-primary/25 text-[11px] font-semibold hover:bg-primary/20 transition-colors"
+                  >
+                    <span>{chip.label}</span>
+                    <span className="material-symbols-outlined text-xs">close</span>
+                  </Link>
+                ))}
                 {activeChips.map((chip) => (
                   <button
                     key={chip.key}
@@ -1281,41 +1194,22 @@ export function WatchScreen({
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-outline-variant/20">
                 <div>
                   <h2 className="font-headline font-extrabold text-2xl text-on-surface">
-                    {isSearching
-                      ? `Results for "${searchQuery.trim()}"`
-                      : selectedFilter !== "All"
-                        ? selectedFilter
-                        : "Filtered Monographs"}
+                    {resultsHeading}
                   </h2>
                   <p className="text-xs text-on-surface-variant mt-0.5 tabular-nums">
                     Showing {filteredEpisodes.length}{" "}
                     {filteredEpisodes.length === 1 ? "monograph" : "monographs"}
-                    {selectedFilter !== "All" && isSearching ? ` inside ${selectedFilter}` : ""}
+                    {isServerFiltered ? " matching the active filters" : ""}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <label htmlFor="archive-sort-select" className="text-xs text-on-surface-variant">
-                    Sort:
-                  </label>
-                  <select
-                    id="archive-sort-select"
-                    value={sortMode}
-                    onChange={(event) => setSortMode(event.target.value as SortMode)}
-                    className="px-2.5 py-1.5 rounded-lg bg-surface-container border border-outline-variant/30 text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
-                  >
-                    <option value="relevant">Relevant</option>
-                    <option value="newest">Newest</option>
-                    <option value="duration">Shortest First</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="px-3 py-1.5 rounded-lg bg-surface-container-high text-xs font-bold text-primary hover:bg-surface-container-highest transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Reset View
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="px-3 py-1.5 rounded-lg bg-surface-container-high text-xs font-bold text-primary hover:bg-surface-container-highest transition-colors whitespace-nowrap shrink-0"
+                >
+                  Reset View
+                </button>
               </div>
 
               {filteredEpisodes.length === 0 ? (
@@ -1329,7 +1223,7 @@ export function WatchScreen({
                   <p className="text-xs text-on-surface-variant max-w-md mx-auto">
                     {offlineOnly && offlineCachedCount === 0
                       ? "You have not cached any monographs for offline reading yet. Click the download icon on any card to save it offline."
-                      : "Try adjusting your difficulty, length, or search query, or reset all active filters."}
+                      : "Try adjusting your search or filters, or reset the view."}
                   </p>
                   <button
                     type="button"
@@ -1340,48 +1234,62 @@ export function WatchScreen({
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-                  {filteredEpisodes.map((ep) => {
-                    const watchedSec = watchProgress[ep.id] ?? 0;
-                    const isResume = selectedFilter === "Continue Watching";
-                    return (
-                      <ArchiveShowcaseCard
-                        key={ep.id}
-                        episode={ep}
-                        progressSeconds={watchedSec}
-                        isSaved={savedIds.has(ep.id)}
-                        isQueued={queueIds.includes(ep.id)}
-                        isOfflineCached={offlineIds.includes(ep.id)}
-                        searchQuery={searchQuery}
-                        showSummary={isSearching}
-                        isResumeCard={isResume}
-                        onCardClick={() =>
-                          isResume ? openEpisode(ep.id) : openEpisode(ep.id)
-                        }
-                        onPlayClick={() => openEpisode(ep.id)}
-                        onPreviewClick={() =>
-                          openPreview(
-                            ep,
-                            filteredEpisodes,
-                            selectedFilter !== "All" ? selectedFilter : "Filtered Results",
-                          )
-                        }
-                        onToggleSave={() => void toggleSaveEpisode(ep)}
-                        onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                        onToggleOffline={() => toggleOfflineEpisode(ep)}
-                        onDetailClick={isResume ? () => openEpisode(ep.id) : undefined}
-                        onClearProgress={
-                          isResume
-                            ? () => {
-                                setWatchProgressFor(ep.id, 0);
-                                showToast(`Removed ${ep.title} from Continue Watching.`, "info");
-                              }
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                    {filteredEpisodes.map((ep) => {
+                      const watchedSec = watchProgress[ep.id] ?? 0;
+                      const isResume = selectedFilter === "Continue Watching";
+                      return (
+                        <ArchiveShowcaseCard
+                          key={ep.id}
+                          episode={ep}
+                          progressSeconds={watchedSec}
+                          isSaved={savedIds.has(ep.id)}
+                          isQueued={queueIds.includes(ep.id)}
+                          isOfflineCached={offlineIds.includes(ep.id)}
+                          searchQuery={initialQuery}
+                          showSummary={hasQuery}
+                          isResumeCard={isResume}
+                          onCardClick={() =>
+                            isResume ? openEpisode(ep.id) : openEpisode(ep.id)
+                          }
+                          onPlayClick={() => openEpisode(ep.id)}
+                          onPreviewClick={() =>
+                            openPreview(
+                              ep,
+                              filteredEpisodes,
+                              selectedFilter !== "All" ? selectedFilter : "Filtered Results",
+                            )
+                          }
+                          onToggleSave={() => void toggleSaveEpisode(ep)}
+                          onToggleQueue={() => toggleQueueEpisode(ep.id)}
+                          onToggleOffline={() => toggleOfflineEpisode(ep)}
+                          onDetailClick={isResume ? () => openEpisode(ep.id) : undefined}
+                          onClearProgress={
+                            isResume
+                              ? () => {
+                                  setWatchProgressFor(ep.id, 0);
+                                  showToast(`Removed ${ep.title} from Continue Watching.`, "info");
+                                }
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {loadMoreHref && (
+                    <div className="flex justify-center pt-2">
+                      <Link
+                        href={loadMoreHref}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold text-on-surface hover:border-primary/60 hover:text-primary transition-colors whitespace-nowrap"
+                      >
+                        Load more monographs
+                        <span className="material-symbols-outlined text-base">expand_more</span>
+                      </Link>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           ) : (
@@ -1411,7 +1319,7 @@ export function WatchScreen({
                             ·
                           </span>
                           <span className="text-on-surface-variant font-semibold tabular-nums">
-                            {activeHero.duration ?? activeHero.date} · {activeHero.difficulty}
+                            {activeHero.duration ?? activeHero.date}
                           </span>
                         </div>
 
@@ -1539,14 +1447,6 @@ export function WatchScreen({
                       />
                       <div className="absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
-                      {(() => {
-                        const heroBadge = getEpisodeStatusBadge(activeHero);
-                        return heroBadge ? (
-                          <div className="absolute top-4 right-4 z-10">
-                            <ThumbnailStatusBadge status={heroBadge.status} />
-                          </div>
-                        ) : null;
-                      })()}
                       <ThumbnailProgressOverlay
                         episode={activeHero}
                         watchedSeconds={heroWatchedSeconds}
@@ -1657,40 +1557,6 @@ export function WatchScreen({
                 )}
               />
 
-              {/* Trending Rail */}
-              <ArchiveShelfRow
-                title="Trending Now"
-                subtitle="Most-read lectures and breakthroughs across the archive this week"
-                episodes={trendingEpisodes}
-                headerRight={
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSidebarFilter("Trending Now")}
-                    className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                  >
-                    Browse All
-                    <span className="material-symbols-outlined text-base">chevron_right</span>
-                  </button>
-                }
-                renderCard={(ep, idx) => (
-                  <ArchiveShowcaseCard
-                    episode={ep}
-                    badgeText={`#${idx + 1} Trending`}
-                    badgeAccent={idx === 0 ? "primary" : "default"}
-                    progressSeconds={watchProgress[ep.id]}
-                    isSaved={savedIds.has(ep.id)}
-                    isQueued={queueIds.includes(ep.id)}
-                    isOfflineCached={offlineIds.includes(ep.id)}
-                    onCardClick={() => openEpisode(ep.id)}
-                    onPlayClick={() => openEpisode(ep.id)}
-                    onPreviewClick={() => openPreview(ep, trendingEpisodes, "Trending Now")}
-                    onToggleSave={() => void toggleSaveEpisode(ep)}
-                    onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                    onToggleOffline={() => toggleOfflineEpisode(ep)}
-                  />
-                )}
-              />
-
               {/* Latest Monographs Rail */}
               <ArchiveShelfRow
                 sectionRef={recentSectionRef}
@@ -1725,156 +1591,122 @@ export function WatchScreen({
                 )}
               />
 
-              {/* Okkhor Exclusives Carousel */}
-              {exclusiveEpisodes.length > 0 && (
-                <ArchiveShelfRow
-                  title="Okkhor Exclusives"
-                  subtitle="Flagship fellow monographs, archival reconstructions, and original studio briefings"
-                  episodes={exclusiveEpisodes}
-                  headerRight={
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSidebarFilter("Exclusive")}
-                      className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                    >
-                      Browse Exclusives
-                      <span className="material-symbols-outlined text-base">chevron_right</span>
-                    </button>
-                  }
-                  renderCard={(ep) => (
-                    <ArchiveShowcaseCard
-                      episode={ep}
-                      progressSeconds={watchProgress[ep.id]}
-                      isSaved={savedIds.has(ep.id)}
-                      isQueued={queueIds.includes(ep.id)}
-                      isOfflineCached={offlineIds.includes(ep.id)}
-                      onCardClick={() => openEpisode(ep.id)}
-                      onPlayClick={() => openEpisode(ep.id)}
-                      onPreviewClick={() => openPreview(ep, exclusiveEpisodes, "Okkhor Exclusives")}
-                      onToggleSave={() => void toggleSaveEpisode(ep)}
-                      onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                      onToggleOffline={() => toggleOfflineEpisode(ep)}
-                    />
-                  )}
-                />
-              )}
-
-              {/* Energy Science Spotlight */}
-              <section className="space-y-4">
-                <div>
-                  <h2 className="text-xl font-extrabold font-headline">Energy Science Spotlight</h2>
-                  <p className="text-xs text-on-surface-variant">
-                    Editorial monograph highlight and companion peer study
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                  <div className="lg:col-span-8 rounded-2xl bg-surface-container border border-outline-variant/30 overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
-                    <div className="md:col-span-5 aspect-[16/10] md:aspect-auto relative min-h-[200px]">
-                      <Image
-                        src={energySpotlight.image}
-                        alt={energySpotlight.title}
-                        fill
-                        sizes="(max-width: 768px) 100vw, 40vw"
-                        className="object-cover"
-                      />
-                      {(() => {
-                        const spotBadge = getEpisodeStatusBadge(energySpotlight);
-                        return spotBadge ? (
-                          <div className="absolute top-3 left-3 z-10">
-                            <ThumbnailStatusBadge status={spotBadge.status} />
-                          </div>
-                        ) : null;
-                      })()}
-                      <ThumbnailProgressOverlay
-                        episode={energySpotlight}
-                        watchedSeconds={watchProgress[energySpotlight.id]}
-                        statusPosition="bottom-left"
-                      />
+              {/* Discipline Spotlight — the most-populated real discipline, with its companion study */}
+              {disciplineSpotlight && (() => {
+                const spotlightLead = disciplineSpotlight.episodes[0];
+                const spotlightCompanion = disciplineSpotlight.episodes[1];
+                return (
+                  <section className="space-y-4">
+                    <div>
+                      <h2 className="text-xl font-extrabold font-headline">
+                        {disciplineSpotlight.discipline} Spotlight
+                      </h2>
+                      <p className="text-xs text-on-surface-variant">
+                        Editorial monograph highlight and companion peer study
+                      </p>
                     </div>
-                    <div className="md:col-span-7 p-6 flex flex-col justify-between gap-4">
-                      <div className="space-y-2.5">
-                        <div className="flex items-center gap-2 text-[11px] font-bold text-tertiary">
-                          <span className="uppercase tracking-widest">Featured Monograph</span>
-                          <span aria-hidden="true" className="text-outline">
-                            ·
-                          </span>
-                          <span className="text-on-surface-variant tabular-nums">
-                            {energySpotlight.duration ?? energySpotlight.date}
-                          </span>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                      <div className="lg:col-span-8 rounded-2xl bg-surface-container border border-outline-variant/30 overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch">
+                        <div className="md:col-span-5 aspect-[16/10] md:aspect-auto relative min-h-[200px]">
+                          <Image
+                            src={spotlightLead.image}
+                            alt={spotlightLead.title}
+                            fill
+                            sizes="(max-width: 768px) 100vw, 40vw"
+                            className="object-cover"
+                          />
+                          <ThumbnailProgressOverlay
+                            episode={spotlightLead}
+                            watchedSeconds={watchProgress[spotlightLead.id]}
+                            statusPosition="bottom-left"
+                          />
                         </div>
-                        <h3 className="font-headline font-bold text-lg text-on-surface text-balance">
-                          {energySpotlight.title}
-                        </h3>
-                        <p className="text-xs text-on-surface-variant leading-relaxed">
-                          {energySpotlight.summary}
-                        </p>
+                        <div className="md:col-span-7 p-6 flex flex-col justify-between gap-4">
+                          <div className="space-y-2.5">
+                            <div className="flex items-center gap-2 text-[11px] font-bold text-tertiary">
+                              <span className="uppercase tracking-widest">Featured Monograph</span>
+                              <span aria-hidden="true" className="text-outline">
+                                ·
+                              </span>
+                              <span className="text-on-surface-variant tabular-nums">
+                                {spotlightLead.duration ?? spotlightLead.date}
+                              </span>
+                            </div>
+                            <h3 className="font-headline font-bold text-lg text-on-surface text-balance">
+                              {spotlightLead.title}
+                            </h3>
+                            <p className="text-xs text-on-surface-variant leading-relaxed">
+                              {spotlightLead.summary}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-2.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => openEpisode(spotlightLead.id)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
+                            >
+                              <span className="material-symbols-outlined text-base material-symbols-filled">
+                                play_arrow
+                              </span>
+                              {getEpisodeWatchStats(spotlightLead, watchProgress[spotlightLead.id])
+                                .isInProgress
+                                ? `Resume at ${formatTimestamp(watchProgress[spotlightLead.id])}`
+                                : "Watch"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEpisode(spotlightLead.id)}
+                              className="px-4 py-2 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest whitespace-nowrap"
+                            >
+                              Read Paper
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                downloadEpisodeMonograph(spotlightLead);
+                                showToast(
+                                  `Downloaded the printable monograph for ${spotlightLead.title}.`,
+                                  "success",
+                                );
+                              }}
+                              className="px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-high whitespace-nowrap"
+                            >
+                              Download Monograph
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => openEpisode(energySpotlight.id)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
-                        >
-                          <span className="material-symbols-outlined text-base material-symbols-filled">
-                            play_arrow
-                          </span>
-                          {getEpisodeWatchStats(energySpotlight, watchProgress[energySpotlight.id])
-                            .isInProgress
-                            ? `Resume at ${formatTimestamp(watchProgress[energySpotlight.id])}`
-                            : "Watch"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEpisode(energySpotlight.id)}
-                          className="px-4 py-2 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest whitespace-nowrap"
-                        >
-                          Read Paper
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            downloadEpisodeMonograph(energySpotlight);
-                            showToast(
-                              `Downloaded the printable monograph for ${energySpotlight.title}.`,
-                              "success",
-                            );
-                          }}
-                          className="px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-high whitespace-nowrap"
-                        >
-                          Download Monograph
-                        </button>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="lg:col-span-4 flex">
-                    <div className="w-full">
-                      <ArchiveShowcaseCard
-                        episode={batterySpotlight}
-                        badgeText="Companion Study"
-                        badgeAccent="tertiary"
-                        progressSeconds={watchProgress[batterySpotlight.id]}
-                        isSaved={savedIds.has(batterySpotlight.id)}
-                        isQueued={queueIds.includes(batterySpotlight.id)}
-                        isOfflineCached={offlineIds.includes(batterySpotlight.id)}
-                        onCardClick={() => openEpisode(batterySpotlight.id)}
-                        onPlayClick={() => openEpisode(batterySpotlight.id)}
-                        onPreviewClick={() =>
-                          openPreview(
-                            batterySpotlight,
-                            [energySpotlight, batterySpotlight],
-                            "Energy Science Spotlight",
-                          )
-                        }
-                        onToggleSave={() => void toggleSaveEpisode(batterySpotlight)}
-                        onToggleQueue={() => toggleQueueEpisode(batterySpotlight.id)}
-                        onToggleOffline={() => toggleOfflineEpisode(batterySpotlight)}
-                      />
+                      <div className="lg:col-span-4 flex">
+                        <div className="w-full">
+                          <ArchiveShowcaseCard
+                            episode={spotlightCompanion}
+                            badgeText="Companion Study"
+                            badgeAccent="tertiary"
+                            progressSeconds={watchProgress[spotlightCompanion.id]}
+                            isSaved={savedIds.has(spotlightCompanion.id)}
+                            isQueued={queueIds.includes(spotlightCompanion.id)}
+                            isOfflineCached={offlineIds.includes(spotlightCompanion.id)}
+                            onCardClick={() => openEpisode(spotlightCompanion.id)}
+                            onPlayClick={() => openEpisode(spotlightCompanion.id)}
+                            onPreviewClick={() =>
+                              openPreview(
+                                spotlightCompanion,
+                                [spotlightLead, spotlightCompanion],
+                                `${disciplineSpotlight.discipline} Spotlight`,
+                              )
+                            }
+                            onToggleSave={() => void toggleSaveEpisode(spotlightCompanion)}
+                            onToggleQueue={() => toggleQueueEpisode(spotlightCompanion.id)}
+                            onToggleOffline={() => toggleOfflineEpisode(spotlightCompanion)}
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              </section>
+                  </section>
+                );
+              })()}
 
               {/* All Curated Discipline Arrow-Slide Rails */}
               <div className="space-y-9 pb-10">
@@ -1901,14 +1733,13 @@ export function WatchScreen({
                           </span>
                           Play All
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectSidebarFilter(section.discipline)}
+                        <Link
+                          href={buildArchiveHref({ discipline: section.discipline })}
                           className="text-xs font-bold text-primary hover:underline flex items-center gap-1 whitespace-nowrap"
                         >
                           Browse {section.discipline}
                           <span className="material-symbols-outlined text-base">chevron_right</span>
-                        </button>
+                        </Link>
                       </div>
                     }
                     renderCard={(ep) => (
@@ -1929,6 +1760,18 @@ export function WatchScreen({
                   />
                 ))}
               </div>
+
+              {loadMoreHref && (
+                <div className="flex justify-center pb-8">
+                  <Link
+                    href={loadMoreHref}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold text-on-surface hover:border-primary/60 hover:text-primary transition-colors whitespace-nowrap"
+                  >
+                    Load more monographs
+                    <span className="material-symbols-outlined text-base">expand_more</span>
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </main>
@@ -2011,10 +1854,6 @@ export function WatchScreen({
                 <span className="px-2.5 py-1 rounded-full bg-black/70 text-white/90 text-[11px] font-semibold backdrop-blur-sm tabular-nums">
                   {previewContext.label} · {previewContext.index + 1} of {previewContext.list.length}
                 </span>
-                {(() => {
-                  const previewBadge = getEpisodeStatusBadge(previewEpisode);
-                  return previewBadge ? <ThumbnailStatusBadge status={previewBadge.status} /> : null;
-                })()}
               </div>
 
               <button
@@ -2031,7 +1870,11 @@ export function WatchScreen({
                   <span className="px-2 py-0.5 rounded bg-primary text-on-primary text-[10px] uppercase tracking-wider">
                     {previewEpisode.discipline}
                   </span>
-                  <span>{previewEpisode.difficulty}</span>
+                  {previewEpisode.isFree && (
+                    <span className="px-2 py-0.5 rounded bg-white/15 text-white text-[10px] font-semibold">
+                      Free to watch
+                    </span>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
                     {previewEpisode.duration ?? previewEpisode.date}
@@ -2221,8 +2064,7 @@ export function WatchScreen({
                         More Like This
                       </h3>
                       <p className="text-[11px] text-on-surface-variant">
-                        Related monographs in {previewEpisode.discipline} &amp;{" "}
-                        {previewEpisode.category}
+                        Related monographs in {previewEpisode.discipline}
                       </p>
                     </div>
                     <button
@@ -2274,12 +2116,11 @@ export function WatchScreen({
                               <span className="px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold uppercase tracking-wider">
                                 {rel.discipline}
                               </span>
-                              {(() => {
-                                const relBadge = getEpisodeStatusBadge(rel);
-                                return relBadge ? (
-                                  <ThumbnailStatusBadge status={relBadge.status} compact />
-                                ) : null;
-                              })()}
+                              {rel.isFree && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/20 text-white text-[9px] font-bold uppercase tracking-wider">
+                                  Free
+                                </span>
+                              )}
                             </div>
                             <div className="absolute top-2 right-2 flex items-center gap-1">
                               <button
@@ -2342,9 +2183,7 @@ export function WatchScreen({
                               </p>
                             </div>
                             <div className="pt-1.5 border-t border-outline-variant/20 flex items-center justify-between text-[10px] text-on-surface-variant tabular-nums">
-                              <span>
-                                {rel.duration ?? rel.date} · {rel.difficulty}
-                              </span>
+                              <span>{rel.duration ?? rel.date}</span>
                               <span>{rel.date}</span>
                             </div>
                           </div>

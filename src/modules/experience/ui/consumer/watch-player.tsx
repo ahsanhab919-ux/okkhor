@@ -10,11 +10,13 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type PointerEvent,
 } from "react";
 
 import { BrandEndcard } from "./brand-endcard";
 import { BrandIntro } from "./brand-intro";
 import { BrandWatermark } from "./brand-watermark";
+import { PlayerMenu } from "./player-menus";
 import { createPlaybackSessionId, emitPlaybackEvent } from "./playback-events";
 import type { PlaybackSource } from "./playback-source";
 import {
@@ -83,7 +85,9 @@ export type WatchPlayerLabels = {
   unmute?: string;
   seek?: string;
   volume?: string;
+  playbackSpeed?: string;
   captions?: string;
+  captionsOff?: string;
   captionsUnavailable?: string;
   pictureInPicture?: string;
   fullscreen?: string;
@@ -123,7 +127,9 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
   unmute: "Unmute",
   seek: "Seek",
   volume: "Volume",
+  playbackSpeed: "Playback speed",
   captions: "Captions and subtitles",
+  captionsOff: "Off",
   captionsUnavailable: "Captions and subtitles (unavailable)",
   pictureInPicture: "Picture in picture",
   fullscreen: "Fullscreen",
@@ -159,6 +165,17 @@ function formatClock(seconds: number): string {
   const rest = total % 60;
 
   return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+/** The buffered share (0..1) of a media element, tolerant of jsdom's empty `TimeRanges`. */
+function readBufferedRatio(video: HTMLVideoElement, total: number): number {
+  if (!Number.isFinite(total) || total <= 0 || video.buffered.length === 0) {
+    return 0;
+  }
+
+  const bufferedEnd = video.buffered.end(video.buffered.length - 1);
+
+  return Math.min(1, Math.max(0, bufferedEnd / total));
 }
 
 function prefersReducedMotion(): boolean {
@@ -237,13 +254,20 @@ export function WatchPlayer({
   const dataSaverRef = useRef(false);
   const [sessionId] = useState(() => createPlaybackSessionId());
 
+  // Captions open on the Bengali track (falling back to the first) when the episode has any, exactly
+  // as the server resolved them; an episode with no tracks opens on "Off".
+  const preferredCaptionLanguage =
+    (captions.find((track) => track.language === "bn") ?? captions[0])?.language ?? null;
+
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedRatio, setBufferedRatio] = useState(0);
+  const [seekPreview, setSeekPreview] = useState<{ ratio: number; label: string } | null>(null);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(autoplayMuted);
   const [rate, setRate] = useState<number>(1);
-  const [captionsOn, setCaptionsOn] = useState(true);
+  const [selectedCaption, setSelectedCaption] = useState<string | null>(preferredCaptionLanguage);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [menu, setMenu] = useState<"none" | "speed" | "captions">("none");
   const [failed, setFailed] = useState(false);
@@ -444,20 +468,19 @@ export function WatchPlayer({
   }, [dataSaver]);
 
   // The `default` attribute only applies at parse time, so drive the live TextTrack modes to
-  // reflect the captions toggle for the whole session.
+  // reflect the caption-language menu (including its "Off" state) for the whole session.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) {
       return;
     }
 
-    const preferred = captions.find((track) => track.language === "bn") ?? captions[0];
     const tracks = video.textTracks;
     for (let index = 0; index < tracks.length; index += 1) {
       const track = tracks[index];
-      track.mode = captionsOn && track.language === preferred?.language ? "showing" : "hidden";
+      track.mode = selectedCaption && track.language === selectedCaption ? "showing" : "hidden";
     }
-  }, [captions, captionsOn]);
+  }, [captions, selectedCaption]);
 
   const persist = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
@@ -499,6 +522,7 @@ export function WatchPlayer({
 
     const total = video.duration || 0;
     latestRef.current = { position: video.currentTime, duration: total };
+    setBufferedRatio(readBufferedRatio(video, total));
 
     const now = Date.now();
     if (now - lastWriteRef.current >= PROGRESS_WRITE_INTERVAL_MS) {
@@ -515,6 +539,16 @@ export function WatchPlayer({
       setShowNextUp(video.duration - video.currentTime <= NEXT_UP_WINDOW_SECONDS);
     }
   }, [nextUp, persist, episodeId, writeServerProgress]);
+
+  /** The share of the episode the browser has buffered, for the seek bar's progress track. */
+  const handleProgress = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    setBufferedRatio(readBufferedRatio(video, video.duration || 0));
+  }, []);
 
   // Flush the latest position to the account when the player unmounts — a member navigating away
   // mid-watch still resumes where they left off. `keepalive` lets the request outlive the unmount.
@@ -856,6 +890,31 @@ export function WatchPlayer({
     setCurrentTime(next);
   }, []);
 
+  /** Position the seek tooltip from a pointer x against the bar's box. */
+  const previewSeek = useCallback(
+    (clientX: number, element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || duration <= 0) {
+        return;
+      }
+
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      setSeekPreview({ ratio, label: formatClock(ratio * duration) });
+    },
+    [duration],
+  );
+
+  const handleSeekPointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => previewSeek(event.clientX, event.currentTarget),
+    [previewSeek],
+  );
+
+  // Keyboard focus over the bar shows the current position's time, since there is no pointer.
+  const handleSeekFocus = useCallback(() => {
+    const ratio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+    setSeekPreview({ ratio, label: formatClock(currentTime) });
+  }, [currentTime, duration]);
+
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const key = event.key;
@@ -923,7 +982,7 @@ export function WatchPlayer({
       }
 
       if (key === "c") {
-        setCaptionsOn((value) => !value);
+        setSelectedCaption((value) => (value === null ? preferredCaptionLanguage : null));
 
         return;
       }
@@ -932,7 +991,16 @@ export function WatchPlayer({
         seekToRatio(Number(key) / 10);
       }
     },
-    [seekBy, seekToRatio, setVolumeLevel, toggleFullscreen, toggleMute, togglePlay, volume],
+    [
+      preferredCaptionLanguage,
+      seekBy,
+      seekToRatio,
+      setVolumeLevel,
+      toggleFullscreen,
+      toggleMute,
+      togglePlay,
+      volume,
+    ],
   );
 
   if (source.kind === "unavailable") {
@@ -1036,6 +1104,7 @@ export function WatchPlayer({
         }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={handleTimeUpdate}
+        onProgress={handleProgress}
         onLoadedMetadata={handleTimeUpdate}
         onWaiting={() => {
           const now = Date.now();
@@ -1095,7 +1164,7 @@ export function WatchPlayer({
             src={track.src}
             srcLang={track.language}
             label={track.label}
-            default={captionsOn && track.language === "bn"}
+            default={selectedCaption === track.language}
           />
         ))}
       </video>
@@ -1206,18 +1275,51 @@ export function WatchPlayer({
             chromeShown ? "opacity-100" : "opacity-0"
           }`}
         >
-          <input
-            type="range"
-            name="seek"
-            aria-label={labels.seek}
-            aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
-            min={0}
-            max={duration || 0}
-            step="any"
-            value={currentTime}
-            onChange={handleScrub}
-            className="h-11 w-full cursor-pointer appearance-none bg-transparent accent-primary"
-          />
+          <div
+            className="relative h-11 w-full"
+            onPointerMove={handleSeekPointerMove}
+            onPointerLeave={() => setSeekPreview(null)}
+            onFocus={handleSeekFocus}
+            onBlur={() => setSeekPreview(null)}
+          >
+            {/* The buffered range and played progress sit behind the transparent range input. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20"
+            >
+              <div
+                className="okkhor-seek-buffered absolute inset-y-0 left-0 rounded-full bg-white/35"
+                style={{ width: `${bufferedRatio * 100}%` }}
+              />
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-primary"
+                style={{ width: `${(duration > 0 ? Math.min(1, currentTime / duration) : 0) * 100}%` }}
+              />
+            </div>
+
+            <input
+              type="range"
+              name="seek"
+              aria-label={labels.seek}
+              aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
+              min={0}
+              max={duration || 0}
+              step="any"
+              value={currentTime}
+              onChange={handleScrub}
+              className="relative h-11 w-full cursor-pointer appearance-none bg-transparent"
+            />
+
+            {seekPreview && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-black/90 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
+                style={{ left: `${seekPreview.ratio * 100}%` }}
+              >
+                {seekPreview.label}
+              </div>
+            )}
+          </div>
 
           <div className="relative flex items-center gap-1 sm:gap-2">
             <button
@@ -1256,44 +1358,45 @@ export function WatchPlayer({
               className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
             />
 
-            <button
-              type="button"
-              onClick={() => setMenu(menu === "speed" ? "none" : "speed")}
-              aria-expanded={menu === "speed"}
-              className="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
-            >
-              {rate}×
-            </button>
+            <PlayerMenu
+              id="speed"
+              triggerLabel={labels.playbackSpeed}
+              triggerContent={`${rate}×`}
+              options={PLAYBACK_RATES.map((option) => ({
+                value: String(option),
+                label: `${option}×`,
+                selected: rate === option,
+              }))}
+              onSelect={(value) => changeRate(Number(value))}
+              open={menu === "speed"}
+              onOpenChange={(next) => setMenu(next ? "speed" : "none")}
+              align="right"
+              triggerClassName="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
+            />
 
-            {menu === "speed" && (
-              <div className="absolute bottom-14 right-24 rounded-2xl border border-white/20 bg-black/90 p-1">
-                {PLAYBACK_RATES.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => changeRate(option)}
-                    className={`block w-full rounded-lg px-4 py-2 text-left text-xs font-bold ${
-                      rate === option ? "text-primary" : "text-white/85 hover:bg-white/10"
-                    }`}
-                  >
-                    {option}×
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setCaptionsOn((value) => !value)}
-              aria-pressed={captionsOn}
-              aria-label={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
+            <PlayerMenu
+              id="captions"
+              triggerLabel={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
+              triggerContent={
+                <span className="material-symbols-outlined">
+                  {selectedCaption ? "subtitles" : "subtitles_off"}
+                </span>
+              }
+              options={[
+                ...captions.map((track) => ({
+                  value: track.language,
+                  label: track.label,
+                  selected: selectedCaption === track.language,
+                })),
+                { value: "off", label: labels.captionsOff, selected: selectedCaption === null },
+              ]}
+              onSelect={(value) => setSelectedCaption(value === "off" ? null : value)}
+              open={menu === "captions"}
+              onOpenChange={(next) => setMenu(next ? "captions" : "none")}
+              align="right"
               disabled={captions.length === 0}
-              className={CONTROL_CLASS}
-            >
-              <span className="material-symbols-outlined">
-                {captionsOn ? "subtitles" : "subtitles_off"}
-              </span>
-            </button>
+              triggerClassName={CONTROL_CLASS}
+            />
 
             <div className="flex-1" />
 

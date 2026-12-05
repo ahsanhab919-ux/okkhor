@@ -40,7 +40,7 @@ export function SessionList({ entries, labels }: { entries: SessionListEntry[]; 
     return (
       <p>
         {labels.emptyLead}{" "}
-        <Link className="inline-link" href="/content">
+        <Link className="inline-link" href="/archive">
           {labels.emptyLink}
         </Link>{" "}
         {labels.emptyTrail}

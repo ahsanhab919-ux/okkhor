@@ -5,16 +5,14 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Local ports of the `okhor-new` archive primitives that this app does not have:
- * `HorizontalScrollControl`, `SmartImage`, `ThumbnailProgressOverlay`, `ThumbnailStatusBadge`,
- * `getEpisodeStatusBadge`, `getEpisodeWatchStats`, `isEpisodeWatched`, `getRelatedEpisodes`,
- * `formatTimestamp` and `downloadEpisodeMonograph`, plus the two composite pieces the Episodes
- * screen builds from them: `ArchiveShowcaseCard` and `ArchiveShelfRow`.
+ * `HorizontalScrollControl`, `SmartImage`, `ThumbnailProgressOverlay`, `getEpisodeWatchStats`,
+ * `isEpisodeWatched`, `getRelatedEpisodes`, `formatTimestamp` and `downloadEpisodeMonograph`,
+ * plus the two composite pieces the Episodes screen builds from them: `ArchiveShowcaseCard`
+ * and `ArchiveShelfRow`.
  *
  * These are kept in a single sibling module so the archive replica owns every symbol it needs
  * without leaking prototype-only components into the app's shared UI.
  */
-
-export type ArchiveDifficulty = "Beginner" | "Intermediate" | "Advanced";
 
 export interface ArchiveSection {
   id: string;
@@ -24,25 +22,28 @@ export interface ArchiveSection {
   citation?: string;
 }
 
-/** Episode-like view model synthesized from a real published monograph by the archive adapter. */
+/**
+ * Episode-like view model built from a real published monograph plus its real published episode by
+ * the archive adapter. Every attribute is a real field: `discipline` and `isFree` come from the
+ * episode that explains the monograph, `duration`/`audioDurationSeconds` from the episode's real
+ * runtime, and `date`/`publishedAtIso` from the monograph's real publish date. Nothing is derived
+ * from the item id or its position in the list.
+ */
 export interface ArchiveEpisode {
   id: string;
   title: string;
   subtitle?: string;
   discipline: string;
-  category: string;
   /** Human-readable runtime, present only when the published episode reports a real duration. */
   duration?: string;
-  difficulty: ArchiveDifficulty;
   authors: string;
   scholarId: string;
   date: string;
-  /** ISO publish date, used to rank Trending and to sort by recency. */
+  /** ISO publish date, used to rank New Releases and to sort by recency. */
   publishedAtIso: string;
   image: string;
-  isFreeSample?: boolean;
-  isLatest?: boolean;
-  isExclusive?: boolean;
+  /** Real access level: `true` when the published episode is free to watch. */
+  isFree: boolean;
   summary: string;
   keyTakeaways: string[];
   sections: ArchiveSection[];
@@ -188,48 +189,6 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
         ),
       )}
     </>
-  );
-}
-
-export type ThumbnailReleaseStatus = "exclusive";
-
-/** Ports `getEpisodeStatusBadge` from `okhor-new/components/ThumbnailStatusBadge`. */
-export function getEpisodeStatusBadge(
-  episode?: Pick<ArchiveEpisode, "isExclusive"> | null,
-): { status: ThumbnailReleaseStatus } | null {
-  if (!episode) return null;
-  if (episode.isExclusive) {
-    return { status: "exclusive" };
-  }
-  return null;
-}
-
-/** Ports `ThumbnailStatusBadge` from `okhor-new/components/ThumbnailStatusBadge`. */
-export function ThumbnailStatusBadge({
-  status,
-  compact = false,
-  className = "",
-}: {
-  status: ThumbnailReleaseStatus;
-  compact?: boolean;
-  className?: string;
-}) {
-  return (
-    <span
-      title="Okkhor Exclusive Monograph"
-      className={`inline-flex items-center gap-1 rounded bg-amber-400 text-slate-950 border border-amber-200/70 font-extrabold uppercase tracking-wider shadow-md select-none ${
-        compact ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]"
-      } ${className}`}
-    >
-      <span
-        className={`material-symbols-outlined material-symbols-filled shrink-0 ${
-          compact ? "text-[11px]" : "text-[12px]"
-        }`}
-      >
-        workspace_premium
-      </span>
-      <span>Exclusive</span>
-    </span>
   );
 }
 
@@ -672,7 +631,7 @@ const STOP_WORDS = new Set([
 ]);
 
 function extractTopicTokens(episode: ArchiveEpisode): Set<string> {
-  const text = `${episode.title} ${episode.subtitle ?? ""} ${episode.discipline} ${episode.category}`.toLowerCase();
+  const text = `${episode.title} ${episode.subtitle ?? ""} ${episode.discipline}`.toLowerCase();
   const tokens = text.split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
   return new Set(tokens);
 }
@@ -689,15 +648,12 @@ export function getRelatedEpisodes(
 ): RelatedEpisodeSuggestion[] {
   const currentTokens = extractTopicTokens(current);
   const currentDiscipline = current.discipline.toLowerCase();
-  const currentCategory = current.category.toLowerCase();
 
   const scored = allEpisodes
     .filter((ep) => ep.id !== current.id)
     .map((ep) => {
       const sameDiscipline = ep.discipline.toLowerCase() === currentDiscipline;
-      const sameCategory = ep.category.toLowerCase() === currentCategory;
       const sameScholar = ep.scholarId === current.scholarId;
-      const sameDifficulty = ep.difficulty === current.difficulty;
 
       let keywordOverlap = 0;
       const candidateTokens = extractTopicTokens(ep);
@@ -709,18 +665,14 @@ export function getRelatedEpisodes(
 
       const score =
         (sameDiscipline ? 60 : 0) +
-        (sameCategory ? 24 : 0) +
         (sameScholar ? 12 : 0) +
-        (sameDifficulty ? 6 : 0) +
         Math.min(15, keywordOverlap * 5);
 
       const matchReason = sameDiscipline
         ? `Same Discipline · ${ep.discipline}`
-        : sameCategory
-          ? `Related Field · ${ep.category}`
-          : sameScholar
-            ? `Same Scholar · ${ep.authors}`
-            : `${ep.discipline} · ${ep.category}`;
+        : sameScholar
+          ? `Same Scholar · ${ep.authors}`
+          : `Related Topic · ${ep.discipline}`;
 
       return { episode: ep, score, matchReason };
     })
@@ -774,12 +726,17 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   onDetailClick,
   onClearProgress,
 }) => {
-  const statusBadge = getEpisodeStatusBadge(episode);
   const watchStats = getEpisodeWatchStats(episode, progressSeconds);
   const completed = watchStats.isCompleted;
   const hasProgress = watchStats.isInProgress;
   const progressPercent = watchStats.percent;
   const remainingMinutes = hasProgress ? watchStats.remainingMinutes : null;
+
+  const accessChip = episode.isFree ? (
+    <span className="shrink-0 rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold text-on-surface-variant">
+      Free to watch
+    </span>
+  ) : null;
 
   const seed = getThumbnailSeed(episode.id);
   const cropPosition = THUMBNAIL_CROPS[seed % THUMBNAIL_CROPS.length];
@@ -822,7 +779,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
             {badgeText ?? episode.discipline}
           </span>
-          {statusBadge && <ThumbnailStatusBadge status={statusBadge.status} />}
         </div>
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
@@ -964,10 +920,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary truncate">
             <span>{episode.discipline}</span>
-            <span aria-hidden="true" className="text-outline">
-              ·
-            </span>
-            <span className="text-on-surface-variant font-medium">{episode.difficulty}</span>
             {completed && (
               <>
                 <span aria-hidden="true" className="text-outline">
@@ -1013,7 +965,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               <span className="text-primary font-semibold truncate">
                 {progressPercent}% · {episode.duration ?? episode.date}
               </span>
-              <span className="shrink-0">{episode.difficulty}</span>
+              {accessChip}
             </>
           ) : completed ? (
             <>
@@ -1023,16 +975,12 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 </span>
                 Watched · {episode.duration ?? episode.date}
               </span>
-              <span className={episode.isExclusive ? "shrink-0 text-amber-400 font-semibold" : "shrink-0"}>
-                {episode.isExclusive ? "Exclusive" : episode.difficulty}
-              </span>
+              {accessChip}
             </>
           ) : (
             <>
               <span>{episode.duration ?? episode.date}</span>
-              <span className={episode.isExclusive ? "text-amber-400 font-semibold" : undefined}>
-                {episode.isExclusive ? "Exclusive" : episode.difficulty}
-              </span>
+              {accessChip}
             </>
           )}
         </div>

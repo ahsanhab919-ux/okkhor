@@ -107,7 +107,7 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
         />
 
         <p>
-          <Link className="inline-link inline-link--featured" href="/content">
+          <Link className="inline-link inline-link--featured" href="/archive">
             <Icon className="icon-sm" name="arrow-right" />
             {t(locale, "content.backToArchive")}
           </Link>

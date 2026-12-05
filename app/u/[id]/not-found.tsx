@@ -22,7 +22,7 @@ export default async function MemberProfileNotFound() {
             <p>{t(locale, "identity.memberNotFound.lead")}</p>
           </div>
 
-          <Link className="inline-link inline-link--featured" href="/content">
+          <Link className="inline-link inline-link--featured" href="/archive">
             {t(locale, "identity.memberNotFound.backToArchive")}
           </Link>
         </section>

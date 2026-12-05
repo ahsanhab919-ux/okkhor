@@ -1,10 +1,12 @@
 import { isWithinScope } from "@/src/modules/content/domain/content-access";
 import {
   compareItemsByPublishedDesc,
+  compareItemsBySort,
   getItemCursor,
   isItemAfterCursor,
 } from "@/src/modules/content/domain/content-pagination";
 import type { ContentRepository, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
+import { getEpisodeStore } from "@/src/modules/episodes/infrastructure/episode-store";
 
 declare global {
   var __okkhorContentStore: ContentStore | undefined;
@@ -39,19 +41,50 @@ function compareTagCounts(left: TagCount, right: TagCount): number {
   return left.tag < right.tag ? -1 : left.tag > right.tag ? 1 : 0;
 }
 
+/** True when the item's title, abstract, or Bangla summary contains `needle` (already lower-cased). */
+function matchesContentQuery(item: ResearchItem, needle: string): boolean {
+  return (
+    item.title.toLowerCase().includes(needle) ||
+    item.abstract.toLowerCase().includes(needle) ||
+    item.summaryBn.toLowerCase().includes(needle)
+  );
+}
+
+/**
+ * The discipline of each item's published episode, mirroring the repository's join on `episodes`.
+ * Only a published episode contributes — an item with none has no discipline.
+ */
+function publishedDisciplinesByItemId(): Map<string, string> {
+  const byItem = new Map<string, string>();
+
+  for (const episode of getEpisodeStore().episodes.values()) {
+    if (episode.status === "published" && episode.discipline) {
+      byItem.set(episode.researchItemId, episode.discipline);
+    }
+  }
+
+  return byItem;
+}
+
 function createMemoryContentRepository(): ContentRepository {
   return {
-    async listPublishedItems({ limit, cursor }) {
+    async listPublishedItems({ limit, cursor, query, discipline, sort = "newest" }) {
+      const needle = query?.trim().toLowerCase();
+      const disciplines = discipline ? publishedDisciplinesByItemId() : undefined;
       const published = Array.from(getContentStore().items.values())
         .filter((item) => item.status === "published")
-        .sort(compareItemsByPublishedDesc);
-      const remaining = cursor ? published.filter((item) => isItemAfterCursor(item, cursor)) : published;
+        .filter((item) => (disciplines ? disciplines.get(item.id) === discipline : true))
+        .filter((item) => (needle ? matchesContentQuery(item, needle) : true))
+        .sort(compareItemsBySort(sort));
+      const remaining = cursor ? published.filter((item) => isItemAfterCursor(item, cursor, sort)) : published;
       const items = remaining.slice(0, limit);
       const last = items[items.length - 1];
+      // A title ordering cannot be resumed by the publish-instant keyset.
+      const paginable = sort !== "title";
 
       return {
         items,
-        nextCursor: remaining.length > limit && last ? getItemCursor(last) : undefined,
+        nextCursor: paginable && remaining.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
     async listItems(scope) {

@@ -187,7 +187,7 @@ export function composeWeeklyDigest(input: ComposeWeeklyDigestInput): WeeklyDige
 
   const communityCount = threadCount + replyCount;
   const sections: WeeklyDigestSection[] = [
-    { heading: "Newly published research", count: publishedCount, href: "/content" },
+    { heading: "Newly published research", count: publishedCount, href: "/archive" },
     { heading: "Community activity", count: communityCount, href: "/community" },
     { heading: "Journal club sessions", count: sessionCount, href: "/sessions" },
   ];

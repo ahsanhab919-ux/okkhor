@@ -129,11 +129,11 @@ describe("composeWeeklyDigest", () => {
     expect(digest.weekKey).toBe("2026-W48");
     expect(digest.title).toBe("Your weekly roundup");
     expect(digest.sections).toEqual([
-      { heading: "Newly published research", count: 1, href: "/content" },
+      { heading: "Newly published research", count: 1, href: "/archive" },
       { heading: "Community activity", count: 2, href: "/community" },
       { heading: "Journal club sessions", count: 1, href: "/sessions" },
     ]);
-    expect(digest.href).toBe("/content");
+    expect(digest.href).toBe("/archive");
     expect(digest.body).toBe("1 new item, 2 community posts, and 1 session this week.");
   });
 

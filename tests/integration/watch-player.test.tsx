@@ -370,11 +370,88 @@ describe("watch player brand endcard", () => {
 });
 
 /*
- * Account-backed resume and telemetry. The island always writes to the device, but when it is
- * handed a published `episodeId` it also pushes progress to `POST /api/watch/progress` (throttled
- * to a 15s interval, plus an unmount flush) so resume follows the member across devices. The
- * device-local position still wins on restore, so a per-device position is never clobbered.
+ * A10 — the speed and caption controls are ARIA menus (`role="menu"` of `menuitemradio`), not plain
+ * buttons; the seek bar carries a real buffered track and a time tooltip.
  */
+describe("watch player a11y controls", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  it("opens the speed control as a menu and applies the chosen rate", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    fireEvent.click(screen.getByRole("button", { name: /playback speed/i }));
+
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options).toHaveLength(6);
+    expect(screen.getByRole("menuitemradio", { name: "1×" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "2×" }));
+
+    expect(video.playbackRate).toBe(2);
+    expect(screen.getByRole("button", { name: /playback speed/i })).toHaveTextContent("2×");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("lists the episode's real caption languages plus an explicit Off option", () => {
+    renderPlayer();
+
+    fireEvent.click(screen.getByRole("button", { name: /captions and subtitles/i }));
+
+    expect(screen.getByRole("menuitemradio", { name: "বাংলা" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("menuitemradio", { name: "English" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Off" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    // Re-opening shows Off as the checked option.
+    fireEvent.click(screen.getByRole("button", { name: /captions and subtitles/i }));
+    expect(screen.getByRole("menuitemradio", { name: "Off" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("renders no captions menu options when the episode has no tracks", () => {
+    renderPlayer({ captions: [] });
+
+    const trigger = screen.getByRole("button", { name: /unavailable/i });
+    expect(trigger).toBeDisabled();
+  });
+
+  it("renders a buffered track behind the seek bar with the aria value text intact", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    Object.defineProperty(video, "buffered", {
+      value: { length: 1, end: () => 300 },
+      configurable: true,
+    });
+    video.currentTime = 120;
+
+    fireEvent.timeUpdate(video);
+    fireEvent.progress(video);
+
+    const seek = screen.getByRole("slider", { name: /seek/i });
+    expect(seek).toHaveAttribute("aria-valuetext", "2:00 of 10:00");
+
+    const buffered = container.querySelector(".okkhor-seek-buffered") as HTMLElement;
+    expect(buffered).not.toBeNull();
+    expect(buffered.style.width).toBe("50%");
+  });
+});
+
 describe("watch player account sync", () => {
   const fetchSpy = vi.fn(async () => undefined);
 

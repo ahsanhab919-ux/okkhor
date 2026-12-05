@@ -141,9 +141,21 @@ export type ContentCursor = {
   id: string;
 };
 
+/**
+ * The public-list orderings the archive may request. `newest`/`oldest` order by publish instant
+ * (the keyset cursor's own axis); `title` orders A–Z and so cannot be resumed by that cursor.
+ */
+export type PublishedItemsSort = "newest" | "oldest" | "title";
+
 export type ListPublishedItemsOptions = {
   limit: number;
   cursor?: ContentCursor;
+  /** Case-insensitive match against the item's title, abstract, or Bangla summary. */
+  query?: string;
+  /** Exact match against the discipline of the item's published episode. */
+  discipline?: string;
+  /** The list ordering; defaults to `newest`. */
+  sort?: PublishedItemsSort;
 };
 
 export type ListPublishedItemsResult = {

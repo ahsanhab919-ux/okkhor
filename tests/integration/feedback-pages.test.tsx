@@ -109,7 +109,7 @@ describe("feedback pages", () => {
     await renderServer(FeedbackPage());
 
     expect(screen.getByRole("link", { name: /Visit the community/i })).toHaveAttribute("href", "/community");
-    expect(screen.getByRole("link", { name: /Browse the archive/i })).toHaveAttribute("href", "/content");
+    expect(screen.getByRole("link", { name: /Browse the archive/i })).toHaveAttribute("href", "/archive");
   });
 
   it("posts the form to the feedback endpoint and confirms delivery", async () => {

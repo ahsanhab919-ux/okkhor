@@ -67,7 +67,7 @@ export default async function FeedbackPage() {
         <div className="feedback-help__card">
           <h3>{t(locale, "settings.feedback.helpExplore.title")}</h3>
           <p>{t(locale, "settings.feedback.helpExplore.body")}</p>
-          <Link className="feedback-help__link" href="/content">
+          <Link className="feedback-help__link" href="/archive">
             {t(locale, "settings.feedback.helpExplore.link")}
           </Link>
         </div>

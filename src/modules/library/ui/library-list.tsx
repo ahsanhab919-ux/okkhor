@@ -35,7 +35,7 @@ export function LibraryList({ entries, labels }: { entries: LibraryEntry[]; labe
     return (
       <p>
         {labels.emptyLead}{" "}
-        <Link className="inline-link" href="/content">
+        <Link className="inline-link" href="/archive">
           {labels.emptyLink}
         </Link>{" "}
         {labels.emptyTrail}

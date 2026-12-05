@@ -219,7 +219,7 @@ describe("weekly roundup producer", () => {
       recipientId: optedIn,
       type: "weekly_roundup",
       title: "Your weekly roundup",
-      href: "/content",
+      href: "/archive",
       dedupeKey: `weekly_roundup:${WEEK_KEY}`,
     });
     // The body carries the counts the week's real activity produces (1 item, 1 thread + 1 reply, 1 session).

@@ -24,6 +24,9 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/content/a",
+  permanentRedirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -51,27 +54,16 @@ describe("content pages", () => {
     cookieState.accessToken = undefined;
   });
 
-  it("renders the list page with published items fetched on the server", async () => {
-    await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
-
-    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("heading", { name: /The Knowledge/i })).toBeInTheDocument();
-    expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
+  it("redirects the consolidated /content catalogue to /archive", async () => {
+    await expect(ContentListPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      "NEXT_REDIRECT:/archive",
+    );
   });
 
-  it("links to the next page of archives when more items exist", async () => {
-    const items = Array.from({ length: 21 }, (_, index) =>
-      publishedItem({
-        id: `item-${index}`,
-        publishedAt: `2026-02-${String(index + 1).padStart(2, "0")}T00:00:00.000Z`,
-      }),
-    );
-    await Promise.all(items.map((item) => getMemoryContentRepository().createItem(item)));
-
-    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("link", { name: /Load More Archives/i })).toBeInTheDocument();
+  it("forwards the old tag and cursor search params to /archive", async () => {
+    await expect(
+      ContentListPage({ searchParams: Promise.resolve({ tag: "climate", cursor: "abc" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/archive?tag=climate&cursor=abc");
   });
 
   it("renders title, abstract, and Bangla summary on the detail page", async () => {

@@ -4,6 +4,7 @@ import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentRepository,
+  type PublishedItemsSort,
   type ResearchItem,
   type ResearchItemStatus,
   type TagCount,
@@ -101,21 +102,64 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/** Escapes the `LIKE` metacharacters so a query is matched literally. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+/** The SQL `ORDER BY` for a requested ordering — the exact mirror of `compareItemsBySort`. */
+function orderByClause(sort: "newest" | "oldest" | "title"): string {
+  if (sort === "oldest") {
+    return "published_at ASC, id ASC";
+  }
+
+  if (sort === "title") {
+    return "lower(title) ASC, id ASC";
+  }
+
+  return "published_at DESC, id DESC";
+}
+
 function createPostgresContentRepository(pool: Pool): ContentRepository {
   return {
-    async listPublishedItems({ limit, cursor }) {
+    async listPublishedItems({ limit, cursor, query, discipline, sort = "newest" }) {
       const values: unknown[] = ["published"];
-      let whereClause = "WHERE status = $1";
+      const clauses = ["status = $1"];
+      const needle = query?.trim();
 
-      if (cursor) {
+      if (needle) {
+        values.push(`%${escapeLikePattern(needle)}%`);
+        const position = values.length;
+        clauses.push(
+          `(title ILIKE $${position} OR abstract ILIKE $${position} OR summary_bn ILIKE $${position})`,
+        );
+      }
+
+      if (discipline) {
+        values.push(discipline);
+        // A catalogue attribute that lives on the item's published episode, joined here so the
+        // keyset cursor stays valid (the filter never re-orders the scan).
+        clauses.push(
+          `EXISTS (
+            SELECT 1 FROM episodes e
+            WHERE e.research_item_id = content_items.id
+              AND e.status = 'published'
+              AND e.discipline = $${values.length}
+          )`,
+        );
+      }
+
+      // The cursor is a publish-instant pair, so it only advances the publish-ordered scans.
+      if (cursor && sort !== "title") {
         values.push(cursor.publishedAt, cursor.id);
-        whereClause += " AND (published_at, id) < ($2, $3)";
+        const operator = sort === "oldest" ? ">" : "<";
+        clauses.push(`(published_at, id) ${operator} ($${values.length - 1}, $${values.length})`);
       }
 
       values.push(limit + 1);
 
       const result = await pool.query<PostgresContentItemRow>(
-        `SELECT * FROM content_items ${whereClause} ORDER BY published_at DESC, id DESC LIMIT $${values.length}`,
+        `SELECT * FROM content_items WHERE ${clauses.join(" AND ")} ORDER BY ${orderByClause(sort)} LIMIT $${values.length}`,
         values,
       );
 
@@ -125,7 +169,8 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
 
       return {
         items,
-        nextCursor: rows.length > limit && last ? getItemCursor(last) : undefined,
+        nextCursor:
+          sort !== "title" && rows.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
     async listItems(scope) {

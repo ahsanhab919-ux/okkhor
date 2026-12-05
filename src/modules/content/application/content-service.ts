@@ -18,6 +18,7 @@ import {
   type ContentCursor,
   type CorrectNotesInput,
   type CreateItemInput,
+  type PublishedItemsSort,
   type ResearchItem,
   type ResearchItemStatus,
   type ReviewItemInput,
@@ -120,6 +121,12 @@ export function decodeContentCursor(value: string): ContentCursor {
 export type ListPublishedItemsInput = {
   limit?: number;
   cursor?: string;
+  /** Case-insensitive match against the item's title, abstract, or Bangla summary. */
+  query?: string;
+  /** Exact match against the discipline of the item's published episode. */
+  discipline?: string;
+  /** The list ordering; defaults to `newest`. */
+  sort?: PublishedItemsSort;
 };
 
 /**
@@ -135,6 +142,9 @@ export async function listPublishedItems(input: ListPublishedItemsInput = {}): P
   const result = await getContentRepository().listPublishedItems({
     limit: normalizeLimit(input.limit),
     cursor: input.cursor ? decodeContentCursor(input.cursor) : undefined,
+    query: input.query,
+    discipline: input.discipline,
+    sort: input.sort,
   });
 
   return {

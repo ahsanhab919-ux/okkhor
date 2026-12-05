@@ -152,7 +152,7 @@ export function ScholarOsRepositoryScreen({
         <div className="flex flex-wrap items-center gap-2.5">
           {isAdmin && (
             <Link
-              href="/admin/upload"
+              href="/admin-console/upload"
               className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-base">cloud_upload</span>
@@ -358,7 +358,7 @@ export function ScholarOsRepositoryScreen({
                   {mediaBatches.slice(0, 5).map((batch) => (
                     <Link
                       key={batch.id}
-                      href={`/admin/upload/${batch.id}`}
+                      href={`/admin-console/upload/${batch.id}`}
                       className="block p-3 rounded-xl bg-surface-container-low border border-outline-variant/15 hover:border-primary/40 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">

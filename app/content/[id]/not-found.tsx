@@ -22,7 +22,7 @@ export default async function ContentItemNotFound() {
             <p>{t(locale, "content.notFound.lead")}</p>
           </div>
 
-          <Link className="inline-link inline-link--featured" href="/content">
+          <Link className="inline-link inline-link--featured" href="/archive">
             {t(locale, "content.backToArchive")}
           </Link>
         </section>
