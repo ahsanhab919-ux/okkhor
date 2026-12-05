@@ -24,8 +24,8 @@ type PostgresUserRow = {
   last_login_at: Date | string | null;
   password_updated_at: Date | string;
   password_hash: string;
-  email_verified_at: string | null;
-  phone_verified_at: string | null;
+  email_verified_at: Date | string | null;
+  phone_verified_at: Date | string | null;
 };
 
 type PostgresSessionRow = {
@@ -36,9 +36,9 @@ type PostgresSessionRow = {
   device_id: string | null;
   refresh_token_hash: string;
   created_at: Date | string;
-  last_seen_at: string;
+  last_seen_at: Date | string;
   expires_at: Date | string;
-  rotated_at: string | null;
+  rotated_at: Date | string | null;
   revoked_at: Date | string | null;
   revoke_reason: string | null;
 };
@@ -47,8 +47,8 @@ type PostgresDeviceRow = {
   id: string;
   user_id: string;
   device_hash: string;
-  created_at: string;
-  last_seen_at: string;
+  created_at: Date | string;
+  last_seen_at: Date | string;
 };
 
 type PostgresVerificationCodeRow = {
@@ -57,9 +57,9 @@ type PostgresVerificationCodeRow = {
   purpose: VerificationCodePurpose;
   destination: string;
   code_hash: string;
-  created_at: string;
-  expires_at: string;
-  used_at: string | null;
+  created_at: Date | string;
+  expires_at: Date | string;
+  used_at: Date | string | null;
 };
 
 declare global {
@@ -92,8 +92,8 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     lastLoginAt: toIso(row.last_login_at),
     passwordUpdatedAt: toIsoRequired(row.password_updated_at),
     passwordHash: row.password_hash,
-    emailVerifiedAt: row.email_verified_at || undefined,
-    phoneVerifiedAt: row.phone_verified_at || undefined,
+    emailVerifiedAt: toIso(row.email_verified_at),
+    phoneVerifiedAt: toIso(row.phone_verified_at),
   };
 }
 
@@ -106,9 +106,9 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
     createdAt: toIsoRequired(row.created_at),
-    lastSeenAt: row.last_seen_at,
+    lastSeenAt: toIsoRequired(row.last_seen_at),
     expiresAt: toIsoRequired(row.expires_at),
-    rotatedAt: row.rotated_at ?? undefined,
+    rotatedAt: toIso(row.rotated_at),
     revokedAt: toIso(row.revoked_at),
     revokeReason: (row.revoke_reason ?? undefined) as SessionRevokeReason | undefined,
   };
@@ -119,8 +119,8 @@ function mapDeviceRow(row: PostgresDeviceRow): AuthDeviceRecord {
     id: row.id,
     userId: row.user_id,
     deviceHash: row.device_hash,
-    createdAt: row.created_at,
-    lastSeenAt: row.last_seen_at,
+    createdAt: toIsoRequired(row.created_at),
+    lastSeenAt: toIsoRequired(row.last_seen_at),
   };
 }
 
@@ -131,9 +131,9 @@ function mapVerificationCodeRow(row: PostgresVerificationCodeRow): VerificationC
     purpose: row.purpose,
     destination: row.destination,
     codeHash: row.code_hash,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    usedAt: row.used_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    expiresAt: toIsoRequired(row.expires_at),
+    usedAt: toIso(row.used_at),
   };
 }
 
