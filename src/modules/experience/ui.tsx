@@ -2,7 +2,7 @@ import Link from "next/link";
 import React from "react";
 import type { ReactNode, SVGProps } from "react";
 
-import type { ChromeLabels, NavItem, StepRailLabels, VerificationStep } from "@/src/modules/experience/site-content";
+import type { ChromeLabels, NavItem } from "@/src/modules/experience/site-content";
 import type { UserProfile } from "@/src/modules/identity/domain/auth-types";
 
 import { LocaleSwitch } from "./ui/locale-switch";
@@ -329,66 +329,6 @@ export function AppTopBar({
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * The Stitch "Expert Onboarding" stepper rail: the four verification stages as nav rows, with the
- * stage the applicant is actually on highlighted, plus the real current-progress bar. Every value
- * comes from the `VerificationStep` statuses the caller derives from the stored application.
- */
-export function StepRail({ steps, labels }: { steps: VerificationStep[]; labels: StepRailLabels }) {
-  const total = steps.length;
-  const activeIndex = steps.findIndex((step) => step.status === "active");
-  const completedCount = steps.filter((step) => step.status === "completed").length;
-  // A stage counts as reached once it is complete, or once it is the one in progress.
-  const reachedCount = completedCount + (activeIndex === -1 ? 0 : 1);
-  const currentStep = activeIndex === -1 ? total : activeIndex + 1;
-  const progress = total === 0 ? 0 : Math.round((reachedCount / total) * 100);
-
-  return (
-    <aside className="verification-rail">
-      <div className="verification-rail__head">
-        <p className="eyebrow eyebrow--blue">{labels.eyebrow}</p>
-        <h2 className="verification-rail__title">{labels.title}</h2>
-      </div>
-
-      <p className="verification-rail__summary">{labels.summary}</p>
-
-      <ol className="verification-steps">
-        {steps.map((step) => (
-          <li key={step.title} className={`verification-step verification-step--${step.status}`}>
-            <span className="verification-step__icon" aria-hidden="true">
-              {step.status === "completed" ? <Icon className="icon-xs" name="check" /> : null}
-            </span>
-            <div>
-              <strong>{step.title}</strong>
-              <p>{step.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="verification-rail__progress">
-        <p className="eyebrow">{labels.currentProgress}</p>
-        <div
-          aria-label={labels.progressAria}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={progress}
-          className="verification-progress"
-          role="progressbar"
-        >
-          <span className="verification-progress__fill" style={{ width: `${progress}%` }} />
-        </div>
-        <p className="verification-rail__progress-meta">
-          {labels.progress
-            .replace("{current}", String(currentStep))
-            .replace("{total}", String(total))
-            .replace("{percent}", String(progress))}
-        </p>
-      </div>
-    </aside>
   );
 }
 

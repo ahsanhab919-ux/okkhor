@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import StudioLayout from "@/app/studio/layout";
-import StudioPage from "@/app/studio/page";
+import StudioLayout from "@/app/(okhor)/studio/layout";
+import StudioPage from "@/app/(okhor)/studio/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -14,6 +14,8 @@ import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
 const editorLabels: ItemEditorFormLabels = {
@@ -42,11 +44,20 @@ const editorLabels: ItemEditorFormLabels = {
   continueToStudio: t("en", "content.editor.continueToStudio"),
 };
 
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
+const cookieState = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  locale: undefined as string | undefined,
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
+    get: (name: string) => {
+      if (name === "okkhor_locale") {
+        return cookieState.locale ? { name, value: cookieState.locale } : undefined;
+      }
+
+      return cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined;
+    },
   }),
 }));
 
@@ -113,7 +124,10 @@ describe("studio pages", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
+    cookieState.locale = undefined;
   });
 
   afterEach(() => {
@@ -132,6 +146,18 @@ describe("studio pages", () => {
     expect(screen.getByRole("link", { name: /Open item/i })).toHaveAttribute("href", "/studio/a");
   });
 
+  it("renders the studio list in Bangla for the bn locale", async () => {
+    const authorId = await signInAs(["scholar"]);
+    await getMemoryContentRepository().createItem(studioItem({ id: "a", authorId }));
+
+    cookieState.locale = "bn";
+
+    await renderServer(StudioPage());
+
+    expect(screen.getByRole("heading", { name: t("bn", "studio.index.title") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("en", "studio.index.title") })).toBeNull();
+  });
+
   it("hides another author's draft from the studio list", async () => {
     await signInAs(["scholar"]);
     await getMemoryContentRepository().createItem(studioItem({ id: "b", authorId: "someone-else" }));
@@ -141,13 +167,13 @@ describe("studio pages", () => {
     expect(screen.queryByText("Seeded draft title")).toBeNull();
   });
 
-  it("renders authoring content for a scholar inside the protected workspace", async () => {
+  it("renders authoring content for a scholar inside the okhor consumer shell", async () => {
     await signInAs(["scholar"]);
 
     await renderServer(StudioLayout({ children: <p>Authoring body</p> }));
 
-    expect(await screen.findByText(/Signed in as Dr. Studio Author/i)).toBeInTheDocument();
-    expect(screen.getByText("Authoring body")).toBeInTheDocument();
+    expect(await screen.findByText("Authoring body")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
     expect(screen.queryByText(/Authoring access required/i)).toBeNull();
   });
 

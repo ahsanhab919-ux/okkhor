@@ -1,23 +1,37 @@
 import React from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import ScholarVerifyPage from "@/app/scholar-verify/page";
+import ScholarVerifyPage from "@/app/(okhor)/scholar-verify/page";
+import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import {
   createMyApplication,
   saveMyApplication,
 } from "@/src/modules/verification/application/verification-service";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
+import { VerificationForm } from "@/src/modules/verification/ui/verification-form";
 import { renderServer } from "@/tests/support/render-server";
 
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
+const cookieState = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  locale: undefined as string | undefined,
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
+    get: (name: string) => {
+      if (name === "okkhor_locale") {
+        return cookieState.locale ? { name, value: cookieState.locale } : undefined;
+      }
+
+      return cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined;
+    },
   }),
 }));
 
@@ -76,7 +90,11 @@ describe("ScholarVerifyPage", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetVerificationStoreForTesting();
+    resetMembershipStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
+    cookieState.locale = undefined;
   });
 
   afterEach(() => {
@@ -88,12 +106,25 @@ describe("ScholarVerifyPage", () => {
 
     await renderServer(ScholarVerifyPage());
 
-    expect(await screen.findByText(/Signed in as Dr. Nadia Islam/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Provide verifiable evidence of academic and professional authority/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Provide verifiable evidence of academic and professional authority/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Display name/i)).toHaveValue("Dr. Nadia Islam");
     expect(screen.getByRole("button", { name: /Submit for Review/i })).toBeInTheDocument();
+  });
+
+  it("renders the verification page in Bangla for the bn locale", async () => {
+    await signInAs(["learner"]);
+
+    cookieState.locale = "bn";
+
+    await renderServer(ScholarVerifyPage());
+
+    expect(
+      await screen.findByRole("heading", { name: t("bn", "identity.scholarVerify.title") }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: t("en", "identity.scholarVerify.title") }),
+    ).toBeNull();
   });
 
   it("offers the review queue to an admin", async () => {
@@ -128,5 +159,52 @@ describe("ScholarVerifyPage", () => {
 
     expect(await screen.findByRole("heading", { name: /Application submitted/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Submit for Review/i })).toBeNull();
+  });
+
+  it("keeps the submit path wired to the unchanged create endpoint", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ application: {} }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<VerificationForm application={null} defaultDisplayName="" />);
+
+    fireEvent.change(screen.getByLabelText(/Display name/i), { target: { value: "Dr. Nadia Islam" } });
+    fireEvent.click(screen.getByRole("button", { name: /Submit for Review/i }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/verification/application",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"status":"submitted"'),
+        }),
+      ),
+    );
+  });
+
+  it("keeps the draft-save path wired to the unchanged update endpoint with the stored updatedAt", async () => {
+    const userId = await signInAs(["learner"]);
+    const actor = { id: userId, roles: ["learner" as UserRole] };
+    const created = await createMyApplication(actor, COMPLETE_INPUT);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ application: created }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<VerificationForm application={created} defaultDisplayName={created.displayName} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Save Draft/i }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/verification/application",
+        expect.objectContaining({
+          method: "PATCH",
+          body: expect.stringContaining(`"updatedAt":"${created.updatedAt}"`),
+        }),
+      ),
+    );
   });
 });

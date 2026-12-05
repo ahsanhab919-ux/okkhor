@@ -1,15 +1,35 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import React from "react";
 
+import { getContentItem } from "@/src/modules/content/application/content-service";
+import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../../i18n";
+import { getStudioViewer } from "../studio-session";
 
 export const dynamic = "force-dynamic";
 
-export default async function StudioNewItemPage() {
+type StudioItemPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function StudioItemPage({ params }: StudioItemPageProps) {
+  const { id } = await params;
   const locale = await getLocale();
+  const viewer = await getStudioViewer();
+  const item = await getContentItem(
+    { id: viewer?.user.id ?? "", roles: viewer?.user.roles ?? [] },
+    id,
+  ).catch((error: unknown) => {
+    if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
+      notFound();
+    }
+
+    throw error;
+  });
 
   const editorLabels: ItemEditorFormLabels = {
     error: t(locale, "content.editor.error"),
@@ -38,19 +58,29 @@ export default async function StudioNewItemPage() {
   };
 
   return (
-    <section className="content-band">
-      <header className="page-hero">
+    <section className="space-y-8">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="eyebrow eyebrow--blue">{t(locale, "studio.eyebrow")}</p>
-          <h1 className="page-hero__title">{t(locale, "studio.new.title")}</h1>
-          <p className="page-hero__lead">{t(locale, "studio.new.lead")}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            {t(locale, "studio.eyebrow")}
+          </p>
+          <h1 className="font-headline text-3xl font-extrabold text-on-surface mt-1">
+            {t(locale, "studio.edit.title")}
+          </h1>
+          <p className="text-sm text-on-surface-variant leading-relaxed mt-2 max-w-2xl">
+            {t(locale, "studio.edit.lead")}
+          </p>
         </div>
-        <Link className="inline-link" href="/studio">
+        <Link
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline shrink-0"
+          href="/studio"
+        >
+          <span className="material-symbols-outlined text-base">arrow_back</span>
           {t(locale, "studio.backToStudio")}
         </Link>
       </header>
 
-      <ItemEditorForm labels={editorLabels} locale={locale} />
+      <ItemEditorForm item={item} labels={editorLabels} locale={locale} />
     </section>
   );
 }

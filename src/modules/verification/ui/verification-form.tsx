@@ -192,42 +192,57 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
     }
   }
 
+  const inputClass =
+    "w-full bg-surface-container border border-outline-variant/30 rounded-xl px-3.5 py-2.5 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary";
+  const labelClass = "block text-[11px] font-bold uppercase tracking-widest text-outline mb-1.5";
+  const panelClass = "rounded-2xl bg-surface-container border border-outline-variant/25 p-6 space-y-4";
+  const smallGhostClass =
+    "px-3 py-1.5 rounded-lg border border-outline-variant/35 text-xs font-bold text-on-surface-variant hover:border-outline disabled:opacity-60";
+  const gridClass = "grid gap-4 sm:grid-cols-2";
+
   return (
-    <div className="verification-main verification-main--embedded">
-      <section className="verification-card">
-        <p className="eyebrow eyebrow--blue">{application ? labels.updateApplication : labels.step1}</p>
-        <h1>{labels.title}</h1>
-        <p className="verification-card__lead">{labels.lead}</p>
+    <div className="space-y-4">
+      <section className="space-y-6">
+        <div className="space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            {application ? labels.updateApplication : labels.step1}
+          </p>
+          <h1 className="font-headline text-2xl font-extrabold text-on-surface">{labels.title}</h1>
+          <p className="text-sm text-on-surface-variant leading-relaxed">{labels.lead}</p>
+        </div>
 
         {errorMessage ? (
-          <p className="session-banner session-banner--error" role="alert">
+          <p className="rounded-xl bg-error/10 border border-error/30 px-4 py-2.5 text-xs text-error" role="alert">
             {errorMessage}
           </p>
         ) : null}
 
-        <section className="form-panel">
-          <div className="form-panel__header">
-            <div>
-              <h2>{labels.identityTitle}</h2>
-              <p>{labels.identityLead}</p>
-            </div>
+        <section className={panelClass}>
+          <div className="space-y-1">
+            <h2 className="font-headline text-base font-bold text-on-surface">{labels.identityTitle}</h2>
+            <p className="text-xs text-on-surface-variant">{labels.identityLead}</p>
           </div>
-          <div className="field-grid">
-            <label className="field field--full">
-              <span>{labels.fieldDisplayName}</span>
-              <input name="displayName" onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
+          <div className={gridClass}>
+            <label className="block sm:col-span-2">
+              <span className={labelClass}>{labels.fieldDisplayName}</span>
+              <input
+                className={inputClass}
+                name="displayName"
+                onChange={(event) => setDisplayName(event.target.value)}
+                value={displayName}
+              />
             </label>
           </div>
         </section>
 
-        <section className="form-panel">
-          <div className="form-panel__header">
-            <div>
-              <h2>{labels.degreesTitle}</h2>
-              <p>{labels.degreesLead}</p>
+        <section className={panelClass}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-headline text-base font-bold text-on-surface">{labels.degreesTitle}</h2>
+              <p className="text-xs text-on-surface-variant">{labels.degreesLead}</p>
             </div>
             <button
-              className="button button--ghost button--small"
+              className={smallGhostClass}
               onClick={() => setDegrees((current) => [...current, { ...EMPTY_DEGREE }])}
               type="button"
             >
@@ -236,34 +251,38 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           </div>
 
           {degrees.map((degree, index) => (
-            <div className="field-grid" key={`degree-${index}`}>
-              <label className="field">
-                <span>{labels.fieldDegreeType}</span>
+            <div className={gridClass} key={`degree-${index}`}>
+              <label className="block">
+                <span className={labelClass}>{labels.fieldDegreeType}</span>
                 <input
+                  className={inputClass}
                   name={`degreeType-${index}`}
                   onChange={(event) => updateDegree(index, { degreeType: event.target.value })}
                   value={degree.degreeType}
                 />
               </label>
-              <label className="field">
-                <span>{labels.fieldInstitution}</span>
+              <label className="block">
+                <span className={labelClass}>{labels.fieldInstitution}</span>
                 <input
+                  className={inputClass}
                   name={`institution-${index}`}
                   onChange={(event) => updateDegree(index, { institution: event.target.value })}
                   value={degree.institution}
                 />
               </label>
-              <label className="field">
-                <span>{labels.fieldYear}</span>
+              <label className="block">
+                <span className={labelClass}>{labels.fieldYear}</span>
                 <input
+                  className={inputClass}
                   name={`year-${index}`}
                   onChange={(event) => updateDegree(index, { year: event.target.value })}
                   value={degree.year}
                 />
               </label>
-              <label className="field">
-                <span>{labels.fieldEvidence}</span>
+              <label className="block">
+                <span className={labelClass}>{labels.fieldEvidence}</span>
                 <input
+                  className={inputClass}
                   name={`degreeEvidence-${index}`}
                   onChange={(event) => updateDegree(index, { evidenceUrl: event.target.value })}
                   value={degree.evidenceUrl ?? ""}
@@ -271,7 +290,7 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
               </label>
               {degrees.length > 1 ? (
                 <button
-                  className="button button--ghost button--small"
+                  className={`${smallGhostClass} sm:col-span-2 justify-self-start`}
                   onClick={() => setDegrees((current) => current.filter((_, i) => i !== index))}
                   type="button"
                 >
@@ -282,14 +301,14 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           ))}
         </section>
 
-        <section className="form-panel">
-          <div className="form-panel__header">
-            <div>
-              <h2>{labels.affiliationsTitle}</h2>
-              <p>{labels.affiliationsLead}</p>
+        <section className={panelClass}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-headline text-base font-bold text-on-surface">{labels.affiliationsTitle}</h2>
+              <p className="text-xs text-on-surface-variant">{labels.affiliationsLead}</p>
             </div>
             <button
-              className="button button--ghost button--small"
+              className={smallGhostClass}
               onClick={() => setAffiliations((current) => [...current, { ...EMPTY_AFFILIATION }])}
               type="button"
             >
@@ -298,44 +317,48 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           </div>
 
           {affiliations.length === 0 ? (
-            <p>{labels.noAffiliations}</p>
+            <p className="text-xs text-on-surface-variant">{labels.noAffiliations}</p>
           ) : (
             affiliations.map((entry, index) => (
-              <div className="field-grid" key={`affiliation-${index}`}>
-                <label className="field">
-                  <span>{labels.fieldRole}</span>
+              <div className={gridClass} key={`affiliation-${index}`}>
+                <label className="block">
+                  <span className={labelClass}>{labels.fieldRole}</span>
                   <input
+                    className={inputClass}
                     name={`role-${index}`}
                     onChange={(event) => updateAffiliation(index, { role: event.target.value })}
                     value={entry.role}
                   />
                 </label>
-                <label className="field">
-                  <span>{labels.fieldSince}</span>
+                <label className="block">
+                  <span className={labelClass}>{labels.fieldSince}</span>
                   <input
+                    className={inputClass}
                     name={`since-${index}`}
                     onChange={(event) => updateAffiliation(index, { since: event.target.value })}
                     value={entry.since}
                   />
                 </label>
-                <label className="field field--full">
-                  <span>{labels.fieldOrganization}</span>
+                <label className="block sm:col-span-2">
+                  <span className={labelClass}>{labels.fieldOrganization}</span>
                   <input
+                    className={inputClass}
                     name={`organization-${index}`}
                     onChange={(event) => updateAffiliation(index, { organization: event.target.value })}
                     value={entry.organization}
                   />
                 </label>
-                <label className="field">
-                  <span>{labels.fieldEvidence}</span>
+                <label className="block">
+                  <span className={labelClass}>{labels.fieldEvidence}</span>
                   <input
+                    className={inputClass}
                     name={`affiliationEvidence-${index}`}
                     onChange={(event) => updateAffiliation(index, { evidenceUrl: event.target.value })}
                     value={entry.evidenceUrl ?? ""}
                   />
                 </label>
                 <button
-                  className="button button--ghost button--small"
+                  className={`${smallGhostClass} sm:col-span-2 justify-self-start`}
                   onClick={() => setAffiliations((current) => current.filter((_, i) => i !== index))}
                   type="button"
                 >
@@ -346,17 +369,16 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           )}
         </section>
 
-        <section className="form-panel">
-          <div className="form-panel__header">
-            <div>
-              <h2>{labels.portfolioTitle}</h2>
-              <p>{labels.portfolioLead}</p>
-            </div>
+        <section className={panelClass}>
+          <div className="space-y-1">
+            <h2 className="font-headline text-base font-bold text-on-surface">{labels.portfolioTitle}</h2>
+            <p className="text-xs text-on-surface-variant">{labels.portfolioLead}</p>
           </div>
-          <div className="field-grid">
-            <label className="field field--full">
-              <span>{labels.fieldPortfolio}</span>
+          <div className={gridClass}>
+            <label className="block sm:col-span-2">
+              <span className={labelClass}>{labels.fieldPortfolio}</span>
               <textarea
+                className={`${inputClass} resize-y`}
                 name="portfolio"
                 onChange={(event) => setPortfolio(event.target.value)}
                 rows={6}
@@ -366,32 +388,36 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           </div>
         </section>
 
-        <section className="form-panel">
-          <div className="form-panel__header">
-            <div>
-              <h2>{labels.specializationTitle}</h2>
-              <p>{labels.specializationLead}</p>
-            </div>
+        <section className={panelClass}>
+          <div className="space-y-1">
+            <h2 className="font-headline text-base font-bold text-on-surface">{labels.specializationTitle}</h2>
+            <p className="text-xs text-on-surface-variant">{labels.specializationLead}</p>
           </div>
-          <div className="field-grid">
-            <label className="field">
-              <span>{labels.fieldSpecializations}</span>
+          <div className={gridClass}>
+            <label className="block">
+              <span className={labelClass}>{labels.fieldSpecializations}</span>
               <input
+                className={inputClass}
                 name="specializations"
                 onChange={(event) => setSpecializations(event.target.value)}
                 value={specializations}
               />
             </label>
-            <label className="field">
-              <span>{labels.fieldLanguages}</span>
-              <input name="languages" onChange={(event) => setLanguages(event.target.value)} value={languages} />
+            <label className="block">
+              <span className={labelClass}>{labels.fieldLanguages}</span>
+              <input
+                className={inputClass}
+                name="languages"
+                onChange={(event) => setLanguages(event.target.value)}
+                value={languages}
+              />
             </label>
           </div>
         </section>
 
-        <div className="verification-actions">
+        <div className="flex flex-wrap items-center gap-3 pt-2">
           <button
-            className="button button--ghost button--large"
+            className="px-4 py-2.5 rounded-xl border border-outline-variant/35 text-xs font-bold text-on-surface-variant hover:border-outline disabled:opacity-60"
             disabled={busy}
             onClick={() => void persist("draft")}
             type="button"
@@ -399,7 +425,7 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
             {busy ? labels.saving : labels.saveDraft}
           </button>
           <button
-            className="button button--primary button--large"
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 disabled:opacity-60"
             disabled={busy}
             onClick={() => void persist("submitted")}
             type="button"
