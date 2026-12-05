@@ -17,6 +17,7 @@ import { hasActiveAccess } from "@/src/modules/membership/application/access-ser
 import { getWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";
 
 import { getSettingsViewer } from "../../../settings-session";
+import { resolveDeviceAllowedForViewer } from "../../../viewer-access";
 
 import { ConsumerShellServer } from "../../consumer-shell-server";
 
@@ -103,7 +104,10 @@ export default async function ArchiveTitlePage({
   ]);
 
   const hasAccess = viewer ? await hasActiveAccess(viewer.user.id) : false;
-  const playback = episode ? resolvePlaybackAccess(episode, { hasActiveAccess: hasAccess }) : undefined;
+  const deviceAllowed = viewer ? await resolveDeviceAllowedForViewer(viewer.user.id) : undefined;
+  const playback = episode
+    ? resolvePlaybackAccess(episode, { hasActiveAccess: hasAccess, deviceAllowed })
+    : undefined;
   const canWatch = playback?.allowed ?? false;
 
   // Only an unfinished position is worth resuming; device-local storage still takes precedence in
