@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { NotificationError } from "@/src/modules/notifications/domain/notification-errors";
 import { listNotificationsSchema } from "@/src/modules/notifications/domain/notification-schemas";
+import { categoryForType } from "@/src/modules/notifications/domain/notification-types";
 import type {
   ComposeWeeklyDigestInput,
   CreateNotificationInput,
@@ -56,6 +57,7 @@ export async function createNotification(input: CreateNotificationInput): Promis
     id: randomUUID(),
     recipientId: input.recipientId,
     type: input.type,
+    category: categoryForType(input.type), // derived once, here — callers never pass it (`D8`)
     title: input.title,
     body: input.body,
     href: input.href,
