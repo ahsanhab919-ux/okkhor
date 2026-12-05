@@ -54,7 +54,17 @@ describe("membership state route", () => {
 
     expect(response.status).toBe(200);
     expect(payload.state.status).toBe("none");
-    expect(payload.plans.map((plan) => plan.code)).toEqual(["monthly", "quarterly", "annual"]);
+    expect(payload.plans.map((plan) => plan.code)).toEqual([
+      "mobile-monthly",
+      "mobile-quarterly",
+      "mobile-annual",
+      "standard-monthly",
+      "standard-quarterly",
+      "standard-annual",
+      "premium-monthly",
+      "premium-quarterly",
+      "premium-annual",
+    ]);
   });
 
   it("reports an active state for a member with an open window", async () => {
