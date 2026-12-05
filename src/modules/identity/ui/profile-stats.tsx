@@ -11,7 +11,8 @@ export type ProfileStatsLabels = {
  * The member's footprint as a compact stat strip: saved items, authored research items, and
  * community threads. Read-only — the counts are resolved by the page (the composition root) and
  * passed as plain numbers. `saved` is optional: the public `/u/[id]` page omits it because the
- * reading list is private (`WP4 §6`).
+ * reading list is private, and `threads` is optional because an anonymous visitor is not shown the
+ * members-only thread count (`WP4 §6`).
  */
 export function ProfileStats({
   saved,
@@ -21,13 +22,13 @@ export function ProfileStats({
 }: {
   saved?: number;
   authored: number;
-  threads: number;
+  threads?: number;
   labels: ProfileStatsLabels;
 }) {
   const cells = [
     ...(saved === undefined ? [] : [{ key: "saved", value: saved, label: labels.saved }]),
     { key: "authored", value: authored, label: labels.authored },
-    { key: "threads", value: threads, label: labels.threads },
+    ...(threads === undefined ? [] : [{ key: "threads", value: threads, label: labels.threads }]),
   ];
 
   return (

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import React from "react";
 
 import { getChromeContext } from "@/app/i18n";
+import { attachPublicScholar } from "@/app/profile-scholar";
 import { listThreadsByAuthor } from "@/src/modules/community/application/community-service";
 import { ThreadList } from "@/src/modules/community/ui/thread-list";
 import { listPublishedItemsByAuthor } from "@/src/modules/content/application/content-service";
@@ -11,7 +12,8 @@ import { ContentItemList, type ContentItemListLabels } from "@/src/modules/conte
 import { t } from "@/src/modules/experience/i18n";
 import { PublicTopNav } from "@/src/modules/experience/ui";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
-import { ProfileCard } from "@/src/modules/identity/ui/profile-card";
+import { ProfileHero } from "@/src/modules/identity/ui/profile-hero";
+import { ProfileStats } from "@/src/modules/identity/ui/profile-stats";
 
 import { getProfileViewer } from "../../profile-session";
 
@@ -27,14 +29,15 @@ type MemberProfilePageProps = {
 
 export default async function MemberProfilePage({ params }: MemberProfilePageProps) {
   const { id } = await params;
-  const profile = await getPublicProfile(id);
+  const baseProfile = await getPublicProfile(id);
 
-  if (!profile) {
+  if (!baseProfile) {
     notFound();
   }
 
   const { locale, labels, navItems } = await getChromeContext();
   const viewer = await getProfileViewer();
+  const profile = await attachPublicScholar(baseProfile, { id, roles: baseProfile.roles });
   const items = await listPublishedItemsByAuthor(id, { limit: 20 });
   // Community is a members-only surface, so a thread list is only shown to a signed-in viewer; an
   // anonymous visitor gets a sign-in prompt instead (`member-profile-slice.md` §7).
@@ -52,7 +55,30 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
 
       <main className="page-shell page-shell--wide">
         <section className="content-band">
-          <ProfileCard labels={{ memberSince: t(locale, "identity.profileCard.memberSince") }} profile={profile} />
+          <ProfileHero
+            isOwner={false}
+            labels={{
+              memberSince: t(locale, "identity.profileCard.memberSince"),
+              bioEmpty: t(locale, "account.profile.bioEmpty"),
+              verificationBadge: t(locale, "account.profile.verificationBadge"),
+              degreesLabel: t(locale, "account.profile.degreesLabel"),
+              localeLabel: t(locale, "account.profile.localeLabel"),
+            }}
+            locale={null}
+            profile={profile}
+          />
+
+          {/* Saved is private and the thread count is members-only, so an anonymous visitor sees only
+              the published research-item count (`WP4 §6`). */}
+          <ProfileStats
+            authored={items.length}
+            labels={{
+              saved: t(locale, "account.profile.statSaved"),
+              authored: t(locale, "account.profile.statAuthored"),
+              threads: t(locale, "account.profile.statThreads"),
+            }}
+            threads={viewer ? threads.length : undefined}
+          />
 
           <div className="section-heading">
             <div>
