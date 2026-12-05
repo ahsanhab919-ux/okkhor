@@ -187,6 +187,8 @@ export async function activateFromProviderEvent(
     userId: payment.userId,
     accessStartsAt: window.startsAt,
     accessEndsAt: window.endsAt,
+    tier: plan?.tier,
+    planCode: payment.planCode,
     updatedAt: confirmedAt,
   });
 
@@ -206,14 +208,18 @@ export async function getMembershipState(userId: string): Promise<MembershipStat
       status: "revoked",
       accessStartsAt: record.accessStartsAt,
       accessEndsAt: record.accessEndsAt,
+      tier: record.tier,
+      planCode: record.planCode,
     };
   }
 
   return {
-    status:
-      new Date(record.accessEndsAt).getTime() > Date.now() ? "active" : "expired",
+    status: new Date(record.accessEndsAt).getTime() > Date.now() ? "active" : "expired",
     accessStartsAt: record.accessStartsAt,
     accessEndsAt: record.accessEndsAt,
+    tier: record.tier,
+    planCode: record.planCode,
+    renewalAt: record.accessEndsAt,
   };
 }
 

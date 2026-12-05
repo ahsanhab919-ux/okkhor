@@ -1,3 +1,5 @@
+import type { MembershipTier } from "@/src/modules/membership/domain/membership-tiers";
+
 export type MembershipPaymentStatus =
   | "pending"
   | "confirmed"
@@ -9,6 +11,8 @@ export type MembershipRecord = {
   userId: string;
   accessStartsAt: string;
   accessEndsAt: string;
+  tier?: MembershipTier;
+  planCode?: string;
   revokedAt?: string;
   updatedAt: string;
 };
@@ -45,6 +49,9 @@ export type MembershipState = {
   accessStartsAt?: string;
   accessEndsAt?: string;
   planCode?: string;
+  tier?: MembershipTier;
+  /** When the current window ends — the natural renewal date (`§4.4`). */
+  renewalAt?: string;
 };
 
 export type MembershipActor = { id: string; roles?: readonly string[] };

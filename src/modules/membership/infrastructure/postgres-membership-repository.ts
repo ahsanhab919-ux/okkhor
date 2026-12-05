@@ -33,6 +33,8 @@ type MembershipRow = {
   user_id: string;
   access_starts_at: Date | string;
   access_ends_at: Date | string;
+  tier: string | null;
+  plan_code: string | null;
   revoked_at: Date | string | null;
   updated_at: Date | string;
 };
@@ -75,6 +77,8 @@ function mapMembershipRow(row: MembershipRow): MembershipRecord {
     userId: row.user_id,
     accessStartsAt: toIsoRequired(row.access_starts_at),
     accessEndsAt: toIsoRequired(row.access_ends_at),
+    tier: (row.tier ?? undefined) as MembershipRecord["tier"],
+    planCode: row.plan_code ?? undefined,
     revokedAt: toIso(row.revoked_at),
     updatedAt: toIsoRequired(row.updated_at),
   };
@@ -178,17 +182,21 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
 
     async upsertMembership(record) {
       await pool.query(
-        `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, revoked_at, updated_at)
-         VALUES ($1, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5::timestamptz)
+        `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, tier, plan_code, revoked_at, updated_at)
+         VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5, $6::timestamptz, $7::timestamptz)
          ON CONFLICT (user_id) DO UPDATE SET
            access_starts_at = EXCLUDED.access_starts_at,
            access_ends_at = EXCLUDED.access_ends_at,
+           tier = EXCLUDED.tier,
+           plan_code = EXCLUDED.plan_code,
            revoked_at = EXCLUDED.revoked_at,
            updated_at = EXCLUDED.updated_at`,
         [
           record.userId,
           record.accessStartsAt,
           record.accessEndsAt,
+          record.tier ?? null,
+          record.planCode ?? null,
           record.revokedAt ?? null,
           record.updatedAt,
         ],
