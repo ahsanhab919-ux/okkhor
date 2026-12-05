@@ -8,7 +8,10 @@ import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
 import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
-import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import {
+  getMemoryNotificationRepository,
+  resetNotificationStoreForTesting,
+} from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
@@ -197,5 +200,61 @@ describe("Consumer inbox (/inbox)", () => {
   it("resolves the status line from the unread count", () => {
     expect(inboxLabels("en", 0).status).toBe("All Caught Up");
     expect(inboxLabels("en", 3).status).toBe("3 Unread Alerts");
+  });
+
+  it("filters the feed by unread and by category and shows the empty-filter copy", async () => {
+    const userId = await signInAs();
+
+    const content = await createNotification({
+      recipientId: userId,
+      type: "content_approved",
+      title: "Content machine",
+      body: "Your submission was published.",
+      href: "/archive",
+      dedupeKey: "content_approved:filter-1",
+    });
+
+    await createNotification({
+      recipientId: userId,
+      type: "reply_posted",
+      title: "Community thread reply",
+      body: "Someone replied.",
+      href: "/community",
+      dedupeKey: "reply_posted:filter-2",
+    });
+
+    // Mark the content row read so the Unread filter has something to hide.
+    await getMemoryNotificationRepository().markNotificationRead(
+      content.notification.id,
+      new Date().toISOString(),
+    );
+
+    await renderServer(InboxPage());
+
+    // The stored copy is resolved to the active (default English) locale catalog at render time.
+    expect(screen.getByText("Your submission was published")).toBeInTheDocument();
+    expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
+
+    // The Unread filter hides the read row.
+    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Your submission was published")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
+
+    // Back to All, then a category chip narrows the feed to that category only.
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    fireEvent.click(screen.getByRole("button", { name: "Membership" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("New reply in a discussion you're part of"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Your submission was published")).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing in this filter yet.")).toBeInTheDocument();
+
+    // Clicking the active chip again clears the category filter.
+    fireEvent.click(screen.getByRole("button", { name: "Membership" }));
+    expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
   });
 });

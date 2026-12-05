@@ -4,9 +4,11 @@ import type {
   ConsumerInboxItem,
   ConsumerInboxLabels,
 } from "@/src/modules/experience/ui/consumer";
-import type {
-  Notification,
-  NotificationType,
+import {
+  categoryForType,
+  type Notification,
+  type NotificationCategory,
+  type NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
 
 import { resolveNotificationCopy } from "../../notifications/notification-copy";
@@ -102,6 +104,7 @@ export function toInboxItems(
       icon: art.icon,
       accent: art.accent,
       group: groupOf(notification.createdAt, now),
+      category: categoryForType(notification.type),
     };
   });
 }
@@ -127,5 +130,16 @@ export function inboxLabels(locale: Locale, unreadCount: number): ConsumerInboxL
     groupArchiveUpdates: t(locale, "library.inbox.group.archiveUpdates"),
     emptyTitle: t(locale, "library.inbox.empty.title"),
     emptyLead: t(locale, "library.inbox.empty.lead"),
+    filterAll: t(locale, "library.inbox.filter.all"),
+    filterUnread: t(locale, "library.inbox.filter.unread"),
+    filterEmpty: t(locale, "library.inbox.filter.empty"),
+    categoryLabels: {
+      security: t(locale, "library.inbox.filter.security"),
+      membership: t(locale, "library.inbox.filter.membership"),
+      content: t(locale, "library.inbox.filter.content"),
+      community: t(locale, "library.inbox.filter.community"),
+      sessions: t(locale, "library.inbox.filter.sessions"),
+      announcement: t(locale, "library.inbox.filter.announcement"),
+    },
   };
 }

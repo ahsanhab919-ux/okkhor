@@ -60,6 +60,18 @@ export const settingsMessagesBn: Record<SettingsKey, string> = {
   "settings.workbench.systemPushDescription": "আপনার ড্যাশবোর্ডে রিয়েল-টাইম সতর্কতা",
   "settings.workbench.weeklyRoundupsLabel": "সাপ্তাহিক রাউন্ডআপ",
   "settings.workbench.weeklyRoundupsDescription": "কমিউনিটি থেকে নির্বাচিত জ্ঞান",
+  "settings.workbench.notifySecurityLabel": "নিরাপত্তা সতর্কতা",
+  "settings.workbench.notifySecurityDescription": "নতুন সাইন-ইন ও পাসওয়ার্ড পরিবর্তন",
+  "settings.workbench.notifySecurityHint":
+    "সর্বদা চালু — অ্যাকাউন্ট-নিরাপত্তা সতর্কতা বন্ধ করা যায় না।",
+  "settings.workbench.notifyMembershipLabel": "সদস্যপদ",
+  "settings.workbench.notifyMembershipDescription": "সক্রিয়করণ ও নবায়ন রিমাইন্ডার",
+  "settings.workbench.notifyContentLabel": "কনটেন্ট ও পর্যালোচনা",
+  "settings.workbench.notifyContentDescription": "প্রকাশনা ও পর্যালোচনার ফলাফল",
+  "settings.workbench.notifyCommunityLabel": "কমিউনিটি",
+  "settings.workbench.notifyCommunityDescription": "উত্তর ও মডারেশনের ফলাফল",
+  "settings.workbench.notifySessionsLabel": "জার্নাল ক্লাব",
+  "settings.workbench.notifySessionsDescription": "RSVP নিশ্চিতকরণ ও সেশনের পরিবর্তন",
   "settings.workbench.accessibilityTitle": "অভিগম্যতা",
   "settings.workbench.screenReaderLabel": "স্ক্রিন রিডার অপ্টিমাইজেশন",
   "settings.workbench.screenReaderDescription":

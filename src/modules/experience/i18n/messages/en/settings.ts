@@ -59,6 +59,18 @@ export const settingsMessages = {
   "settings.workbench.systemPushDescription": "Real-time alerts in your dashboard",
   "settings.workbench.weeklyRoundupsLabel": "Weekly roundups",
   "settings.workbench.weeklyRoundupsDescription": "Curated knowledge from the community",
+  "settings.workbench.notifySecurityLabel": "Security alerts",
+  "settings.workbench.notifySecurityDescription": "New sign-ins and password changes",
+  "settings.workbench.notifySecurityHint":
+    "Always on — account-security alerts can't be turned off.",
+  "settings.workbench.notifyMembershipLabel": "Membership",
+  "settings.workbench.notifyMembershipDescription": "Activation and renewal reminders",
+  "settings.workbench.notifyContentLabel": "Content & review",
+  "settings.workbench.notifyContentDescription": "Publishing and review outcomes",
+  "settings.workbench.notifyCommunityLabel": "Community",
+  "settings.workbench.notifyCommunityDescription": "Replies and moderation outcomes",
+  "settings.workbench.notifySessionsLabel": "Journal club",
+  "settings.workbench.notifySessionsDescription": "RSVP confirmations and session changes",
   "settings.workbench.accessibilityTitle": "Accessibility",
   "settings.workbench.screenReaderLabel": "Screen reader optimization",
   "settings.workbench.screenReaderDescription":

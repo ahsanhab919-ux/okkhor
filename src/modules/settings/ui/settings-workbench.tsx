@@ -34,6 +34,17 @@ export type SettingsWorkbenchLabels = {
   systemPushDescription: string;
   weeklyRoundupsLabel: string;
   weeklyRoundupsDescription: string;
+  notifySecurityLabel: string;
+  notifySecurityDescription: string;
+  notifySecurityHint: string;
+  notifyMembershipLabel: string;
+  notifyMembershipDescription: string;
+  notifyContentLabel: string;
+  notifyContentDescription: string;
+  notifyCommunityLabel: string;
+  notifyCommunityDescription: string;
+  notifySessionsLabel: string;
+  notifySessionsDescription: string;
   accessibilityTitle: string;
   screenReaderLabel: string;
   screenReaderDescription: string;
@@ -71,6 +82,17 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   systemPushDescription: "Real-time alerts in your dashboard",
   weeklyRoundupsLabel: "Weekly roundups",
   weeklyRoundupsDescription: "Curated knowledge from the community",
+  notifySecurityLabel: "Security alerts",
+  notifySecurityDescription: "New sign-ins and password changes",
+  notifySecurityHint: "Always on — account-security alerts can't be turned off.",
+  notifyMembershipLabel: "Membership",
+  notifyMembershipDescription: "Activation and renewal reminders",
+  notifyContentLabel: "Content & review",
+  notifyContentDescription: "Publishing and review outcomes",
+  notifyCommunityLabel: "Community",
+  notifyCommunityDescription: "Replies and moderation outcomes",
+  notifySessionsLabel: "Journal club",
+  notifySessionsDescription: "RSVP confirmations and session changes",
   accessibilityTitle: "Accessibility",
   screenReaderLabel: "Screen reader optimization",
   screenReaderDescription:
@@ -91,22 +113,31 @@ function ToggleRow({
   description,
   checked,
   onChange,
+  hint,
+  disabled = false,
 }: {
   label: string;
   description: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="settings-toggle-row">
       <div className="settings-toggle-row__text">
         <strong>{label}</strong>
         <span>{description}</span>
+        {hint ? <span className="settings-toggle-row__hint">{hint}</span> : null}
       </div>
       <button
         aria-checked={checked}
+        aria-disabled={disabled}
         aria-label={label}
-        className={`settings-switch${checked ? " settings-switch--on" : ""}`}
+        className={`settings-switch${checked ? " settings-switch--on" : ""}${
+          disabled ? " settings-switch--locked" : ""
+        }`}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         role="switch"
         type="button"
@@ -142,6 +173,11 @@ export function SettingsWorkbench({
   const [emailDispatch, setEmailDispatch] = useState(initialPreferences.emailDispatch);
   const [systemPush, setSystemPush] = useState(initialPreferences.systemPush);
   const [weeklyRoundups, setWeeklyRoundups] = useState(initialPreferences.weeklyRoundups);
+  const [notifySecurity, setNotifySecurity] = useState(initialPreferences.notifySecurity);
+  const [notifyMembership, setNotifyMembership] = useState(initialPreferences.notifyMembership);
+  const [notifyContent, setNotifyContent] = useState(initialPreferences.notifyContent);
+  const [notifyCommunity, setNotifyCommunity] = useState(initialPreferences.notifyCommunity);
+  const [notifySessions, setNotifySessions] = useState(initialPreferences.notifySessions);
   const [screenReaderOptimized, setScreenReaderOptimized] = useState(initialPreferences.screenReaderOptimized);
   const [saving, setSaving] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
@@ -155,6 +191,11 @@ export function SettingsWorkbench({
     setEmailDispatch(initialPreferences.emailDispatch);
     setSystemPush(initialPreferences.systemPush);
     setWeeklyRoundups(initialPreferences.weeklyRoundups);
+    setNotifySecurity(initialPreferences.notifySecurity);
+    setNotifyMembership(initialPreferences.notifyMembership);
+    setNotifyContent(initialPreferences.notifyContent);
+    setNotifyCommunity(initialPreferences.notifyCommunity);
+    setNotifySessions(initialPreferences.notifySessions);
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
     setStatusTone("neutral");
     setStatusMessage(labels.statusDiscarded);
@@ -181,6 +222,11 @@ export function SettingsWorkbench({
             emailDispatch,
             systemPush,
             weeklyRoundups,
+            notifySecurity,
+            notifyMembership,
+            notifyContent,
+            notifyCommunity,
+            notifySessions,
             screenReaderOptimized,
           }),
         }),
@@ -304,6 +350,38 @@ export function SettingsWorkbench({
               description={labels.weeklyRoundupsDescription}
               label={labels.weeklyRoundupsLabel}
               onChange={setWeeklyRoundups}
+            />
+            <ToggleRow
+              checked={notifySecurity}
+              description={labels.notifySecurityDescription}
+              disabled
+              hint={labels.notifySecurityHint}
+              label={labels.notifySecurityLabel}
+              onChange={setNotifySecurity}
+            />
+            <ToggleRow
+              checked={notifyMembership}
+              description={labels.notifyMembershipDescription}
+              label={labels.notifyMembershipLabel}
+              onChange={setNotifyMembership}
+            />
+            <ToggleRow
+              checked={notifyContent}
+              description={labels.notifyContentDescription}
+              label={labels.notifyContentLabel}
+              onChange={setNotifyContent}
+            />
+            <ToggleRow
+              checked={notifyCommunity}
+              description={labels.notifyCommunityDescription}
+              label={labels.notifyCommunityLabel}
+              onChange={setNotifyCommunity}
+            />
+            <ToggleRow
+              checked={notifySessions}
+              description={labels.notifySessionsDescription}
+              label={labels.notifySessionsLabel}
+              onChange={setNotifySessions}
             />
           </div>
         </section>
