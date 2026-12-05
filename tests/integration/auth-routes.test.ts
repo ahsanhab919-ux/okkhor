@@ -323,6 +323,39 @@ describe("auth routes", () => {
     expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
   });
 
+  it("updates and clears the owner's bio through the profile endpoint", async () => {
+    const accessCookie = await verifiedAccessCookie();
+
+    const setResponse = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "  Soil scientist.  " }, accessCookie),
+    );
+    const setPayload = (await setResponse.json()) as { user: { bio?: string } };
+
+    expect(setResponse.status).toBe(200);
+    expect(setPayload.user.bio).toBe("Soil scientist.");
+
+    const clearResponse = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "" }, accessCookie),
+    );
+    const clearPayload = (await clearResponse.json()) as { user: { bio?: string } };
+
+    expect(clearResponse.status).toBe(200);
+    expect(clearPayload.user.bio).toBeUndefined();
+  });
+
+  it("rejects a bio longer than 280 characters on the profile endpoint", async () => {
+    const accessCookie = await verifiedAccessCookie();
+
+    const response = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "x".repeat(281) }, accessCookie),
+    );
+
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+  });
+
   it("rejects a breached password at register and reset confirm", async () => {
     const blockedRegister = await register(
       jsonRequest("http://localhost/api/auth/register", registerBody({ password: "password1" })),
