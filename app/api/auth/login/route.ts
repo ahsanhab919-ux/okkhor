@@ -12,6 +12,7 @@ import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-ra
 import { loginUser } from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,11 @@ export async function POST(request: NextRequest) {
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
     const result = await loginUser(body as Parameters<typeof loginUser>[0], {
       deviceHash: deviceToken ? hashDeviceId(deviceToken) : undefined,
+      deviceContext: {
+        userAgent: request.headers.get("user-agent"),
+        lastIp: getClientIdentifier(request),
+      },
+      resolveDeviceLimit: resolveDeviceLimitForUser,
     });
 
     if (result.status === "step_up_required") {

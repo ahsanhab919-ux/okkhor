@@ -24,6 +24,7 @@ import {
 } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
 import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
 import {
   signAccessToken,
@@ -149,6 +150,23 @@ export type LoginResult =
       destinations: { email: string; phoneNumber?: string };
     };
 
+/**
+ * Shared sign-in options for the create/login/step-up use cases. `deviceContext` carries the
+ * composition-root device facts and `resolveDeviceLimit` is an injected port, so `identity` never
+ * imports `membership` (module-boundaries rule).
+ */
+export type DeviceSignInOptions = {
+  /** The presented device token, already hashed (`hashDeviceId`) by the caller. */
+  deviceHash?: string;
+  /** Composition-root-supplied device facts for a device created during this call. */
+  deviceContext?: { userAgent?: string | null; lastIp?: string };
+  /**
+   * Composition-root port: the member's plan device cap, or `undefined` for no cap. Injected so
+   * `identity` never imports `membership` (module-boundaries rule).
+   */
+  resolveDeviceLimit?: (userId: string) => Promise<number | undefined>;
+};
+
 type SessionLineage = {
   familyId: string;
   parentSessionId?: string;
@@ -191,37 +209,65 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   };
 }
 
+/** Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. */
+async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOptions) {
+  const limit = await options?.resolveDeviceLimit?.(user.id);
+
+  if (limit === undefined) {
+    return;
+  }
+
+  const devices = await getAuthRepository().listDevicesByUserId(user.id);
+
+  if (devices.length >= limit) {
+    throw new AuthError(
+      "You have reached your plan's device limit. Remove a device to continue.",
+      "AUTH_DEVICE_LIMIT_REACHED",
+      409,
+    );
+  }
+}
+
 /**
  * Resolves the device for a family birth: a presented hash that is already known is reused (and
- * touched); otherwise a fresh opaque id is generated, hashed, stored, and returned raw so the route
- * can set `okkhor_device` (2d §6.5, D-9).
+ * touched); otherwise a fresh opaque id is generated, hashed, classified, stored, and returned raw
+ * so the route can set `okkhor_device` (2d §6.5, D-9). A *new* device is gated by the plan's cap
+ * first; an already-remembered device always signs in (OD4 grandfathering).
  */
 async function resolveDevice(
   user: UserRecord,
-  deviceHash?: string,
+  options?: DeviceSignInOptions,
 ): Promise<{ id: string; token?: string } | undefined> {
   const repository = getAuthRepository();
   const now = new Date().toISOString();
+  const classification = classifyDevice(options?.deviceContext?.userAgent);
 
-  if (deviceHash) {
-    const known = await repository.getDeviceByUserAndHash(user.id, deviceHash);
+  if (options?.deviceHash) {
+    const known = await repository.getDeviceByUserAndHash(user.id, options.deviceHash);
 
     if (known) {
       await repository.touchDevice(known.id, now);
       return { id: known.id };
     }
 
+    await assertDeviceCapacity(user, options);
     const record: AuthDeviceRecord = {
       id: randomUUID(),
       userId: user.id,
-      deviceHash,
+      deviceHash: options.deviceHash,
       createdAt: now,
       lastSeenAt: now,
+      firstSeenAt: now,
+      deviceType: classification.deviceType,
+      deviceName: classification.suggestedName,
+      userAgent: options.deviceContext?.userAgent ?? undefined,
+      lastIp: options.deviceContext?.lastIp,
     };
     await repository.createDevice(record);
     return { id: record.id };
   }
 
+  await assertDeviceCapacity(user, options);
   const raw = generateDeviceId();
   const record: AuthDeviceRecord = {
     id: randomUUID(),
@@ -229,6 +275,11 @@ async function resolveDevice(
     deviceHash: hashDeviceId(raw),
     createdAt: now,
     lastSeenAt: now,
+    firstSeenAt: now,
+    deviceType: classification.deviceType,
+    deviceName: classification.suggestedName,
+    userAgent: options?.deviceContext?.userAgent ?? undefined,
+    lastIp: options?.deviceContext?.lastIp,
   };
   await repository.createDevice(record);
   return { id: record.id, token: raw };
@@ -269,13 +320,13 @@ async function enforceSessionCap(user: UserRecord) {
 /** Births a new family root (login / registration / step-up confirm) with the cap applied first. */
 async function birthSessionFamily(
   user: UserRecord,
-  options?: { deviceHash?: string; deviceId?: string },
+  options?: DeviceSignInOptions & { deviceId?: string },
 ): Promise<AuthSessionGrant> {
   await enforceSessionCap(user);
 
   const device = options?.deviceId
     ? { id: options.deviceId }
-    : await resolveDevice(user, options?.deviceHash);
+    : await resolveDevice(user, options);
   const grant = await mintSession(user, { familyId: randomUUID(), deviceId: device?.id });
 
   return { ...grant, ...(device && "token" in device && device.token ? { deviceToken: device.token } : {}) };
@@ -418,7 +469,7 @@ async function applyEmailChange(user: UserRecord, email: string) {
 async function createUserWithRoles(
   parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
-  options: { verified: boolean; deviceHash?: string },
+  options: DeviceSignInOptions & { verified: boolean },
 ): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
 
@@ -451,18 +502,18 @@ async function createUserWithRoles(
     await issueAndDeliverEmailVerification(user);
   }
 
-  return birthSessionFamily(user, { deviceHash: options.deviceHash });
+  return birthSessionFamily(user, options);
 }
 
 /** Self-service registration. Always creates a `learner` and leaves the email unverified. */
 export async function registerUser(
   input: RegistrationInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(registrationSchema, input);
   await assertPasswordNotBreached(parsed.password);
 
-  return createUserWithRoles(parsed, ["learner"], { verified: false, deviceHash: options?.deviceHash });
+  return createUserWithRoles(parsed, ["learner"], { verified: false, ...options });
 }
 
 /**
@@ -471,11 +522,11 @@ export async function registerUser(
  */
 export async function provisionUser(
   input: ProvisionUserInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(provisionUserSchema, input);
 
-  return createUserWithRoles(parsed, parsed.roles, { verified: true, deviceHash: options?.deviceHash });
+  return createUserWithRoles(parsed, parsed.roles, { verified: true, ...options });
 }
 
 const DUMMY_PASSWORD_HASH =
@@ -483,7 +534,7 @@ const DUMMY_PASSWORD_HASH =
 
 export async function loginUser(
   input: LoginInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
   const user = await getUserByEmail(parsed.email);
@@ -509,6 +560,10 @@ export async function loginUser(
     return { status: "authenticated", ...grant };
   }
 
+  // A new, unrecognised device is gated before the step-up code is sent, so a member at their cap
+  // learns immediately instead of after verifying (OD4 — only *new* devices are ever gated).
+  await assertDeviceCapacity(user, options);
+
   const stepUp = await issueLoginStepUp(user);
   return { status: "step_up_required", ...stepUp };
 }
@@ -517,7 +572,7 @@ export async function loginUser(
 export async function confirmLoginStepUp(
   stepUpToken: string,
   input: LoginStepUpConfirmInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant & { status: "authenticated" }> {
   const parsed = parseSchema(loginStepUpConfirmSchema, input);
   const { userId } = await verifyStepUpToken(stepUpToken);
