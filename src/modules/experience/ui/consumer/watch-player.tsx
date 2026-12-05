@@ -57,6 +57,12 @@ export type WatchPlayerProps = {
   labels?: WatchPlayerLabels;
   /** Marks a free-sample playthrough so the first play reports `sample_start` (`§4.8`). */
   isSample?: boolean;
+  /**
+   * The tier's maximum video height in pixels (§4.5-4). When set, playback is capped to the highest
+   * ladder rendition at or below it; a free viewer is passed the lowest tier's height. Only ever
+   * lowers the ceiling, so it composes with — and never overrides — the "Data saver" toggle.
+   */
+  maxVideoHeight?: number;
 };
 
 /**
@@ -163,6 +169,28 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The ladder index at or below `maxVideoHeight`; `-1` means "no cap". Used for `autoLevelCapping`. */
+export function pickCappedLevelIndex(
+  levels: readonly { height?: number }[],
+  maxVideoHeight?: number,
+): number {
+  if (!maxVideoHeight || levels.length === 0) {
+    return -1;
+  }
+
+  let best = -1;
+
+  for (let index = 0; index < levels.length; index += 1) {
+    const height = levels[index]?.height ?? 0;
+
+    if (height <= maxVideoHeight && (best === -1 || height > (levels[best]?.height ?? 0))) {
+      best = index;
+    }
+  }
+
+  return best === -1 ? 0 : best;
+}
+
 const CONTROL_CLASS =
   "inline-flex h-11 w-11 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
@@ -187,6 +215,7 @@ export function WatchPlayer({
   episodeId,
   labels: labelOverrides,
   isSample = false,
+  maxVideoHeight,
 }: WatchPlayerProps) {
   const labels = { ...DEFAULT_LABELS, ...labelOverrides };
   const router = useRouter();
@@ -199,7 +228,13 @@ export function WatchPlayer({
   const startedRef = useRef(false);
   const lastRebufferRef = useRef(0);
   const recoveryAttemptsRef = useRef(0);
-  const hlsRef = useRef<{ destroy: () => void; autoLevelCapping: number } | null>(null);
+  const hlsRef = useRef<{
+    destroy: () => void;
+    autoLevelCapping: number;
+    levels?: { height?: number }[];
+  } | null>(null);
+  const qualityCapRef = useRef(-1);
+  const dataSaverRef = useRef(false);
   const [sessionId] = useState(() => createPlaybackSessionId());
 
   const [playing, setPlaying] = useState(false);
@@ -378,6 +413,16 @@ export function WatchPlayer({
         });
         setFailed(true);
       });
+
+      // The tier's quality cap can only be applied once the ladder is known (§4.5-4). It composes
+      // with the "Data saver" toggle: saver forces level 0, otherwise the cap is the ceiling.
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        qualityCapRef.current = pickCappedLevelIndex(hls.levels ?? [], maxVideoHeight);
+
+        if (qualityCapRef.current >= 0 && !dataSaverRef.current) {
+          hls.autoLevelCapping = qualityCapRef.current;
+        }
+      });
     });
 
     return () => {
@@ -386,12 +431,15 @@ export function WatchPlayer({
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [source, failed, episodeId, sessionId]);
+  }, [source, failed, episodeId, sessionId, maxVideoHeight]);
 
-  // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`).
+  // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`); without it
+  // the tier quality cap (or no cap) is the ceiling. The two compose — the saver always wins (§4.5-4).
   useEffect(() => {
+    dataSaverRef.current = dataSaver;
+
     if (hlsRef.current) {
-      hlsRef.current.autoLevelCapping = dataSaver ? 0 : -1;
+      hlsRef.current.autoLevelCapping = dataSaver ? 0 : qualityCapRef.current;
     }
   }, [dataSaver]);
 

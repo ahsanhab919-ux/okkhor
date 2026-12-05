@@ -14,6 +14,8 @@ import { WatchTitleScreen } from "@/src/modules/experience/ui/consumer/watch-tit
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { isItemSaved } from "@/src/modules/library/application/library-service";
 import { hasActiveAccess } from "@/src/modules/membership/application/access-service";
+import { getMembershipState } from "@/src/modules/membership/application/membership-service";
+import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
 import { getWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -104,6 +106,11 @@ export default async function ArchiveTitlePage({
   ]);
 
   const hasAccess = viewer ? await hasActiveAccess(viewer.user.id) : false;
+  // The tier's quality cap (§4.5-4): a free viewer is capped at the lowest tier's height.
+  const membership = viewer ? await getMembershipState(viewer.user.id) : undefined;
+  const maxVideoHeight = resolveTierPolicy(
+    membership?.status === "active" ? membership.tier : undefined,
+  ).maxVideoHeight;
   const deviceAllowed = viewer ? await resolveDeviceAllowedForViewer(viewer.user.id) : undefined;
   const playback = episode
     ? resolvePlaybackAccess(episode, { hasActiveAccess: hasAccess, deviceAllowed })
@@ -195,6 +202,7 @@ export default async function ArchiveTitlePage({
         }
         episodeId={episode?.id}
         initialResumeSeconds={initialResumeSeconds}
+        maxVideoHeight={maxVideoHeight}
       />
     </ConsumerShellServer>
   );

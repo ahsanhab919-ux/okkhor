@@ -72,6 +72,7 @@ export function WatchTitleScreen({
   nextUp,
   episodeId,
   initialResumeSeconds,
+  maxVideoHeight,
 }: {
   title: WatchTitleView;
   paper: WatchTitlePaper;
@@ -86,6 +87,8 @@ export function WatchTitleScreen({
   episodeId?: string;
   /** The member's server-resolved resume position, when this device has none. */
   initialResumeSeconds?: number;
+  /** The tier's maximum video height in pixels, resolved server-side (§4.5-4); absent means no cap. */
+  maxVideoHeight?: number;
 }) {
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<Tab>("overview");
@@ -220,6 +223,7 @@ export function WatchTitleScreen({
             nextUp={nextUp}
             episodeId={episodeId}
             initialResumeSeconds={initialResumeSeconds}
+            maxVideoHeight={maxVideoHeight}
           />
         )}
 
