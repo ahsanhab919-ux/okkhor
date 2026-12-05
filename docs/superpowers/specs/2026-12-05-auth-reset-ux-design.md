@@ -4,6 +4,7 @@
 **Status:** Approved (design) — pending implementation plan
 **Branch:** `development`
 **Guiding skill:** `brainstorming` (design approved before implementation — no code written yet)
+**Scope update (2026-12-05):** this reset UX is now the **Security & Password** section of `docs/superpowers/specs/2026-12-05-account-identity-hub-design.md` (Work Package 1). The reset wizard, `CodeInput`, and the brand sign-in sting described here are implemented within the Account & Identity Hub; this document remains the detailed reference for those parts.
 **Evidence trail**
 - Reset UI defects: paste of the live Bangla `/auth` reset tab (all three steps rendered at once).
 - Netflix guideline reference (one decision per screen; one primary CTA; never dead-end).
