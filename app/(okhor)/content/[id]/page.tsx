@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import React from "react";
 
-import { getChromeContext } from "@/app/i18n";
 import {
   getPublishedItem,
   listPublishedItems,
@@ -12,13 +10,14 @@ import {
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ContentItemDetail } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
-import { Icon, PublicTopNav } from "@/src/modules/experience/ui";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { isItemSaved } from "@/src/modules/library/application/library-service";
 import { SaveItemButton } from "@/src/modules/library/ui/save-item-button";
 
-import { getLibraryViewer } from "../../library-session";
+import { getLocale } from "../../../i18n";
+import { getLibraryViewer } from "../../../library-session";
+import { ConsumerShellServer } from "../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +42,12 @@ type ContentDetailPageProps = {
   params: Promise<{ id: string }>;
 };
 
+/**
+ * The research-item detail, in the `okhor-new` consumer shell (`ADR-010`). It keeps the item, the
+ * author expert card, the related rail, and the save toggle exactly as the archive service returns
+ * them; the migration only swaps the legacy `marketing-shell`/`PublicTopNav` chrome for the shell
+ * (navigation is the shell's now). Copy is resolved server-side (`ADR-002`).
+ */
 export default async function ContentDetailPage({ params }: ContentDetailPageProps) {
   const { id } = await params;
   const item = await getPublishedItem(id).catch((error: unknown) => {
@@ -55,10 +60,10 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
   // An optional viewer: anonymous readers still get the page, with a sign-in affordance instead of
   // a save toggle (`library-slice.md` §8).
   const viewer = await getLibraryViewer();
-  const [initialSaved, authorProfile, { locale, labels, navItems }] = await Promise.all([
+  const [initialSaved, authorProfile, locale] = await Promise.all([
     viewer ? isItemSaved(viewer.actor, item.id) : Promise.resolve(false),
     item.authorId ? getPublicProfile(item.authorId) : Promise.resolve(undefined),
-    getChromeContext(),
+    getLocale(),
   ]);
 
   const roleLabels: Record<UserRole, string> = {
@@ -83,10 +88,8 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
     : undefined;
 
   return (
-    <div className="marketing-shell">
-      <PublicTopNav items={navItems} labels={labels} />
-
-      <main className="page-shell page-shell--wide">
+    <ConsumerShellServer>
+      <section className="max-w-5xl flex flex-col gap-6">
         <ContentItemDetail
           author={author}
           item={item}
@@ -107,12 +110,15 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
         />
 
         <p>
-          <Link className="inline-link inline-link--featured" href="/archive">
-            <Icon className="icon-sm" name="arrow-right" />
+          <Link
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+            href="/archive"
+          >
+            <span className="material-symbols-outlined text-base">arrow_back</span>
             {t(locale, "content.backToArchive")}
           </Link>
         </p>
-      </main>
-    </div>
+      </section>
+    </ConsumerShellServer>
   );
 }

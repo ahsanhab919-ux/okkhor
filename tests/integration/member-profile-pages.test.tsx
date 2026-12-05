@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import AccountProfilePage from "@/app/(okhor)/account/profile/page";
 import AccountSecurityPage from "@/app/(okhor)/account/security/page";
-import MemberProfilePage from "@/app/u/[id]/page";
+import MemberProfilePage from "@/app/(okhor)/u/[id]/page";
 import { renderServer } from "@/tests/support/render-server";
 import {
   getMemoryCommunityRepository,
@@ -15,10 +15,13 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
+import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { saveItem } from "@/src/modules/library/application/library-service";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import {
   createMyApplication,
   decideApplication,
@@ -27,11 +30,20 @@ import {
 import type { VerificationActor } from "@/src/modules/verification/domain/verification-types";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
 
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
+const cookieState = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  locale: undefined as string | undefined,
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
+    get: (name: string) => {
+      if (name === "okkhor_locale") {
+        return cookieState.locale ? { name, value: cookieState.locale } : undefined;
+      }
+
+      return cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined;
+    },
   }),
 }));
 
@@ -82,8 +94,11 @@ describe("member profile pages", () => {
     resetContentStoreForTesting();
     resetCommunityStoreForTesting();
     resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     resetVerificationStoreForTesting();
     cookieState.accessToken = undefined;
+    cookieState.locale = undefined;
   });
 
   afterEach(() => {
@@ -218,6 +233,39 @@ describe("member profile pages", () => {
     await renderServer(MemberProfilePage({ params: Promise.resolve({ id: viewerId }) }));
 
     expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
+  });
+
+  it("renders the public profile inside the okhor shell, without the legacy public top nav", async () => {
+    const { user } = await provisionUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+
+    const { container } = await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+
+    expect(container.querySelector(".public-nav")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
+  });
+
+  it("renders the public profile's copy in Bangla for the bn locale", async () => {
+    const { user } = await provisionUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+    cookieState.locale = "bn";
+
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+
+    expect(screen.getByRole("heading", { name: t("bn", "identity.profile.researchItemsTitle") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("en", "identity.profile.researchItemsTitle") })).toBeNull();
   });
 
   it("calls notFound for an unknown member", async () => {
