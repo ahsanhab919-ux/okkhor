@@ -1,0 +1,43 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/api/settings"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "theme": "system",
+        "fontScale": 22,
+        "emailDispatch": true,
+        "systemPush": true,
+        "weeklyRoundups": true,
+        "screenReaderOptimized": false,
+        "notifySecurity": true,
+        "notifyMembership": true,
+        "notifyContent": false,
+        "notifyCommunity": true,
+        "notifySessions": true,
+        "brandSound": true
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 3000

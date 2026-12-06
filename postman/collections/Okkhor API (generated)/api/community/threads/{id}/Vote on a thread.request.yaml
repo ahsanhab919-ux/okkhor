@@ -1,0 +1,21 @@
+$kind: http-request
+description: "Records, changes, or clears the member's vote on a thread, then returns the recomputed score and the caller's resulting vote. Idempotent: the body carries the intended final state. Requires an authenticated member."
+url: "{{baseUrl}}/api/community/threads/:id/vote"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "value": 0
+    }
+settings: {}
+examples: ./.resources/Vote on a thread.resources/examples
+order: 3000

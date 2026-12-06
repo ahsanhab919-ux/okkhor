@@ -1,0 +1,5 @@
+workspace:
+  id: ""
+resourceNameMappings:
+  specs:
+    - ../postman/specs/okkhor-api.openapi.yaml: Okkhor API

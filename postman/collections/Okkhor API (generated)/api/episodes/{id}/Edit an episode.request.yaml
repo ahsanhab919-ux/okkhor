@@ -1,0 +1,46 @@
+$kind: http-request
+description: Staff edit of a draft or a changes-requested episode; publishing is a separate publisher action. `updatedAt` carries the optimistic-concurrency check.
+url: "{{baseUrl}}/api/episodes/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "researchItemId": "string",
+      "title": "string",
+      "narrationLanguage": "bn",
+      "accessLevel": "members_only",
+      "videoProvider": "string",
+      "videoReference": "string",
+      "durationSeconds": 4106,
+      "discipline": "string",
+      "notesEn": "string",
+      "notesBn": "string",
+      "editorialBrief": "string",
+      "coverAssetId": "string",
+      "captionTracks": [
+        {
+          "language": "bn",
+          "assetId": "string",
+          "providerReference": "string"
+        },
+        {
+          "language": "bn",
+          "assetId": "string",
+          "providerReference": "string"
+        }
+      ],
+      "status": "draft",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Edit an episode.resources/examples
+order: 2000

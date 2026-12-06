@@ -1,0 +1,23 @@
+$kind: http-request
+description: "Administrator decision: claim (`under_review`), publish (`published`), or send back (`changes_requested`). Publishing requires a Bangla summary and a DOI or source URL."
+url: "{{baseUrl}}/api/content/reviews/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "under_review",
+      "reviewNote": "string",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Review a research item.resources/examples
+order: 2000

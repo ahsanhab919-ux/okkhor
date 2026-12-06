@@ -1,0 +1,9 @@
+$kind: http-request
+description: Administrator only. Lists every operational task; the service re-checks the `admin` role.
+url: "{{baseUrl}}/api/admin/tasks"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List admin tasks.resources/examples
+order: 1000

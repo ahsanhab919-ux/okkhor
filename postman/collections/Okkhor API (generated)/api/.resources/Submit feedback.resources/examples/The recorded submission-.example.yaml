@@ -1,0 +1,38 @@
+$kind: http-example
+name: The recorded submission.
+request:
+  url: "{{baseUrl}}/api/feedback"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "message": "string",
+        "category": "bug",
+        "email": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "submission": {
+          "id": "string",
+          "authorId": "string",
+          "category": "feature",
+          "message": "string",
+          "createdAt": "1950-10-21T16:51:30.585Z",
+          "contactEmail": "string"
+        }
+      }
+order: 1000

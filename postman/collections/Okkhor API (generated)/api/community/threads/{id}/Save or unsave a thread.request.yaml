@@ -1,0 +1,21 @@
+$kind: http-request
+description: "Saves or removes the member's bookmark on a thread. Idempotent: the body carries the intended final state. Requires an authenticated member."
+url: "{{baseUrl}}/api/community/threads/:id/save"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "saved": true
+    }
+settings: {}
+examples: ./.resources/Save or unsave a thread.resources/examples
+order: 4000

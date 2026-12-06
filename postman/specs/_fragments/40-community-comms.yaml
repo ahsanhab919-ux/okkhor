@@ -1,0 +1,1212 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API — Community & Communications
+  version: 0.1.0
+tags:
+  - name: Community
+    description: Threads, replies, votes, saves, reports, and moderation.
+  - name: Communications
+    description: Administrator-only announcements and broadcasts.
+  - name: Notifications
+    description: The member's in-app notifications and unread badge.
+  - name: Feedback
+    description: Member feedback submissions.
+  - name: Analytics
+    description: Client analytics event ingestion.
+  - name: Institutional
+    description: Public institutional briefing requests.
+  - name: Platform
+    description: Cross-cutting platform endpoints.
+paths:
+  /api/community/threads:
+    get:
+      tags: [Community]
+      summary: List community threads
+      description: >-
+        Returns visible discussion threads, newest first by default. `top` and `trending` order by
+        score instead. Requires an authenticated member.
+      operationId: getCommunityThreads
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [newest, top, trending]
+          description: Thread ordering. An unrecognised value falls back to `newest`.
+      responses:
+        '200':
+          description: A page of thread summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Community]
+      summary: Create a thread
+      description: >-
+        Records a member-authored discussion thread. Role-free; the acting member is resolved from
+        the access-token cookie.
+      operationId: postCommunityThreads
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityCreateThreadRequest'
+      responses:
+        '201':
+          description: The created thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/threads/{id}:
+    get:
+      tags: [Community]
+      summary: Get a thread with its replies
+      description: >-
+        Returns one visible thread together with its non-hidden replies. A hidden thread is reported
+        as not found. Requires an authenticated member.
+      operationId: getCommunityThreadById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The thread and its replies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/threads/{id}/replies:
+    post:
+      tags: [Community]
+      summary: Reply to a thread
+      description: >-
+        Adds a reply to an unlocked, visible thread. A locked thread is a 409; an unknown or hidden
+        thread is a 404. Requires an authenticated member.
+      operationId: postCommunityThreadReply
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityCreateReplyRequest'
+      responses:
+        '201':
+          description: The created reply.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityReplyResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/threads/{id}/vote:
+    post:
+      tags: [Community]
+      summary: Vote on a thread
+      description: >-
+        Records, changes, or clears the member's vote on a thread, then returns the recomputed score
+        and the caller's resulting vote. Idempotent: the body carries the intended final state.
+        Requires an authenticated member.
+      operationId: postCommunityThreadVote
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityThreadVoteRequest'
+      responses:
+        '200':
+          description: The thread's score and the caller's vote.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadVoteResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/threads/{id}/save:
+    post:
+      tags: [Community]
+      summary: Save or unsave a thread
+      description: >-
+        Saves or removes the member's bookmark on a thread. Idempotent: the body carries the intended
+        final state. Requires an authenticated member.
+      operationId: postCommunityThreadSave
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityThreadSaveRequest'
+      responses:
+        '200':
+          description: The caller's resulting saved state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadSaveResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/reports:
+    post:
+      tags: [Community]
+      summary: Report a thread or reply
+      description: >-
+        Records a member's report of a thread or reply. Role-free and idempotent per member per item;
+        an unknown or hidden target is a 404. Requires an authenticated member.
+      operationId: postCommunityReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityCreateReportRequest'
+      responses:
+        '200':
+          description: The stored report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityReportResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/moderation/threads:
+    get:
+      tags: [Community]
+      summary: List the moderation thread queue
+      description: >-
+        The moderator queue: newest threads with hidden ones included. Staff/administrator only; a
+        non-moderator receives 403.
+      operationId: getCommunityModerationThreads
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The moderation queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityModerationThreadsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/moderation/threads/{id}:
+    get:
+      tags: [Community]
+      summary: Get a thread for moderation
+      description: >-
+        Returns a thread with all of its replies, hidden ones included. Staff/administrator only; a
+        non-moderator receives 403.
+      operationId: getCommunityModerationThread
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The thread, hidden content included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Community]
+      summary: Moderate a thread
+      description: >-
+        Hides, restores, locks, or unlocks a thread and records the moderation audit trail.
+        Staff/administrator only; a non-moderator receives 403.
+      operationId: postCommunityModerationThread
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityModerateThreadRequest'
+      responses:
+        '200':
+          description: The moderated thread.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityThreadResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/moderation/reports:
+    get:
+      tags: [Community]
+      summary: List the report moderation queue
+      description: >-
+        Open reports by default, newest first, each paired with the reported content.
+        Staff/administrator only; a non-moderator receives 403.
+      operationId: getCommunityModerationReports
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, resolved, dismissed]
+          description: Report status filter. Defaults to `open`.
+      responses:
+        '200':
+          description: The report queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityModerationReportsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/moderation/reports/{id}:
+    post:
+      tags: [Community]
+      summary: Resolve or dismiss a report
+      description: >-
+        Closes a report as resolved or dismissed and records the triage audit trail. Closing a report
+        does not change the reported content's visibility. Staff/administrator only; a non-moderator
+        receives 403.
+      operationId: postCommunityModerationReport
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityResolveReportRequest'
+      responses:
+        '200':
+          description: The resolved report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityReportResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/community/moderation/replies/{id}:
+    post:
+      tags: [Community]
+      summary: Moderate a reply
+      description: >-
+        Hides or restores a reply and records the moderation audit trail. Staff/administrator only; a
+        non-moderator receives 403.
+      operationId: postCommunityModerationReply
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityModerateReplyRequest'
+      responses:
+        '200':
+          description: The moderated reply.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityReplyResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/communications:
+    post:
+      tags: [Communications]
+      summary: Compose an announcement
+      description: >-
+        Composes a new announcement as a draft, stamped with the caller as its creator.
+        Administrator-only; a non-administrator receives 403.
+      operationId: postCommunications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunicationsCreateAnnouncementRequest'
+      responses:
+        '201':
+          description: The created announcement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationsAnnouncementResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Communications]
+      summary: Set an announcement's status
+      description: >-
+        Advances an announcement to `draft` or `published`. Publishing fans out one notification per
+        recipient of its segment after the write commits. Administrator-only; a non-administrator
+        receives 403.
+      operationId: patchCommunications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunicationsUpdateAnnouncementRequest'
+      responses:
+        '200':
+          description: The updated announcement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunicationsAnnouncementResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List the caller's notifications
+      description: The caller's inbox, newest first. Requires an authenticated member.
+      operationId: getNotifications
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The caller's notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark a notification read
+      description: >-
+        Marks one of the caller's notifications read. Idempotent; an unknown id or one belonging to
+        another member is a 404. Requires an authenticated member.
+      operationId: postNotificationRead
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The updated notification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications read
+      description: Marks every unread notification of the caller read. Requires an authenticated member.
+      operationId: postNotificationsReadAll
+      responses:
+        '200':
+          description: How many notifications were updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationMarkAllReadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Get the unread count
+      description: The caller's unread notification count for the sidebar badge. Requires an authenticated member.
+      operationId: getNotificationsUnreadCount
+      responses:
+        '200':
+          description: The caller's unread count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationUnreadCountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/feedback:
+    post:
+      tags: [Feedback]
+      summary: Submit feedback
+      description: >-
+        Records the caller's feedback. Any authenticated member may submit; the submission is private
+        to the member.
+      operationId: postFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackCreateRequest'
+      responses:
+        '201':
+          description: The recorded submission.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackSubmitResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/analytics/events:
+    post:
+      tags: [Analytics]
+      summary: Record an analytics event
+      description: >-
+        Records a measurement event. Public by design: player events land even when the viewer is
+        signed out, and the acting member — when present — is resolved from the cookie, never the
+        body.
+      operationId: postAnalyticsEvents
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalyticsRecordEventRequest'
+      responses:
+        '202':
+          description: The event was accepted; its id is echoed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsEventResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/institutional-inquiries:
+    post:
+      tags: [Institutional]
+      summary: Submit an institutional inquiry
+      description: >-
+        Records a public institutional briefing request from the marketing landing page. No
+        authentication is required; the response echoes the stored id.
+      operationId: postInstitutionalInquiry
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstitutionalInquiryRequest'
+      responses:
+        '201':
+          description: The stored inquiry id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstitutionalInquiryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/csp-report:
+    post:
+      tags: [Platform]
+      summary: Collect a CSP violation report
+      description: >-
+        A public, log-only collector for Content-Security-Policy violations. Accepts either the legacy
+        `report-uri` body ({ "csp-report": { ... } }, `application/csp-report`) or the Reporting API
+        array (`application/reports+json`). The body is bounded and parsed best-effort; the endpoint
+        never throws and always answers 204.
+      operationId: postCspReport
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/csp-report:
+            schema:
+              $ref: '#/components/schemas/CspReportRequest'
+          application/reports+json:
+            schema:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+      responses:
+        '204':
+          description: The report was accepted and logged (or safely ignored).
+components:
+  securitySchemes:
+    accessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_access
+      description: >-
+        HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The cookie jar carries it
+        across requests within a run.
+  schemas:
+    CommunityModerationState:
+      type: string
+      enum: [visible, hidden]
+      description: Whether members can see a thread or reply. Hidden content is a reversible moderator action.
+    CommunityThread:
+      type: object
+      required: [id, authorId, title, body, category, createdAt, updatedAt, moderationState, locked]
+      properties:
+        id:
+          type: string
+        authorId:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        category:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        moderationState:
+          $ref: '#/components/schemas/CommunityModerationState'
+        locked:
+          type: boolean
+          description: A locked thread is readable but accepts no further replies.
+        moderatedBy:
+          type: string
+          description: Moderator-only audit trail; stripped from member-facing responses.
+        moderatedAt:
+          type: string
+          format: date-time
+          description: Moderator-only audit trail; stripped from member-facing responses.
+        moderationNote:
+          type: string
+          description: Moderator-only audit trail; stripped from member-facing responses.
+    CommunityThreadSummary:
+      allOf:
+        - $ref: '#/components/schemas/CommunityThread'
+        - type: object
+          required: [replyCount, score]
+          properties:
+            replyCount:
+              type: integer
+              description: The thread's derived reply count.
+            score:
+              type: integer
+              description: The thread's score (sum of its vote values).
+    CommunityReply:
+      type: object
+      required: [id, threadId, authorId, body, createdAt, moderationState]
+      properties:
+        id:
+          type: string
+        threadId:
+          type: string
+        authorId:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        moderationState:
+          $ref: '#/components/schemas/CommunityModerationState'
+        moderatedBy:
+          type: string
+        moderatedAt:
+          type: string
+          format: date-time
+        moderationNote:
+          type: string
+    CommunityThreadDetail:
+      type: object
+      required: [thread, replies]
+      properties:
+        thread:
+          $ref: '#/components/schemas/CommunityThread'
+        replies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityReply'
+    CommunityThreadsResponse:
+      type: object
+      required: [threads]
+      properties:
+        threads:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityThreadSummary'
+        nextCursor:
+          type: string
+          description: Opaque keyset cursor for the next page; absent on the last page.
+    CommunityThreadResponse:
+      type: object
+      required: [thread]
+      properties:
+        thread:
+          $ref: '#/components/schemas/CommunityThread'
+    CommunityReplyResponse:
+      type: object
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/CommunityReply'
+    CommunityThreadVoteResult:
+      type: object
+      required: [threadId, score, myVote]
+      properties:
+        threadId:
+          type: string
+        score:
+          type: integer
+        myVote:
+          type: integer
+          enum: [1, -1, 0]
+          description: The caller's resulting vote; `0` means cleared.
+    CommunityThreadVoteResponse:
+      type: object
+      required: [vote]
+      properties:
+        vote:
+          $ref: '#/components/schemas/CommunityThreadVoteResult'
+    CommunityThreadSaveResult:
+      type: object
+      required: [threadId, saved]
+      properties:
+        threadId:
+          type: string
+        saved:
+          type: boolean
+    CommunityThreadSaveResponse:
+      type: object
+      required: [save]
+      properties:
+        save:
+          $ref: '#/components/schemas/CommunityThreadSaveResult'
+    CommunityReportTargetType:
+      type: string
+      enum: [thread, reply]
+    CommunityReportReason:
+      type: string
+      enum: [spam, harassment, misinformation, off-topic, other]
+    CommunityReportStatus:
+      type: string
+      enum: [open, resolved, dismissed]
+    CommunityReport:
+      type: object
+      required: [id, reporterId, targetType, targetId, reason, status, createdAt]
+      properties:
+        id:
+          type: string
+        reporterId:
+          type: string
+          description: The reporting member. Moderator-only; stripped from member-facing responses.
+        targetType:
+          $ref: '#/components/schemas/CommunityReportTargetType'
+        targetId:
+          type: string
+          description: A bare content id with no foreign key; polymorphic.
+        reason:
+          $ref: '#/components/schemas/CommunityReportReason'
+        detail:
+          type: string
+        status:
+          $ref: '#/components/schemas/CommunityReportStatus'
+        createdAt:
+          type: string
+          format: date-time
+        resolvedBy:
+          type: string
+          description: Moderator-only triage audit trail.
+        resolvedAt:
+          type: string
+          format: date-time
+          description: Moderator-only triage audit trail.
+        resolutionNote:
+          type: string
+          description: Moderator-only triage audit trail.
+    CommunityReportResponse:
+      type: object
+      required: [report]
+      properties:
+        report:
+          $ref: '#/components/schemas/CommunityReport'
+    CommunityModerationThreadsResponse:
+      type: object
+      required: [threads]
+      properties:
+        threads:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityThreadSummary'
+    CommunityReportQueueEntry:
+      type: object
+      required: [report, thread]
+      properties:
+        report:
+          $ref: '#/components/schemas/CommunityReport'
+        thread:
+          $ref: '#/components/schemas/CommunityThread'
+        reply:
+          $ref: '#/components/schemas/CommunityReply'
+    CommunityModerationReportsResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityReportQueueEntry'
+    CommunityCreateThreadRequest:
+      type: object
+      required: [title, body]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        category:
+          type: string
+          minLength: 2
+          maxLength: 60
+          default: General
+    CommunityCreateReplyRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+    CommunityThreadVoteRequest:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: integer
+          enum: [1, -1, 0]
+          description: The intended final state; `1` up, `-1` down, `0` clears the vote.
+    CommunityThreadSaveRequest:
+      type: object
+      required: [saved]
+      properties:
+        saved:
+          type: boolean
+          description: The intended final state; `true` saves, `false` removes.
+    CommunityCreateReportRequest:
+      type: object
+      required: [targetType, targetId, reason]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/CommunityReportTargetType'
+        targetId:
+          type: string
+          minLength: 1
+        reason:
+          $ref: '#/components/schemas/CommunityReportReason'
+        detail:
+          type: string
+          maxLength: 1000
+    CommunityModerateThreadRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [hide, restore, lock, unlock]
+        note:
+          type: string
+          maxLength: 500
+    CommunityModerateReplyRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [hide, restore]
+        note:
+          type: string
+          maxLength: 500
+    CommunityResolveReportRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [resolve, dismiss]
+        note:
+          type: string
+          maxLength: 500
+    NotificationType:
+      type: string
+      enum:
+        - content_hidden
+        - report_resolved
+        - report_dismissed
+        - reply_posted
+        - content_approved
+        - content_changes_requested
+        - verification_approved
+        - verification_rejected
+        - session_confirmed
+        - session_updated
+        - session_cancelled
+        - announcement
+        - weekly_roundup
+        - security_new_device
+        - security_password_changed
+        - security_reset_requested
+        - membership_activated
+        - membership_expiring
+    NotificationCategory:
+      type: string
+      enum: [security, membership, content, community, sessions, announcement]
+    NotificationParams:
+      type: object
+      additionalProperties:
+        type: [string, number]
+      description: The interpolation values the localized copy needs.
+    Notification:
+      type: object
+      required: [id, recipientId, type, title, body, href, dedupeKey, createdAt]
+      properties:
+        id:
+          type: string
+        recipientId:
+          type: string
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        title:
+          type: string
+        body:
+          type: string
+        href:
+          type: string
+        dedupeKey:
+          type: string
+          description: The idempotency key; `(recipientId, dedupeKey)` is unique.
+        params:
+          $ref: '#/components/schemas/NotificationParams'
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        readAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    NotificationsResponse:
+      type: object
+      required: [notifications]
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    NotificationResponse:
+      type: object
+      required: [notification]
+      properties:
+        notification:
+          $ref: '#/components/schemas/Notification'
+    NotificationMarkAllReadResponse:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: integer
+          description: How many notifications were marked read.
+    NotificationUnreadCountResponse:
+      type: object
+      required: [unread]
+      properties:
+        unread:
+          type: integer
+          description: The number of unread notifications.
+    CommunicationsAnnouncementSegment:
+      type: string
+      enum: [all, scholars]
+    CommunicationsAnnouncementChannel:
+      type: string
+      enum: [in_app, email]
+    CommunicationsAnnouncementStatus:
+      type: string
+      enum: [draft, published]
+    Announcement:
+      type: object
+      required: [id, title, body, segment, channel, status, createdBy, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        segment:
+          $ref: '#/components/schemas/CommunicationsAnnouncementSegment'
+        channel:
+          $ref: '#/components/schemas/CommunicationsAnnouncementChannel'
+        status:
+          $ref: '#/components/schemas/CommunicationsAnnouncementStatus'
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CommunicationsAnnouncementResponse:
+      type: object
+      required: [announcement]
+      properties:
+        announcement:
+          $ref: '#/components/schemas/Announcement'
+    CommunicationsCreateAnnouncementRequest:
+      type: object
+      required: [title, body, segment, channel]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        segment:
+          $ref: '#/components/schemas/CommunicationsAnnouncementSegment'
+        channel:
+          $ref: '#/components/schemas/CommunicationsAnnouncementChannel'
+    CommunicationsUpdateAnnouncementRequest:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        status:
+          $ref: '#/components/schemas/CommunicationsAnnouncementStatus'
+    FeedbackCategory:
+      type: string
+      enum: [bug, feature, general, accuracy]
+    FeedbackSubmission:
+      type: object
+      required: [id, authorId, category, message, createdAt]
+      properties:
+        id:
+          type: string
+        authorId:
+          type: string
+        category:
+          $ref: '#/components/schemas/FeedbackCategory'
+        message:
+          type: string
+        contactEmail:
+          type: string
+          description: An optional contact address the member supplied; absent when blank.
+        createdAt:
+          type: string
+          format: date-time
+    FeedbackSubmitResponse:
+      type: object
+      required: [submission]
+      properties:
+        submission:
+          $ref: '#/components/schemas/FeedbackSubmission'
+    FeedbackCreateRequest:
+      type: object
+      required: [message]
+      properties:
+        category:
+          $ref: '#/components/schemas/FeedbackCategory'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        email:
+          type: string
+          maxLength: 160
+    AnalyticsEventName:
+      type: string
+      enum:
+        - sample_start
+        - playback_start
+        - playback_start_failure
+        - rebuffer
+        - checkout_start
+        - checkout_success
+        - first_paid_playback
+        - resume_success
+        - returning_watcher
+        - playback_recovery
+        - brand_intro_shown
+        - brand_endcard_shown
+        - brand_endcard_auto_advance
+    AnalyticsRecordEventRequest:
+      type: object
+      required: [name, sessionId]
+      properties:
+        name:
+          $ref: '#/components/schemas/AnalyticsEventName'
+        sessionId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        episodeId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        properties:
+          type: object
+          additionalProperties: true
+        occurredAt:
+          type: string
+    AnalyticsEventResponse:
+      type: object
+      required: [event]
+      properties:
+        event:
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+    InstitutionalInquiryRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+    InstitutionalInquiryResponse:
+      type: object
+      required: [inquiry]
+      properties:
+        inquiry:
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+    CspReportRequest:
+      type: object
+      additionalProperties: true
+      description: >-
+        The legacy `report-uri` envelope: a single `csp-report` property carrying the violation
+        fields. Treated opaquely; the collector reads only a bounded, best-effort subset.
+      properties:
+        csp-report:
+          type: object
+          additionalProperties: true

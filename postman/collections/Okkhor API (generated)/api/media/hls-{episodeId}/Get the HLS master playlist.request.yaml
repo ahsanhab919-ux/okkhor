@@ -1,0 +1,14 @@
+$kind: http-request
+description: Membership-checked master-playlist broker. Returns an HLS playlist whose variant entries point at the gated variant route. No session is required for a free episode; a members-only episode returns `403` to a viewer without active access. Failures are plain text, not JSON.
+url: "{{baseUrl}}/api/media/hls/:episodeId/master.m3u8"
+method: GET
+headers:
+  Accept: application/vnd.apple.mpegurl
+pathVariables:
+  - key: episodeId
+    value: string
+    disabled: false
+    description: (Required) The published episode id.
+settings: {}
+examples: ./.resources/Get the HLS master playlist.resources/examples
+order: 1000

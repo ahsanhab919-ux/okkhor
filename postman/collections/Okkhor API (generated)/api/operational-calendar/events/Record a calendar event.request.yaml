@@ -1,0 +1,27 @@
+$kind: http-request
+description: Administrator only. Records a new event; it is stamped with a fresh id. A recurring event requires `recurrenceRule` and an ad-hoc event requires `expiresAt`.
+url: "{{baseUrl}}/api/operational-calendar/events"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "string",
+      "windowStart": "2012-10-29T12:35:57.313Z",
+      "windowEnd": "2023-08-15T05:06:34.547Z",
+      "timezone": "string",
+      "region": "string",
+      "recurrence": "weekly",
+      "confidence": "high",
+      "expectedImpact": "low",
+      "owner": "string",
+      "recurrenceRule": "string",
+      "expiresAt": "1969-05-05T11:34:15.800Z",
+      "notes": "string"
+    }
+settings: {}
+examples: ./.resources/Record a calendar event.resources/examples
+order: 2000

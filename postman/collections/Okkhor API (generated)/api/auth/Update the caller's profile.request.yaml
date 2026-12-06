@@ -1,0 +1,18 @@
+$kind: http-request
+description: Owner-only profile edit. Applies a `displayName`, a `bio`, and/or an `email` in one write; the payload must carry at least one of them. An empty `bio` clears the field while an empty `email` is rejected. Changing the email clears its verified stamp and issues a fresh verification code. No cookies are written.
+url: "{{baseUrl}}/api/auth/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "string",
+      "bio": "string",
+      "email": "string"
+    }
+settings: {}
+examples: ./.resources/Update the caller's profile.resources/examples
+order: 6000

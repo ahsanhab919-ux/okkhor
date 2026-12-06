@@ -1,0 +1,14 @@
+$kind: http-request
+description: Publishers only. Every episode regardless of status, newest-edited first, optionally narrowed to a single lifecycle `status`.
+url: "{{baseUrl}}/api/episodes/reviews?status=draft"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: status
+    value: draft
+    disabled: false
+    description: Narrow the review queue to one lifecycle status.
+settings: {}
+examples: ./.resources/List episodes for review.resources/examples
+order: 1000

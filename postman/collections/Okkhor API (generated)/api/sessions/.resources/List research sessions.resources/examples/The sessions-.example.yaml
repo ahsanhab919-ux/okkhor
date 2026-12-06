@@ -1,0 +1,107 @@
+$kind: http-example
+name: The sessions.
+request:
+  url: "{{baseUrl}}/api/sessions?limit=5899"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "5899"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "sessions": [
+          {
+            "createdAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "description": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "durationMinutes": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "goingCount": 3023,
+            "hostId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "id": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "location": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "researchItemId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "scheduledAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "status": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "title": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "updatedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "cancelledAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          },
+          {
+            "createdAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "description": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "durationMinutes": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "goingCount": 114,
+            "hostId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "id": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "location": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "researchItemId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "scheduledAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "status": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "title": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "updatedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "cancelledAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          }
+        ]
+      }
+order: 1000

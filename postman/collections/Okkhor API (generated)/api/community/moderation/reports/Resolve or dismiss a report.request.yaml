@@ -1,0 +1,22 @@
+$kind: http-request
+description: Closes a report as resolved or dismissed and records the triage audit trail. Closing a report does not change the reported content's visibility. Staff/administrator only; a non-moderator receives 403.
+url: "{{baseUrl}}/api/community/moderation/reports/:id"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "action": "resolve",
+      "note": "string"
+    }
+settings: {}
+examples: ./.resources/Resolve or dismiss a report.resources/examples
+order: 2000

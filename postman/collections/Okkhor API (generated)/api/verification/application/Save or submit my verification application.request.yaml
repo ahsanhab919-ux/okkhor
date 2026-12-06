@@ -1,0 +1,55 @@
+$kind: http-request
+description: "Saves the caller's draft, or submits it (`status: \"submitted\"`). A rejected application may be edited and resubmitted, which clears the previous review. `updatedAt` drives an optimistic-concurrency check."
+url: "{{baseUrl}}/api/verification/application"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "string",
+      "degrees": [
+        {
+          "degreeType": "string",
+          "institution": "string",
+          "year": "string",
+          "evidenceUrl": "string"
+        },
+        {
+          "degreeType": "string",
+          "institution": "string",
+          "year": "string",
+          "evidenceUrl": "string"
+        }
+      ],
+      "affiliations": [
+        {
+          "role": "string",
+          "organization": "string",
+          "since": "string",
+          "evidenceUrl": "string"
+        },
+        {
+          "role": "string",
+          "organization": "string",
+          "since": "string",
+          "evidenceUrl": "string"
+        }
+      ],
+      "portfolio": "string",
+      "specializations": [
+        "string",
+        "string"
+      ],
+      "languages": [
+        "string",
+        "string"
+      ],
+      "status": "submitted",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Save or submit my verification application.resources/examples
+order: 3000

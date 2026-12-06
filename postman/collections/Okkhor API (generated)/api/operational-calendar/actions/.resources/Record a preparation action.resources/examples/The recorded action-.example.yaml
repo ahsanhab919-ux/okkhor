@@ -1,0 +1,38 @@
+$kind: http-example
+name: The recorded action.
+request:
+  url: "{{baseUrl}}/api/operational-calendar/actions"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "eventId": "string",
+        "kind": "reduce_background_jobs",
+        "note": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "action": {
+          "id": "string",
+          "eventId": "string",
+          "kind": "warm_manifest",
+          "confirmedBy": "string",
+          "createdAt": "2021-11-15T22:02:18.410Z",
+          "note": "string"
+        }
+      }
+order: 1000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'GET /api/health/ready'
+method: GET
+url: '{{base_url}}/api/health/ready'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('database is connected', () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql('ready');
+        pm.expect(body.database).to.eql('connected');
+      });

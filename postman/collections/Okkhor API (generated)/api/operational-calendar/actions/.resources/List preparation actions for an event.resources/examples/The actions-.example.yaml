@@ -1,0 +1,45 @@
+$kind: http-example
+name: The actions.
+request:
+  url: "{{baseUrl}}/api/operational-calendar/actions?eventId=string"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    eventId: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "actions": [
+          {
+            "id": "string",
+            "eventId": "string",
+            "kind": "warm_manifest",
+            "confirmedBy": "string",
+            "createdAt": "2019-10-14T15:15:12.018Z",
+            "note": "string"
+          },
+          {
+            "id": "string",
+            "eventId": "string",
+            "kind": "warm_manifest",
+            "confirmedBy": "string",
+            "createdAt": "2026-06-12T03:26:18.543Z",
+            "note": "string"
+          }
+        ]
+      }
+order: 1000

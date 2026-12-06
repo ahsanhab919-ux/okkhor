@@ -1,0 +1,1241 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API — Auth & Account
+  version: 0.1.0
+  description: >-
+    Identity slice: registration, sign-in (with member step-up and administrator
+    TOTP), token rotation, email/phone verification, password lifecycle, and the
+    caller's own sessions and remembered devices. Routes resolve an actor from the
+    `okkhor_access` cookie, parse a JSON body, call an application service, and
+    return `xxxJson(payload)`. Failures use the shared envelope
+    `{ error: { code, message } }`.
+tags:
+  - name: Auth
+    description: Registration, sign-in, step-up, tokens, verification, and password lifecycle.
+  - name: Account
+    description: The caller's own sessions and remembered devices.
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new member
+      description: >-
+        Creates a self-service account. Roles are assigned server-side (always
+        `learner`); the body cannot choose them. The body is validated against the
+        registration schema and a known-breached password is rejected. On success the
+        response sets the `okkhor_access` and `okkhor_refresh` session cookies and,
+        when the caller presented no known `okkhor_device` cookie, mints and sets a
+        new one. Public.
+      operationId: postAuthRegister
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRegisterRequest'
+      responses:
+        '200':
+          description: The account was created and a session was minted. Sets the session (and device) cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthRegisterResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      description: >-
+        Verifies the email/password and returns one of several 200 shapes. A full
+        sign-in returns `status: authenticated` and sets the session and device
+        cookies. A member on an unrecognised device returns `step_up_required` and
+        sets the short-lived `okkhor_stepup` handle cookie instead of a session. An
+        administrator returns `totp_required`, or `totp_enroll_required` (carrying the
+        fresh secret and `otpauth://` URI) on a first sign-in, setting the distinct
+        `okkhor_admin_totp` handle cookie. Public.
+      operationId: postAuthLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: A session, a step-up challenge, or an administrator TOTP challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLoginResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/login/step-up:
+    post:
+      tags: [Auth]
+      summary: Confirm a sign-in step-up code
+      description: >-
+        Confirms the emailed/SMS `login_stepup` code. The account is bound by the
+        signed `okkhor_stepup` handle cookie, never the body. On success the session
+        and device cookies are set and the `okkhor_stepup` cookie is cleared; on the
+        fifth wrong code the handle is burned (`okkhor_stepup` cleared), forcing a
+        fresh sign-in.
+      operationId: postAuthLoginStepUp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthStepUpConfirmRequest'
+      responses:
+        '200':
+          description: The step-up code was accepted and a session was minted. Sets the session (and device) cookies and clears `okkhor_stepup`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/login/step-up/request:
+    post:
+      tags: [Auth]
+      summary: Resend a sign-in step-up code
+      description: >-
+        Re-issues and re-delivers the pending `login_stepup` code. The account is taken
+        from the signed `okkhor_stepup` handle cookie, not the body. No request body.
+        Public.
+      operationId: postAuthLoginStepUpRequest
+      security: []
+      responses:
+        '200':
+          description: A fresh code was delivered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStepUpRequestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out
+      description: >-
+        Revokes the refresh-token family behind the `okkhor_refresh` cookie and clears
+        the `okkhor_access` and `okkhor_refresh` cookies. Idempotent: it still returns
+        success when the refresh token is absent or already invalid.
+      operationId: postAuthLogout
+      responses:
+        '200':
+          description: The session was revoked and the session cookies were cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLogoutResponse'
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token
+      description: >-
+        Rotates the refresh-token pair behind the `okkhor_refresh` cookie. The token is
+        verified first, then the new pair is minted in the same family; a concurrent
+        refresh within the grace window is treated as a benign retry. On success the
+        session cookies are re-set; on any failure the session cookies are cleared.
+      operationId: postAuthRefresh
+      responses:
+        '200':
+          description: A fresh token pair. Re-sets the session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthRefreshResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/session:
+    get:
+      tags: [Auth]
+      summary: Read the current session
+      description: >-
+        Resolves the acting member and session from the `okkhor_access` cookie. The
+        email gate is not enforced here (`allowUnverified`), so an unverified member
+        can still read their own session.
+      operationId: getAuthSession
+      responses:
+        '200':
+          description: The acting member and the session id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/profile:
+    patch:
+      tags: [Auth]
+      summary: Update the caller's profile
+      description: >-
+        Owner-only profile edit. Applies a `displayName`, a `bio`, and/or an `email` in
+        one write; the payload must carry at least one of them. An empty `bio` clears
+        the field while an empty `email` is rejected. Changing the email clears its
+        verified stamp and issues a fresh verification code. No cookies are written.
+      operationId: patchAuthProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthProfileUpdateRequest'
+      responses:
+        '200':
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthProfileResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/password:
+    patch:
+      tags: [Auth]
+      summary: Change the caller's password
+      description: >-
+        Owner-only password change. The current password is verified and the new one
+        must satisfy the password policy; a wrong current password is a 400
+        (`AUTH_PASSWORD_MISMATCH`) and nothing is written. On success every other
+        session is revoked, so a password change signs other devices out; the caller's
+        own session keeps working. No cookies are written.
+      operationId: patchAuthPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthPasswordChangeRequest'
+      responses:
+        '200':
+          description: The password was changed and other sessions were revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthPasswordChangeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/password-reset/request:
+    post:
+      tags: [Auth]
+      summary: Request a password reset code
+      description: >-
+        Issues and delivers a `password_reset` code. The response is identical whether
+        the account exists or not, so it cannot be used to probe account existence.
+        Under the dev/test `log` channel outside production the code and expiry are
+        echoed as `resetTokenPreview`/`expiresAt`. Public.
+      operationId: postAuthPasswordResetRequest
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthPasswordResetRequestRequest'
+      responses:
+        '200':
+          description: The neutral reset-request acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthPasswordResetRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/password-reset/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm a password reset
+      description: >-
+        Redeems a `password_reset` code and sets the new password. On success every
+        session and remembered device for the account is revoked. Public.
+      operationId: postAuthPasswordResetConfirm
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthPasswordResetConfirmRequest'
+      responses:
+        '200':
+          description: The password was updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthPasswordResetConfirmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Resend the email-verification code
+      description: >-
+        Re-issues and re-delivers the acting member's `email_verify` code. The account
+        comes from the session, never the body; a no-op once the email is already
+        proven. No request body; no cookies are written. Public.
+      operationId: postAuthVerifyEmail
+      security: []
+      responses:
+        '200':
+          description: A fresh verification code was delivered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyEmailRequestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/verify-email/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm the email-verification code
+      description: >-
+        Redeems the acting member's `email_verify` code, stamps the email verified, and
+        rotates the caller's session **within its family** so the new access token
+        carries `emailVerified: true`. The account comes from the session, never the
+        body. On success the session cookies are re-set. Public.
+      operationId: postAuthVerifyEmailConfirm
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthVerifyEmailConfirmRequest'
+      responses:
+        '200':
+          description: The email was verified. Re-sets the session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyEmailConfirmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/verify-phone:
+    post:
+      tags: [Auth]
+      summary: Set the mobile number and send a code
+      description: >-
+        Sets or changes the acting member's mobile number and issues a `phone_verify`
+        code. The number travels in the body. Changing it clears the verified stamp.
+        No cookies are written. Public.
+      operationId: postAuthVerifyPhone
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthVerifyPhoneRequestRequest'
+      responses:
+        '200':
+          description: The verification code was sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyPhoneRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Auth]
+      summary: Remove the mobile number
+      description: >-
+        Removes the acting member's mobile number and its verified stamp. No request
+        body; no cookies are written. Public.
+      operationId: deleteAuthVerifyPhone
+      security: []
+      responses:
+        '200':
+          description: The mobile number was removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyPhoneRemoveResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/verify-phone/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm the phone-verification code
+      description: >-
+        Redeems the acting member's `phone_verify` code and stamps `phoneVerifiedAt`.
+        The account comes from the session, never the body; no session is re-minted
+        (the phone is not an auth factor). No cookies are written. Public.
+      operationId: postAuthVerifyPhoneConfirm
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthVerifyPhoneConfirmRequest'
+      responses:
+        '200':
+          description: The mobile number was verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyPhoneConfirmResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List the caller's active sessions
+      description: >-
+        The caller's own active sessions, newest first, each flagged with whether it is
+        the one in use (`isCurrent`). Owner-scoped: the response never carries the
+        refresh-token hash and never includes another member's session.
+      operationId: getAuthSessions
+      responses:
+        '200':
+          description: The caller's active sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke one of the caller's sessions
+      description: >-
+        Revokes one of the caller's own sessions (the whole family). A session that is
+        unknown or owned by another member both return 404
+        (`AUTH_SESSION_NOT_FOUND`), so the endpoint cannot probe for foreign ids. No
+        cookies are written.
+      operationId: deleteAuthSessionById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The session was revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionRevokeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/sessions/revoke-all:
+    post:
+      tags: [Auth]
+      summary: Sign out every other device
+      description: >-
+        Signs out every device except the one making the call. The current device is
+        resolved from the `okkhor_device` cookie, so the caller is never ejected from
+        the browser they pressed the button in. No request body; no cookies are written.
+      operationId: postAuthSessionsRevokeAll
+      responses:
+        '200':
+          description: The number of other devices/families that were revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionsRevokeAllResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/admin/totp:
+    post:
+      tags: [Auth]
+      summary: Confirm an administrator authenticator code
+      description: >-
+        Administrator only. Confirms the administrator's authenticator code. The account
+        is bound by the signed `okkhor_admin_totp` handle cookie, never the body; a code
+        cannot be replayed within its window. On success the session and device cookies
+        are set and the handle is cleared; on the fifth wrong code the handle is burned.
+      operationId: postAuthAdminTotp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: The authenticator code was accepted and a session was minted. Sets the session (and device) cookies and clears `okkhor_admin_totp`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/admin/totp/enroll:
+    post:
+      tags: [Auth]
+      summary: Confirm a first-time administrator authenticator enrolment
+      description: >-
+        Administrator only. Confirms a first-time enrolment: the pending secret is
+        proven, the credential is marked confirmed, and a single-use batch of recovery
+        codes is returned in the body exactly once (only their hashes are stored). On
+        success the session and device cookies are set and the handle is cleared; on
+        the fifth wrong code the handle is burned.
+      operationId: postAuthAdminTotpEnroll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: Enrolment confirmed. Returns the one-time recovery codes and sets the session (and device) cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAdminTotpEnrollResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/admin/recovery:
+    post:
+      tags: [Auth]
+      summary: Redeem an administrator recovery code
+      description: >-
+        Administrator only. Redeems a single-use recovery code when the authenticator is
+        unavailable. The account is bound by the signed `okkhor_admin_totp` handle
+        cookie; on success the code is consumed, the handle is cleared, and the session
+        and device cookies are set. On the fifth wrong code the handle is burned.
+      operationId: postAuthAdminRecovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminRecoveryRequest'
+      responses:
+        '200':
+          description: The recovery code was accepted and a session was minted. Sets the session (and device) cookies and clears `okkhor_admin_totp`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/sessions:
+    get:
+      tags: [Account]
+      summary: List the caller's sessions or activity history
+      description: >-
+        The member's own sessions. By default returns the active sessions, newest first;
+        with `?history=1` returns the fuller login/activity list (created, device name,
+        outcome), where the device name is joined from the device list. Owner-scoped.
+      operationId: getAccountSessions
+      parameters:
+        - name: history
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['1']
+          description: Set to `1` to return the login/activity history instead of the active sessions.
+      responses:
+        '200':
+          description: Either the active sessions or the login/activity history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSessionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/devices:
+    get:
+      tags: [Account]
+      summary: List the caller's devices
+      description: >-
+        The member's own devices, newest-seen first, each with its type, name,
+        first/last-seen and the one in use (`isCurrent`). Masked IP only — no
+        geolocation.
+      operationId: getAccountDevices
+      responses:
+        '200':
+          description: The caller's devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDevicesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/devices/{id}:
+    patch:
+      tags: [Account]
+      summary: Rename one of the caller's devices
+      description: >-
+        Renames one of the caller's own devices. A blank or over-long name (over 60
+        characters) is a 400. No cookies are written.
+      operationId: patchAccountDeviceById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeviceRenameRequest'
+      responses:
+        '200':
+          description: The renamed device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeviceRenameResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Account]
+      summary: Sign out one of the caller's devices
+      description: >-
+        Signs one device out: the device's live sessions are revoked and the device row
+        is removed. An unknown or foreign id is a 404 (`AUTH_DEVICE_NOT_FOUND`), so the
+        route cannot probe for foreign ids. No request body; no cookies are written.
+      operationId: deleteAccountDeviceById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The revoked device id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeviceRevokeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  securitySchemes:
+    accessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_access
+      description: >-
+        HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
+        cookie jar carries it across requests within a run.
+  schemas:
+    AuthUser:
+      type: object
+      required: [id, email, displayName, locale, roles, createdAt, updatedAt, passwordUpdatedAt]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+          description: The account identifier; required, unique, and proven before the platform opens.
+        phoneNumber:
+          type: string
+          description: Optional personal contact; unique when present.
+        displayName:
+          type: string
+        bio:
+          type: string
+          description: Optional member-authored public self-description.
+        locale:
+          type: string
+          examples: [bn-BD]
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [learner, scholar, admin]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+        passwordUpdatedAt:
+          type: string
+          format: date-time
+        emailVerifiedAt:
+          type: string
+          format: date-time
+        phoneVerifiedAt:
+          type: string
+          format: date-time
+    AuthTokenMeta:
+      type: object
+      required: [accessExpiresAt, refreshExpiresAt]
+      properties:
+        accessExpiresAt:
+          type: string
+          format: date-time
+        refreshExpiresAt:
+          type: string
+          format: date-time
+    AuthActiveSessionSummary:
+      type: object
+      required: [id, createdAt, expiresAt, isCurrent]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        isCurrent:
+          type: boolean
+          description: Whether this is the session the caller is using now.
+    AuthLoginActivitySummary:
+      type: object
+      required: [id, createdAt, outcome]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        deviceId:
+          type: string
+        deviceName:
+          type: string
+          description: Joined from the caller's device list by the route.
+        lastSeenAt:
+          type: string
+          format: date-time
+        outcome:
+          type: string
+          enum: [active, signed_out, revoked, expired]
+    AccountDeviceSummary:
+      type: object
+      required: [id, name, deviceType, firstSeenAt, lastSeenAt, isCurrent]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        deviceType:
+          type: string
+          enum: [phone, tablet, computer, tv, other]
+        firstSeenAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        lastIp:
+          type: string
+          description: Masked for display (e.g. `103.230.·.·`); no third-party geolocation.
+        isCurrent:
+          type: boolean
+    AuthRegisterRequest:
+      type: object
+      required: [email, displayName, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 160
+        phoneNumber:
+          type: string
+          description: Optional Bangladesh mobile number; normalized to E.164 and validated.
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 80
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: At least 8 characters including a letter and a number; rejected if known-breached.
+        locale:
+          type: string
+          default: bn-BD
+    AuthLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    AuthStepUpConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The 6-digit sign-in code.
+    AuthVerifyEmailConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The 6-digit verification code.
+    AuthVerifyPhoneRequestRequest:
+      type: object
+      required: [phoneNumber]
+      properties:
+        phoneNumber:
+          type: string
+          description: The Bangladesh mobile number to set; normalized to E.164 and validated.
+    AuthVerifyPhoneConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The 6-digit verification code.
+    AuthAdminTotpRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The current 6-digit authenticator code.
+    AuthAdminRecoveryRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 32
+          description: A recovery code (`XXXXX-XXXXX`); normalized before comparison.
+    AuthProfileUpdateRequest:
+      type: object
+      minProperties: 1
+      description: Provide a displayName, a bio, and/or an email. At least one key is required.
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 80
+        bio:
+          type: string
+          maxLength: 280
+          description: Public self-description; an empty string clears it.
+        email:
+          type: string
+          description: A valid address sets it; an empty string is rejected (the key must carry a value).
+    AuthPasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: At least 8 characters including a letter and a number; rejected if known-breached.
+    AuthPasswordResetRequestRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    AuthPasswordResetConfirmRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          pattern: '^\d{6}$'
+          description: The 6-digit reset code.
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: At least 8 characters including a letter and a number; rejected if known-breached.
+    AccountDeviceRenameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+    AuthRegisterResponse:
+      type: object
+      required: [user, tokenMeta]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        tokenMeta:
+          $ref: '#/components/schemas/AuthTokenMeta'
+    AuthAuthenticatedSession:
+      type: object
+      required: [status, user, tokenMeta]
+      properties:
+        status:
+          type: string
+          const: authenticated
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        tokenMeta:
+          $ref: '#/components/schemas/AuthTokenMeta'
+    AuthLoginStepUpRequired:
+      type: object
+      required: [status, destinations]
+      properties:
+        status:
+          type: string
+          const: step_up_required
+        destinations:
+          type: object
+          required: [email]
+          properties:
+            email:
+              type: string
+              description: Masked email, e.g. `a•••@example.com`.
+            phoneNumber:
+              type: string
+              description: Masked mobile, present when the member has a verified phone.
+    AuthLoginTotpRequired:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: totp_required
+    AuthLoginTotpEnrollRequired:
+      type: object
+      required: [status, secret, otpAuthUri]
+      properties:
+        status:
+          type: string
+          const: totp_enroll_required
+        secret:
+          type: string
+        otpAuthUri:
+          type: string
+          description: A copyable `otpauth://` URI for the authenticator app.
+    AuthLoginResponse:
+      oneOf:
+        - $ref: '#/components/schemas/AuthAuthenticatedSession'
+        - $ref: '#/components/schemas/AuthLoginStepUpRequired'
+        - $ref: '#/components/schemas/AuthLoginTotpRequired'
+        - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
+      discriminator:
+        propertyName: status
+        mapping:
+          authenticated: '#/components/schemas/AuthAuthenticatedSession'
+          step_up_required: '#/components/schemas/AuthLoginStepUpRequired'
+          totp_required: '#/components/schemas/AuthLoginTotpRequired'
+          totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'
+    AuthStepUpRequestResponse:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+          const: true
+    AuthLogoutResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: true
+    AuthRefreshResponse:
+      type: object
+      required: [user, tokenMeta]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        tokenMeta:
+          $ref: '#/components/schemas/AuthTokenMeta'
+    AuthSessionResponse:
+      type: object
+      required: [user, sessionId]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        sessionId:
+          type: string
+    AuthProfileResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+    AuthPasswordChangeResponse:
+      type: object
+      required: [changed]
+      properties:
+        changed:
+          type: boolean
+          const: true
+    AuthPasswordResetRequestResponse:
+      type: object
+      required: [accepted, message]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+        message:
+          type: string
+        resetTokenPreview:
+          type: string
+          description: Dev/test only — present under the log channel outside production.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Dev/test only — accompanies `resetTokenPreview`.
+    AuthPasswordResetConfirmResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+    AuthVerifyEmailRequestResponse:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+          const: true
+    AuthVerifyEmailConfirmResponse:
+      type: object
+      required: [user, tokenMeta]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        tokenMeta:
+          $ref: '#/components/schemas/AuthTokenMeta'
+    AuthVerifyPhoneRequestResponse:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: boolean
+          const: true
+    AuthVerifyPhoneRemoveResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+    AuthVerifyPhoneConfirmResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthUser'
+    AuthSessionsResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthActiveSessionSummary'
+    AuthSessionRevokeResponse:
+      type: object
+      required: [session]
+      properties:
+        session:
+          type: object
+          required: [id, revokedAt]
+          properties:
+            id:
+              type: string
+            revokedAt:
+              type: string
+              format: date-time
+    AuthSessionsRevokeAllResponse:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: integer
+          description: The number of other session families that were revoked.
+    AuthAdminTotpEnrollResponse:
+      type: object
+      required: [status, user, recoveryCodes, tokenMeta]
+      properties:
+        status:
+          type: string
+          const: authenticated
+        user:
+          $ref: '#/components/schemas/AuthUser'
+        recoveryCodes:
+          type: array
+          description: The single-use recovery codes, returned exactly once.
+          items:
+            type: string
+        tokenMeta:
+          $ref: '#/components/schemas/AuthTokenMeta'
+    AccountSessionsResponse:
+      description: Exactly one of `sessions` (default) or `history` (`?history=1`) is present.
+      oneOf:
+        - type: object
+          required: [sessions]
+          properties:
+            sessions:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuthActiveSessionSummary'
+        - type: object
+          required: [history]
+          properties:
+            history:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuthLoginActivitySummary'
+    AccountDevicesResponse:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountDeviceSummary'
+    AccountDeviceRenameResponse:
+      type: object
+      required: [device]
+      properties:
+        device:
+          $ref: '#/components/schemas/AccountDeviceSummary'
+    AccountDeviceRevokeResponse:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: string
+          description: The id of the revoked device.

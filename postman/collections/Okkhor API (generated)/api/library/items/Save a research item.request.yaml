@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Saves a published research item for the member. Idempotent on `(userId, itemId)`: the first save returns `201`, a repeat returns `200` with the stored save."
+url: "{{baseUrl}}/api/library/items"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "itemId": "string"
+    }
+settings: {}
+examples: ./.resources/Save a research item.resources/examples
+order: 1000

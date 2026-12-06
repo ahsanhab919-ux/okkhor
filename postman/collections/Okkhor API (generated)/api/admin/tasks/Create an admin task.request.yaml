@@ -1,0 +1,22 @@
+$kind: http-request
+description: Administrator only. Creates a task; it is stamped with the caller's id as its creator.
+url: "{{baseUrl}}/api/admin/tasks"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "description": "string",
+      "assigneeId": "string",
+      "assigneeName": "string",
+      "priority": "urgent",
+      "category": "string",
+      "dueAt": "string"
+    }
+settings: {}
+examples: ./.resources/Create an admin task.resources/examples
+order: 2000

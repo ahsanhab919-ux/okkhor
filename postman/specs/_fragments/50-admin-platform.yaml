@@ -1,0 +1,2231 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API — Admin & Platform
+  version: 0.1.0
+  description: >-
+    Administrator console, scholar-verification review, operational calendar,
+    membership payments, and the caller's own platform surfaces (sessions,
+    membership, settings). Routes are thin: they resolve an actor from the
+    `okkhor_access` cookie, parse a JSON body, call an application service, and
+    return its payload. Application-layer authorization is authoritative
+    (ADR-011).
+security:
+  - accessTokenCookie: []
+tags:
+  - name: Admin
+    description: Administrator-only operations (audit trail, tasks, roles, refunds).
+  - name: Verification
+    description: Scholar verification applications and review.
+  - name: Sessions
+    description: Scheduled research sessions.
+  - name: OperationalCalendar
+    description: Operational calendar events, actions, and readiness.
+  - name: Payments
+    description: Membership payments and provider webhooks.
+  - name: Curriculum
+    description: Curricula.
+  - name: Video
+    description: Video records.
+  - name: Membership
+    description: The caller's membership state.
+  - name: Settings
+    description: The caller's account preferences.
+paths:
+  /api/admin/audit:
+    get:
+      tags: [Admin]
+      summary: Read the admin authn audit trail
+      description: >-
+        Administrator only. Returns the queryable administrator authentication
+        audit trail, newest first. The actor is resolved from the access-token
+        cookie; an unauthenticated caller gets 401 and a non-admin 403.
+      operationId: getAdminAudit
+      responses:
+        '200':
+          description: The audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/tasks:
+    get:
+      tags: [Admin]
+      summary: List admin tasks
+      description: >-
+        Administrator only. Lists every operational task; the service re-checks
+        the `admin` role.
+      operationId: getAdminTasks
+      responses:
+        '200':
+          description: The tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTasksResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Admin]
+      summary: Create an admin task
+      description: >-
+        Administrator only. Creates a task; it is stamped with the caller's id as
+        its creator.
+      operationId: postAdminTasks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAdminTaskInput'
+      responses:
+        '201':
+          description: The created task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTaskResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Admin]
+      summary: Update an admin task
+      description: >-
+        Administrator only. Advances or edits one task; `id` is required in the
+        body.
+      operationId: patchAdminTasks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminTaskInput'
+      responses:
+        '200':
+          description: The updated task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTaskResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Admin]
+      summary: Delete an admin task
+      description: >-
+        Administrator only. Deletes one task, named by the required `id` query
+        parameter.
+      operationId: deleteAdminTasks
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: The task to delete.
+      responses:
+        '200':
+          description: The task was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTaskDeletedResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/users/{id}/roles:
+    post:
+      tags: [Admin]
+      summary: Grant a role to a user
+      description: >-
+        Administrator only. Grants one of `learner`, `scholar`, or `admin` through
+        identity's public surface.
+      operationId: postAdminUsersRoles
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRoleMutation'
+      responses:
+        '200':
+          description: The updated roster entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserRolesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Admin]
+      summary: Revoke a role from a user
+      description: >-
+        Administrator only. The role to revoke may be supplied either as the
+        `role` query parameter or in the JSON body; a request carrying neither is
+        a 400.
+      operationId: deleteAdminUsersRoles
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [learner, scholar, admin]
+          description: The role to revoke (alternative to the JSON body).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRoleMutation'
+      responses:
+        '200':
+          description: The updated roster entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserRolesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/membership-payments/{id}/refund:
+    post:
+      tags: [Admin]
+      summary: Refund a membership payment
+      description: >-
+        Administrator only. Refunds one `confirmed` membership payment at the
+        gateway and records it as `refunded`; `revokeAccess` additionally ends
+        the member's access window. Only a confirmed payment with a gateway id
+        can be refunded (400 otherwise).
+      operationId: postAdminMembershipPaymentsRefund
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipRefundInput'
+      responses:
+        '200':
+          description: The refunded payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipRefundResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/verification/application:
+    get:
+      tags: [Verification]
+      summary: Read my verification application
+      description: >-
+        The caller's own scholar-verification application, or `null` when they
+        have not started one.
+      operationId: getVerificationApplication
+      responses:
+        '200':
+          description: The caller's application, or null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Verification]
+      summary: Create my verification application
+      description: >-
+        Creates the caller's application as a `draft` or, when
+        `status: submitted`, validates and submits it. There is one application
+        per user; a second create is a 409.
+      operationId: postVerificationApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationSaveInput'
+      responses:
+        '201':
+          description: The created application.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Verification]
+      summary: Save or submit my verification application
+      description: >-
+        Saves the caller's draft, or submits it (`status: "submitted"`). A
+        rejected application may be edited and resubmitted, which clears the
+        previous review. `updatedAt` drives an optimistic-concurrency check.
+      operationId: patchVerificationApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationSaveInput'
+      responses:
+        '200':
+          description: The stored application.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/verification/applications:
+    get:
+      tags: [Verification]
+      summary: List verification applications for review
+      description: >-
+        Administrator only. Returns the review queue; the optional `status`
+        filter (draft, submitted, approved, rejected) narrows it, and an unknown
+        filter is a 400.
+      operationId: getVerificationApplications
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, submitted, approved, rejected]
+          description: Filter the queue by application status.
+      responses:
+        '200':
+          description: The applications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/verification/applications/{id}:
+    get:
+      tags: [Verification]
+      summary: Read a verification application for review
+      description: Administrator only. Returns one application by id.
+      operationId: getVerificationApplicationById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The application.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Verification]
+      summary: Decide a verification application
+      description: >-
+        Administrator only. Approves or rejects one submitted application;
+        approval grants the `scholar` role (idempotent) and notifies the
+        applicant. Only a submitted application can be decided (409 otherwise).
+      operationId: patchVerificationApplicationById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationDecisionInput'
+      responses:
+        '200':
+          description: The decided application.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationApplicationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: List research sessions
+      description: >-
+        Lists session summaries, soonest first, each with its derived
+        `goingCount`. The optional `limit` narrows the page and is clamped.
+      operationId: getSessions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionsListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Sessions]
+      summary: Schedule a research session
+      description: >-
+        Scholar or administrator only. Schedules a session for the acting host; a
+        `learner` is rejected with 403, a past `scheduledAt` and an unknown or
+        unpublished `researchItemId` with 400.
+      operationId: postSessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionInput'
+      responses:
+        '201':
+          description: The created session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/sessions/{id}:
+    get:
+      tags: [Sessions]
+      summary: Read a research session
+      description: >-
+        One session with its derived `goingCount` and the caller's own RSVP when
+        they have set one. Never returns another member's identity.
+      operationId: getSessionsById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Sessions]
+      summary: Edit a research session
+      description: >-
+        Host or administrator only. Edits the mutable fields; editing a cancelled
+        session or setting a past `scheduledAt` is a 400, a non-host non-admin 403.
+      operationId: patchSessionsById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionInput'
+      responses:
+        '200':
+          description: The updated session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/sessions/{id}/cancel:
+    post:
+      tags: [Sessions]
+      summary: Cancel a research session
+      description: >-
+        Host or administrator only. Idempotent — cancelling an already-cancelled
+        session returns it unchanged.
+      operationId: postSessionsCancel
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The cancelled session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/sessions/{id}/rsvp:
+    post:
+      tags: [Sessions]
+      summary: Set my RSVP for a session
+      description: >-
+        Sets the caller's own RSVP; one row per (session, member), so a repeat
+        updates the same row. An RSVP to a cancelled or unknown session is a 400
+        or 404.
+      operationId: postSessionsRsvp
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRsvpInput'
+      responses:
+        '200':
+          description: The stored RSVP.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRsvpResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/operational-calendar/readiness:
+    get:
+      tags: [OperationalCalendar]
+      summary: Read the readiness view
+      description: >-
+        Administrator only. Every event with its readiness state, the fixed §5
+        checklist, and the §6 actions, ordered so events needing attention come
+        first.
+      operationId: getOperationalCalendarReadiness
+      responses:
+        '200':
+          description: The readiness view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalCalendarReadinessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/operational-calendar/events:
+    get:
+      tags: [OperationalCalendar]
+      summary: List calendar events
+      description: >-
+        Administrator only. Lists every operational calendar event, ordered by
+        `windowStart` ascending.
+      operationId: getOperationalCalendarEvents
+      responses:
+        '200':
+          description: The events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalCalendarEventsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [OperationalCalendar]
+      summary: Record a calendar event
+      description: >-
+        Administrator only. Records a new event; it is stamped with a fresh id. A
+        recurring event requires `recurrenceRule` and an ad-hoc event requires
+        `expiresAt`.
+      operationId: postOperationalCalendarEvents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCalendarEventInput'
+      responses:
+        '201':
+          description: The created event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalCalendarEventResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/operational-calendar/actions:
+    get:
+      tags: [OperationalCalendar]
+      summary: List preparation actions for an event
+      description: >-
+        Administrator only. Lists the preparation actions recorded against one
+        event, named by the required `eventId` query parameter.
+      operationId: getOperationalCalendarActions
+      parameters:
+        - name: eventId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: The calendar event whose actions to list.
+      responses:
+        '200':
+          description: The actions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalCalendarActionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [OperationalCalendar]
+      summary: Record a preparation action
+      description: >-
+        Administrator only. Records a human-confirmed, reversible preparation
+        action against an event; the platform records it but never performs it.
+        An unknown event id is a 404.
+      operationId: postOperationalCalendarActions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPreparationActionInput'
+      responses:
+        '201':
+          description: The recorded action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalCalendarActionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payments:
+    post:
+      tags: [Payments]
+      summary: Record a revenue entry
+      description: >-
+        Administrator only. Records a new revenue entry, stamped with the caller
+        as its recorder and starting as `pending`.
+      operationId: postPayments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordRevenueInput'
+      responses:
+        '201':
+          description: The created entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentsEntryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Payments]
+      summary: Advance a revenue entry's status
+      description: >-
+        Administrator only. Advances an entry's status (`pending` ↔ `settled`);
+        an unknown id is a 404.
+      operationId: patchPayments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettleRevenueInput'
+      responses:
+        '200':
+          description: The updated entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentsEntryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payments/checkout:
+    post:
+      tags: [Payments]
+      summary: Start a membership checkout
+      description: >-
+        Starts a hosted checkout for the signed-in member and returns the gateway
+        URL to redirect to. The payment is recorded as `pending` before the
+        gateway is contacted, so an unknown plan is a 404 even when the provider
+        is not configured.
+      operationId: postPaymentsCheckout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentsCheckoutInput'
+      responses:
+        '201':
+          description: The created checkout session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentsCheckoutResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payments/webhooks/{provider}:
+    post:
+      tags: [Payments]
+      summary: Provider payment callback (webhook)
+      description: >-
+        The provider callback (SSLCommerz IPN / Stripe webhook), invoked by an
+        external server, not by a session. The raw body is read untouched so the
+        provider adapter can verify its signature over the exact bytes. An
+        unknown reference answers 200 with `outcome: "ignored"` so the provider
+        stops retrying; a confirmed amount that does not match the recorded
+        payment is a 409.
+      operationId: postPaymentsWebhookByProvider
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The payment provider, e.g. `bkash`, `sslcommerz`, or `stripe`.
+      requestBody:
+        required: true
+        description: >-
+          The provider's raw callback payload, read untouched for signature
+          verification.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+      responses:
+        '200':
+          description: >-
+            Acknowledgement to the provider. `outcome` is one of `activated`,
+            `already_confirmed`, `updated`, or `ignored`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentsWebhookAckResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    get:
+      tags: [Payments]
+      summary: Provider browser-redirect callback
+      description: >-
+        The browser-redirect callback used by redirect providers (bKash
+        `callbackURL?paymentID=…&status=…`), invoked by the customer's browser
+        rather than a session. The query string is only a hint: the adapter
+        confirms the payment with the provider before anything is applied, then
+        the customer is redirected (303) to the billing page with the verified
+        outcome. A provider that does not use a browser redirect answers 405.
+      operationId: getPaymentsWebhookByProvider
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The payment provider; only redirect-callback providers (e.g. `bkash`) are supported.
+      responses:
+        '303':
+          description: >-
+            Redirects the customer to the billing page with the verified
+            `status` query parameter (`success`, `failed`, or `cancelled`).
+          headers:
+            Location:
+              description: The billing page URL carrying the verified outcome.
+              schema:
+                type: string
+        '405':
+          description: The provider does not use a browser-redirect callback.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    examples: ["Method not allowed"]
+  /api/curriculum:
+    post:
+      tags: [Curriculum]
+      summary: Create a curriculum unit
+      description: >-
+        Administrator only. Records a new syllabus unit, stamped with the caller
+        as its curator and starting as a `draft`.
+      operationId: postCurriculum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCurriculumUnitInput'
+      responses:
+        '201':
+          description: The created unit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurriculumUnitResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Curriculum]
+      summary: Advance a curriculum unit's status
+      description: >-
+        Administrator only. Advances a unit's status (`draft` ↔ `published`); an
+        unknown id is a 404.
+      operationId: patchCurriculum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCurriculumUnitInput'
+      responses:
+        '200':
+          description: The updated unit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurriculumUnitResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/video:
+    post:
+      tags: [Video]
+      summary: Compose a video production
+      description: >-
+        Administrator only. Composes a new video production, stamped with the
+        caller as its creator and starting as `queued`.
+      operationId: postVideo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductionInput'
+      responses:
+        '201':
+          description: The created production.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoProductionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Video]
+      summary: Advance a video production's status
+      description: >-
+        Administrator only. Advances a production's status (`queued` →
+        `in_production` → `published`); an unknown id is a 404.
+      operationId: patchVideo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdvanceProductionInput'
+      responses:
+        '200':
+          description: The updated production.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoProductionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/membership:
+    get:
+      tags: [Membership]
+      summary: Read my membership state
+      description: >-
+        The signed-in member's access state, the plan catalog, the effective tier
+        policy, and current usage (device count and active stream count).
+      operationId: getMembership
+      responses:
+        '200':
+          description: The member's membership view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/settings:
+    get:
+      tags: [Settings]
+      summary: Read my account preferences
+      description: >-
+        The caller's own account preferences. A member who has never saved any
+        receives the module defaults, never a 404.
+      operationId: getSettings
+      responses:
+        '200':
+          description: The caller's preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Settings]
+      summary: Update my account preferences
+      description: >-
+        Owner-only edit: the body is a partial preferences object (at least one
+        field) and the response returns the stored, complete preferences.
+      operationId: patchSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePreferencesInput'
+      responses:
+        '200':
+          description: The stored, complete preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  securitySchemes:
+    accessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_access
+      description: >-
+        HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
+        cookie jar carries it across requests within a run.
+  schemas:
+    AdminAuditRecord:
+      type: object
+      required: [id, event, metadata, createdAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        event:
+          type: string
+          enum:
+            [password_ok, totp_enroll_started, totp_enrolled, totp_success, totp_failure, recovery_success, recovery_failure, totp_reset, role_granted, role_revoked]
+        ip:
+          type: string
+        userAgent:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    AdminAuditResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditRecord'
+    AdminTask:
+      type: object
+      required: [id, title, description, assigneeName, priority, status, category, createdBy, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        assigneeId:
+          type: string
+        assigneeName:
+          type: string
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        status:
+          type: string
+          enum: [todo, in_progress, blocked, done]
+        category:
+          type: string
+        dueAt:
+          type: string
+          description: ISO-8601 date (YYYY-MM-DD) or timestamp.
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateAdminTaskInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2000
+        assigneeId:
+          type: string
+          maxLength: 64
+        assigneeName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        category:
+          type: string
+          minLength: 1
+          maxLength: 40
+        dueAt:
+          type: string
+          description: ISO-8601 date (YYYY-MM-DD) or timestamp.
+    UpdateAdminTaskInput:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2000
+        category:
+          type: string
+          minLength: 1
+          maxLength: 40
+        dueAt:
+          type: string
+          description: ISO-8601 date (YYYY-MM-DD) or timestamp.
+        status:
+          type: string
+          enum: [todo, in_progress, blocked, done]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        assigneeId:
+          type: string
+          maxLength: 64
+        assigneeName:
+          type: string
+          minLength: 1
+          maxLength: 80
+    AdminTaskResponse:
+      type: object
+      required: [task]
+      properties:
+        task:
+          $ref: '#/components/schemas/AdminTask'
+    AdminTasksResponse:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminTask'
+    AdminTaskDeletedResponse:
+      type: object
+      required: [deleted, id]
+      properties:
+        deleted:
+          type: boolean
+          const: true
+        id:
+          type: string
+    AdminRoleMutation:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [learner, scholar, admin]
+    MemberRosterEntry:
+      type: object
+      required: [id, displayName, roles, createdAt]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [learner, scholar, admin]
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+    AdminUserRolesResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/MemberRosterEntry'
+    MembershipPayment:
+      type: object
+      required: [id, userId, provider, amountMinor, currency, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        provider:
+          type: string
+        providerReference:
+          type: string
+        planCode:
+          type: string
+        amountMinor:
+          type: integer
+        currency:
+          type: string
+        accessDays:
+          type: integer
+        status:
+          type: string
+          enum: [pending, confirmed, failed, cancelled, refunded]
+        confirmedAt:
+          type: string
+          format: date-time
+        accessAppliedAt:
+          type: string
+          format: date-time
+        gatewayPaymentId:
+          type: string
+        gatewayTrxId:
+          type: string
+        refundedAt:
+          type: string
+          format: date-time
+        refundReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MembershipRefundInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: The refund reason recorded at the gateway; defaults to `admin_initiated`.
+        revokeAccess:
+          type: boolean
+          default: false
+          description: Whether to end the member's access window as part of the refund.
+    MembershipRefundResponse:
+      type: object
+      required: [payment]
+      properties:
+        payment:
+          $ref: '#/components/schemas/MembershipPayment'
+    VerificationDegree:
+      type: object
+      required: [degreeType, institution, year]
+      properties:
+        degreeType:
+          type: string
+          maxLength: 200
+        institution:
+          type: string
+          maxLength: 200
+        year:
+          type: string
+          maxLength: 20
+        evidenceUrl:
+          type: string
+          maxLength: 2048
+    VerificationAffiliation:
+      type: object
+      required: [role, organization, since]
+      properties:
+        role:
+          type: string
+          maxLength: 200
+        organization:
+          type: string
+          maxLength: 200
+        since:
+          type: string
+          maxLength: 20
+        evidenceUrl:
+          type: string
+          maxLength: 2048
+    VerificationApplication:
+      type: object
+      required: [id, applicantId, status, displayName, degrees, affiliations, portfolio, specializations, languages, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        applicantId:
+          type: string
+        status:
+          type: string
+          enum: [draft, submitted, approved, rejected]
+        displayName:
+          type: string
+        degrees:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationDegree'
+        affiliations:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationAffiliation'
+        portfolio:
+          type: string
+        specializations:
+          type: array
+          items:
+            type: string
+        languages:
+          type: array
+          items:
+            type: string
+        reviewNote:
+          type: string
+        reviewedBy:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    VerificationSaveInput:
+      type: object
+      description: >-
+        The applicant payload. Every field is optional so a PATCH may send a
+        partial change; `status` is the save-as-draft (`draft`) or submit
+        (`submitted`) intent, and `updatedAt` drives the concurrency check.
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        degrees:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/VerificationDegree'
+        affiliations:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/VerificationAffiliation'
+        portfolio:
+          type: string
+          maxLength: 5000
+        specializations:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+        languages:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+        status:
+          type: string
+          enum: [draft, submitted]
+        updatedAt:
+          type: string
+          description: The value the client last read, for the optimistic-concurrency check.
+    VerificationDecisionInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [approved, rejected]
+        reviewNote:
+          type: string
+          maxLength: 2000
+        updatedAt:
+          type: string
+          description: The value the client last read, for the optimistic-concurrency check.
+    VerificationApplicationResponse:
+      type: object
+      required: [application]
+      properties:
+        application:
+          description: The application, or null when the caller has not started one.
+          oneOf:
+            - $ref: '#/components/schemas/VerificationApplication'
+            - type: 'null'
+    VerificationApplicationsResponse:
+      type: object
+      required: [applications]
+      properties:
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationApplication'
+    JournalClubSession:
+      type: object
+      required: [id, hostId, researchItemId, title, description, scheduledAt, durationMinutes, location, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        hostId:
+          type: string
+        researchItemId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        scheduledAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+        location:
+          type: string
+        status:
+          type: string
+          enum: [scheduled, cancelled]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type: string
+          format: date-time
+    SessionSummary:
+      allOf:
+        - $ref: '#/components/schemas/JournalClubSession'
+        - type: object
+          required: [goingCount]
+          properties:
+            goingCount:
+              type: integer
+    SessionDetail:
+      allOf:
+        - $ref: '#/components/schemas/JournalClubSession'
+        - type: object
+          required: [goingCount]
+          properties:
+            goingCount:
+              type: integer
+            callerRsvp:
+              type: string
+              enum: [going, not_going]
+    SessionRsvp:
+      type: object
+      required: [id, sessionId, memberId, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        memberId:
+          type: string
+        status:
+          type: string
+          enum: [going, not_going]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateSessionInput:
+      type: object
+      required: [researchItemId, title, scheduledAt, location]
+      properties:
+        researchItemId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        scheduledAt:
+          type: string
+          description: A future ISO-8601 instant.
+        durationMinutes:
+          type: integer
+        location:
+          type: string
+          minLength: 1
+          maxLength: 500
+    UpdateSessionInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        scheduledAt:
+          type: string
+          description: A future ISO-8601 instant.
+        durationMinutes:
+          type: integer
+        location:
+          type: string
+          minLength: 1
+          maxLength: 500
+    SetRsvpInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [going, not_going]
+    SessionResponse:
+      type: object
+      required: [session]
+      properties:
+        session:
+          $ref: '#/components/schemas/JournalClubSession'
+    SessionDetailResponse:
+      type: object
+      required: [session]
+      properties:
+        session:
+          $ref: '#/components/schemas/SessionDetail'
+    SessionsListResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionSummary'
+    SessionRsvpResponse:
+      type: object
+      required: [rsvp]
+      properties:
+        rsvp:
+          $ref: '#/components/schemas/SessionRsvp'
+    CalendarEvent:
+      type: object
+      required: [id, name, windowStart, windowEnd, timezone, region, recurrence, confidence, expectedImpact, criticalPaths, owner]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          description: The IANA timezone the window is expressed in.
+        region:
+          type: string
+        recurrence:
+          type: string
+          enum: [none, annual, monthly, weekly, custom]
+        recurrenceRule:
+          type: string
+        confidence:
+          type: string
+          enum: [low, medium, high]
+        expectedImpact:
+          type: string
+          enum: [low, medium, high]
+        criticalPaths:
+          type: array
+          items:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        owner:
+          type: string
+        notes:
+          type: string
+    CalendarReadiness:
+      type: object
+      required: [state, readinessStart, leadTimeHours, hoursUntilWindow]
+      properties:
+        state:
+          type: string
+          enum: [watching, scheduled, open, in_window, closed, expired]
+        readinessStart:
+          type: string
+          format: date-time
+        leadTimeHours:
+          type: number
+        hoursUntilWindow:
+          type: number
+    ReadinessChecklist:
+      type: object
+      required: [preWindow, twentyFourHour, duringWindow, exitCriteria]
+      properties:
+        preWindow:
+          type: array
+          items:
+            type: string
+        twentyFourHour:
+          type: array
+          items:
+            type: string
+        duringWindow:
+          type: array
+          items:
+            type: string
+        exitCriteria:
+          type: array
+          items:
+            type: string
+    PreparationActionDefinition:
+      type: object
+      required: [kind, label, description, reversible, rollback]
+      properties:
+        kind:
+          type: string
+          enum: [warm_cache, warm_manifest, reduce_background_jobs]
+        label:
+          type: string
+        description:
+          type: string
+        reversible:
+          type: boolean
+          const: true
+        rollback:
+          type: string
+    CalendarReadinessViewEntry:
+      type: object
+      required: [event, readiness, checklist, actions]
+      properties:
+        event:
+          $ref: '#/components/schemas/CalendarEvent'
+        readiness:
+          $ref: '#/components/schemas/CalendarReadiness'
+        checklist:
+          $ref: '#/components/schemas/ReadinessChecklist'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreparationActionDefinition'
+    PreparationAction:
+      type: object
+      required: [id, eventId, kind, confirmedBy, createdAt]
+      properties:
+        id:
+          type: string
+        eventId:
+          type: string
+        kind:
+          type: string
+          enum: [warm_cache, warm_manifest, reduce_background_jobs]
+        confirmedBy:
+          type: string
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CreateCalendarEventInput:
+      type: object
+      required: [name, windowStart, windowEnd, timezone, region, recurrence, confidence, expectedImpact, owner]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        windowStart:
+          type: string
+          format: date-time
+        windowEnd:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          description: A recognized IANA timezone.
+        region:
+          type: string
+          minLength: 1
+          maxLength: 80
+        recurrence:
+          type: string
+          enum: [none, annual, monthly, weekly, custom]
+        recurrenceRule:
+          type: string
+          maxLength: 200
+          description: Required when `recurrence` is not `none`.
+        confidence:
+          type: string
+          enum: [low, medium, high]
+        expectedImpact:
+          type: string
+          enum: [low, medium, high]
+        criticalPaths:
+          type: array
+          maxItems: 8
+          default: []
+          items:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Required when `recurrence` is `none`.
+        owner:
+          type: string
+          minLength: 1
+          maxLength: 120
+        notes:
+          type: string
+          maxLength: 2000
+    RecordPreparationActionInput:
+      type: object
+      required: [eventId, kind]
+      properties:
+        eventId:
+          type: string
+          minLength: 1
+        kind:
+          type: string
+          enum: [warm_cache, warm_manifest, reduce_background_jobs]
+        note:
+          type: string
+          maxLength: 2000
+    OperationalCalendarReadinessResponse:
+      type: object
+      required: [view]
+      properties:
+        view:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarReadinessViewEntry'
+    OperationalCalendarEventsResponse:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarEvent'
+    OperationalCalendarEventResponse:
+      type: object
+      required: [event]
+      properties:
+        event:
+          $ref: '#/components/schemas/CalendarEvent'
+    OperationalCalendarActionsResponse:
+      type: object
+      required: [actions]
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreparationAction'
+    OperationalCalendarActionResponse:
+      type: object
+      required: [action]
+      properties:
+        action:
+          $ref: '#/components/schemas/PreparationAction'
+    RevenueEntry:
+      type: object
+      required: [id, label, source, amount, status, recordedBy, recordedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        source:
+          type: string
+          enum: [subscription, episode, sponsorship, licensing]
+        amount:
+          type: integer
+          description: The inflow amount in whole BDT taka; always positive.
+        status:
+          type: string
+          enum: [pending, settled]
+        recordedBy:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RecordRevenueInput:
+      type: object
+      required: [label, source, amount]
+      properties:
+        label:
+          type: string
+        source:
+          type: string
+          enum: [subscription, episode, sponsorship, licensing]
+        amount:
+          type: integer
+          minimum: 1
+    SettleRevenueInput:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [pending, settled]
+    PaymentsEntryResponse:
+      type: object
+      required: [entry]
+      properties:
+        entry:
+          $ref: '#/components/schemas/RevenueEntry'
+    CheckoutSession:
+      type: object
+      required: [paymentId, providerReference, redirectUrl]
+      properties:
+        paymentId:
+          type: string
+        providerReference:
+          type: string
+        redirectUrl:
+          type: string
+    PaymentsCheckoutInput:
+      type: object
+      required: [planCode]
+      properties:
+        planCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: A plan code, e.g. `standard-monthly`.
+        next:
+          type: string
+          maxLength: 500
+    PaymentsCheckoutResponse:
+      type: object
+      required: [checkout]
+      properties:
+        checkout:
+          $ref: '#/components/schemas/CheckoutSession'
+    PaymentsWebhookAckResponse:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [activated, already_confirmed, updated, ignored]
+    CurriculumUnit:
+      type: object
+      required: [id, title, level, subject, status, createdBy, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        level:
+          type: string
+          enum: [class-6, class-7, class-8, class-9, class-10, ssc, hsc]
+        subject:
+          type: string
+        summary:
+          type: string
+        status:
+          type: string
+          enum: [draft, published]
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateCurriculumUnitInput:
+      type: object
+      required: [title, level, subject]
+      properties:
+        title:
+          type: string
+        level:
+          type: string
+          enum: [class-6, class-7, class-8, class-9, class-10, ssc, hsc]
+        subject:
+          type: string
+        summary:
+          type: string
+    UpdateCurriculumUnitInput:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [draft, published]
+    CurriculumUnitResponse:
+      type: object
+      required: [unit]
+      properties:
+        unit:
+          $ref: '#/components/schemas/CurriculumUnit'
+    VideoProduction:
+      type: object
+      required: [id, title, language, format, status, createdBy, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        language:
+          type: string
+          enum: [bn, en]
+        format:
+          type: string
+          enum: [landscape, portrait, square]
+        status:
+          type: string
+          enum: [queued, in_production, published]
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateProductionInput:
+      type: object
+      required: [title, language, format]
+      properties:
+        title:
+          type: string
+        language:
+          type: string
+          enum: [bn, en]
+        format:
+          type: string
+          enum: [landscape, portrait, square]
+    AdvanceProductionInput:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [queued, in_production, published]
+    VideoProductionResponse:
+      type: object
+      required: [production]
+      properties:
+        production:
+          $ref: '#/components/schemas/VideoProduction'
+    MembershipState:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [none, pending, active, expired, revoked]
+        accessStartsAt:
+          type: string
+          format: date-time
+        accessEndsAt:
+          type: string
+          format: date-time
+        planCode:
+          type: string
+        tier:
+          type: string
+          enum: [mobile, standard, premium]
+        renewalAt:
+          type: string
+          format: date-time
+    MembershipPlan:
+      type: object
+      required: [code, tier, term, label, termDays, amountMinor, currency]
+      properties:
+        code:
+          type: string
+        tier:
+          type: string
+          enum: [mobile, standard, premium]
+        term:
+          type: string
+          enum: [monthly, quarterly, annual]
+        label:
+          type: string
+        termDays:
+          type: integer
+        amountMinor:
+          type: integer
+        currency:
+          type: string
+    MembershipTierPolicy:
+      type: object
+      required: [tier, rank, label, maxConcurrentStreams, maxSignedInDevices, maxDownloads, allowedDeviceTypes, maxVideoHeight]
+      properties:
+        tier:
+          type: string
+          enum: [mobile, standard, premium]
+        rank:
+          type: integer
+        label:
+          type: string
+        maxConcurrentStreams:
+          type: integer
+        maxSignedInDevices:
+          type: integer
+        maxDownloads:
+          type: integer
+        allowedDeviceTypes:
+          type: array
+          items:
+            type: string
+            enum: [phone, tablet, computer, tv, other]
+        maxVideoHeight:
+          type: integer
+          enum: [720, 1080, 2160]
+    MembershipResponse:
+      type: object
+      required: [state, plans, policy, usage]
+      properties:
+        state:
+          $ref: '#/components/schemas/MembershipState'
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipPlan'
+        tier:
+          type: string
+          enum: [mobile, standard, premium]
+        policy:
+          $ref: '#/components/schemas/MembershipTierPolicy'
+        renewalAt:
+          type: string
+          format: date-time
+        usage:
+          type: object
+          required: [devices, streams]
+          properties:
+            devices:
+              type: integer
+            streams:
+              type: integer
+    MemberPreferences:
+      type: object
+      required: [userId, theme, fontScale, emailDispatch, systemPush, weeklyRoundups, screenReaderOptimized, notifySecurity, notifyMembership, notifyContent, notifyCommunity, notifySessions, brandSound, updatedAt]
+      properties:
+        userId:
+          type: string
+        theme:
+          type: string
+          enum: [dark, light, system]
+        fontScale:
+          type: integer
+          minimum: 12
+          maximum: 24
+        emailDispatch:
+          type: boolean
+        systemPush:
+          type: boolean
+        weeklyRoundups:
+          type: boolean
+        screenReaderOptimized:
+          type: boolean
+        notifySecurity:
+          type: boolean
+        notifyMembership:
+          type: boolean
+        notifyContent:
+          type: boolean
+        notifyCommunity:
+          type: boolean
+        notifySessions:
+          type: boolean
+        brandSound:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    UpdatePreferencesInput:
+      type: object
+      description: A partial preference update; the body must carry at least one preference.
+      properties:
+        theme:
+          type: string
+          enum: [dark, light, system]
+        fontScale:
+          type: integer
+          minimum: 12
+          maximum: 24
+        emailDispatch:
+          type: boolean
+        systemPush:
+          type: boolean
+        weeklyRoundups:
+          type: boolean
+        screenReaderOptimized:
+          type: boolean
+        notifySecurity:
+          type: boolean
+        notifyMembership:
+          type: boolean
+        notifyContent:
+          type: boolean
+        notifyCommunity:
+          type: boolean
+        notifySessions:
+          type: boolean
+        brandSound:
+          type: boolean
+    SettingsResponse:
+      type: object
+      required: [preferences]
+      properties:
+        preferences:
+          $ref: '#/components/schemas/MemberPreferences'

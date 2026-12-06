@@ -1,0 +1,27 @@
+$kind: http-request
+description: "Owner-only edit: the body is a partial preferences object (at least one field) and the response returns the stored, complete preferences."
+url: "{{baseUrl}}/api/settings"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "theme": "system",
+      "fontScale": 22,
+      "emailDispatch": true,
+      "systemPush": true,
+      "weeklyRoundups": true,
+      "screenReaderOptimized": false,
+      "notifySecurity": true,
+      "notifyMembership": true,
+      "notifyContent": false,
+      "notifyCommunity": true,
+      "notifySessions": true,
+      "brandSound": true
+    }
+settings: {}
+examples: ./.resources/Update my account preferences.resources/examples
+order: 2000

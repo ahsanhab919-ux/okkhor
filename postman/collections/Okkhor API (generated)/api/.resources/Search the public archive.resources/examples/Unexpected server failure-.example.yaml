@@ -1,0 +1,35 @@
+$kind: http-example
+name: Unexpected server failure.
+request:
+  url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=newest&limit=5899"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    q: string
+    tag: string
+    author: string
+    sort: newest
+    limit: "5899"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 500
+  statusText: Internal Server Error
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 3000

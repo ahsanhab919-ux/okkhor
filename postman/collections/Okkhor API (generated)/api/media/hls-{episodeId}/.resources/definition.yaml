@@ -1,0 +1,3 @@
+$kind: collection
+name: hls/{episodeId}
+order: 3000

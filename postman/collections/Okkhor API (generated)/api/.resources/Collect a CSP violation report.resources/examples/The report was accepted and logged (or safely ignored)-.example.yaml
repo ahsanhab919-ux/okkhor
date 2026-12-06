@@ -1,0 +1,28 @@
+$kind: http-example
+name: The report was accepted and logged (or safely ignored).
+request:
+  url: "{{baseUrl}}/api/csp-report"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+  body:
+    type: text
+    content: |-
+      {
+        "csp-report": {
+          "key_0": false
+        },
+        "key_0": 6888.182517141104,
+        "key_1": "string"
+      }
+response:
+  statusCode: 204
+  statusText: No Content
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

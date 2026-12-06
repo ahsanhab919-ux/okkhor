@@ -1,0 +1,16 @@
+$kind: http-request
+description: Redeems the acting member's `phone_verify` code and stamps `phoneVerifiedAt`. The account comes from the session, never the body; no session is re-minted (the phone is not an auth factor). No cookies are written. Public.
+url: "{{baseUrl}}/api/auth/verify-phone/confirm"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "476186"
+    }
+settings: {}
+examples: ./.resources/Confirm the phone-verification code.resources/examples
+order: 3000

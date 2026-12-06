@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrators only. Re-issues the presigned `PUT` for an asset whose upload stalled or failed, so the browser can retry without starting a new batch.
+url: "{{baseUrl}}/api/media/assets/:id/upload-url"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Re-issue an asset upload URL.resources/examples
+order: 2000

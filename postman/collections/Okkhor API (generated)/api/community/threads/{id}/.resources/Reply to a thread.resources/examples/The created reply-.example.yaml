@@ -1,0 +1,44 @@
+$kind: http-example
+name: The created reply.
+request:
+  url: "{{baseUrl}}/api/community/threads/:id/replies"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "body": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "reply": {
+          "id": "string",
+          "threadId": "string",
+          "authorId": "string",
+          "body": "string",
+          "createdAt": "1954-10-16T03:30:49.469Z",
+          "moderationState": "hidden",
+          "moderatedBy": "string",
+          "moderatedAt": "1969-11-20T10:38:11.298Z",
+          "moderationNote": "string"
+        }
+      }
+order: 1000

@@ -1,0 +1,36 @@
+$kind: http-request
+description: Authors create a draft or submit an item for review. On a `submitted` transition the application may attach a generated summary; `title` and `abstract` are required.
+url: "{{baseUrl}}/api/content/items"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "abstract": "string",
+      "summaryBn": "string",
+      "sourceLanguage": "string",
+      "tags": [
+        "string",
+        "string"
+      ],
+      "sourceUrl": "string",
+      "notesEn": "string",
+      "notesBn": "string",
+      "paperDoi": "string",
+      "paperAuthors": [
+        "string",
+        "string"
+      ],
+      "paperVenue": "string",
+      "paperYear": 1309,
+      "paperPdfAssetId": "string",
+      "paperPdfRedistributionAllowed": false,
+      "status": "submitted"
+    }
+settings: {}
+examples: ./.resources/Create a research item.resources/examples
+order: 2000

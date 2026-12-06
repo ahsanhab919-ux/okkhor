@@ -1,0 +1,16 @@
+$kind: http-request
+description: Records a public institutional briefing request from the marketing landing page. No authentication is required; the response echoes the stored id.
+url: "{{baseUrl}}/api/institutional-inquiries"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "string"
+    }
+settings: {}
+examples: ./.resources/Submit an institutional inquiry.resources/examples
+order: 18000

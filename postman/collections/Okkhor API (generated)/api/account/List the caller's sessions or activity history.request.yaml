@@ -1,0 +1,14 @@
+$kind: http-request
+description: The member's own sessions. By default returns the active sessions, newest first; with `?history=1` returns the fuller login/activity list (created, device name, outcome), where the device name is joined from the device list. Owner-scoped.
+url: "{{baseUrl}}/api/account/sessions?history=1"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: history
+    value: "1"
+    disabled: false
+    description: Set to `1` to return the login/activity history instead of the active sessions.
+settings: {}
+examples: ./.resources/List the caller's sessions or activity history.resources/examples
+order: 1000

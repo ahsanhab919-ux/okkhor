@@ -1,0 +1,18 @@
+$kind: http-request
+description: Records the caller's feedback. Any authenticated member may submit; the submission is private to the member.
+url: "{{baseUrl}}/api/feedback"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "message": "string",
+      "category": "bug",
+      "email": "string"
+    }
+settings: {}
+examples: ./.resources/Submit feedback.resources/examples
+order: 16000

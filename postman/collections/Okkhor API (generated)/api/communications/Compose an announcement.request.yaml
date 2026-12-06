@@ -1,0 +1,19 @@
+$kind: http-request
+description: Composes a new announcement as a draft, stamped with the caller as its creator. Administrator-only; a non-administrator receives 403.
+url: "{{baseUrl}}/api/communications"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "body": "string",
+      "segment": "all",
+      "channel": "in_app"
+    }
+settings: {}
+examples: ./.resources/Compose an announcement.resources/examples
+order: 1000

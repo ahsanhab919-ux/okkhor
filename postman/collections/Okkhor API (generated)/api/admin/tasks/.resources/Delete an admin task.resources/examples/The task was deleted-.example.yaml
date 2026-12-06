@@ -1,0 +1,29 @@
+$kind: http-example
+name: The task was deleted.
+request:
+  url: "{{baseUrl}}/api/admin/tasks?id=string"
+  method: DELETE
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    id: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "deleted": true,
+        "id": "string"
+      }
+order: 1000

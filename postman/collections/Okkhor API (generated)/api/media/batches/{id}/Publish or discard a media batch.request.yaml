@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Administrators only. The batch lifecycle decision: `published` accepts the uploaded assets; `discarded` abandons the batch. `updatedAt` is the client's last-read value."
+url: "{{baseUrl}}/api/media/batches/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "discarded",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Publish or discard a media batch.resources/examples
+order: 2000

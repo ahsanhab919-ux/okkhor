@@ -1,0 +1,44 @@
+$kind: http-example
+name: The acting member and the session id.
+request:
+  url: "{{baseUrl}}/api/auth/session"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "string",
+          "email": "gI7Vc@aNmRiwPkBUNKJHeBFTFfxBPS.zbts",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "scholar",
+            "scholar"
+          ],
+          "createdAt": "1965-09-13T11:30:35.595Z",
+          "updatedAt": "1986-08-22T06:13:18.580Z",
+          "passwordUpdatedAt": "1954-11-18T05:15:47.084Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "2007-07-25T19:29:37.173Z",
+          "emailVerifiedAt": "2013-03-12T08:20:26.700Z",
+          "phoneVerifiedAt": "1992-06-22T03:19:11.643Z"
+        },
+        "sessionId": "string"
+      }
+order: 1000

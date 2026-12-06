@@ -1,0 +1,14 @@
+$kind: http-request
+description: Public detail for a single published research item.
+url: "{{baseUrl}}/api/content/items/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Get a published research item.resources/examples
+order: 1000

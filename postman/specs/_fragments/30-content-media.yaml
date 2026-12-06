@@ -1,0 +1,1833 @@
+openapi: 3.1.0
+info:
+  title: "Okkhor API — Content & Media"
+  version: 0.1.0
+  description: >-
+    Content authoring and review, the episode catalog and editorial workspace, public
+    archive/unified search, the member library, media ingestion, HLS playlist delivery,
+    playback session issuance, the authenticated SSE stream, and watch progress. Routes
+    resolve an actor from the `okkhor_access` cookie and return the module's JSON envelope;
+    failures use the shared `{ error: { code, message } }` envelope.
+tags:
+  - name: Content
+    description: Research content items and the administrator review queue.
+  - name: Episodes
+    description: Episode catalog, editorial workspace, publishers, and review.
+  - name: Archive
+    description: Public archive search.
+  - name: Search
+    description: Authenticated unified search across research items and threads.
+  - name: Library
+    description: The member's saved research items.
+  - name: Media
+    description: Media ingestion batches, assets, and HLS manifest delivery.
+  - name: Playback
+    description: Playback session open, heartbeat, and release.
+  - name: Stream
+    description: The authenticated Server-Sent Events stream.
+  - name: Watch
+    description: Watch-progress telemetry.
+paths:
+  /api/content/items:
+    get:
+      tags: [Content]
+      summary: List published research items
+      description: >-
+        Public, paginated list of published research items, newest-published first. The
+        `cursor` is the opaque value from a previous response's `nextCursor`.
+      operationId: getContentItems
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of published research items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Content]
+      summary: Create a research item
+      description: >-
+        Authors create a draft or submit an item for review. On a `submitted` transition the
+        application may attach a generated summary; `title` and `abstract` are required.
+      operationId: postContentItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContentItemRequest'
+      responses:
+        '201':
+          description: The created item and, on submit, the generated summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemAuthoredResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}:
+    get:
+      tags: [Content]
+      summary: Get a published research item
+      description: Public detail for a single published research item.
+      operationId: getContentItem
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The published research item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Content]
+      summary: Edit a research item
+      description: >-
+        Author edit of a draft or a changes-requested item. An item in review or published
+        cannot be edited. `updatedAt` carries the optimistic-concurrency check.
+      operationId: patchContentItem
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateContentItemRequest'
+      responses:
+        '200':
+          description: The updated item and, on submit, the generated summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemAuthoredResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/reviews:
+    get:
+      tags: [Content]
+      summary: List research items for review
+      description: >-
+        Administrators only. Every item regardless of status, newest-edited first, optionally
+        narrowed to a single lifecycle `status`.
+      operationId: getContentReviews
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Narrow the queue to one lifecycle status.
+          schema:
+            type: string
+            enum: [draft, submitted, under_review, published, changes_requested]
+      responses:
+        '200':
+          description: The review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentReviewsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/reviews/{id}:
+    get:
+      tags: [Content]
+      summary: Get a research item for review
+      description: Administrators only. One item regardless of status.
+      operationId: getContentReview
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The research item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Content]
+      summary: Review a research item
+      description: >-
+        Administrator decision: claim (`under_review`), publish (`published`), or send back
+        (`changes_requested`). Publishing requires a Bangla summary and a DOI or source URL.
+      operationId: patchContentReview
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewContentItemRequest'
+      responses:
+        '200':
+          description: The reviewed item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes:
+    get:
+      tags: [Episodes]
+      summary: List published episodes
+      description: >-
+        Public catalog of published episodes, newest-published first. The staff-only editorial
+        brief and reviewer note are never exposed. `cursor` is the opaque `nextCursor` value.
+      operationId: getEpisodes
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of published episodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodesListResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Episodes]
+      summary: Create an episode
+      description: >-
+        Staff prepare a draft or submit an episode for review. `researchItemId`, `title`, and
+        `narrationLanguage` are required; the video fields may be filled during production.
+      operationId: postEpisodes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEpisodeRequest'
+      responses:
+        '201':
+          description: The created episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}:
+    get:
+      tags: [Episodes]
+      summary: Get a published episode
+      description: >-
+        Public detail for a published episode. `locked` is viewer-resolved; when the viewer may
+        not watch, the video fields are stripped from `episode`.
+      operationId: getEpisode
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The published episode and the viewer's lock state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Episodes]
+      summary: Edit an episode
+      description: >-
+        Staff edit of a draft or a changes-requested episode; publishing is a separate publisher
+        action. `updatedAt` carries the optimistic-concurrency check.
+      operationId: patchEpisode
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEpisodeRequest'
+      responses:
+        '200':
+          description: The updated episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/workspace:
+    get:
+      tags: [Episodes]
+      summary: List the episode workspace
+      description: Staff only. Every episode regardless of status, newest-edited first.
+      operationId: getEpisodesWorkspace
+      responses:
+        '200':
+          description: The editorial workspace list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeWorkspaceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/publishers:
+    post:
+      tags: [Episodes]
+      summary: Grant publishing permission
+      description: >-
+        Administrators only. Grants explicit publishing permission to the named user, recording
+        who granted it.
+      operationId: postEpisodesPublishers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantPublishingPermissionRequest'
+      responses:
+        '200':
+          description: The grant was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantPublishingPermissionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/reviews:
+    get:
+      tags: [Episodes]
+      summary: List episodes for review
+      description: >-
+        Publishers only. Every episode regardless of status, newest-edited first, optionally
+        narrowed to a single lifecycle `status`.
+      operationId: getEpisodesReviews
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Narrow the review queue to one lifecycle status.
+          schema:
+            type: string
+            enum: [draft, submitted, under_review, changes_requested, published]
+      responses:
+        '200':
+          description: The review queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeWorkspaceResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/reviews/{id}:
+    get:
+      tags: [Episodes]
+      summary: Get an episode for review
+      description: Publishers only. One episode regardless of status.
+      operationId: getEpisodeReview
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Episodes]
+      summary: Review an episode
+      description: >-
+        Publisher decision: claim (`under_review`), publish (`published`), or send back
+        (`changes_requested`). Publishing enforces the playable-video and editorial invariants.
+      operationId: patchEpisodeReview
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewEpisodeRequest'
+      responses:
+        '200':
+          description: The reviewed episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/archive/search:
+    get:
+      tags: [Archive]
+      summary: Search the public archive
+      description: >-
+        Public, read-only search over published research items only (`kind` is forced to
+        `research`). A blank parameter value is treated as absent.
+      operationId: getArchiveSearch
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search query; tokenized into lower-cased AND terms.
+          schema:
+            type: string
+        - name: tag
+          in: query
+          required: false
+          description: Restrict to items carrying this tag.
+          schema:
+            type: string
+        - name: author
+          in: query
+          required: false
+          description: Restrict to an author id.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: Result ordering.
+          schema:
+            type: string
+            enum: [relevance, newest]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of hits (clamped to 50).
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: The ranked search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/search:
+    get:
+      tags: [Search]
+      summary: Unified search
+      description: >-
+        Authenticated search across published research items and community threads. Requires a
+        valid session.
+      operationId: getSearch
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search query; required when present and non-blank.
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          description: Which corpora to search.
+          schema:
+            type: string
+            enum: [all, research, thread]
+        - name: tag
+          in: query
+          required: false
+          description: Restrict to research items carrying this tag.
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          description: Restrict to threads in this category.
+          schema:
+            type: string
+        - name: author
+          in: query
+          required: false
+          description: Restrict to an author id.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: Result ordering.
+          schema:
+            type: string
+            enum: [relevance, newest]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of hits (clamped to 50).
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: The ranked search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/library:
+    get:
+      tags: [Library]
+      summary: List the member's library
+      description: >-
+        The member's saved items, newest-saved first, each hydrated with the published research
+        item. Only saves that still resolve to a published item are returned.
+      operationId: getLibrary
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The member's saved items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/library/items:
+    post:
+      tags: [Library]
+      summary: Save a research item
+      description: >-
+        Saves a published research item for the member. Idempotent on `(userId, itemId)`: the
+        first save returns `201`, a repeat returns `200` with the stored save.
+      operationId: postLibraryItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveItemRequest'
+      responses:
+        '200':
+          description: The item was already saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryItemResponse'
+        '201':
+          description: The item was saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/library/items/{id}:
+    delete:
+      tags: [Library]
+      summary: Remove a saved item
+      description: >-
+        Removes a save by the research item id. Removing a save that does not exist is a no-op
+        that returns `removed: false`.
+      operationId: deleteLibraryItem
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether a save was removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryRemovedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/batches:
+    get:
+      tags: [Media]
+      summary: List media batches
+      description: Administrators only. Every batch, newest-created first, each with its asset counts.
+      operationId: getMediaBatches
+      responses:
+        '200':
+          description: The batch register.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBatchListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Media]
+      summary: Create a media batch
+      description: >-
+        Administrators only. Creates a batch and its pending assets and returns one presigned
+        upload ticket per file; the bytes go directly from the browser to object storage.
+      operationId: postMediaBatches
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMediaBatchRequest'
+      responses:
+        '201':
+          description: The created batch, its assets, and the presigned upload tickets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateMediaBatchResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/batches/{id}:
+    get:
+      tags: [Media]
+      summary: Get a media batch
+      description: Administrators only. One batch together with its assets.
+      operationId: getMediaBatch
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The batch and its assets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBatchDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags: [Media]
+      summary: Publish or discard a media batch
+      description: >-
+        Administrators only. The batch lifecycle decision: `published` accepts the uploaded
+        assets; `discarded` abandons the batch. `updatedAt` is the client's last-read value.
+      operationId: patchMediaBatch
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMediaBatchRequest'
+      responses:
+        '200':
+          description: The updated batch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBatchResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/assets/{id}:
+    patch:
+      tags: [Media]
+      summary: Correct a media asset mapping
+      description: >-
+        Administrators only. Corrects an asset's kind and/or tags while its batch is still a
+        draft. At least one of `kind` or `tags` must be provided.
+      operationId: patchMediaAsset
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMediaAssetRequest'
+      responses:
+        '200':
+          description: The updated asset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAssetResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/assets/{id}/upload-url:
+    post:
+      tags: [Media]
+      summary: Re-issue an asset upload URL
+      description: >-
+        Administrators only. Re-issues the presigned `PUT` for an asset whose upload stalled or
+        failed, so the browser can retry without starting a new batch.
+      operationId: postMediaAssetUploadUrl
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: A fresh presigned upload ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaUploadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/assets/{id}/complete:
+    post:
+      tags: [Media]
+      summary: Complete a media asset upload
+      description: >-
+        Administrators only. The service reads the object back from storage and marks the asset
+        `uploaded` (or `failed`).
+      operationId: postMediaAssetComplete
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The verified asset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAssetResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/hls/{episodeId}/master.m3u8:
+    get:
+      tags: [Media]
+      summary: Get the HLS master playlist
+      description: >-
+        Membership-checked master-playlist broker. Returns an HLS playlist whose variant entries
+        point at the gated variant route. No session is required for a free episode; a
+        members-only episode returns `403` to a viewer without active access. Failures are plain
+        text, not JSON.
+      operationId: getMediaHlsMaster
+      security: []
+      parameters:
+        - name: episodeId
+          in: path
+          required: true
+          description: The published episode id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The rewritten HLS master playlist.
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        '403':
+          description: An active membership is required to watch this episode.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: The playlist or episode was not found.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Video delivery is temporarily unavailable.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/media/hls/{episodeId}/{rendition}/index.m3u8:
+    get:
+      tags: [Media]
+      summary: Get an HLS variant playlist
+      description: >-
+        Membership-checked variant-playlist broker. Rewrites every relative segment URI into a
+        short-lived signed object-storage URL. No session is required for a free episode; a
+        members-only episode returns `403`. Failures are plain text, not JSON.
+      operationId: getMediaHlsVariant
+      security: []
+      parameters:
+        - name: episodeId
+          in: path
+          required: true
+          description: The published episode id.
+          schema:
+            type: string
+        - name: rendition
+          in: path
+          required: true
+          description: The rendition key (e.g. a quality ladder entry).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The rewritten HLS variant playlist.
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        '403':
+          description: An active membership is required to watch this episode.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: The playlist or episode was not found.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Video delivery is temporarily unavailable.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/playback/stream:
+    post:
+      tags: [Playback]
+      summary: Open or heartbeat a playback stream
+      description: >-
+        Authenticated. A body naming only `episodeId` opens a stream after the device-type and
+        concurrency gates; a body that also names `streamId` refreshes that stream's heartbeat
+        (`200`). Opening returns `201`. A refused gate returns a `denied` body.
+      operationId: postPlaybackStream
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenPlaybackStreamRequest'
+      responses:
+        '200':
+          description: The stream heartbeat was refreshed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackStreamOpenResponse'
+        '201':
+          description: A stream was opened.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackStreamOpenResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Playback was refused (not a member, or the device type is not allowed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackDeniedResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Playback was refused because the concurrency limit was reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackDeniedResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/playback/stream/{id}:
+    delete:
+      tags: [Playback]
+      summary: Release a playback stream
+      description: >-
+        Authenticated. Releases a stream on stop/unload. Idempotent: an already-closed stream
+        returns `released: false`.
+      operationId: deletePlaybackStream
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether an open stream was released.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaybackStreamReleasedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/stream/events:
+    get:
+      tags: [Stream]
+      summary: Subscribe to the member event stream
+      description: >-
+        Authenticated Server-Sent Events stream. Each connection subscribes to the caller's own
+        channel; the browser re-fetches authoritative state on reconnect, so events are hints
+        rather than a replayable log. Returns `text/event-stream`.
+      operationId: getStreamEvents
+      responses:
+        '200':
+          description: An open Server-Sent Events stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/watch/progress:
+    post:
+      tags: [Watch]
+      summary: Record watch progress
+      description: >-
+        Authenticated. Records the member's resume state for a published episode. Idempotent
+        upsert on `(userId, episodeId)`; completion, once set, is sticky.
+      operationId: postWatchProgress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordWatchProgressRequest'
+      responses:
+        '200':
+          description: The stored watch-progress record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProgressResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  securitySchemes:
+    accessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_access
+      description: >-
+        HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
+        cookie jar carries it across requests within a run.
+  schemas:
+    SummaryResult:
+      type: object
+      required: [summaryEn, summaryBn]
+      properties:
+        summaryEn:
+          type: string
+          description: The transient English summary preview; never persisted.
+        summaryBn:
+          type: string
+          description: The Bangla plain-language summary; the persisted value.
+    ContentItem:
+      type: object
+      required:
+        [id, title, abstract, summaryBn, sourceLanguage, tags, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        abstract:
+          type: string
+        summaryBn:
+          type: string
+        sourceLanguage:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [draft, submitted, under_review, published, changes_requested]
+        sourceUrl:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        paperDoi:
+          type: string
+        paperAuthors:
+          type: array
+          items:
+            type: string
+        paperVenue:
+          type: string
+        paperYear:
+          type: integer
+        paperPdfAssetId:
+          type: string
+        paperPdfRedistributionAllowed:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+        authorId:
+          type: string
+        updatedBy:
+          type: string
+        reviewNote:
+          type: string
+        reviewedBy:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ContentItemsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentItem'
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; absent on the last page.
+    ContentItemResponse:
+      type: object
+      required: [item]
+      properties:
+        item:
+          $ref: '#/components/schemas/ContentItem'
+    ContentItemAuthoredResponse:
+      type: object
+      required: [item]
+      properties:
+        item:
+          $ref: '#/components/schemas/ContentItem'
+        summary:
+          $ref: '#/components/schemas/SummaryResult'
+          description: Present only when the write submitted the item and generated a summary.
+    ContentReviewsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentItem'
+    CreateContentItemRequest:
+      type: object
+      required: [title, abstract]
+      properties:
+        title:
+          type: string
+        abstract:
+          type: string
+        summaryBn:
+          type: string
+        sourceLanguage:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        sourceUrl:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        paperDoi:
+          type: string
+        paperAuthors:
+          type: array
+          items:
+            type: string
+        paperVenue:
+          type: string
+        paperYear:
+          type: integer
+        paperPdfAssetId:
+          type: string
+        paperPdfRedistributionAllowed:
+          type: boolean
+        status:
+          type: string
+          enum: [draft, submitted]
+          description: Authoring status; publishing is an administrator decision.
+    UpdateContentItemRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        abstract:
+          type: string
+        summaryBn:
+          type: string
+        sourceLanguage:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        sourceUrl:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        paperDoi:
+          type: string
+        paperAuthors:
+          type: array
+          items:
+            type: string
+        paperVenue:
+          type: string
+        paperYear:
+          type: integer
+        paperPdfAssetId:
+          type: string
+        paperPdfRedistributionAllowed:
+          type: boolean
+        status:
+          type: string
+          enum: [draft, submitted]
+        updatedAt:
+          type: string
+          description: The value the client last read, for the optimistic-concurrency check.
+    ReviewContentItemRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [under_review, published, changes_requested]
+        reviewNote:
+          type: string
+        updatedAt:
+          type: string
+    EpisodeCaptionTrack:
+      type: object
+      required: [language]
+      properties:
+        language:
+          type: string
+          enum: [bn, en]
+        assetId:
+          type: string
+        providerReference:
+          type: string
+    Episode:
+      type: object
+      required:
+        [id, researchItemId, title, narrationLanguage, accessLevel, status, captionTracks, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        researchItemId:
+          type: string
+        title:
+          type: string
+        narrationLanguage:
+          type: string
+          enum: [bn, en]
+        videoProvider:
+          type: string
+        videoReference:
+          type: string
+        durationSeconds:
+          type: integer
+        accessLevel:
+          type: string
+          enum: [free, members_only]
+        status:
+          type: string
+          enum: [draft, submitted, under_review, changes_requested, published]
+        discipline:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        editorialBrief:
+          type: string
+          description: Staff-facing brief; never exposed on the public projection.
+        coverAssetId:
+          type: string
+        captionTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/EpisodeCaptionTrack'
+        approvedBy:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewNote:
+          type: string
+          description: Reviewer note; never exposed on the public projection.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EpisodesListResponse:
+      type: object
+      required: [episodes]
+      properties:
+        episodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Episode'
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; absent on the last page.
+    EpisodeResponse:
+      type: object
+      required: [episode]
+      properties:
+        episode:
+          $ref: '#/components/schemas/Episode'
+    EpisodeDetailResponse:
+      type: object
+      required: [episode, locked]
+      properties:
+        episode:
+          $ref: '#/components/schemas/Episode'
+        locked:
+          type: boolean
+          description: True when the viewer may not watch, in which case the video fields are stripped.
+    EpisodeWorkspaceResponse:
+      type: object
+      required: [episodes]
+      properties:
+        episodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Episode'
+    CreateEpisodeRequest:
+      type: object
+      required: [researchItemId, title, narrationLanguage]
+      properties:
+        researchItemId:
+          type: string
+        title:
+          type: string
+        narrationLanguage:
+          type: string
+          enum: [bn, en]
+        accessLevel:
+          type: string
+          enum: [free, members_only]
+        videoProvider:
+          type: string
+        videoReference:
+          type: string
+        durationSeconds:
+          type: integer
+          minimum: 1
+        discipline:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        editorialBrief:
+          type: string
+        coverAssetId:
+          type: string
+        captionTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/EpisodeCaptionTrack'
+        status:
+          type: string
+          enum: [draft, submitted]
+    UpdateEpisodeRequest:
+      type: object
+      properties:
+        researchItemId:
+          type: string
+        title:
+          type: string
+        narrationLanguage:
+          type: string
+          enum: [bn, en]
+        accessLevel:
+          type: string
+          enum: [free, members_only]
+        videoProvider:
+          type: string
+        videoReference:
+          type: string
+        durationSeconds:
+          type: integer
+          minimum: 1
+        discipline:
+          type: string
+        notesEn:
+          type: string
+        notesBn:
+          type: string
+        editorialBrief:
+          type: string
+        coverAssetId:
+          type: string
+        captionTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/EpisodeCaptionTrack'
+        status:
+          type: string
+          enum: [draft, submitted]
+        updatedAt:
+          type: string
+          description: The value the client last read, for the optimistic-concurrency check.
+    ReviewEpisodeRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [under_review, published, changes_requested]
+        reviewNote:
+          type: string
+        updatedAt:
+          type: string
+    GrantPublishingPermissionRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+    GrantPublishingPermissionResponse:
+      type: object
+      required: [granted]
+      properties:
+        granted:
+          type: boolean
+    SearchHit:
+      type: object
+      required: [kind, id, title, excerpt, tags, createdAt, href, score]
+      properties:
+        kind:
+          type: string
+          enum: [research, thread]
+        id:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        authorId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        href:
+          type: string
+        score:
+          type: number
+    SearchResponse:
+      type: object
+      required: [hits, total]
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHit'
+        total:
+          type: integer
+          description: Pre-truncation match count.
+    SavedItem:
+      type: object
+      required: [userId, itemId, savedAt]
+      properties:
+        userId:
+          type: string
+        itemId:
+          type: string
+        savedAt:
+          type: string
+          format: date-time
+    LibraryEntry:
+      type: object
+      required: [item, savedAt]
+      properties:
+        item:
+          $ref: '#/components/schemas/ContentItem'
+        savedAt:
+          type: string
+          format: date-time
+    LibraryListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryEntry'
+        total:
+          type: integer
+    LibraryItemResponse:
+      type: object
+      required: [item]
+      properties:
+        item:
+          $ref: '#/components/schemas/SavedItem'
+    LibraryRemovedResponse:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          type: boolean
+    SaveItemRequest:
+      type: object
+      required: [itemId]
+      properties:
+        itemId:
+          type: string
+          description: The published research item to save.
+    MediaBatch:
+      type: object
+      required: [id, ownerId, label, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        ownerId:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, discarded]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+    MediaBatchSummary:
+      allOf:
+        - $ref: '#/components/schemas/MediaBatch'
+        - type: object
+          required: [assetCount, uploadedCount]
+          properties:
+            assetCount:
+              type: integer
+            uploadedCount:
+              type: integer
+    MediaAsset:
+      type: object
+      required:
+        [id, batchId, filename, contentType, sizeBytes, objectKey, kind, tags, status, createdAt]
+      properties:
+        id:
+          type: string
+        batchId:
+          type: string
+        filename:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+        objectKey:
+          type: string
+        kind:
+          type: string
+          enum: [video, document, image, archive, other]
+        tags:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [pending, uploaded, failed]
+        createdAt:
+          type: string
+          format: date-time
+        uploadedAt:
+          type: string
+          format: date-time
+    MediaUploadTicket:
+      type: object
+      required: [assetId, objectKey, uploadUrl, expiresIn, contentDisposition]
+      properties:
+        assetId:
+          type: string
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: integer
+        contentDisposition:
+          type: string
+          description: The exact Content-Disposition the browser must send with the PUT.
+    MediaFileInput:
+      type: object
+      required: [filename, contentType, sizeBytes]
+      properties:
+        filename:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+    MediaBatchListResponse:
+      type: object
+      required: [batches]
+      properties:
+        batches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaBatchSummary'
+    CreateMediaBatchRequest:
+      type: object
+      required: [files]
+      properties:
+        label:
+          type: string
+        files:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MediaFileInput'
+    CreateMediaBatchResponse:
+      type: object
+      required: [batch, assets, uploads]
+      properties:
+        batch:
+          $ref: '#/components/schemas/MediaBatch'
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAsset'
+        uploads:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaUploadTicket'
+    MediaBatchDetailResponse:
+      type: object
+      required: [batch, assets]
+      properties:
+        batch:
+          $ref: '#/components/schemas/MediaBatch'
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaAsset'
+    MediaBatchResponse:
+      type: object
+      required: [batch]
+      properties:
+        batch:
+          $ref: '#/components/schemas/MediaBatch'
+    MediaAssetResponse:
+      type: object
+      required: [asset]
+      properties:
+        asset:
+          $ref: '#/components/schemas/MediaAsset'
+    MediaUploadResponse:
+      type: object
+      required: [upload]
+      properties:
+        upload:
+          $ref: '#/components/schemas/MediaUploadTicket'
+    UpdateMediaBatchRequest:
+      type: object
+      required: [status, updatedAt]
+      properties:
+        status:
+          type: string
+          enum: [published, discarded]
+        updatedAt:
+          type: string
+          description: The batch's last-read updatedAt.
+    UpdateMediaAssetRequest:
+      type: object
+      description: At least one of kind or tags is required.
+      properties:
+        kind:
+          type: string
+          enum: [video, document, image, archive, other]
+        tags:
+          type: array
+          items:
+            type: string
+    PlaybackStreamRecord:
+      type: object
+      required: [id, userId, startedAt, lastHeartbeatAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        deviceId:
+          type: string
+        episodeId:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        lastHeartbeatAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+    OpenPlaybackStreamRequest:
+      type: object
+      required: [episodeId]
+      properties:
+        episodeId:
+          type: string
+        deviceId:
+          type: string
+          description: Ignored by the server; the device is taken from the cookie.
+        streamId:
+          type: string
+          description: Present on a heartbeat, to refresh this stream instead of opening a new one.
+    PlaybackStreamOpenResponse:
+      type: object
+      required: [streamId]
+      properties:
+        streamId:
+          type: string
+    PlaybackDeniedResponse:
+      type: object
+      required: [denied]
+      properties:
+        denied:
+          type: string
+          enum: [not_member, device_type, concurrency, device_limit]
+        upgradeTo:
+          type: string
+          description: The next tier up, the target of a "change plan" CTA.
+        activeStreams:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaybackStreamRecord'
+    PlaybackStreamReleasedResponse:
+      type: object
+      required: [released]
+      properties:
+        released:
+          type: boolean
+    WatchProgressRecord:
+      type: object
+      required: [userId, episodeId, positionSeconds, updatedAt]
+      properties:
+        userId:
+          type: string
+        episodeId:
+          type: string
+        positionSeconds:
+          type: integer
+        completedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    WatchProgressResponse:
+      type: object
+      required: [progress]
+      properties:
+        progress:
+          $ref: '#/components/schemas/WatchProgressRecord'
+    RecordWatchProgressRequest:
+      type: object
+      required: [episodeId, positionSeconds]
+      properties:
+        episodeId:
+          type: string
+        positionSeconds:
+          type: number
+          minimum: 0
+        completed:
+          type: boolean

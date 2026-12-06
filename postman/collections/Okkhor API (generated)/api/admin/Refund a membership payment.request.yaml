@@ -1,0 +1,22 @@
+$kind: http-request
+description: Administrator only. Refunds one `confirmed` membership payment at the gateway and records it as `refunded`; `revokeAccess` additionally ends the member's access window. Only a confirmed payment with a gateway id can be refunded (400 otherwise).
+url: "{{baseUrl}}/api/admin/membership-payments/:id/refund"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "reason": "string",
+      "revokeAccess": false
+    }
+settings: {}
+examples: ./.resources/Refund a membership payment.resources/examples
+order: 4000

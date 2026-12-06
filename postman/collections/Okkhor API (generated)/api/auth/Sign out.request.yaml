@@ -1,0 +1,9 @@
+$kind: http-request
+description: "Revokes the refresh-token family behind the `okkhor_refresh` cookie and clears the `okkhor_access` and `okkhor_refresh` cookies. Idempotent: it still returns success when the refresh token is absent or already invalid."
+url: "{{baseUrl}}/api/auth/logout"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Sign out.resources/examples
+order: 3000

@@ -1,0 +1,14 @@
+$kind: http-request
+description: Host or administrator only. Idempotent — cancelling an already-cancelled session returns it unchanged.
+url: "{{baseUrl}}/api/sessions/:id/cancel"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Cancel a research session.resources/examples
+order: 3000

@@ -1,0 +1,35 @@
+$kind: http-example
+name: The request conflicts with current state.
+request:
+  url: "{{baseUrl}}/api/payments/webhooks/:provider"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: provider
+      value: string
+      disabled: false
+      description: (Required) The payment provider, e.g. `bkash`, `sslcommerz`, or `stripe`.
+  body:
+    type: urlencoded
+    content:
+      key_0: string
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 3000

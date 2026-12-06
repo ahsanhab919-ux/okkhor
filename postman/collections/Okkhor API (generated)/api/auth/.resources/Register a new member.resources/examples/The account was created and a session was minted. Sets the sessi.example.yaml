@@ -1,0 +1,54 @@
+$kind: http-example
+name: The account was created and a session was minted. Sets the session (and device) cookies.
+request:
+  url: "{{baseUrl}}/api/auth/register"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "CfQUXf@IxqqYJssxhTOKfB.rcc",
+        "displayName": "string",
+        "password": "stringstring",
+        "phoneNumber": "string",
+        "locale": "bn-BD"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "string",
+          "email": "2P7l8WD61H@VR.og",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "admin",
+            "scholar"
+          ],
+          "createdAt": "2011-07-31T03:35:23.553Z",
+          "updatedAt": "1967-12-26T00:37:24.073Z",
+          "passwordUpdatedAt": "1950-04-15T23:25:57.448Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "1981-08-12T22:25:25.108Z",
+          "emailVerifiedAt": "1983-01-25T23:06:56.223Z",
+          "phoneVerifiedAt": "1985-05-20T00:27:30.404Z"
+        },
+        "tokenMeta": {
+          "accessExpiresAt": "1997-11-12T03:34:59.699Z",
+          "refreshExpiresAt": "1962-11-22T12:00:44.965Z"
+        }
+      }
+order: 1000

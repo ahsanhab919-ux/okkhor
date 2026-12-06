@@ -1,0 +1,16 @@
+$kind: http-request
+description: Administrator only. Redeems a single-use recovery code when the authenticator is unavailable. The account is bound by the signed `okkhor_admin_totp` handle cookie; on success the code is consumed, the handle is cleared, and the session and device cookies are set. On the fifth wrong code the handle is burned.
+url: "{{baseUrl}}/api/auth/admin/recovery"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "string"
+    }
+settings: {}
+examples: ./.resources/Redeem an administrator recovery code.resources/examples
+order: 2000

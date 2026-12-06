@@ -1,0 +1,19 @@
+$kind: http-request
+description: Records a member's report of a thread or reply. Role-free and idempotent per member per item; an unknown or hidden target is a 404. Requires an authenticated member.
+url: "{{baseUrl}}/api/community/reports"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "targetType": "thread",
+      "targetId": "string",
+      "reason": "harassment",
+      "detail": "string"
+    }
+settings: {}
+examples: ./.resources/Report a thread or reply.resources/examples
+order: 2000

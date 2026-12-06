@@ -1,0 +1,9 @@
+$kind: http-request
+description: The caller's unread notification count for the sidebar badge. Requires an authenticated member.
+url: "{{baseUrl}}/api/notifications/unread-count"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Get the unread count.resources/examples
+order: 4000

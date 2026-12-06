@@ -1,0 +1,25 @@
+$kind: http-request
+description: Host or administrator only. Edits the mutable fields; editing a cancelled session or setting a past `scheduledAt` is a 400, a non-host non-admin 403.
+url: "{{baseUrl}}/api/sessions/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "description": "string",
+      "scheduledAt": "string",
+      "durationMinutes": 2573,
+      "location": "string"
+    }
+settings: {}
+examples: ./.resources/Edit a research session.resources/examples
+order: 2000

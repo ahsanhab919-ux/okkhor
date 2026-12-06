@@ -1,0 +1,16 @@
+$kind: http-request
+description: Confirms the emailed/SMS `login_stepup` code. The account is bound by the signed `okkhor_stepup` handle cookie, never the body. On success the session and device cookies are set and the `okkhor_stepup` cookie is cleared; on the fifth wrong code the handle is burned (`okkhor_stepup` cleared), forcing a fresh sign-in.
+url: "{{baseUrl}}/api/auth/login/step-up"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "923321"
+    }
+settings: {}
+examples: ./.resources/Confirm a sign-in step-up code.resources/examples
+order: 1000

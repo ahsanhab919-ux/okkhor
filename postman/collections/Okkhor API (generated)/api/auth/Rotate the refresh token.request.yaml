@@ -1,0 +1,9 @@
+$kind: http-request
+description: Rotates the refresh-token pair behind the `okkhor_refresh` cookie. The token is verified first, then the new pair is minted in the same family; a concurrent refresh within the grace window is treated as a benign retry. On success the session cookies are re-set; on any failure the session cookies are cleared.
+url: "{{baseUrl}}/api/auth/refresh"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Rotate the refresh token.resources/examples
+order: 4000

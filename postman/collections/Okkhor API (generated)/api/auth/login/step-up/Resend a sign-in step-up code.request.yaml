@@ -1,0 +1,9 @@
+$kind: http-request
+description: Re-issues and re-delivers the pending `login_stepup` code. The account is taken from the signed `okkhor_stepup` handle cookie, not the body. No request body. Public.
+url: "{{baseUrl}}/api/auth/login/step-up/request"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Resend a sign-in step-up code.resources/examples
+order: 2000

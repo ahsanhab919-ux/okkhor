@@ -1,0 +1,13 @@
+$kind: collection
+description: "Okkhor backend HTTP API (Next.js App Router route handlers). Application-layer authorization is authoritative (ADR-011): each route resolves an actor from the `okkhor_access` cookie and re-asserts role predicates. Failures use a shared envelope `{ error: { code, message } }`."
+variables:
+  baseUrl: http://localhost:3000
+  apiKey: ""
+auth:
+  - id: 2d92119b-6ce1-4f45-a136-275537648d83
+    type: apikey
+    name: Session cookie (okkhor_access)
+    credentials:
+      key: Cookie
+      value: "okkhor_access={{apiKey}}"
+      in: header

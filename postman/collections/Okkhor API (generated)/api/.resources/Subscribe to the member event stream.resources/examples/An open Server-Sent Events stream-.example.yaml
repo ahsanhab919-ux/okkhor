@@ -1,0 +1,23 @@
+$kind: http-example
+name: An open Server-Sent Events stream.
+request:
+  url: "{{baseUrl}}/api/stream/events"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: text/event-stream
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/event-stream
+  body:
+    type: text
+    content: string
+order: 1000

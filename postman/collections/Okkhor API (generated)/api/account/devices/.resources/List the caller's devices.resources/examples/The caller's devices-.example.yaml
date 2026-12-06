@@ -1,0 +1,45 @@
+$kind: http-example
+name: The caller's devices.
+request:
+  url: "{{baseUrl}}/api/account/devices"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "devices": [
+          {
+            "id": "string",
+            "name": "string",
+            "deviceType": "phone",
+            "firstSeenAt": "1958-01-07T11:54:12.250Z",
+            "lastSeenAt": "1969-04-05T09:57:05.426Z",
+            "isCurrent": true,
+            "lastIp": "string"
+          },
+          {
+            "id": "string",
+            "name": "string",
+            "deviceType": "phone",
+            "firstSeenAt": "1954-09-19T00:39:31.972Z",
+            "lastSeenAt": "1973-11-14T16:11:24.725Z",
+            "isCurrent": true,
+            "lastIp": "string"
+          }
+        ]
+      }
+order: 1000

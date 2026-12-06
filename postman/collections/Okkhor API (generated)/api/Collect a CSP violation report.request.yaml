@@ -1,0 +1,19 @@
+$kind: http-request
+description: 'A public, log-only collector for Content-Security-Policy violations. Accepts either the legacy `report-uri` body ({ "csp-report": { ... } }, `application/csp-report`) or the Reporting API array (`application/reports+json`). The body is bounded and parsed best-effort; the endpoint never throws and always answers 204.'
+url: "{{baseUrl}}/api/csp-report"
+method: POST
+headers:
+  Content-Type: application/csp-report
+body:
+  type: text
+  content: |-
+    {
+      "csp-report": {
+        "key_0": false
+      },
+      "key_0": 6888.182517141104,
+      "key_1": "string"
+    }
+settings: {}
+examples: ./.resources/Collect a CSP violation report.resources/examples
+order: 19000

@@ -1,0 +1,32 @@
+$kind: http-example
+name: The neutral reset-request acknowledgement.
+request:
+  url: "{{baseUrl}}/api/auth/password-reset/request"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "zygNInny8d-TBmU@l.ljhl"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "accepted": false,
+        "message": "string",
+        "resetTokenPreview": "string",
+        "expiresAt": "2008-02-13T05:00:34.250Z"
+      }
+order: 1000

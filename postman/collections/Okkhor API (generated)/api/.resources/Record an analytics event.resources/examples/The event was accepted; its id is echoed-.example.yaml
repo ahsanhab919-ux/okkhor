@@ -1,0 +1,37 @@
+$kind: http-example
+name: The event was accepted; its id is echoed.
+request:
+  url: "{{baseUrl}}/api/analytics/events"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "resume_success",
+        "sessionId": "string",
+        "episodeId": "string",
+        "properties": {
+          "key_0": false
+        },
+        "occurredAt": "string"
+      }
+response:
+  statusCode: 202
+  statusText: Accepted
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "event": {
+          "id": "string"
+        }
+      }
+order: 1000

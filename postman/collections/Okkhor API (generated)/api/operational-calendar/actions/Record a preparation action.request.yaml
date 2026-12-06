@@ -1,0 +1,18 @@
+$kind: http-request
+description: Administrator only. Records a human-confirmed, reversible preparation action against an event; the platform records it but never performs it. An unknown event id is a 404.
+url: "{{baseUrl}}/api/operational-calendar/actions"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "eventId": "string",
+      "kind": "reduce_background_jobs",
+      "note": "string"
+    }
+settings: {}
+examples: ./.resources/Record a preparation action.resources/examples
+order: 2000

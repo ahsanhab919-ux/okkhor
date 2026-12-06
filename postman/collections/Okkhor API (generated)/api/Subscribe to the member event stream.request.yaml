@@ -1,0 +1,9 @@
+$kind: http-request
+description: Authenticated Server-Sent Events stream. Each connection subscribes to the caller's own channel; the browser re-fetches authoritative state on reconnect, so events are hints rather than a replayable log. Returns `text/event-stream`.
+url: "{{baseUrl}}/api/stream/events"
+method: GET
+headers:
+  Accept: text/event-stream
+settings: {}
+examples: ./.resources/Subscribe to the member event stream.resources/examples
+order: 11000

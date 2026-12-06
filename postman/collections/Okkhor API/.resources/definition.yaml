@@ -1,0 +1,9 @@
+$kind: collection
+name: Okkhor API
+description: >-
+  Anonymous API-gate smoke suite for Okkhor. Verifies the public read surface
+  returns 200 and that member-scoped routes reject an unauthenticated caller
+  with 401 (ADR-011: application-layer authorization is authoritative).
+variables:
+  - key: base_url
+    value: 'https://qa.okkhor.io'

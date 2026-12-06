@@ -1,0 +1,53 @@
+$kind: http-example
+name: The refunded payment.
+request:
+  url: "{{baseUrl}}/api/admin/membership-payments/:id/refund"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "reason": "string",
+        "revokeAccess": false
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "payment": {
+          "id": "string",
+          "userId": "string",
+          "provider": "string",
+          "amountMinor": 2434,
+          "currency": "string",
+          "status": "refunded",
+          "createdAt": "2022-02-15T13:50:07.873Z",
+          "updatedAt": "2008-11-26T07:43:35.898Z",
+          "providerReference": "string",
+          "planCode": "string",
+          "accessDays": 2466,
+          "confirmedAt": "1957-01-06T10:29:38.186Z",
+          "accessAppliedAt": "1952-07-29T04:43:46.359Z",
+          "gatewayPaymentId": "string",
+          "gatewayTrxId": "string",
+          "refundedAt": "1961-07-01T18:04:26.610Z",
+          "refundReference": "string"
+        }
+      }
+order: 1000

@@ -1,0 +1,4 @@
+workflows:
+  syncSpecToCollection:
+    - spec: ../postman/specs/okkhor-api.openapi.yaml
+      collection: ../postman/collections/Okkhor API (generated)

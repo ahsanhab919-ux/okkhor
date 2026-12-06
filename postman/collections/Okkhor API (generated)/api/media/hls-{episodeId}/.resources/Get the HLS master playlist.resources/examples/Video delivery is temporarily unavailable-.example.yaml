@@ -1,0 +1,28 @@
+$kind: http-example
+name: Video delivery is temporarily unavailable.
+request:
+  url: "{{baseUrl}}/api/media/hls/:episodeId/master.m3u8"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: text/plain
+  pathVariables:
+    - key: episodeId
+      value: string
+      disabled: false
+      description: (Required) The published episode id.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: string
+order: 4000

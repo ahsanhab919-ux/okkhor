@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Redeems the acting member's `email_verify` code, stamps the email verified, and rotates the caller's session **within its family** so the new access token carries `emailVerified: true`. The account comes from the session, never the body. On success the session cookies are re-set. Public."
+url: "{{baseUrl}}/api/auth/verify-email/confirm"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "476186"
+    }
+settings: {}
+examples: ./.resources/Confirm the email-verification code.resources/examples
+order: 2000

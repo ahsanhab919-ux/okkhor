@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API — Health
+  version: 0.1.0
+tags:
+  - name: Health
+    description: Liveness and readiness probes. Public.
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: >-
+        Reports static runtime metadata. Always 200 while the process is serving;
+        performs no dependency check.
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeStatus'
+  /api/health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: >-
+        Verifies PostgreSQL connectivity (and reports an advisory object-storage
+        sub-signal). Returns 503 when the database is unreachable or, in
+        production, unconfigured so orchestrators do not route to an unhealthy
+        instance.
+      operationId: getHealthReady
+      security: []
+      responses:
+        '200':
+          description: Dependencies are reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessStatus'
+        '503':
+          description: The database is unreachable or unconfigured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessStatus'
+components:
+  schemas:
+    RuntimeStatus:
+      type: object
+      required: [name, status, architecture, defaultLocale, summary, timestamp]
+      properties:
+        name:
+          type: string
+          examples: [Okkhor]
+        status:
+          type: string
+          const: ok
+        architecture:
+          type: string
+          examples: [modular-monolith]
+        defaultLocale:
+          type: string
+          examples: [bn-BD]
+        summary:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ReadinessStatus:
+      type: object
+      required: [status, database, delivery, checkedAt]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        database:
+          type: string
+          enum: [connected, unreachable, unconfigured, memory]
+        delivery:
+          type: string
+          enum: [ok, degraded]
+          description: Advisory object-storage sub-signal; never fails readiness on its own.
+        checkedAt:
+          type: string
+          format: date-time

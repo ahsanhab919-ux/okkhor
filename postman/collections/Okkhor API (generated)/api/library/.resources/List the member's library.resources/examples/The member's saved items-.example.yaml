@@ -1,0 +1,190 @@
+$kind: http-example
+name: The member's saved items.
+request:
+  url: "{{baseUrl}}/api/library?limit=5899"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "5899"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "item": {
+              "id": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "title": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "abstract": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "summaryBn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "sourceLanguage": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "tags": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "status": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "createdAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "updatedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "sourceUrl": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notesEn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notesBn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperDoi": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperAuthors": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperVenue": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperYear": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperPdfAssetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperPdfRedistributionAllowed": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "publishedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "authorId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "updatedBy": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewNote": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewedBy": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "submittedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "savedAt": "2019-02-05T17:56:26.306Z"
+          },
+          {
+            "item": {
+              "id": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "title": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "abstract": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "summaryBn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "sourceLanguage": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "tags": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "status": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "createdAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "updatedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "sourceUrl": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notesEn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notesBn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperDoi": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperAuthors": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperVenue": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperYear": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperPdfAssetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paperPdfRedistributionAllowed": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "publishedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "authorId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "updatedBy": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewNote": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewedBy": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "submittedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reviewedAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "savedAt": "1985-01-28T21:47:39.361Z"
+          }
+        ],
+        "total": 9916
+      }
+order: 1000

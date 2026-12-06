@@ -1,0 +1,51 @@
+$kind: http-example
+name: The updated session.
+request:
+  url: "{{baseUrl}}/api/sessions/:id"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "description": "string",
+        "scheduledAt": "string",
+        "durationMinutes": 2573,
+        "location": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "session": {
+          "id": "string",
+          "hostId": "string",
+          "researchItemId": "string",
+          "title": "string",
+          "description": "string",
+          "scheduledAt": "1960-06-17T07:23:19.884Z",
+          "durationMinutes": 3868,
+          "location": "string",
+          "status": "scheduled",
+          "createdAt": "2015-01-06T05:42:28.577Z",
+          "updatedAt": "1998-08-30T02:25:23.943Z",
+          "cancelledAt": "1988-07-21T09:58:30.539Z"
+        }
+      }
+order: 1000

@@ -1,0 +1,23 @@
+$kind: http-request
+description: Administrator only. Approves or rejects one submitted application; approval grants the `scholar` role (idempotent) and notifies the applicant. Only a submitted application can be decided (409 otherwise).
+url: "{{baseUrl}}/api/verification/applications/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "rejected",
+      "reviewNote": "string",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Decide a verification application.resources/examples
+order: 2000

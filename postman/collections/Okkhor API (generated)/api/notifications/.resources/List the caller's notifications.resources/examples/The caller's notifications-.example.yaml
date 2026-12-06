@@ -1,0 +1,78 @@
+$kind: http-example
+name: The caller's notifications.
+request:
+  url: "{{baseUrl}}/api/notifications?limit=5899"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "5899"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "notifications": [
+          {
+            "id": "string",
+            "recipientId": "string",
+            "type": "session_confirmed",
+            "title": "string",
+            "body": "string",
+            "href": "string",
+            "dedupeKey": "string",
+            "createdAt": "1977-04-06T03:39:57.518Z",
+            "params": {
+              "key_0": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "key_1": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "key_2": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "key_3": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "category": "announcement",
+            "readAt": "1947-01-14T23:15:39.578Z"
+          },
+          {
+            "id": "string",
+            "recipientId": "string",
+            "type": "verification_rejected",
+            "title": "string",
+            "body": "string",
+            "href": "string",
+            "dedupeKey": "string",
+            "createdAt": "2009-08-23T17:27:39.051Z",
+            "params": {
+              "key_0": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "key_1": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "key_2": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "category": "content",
+            "readAt": "1982-06-14T02:02:11.815Z"
+          }
+        ]
+      }
+order: 1000

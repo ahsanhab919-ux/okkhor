@@ -1,0 +1,17 @@
+$kind: http-request
+description: Advances an announcement to `draft` or `published`. Publishing fans out one notification per recipient of its segment after the write commits. Administrator-only; a non-administrator receives 403.
+url: "{{baseUrl}}/api/communications"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "string",
+      "status": "published"
+    }
+settings: {}
+examples: ./.resources/Set an announcement's status.resources/examples
+order: 2000

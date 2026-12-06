@@ -1,0 +1,14 @@
+$kind: http-request
+description: The member's saved items, newest-saved first, each hydrated with the published research item. Only saves that still resolve to a published item are returned.
+url: "{{baseUrl}}/api/library?limit=5899"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of items to return.
+settings: {}
+examples: ./.resources/List the member's library.resources/examples
+order: 1000

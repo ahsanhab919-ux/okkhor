@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Signs one device out: the device's live sessions are revoked and the device row is removed. An unknown or foreign id is a 404 (`AUTH_DEVICE_NOT_FOUND`), so the route cannot probe for foreign ids. No request body; no cookies are written."
+url: "{{baseUrl}}/api/account/devices/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Sign out one of the caller's devices.resources/examples
+order: 2000

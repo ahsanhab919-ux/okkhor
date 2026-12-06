@@ -1,0 +1,104 @@
+$kind: http-example
+name: The stored application.
+request:
+  url: "{{baseUrl}}/api/verification/application"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "displayName": "string",
+        "degrees": [
+          {
+            "degreeType": "string",
+            "institution": "string",
+            "year": "string",
+            "evidenceUrl": "string"
+          },
+          {
+            "degreeType": "string",
+            "institution": "string",
+            "year": "string",
+            "evidenceUrl": "string"
+          }
+        ],
+        "affiliations": [
+          {
+            "role": "string",
+            "organization": "string",
+            "since": "string",
+            "evidenceUrl": "string"
+          },
+          {
+            "role": "string",
+            "organization": "string",
+            "since": "string",
+            "evidenceUrl": "string"
+          }
+        ],
+        "portfolio": "string",
+        "specializations": [
+          "string",
+          "string"
+        ],
+        "languages": [
+          "string",
+          "string"
+        ],
+        "status": "submitted",
+        "updatedAt": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "application": {
+          "id": "string",
+          "applicantId": "string",
+          "status": "rejected",
+          "displayName": "string",
+          "degrees": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ],
+          "affiliations": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ],
+          "portfolio": "string",
+          "specializations": [
+            "string",
+            "string"
+          ],
+          "languages": [
+            "string",
+            "string"
+          ],
+          "createdAt": "1948-05-14T19:22:48.041Z",
+          "updatedAt": "1994-11-24T21:08:14.540Z",
+          "reviewNote": "string",
+          "reviewedBy": "string",
+          "submittedAt": "2003-12-06T09:46:04.581Z",
+          "reviewedAt": "1970-06-02T10:29:24.960Z"
+        }
+      }
+order: 1000

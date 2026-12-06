@@ -1,0 +1,9 @@
+$kind: http-request
+description: Reports static runtime metadata. Always 200 while the process is serving; performs no dependency check.
+url: "{{baseUrl}}/api/health"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Liveness probe.resources/examples
+order: 1000

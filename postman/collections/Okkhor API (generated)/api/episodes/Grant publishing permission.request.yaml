@@ -1,0 +1,16 @@
+$kind: http-request
+description: Administrators only. Grants explicit publishing permission to the named user, recording who granted it.
+url: "{{baseUrl}}/api/episodes/publishers"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "userId": "string"
+    }
+settings: {}
+examples: ./.resources/Grant publishing permission.resources/examples
+order: 5000

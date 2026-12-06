@@ -1,0 +1,42 @@
+$kind: http-request
+description: Author edit of a draft or a changes-requested item. An item in review or published cannot be edited. `updatedAt` carries the optimistic-concurrency check.
+url: "{{baseUrl}}/api/content/items/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "abstract": "string",
+      "summaryBn": "string",
+      "sourceLanguage": "string",
+      "tags": [
+        "string",
+        "string"
+      ],
+      "sourceUrl": "string",
+      "notesEn": "string",
+      "notesBn": "string",
+      "paperDoi": "string",
+      "paperAuthors": [
+        "string",
+        "string"
+      ],
+      "paperVenue": "string",
+      "paperYear": 719,
+      "paperPdfAssetId": "string",
+      "paperPdfRedistributionAllowed": true,
+      "status": "submitted",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Edit a research item.resources/examples
+order: 2000

@@ -1,0 +1,55 @@
+$kind: http-example
+name: The tasks.
+request:
+  url: "{{baseUrl}}/api/admin/tasks"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "tasks": [
+          {
+            "id": "string",
+            "title": "string",
+            "description": "string",
+            "assigneeName": "string",
+            "priority": "medium",
+            "status": "done",
+            "category": "string",
+            "createdBy": "string",
+            "createdAt": "1998-07-13T21:42:06.038Z",
+            "updatedAt": "1995-09-13T03:19:52.659Z",
+            "assigneeId": "string",
+            "dueAt": "string"
+          },
+          {
+            "id": "string",
+            "title": "string",
+            "description": "string",
+            "assigneeName": "string",
+            "priority": "urgent",
+            "status": "blocked",
+            "category": "string",
+            "createdBy": "string",
+            "createdAt": "1989-08-30T10:30:55.468Z",
+            "updatedAt": "2013-03-20T08:10:38.449Z",
+            "assigneeId": "string",
+            "dueAt": "string"
+          }
+        ]
+      }
+order: 1000

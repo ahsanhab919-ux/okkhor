@@ -1,0 +1,41 @@
+$kind: http-example
+name: The caller's active sessions.
+request:
+  url: "{{baseUrl}}/api/auth/sessions"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "sessions": [
+          {
+            "id": "string",
+            "createdAt": "1983-02-16T08:23:44.136Z",
+            "expiresAt": "1956-01-07T02:45:49.193Z",
+            "isCurrent": false,
+            "lastSeenAt": "2009-11-02T19:09:27.798Z"
+          },
+          {
+            "id": "string",
+            "createdAt": "1961-07-19T15:50:13.898Z",
+            "expiresAt": "2013-10-18T05:08:32.848Z",
+            "isCurrent": false,
+            "lastSeenAt": "2009-04-04T23:46:42.656Z"
+          }
+        ]
+      }
+order: 1000

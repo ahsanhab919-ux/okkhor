@@ -1,0 +1,24 @@
+$kind: http-request
+description: Administrator only. Advances or edits one task; `id` is required in the body.
+url: "{{baseUrl}}/api/admin/tasks"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "string",
+      "title": "string",
+      "description": "string",
+      "category": "string",
+      "dueAt": "string",
+      "status": "blocked",
+      "priority": "medium",
+      "assigneeId": "string",
+      "assigneeName": "string"
+    }
+settings: {}
+examples: ./.resources/Update an admin task.resources/examples
+order: 3000

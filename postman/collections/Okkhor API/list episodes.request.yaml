@@ -1,0 +1,12 @@
+$kind: http-request
+name: 'GET /api/episodes (public)'
+method: GET
+url: '{{base_url}}/api/episodes'
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('returns an episodes array', () => {
+        pm.expect(pm.response.json().episodes).to.be.an('array');
+      });

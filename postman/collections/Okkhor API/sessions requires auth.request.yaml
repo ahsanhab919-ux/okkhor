@@ -1,0 +1,9 @@
+$kind: http-request
+name: 'GET /api/sessions (requires auth)'
+method: GET
+url: '{{base_url}}/api/sessions'
+order: 8000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects an anonymous caller with 401', () => pm.response.to.have.status(401));

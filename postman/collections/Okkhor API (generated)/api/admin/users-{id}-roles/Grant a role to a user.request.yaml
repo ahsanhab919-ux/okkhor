@@ -1,0 +1,21 @@
+$kind: http-request
+description: Administrator only. Grants one of `learner`, `scholar`, or `admin` through identity's public surface.
+url: "{{baseUrl}}/api/admin/users/:id/roles"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "role": "admin"
+    }
+settings: {}
+examples: ./.resources/Grant a role to a user.resources/examples
+order: 1000

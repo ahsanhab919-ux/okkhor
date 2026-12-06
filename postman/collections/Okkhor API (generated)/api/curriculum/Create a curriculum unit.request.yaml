@@ -1,0 +1,19 @@
+$kind: http-request
+description: Administrator only. Records a new syllabus unit, stamped with the caller as its curator and starting as a `draft`.
+url: "{{baseUrl}}/api/curriculum"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "level": "hsc",
+      "subject": "string",
+      "summary": "string"
+    }
+settings: {}
+examples: ./.resources/Create a curriculum unit.resources/examples
+order: 1000

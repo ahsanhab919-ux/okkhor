@@ -1,0 +1,9 @@
+$kind: http-request
+description: Removes the acting member's mobile number and its verified stamp. No request body; no cookies are written. Public.
+url: "{{baseUrl}}/api/auth/verify-phone"
+method: DELETE
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Remove the mobile number.resources/examples
+order: 2000
