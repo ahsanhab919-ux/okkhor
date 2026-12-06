@@ -967,6 +967,84 @@ feat(platform): add withResilience command composer
 Files staged: `src/modules/platform/resilience/application/resilience.ts`,
 `tests/unit/platform/resilience.test.ts`
 
+### Amendment E7 (folded from the unified plan) — typed failures, so only real outages trip the breaker
+
+The breaker must not open on a *domain* error (a validation failure, a malformed payload) — only on a
+genuine outage (`timeout` / `transport`). Make the failure **typed** and record a breaker failure only
+for those two reasons.
+
+1. Extend the domain module (`domain/dependency-policy.ts`) — add the reason and the marker:
+
+```ts
+export type FailReason =
+  | "timeout"
+  | "circuit_open"
+  | "bulkhead_full"
+  | "rejected"
+  | "invalid"
+  | "transport";
+
+/** Throw from a mapper when the provider answered but the payload is unusable (a domain failure). */
+export class DependencyInvalid extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DependencyInvalid";
+  }
+}
+```
+
+2. In `resilience.ts`, map the marker and gate the breaker record:
+
+```ts
+function toFailReason(error: unknown): FailReason {
+  if (error instanceof DependencyRejected) return "rejected";
+  if (error instanceof DependencyInvalid) return "invalid";
+  if (error instanceof DependencyTimeout) return "timeout";
+  if (error instanceof Error && error.name === "AbortError") return "timeout";
+
+  return "transport";
+}
+```
+
+```ts
+  } catch (error) {
+    const reason = toFailReason(error);
+
+    // Only a real outage may open the breaker; a domain/validation failure must not (spec §11).
+    if (reason === "timeout" || reason === "transport") {
+      breaker.record(false);
+    }
+
+    return {
+      ok: false,
+      reason,
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  } finally {
+    release();
+  }
+```
+
+3. Add this test to `tests/unit/platform/resilience.test.ts` (import `DependencyInvalid` alongside
+   `DependencyRejected`):
+
+```ts
+  it("does not open the breaker on a typed domain error", async () => {
+    const first = await withResilience(POLICY, async () => {
+      throw new DependencyInvalid("provider payload was unusable");
+    });
+
+    expect(first).toMatchObject({ ok: false, reason: "invalid" });
+
+    const invoke = vi.fn(async () => "ok");
+    await expect(withResilience(POLICY, invoke)).resolves.toEqual({ ok: true, value: "ok" });
+    expect(invoke).toHaveBeenCalled();
+  });
+```
+
+Because `POLICY.failureThreshold` is `1`, this test fails if `invalid` is (incorrectly) counted: the
+second call would return `{ ok: false, reason: "circuit_open" }` and `invoke` would never run.
+
 ---
 
 ## Task 5 — Final verification gate

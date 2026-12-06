@@ -784,6 +784,33 @@ feat(identity): sign access tokens with eddsa and dual-accept verify
 Files staged: `src/modules/identity/domain/auth-jwt.ts`,
 `tests/unit/auth-jwt-eddsa.test.ts`
 
+### Amendment E6 (folded from the unified plan) — remove the Node-only `jsonwebtoken` import
+
+`auth-jwt.ts` is imported by the Edge-runtime `middleware.ts`, yet it statically imports the Node-only
+`jsonwebtoken` (line 2). `jose` already does HS256 **and** EdDSA, and `jsonwebtoken` is used in exactly
+this one file, so the fix is to **remove the hazard, not guard it**.
+
+In Step 3, do **not** keep `import jwt from "jsonwebtoken";`. Drop that import line, and sign the HS256
+branch with `jose` as well:
+
+```ts
+  return new SignJWT({ ...claims })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(user.id)
+    .setIssuedAt()
+    .setExpirationTime(`${ACCESS_TOKEN_MAX_AGE_SECONDS}s`)
+    .sign(getAuthSecretKey());
+```
+
+`getAuthSecretKey()` (auth-config.ts) is `new TextEncoder().encode(getAuthSecret())`, and the origin
+verifier already uses `jose.jwtVerify(token, getAuthSecretKey(), { algorithms: ["HS256"] })`, so the
+sign/verify pair stays symmetric and every pre-existing HS256 test stays green. After this, nothing
+imports `jsonwebtoken`; remove it from `package.json` dependencies in the same commit. `npm run build`
+then proves the Edge middleware bundle is Edge-safe **by construction**.
+
+> Note: `ACCESS_TOKEN_MAX_AGE_SECONDS` is already imported (used by the EdDSA branch); no new import is
+> needed for the HS256 branch.
+
 ---
 
 ## Task 4 — JWKS builder

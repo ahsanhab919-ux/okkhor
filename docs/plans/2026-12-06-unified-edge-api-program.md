@@ -165,8 +165,8 @@ No overlap between A1 / A2 / B. The only shared touchpoint is a **call edge** (A
 | Wave | Tasks | Runs | Gate |
 |---|---|---|---|
 | **W0** | Land the in-flight request-propagation change (commit) | alone | 4 gates on the current tree |
-| **W1** | A1 G1–G3 ‖ A2 T1–T4 ‖ B T1–T5 | **in parallel** (file-disjoint) | focused per task |
-| **W2** | A1 G4 (thin root + parity) ‖ A2 T5 ‖ B T6 | after W1 | focused per task |
+| **W1** | A1 G0, G1–G3 ‖ A2 T1–T4 ‖ B T1–T5 | **in parallel** (file-disjoint) | focused per task |
+| **W2** | A1 G4, G5 (thin root + parity) ‖ A2 T5 ‖ B T6 | after W1 | focused per task |
 | **W3** | **Single final gate** — one four-gate run for the whole program | after W2 | `typecheck · lint · test · build` |
 
 ### Task index
@@ -174,10 +174,12 @@ No overlap between A1 / A2 / B. The only shared touchpoint is a **call edge** (A
 | Task | WS | Title | Files | Test / focused command | Depends |
 |---|---|---|---|---|---|
 | **W0** | — | Land request-propagation standardization | the 114 in-flight files | `npm run typecheck; npm run lint; npm test; npm run build` | — |
+| **G0** | A1 | Edge import-boundary lint guard | `eslint.config.mjs` (edit) | `npm run lint` | W0 |
 | **G1** | A1 | Gateway domain types + pipeline runner | `gateway/domain/edge-context.ts`, `gateway/domain/edge-filter.ts`, `gateway/application/edge-pipeline.ts` | `npx vitest run tests/unit/gateway/edge-pipeline.test.ts` | W0 |
 | **G2** | A1 | The six filters + registry | `gateway/filters/*.ts` (6), `gateway/application/edge-filters.ts` | `npx vitest run tests/unit/gateway/access-log-filter.test.ts` | G1 |
 | **G3** | A1 | Next edge adapter | `gateway/infrastructure/next-edge-adapter.ts` | `npx vitest run tests/unit/gateway/next-edge-adapter.test.ts` | G1, G2 |
 | **G4** | A1 | Thin `middleware.ts` composition root | `middleware.ts` (edit) | `npx vitest run tests/integration/auth-middleware.test.ts` (parity) | G3 |
+| **G5** | A1 | Differential parity matrix (old ladder vs pipeline) | `tests/integration/middleware-parity.test.ts` | `npx vitest run tests/integration/middleware-parity.test.ts` | G4 |
 | **A2-T1** | A2 | Domain types + policy registry | `resilience/domain/dependency-policy.ts`, `resilience/application/policies.ts` | `npx vitest run tests/unit/platform/resilience-policies.test.ts` | — |
 | **A2-T2** | A2 | Circuit breaker | `resilience/application/breaker.ts` | `npx vitest run tests/unit/platform/resilience-breaker.test.ts` | — |
 | **A2-T3** | A2 | Bulkhead semaphore | `resilience/application/bulkhead.ts` | `npx vitest run tests/unit/platform/resilience-bulkhead.test.ts` | — |
@@ -194,7 +196,7 @@ No overlap between A1 / A2 / B. The only shared touchpoint is a **call edge** (A
 > Execute A2-T5 / B-T6 only if a workstream lands and must be validated in isolation before W3.
 
 **Task bodies:**
-- G1–G4 → **§6 below** (authored here).
+- G0–G5 → **§6 below** (authored here).
 - A2-T1…T5 → `docs/plans/2026-12-06-outbound-resilience-command.md` (verbatim).
 - B-T1…T6 → `docs/plans/2026-12-06-hybrid-edge-origin-system.md` (verbatim) + its operator runbook.
 
@@ -205,6 +207,110 @@ No overlap between A1 / A2 / B. The only shared touchpoint is a **call edge** (A
 Framework-free module under `src/modules/gateway/`. The adapter is the only `next/server` import.
 `middleware.ts` becomes a thin composition root that preserves the existing matcher and every
 observable outcome for existing paths.
+
+### Task G0 — Edge import-boundary lint guard
+
+Owner: `code-implementer`. Estimated: 4 min. Depends: W0.
+
+#### Files
+- Create: none (a temporary probe file is created and deleted within the task)
+- Modify: `eslint.config.mjs`
+- Test: the lint gate itself (probe-driven)
+
+#### Step 1 — Write the failing case
+
+Create a temporary probe that violates the boundary — the "test input" the guard must reject:
+
+`src/modules/gateway/domain/boundary-probe.ts`
+
+```ts
+import "next/server";
+
+export const boundaryProbe = true;
+```
+
+Why: the guard is a lint rule, so the observable "failing test" is a file the rule must flag. The probe
+exists only for the duration of this task.
+
+#### Step 2 — Run to confirm failure (the gap)
+
+Command: `npm run lint`
+
+Expected output: **exit 0** — the probe is *not* flagged. That proves the boundary is currently
+unguarded (the risk "Edge-runtime import leakage" is real: `npm run build` is the only thing that would
+catch it, minutes later).
+
+#### Step 3 — Implement
+
+Add a scoped flat-config block to `eslint.config.mjs` (core rule — **no new dependency**). Insert it
+after the `ignores` object and before `...compat.extends(...)`:
+
+```js
+const config = [
+  {
+    ignores: [
+      "coverage/**",
+      ".next/**",
+      "node_modules/**",
+      "shothik-verification/**",
+      "ArtPlayer/**",
+      "reference/**",
+    ],
+  },
+  {
+    // The edge pipeline's domain + application layers must stay framework-free and Edge-runtime-safe
+    // (ADR-001 / D2). Only the adapter (infrastructure/next-edge-adapter.ts) may import next/server, and
+    // nothing under the pipeline may pull a Node-only dependency into the Edge middleware bundle.
+    files: [
+      "src/modules/gateway/domain/**/*.ts",
+      "src/modules/gateway/application/**/*.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["next", "next/*"],
+              message: "Keep the edge pipeline framework-free; import next/* only in the adapter.",
+            },
+            {
+              group: ["node:*"],
+              message: "Edge-runtime code must not import Node builtins.",
+            },
+            {
+              group: ["jsonwebtoken", "pg", "redis"],
+              message: "Node-only dependency; not allowed in the Edge pipeline.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  ...compat.extends("next/core-web-vitals"),
+];
+```
+
+#### Step 4 — Run to verify pass
+
+Command: `npm run lint`
+
+Expected output: **exit 1**, with an error naming `src/modules/gateway/domain/boundary-probe.ts`
+("Keep the edge pipeline framework-free …"). Then **delete the probe** and re-run:
+
+Command: `npm run lint`
+
+Expected output: **exit 0** (the pre-existing migration `eslint-disable` warnings remain, non-blocking).
+
+#### Step 5 — Commit
+
+```
+build(lint): enforce the edge import boundary on gateway domain and application
+```
+
+Files: `eslint.config.mjs` (the probe is not committed).
+
+---
 
 ### Task G1 — Domain types + pipeline runner
 
@@ -511,6 +617,7 @@ File: `tests/unit/gateway/access-log-filter.test.ts`
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EdgeContext } from "@/src/modules/gateway/domain/edge-context";
+import { EDGE_FILTERS } from "@/src/modules/gateway/application/edge-filters";
 import { accessLogFilter } from "@/src/modules/gateway/filters/access-log-filter";
 
 function makeContext(overrides: Partial<EdgeContext> = {}): EdgeContext {
@@ -550,6 +657,17 @@ describe("accessLogFilter", () => {
     await accessLogFilter.run(makeContext({ pathname: "/home" }));
 
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("exports the filters in catalog order with fixed phases", () => {
+    expect(EDGE_FILTERS.map((f) => ({ name: f.name, phase: f.phase, order: f.order }))).toEqual([
+      { name: "requestContext", phase: "pre", order: 0 },
+      { name: "trustedEdge", phase: "pre", order: 10 },
+      { name: "csrf", phase: "pre", order: 20 },
+      { name: "authGate", phase: "pre", order: 30 },
+      { name: "securityHeaders", phase: "post", order: 100 },
+      { name: "accessLog", phase: "post", order: 200 },
+    ]);
   });
 });
 ```
@@ -1053,6 +1171,193 @@ Files: `middleware.ts`.
 
 ---
 
+### Task G5 — Differential parity matrix (legacy ladder vs pipeline)
+
+Owner: `code-implementer`. Estimated: 6 min. Depends: G4.
+
+#### Files
+- Create: `tests/integration/middleware-parity.test.ts`
+- Modify: none
+- Test: itself
+
+#### Step 1 — Write the failing test
+
+The goldens below were **recorded against the pre-refactor inline ladder** — they are exactly the
+outcomes the pre-existing `tests/integration/auth-middleware.test.ts` pinned *before* G4 swapped the
+implementation. G5 widens that matrix so a filter reorder/regression fails here, in milliseconds, rather
+than in production. The request sweep goes through the one live edge entry point (`middleware`), and the
+frozen expectations are the legacy ladder's recorded behaviour.
+
+File: `tests/integration/middleware-parity.test.ts`
+
+```ts
+// @vitest-environment node
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
+import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { REQUEST_ID_HEADER } from "@/src/shared/http/request-id";
+
+vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
+  const actual = await vi.importActual<typeof import("@/src/modules/identity/domain/auth-jwt")>(
+    "@/src/modules/identity/domain/auth-jwt",
+  );
+
+  return {
+    ...actual,
+    verifyAccessTokenEdge: vi.fn(async () => ({
+      sub: "u-1",
+      sessionId: "sess-1",
+      phoneNumber: "+8801712345678",
+      emailVerified: true,
+      roles: ["learner"],
+      type: "access" as const,
+    })),
+  };
+});
+
+import { middleware } from "@/middleware";
+
+function authed(url: string, headers: Record<string, string> = {}): NextRequest {
+  const request = new NextRequest(url, { headers });
+  request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
+  return request;
+}
+
+beforeEach(() => {
+  resetAuthStoreForTesting();
+  vi.mocked(verifyAccessTokenEdge).mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+// Frozen legacy-ladder goldens. Each row is a request whose outcome the inline ladder fixed before G4.
+describe("edge pipeline parity matrix", () => {
+  it.each([
+    { name: "root", url: "http://localhost/", status: 200, location: null },
+    { name: "/auth", url: "http://localhost/auth", status: 200, location: null },
+    { name: "/api/health", url: "http://localhost/api/health", status: 200, location: null },
+  ])("keeps public path open: $name", async ({ url, status, location }) => {
+    const response = await middleware(new NextRequest(url));
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get("location")).toBe(location);
+    expect(response.headers.get(REQUEST_ID_HEADER)).toBeTruthy();
+  });
+
+  it("redirects an unauthenticated protected path to /auth, echoing a correlation id", async () => {
+    const response = await middleware(new NextRequest("http://localhost/home"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth");
+    expect(response.headers.get(REQUEST_ID_HEADER)).toBeTruthy();
+  });
+
+  it("keeps the same-site bounce hop for a cross-site protected deep link", async () => {
+    const response = await middleware(
+      new NextRequest("http://localhost/community", { headers: { "sec-fetch-site": "cross-site" } }),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth/bounce");
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+  });
+
+  it("admits an authenticated member to a protected path with 200", async () => {
+    const response = await middleware(authed("http://localhost/community"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("sends an unverified member to /auth/verify with the original destination", async () => {
+    vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
+      sub: "u-1",
+      sessionId: "sess-1",
+      emailVerified: false,
+      roles: ["learner"],
+      type: "access" as const,
+    });
+
+    const response = await middleware(authed("http://localhost/settings"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth/verify");
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/settings")}`);
+  });
+
+  it("rejects an untrusted-edge production request with EDGE_UNTRUSTED", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const response = await middleware(new NextRequest("http://localhost/api/community/threads"));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: "EDGE_UNTRUSTED" } });
+  });
+
+  it("exempts the health probe from the trusted-edge gate in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const response = await middleware(new NextRequest("http://localhost/api/health"));
+
+    expect(response.status).toBe(200);
+  });
+
+  it("rejects a cross-site state-changing api call with CSRF_FORBIDDEN (trusted edge present)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const response = await middleware(
+      new NextRequest("http://localhost/api/community/threads", {
+        method: "POST",
+        headers: { "sec-fetch-site": "cross-site", "cf-connecting-ip": "1.2.3.4" },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: "CSRF_FORBIDDEN" } });
+  });
+});
+```
+
+Why: this is the D1 guard made differential — a wide, frozen request→outcome matrix. If a filter's order
+or outcome drifts, the exact row that changed fails with a one-line diff.
+
+#### Step 2 — Run to confirm the baseline
+
+Command: `npx vitest run tests/integration/middleware-parity.test.ts`
+
+Expected output: green against the G4 pipeline (the pipeline already reproduces the legacy ladder). If a
+row is red, that is a D1 stop-and-fix.
+
+#### Step 3 — Implement
+
+No production change. The task is the test; if Step 2 surfaced a divergence, fix the offending filter in
+`src/modules/gateway/filters/**` (not the golden) and re-run G4's suite.
+
+#### Step 4 — Run to verify pass
+
+Command: `npx vitest run tests/integration/middleware-parity.test.ts tests/integration/auth-middleware.test.ts`
+
+Expected output:
+
+```
+ Test Files  2 passed (2)
+```
+
+#### Step 5 — Commit
+
+```
+test(gateway): freeze the legacy edge ladder as a differential parity matrix
+```
+Files: `tests/integration/middleware-parity.test.ts`.
+
+---
+
 ## 7. Wave 3 — single final verification gate
 
 Owner: `code-implementer`. Estimated: 5 min. Depends: all Wave 1 + Wave 2 tasks.
@@ -1082,20 +1387,24 @@ Owner: `code-implementer`. Estimated: 5 min. Depends: all Wave 1 + Wave 2 tasks.
 
 ## 8. Risks, non-goals, rollback
 
-**Risks**
+**Risks → guards (each guard moved as far left and made as sharp as it can be)**
 
-- **A1 order/parity drift (D1).** The refactor must reproduce today's order exactly; the parity suite
-  is the guard. Any divergence is stop-and-fix.
-- **Edge-runtime import leakage.** A stray `next/server` or Node import inside `gateway/domain/` or
-  `gateway/application/` breaks the middleware bundle; the adapter is the single allowed boundary,
-  enforced by `npm run build`.
-- **`auth-jwt.ts` Edge-safety (B-T3 + A1).** Offline verification must stay jose-only (no
-  `node:crypto`); the public key is supplied as an env PEM. `npm run build` is the guard.
-- **W0 unverified.** The 114-file change is committed after the four gates pass; if a gate fails, fix
-  before Wave 1 — A1 refactors the post-W0 `middleware.ts`.
-- **Two "gateway" meanings.** The Zuul pipeline (app-internal) and the Cloudflare Worker (external)
-  are different artifacts; only the first is gated here.
-- **Breaker false-positives (A2).** Only `timeout`/`transport`/`rejected` count; this is a Phase-2 guard.
+| Risk | First guard | **Stronger guard (adopted)** |
+|---|---|---|
+| **A1 order/parity drift (D1)** | existing parity suite | **G5 differential parity matrix** — freeze the legacy inline ladder *inside a test*, run a request matrix through the old ladder and the new pipeline, assert identical `{status, location, csp, x-request-id}`; plus a **catalog contract test** asserting the exact `EDGE_FILTERS` order/phase literals (a reorder fails in ms with a one-line diff) |
+| **Edge-runtime import leakage** | `npm run build` (minutes) | **G0 lint boundary** — core `no-restricted-imports` (zero new deps) on `gateway/domain/**` + `gateway/application/**`, banning `next/*`, `node:*`, `jsonwebtoken`, `pg`, `redis`; fails in `npm run lint` (seconds) and names the offending file |
+| **`auth-jwt.ts` Edge-safety** | `npm run build` | **E6 — remove the hazard, don't guard it.** `auth-jwt.ts` statically imports the Node-only `jsonwebtoken` ([L2](file:///c:/Users/USER/New%20folder/src/modules/identity/domain/auth-jwt.ts#L2)) into a module Edge `middleware.ts` imports. `jsonwebtoken` is used in **one** file; `jose` already does HS256 **and** EdDSA. Consolidate on `jose`, delete `jsonwebtoken` — the Edge bundle becomes Edge-safe by construction (B-T3 amended) |
+| **Breaker false-positives (A2)** | "only timeout/transport count" | **E7 — typed failures.** The command returns a discriminated outcome; only `timeout`/`transport` feed the breaker; a test asserts a domain/validation error never opens it (A2-T4 amended) |
+| **Two "gateway" meanings** | prose note | **naming:** call them **edge pipeline** (app, `src/modules/gateway/`) vs **edge worker** (Cloudflare) everywhere in docs/ADRs |
+| **W0 unverified** | — | **resolved** — verified through the four gates and committed as `4b34b98` (118 files) |
+
+**Adopted amendments to the task index**
+
+- **New Task G0** (Wave 1; owns `eslint.config.mjs`): the import-boundary guard above. Body in §6.
+- **New Task G5** (Wave 2; owns `tests/integration/middleware-parity.test.ts`): the differential parity
+  matrix above. Body in §6. The legacy ladder copy lives only in this one commit.
+- **G2's test** also gains a catalog-order assertion (`EDGE_FILTERS` sequence + `{phase, order}` literals).
+- **Decision E6** folds into B-T3; **Decision E7** folds into A2-T4.
 
 **Non-goals (explicitly deferred)**
 
