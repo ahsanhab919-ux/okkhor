@@ -1,43 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { VideoError } from "@/src/modules/video/domain/video-errors";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 export function videoJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
 
-export function videoErrorResponse(error: unknown) {
-  if (error instanceof VideoError) {
-    return videoJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  if (error instanceof SyntaxError) {
-    return videoJson(
-      {
-        error: {
-          code: "VIDEO_VALIDATION_FAILED",
-          message: "Request body must be valid JSON.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  return videoJson(
-    {
-      error: {
-        code: "VIDEO_UNKNOWN",
-        message: "Unexpected video service failure.",
-      },
-    },
-    { status: 500 },
-  );
+export function videoErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "video",
+    isDomainError: (candidate): candidate is VideoError => candidate instanceof VideoError,
+    validationCode: "VIDEO_VALIDATION_FAILED",
+    unknownCode: "VIDEO_UNKNOWN",
+    unknownMessage: "Unexpected video service failure.",
+  });
 }

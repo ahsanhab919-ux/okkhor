@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
         const burned = await recordLoginStepUpFailure(stepUpToken);
 
         if (burned) {
-          const response = authErrorResponse(error);
+          const response = authErrorResponse(error, request);
           clearStepUpCookie(response);
           return response;
         }
@@ -97,6 +97,6 @@ export async function POST(request: NextRequest) {
       throw error;
     }
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

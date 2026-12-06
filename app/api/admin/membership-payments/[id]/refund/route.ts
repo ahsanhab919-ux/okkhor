@@ -37,6 +37,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     return NextResponse.json({ payment });
   } catch (error) {
-    return membershipErrorResponse(error);
+    return membershipErrorResponse(error, request);
   }
 }

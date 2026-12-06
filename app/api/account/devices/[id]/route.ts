@@ -18,7 +18,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     return authJson({ device });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }
 
@@ -34,6 +34,6 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
     return authJson({ revoked: id });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

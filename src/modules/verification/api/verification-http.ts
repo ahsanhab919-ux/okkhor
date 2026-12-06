@@ -1,43 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { VerificationError } from "@/src/modules/verification/domain/verification-errors";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 export function verificationJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
 
-export function verificationErrorResponse(error: unknown) {
-  if (error instanceof VerificationError) {
-    return verificationJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  if (error instanceof SyntaxError) {
-    return verificationJson(
-      {
-        error: {
-          code: "VERIFICATION_VALIDATION_FAILED",
-          message: "Request body must be valid JSON.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  return verificationJson(
-    {
-      error: {
-        code: "VERIFICATION_UNKNOWN",
-        message: "Unexpected verification service failure.",
-      },
-    },
-    { status: 500 },
-  );
+export function verificationErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "verification",
+    isDomainError: (candidate): candidate is VerificationError =>
+      candidate instanceof VerificationError,
+    validationCode: "VERIFICATION_VALIDATION_FAILED",
+    unknownCode: "VERIFICATION_UNKNOWN",
+    unknownMessage: "Unexpected verification service failure.",
+  });
 }

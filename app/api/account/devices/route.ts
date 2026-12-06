@@ -18,6 +18,6 @@ export async function GET(request: NextRequest) {
 
     return authJson({ devices });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

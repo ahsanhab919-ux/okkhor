@@ -138,7 +138,12 @@ function parseSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown
   } catch (error) {
     if (error instanceof ZodError) {
       const detail = error.issues[0]?.message || "Authentication request failed validation.";
-      throw new AuthError(detail, "AUTH_VALIDATION_FAILED", 400);
+      throw new AuthError(detail, "AUTH_VALIDATION_FAILED", 400, {
+        issues: error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
     }
 
     throw error;

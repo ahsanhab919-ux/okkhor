@@ -19,10 +19,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return contentJson({ item });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }
 
@@ -39,9 +39,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return contentJson({ item });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }

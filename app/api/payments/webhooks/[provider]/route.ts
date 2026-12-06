@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ pr
 
     return membershipJson({ outcome: outcome.status });
   } catch (error) {
-    return membershipErrorResponse(error);
+    return membershipErrorResponse(error, request);
   }
 }
 

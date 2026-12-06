@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
     return contentJson(result);
   } catch (error) {
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }
 
@@ -34,13 +34,13 @@ export async function POST(request: NextRequest) {
     return contentJson(summary ? { item, summary } : { item }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
     if (error instanceof SummarizationError) {
-      return summarizationErrorResponse(error);
+      return summarizationErrorResponse(error, request);
     }
 
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }

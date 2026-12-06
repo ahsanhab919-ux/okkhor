@@ -22,9 +22,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return mediaJson({ upload });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return mediaErrorResponse(error);
+    return mediaErrorResponse(error, request);
   }
 }

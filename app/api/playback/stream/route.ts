@@ -76,9 +76,9 @@ export async function POST(request: NextRequest) {
     return playbackStreamJson({ streamId: stream.id }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return playbackStreamErrorResponse(error);
+    return playbackStreamErrorResponse(error, request);
   }
 }

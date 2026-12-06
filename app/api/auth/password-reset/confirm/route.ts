@@ -19,6 +19,6 @@ export async function POST(request: NextRequest) {
       message: "Password updated successfully.",
     });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

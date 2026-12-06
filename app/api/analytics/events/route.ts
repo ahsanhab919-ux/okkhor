@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
 
     return analyticsJson({ event: { id: event.id } }, { status: 202 });
   } catch (error) {
-    return analyticsErrorResponse(error);
+    return analyticsErrorResponse(error, request);
   }
 }

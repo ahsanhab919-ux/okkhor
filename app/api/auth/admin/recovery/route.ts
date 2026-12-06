@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
         const burned = await recordAdminTotpFailure(adminToken);
 
         if (burned) {
-          const response = authErrorResponse(error);
+          const response = authErrorResponse(error, request);
           clearAdminTotpCookie(response);
           return response;
         }
@@ -96,6 +96,6 @@ export async function POST(request: NextRequest) {
       throw error;
     }
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

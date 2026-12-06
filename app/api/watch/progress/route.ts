@@ -45,9 +45,9 @@ export async function POST(request: NextRequest) {
     return watchProgressJson({ progress }, { status: 200 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return watchProgressErrorResponse(error);
+    return watchProgressErrorResponse(error, request);
   }
 }

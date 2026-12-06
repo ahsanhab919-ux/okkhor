@@ -22,9 +22,9 @@ export async function POST(request: NextRequest) {
     return feedbackJson({ submission }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return feedbackErrorResponse(error);
+    return feedbackErrorResponse(error, request);
   }
 }

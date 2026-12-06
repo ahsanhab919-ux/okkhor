@@ -12,14 +12,14 @@ import { updateItemWithSummary } from "../summarize-on-submit";
 
 export const runtime = "nodejs";
 
-export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
     const item = await getPublishedItem(id);
 
     return contentJson({ item });
   } catch (error) {
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }
 
@@ -33,13 +33,13 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return contentJson(summary ? { item, summary } : { item });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
     if (error instanceof SummarizationError) {
-      return summarizationErrorResponse(error);
+      return summarizationErrorResponse(error, request);
     }
 
-    return contentErrorResponse(error);
+    return contentErrorResponse(error, request);
   }
 }

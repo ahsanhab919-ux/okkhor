@@ -22,9 +22,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     return playbackStreamJson({ released }, { status: 200 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return playbackStreamErrorResponse(error);
+    return playbackStreamErrorResponse(error, request);
   }
 }

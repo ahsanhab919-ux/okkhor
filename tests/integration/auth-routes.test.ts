@@ -317,10 +317,20 @@ describe("auth routes", () => {
       patchRequest("http://localhost/api/auth/profile", { email: "not-an-email" }, accessCookie),
     );
 
-    const payload = (await response.json()) as { error: { code: string } };
+    const payload = (await response.json()) as {
+      error: {
+        code: string;
+        requestId: string;
+        details?: { issues: { path: string; message: string }[] };
+      };
+    };
 
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+    // The uniform envelope carries a correlation id (echoed on the response) and field-level issues.
+    expect(payload.error.requestId).toBeTruthy();
+    expect(response.headers.get("x-request-id")).toBe(payload.error.requestId);
+    expect(payload.error.details?.issues.some((issue) => issue.path === "email")).toBe(true);
   });
 
   it("updates and clears the owner's bio through the profile endpoint", async () => {

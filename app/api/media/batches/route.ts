@@ -18,10 +18,10 @@ export async function GET(request: NextRequest) {
     return mediaJson({ batches });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return mediaErrorResponse(error);
+    return mediaErrorResponse(error, request);
   }
 }
 
@@ -35,9 +35,9 @@ export async function POST(request: NextRequest) {
     return mediaJson(result, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return mediaErrorResponse(error);
+    return mediaErrorResponse(error, request);
   }
 }

@@ -20,10 +20,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return verificationJson({ application });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }
 
@@ -46,9 +46,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return verificationJson({ application });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }

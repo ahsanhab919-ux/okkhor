@@ -50,9 +50,9 @@ export async function POST(request: NextRequest) {
     return membershipJson({ checkout: session }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return membershipErrorResponse(error);
+    return membershipErrorResponse(error, request);
   }
 }

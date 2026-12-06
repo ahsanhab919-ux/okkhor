@@ -6,7 +6,14 @@ const compat = new FlatCompat({
 
 const config = [
   {
-    ignores: ["coverage/**", ".next/**", "node_modules/**", "shothik-verification/**", "ArtPlayer/**"],
+    ignores: [
+      "coverage/**",
+      ".next/**",
+      "node_modules/**",
+      "shothik-verification/**",
+      "ArtPlayer/**",
+      "reference/**",
+    ],
   },
   ...compat.extends("next/core-web-vitals"),
 ];

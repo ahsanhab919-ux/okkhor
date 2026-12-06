@@ -18,9 +18,9 @@ export async function GET(request: NextRequest) {
     return verificationJson({ applications });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }

@@ -25,10 +25,10 @@ export async function GET(request: NextRequest) {
     return communityJson(result);
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return communityErrorResponse(error);
+    return communityErrorResponse(error, request);
   }
 }
 
@@ -41,9 +41,9 @@ export async function POST(request: NextRequest) {
     return communityJson({ thread }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return communityErrorResponse(error);
+    return communityErrorResponse(error, request);
   }
 }

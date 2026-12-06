@@ -35,6 +35,6 @@ export async function PATCH(request: NextRequest) {
 
     return authJson({ user });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

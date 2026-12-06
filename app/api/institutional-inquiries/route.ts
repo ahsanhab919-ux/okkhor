@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
 
     return institutionalInquiryJson({ inquiry: { id: inquiry.id } }, { status: 201 });
   } catch (error) {
-    return institutionalInquiryErrorResponse(error);
+    return institutionalInquiryErrorResponse(error, request);
   }
 }

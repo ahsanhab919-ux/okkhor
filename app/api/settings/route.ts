@@ -21,10 +21,10 @@ export async function GET(request: NextRequest) {
     return settingsJson({ preferences });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return settingsErrorResponse(error);
+    return settingsErrorResponse(error, request);
   }
 }
 
@@ -41,9 +41,9 @@ export async function PATCH(request: NextRequest) {
     return settingsJson({ preferences });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return settingsErrorResponse(error);
+    return settingsErrorResponse(error, request);
   }
 }

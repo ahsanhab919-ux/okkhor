@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     return episodeJson(result);
   } catch (error) {
-    return episodeErrorResponse(error);
+    return episodeErrorResponse(error, request);
   }
 }
 
@@ -33,9 +33,9 @@ export async function POST(request: NextRequest) {
     return episodeJson({ episode }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return episodeErrorResponse(error);
+    return episodeErrorResponse(error, request);
   }
 }

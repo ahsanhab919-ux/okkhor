@@ -162,6 +162,21 @@ describe("edge-IP gate (L3)", () => {
 
     expect((await middleware(request)).status).toBe(307);
   });
+
+  it("mints a correlation id, discarding any client-supplied value, and echoes it", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    const response = await middleware(
+      new NextRequest("http://localhost/api/health", {
+        headers: { "x-request-id": "client-supplied" },
+      }),
+    );
+
+    const requestId = response.headers.get("x-request-id");
+
+    expect(requestId).toBeTruthy();
+    expect(requestId).not.toBe("client-supplied");
+  });
 });
 
 describe("CSRF deny-by-default (L2)", () => {

@@ -72,6 +72,7 @@ docker-compose.override.yml
 # Unrelated nested projects (separate repositories; reference-only clones)
 shothik-verification/
 ArtPlayer/
+reference/
 
 # Agent / editor tool state (not part of the project)
 .superpowers/

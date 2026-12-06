@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
+import { REQUEST_ID_HEADER } from "@/src/shared/http/request-id";
 import {
   buildContentSecurityPolicy,
   contentSecurityPolicyHeaderName,
@@ -87,14 +88,18 @@ function edgeClientIp(request: NextRequest): string {
   return "";
 }
 
-function csrfForbidden(message: string): NextResponse {
+function csrfForbidden(message: string, requestId: string): NextResponse {
   return NextResponse.json(
-    { error: { code: "CSRF_FORBIDDEN", message } },
+    { error: { code: "CSRF_FORBIDDEN", message, requestId } },
     { status: 403 },
   );
 }
 
-function validateCsrf(request: NextRequest, pathname: string): NextResponse | null {
+function validateCsrf(
+  request: NextRequest,
+  pathname: string,
+  requestId: string,
+): NextResponse | null {
   if (SAFE_HTTP_METHODS.has(request.method.toUpperCase())) {
     return null;
   }
@@ -105,7 +110,7 @@ function validateCsrf(request: NextRequest, pathname: string): NextResponse | nu
 
   const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
   if (secFetchSite === "cross-site") {
-    return csrfForbidden("Cross-site state-changing requests are not allowed.");
+    return csrfForbidden("Cross-site state-changing requests are not allowed.", requestId);
   }
 
   const originOrReferer =
@@ -116,15 +121,15 @@ function validateCsrf(request: NextRequest, pathname: string): NextResponse | nu
       const sourceHost = new URL(originOrReferer).host.toLowerCase();
 
       if (sourceHost !== resolveExpectedHost(request)) {
-        return csrfForbidden("Origin mismatch on state-changing request.");
+        return csrfForbidden("Origin mismatch on state-changing request.", requestId);
       }
     } catch {
-      return csrfForbidden("Invalid origin header on state-changing request.");
+      return csrfForbidden("Invalid origin header on state-changing request.", requestId);
     }
   } else if (process.env.NODE_ENV === "production" && (!secFetchSite || secFetchSite === "none")) {
     // L2 (SP4 §6.3, D-3): production denies a state-changing request with no browser provenance at
     // all. The provenance-less, allow-listed endpoints returned above.
-    return csrfForbidden("Missing request provenance on state-changing request.");
+    return csrfForbidden("Missing request provenance on state-changing request.", requestId);
   }
 
   return null;
@@ -140,8 +145,12 @@ function createNonce(): string {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const nonce = createNonce();
+  const requestId = crypto.randomUUID();
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  // Mint the correlation id here (overwriting any client-supplied value) so every handler and every
+  // error envelope in this request reports the same id, and echo it on the response below.
+  requestHeaders.set(REQUEST_ID_HEADER, requestId);
 
   const passThrough = () => NextResponse.next({ request: { headers: requestHeaders } });
 
@@ -159,17 +168,20 @@ export async function middleware(request: NextRequest) {
         error: {
           code: "EDGE_UNTRUSTED",
           message: "Request did not arrive through the trusted edge.",
+          requestId,
         },
       },
       { status: 403 },
     );
   } else if (pathname.startsWith("/api/")) {
-    response = validateCsrf(request, pathname) ?? passThrough();
+    response = validateCsrf(request, pathname, requestId) ?? passThrough();
   } else if (isProtectedPath(pathname)) {
     response = await runAuthGate(request, passThrough);
   } else {
     response = passThrough();
   }
+
+  response.headers.set(REQUEST_ID_HEADER, requestId);
 
   const mode = resolveCspMode();
 

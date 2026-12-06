@@ -14,6 +14,7 @@ import {
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { AuthTokens } from "@/src/modules/identity/domain/auth-types";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 /**
  * Every auth cookie is `HttpOnly` + `SameSite=Strict` (`Secure` in production). The refresh and
@@ -151,40 +152,18 @@ export function getClientIdentifier(request: NextRequest) {
   return "unknown";
 }
 
-export function authErrorResponse(error: unknown) {
-  if (error instanceof AuthError) {
-    return authJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  if (error instanceof SyntaxError) {
-    return authJson(
-      {
-        error: {
-          code: "AUTH_VALIDATION_FAILED",
-          message: "Request body must be valid JSON.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  console.error("[auth] Unexpected authentication failure.", error);
-
-  return authJson(
-    {
-      error: {
-        code: "AUTH_UNKNOWN",
-        message: "Unexpected authentication failure.",
-      },
-    },
-    { status: 500 },
-  );
+/**
+ * The single failure choke point for every identity-backed endpoint. It delegates to the shared
+ * `apiErrorResponse`, so an `AuthError` (with its optional field-level `details`) is surfaced
+ * uniformly with the rest of the app: `{ error: { code, message, details?, requestId } }`, the id
+ * echoed on the response, a malformed JSON body as a 400, anything else as a logged 500.
+ */
+export function authErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "auth",
+    isDomainError: (candidate): candidate is AuthError => candidate instanceof AuthError,
+    validationCode: "AUTH_VALIDATION_FAILED",
+    unknownCode: "AUTH_UNKNOWN",
+    unknownMessage: "Unexpected authentication failure.",
+  });
 }

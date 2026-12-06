@@ -20,10 +20,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     return sessionJson({ session });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return sessionErrorResponse(error);
+    return sessionErrorResponse(error, request);
   }
 }
 
@@ -41,9 +41,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     return sessionJson({ session });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return sessionErrorResponse(error);
+    return sessionErrorResponse(error, request);
   }
 }

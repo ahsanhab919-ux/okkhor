@@ -23,9 +23,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return communityJson({ report });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return communityErrorResponse(error);
+    return communityErrorResponse(error, request);
   }
 }

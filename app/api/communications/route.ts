@@ -26,10 +26,10 @@ export async function POST(request: NextRequest) {
     return communicationsJson({ announcement }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return communicationsErrorResponse(error);
+    return communicationsErrorResponse(error, request);
   }
 }
 
@@ -52,9 +52,9 @@ export async function PATCH(request: NextRequest) {
     return communicationsJson({ announcement });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return communicationsErrorResponse(error);
+    return communicationsErrorResponse(error, request);
   }
 }

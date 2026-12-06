@@ -25,10 +25,10 @@ export async function POST(request: NextRequest) {
     return paymentJson({ entry }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return paymentErrorResponse(error);
+    return paymentErrorResponse(error, request);
   }
 }
 
@@ -45,9 +45,9 @@ export async function PATCH(request: NextRequest) {
     return paymentJson({ entry });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return paymentErrorResponse(error);
+    return paymentErrorResponse(error, request);
   }
 }
