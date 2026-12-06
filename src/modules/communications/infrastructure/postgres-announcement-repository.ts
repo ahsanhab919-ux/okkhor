@@ -8,6 +8,7 @@ import type {
   AnnouncementStatus,
 } from "@/src/modules/communications/domain/announcement-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 
 type PostgresAnnouncementRow = {
   id: string;
@@ -85,18 +86,42 @@ function createPostgresAnnouncementRepository(pool: Pool): AnnouncementRepositor
 
       return result.rows.map(mapAnnouncementRow);
     },
-    async updateAnnouncementStatus(id, status, updatedAt) {
+    async getAnnouncementById(id) {
       const result = await pool.query<PostgresAnnouncementRow>(
         `
-          UPDATE announcements
-          SET status = $2, updated_at = $3
+          SELECT ${ANNOUNCEMENT_COLUMNS}
+          FROM announcements
           WHERE id = $1
-          RETURNING ${ANNOUNCEMENT_COLUMNS}
         `,
-        [id, status, updatedAt],
+        [id],
       );
 
       return result.rows[0] ? mapAnnouncementRow(result.rows[0]) : undefined;
+    },
+    async updateAnnouncementStatus(id, status, updatedAt, event) {
+      return withTransaction(async (client) => {
+        const result = await client.query<PostgresAnnouncementRow>(
+          `
+            UPDATE announcements
+            SET status = $2, updated_at = $3
+            WHERE id = $1
+            RETURNING ${ANNOUNCEMENT_COLUMNS}
+          `,
+          [id, status, updatedAt],
+        );
+
+        const row = result.rows[0];
+
+        if (!row) {
+          return undefined;
+        }
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return mapAnnouncementRow(row);
+      });
     },
   };
 }

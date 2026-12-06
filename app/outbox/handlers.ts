@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 import { notifyMember } from "@/app/notifications/notify-member";
+import { getAnnouncementRepository } from "@/src/modules/communications/infrastructure/announcement-repository";
 import { getCommunityRepository } from "@/src/modules/community/infrastructure/community-repository";
 import { getContentRepository } from "@/src/modules/content/infrastructure/content-repository";
+import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import { getSessionRepository } from "@/src/modules/sessions/infrastructure/session-repository";
 import { getVerificationRepository } from "@/src/modules/verification/infrastructure/verification-repository";
 
@@ -351,6 +353,45 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
           href: `/sessions/${sessionId}`,
           dedupeKey: `session_cancelled:${sessionId}`,
           params: { title: session.title },
+        }),
+      ),
+    );
+  },
+
+  /**
+   * An announcement was published (`transactional-outbox-design.md` §8). The handler reads the row
+   * for its `segment`, `title`, and `body` (a vanished row or one no longer `published` no-ops, R5),
+   * then fans out one `announcement` notification per recipient of that segment. The composing
+   * administrator is a member too, so — unlike a host notifying others — this deliberately sets **no**
+   * `actorId`: the `all` broadcast reaches the composer as well, and the `announcement:<id>` dedupe
+   * key makes a reopen-then-republish idempotent (`broadcast-center-slice.md` §6, §8).
+   */
+  "communications.announcement_published": async (payload) => {
+    const { announcementId } = z
+      .object({ announcementId: z.string().min(1), actorId: z.string().min(1) })
+      .parse(payload);
+
+    const announcement = await getAnnouncementRepository().getAnnouncementById(announcementId);
+
+    if (!announcement || announcement.status !== "published") {
+      return;
+    }
+
+    const users = await getAuthRepository().listUsers();
+    const recipients =
+      announcement.segment === "scholars"
+        ? users.filter((user) => user.roles.includes("scholar"))
+        : users;
+
+    await Promise.all(
+      recipients.map((recipient) =>
+        notifyMember({
+          recipientId: recipient.id,
+          type: "announcement",
+          title: announcement.title,
+          body: announcement.body,
+          href: "/notifications",
+          dedupeKey: `announcement:${announcement.id}`,
         }),
       ),
     );

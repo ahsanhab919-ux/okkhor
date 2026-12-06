@@ -109,6 +109,13 @@ export async function setAnnouncementStatus(
     parsed.id,
     parsed.status,
     new Date().toISOString(),
+    parsed.status === "published"
+      ? {
+          type: "communications.announcement_published",
+          payload: { announcementId: parsed.id, actorId: actor.id },
+          dedupeKey: `announcement:${parsed.id}`,
+        }
+      : undefined,
   );
 
   if (!updated) {

@@ -21,6 +21,9 @@ function createMemoryAnnouncementRepository(): AnnouncementRepository {
     async listAnnouncements() {
       return [...getAnnouncementStore().announcements];
     },
+    async getAnnouncementById(id) {
+      return getAnnouncementStore().announcements.find((candidate) => candidate.id === id);
+    },
     async updateAnnouncementStatus(id, status, updatedAt) {
       const announcement = getAnnouncementStore().announcements.find((candidate) => candidate.id === id);
 

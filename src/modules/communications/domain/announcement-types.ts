@@ -1,4 +1,5 @@
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
  * The audiences an announcement can be broadcast to, as a closed set
@@ -74,11 +75,19 @@ export type AnnouncementRepository = {
   createAnnouncement(announcement: Announcement): Promise<Announcement>;
   /** Lists every announcement, newest first. */
   listAnnouncements(): Promise<Announcement[]>;
-  /** Sets an announcement's status. Returns the stored record, or `undefined` when no such announcement exists. */
+  /** Reads one announcement by id, or `undefined` when no such announcement exists. */
+  getAnnouncementById(id: string): Promise<Announcement | undefined>;
+  /**
+   * Sets an announcement's status. Returns the stored record, or `undefined` when no such announcement
+   * exists. When `event` is given it is appended to the transactional outbox **on the same
+   * connection**, so the status change and the intent to notify its audience commit together
+   * (`transactional-outbox-design.md` §5, §8).
+   */
   updateAnnouncementStatus(
     id: string,
     status: AnnouncementStatus,
     updatedAt: string,
+    event?: OutboxEventInput,
   ): Promise<Announcement | undefined>;
 };
 
