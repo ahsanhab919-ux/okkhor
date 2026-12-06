@@ -1046,7 +1046,7 @@ export function edgeClientIp(request: NextRequest): string {
 
 /** Maps a NextRequest into the framework-free EdgeContext. Mints the correlation id here. */
 export function toEdgeContext(request: NextRequest): EdgeContext {
-  const { pathname, search, host } = request.nextUrl;
+  const { pathname, search, host, origin } = request.nextUrl;
   const headers = new Map<string, string>();
   request.headers.forEach((value, key) => headers.set(key.toLowerCase(), value));
 
@@ -1055,6 +1055,7 @@ export function toEdgeContext(request: NextRequest): EdgeContext {
     pathname,
     search,
     host,
+    origin,
     headers,
     clientIp: edgeClientIp(request),
     forwardedRequestHeaders: {},
@@ -1081,7 +1082,8 @@ export function toNextResponse(ctx: EdgeContext, outcome: EdgeOutcome): NextResp
 
     Object.assign(ctx.responseHeaders, headers ?? {});
   } else {
-    const requestHeaders = new Headers(ctx.headers);
+    const requestHeaders = new Headers();
+    for (const [key, value] of ctx.headers) requestHeaders.set(key, value);
     for (const [key, value] of Object.entries(ctx.forwardedRequestHeaders)) requestHeaders.set(key, value);
     response = NextResponse.next({ request: { headers: requestHeaders } });
   }
