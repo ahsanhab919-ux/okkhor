@@ -180,9 +180,22 @@ export async function updateSession(
     updatedAt: new Date().toISOString(),
   };
 
-  await repository.updateSession(updated);
+  const scheduledAtChanged = scheduledAt !== existing.scheduledAt;
 
-  return { session: updated, scheduledAtChanged: scheduledAt !== existing.scheduledAt };
+  // Only a moved `scheduledAt` notifies; the event commits with the update so a lost notification
+  // can never outlive a rolled-back edit (`transactional-outbox-design.md` §8).
+  await repository.updateSession(
+    updated,
+    scheduledAtChanged
+      ? {
+          type: "session.updated",
+          payload: { sessionId: updated.id, actorId: actor.id, scheduledAt: updated.scheduledAt },
+          dedupeKey: `session_updated:${updated.id}:${updated.scheduledAt}`,
+        }
+      : undefined,
+  );
+
+  return { session: updated, scheduledAtChanged };
 }
 
 /**
@@ -212,7 +225,11 @@ export async function cancelSession(actor: SessionActor, id: string): Promise<Jo
     updatedAt: now,
   };
 
-  await repository.updateSession(updated);
+  await repository.updateSession(updated, {
+    type: "session.cancelled",
+    payload: { sessionId: updated.id, actorId: actor.id },
+    dedupeKey: `session_cancelled:${updated.id}`,
+  });
 
   return updated;
 }
@@ -242,14 +259,26 @@ export async function setRsvp(actor: SessionActor, sessionId: string, input: Set
 
   const now = new Date().toISOString();
 
-  return repository.upsertRsvp({
-    id: randomUUID(),
-    sessionId,
-    memberId: actor.id,
-    status: parsed.status,
-    createdAt: now,
-    updatedAt: now,
-  });
+  // The confirmation fires only when the member lands on `going`; the event commits with the RSVP
+  // so a duplicate enqueue is suppressed by the `session_confirmed:<sessionId>` dedupe key
+  // (`transactional-outbox-design.md` §8).
+  return repository.upsertRsvp(
+    {
+      id: randomUUID(),
+      sessionId,
+      memberId: actor.id,
+      status: parsed.status,
+      createdAt: now,
+      updatedAt: now,
+    },
+    parsed.status === "going"
+      ? {
+          type: "session.confirmed",
+          payload: { sessionId, memberId: actor.id },
+          dedupeKey: `session_confirmed:${sessionId}`,
+        }
+      : undefined,
+  );
 }
 
 /** The members who are `going` to a session — the change/cancellation recipients. */

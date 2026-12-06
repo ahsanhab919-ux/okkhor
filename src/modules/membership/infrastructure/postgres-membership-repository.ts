@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 import type {
@@ -180,27 +181,36 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       return rows[0] ? mapMembershipRow(rows[0]) : undefined;
     },
 
-    async upsertMembership(record) {
-      await pool.query(
-        `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, tier, plan_code, revoked_at, updated_at)
-         VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5, $6::timestamptz, $7::timestamptz)
-         ON CONFLICT (user_id) DO UPDATE SET
-           access_starts_at = EXCLUDED.access_starts_at,
-           access_ends_at = EXCLUDED.access_ends_at,
-           tier = EXCLUDED.tier,
-           plan_code = EXCLUDED.plan_code,
-           revoked_at = EXCLUDED.revoked_at,
-           updated_at = EXCLUDED.updated_at`,
-        [
-          record.userId,
-          record.accessStartsAt,
-          record.accessEndsAt,
-          record.tier ?? null,
-          record.planCode ?? null,
-          record.revokedAt ?? null,
-          record.updatedAt,
-        ],
-      );
+    async upsertMembership(record, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, tier, plan_code, revoked_at, updated_at)
+           VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5, $6::timestamptz, $7::timestamptz)
+           ON CONFLICT (user_id) DO UPDATE SET
+             access_starts_at = EXCLUDED.access_starts_at,
+             access_ends_at = EXCLUDED.access_ends_at,
+             tier = EXCLUDED.tier,
+             plan_code = EXCLUDED.plan_code,
+             revoked_at = EXCLUDED.revoked_at,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            record.userId,
+            record.accessStartsAt,
+            record.accessEndsAt,
+            record.tier ?? null,
+            record.planCode ?? null,
+            record.revokedAt ?? null,
+            record.updatedAt,
+          ],
+        );
+
+        // The activation and the intent to notify commit together — a crash between them is closed
+        // (`transactional-outbox-design.md` §5). Only the postgres store is durable, so the memory
+        // store ignores the event and the route delivers through the fallback.
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
 
     async setMembershipRevoked(userId, revokedAt) {

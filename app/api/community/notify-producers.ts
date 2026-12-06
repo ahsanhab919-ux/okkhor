@@ -1,11 +1,10 @@
-import { outboxHandlers } from "@/app/outbox/handlers";
+import { runOutboxHandlerBestEffort } from "@/app/outbox/dispatch-sync";
 import { isOutboxEnabled } from "@/app/outbox/relay-config";
 import type {
   CommunityReport,
   CommunityReply,
   CommunityThread,
 } from "@/src/modules/community/domain/community-types";
-import { createLogger } from "@/src/modules/platform/infrastructure/logger";
 
 /**
  * Composition-root helper: the community producers' **memory-mode fallback**.
@@ -21,23 +20,6 @@ import { createLogger } from "@/src/modules/platform/infrastructure/logger";
  * cannot drift.
  */
 
-const log = createLogger("notifications.producer");
-
-/** Runs the shared handler for `type` synchronously; a throw is logged and swallowed (best-effort). */
-async function runBestEffort(type: string, payload: unknown): Promise<void> {
-  const handler = outboxHandlers[type];
-
-  if (handler === undefined) {
-    return;
-  }
-
-  try {
-    await handler(payload);
-  } catch (error) {
-    log.error("Best-effort notification failed.", { type }, error);
-  }
-}
-
 /** Notifies a thread's author that their thread was hidden. A non-`hide` action notifies no one. */
 export async function notifyThreadModeration(
   actorId: string,
@@ -48,7 +30,7 @@ export async function notifyThreadModeration(
     return;
   }
 
-  await runBestEffort("community.thread_hidden", { threadId: thread.id, actorId });
+  await runOutboxHandlerBestEffort("community.thread_hidden", { threadId: thread.id, actorId });
 }
 
 /** Notifies a reply's author that their reply was hidden. A `restore` notifies no one. */
@@ -61,7 +43,7 @@ export async function notifyReplyModeration(
     return;
   }
 
-  await runBestEffort("community.reply_hidden", { replyId: reply.id, actorId });
+  await runOutboxHandlerBestEffort("community.reply_hidden", { replyId: reply.id, actorId });
 }
 
 /** Notifies a report's reporter of the outcome. Any action other than resolve/dismiss notifies no one. */
@@ -77,7 +59,7 @@ export async function notifyReportOutcome(
     return;
   }
 
-  await runBestEffort(isResolve ? "community.report_resolved" : "community.report_dismissed", {
+  await runOutboxHandlerBestEffort(isResolve ? "community.report_resolved" : "community.report_dismissed", {
     reportId: report.id,
     actorId,
   });
@@ -96,5 +78,5 @@ export async function notifyNewReply(
     return;
   }
 
-  await runBestEffort("community.reply_posted", { threadId, replyId, actorId });
+  await runOutboxHandlerBestEffort("community.reply_posted", { threadId, replyId, actorId });
 }

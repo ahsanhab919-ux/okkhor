@@ -7,6 +7,7 @@ import type {
   VerificationRepository,
   VerificationStatus,
 } from "@/src/modules/verification/domain/verification-types";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresVerificationRow = {
@@ -153,47 +154,58 @@ function createPostgresVerificationRepository(pool: Pool): VerificationRepositor
         ],
       );
     },
-    async updateIfUnchanged(verification, expectedUpdatedAt) {
-      const result = await pool.query(
-        `
-          UPDATE scholar_verifications
-          SET applicant_id = $2,
-              status = $3,
-              display_name = $4,
-              degrees = $5::jsonb,
-              affiliations = $6::jsonb,
-              portfolio = $7,
-              specializations = $8::jsonb,
-              languages = $9::jsonb,
-              review_note = $10,
-              reviewed_by = $11,
-              submitted_at = $12,
-              reviewed_at = $13,
-              created_at = $14,
-              updated_at = $15
-          WHERE id = $1 AND updated_at = $16
-        `,
-        [
-          verification.id,
-          verification.applicantId,
-          verification.status,
-          verification.displayName,
-          JSON.stringify(verification.degrees),
-          JSON.stringify(verification.affiliations),
-          verification.portfolio,
-          JSON.stringify(verification.specializations),
-          JSON.stringify(verification.languages),
-          verification.reviewNote ?? null,
-          verification.reviewedBy ?? null,
-          verification.submittedAt ?? null,
-          verification.reviewedAt ?? null,
-          verification.createdAt,
-          verification.updatedAt,
-          expectedUpdatedAt,
-        ],
-      );
+    async updateIfUnchanged(verification, expectedUpdatedAt, event) {
+      return withTransaction(async (client) => {
+        const result = await client.query(
+          `
+            UPDATE scholar_verifications
+            SET applicant_id = $2,
+                status = $3,
+                display_name = $4,
+                degrees = $5::jsonb,
+                affiliations = $6::jsonb,
+                portfolio = $7,
+                specializations = $8::jsonb,
+                languages = $9::jsonb,
+                review_note = $10,
+                reviewed_by = $11,
+                submitted_at = $12,
+                reviewed_at = $13,
+                created_at = $14,
+                updated_at = $15
+            WHERE id = $1 AND updated_at = $16
+          `,
+          [
+            verification.id,
+            verification.applicantId,
+            verification.status,
+            verification.displayName,
+            JSON.stringify(verification.degrees),
+            JSON.stringify(verification.affiliations),
+            verification.portfolio,
+            JSON.stringify(verification.specializations),
+            JSON.stringify(verification.languages),
+            verification.reviewNote ?? null,
+            verification.reviewedBy ?? null,
+            verification.submittedAt ?? null,
+            verification.reviewedAt ?? null,
+            verification.createdAt,
+            verification.updatedAt,
+            expectedUpdatedAt,
+          ],
+        );
 
-      return (result.rowCount ?? 0) === 1;
+        const written = (result.rowCount ?? 0) === 1;
+
+        // Only a landed write queues the decision notification; a lost optimistic-concurrency race
+        // appends nothing, so a notice is never sent for a decision that never happened
+        // (`transactional-outbox-design.md` §5, §8).
+        if (written && event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return written;
+      });
     },
   };
 }

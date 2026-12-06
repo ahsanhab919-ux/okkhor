@@ -183,14 +183,26 @@ export async function activateFromProviderEvent(
     updatedAt: confirmedAt,
   });
 
-  await repository.upsertMembership({
-    userId: payment.userId,
-    accessStartsAt: window.startsAt,
-    accessEndsAt: window.endsAt,
-    tier: plan?.tier,
-    planCode: payment.planCode,
-    updatedAt: confirmedAt,
-  });
+  await repository.upsertMembership(
+    {
+      userId: payment.userId,
+      accessStartsAt: window.startsAt,
+      accessEndsAt: window.endsAt,
+      tier: plan?.tier,
+      planCode: payment.planCode,
+      updatedAt: confirmedAt,
+    },
+    {
+      type: "membership.activated",
+      payload: {
+        userId: payment.userId,
+        planLabel: payment.planCode ?? "archive",
+        accessEndsAt: window.endsAt,
+        planCode: payment.planCode,
+      },
+      dedupeKey: `membership_activated:${payment.userId}:${window.endsAt}`,
+    },
+  );
 
   return { status: "activated" };
 }

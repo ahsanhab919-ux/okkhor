@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { notifyMember } from "@/app/notifications/notify-member";
 import { getCommunityRepository } from "@/src/modules/community/infrastructure/community-repository";
+import { getContentRepository } from "@/src/modules/content/infrastructure/content-repository";
+import { getSessionRepository } from "@/src/modules/sessions/infrastructure/session-repository";
+import { getVerificationRepository } from "@/src/modules/verification/infrastructure/verification-repository";
 
 import type { OutboxHandler } from "./relay";
 
@@ -136,6 +139,218 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
           body: "Someone replied to a community thread you're part of. Open it to catch up.",
           href: `/community/${threadId}`,
           dedupeKey: `reply_posted:${replyId}`,
+        }),
+      ),
+    );
+  },
+
+  /**
+   * A payment was confirmed and the membership activated (`transactional-outbox-design.md` §8).
+   * There is no acting member — the paying member is the recipient — so no `actorId` is set and the
+   * notice is delivered directly. The dedupe key carries the new `accessEndsAt`, so a relay retry of
+   * the same activation is a no-op while a genuine renewal (a later window) notifies again.
+   */
+  "membership.activated": async (payload) => {
+    const { userId, planLabel, accessEndsAt, planCode } = z
+      .object({
+        userId: z.string().min(1),
+        planLabel: z.string().min(1),
+        accessEndsAt: z.string().min(1).optional(),
+        planCode: z.string().min(1).optional(),
+      })
+      .parse(payload);
+
+    await notifyMember({
+      recipientId: userId,
+      type: "membership_activated",
+      title: "Your membership is active",
+      body: `Your ${planLabel} membership is now active. Enjoy the full archive.`,
+      href: "/account/plan",
+      dedupeKey: `membership_activated:${userId}:${accessEndsAt ?? planCode ?? "active"}`,
+      params: { planLabel },
+    });
+  },
+
+  /**
+   * A scholar application was decided (`transactional-outbox-design.md` §8). The handler reads the
+   * row for the applicant and the outcome; a decision on a vanished or non-decided row no-ops (R5).
+   * The recipient is never messaged about their own decision — `notifyMember` suppresses an actor
+   * equal to the recipient. The dedupe key carries the decision instant, so a relay replay is a
+   * no-op while a later decision on an edited, resubmitted application notifies again.
+   */
+  "verification.decided": async (payload) => {
+    const { applicationId, actorId, reviewedAt } = z
+      .object({
+        applicationId: z.string().min(1),
+        actorId: z.string().min(1),
+        reviewedAt: z.string().min(1).optional(),
+      })
+      .parse(payload);
+
+    const application = await getVerificationRepository().getById(applicationId);
+
+    if (!application) {
+      return;
+    }
+
+    const isApproved = application.status === "approved";
+    const isRejected = application.status === "rejected";
+
+    if (!isApproved && !isRejected) {
+      return;
+    }
+
+    await notifyMember({
+      actorId,
+      recipientId: application.applicantId,
+      type: isApproved ? "verification_approved" : "verification_rejected",
+      title: isApproved
+        ? "Your scholar verification was approved"
+        : "Your scholar verification was rejected",
+      body: isApproved
+        ? "An administrator approved your scholar verification. Your profile now shows the Scholar badge."
+        : "An administrator reviewed your scholar verification and did not approve it. You can update and resubmit your application.",
+      href: "/scholar-verify",
+      dedupeKey: `${isApproved ? "verification_approved" : "verification_rejected"}:${application.id}:${application.reviewedAt ?? reviewedAt}`,
+    });
+  },
+
+  /**
+   * A research submission was reviewed (`transactional-outbox-design.md` §8). Only a `published`
+   * (approved) or `changes_requested` decision notifies the author; the handler reads the row and
+   * no-ops on a vanished row or one with no recorded author (R5). The dedupe key carries the decision
+   * instant so a relay replay is a no-op while a later decision on a resubmitted item notifies again.
+   */
+  "content.review_decided": async (payload) => {
+    const { itemId, actorId, reviewedAt } = z
+      .object({
+        itemId: z.string().min(1),
+        actorId: z.string().min(1),
+        reviewedAt: z.string().min(1).optional(),
+      })
+      .parse(payload);
+
+    const item = await getContentRepository().getItemById(itemId);
+
+    if (!item || !item.authorId) {
+      return;
+    }
+
+    const isPublished = item.status === "published";
+    const isChangesRequested = item.status === "changes_requested";
+
+    if (!isPublished && !isChangesRequested) {
+      return;
+    }
+
+    await notifyMember({
+      actorId,
+      recipientId: item.authorId,
+      type: isPublished ? "content_approved" : "content_changes_requested",
+      title: isPublished ? "Your submission was published" : "Changes were requested on your submission",
+      body: isPublished
+        ? "An editor approved and published your research submission. It now appears in the public archive."
+        : "A reviewer requested changes to your research submission. Open it in the Studio to revise and resubmit.",
+      href: isPublished ? `/content/${item.id}` : `/studio/${item.id}`,
+      dedupeKey: `${isPublished ? "content_approved" : "content_changes_requested"}:${item.id}:${item.reviewedAt ?? reviewedAt}`,
+    });
+  },
+
+  /**
+   * A member confirmed their own RSVP (`transactional-outbox-design.md` §8). The recipient **is**
+   * the acting member, so the notice is delivered directly and is never self-suppressed — it is a
+   * self-confirmation, not a host messaging themselves. The `session_confirmed:<sessionId>` dedupe
+   * key keeps it to at most one row per session, so a re-RSVP going is a no-op.
+   */
+  "session.confirmed": async (payload) => {
+    const { sessionId, memberId } = z
+      .object({ sessionId: z.string().min(1), memberId: z.string().min(1) })
+      .parse(payload);
+
+    await notifyMember({
+      recipientId: memberId,
+      type: "session_confirmed",
+      title: "You're registered",
+      body: "Your RSVP is confirmed. Open the session to see the time and join details.",
+      href: `/sessions/${sessionId}`,
+      dedupeKey: `session_confirmed:${sessionId}`,
+    });
+  },
+
+  /**
+   * A session was rescheduled (`transactional-outbox-design.md` §8). The handler reads the row for
+   * its title and the going registrants, then notifies each except the acting host (`notifyMember`
+   * also suppresses an actor equal to the recipient). The dedupe key carries the new `scheduledAt`,
+   * so a relay replay or a repeat edit to the same time notifies no one twice.
+   */
+  "session.updated": async (payload) => {
+    const { sessionId, actorId, scheduledAt } = z
+      .object({
+        sessionId: z.string().min(1),
+        actorId: z.string().min(1),
+        scheduledAt: z.string().min(1),
+      })
+      .parse(payload);
+
+    const repository = getSessionRepository();
+    const session = await repository.getSessionById(sessionId);
+
+    if (!session) {
+      return;
+    }
+
+    const rsvps = await repository.listRsvpsBySessionId(sessionId);
+    const recipientIds = new Set(rsvps.filter((rsvp) => rsvp.status === "going").map((rsvp) => rsvp.memberId));
+    recipientIds.delete(actorId);
+
+    await Promise.all(
+      [...recipientIds].map((recipientId) =>
+        notifyMember({
+          actorId,
+          recipientId,
+          type: "session_updated",
+          title: "A journal-club session was rescheduled",
+          body: `The session "${session.title}" is now scheduled for ${scheduledAt}.`,
+          href: `/sessions/${sessionId}`,
+          dedupeKey: `session_updated:${sessionId}:${scheduledAt}`,
+          params: { title: session.title, scheduledAt },
+        }),
+      ),
+    );
+  },
+
+  /**
+   * A session was cancelled (`transactional-outbox-design.md` §8). The handler reads the row and the
+   * going registrants and notifies each except the acting host. The `session_cancelled:<sessionId>`
+   * dedupe key makes a repeat cancel notify no one twice.
+   */
+  "session.cancelled": async (payload) => {
+    const { sessionId, actorId } = z
+      .object({ sessionId: z.string().min(1), actorId: z.string().min(1) })
+      .parse(payload);
+
+    const repository = getSessionRepository();
+    const session = await repository.getSessionById(sessionId);
+
+    if (!session) {
+      return;
+    }
+
+    const rsvps = await repository.listRsvpsBySessionId(sessionId);
+    const recipientIds = new Set(rsvps.filter((rsvp) => rsvp.status === "going").map((rsvp) => rsvp.memberId));
+    recipientIds.delete(actorId);
+
+    await Promise.all(
+      [...recipientIds].map((recipientId) =>
+        notifyMember({
+          actorId,
+          recipientId,
+          type: "session_cancelled",
+          title: "A journal-club session was cancelled",
+          body: `The session "${session.title}" was cancelled by its host.`,
+          href: `/sessions/${sessionId}`,
+          dedupeKey: `session_cancelled:${sessionId}`,
+          params: { title: session.title },
         }),
       ),
     );

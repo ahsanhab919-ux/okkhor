@@ -464,7 +464,19 @@ export async function reviewContentItem(
   assertPublishableSummary(updated.status, updated.summaryBn);
   assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  // Only a publish or a change-request reaches the author; an in-progress `under_review` claim
+  // queues no event (transactional outbox, §8).
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    updated.status === "published" || updated.status === "changes_requested"
+      ? {
+          type: "content.review_decided",
+          payload: { itemId: updated.id, actorId: actor.id, reviewedAt: updated.reviewedAt },
+          dedupeKey: `${updated.status === "published" ? "content_approved" : "content_changes_requested"}:${updated.id}:${updated.reviewedAt}`,
+        }
+      : undefined,
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");

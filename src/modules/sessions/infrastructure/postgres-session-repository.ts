@@ -8,6 +8,7 @@ import type {
   SessionSummary,
 } from "@/src/modules/sessions/domain/session-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 
 type PostgresSessionRow = {
   id: string;
@@ -113,26 +114,32 @@ function createPostgresSessionRepository(pool: Pool): SessionRepository {
         ],
       );
     },
-    async updateSession(session) {
-      await pool.query(
-        `
-          UPDATE journal_club_sessions
-          SET title = $2, description = $3, scheduled_at = $4, duration_minutes = $5, location = $6,
-              status = $7, updated_at = $8, cancelled_at = $9
-          WHERE id = $1
-        `,
-        [
-          session.id,
-          session.title,
-          session.description,
-          session.scheduledAt,
-          session.durationMinutes,
-          session.location,
-          session.status,
-          session.updatedAt,
-          session.cancelledAt ?? null,
-        ],
-      );
+    async updateSession(session, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            UPDATE journal_club_sessions
+            SET title = $2, description = $3, scheduled_at = $4, duration_minutes = $5, location = $6,
+                status = $7, updated_at = $8, cancelled_at = $9
+            WHERE id = $1
+          `,
+          [
+            session.id,
+            session.title,
+            session.description,
+            session.scheduledAt,
+            session.durationMinutes,
+            session.location,
+            session.status,
+            session.updatedAt,
+            session.cancelledAt ?? null,
+          ],
+        );
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
     async listSessions({ limit }): Promise<SessionSummary[]> {
       const result = await pool.query<PostgresSessionSummaryRow>(
@@ -174,19 +181,25 @@ function createPostgresSessionRepository(pool: Pool): SessionRepository {
 
       return result.rows[0] ? mapRsvpRow(result.rows[0]) : undefined;
     },
-    async upsertRsvp(rsvp) {
-      const result = await pool.query<PostgresRsvpRow>(
-        `
-          INSERT INTO session_rsvps (id, session_id, member_id, status, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          ON CONFLICT (session_id, member_id)
-          DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
-          RETURNING id, session_id, member_id, status, created_at, updated_at
-        `,
-        [rsvp.id, rsvp.sessionId, rsvp.memberId, rsvp.status, rsvp.createdAt, rsvp.updatedAt],
-      );
+    async upsertRsvp(rsvp, event) {
+      return withTransaction(async (client) => {
+        const result = await client.query<PostgresRsvpRow>(
+          `
+            INSERT INTO session_rsvps (id, session_id, member_id, status, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (session_id, member_id)
+            DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
+            RETURNING id, session_id, member_id, status, created_at, updated_at
+          `,
+          [rsvp.id, rsvp.sessionId, rsvp.memberId, rsvp.status, rsvp.createdAt, rsvp.updatedAt],
+        );
 
-      return result.rows[0] ? mapRsvpRow(result.rows[0]) : rsvp;
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return result.rows[0] ? mapRsvpRow(result.rows[0]) : rsvp;
+      });
     },
     async listRsvpsBySessionId(sessionId) {
       const result = await pool.query<PostgresRsvpRow>(

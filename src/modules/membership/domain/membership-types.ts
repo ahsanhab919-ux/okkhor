@@ -1,4 +1,5 @@
 import type { MembershipTier } from "@/src/modules/membership/domain/membership-tiers";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 export type MembershipPaymentStatus =
   | "pending"
@@ -70,7 +71,8 @@ export interface MembershipRepository {
     status?: MembershipPaymentStatus;
   }): Promise<MembershipPayment[]>;
   getMembership(userId: string): Promise<MembershipRecord | undefined>;
-  upsertMembership(record: MembershipRecord): Promise<void>;
+  /** Writes the member's access window; the optional `event` appends atomically (transactional outbox). */
+  upsertMembership(record: MembershipRecord, event?: OutboxEventInput): Promise<void>;
   setMembershipRevoked(userId: string, revokedAt: string): Promise<void>;
   /**
    * Memberships that are still active but expire within `withinDays` of `now` — the

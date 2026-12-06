@@ -223,7 +223,11 @@ export async function decideApplication(
     updatedAt: now,
   };
 
-  const written = await repository.updateIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateIfUnchanged(updated, existing.updatedAt, {
+    type: "verification.decided",
+    payload: { applicationId: updated.id, actorId: actor.id, reviewedAt: updated.reviewedAt },
+    dedupeKey: `verification_${updated.status}:${updated.id}:${updated.reviewedAt}`,
+  });
 
   if (!written) {
     throw conflict("The application was changed elsewhere. Reload it and try again.");

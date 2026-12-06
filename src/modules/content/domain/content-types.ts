@@ -1,5 +1,6 @@
 import type { ContentScope } from "@/src/modules/content/domain/content-access";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
  * The research-item lifecycle, mirroring the scholar-verification lifecycle:
@@ -208,9 +209,16 @@ export type ContentRepository = {
   createItem(item: ResearchItem): Promise<void>;
   /**
    * Writes the item only if the stored `updated_at` still equals `expectedUpdatedAt`.
-   * Returns `false` when another writer changed the row first.
+   * Returns `false` when another writer changed the row first. When supplied, `event` is appended to
+   * the outbox **inside the same transaction**, and only when the write actually lands — so a lost
+   * optimistic-concurrency race never queues a notification for a decision that did not happen
+   * (transactional outbox).
    */
-  updateItemIfUnchanged(item: ResearchItem, expectedUpdatedAt: string): Promise<boolean>;
+  updateItemIfUnchanged(
+    item: ResearchItem,
+    expectedUpdatedAt: string,
+    event?: OutboxEventInput,
+  ): Promise<boolean>;
 };
 
 export type ContentStore = {
