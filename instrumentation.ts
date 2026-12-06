@@ -1,41 +1,22 @@
 /**
- * Next.js server bootstrap — the composition root for the in-process scheduler.
+ * Next.js server bootstrap — a thin runtime dispatcher.
  *
- * Next.js calls `register()` once when a server instance boots. That is where the `ADR-008`
- * recurring-job runner is started, so the delivered-but-unscheduled weekly-roundups producer
- * finally runs on a clock (`weekly-roundups-slice.md` §4.1, §14;
- * `operational-calendar.md` §7, §10).
+ * Next.js compiles this hook for **both** the Node.js and the edge runtime. The background work it
+ * starts (recurring jobs, the scheduler leader lock, the outbox relay) is Node-only: its graph
+ * reaches `pg` and `redis`, which pull bare Node builtins (`fs`, `net`, `stream`) the edge bundle
+ * cannot resolve.
  *
- * The whole start lives behind a **single positive guard** whose first term is
- * `process.env.NEXT_RUNTIME === "nodejs"`. Next.js substitutes that value per compilation, so the
- * edge build folds the condition to `false` and never pulls the Node-only producer graph (the
- * `jsonwebtoken`/`crypto` chain behind `identity`) into the edge bundle. The other two terms:
- *
- * - **not during `next build`** — a production build must not start a background timer;
- * - **not when disabled** — `OPERATIONAL_SCHEDULER_ENABLED=false` (see `docs/configuration.md`)
- *   turns the scheduler off without a code change, keeping `ADR-008`'s advisory posture reversible.
+ * The **literal** `process.env.NEXT_RUNTIME === "nodejs"` guard is what keeps that graph out of the
+ * edge compilation. Next.js substitutes `NEXT_RUNTIME` per compilation, so the edge build folds this
+ * branch to `false` and drops the dynamic import before webpack ever tries to resolve it. The
+ * condition must stay a direct literal comparison on `process.env.NEXT_RUNTIME` — assigning it to a
+ * variable first defeats the constant folding and the edge build fails at module resolution. Keep
+ * the real work in `instrumentation.node.ts`.
  */
 export async function register(): Promise<void> {
-  if (
-    process.env.NEXT_RUNTIME === "nodejs" &&
-    process.env.NEXT_PHASE !== "phase-production-build" &&
-    process.env.OPERATIONAL_SCHEDULER_ENABLED !== "false"
-  ) {
-    const [{ startRecurringJobs }, { scheduledJobs }] = await Promise.all([
-      import("@/app/scheduler/recurring-job-runner"),
-      import("@/app/scheduler/scheduled-jobs"),
-    ]);
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerNode } = await import("./instrumentation.node");
 
-    startRecurringJobs({ jobs: scheduledJobs });
-
-    console.info(`[scheduler] Started ${scheduledJobs.length} recurring job(s).`);
-  }
-
-  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXT_PHASE !== "phase-production-build") {
-    const { assertNotificationDeliveryConfigured } = await import(
-      "@/src/modules/platform/domain/notification-channel-config"
-    );
-
-    assertNotificationDeliveryConfigured();
+    await registerNode();
   }
 }

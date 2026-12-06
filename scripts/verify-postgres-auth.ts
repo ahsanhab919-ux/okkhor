@@ -66,6 +66,7 @@ const EXPECTED_TABLES = [
   "membership_payments",
   "watch_progress",
   "scholar_waitlist",
+  "outbox_events",
 ] as const;
 
 async function verifySchemaPresence(pool: Pool) {

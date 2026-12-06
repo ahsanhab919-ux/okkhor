@@ -1101,6 +1101,30 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/metrics:
+    get:
+      tags: [Admin]
+      summary: Read in-process counters and gauges
+      description: >-
+        Administrator only. Returns the process-local metrics registry — the
+        counters and gauges that make background work legible (outbox publish
+        outcomes, scheduler job runs, leadership changes). The registry is not a
+        metrics framework: counters only increase, a gauge is the last set
+        value, and the numbers reset on process restart.
+      operationId: getMetrics
+      responses:
+        '200':
+          description: The current counter and gauge series.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsSnapshot'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     accessTokenCookie:
@@ -2229,3 +2253,30 @@ components:
       properties:
         preferences:
           $ref: '#/components/schemas/MemberPreferences'
+    MetricsSnapshot:
+      type: object
+      required: [counters, gauges]
+      properties:
+        counters:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetricSeries'
+        gauges:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetricSeries'
+    MetricSeries:
+      type: object
+      required: [name, labels, value]
+      properties:
+        name:
+          type: string
+          examples: [outbox.events]
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+          examples:
+            - outcome: published
+        value:
+          type: number

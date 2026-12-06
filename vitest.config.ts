@@ -20,10 +20,23 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    // jsdom + React render under v8 coverage instrumentation is materially slower than a plain
+    // run; the 5s default is tight enough that a jsdom integration test can time out on a loaded
+    // CI worker (observed on the watch-player recovery suite). 15s is a ceiling, not an expectation.
+    testTimeout: 15000,
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
       include: ["src/**/*.ts", "src/**/*.tsx", "app/**/*.ts", "app/**/*.tsx"],
+      // Baselines are the measured whole-repo coverage (statements 68.9 / branches 56.7 /
+      // functions 64.1 / lines 69.4) rounded a few points down: enough headroom that ordinary
+      // refactoring will not trip the gate, tight enough that a real coverage regression will.
+      thresholds: {
+        statements: 66,
+        branches: 53,
+        functions: 61,
+        lines: 66,
+      },
     },
   },
   oxc: {

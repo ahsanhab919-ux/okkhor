@@ -1,13 +1,18 @@
 import { GET } from "@/app/api/health/ready/route";
+import {
+  resetSchedulerStatusForTesting,
+  setSchedulerStatus,
+} from "@/app/scheduler/scheduler-status";
 import { resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
 
-describe("GET /api/health/ready delivery sub-signal", () => {
+describe("GET /api/health/ready readiness signals", () => {
   const originalEnv = { ...process.env };
 
   afterEach(() => {
     process.env = { ...originalEnv };
     vi.unstubAllGlobals();
     resetObjectStoreForTesting();
+    resetSchedulerStatusForTesting();
   });
 
   it("reports delivery: ok with a memory driver", async () => {
@@ -34,5 +39,25 @@ describe("GET /api/health/ready delivery sub-signal", () => {
 
     expect(response.status).toBe(200);
     expect(body.delivery).toBe("degraded");
+  });
+
+  it("distinguishes the scheduler signal from the database signal", async () => {
+    delete process.env.DATABASE_URL;
+    setSchedulerStatus({ state: "standby", leader: false, lastTickAt: null });
+
+    const body = await (await GET()).json();
+
+    // The database is memory-mode (no DATABASE_URL) while the scheduler reports its own state.
+    expect(body.database).toBe("memory");
+    expect(body.scheduler).toEqual({ state: "standby", leader: false, lastTickAt: null });
+  });
+
+  it("reports outbox as null when no database is configured", async () => {
+    delete process.env.DATABASE_URL;
+
+    const body = await (await GET()).json();
+
+    expect(body.outbox).toBeNull();
+    expect(body.checkedAt).toEqual(expect.any(String));
   });
 });

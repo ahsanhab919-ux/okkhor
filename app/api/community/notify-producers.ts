@@ -1,58 +1,40 @@
-import { resolveNotificationDelivery } from "@/app/api/notification-preferences";
-import { getThread } from "@/src/modules/community/application/community-service";
+import { outboxHandlers } from "@/app/outbox/handlers";
+import { isOutboxEnabled } from "@/app/outbox/relay-config";
 import type {
   CommunityReport,
   CommunityReply,
   CommunityThread,
 } from "@/src/modules/community/domain/community-types";
-import { getNotificationDestinationById } from "@/src/modules/identity/application/auth-service";
-import { createNotification } from "@/src/modules/notifications/application/notification-service";
-import type { NotificationType } from "@/src/modules/notifications/domain/notification-types";
+import { createLogger } from "@/src/modules/platform/infrastructure/logger";
 
 /**
- * Composition-root helper: joins `community` and `notifications` without either module importing
- * the other. The producer routes call these **after** the community write has committed; every
- * failure is logged and swallowed so a notification can never fail the action it reports on, and a
- * member is never messaged about their own action (`notifications-slice.md` §7, §8;
- * `reply-notifications-slice.md` §7, §8). Delivery is gated on the recipient's `MemberPreferences`
- * through `resolveNotificationDelivery` (`notification-preferences-slice.md` §8).
+ * Composition-root helper: the community producers' **memory-mode fallback**.
+ *
+ * When the durable outbox is the delivery path (`isOutboxEnabled()` — a database is configured and
+ * the relay is on), the producing repository already appended the event inside its domain
+ * transaction, so these helpers are **no-ops** and the relay delivers (`transactional-outbox-
+ * design.md` §5, §8). They matter only in memory-mode development and tests, where there is no
+ * transaction to join: they dispatch the very same handler synchronously, and swallow a failure so a
+ * best-effort notification never fails the moderation action it reports on.
+ *
+ * The handler bodies and copy live in exactly one place (`app/outbox/handlers.ts`), so the two paths
+ * cannot drift.
  */
 
-type NotifyInput = {
-  /** The acting member — when they are also the recipient, the notification is suppressed. */
-  actorId: string;
-  recipientId: string;
-  type: NotificationType;
-  title: string;
-  body: string;
-  href: string;
-  dedupeKey: string;
-};
+const log = createLogger("notifications.producer");
 
-async function notify(input: NotifyInput): Promise<void> {
-  if (input.actorId === input.recipientId) {
+/** Runs the shared handler for `type` synchronously; a throw is logged and swallowed (best-effort). */
+async function runBestEffort(type: string, payload: unknown): Promise<void> {
+  const handler = outboxHandlers[type];
+
+  if (handler === undefined) {
     return;
   }
 
   try {
-    const destination = await getNotificationDestinationById(input.recipientId);
-    const delivery = await resolveNotificationDelivery(input.recipientId, input.type, destination);
-
-    if (!delivery.deliver) {
-      return;
-    }
-
-    await createNotification({
-      recipientId: input.recipientId,
-      type: input.type,
-      title: input.title,
-      body: input.body,
-      href: input.href,
-      dedupeKey: input.dedupeKey,
-      destination: delivery.destination,
-    });
+    await handler(payload);
   } catch (error) {
-    console.error(`[notification] Failed to create a ${input.type} notification.`, error);
+    log.error("Best-effort notification failed.", { type }, error);
   }
 }
 
@@ -62,19 +44,11 @@ export async function notifyThreadModeration(
   action: string,
   thread: CommunityThread,
 ): Promise<void> {
-  if (action !== "hide") {
+  if (isOutboxEnabled() || action !== "hide") {
     return;
   }
 
-  await notify({
-    actorId,
-    recipientId: thread.authorId,
-    type: "content_hidden",
-    title: "Your thread was hidden",
-    body: "An administrator hid your thread in the community. Review the community guidelines before reposting.",
-    href: "/community",
-    dedupeKey: `content_hidden:${thread.id}`,
-  });
+  await runBestEffort("community.thread_hidden", { threadId: thread.id, actorId });
 }
 
 /** Notifies a reply's author that their reply was hidden. A `restore` notifies no one. */
@@ -83,19 +57,11 @@ export async function notifyReplyModeration(
   action: string,
   reply: CommunityReply,
 ): Promise<void> {
-  if (action !== "hide") {
+  if (isOutboxEnabled() || action !== "hide") {
     return;
   }
 
-  await notify({
-    actorId,
-    recipientId: reply.authorId,
-    type: "content_hidden",
-    title: "Your reply was hidden",
-    body: "An administrator hid your reply in a community discussion. Review the community guidelines before replying again.",
-    href: `/community/${reply.threadId}`,
-    dedupeKey: `content_hidden:${reply.id}`,
-  });
+  await runBestEffort("community.reply_hidden", { replyId: reply.id, actorId });
 }
 
 /** Notifies a report's reporter of the outcome. Any action other than resolve/dismiss notifies no one. */
@@ -107,59 +73,28 @@ export async function notifyReportOutcome(
   const isResolve = action === "resolve";
   const isDismiss = action === "dismiss";
 
-  if (!isResolve && !isDismiss) {
+  if (isOutboxEnabled() || (!isResolve && !isDismiss)) {
     return;
   }
 
-  await notify({
+  await runBestEffort(isResolve ? "community.report_resolved" : "community.report_dismissed", {
+    reportId: report.id,
     actorId,
-    recipientId: report.reporterId,
-    type: isResolve ? "report_resolved" : "report_dismissed",
-    title: isResolve ? "Your report was resolved" : "Your report was dismissed",
-    body: isResolve
-      ? "Thanks for flagging. An administrator reviewed your report and took action."
-      : "Thanks for flagging. An administrator reviewed your report and found no action was needed.",
-    href: "/community",
-    dedupeKey: `${isResolve ? "report_resolved" : "report_dismissed"}:${report.id}`,
   });
 }
 
 /**
  * Notifies every member who is part of a thread — its author and the authors of its prior visible
- * replies — that a new reply was posted, excluding the replier. Recipients are derived from the
- * thread's public structure via `getThread`, de-duplicated, and each receives at most one row per
- * reply (the `reply_posted:<replyId>` dedupe key). The notification carries no reply text and no
- * replier identity. Best-effort: it runs after the reply commits and a failure is swallowed
- * (`reply-notifications-slice.md` §6, §7).
+ * replies — that a new reply was posted, excluding the replier (`reply-notifications-slice.md` §6, §7).
  */
 export async function notifyNewReply(
   actorId: string,
   threadId: string,
   replyId: string,
 ): Promise<void> {
-  try {
-    const { thread, replies } = await getThread(threadId);
-
-    const recipientIds = new Set<string>([
-      thread.authorId,
-      ...replies.map((reply) => reply.authorId),
-    ]);
-    recipientIds.delete(actorId);
-
-    await Promise.all(
-      [...recipientIds].map((recipientId) =>
-        notify({
-          actorId,
-          recipientId,
-          type: "reply_posted",
-          title: "New reply in a discussion you're part of",
-          body: "Someone replied to a community thread you're part of. Open it to catch up.",
-          href: `/community/${threadId}`,
-          dedupeKey: `reply_posted:${replyId}`,
-        }),
-      ),
-    );
-  } catch (error) {
-    console.error("[notification] Failed to create reply_posted notifications.", error);
+  if (isOutboxEnabled()) {
+    return;
   }
+
+  await runBestEffort("community.reply_posted", { threadId, replyId, actorId });
 }

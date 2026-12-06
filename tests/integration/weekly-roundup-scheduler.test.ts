@@ -164,8 +164,8 @@ describe("weekly-roundups schedule", () => {
     try {
       await runner.tick();
 
-      // The runner reached the producer's hook: the job itself logged a run.
-      expect(console.info).toHaveBeenCalledWith(expect.stringContaining('Ran job "weekly-roundups"'));
+      // The runner reached the producer's hook: the job logged a structured run record.
+      expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"job":"weekly-roundups"'));
 
       const inbox = await inApp(optedIn);
 

@@ -212,7 +212,11 @@ export async function createReply(
     moderationState: "visible",
   };
 
-  await repository.createReply(reply);
+  await repository.createReply(reply, {
+    type: "community.reply_posted",
+    payload: { threadId, replyId: reply.id, actorId: actor.id },
+    dedupeKey: `reply_posted:${reply.id}`,
+  });
 
   return reply;
 }
@@ -299,7 +303,16 @@ export async function moderateThread(
     moderationNote: parsed.note || undefined,
   };
 
-  await repository.updateThreadModeration(updated);
+  await repository.updateThreadModeration(
+    updated,
+    parsed.action === "hide"
+      ? {
+          type: "community.thread_hidden",
+          payload: { threadId, actorId: actor.id },
+          dedupeKey: `content_hidden:${threadId}`,
+        }
+      : undefined,
+  );
 
   return updated;
 }
@@ -328,7 +341,16 @@ export async function moderateReply(
     moderationNote: parsed.note || undefined,
   };
 
-  await repository.updateReplyModeration(updated);
+  await repository.updateReplyModeration(
+    updated,
+    parsed.action === "hide"
+      ? {
+          type: "community.reply_hidden",
+          payload: { replyId, actorId: actor.id },
+          dedupeKey: `content_hidden:${replyId}`,
+        }
+      : undefined,
+  );
 
   return updated;
 }
@@ -451,15 +473,21 @@ export async function resolveReport(
     throw new CommunityError("Report was not found.", "COMMUNITY_REPORT_NOT_FOUND", 404);
   }
 
+  const isResolve = parsed.action === "resolve";
+
   const updated: CommunityReport = {
     ...existing,
-    status: parsed.action === "resolve" ? "resolved" : "dismissed",
+    status: isResolve ? "resolved" : "dismissed",
     resolvedBy: actor.id,
     resolvedAt: new Date().toISOString(),
     resolutionNote: parsed.note || undefined,
   };
 
-  await repository.updateReport(updated);
+  await repository.updateReport(updated, {
+    type: isResolve ? "community.report_resolved" : "community.report_dismissed",
+    payload: { reportId, actorId: actor.id },
+    dedupeKey: `${isResolve ? "report_resolved" : "report_dismissed"}:${reportId}`,
+  });
 
   return updated;
 }
