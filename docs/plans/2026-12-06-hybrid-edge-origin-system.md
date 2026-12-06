@@ -755,7 +755,7 @@ async function verifyAccessTokenPayload(token: string) {
     }
   }
 
-  const { payload } = await jwtVerify(token, getAuthSecretKey(), { algorithms: ["HS256"] });
+  const { payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] });
 
   return payload;
 }
@@ -799,14 +799,21 @@ branch with `jose` as well:
     .setSubject(user.id)
     .setIssuedAt()
     .setExpirationTime(`${ACCESS_TOKEN_MAX_AGE_SECONDS}s`)
-    .sign(getAuthSecretKey());
+    .sign(await getAuthSecretKey());
 ```
 
-`getAuthSecretKey()` (auth-config.ts) is `new TextEncoder().encode(getAuthSecret())`, and the origin
-verifier already uses `jose.jwtVerify(token, getAuthSecretKey(), { algorithms: ["HS256"] })`, so the
-sign/verify pair stays symmetric and every pre-existing HS256 test stays green. After this, nothing
-imports `jsonwebtoken`; remove it from `package.json` dependencies in the same commit. `npm run build`
-then proves the Edge middleware bundle is Edge-safe **by construction**.
+`getAuthSecretKey()` (auth-config.ts) imports the raw secret through Web Crypto
+(`crypto.subtle.importKey("raw", …, { name: "HMAC", hash: "SHA-256" }, …, ["sign", "verify"])`) and
+returns a cached `CryptoKey` — **not** a `TextEncoder().encode(…)` `Uint8Array`. This is deliberate:
+jose v6 recognises a symmetric key with `key instanceof Uint8Array`, which is false for a `Uint8Array`
+minted in another realm, so under the jsdom test environment it rejects an otherwise valid key. A
+`CryptoKey` is branded reliably (jose checks `Symbol.toStringTag`) and `crypto.subtle` is present on
+both the Node origin and the Edge runtime, so the sign/verify pair stays symmetric — the origin verifier
+awaits the same key in `jose.jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] })` —
+and every pre-existing HS256 test stays green. The keys are cached per secret value, so a rotated secret
+is never served stale. After this, nothing imports `jsonwebtoken`; remove it from `package.json`
+dependencies in the same commit. `npm run build` then proves the Edge middleware bundle is Edge-safe **by
+construction**.
 
 > Note: `ACCESS_TOKEN_MAX_AGE_SECONDS` is already imported (used by the EdDSA branch); no new import is
 > needed for the HS256 branch.
