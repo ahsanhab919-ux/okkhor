@@ -39,7 +39,6 @@
     "bcryptjs": "^3.0.3",
     "hls.js": "^1.5.20",
     "jose": "^6.2.3",
-    "jsonwebtoken": "^9.0.3",
     "next": "^15.0.0",
     "node-pg-migrate": "^9.0.0",
     "pg": "^8.22.0",
