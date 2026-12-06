@@ -14,6 +14,7 @@ import type {
   VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresUserRow = {
@@ -301,9 +302,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         ],
       );
     },
-    async updateUser(user) {
-      await pool.query(
-        `
+    async updateUser(user, event) {
+      const sql = `
           UPDATE auth_users
           SET email = $2,
               phone_number = $3,
@@ -319,24 +319,36 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
               email_verified_at = $13,
               phone_verified_at = $14
           WHERE id = $1
-        `,
-        [
-          user.id,
-          user.email,
-          user.phoneNumber ?? null,
-          user.displayName,
-          user.bio ?? null,
-          user.locale,
-          JSON.stringify(user.roles),
-          user.createdAt,
-          user.updatedAt,
-          user.lastLoginAt ?? null,
-          user.passwordUpdatedAt,
-          user.passwordHash,
-          user.emailVerifiedAt ?? null,
-          user.phoneVerifiedAt ?? null,
-        ],
-      );
+        `;
+      const params = [
+        user.id,
+        user.email,
+        user.phoneNumber ?? null,
+        user.displayName,
+        user.bio ?? null,
+        user.locale,
+        JSON.stringify(user.roles),
+        user.createdAt,
+        user.updatedAt,
+        user.lastLoginAt ?? null,
+        user.passwordUpdatedAt,
+        user.passwordHash,
+        user.emailVerifiedAt ?? null,
+        user.phoneVerifiedAt ?? null,
+      ];
+
+      // A security producer passes an event so the password write and its notice commit together;
+      // every other caller omits it and keeps the plain single write (`transactional-outbox-design.md` §5).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
     },
     async getSessionById(id) {
       const result = await pool.query<PostgresSessionRow>("SELECT * FROM auth_sessions WHERE id = $1 LIMIT 1", [id]);
@@ -413,24 +425,35 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       const row = result.rows[0];
       return row ? mapDeviceRow(row) : undefined;
     },
-    createDevice: async (record) => {
-      await pool.query(
-        `INSERT INTO auth_devices
+    createDevice: async (record, event) => {
+      const sql = `INSERT INTO auth_devices
            (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
-         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`,
-        [
-          record.id,
-          record.userId,
-          record.deviceHash,
-          record.createdAt,
-          record.lastSeenAt,
-          record.deviceType ?? "other",
-          record.deviceName ?? null,
-          record.userAgent ?? null,
-          record.firstSeenAt ?? record.createdAt,
-          record.lastIp ?? null,
-        ],
-      );
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`;
+      const params = [
+        record.id,
+        record.userId,
+        record.deviceHash,
+        record.createdAt,
+        record.lastSeenAt,
+        record.deviceType ?? "other",
+        record.deviceName ?? null,
+        record.userAgent ?? null,
+        record.firstSeenAt ?? record.createdAt,
+        record.lastIp ?? null,
+      ];
+
+      // The `security.new_device` producer passes an event so the new device and its notice commit
+      // together (`transactional-outbox-design.md` §5, §8).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
     },
     listDevicesByUserId: async (userId) => {
       const result = await pool.query<PostgresDeviceRow>(
@@ -462,9 +485,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map(mapSessionRow);
     },
-    async createVerificationCode(record) {
-      await pool.query(
-        `
+    async createVerificationCode(record, event) {
+      const sql = `
           INSERT INTO auth_verification_codes (
             id,
             user_id,
@@ -475,18 +497,30 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             expires_at,
             used_at
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        `,
-        [
-          record.id,
-          record.userId,
-          record.purpose,
-          record.destination,
-          record.codeHash,
-          record.createdAt,
-          record.expiresAt,
-          record.usedAt ?? null,
-        ],
-      );
+        `;
+      const params = [
+        record.id,
+        record.userId,
+        record.purpose,
+        record.destination,
+        record.codeHash,
+        record.createdAt,
+        record.expiresAt,
+        record.usedAt ?? null,
+      ];
+
+      // The `security.reset_requested` producer passes an event so the issued reset code and its
+      // notice commit together (`transactional-outbox-design.md` §5, §8).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
     },
     async getLatestVerificationCode(userId, purpose) {
       const result = await pool.query<PostgresVerificationCodeRow>(

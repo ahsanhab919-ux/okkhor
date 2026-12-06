@@ -1,5 +1,6 @@
 import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
 import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 export type UserRole = "learner" | "scholar" | "admin";
 
@@ -255,12 +256,21 @@ export type AuthRepository = {
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   createUser(user: UserRecord): Promise<void>;
-  updateUser(user: UserRecord): Promise<void>;
+  /**
+   * Writes the whole user row. When `event` is supplied, the update and the appended event commit
+   * together — the seam the security producers use to make the domain write and its notification
+   * intent atomic (`transactional-outbox-design.md` §5, §8).
+   */
+  updateUser(user: UserRecord, event?: OutboxEventInput): Promise<void>;
   getSessionById(id: string): Promise<AuthSessionRecord | undefined>;
   createSession(session: AuthSessionRecord): Promise<void>;
   updateSession(session: AuthSessionRecord): Promise<void>;
   listSessionsByUserId(userId: string): Promise<AuthSessionRecord[]>;
-  createVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  /**
+   * Mints a code. When `event` is supplied, the insert and the appended event commit together — the
+   * seam the `security.reset_requested` producer uses (`transactional-outbox-design.md` §5, §8).
+   */
+  createVerificationCode(record: VerificationCodeRecord, event?: OutboxEventInput): Promise<void>;
   /** The newest code for a `(user, purpose)` pair, used to redeem a session-scoped code (2b §6.2). */
   getLatestVerificationCode(
     userId: string,
@@ -278,7 +288,12 @@ export type AuthRepository = {
   getDeviceById(id: string): Promise<AuthDeviceRecord | undefined>;
   /** Every device the member has signed in from, newest-seen first. */
   listDevicesByUserId(userId: string): Promise<AuthDeviceRecord[]>;
-  createDevice(record: AuthDeviceRecord): Promise<void>;
+  /**
+   * Stores a newly-remembered device. When `event` is supplied, the insert and the appended event
+   * commit together — the seam the `security.new_device` producer uses
+   * (`transactional-outbox-design.md` §5, §8).
+   */
+  createDevice(record: AuthDeviceRecord, event?: OutboxEventInput): Promise<void>;
   setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;

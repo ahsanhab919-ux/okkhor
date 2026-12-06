@@ -396,4 +396,73 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
       ),
     );
   },
+
+  /**
+   * A new device signed in (`transactional-outbox-design.md` §8). The recipient is the member whose
+   * account was accessed and there is no acting member, so no `actorId` is set and the notice is
+   * delivered directly. The device id is the dedupe key, so a relay replay is a no-op while a
+   * genuinely new device notifies again. A `security` notice is never muted (`D9`), so
+   * `notifyMember`'s preference gate always delivers it.
+   */
+  "security.new_device": async (payload) => {
+    const { userId, deviceId, deviceName } = z
+      .object({
+        userId: z.string().min(1),
+        deviceId: z.string().min(1),
+        deviceName: z.string(),
+      })
+      .parse(payload);
+
+    await notifyMember({
+      recipientId: userId,
+      type: "security_new_device",
+      title: "New sign-in to your account",
+      body: `Your account was accessed from a new device (${deviceName}). If this was you, no action is needed; otherwise change your password now.`,
+      href: "/account/security",
+      dedupeKey: `security_new_device:${deviceId}`,
+      params: { deviceName },
+    });
+  },
+
+  /**
+   * The member's password was changed (`transactional-outbox-design.md` §8, §12). The deciding
+   * instant is carried in the payload and is never read from the clock here, so a relay retry mints
+   * the same dedupe key and does not duplicate (`D4`). No `actorId` is set: the change is the
+   * member's own action and the notice reports on their account.
+   */
+  "security.password_changed": async (payload) => {
+    const { userId, changedAt } = z
+      .object({ userId: z.string().min(1), changedAt: z.string().min(1) })
+      .parse(payload);
+
+    await notifyMember({
+      recipientId: userId,
+      type: "security_password_changed",
+      title: "Your password was changed",
+      body:
+        "Your Okkhor password was changed and your other sessions were signed out. If this wasn't you, reset your password immediately.",
+      href: "/account/security",
+      dedupeKey: `security_password_changed:${userId}:${changedAt}`,
+    });
+  },
+
+  /**
+   * A password reset was requested (`transactional-outbox-design.md` §8, §12). The deciding instant
+   * is carried in the payload so the dedupe key is stable across a relay retry (`D4`). No `actorId`
+   * is set: the notice is about the member's own account.
+   */
+  "security.reset_requested": async (payload) => {
+    const { userId, requestedAt } = z
+      .object({ userId: z.string().min(1), requestedAt: z.string().min(1) })
+      .parse(payload);
+
+    await notifyMember({
+      recipientId: userId,
+      type: "security_reset_requested",
+      title: "Password reset requested",
+      body: "A password reset was requested for your account. If this wasn't you, you can safely ignore this message.",
+      href: "/account/security",
+      dedupeKey: `security_reset_requested:${userId}:${requestedAt}`,
+    });
+  },
 };

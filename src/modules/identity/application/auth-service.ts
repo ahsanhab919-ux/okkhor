@@ -96,6 +96,7 @@ import type {
 } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
 
 const PASSWORD_SALT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
@@ -270,6 +271,19 @@ async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOpti
 }
 
 /**
+ * The `security.new_device` event for a freshly-stored device. The device id is the dedupe key, so
+ * the notice is sent once per device; the instant is not needed because the recipient sees the
+ * device name, not a time (`transactional-outbox-design.md` §8).
+ */
+function newDeviceEvent(record: AuthDeviceRecord): OutboxEventInput {
+  return {
+    type: "security.new_device",
+    payload: { userId: record.userId, deviceId: record.id, deviceName: record.deviceName ?? "" },
+    dedupeKey: `security_new_device:${record.id}`,
+  };
+}
+
+/**
  * Resolves the device for a family birth: a presented hash that is already known is reused (and
  * touched); otherwise a fresh opaque id is generated, hashed, classified, stored, and returned raw
  * so the route can set `okkhor_device` (2d §6.5, D-9). A *new* device is gated by the plan's cap
@@ -304,7 +318,7 @@ async function resolveDevice(
       userAgent: options.deviceContext?.userAgent ?? undefined,
       lastIp: options.deviceContext?.lastIp,
     };
-    await repository.createDevice(record);
+    await repository.createDevice(record, newDeviceEvent(record));
     return { id: record.id, created: true };
   }
 
@@ -322,7 +336,7 @@ async function resolveDevice(
     userAgent: options?.deviceContext?.userAgent ?? undefined,
     lastIp: options?.deviceContext?.lastIp,
   };
-  await repository.createDevice(record);
+  await repository.createDevice(record, newDeviceEvent(record));
   return { id: record.id, token: raw, created: true };
 }
 
@@ -417,6 +431,7 @@ async function issueVerificationCode(
   purpose: VerificationCodePurpose,
   destination: string,
   maxAgeSeconds: number,
+  event?: OutboxEventInput,
 ): Promise<IssuedVerificationCode> {
   const repository = getAuthRepository();
   const prior = await repository.getLatestVerificationCode(user.id, purpose);
@@ -437,7 +452,7 @@ async function issueVerificationCode(
     expiresAt: toIsoDate(maxAgeSeconds),
   };
 
-  await repository.createVerificationCode(record);
+  await repository.createVerificationCode(record, event);
 
   return { code, expiresAt: record.expiresAt };
 }
@@ -1407,11 +1422,19 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
     };
   }
 
+  const requestedAt = new Date().toISOString();
   const { code, expiresAt } = await issueVerificationCode(
     user,
     "password_reset",
     user.email,
     PASSWORD_RESET_MAX_AGE_SECONDS,
+    // The deciding instant is carried in the event, so the handler's dedupe key is stable across a
+    // relay retry (`transactional-outbox-design.md` §5, D4).
+    {
+      type: "security.reset_requested",
+      payload: { userId: user.id, requestedAt },
+      dedupeKey: `security_reset_requested:${user.id}:${requestedAt}`,
+    },
   );
 
   const channels = getNotificationChannels();
@@ -1714,7 +1737,13 @@ export async function changePassword(
   user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
   user.passwordUpdatedAt = now;
   user.updatedAt = now;
-  await repository.updateUser(user);
+  // The deciding instant is carried in the event, so the handler's dedupe key is stable across a
+  // relay retry (`transactional-outbox-design.md` §5, D4).
+  await repository.updateUser(user, {
+    type: "security.password_changed",
+    payload: { userId: user.id, changedAt: now },
+    dedupeKey: `security_password_changed:${user.id}:${now}`,
+  });
 
   const sessions = await repository.listSessionsByUserId(user.id);
   const current = sessions.find((session) => session.id === currentSessionId);
