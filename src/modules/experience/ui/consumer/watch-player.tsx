@@ -147,7 +147,7 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
  * S1 — buffering indicator timings. A spinner that flickers in for 80ms reads as a bug, so the
  * indicator waits before appearing and then holds; a spinner on every scrub is noise, so a seek
  * waits longer than a genuine stall. See
- * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ * docs/archive/plans/2026-12-02-video-experience-improvements.md (§S1).
  */
 const BUFFER_SHOW_DELAY_MS = 150;
 const BUFFER_SEEK_DELAY_MS = 400;

@@ -2,7 +2,7 @@
   "name": "okkhor-content-export-presets",
   "version": "1.0.0",
   "date": "2026-12-01",
-  "source": "docs/plans/2026-12-01-brand-asset-ecosystem.md",
+  "source": "docs/archive/plans/2026-12-01-brand-asset-ecosystem.md",
   "refs": {
     "brandGuide": "docs/brand/BRAND_GUIDE.md",
     "safeZones": "docs/brand/BRAND_GUIDE.md#12-safe-zones--sizes-d7-c7",

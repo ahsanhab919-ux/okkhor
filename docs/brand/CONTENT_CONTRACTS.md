@@ -1,7 +1,7 @@
 # Okkhor — content production contracts (`C4`–`C6`)
 
 **Version:** 1.0 · **Date:** 2026-12-01
-**Governing spec:** [../plans/2026-12-01-brand-asset-ecosystem.md](../plans/2026-12-01-brand-asset-ecosystem.md) (`C4`, `C5`, `C6`)
+**Governing spec:** [../archive/plans/2026-12-01-brand-asset-ecosystem.md](../archive/plans/2026-12-01-brand-asset-ecosystem.md) (`C4`, `C5`, `C6`)
 **Companions:** [BRAND_GUIDE.md](./BRAND_GUIDE.md) §14 overlay kit · §11 captions · §12 safe zones ·
 [EXPORT_PRESETS.md](./EXPORT_PRESETS.md) · [presets.json](./presets.json) ·
 [video/motion/README.md](../../video/motion/README.md) · [video/outro/DESIGN.md](../../video/outro/DESIGN.md)

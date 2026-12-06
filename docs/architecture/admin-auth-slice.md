@@ -3,7 +3,7 @@
 - Status: `Implemented`
 - Related ADRs: `ADR-001` (Modular Monolith), `ADR-002` (Next.js App Router), `ADR-011` (Application-Layer Authorization)
 - Related slice notes: `authentication-backend-slice.md`, `security-settings-slice.md`, `password-reset-delivery-slice.md`
-- Design: `docs/superpowers/specs/2026-12-05-admin-signin-hardening-design.md`
+- Design: `docs/archive/superpowers/specs/2026-12-05-admin-signin-hardening-design.md`
 - Owner: `Engineering Lead`
 
 ## 1. Purpose

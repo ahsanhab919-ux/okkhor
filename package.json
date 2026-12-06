@@ -32,7 +32,8 @@
     "db:seed:content": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-content.ts",
     "db:seed:episode": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-episode.ts",
     "db:seed-demo": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-demo.ts",
-    "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build",
+    "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run docs:check",
+    "docs:check": "node scripts/check-docs.mjs",
     "env:check": "node scripts/check-env-parity.mjs"
   },
   "dependencies": {

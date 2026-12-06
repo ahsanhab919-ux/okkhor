@@ -4,7 +4,7 @@ import { resolveCdnAssetUrl, resolveResearchCover } from "@/src/modules/experien
 
 /*
  * S5 — the cover pipeline. Every asset under `public/images/` is WebP, so no resolver may hand back
- * a `.jpg`. See docs/plans/2026-12-02-video-experience-improvements.md (§S5).
+ * a `.jpg`. See docs/archive/plans/2026-12-02-video-experience-improvements.md (§S5).
  */
 describe("research cover resolution", () => {
   it("maps a topic to its WebP cover", () => {

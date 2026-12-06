@@ -1,7 +1,7 @@
 # Okkhor — Content Export Presets (`C1`)
 
 **Version:** 1.0 · **Date:** 2026-12-01
-**Governing spec:** [../plans/2026-12-01-brand-asset-ecosystem.md](../plans/2026-12-01-brand-asset-ecosystem.md) (`C1`)
+**Governing spec:** [../archive/plans/2026-12-01-brand-asset-ecosystem.md](../archive/plans/2026-12-01-brand-asset-ecosystem.md) (`C1`)
 **Companion:** [BRAND_GUIDE.md](./BRAND_GUIDE.md) — §9 presets · §10 thumbnail/posters · §11 captions · §12 safe zones · [safe-zones.html](./safe-zones.html) · machine-readable [presets.json](./presets.json)
 
 One master identity, two motion masters, **four content export presets**. A preset is a canvas plus

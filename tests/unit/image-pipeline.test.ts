@@ -5,7 +5,7 @@ import nextConfig from "@/next.config";
 /*
  * S5 — the image pipeline configuration. The optimizer must negotiate AVIF then WebP, and the
  * derived `srcset` widths must cover the cover slots the catalog renders into (the 245 px cover
- * needs 490 for 2×-DPR). See docs/plans/2026-12-02-video-experience-improvements.md (§S5).
+ * needs 490 for 2×-DPR). See docs/archive/plans/2026-12-02-video-experience-improvements.md (§S5).
  */
 describe("next/image pipeline", () => {
   it("negotiates AVIF then WebP", () => {

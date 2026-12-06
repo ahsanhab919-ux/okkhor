@@ -82,7 +82,7 @@ describe("watch player island", () => {
  * S1 — the buffering indicator. The timings (150 ms show delay, 400 ms seek delay, 500 ms minimum
  * visible, 8 s stall threshold) are the contract; these tests pin the delays so a flicker or a
  * flicker-free scrub cannot regress unnoticed. See
- * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ * docs/archive/plans/2026-12-02-video-experience-improvements.md (§S1).
  */
 describe("watch player buffering indicator", () => {
   beforeEach(() => {

@@ -74,4 +74,4 @@ npm run build
 - Engineering process: `ENGINEERING_HANDBOOK.md`
 - Contribution workflow: `CONTRIBUTING.md`
 - Branch protection policy: `docs/standards/BRANCH_PROTECTION_RULES.md`
-- Execution trace: `REPOSITORY_INFRA_EXECUTION_LOG.md`
+- Execution trace: `docs/archive/root/REPOSITORY_INFRA_EXECUTION_LOG.md`

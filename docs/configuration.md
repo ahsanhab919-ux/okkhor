@@ -460,7 +460,7 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### Notification categories & member preferences (WP3)
 
 The Account & Identity Hub's Notifications work package
-([account-identity-hub-design.md](superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
+([account-identity-hub-design.md](archive/superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
 added notification **categories** and per-category **member preferences**. These are data/behaviour,
 not new environment variables — **no new migration variable is required**: the `notifications.category`
 column, its index, and the five `member_preferences.notify_*` columns all shipped in

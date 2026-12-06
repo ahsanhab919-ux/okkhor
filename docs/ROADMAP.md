@@ -4,12 +4,12 @@
 - **Branch:** `development` → `main` (via CI + CD)
 - **Status:** code complete for phase-one paid launch — remaining work is configuration, one merchant
   account, and the production deploy.
-- **Sources reconciled:** `docs/phase-one-prd.md`, `docs/plans/2026-12-03-okkhor-phase-one-paid-launch.md`,
-  `docs/plans/2026-12-05-api-gate-matrix.md`, `docs/plans/2026-12-03-okkhor-supabase-migration.md`,
+- **Sources reconciled:** `docs/phase-one-prd.md`, `docs/archive/plans/2026-12-03-okkhor-phase-one-paid-launch.md`,
+  `docs/archive/plans/2026-12-05-api-gate-matrix.md`, `docs/archive/plans/2026-12-03-okkhor-supabase-migration.md`,
   `docs/runbooks/*`, `docs/security/*`, and the 2026-12-05 environment reconciliation (GitHub /
   Supabase QA+PRD / Cloudflare / Doppler).
 
-This is the single forward-looking plan. Plans under `docs/plans/` are the task-level detail; this
+This is the single forward-looking plan. Plans under `docs/archive/plans/` are the task-level detail; this
 document sequences them, states their gates, and tracks the decisions still owed.
 
 ---

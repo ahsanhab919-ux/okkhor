@@ -186,5 +186,5 @@ Full rollback of the P1 phase also means:
 ## Related
 
 - [`docs/configuration.md`](../configuration.md) — environment variables and the role table.
-- [`docs/plans/2026-12-03-okkhor-database-security-foundation.md`](../plans/2026-12-03-okkhor-database-security-foundation.md)
-  — the plan that introduced this model.
+- [`migrations/20261203140000_create_app_roles.cjs`](../../migrations/20261203140000_create_app_roles.cjs)
+  — the migration that introduced the `okkhor_app` role and its least-privilege grants.

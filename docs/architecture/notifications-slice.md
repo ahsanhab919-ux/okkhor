@@ -553,7 +553,7 @@ by the member-reporting and password-reset-delivery slices
 ## 16. WP3 — categories & preferences
 
 The Account & Identity Hub's Notifications work package
-([account-identity-hub-design.md](../superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
+([account-identity-hub-design.md](../archive/superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
 extended this slice with **categories**, **per-category preferences**, **security/membership
 producers**, and an **inbox filter UI**. Nothing about the persist-first / best-effort-delivery model
 above changed; this section records the WP3 additions.

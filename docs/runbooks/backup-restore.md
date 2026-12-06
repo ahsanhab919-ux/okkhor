@@ -92,7 +92,7 @@ Use when both Supabase media are unavailable (full disaster). This also proves t
 Quarterly (and after any DR change), exercise **each** procedure into a scratch target and record
 the measured **RPO** (age of the newest recoverable write) and **RTO** (time to service restore).
 Drills run **off-hours** and **never** destructively against `okkhor-prod`. Archive the validation
-output and timings under `docs/reports/`.
+output and timings under `docs/archive/reports/`.
 
 ---
 

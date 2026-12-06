@@ -3,7 +3,7 @@
 **Version:** 1.13
 **Date:** 2026-12-01
 **Owner:** Design (`D`)
-**Governing spec:** [../plans/2026-12-01-brand-asset-ecosystem.md](../plans/2026-12-01-brand-asset-ecosystem.md)
+**Governing spec:** [../archive/plans/2026-12-01-brand-asset-ecosystem.md](../archive/plans/2026-12-01-brand-asset-ecosystem.md)
 
 One master vector identity, responsive variants, platform exports. There is **one** mark and **one**
 wordmark; every other asset is a variant or an export of those. Nothing here is a per-platform
@@ -164,7 +164,7 @@ the picture without the sound, and the logo and ident additionally ship an **AAC
 - The sting rides **under** an episode's own mix — in the opening sequence it plays at `0.7`
   (−3.1 dB), never at the master's full level.
 - Licence: **original synthesis, no sampled element.** No attribution is owed and no third-party
-  recording is reproduced (see the [IP note](../plans/2026-12-01-brand-asset-ecosystem.md)).
+  recording is reproduced (see the [IP note](../archive/plans/2026-12-01-brand-asset-ecosystem.md)).
 
 ---
 

@@ -4,7 +4,7 @@
 - Related ADRs: `ADR-001`, `ADR-002`, `ADR-004`, `ADR-009`
 - Owner: `Engineering Lead`
 - Handbook: `ENGINEERING_HANDBOOK.md` §7.2 (Definition of Ready), §7.3 (Definition of Done)
-- Spec: [2026-12-05-account-identity-hub-design.md](../superpowers/specs/2026-12-05-account-identity-hub-design.md)
+- Spec: [2026-12-05-account-identity-hub-design.md](../archive/superpowers/specs/2026-12-05-account-identity-hub-design.md)
   §6 (WP4), §8.4 (legacy route retirement)
 - Predecessors: [member-profile-slice.md](member-profile-slice.md) (introduced `/profile` and
   `/u/[id]` plus the `PublicProfile` projection this note extends),
