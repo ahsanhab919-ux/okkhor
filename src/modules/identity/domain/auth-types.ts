@@ -179,7 +179,7 @@ export type RecoveryCodeRecord = {
   createdAt: string;
 };
 
-/** The admin sign-in events the audit trail records (WP-C, C7). */
+/** The admin events the audit trail records (WP-C, C7; role changes added by the RBAC audit). */
 export type AdminAuditEvent =
   | "password_ok"
   | "totp_enroll_started"
@@ -188,7 +188,9 @@ export type AdminAuditEvent =
   | "totp_failure"
   | "recovery_success"
   | "recovery_failure"
-  | "totp_reset";
+  | "totp_reset"
+  | "role_granted"
+  | "role_revoked";
 
 /** One row of the queryable admin authn audit trail (WP-C, C7/C10). */
 export type AdminAuditRecord = {

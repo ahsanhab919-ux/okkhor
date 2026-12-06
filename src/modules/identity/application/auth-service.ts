@@ -967,6 +967,13 @@ export async function grantUserRole(
     user.roles = [...user.roles, role];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
+    // Record the privilege change (best-effort, matching every other audit write). The acting admin
+    // is the trail's `userId`; the affected account and the role go in metadata so a grant — including
+    // a grant of `admin` — is always attributable after the fact.
+    await recordAdminAudit("role_granted", {
+      userId: actor.id,
+      metadata: { targetUserId: userId, role },
+    });
   }
 
   return sanitizeUser(user);
@@ -1005,6 +1012,11 @@ export async function revokeUserRole(
     user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
+    // Symmetric with `grantUserRole`: every effective revocation is attributable to the acting admin.
+    await recordAdminAudit("role_revoked", {
+      userId: actor.id,
+      metadata: { targetUserId: userId, role },
+    });
   }
 
   return sanitizeUser(user);

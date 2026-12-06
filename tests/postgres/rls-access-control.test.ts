@@ -14,18 +14,23 @@ const APP_ROLE = "okkhor_app";
 
 /**
  * Every business table that carries the `okkhor_app` RLS backstop: RLS enabled, a permissive
- * `"<table>_app_all"` policy `TO okkhor_app`, and `SELECT` granted to it. `auth_password_resets` is
- * absent because `20261204120000_identity_email_first` replaced it with `auth_verification_codes`.
- * `maintenance_reports` (owner-only `pg_cron` reporting) and `schema_migrations` (the migration
- * ledger, RLS intentionally off with a read grant) are excluded for the same reasons the runbook
- * documents.
+ * `"<table>_app_all"` policy `TO okkhor_app`, and `SELECT` granted to it. The admin audit/TOTP
+ * tables (`auth_admin_audit`, `auth_totp_credentials`, `auth_recovery_codes`) and the playback
+ * ledger (`playback_streams`) are included — the RBAC audit found them missing from this guard.
+ * `auth_password_resets` is absent because `20261204120000_identity_email_first` replaced it with
+ * `auth_verification_codes`. `maintenance_reports` (owner-only `pg_cron` reporting) and
+ * `schema_migrations` (the migration ledger, RLS intentionally off with a read grant) are excluded
+ * for the same reasons the runbook documents.
  */
 const BUSINESS_TABLES = [
   "admin_tasks",
   "analytics_events",
   "announcements",
+  "auth_admin_audit",
   "auth_devices",
+  "auth_recovery_codes",
   "auth_sessions",
+  "auth_totp_credentials",
   "auth_users",
   "auth_verification_codes",
   "community_replies",
@@ -50,6 +55,7 @@ const BUSINESS_TABLES = [
   "notifications",
   "operational_calendar_actions",
   "operational_calendar_events",
+  "playback_streams",
   "revenue_entries",
   "saved_items",
   "scholar_verifications",
