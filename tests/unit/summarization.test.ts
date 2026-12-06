@@ -4,6 +4,8 @@ import { createContentItem } from "@/src/modules/content/application/content-ser
 import { createItemSchema, updateItemSchema } from "@/src/modules/content/domain/content-schemas";
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 import { summarizeResearchItem } from "@/src/modules/summarization/application/summarization-service";
 import { resolveSummaryProviderName } from "@/src/modules/summarization/domain/summarization-config";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
@@ -125,6 +127,8 @@ describe("gemini summary provider", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    resetBreakers();
+    resetBulkheads();
   });
 
   function geminiBody(text: string): Response {
@@ -182,6 +186,8 @@ describe("openrouter summary provider", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    resetBreakers();
+    resetBulkheads();
   });
 
   function chatBody(content: string): Response {

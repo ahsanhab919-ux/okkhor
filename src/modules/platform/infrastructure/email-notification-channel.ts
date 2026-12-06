@@ -1,12 +1,7 @@
 import type { NotificationChannel } from "@/src/modules/platform/domain/notification-types";
-
-const DEFAULT_TIMEOUT_MS = 10000;
-
-function resolveTimeoutMs(): number {
-  const raw = Number.parseInt(process.env.NOTIFICATION_EMAIL_TIMEOUT_MS ?? "", 10);
-
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_MS;
-}
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
 
 function buildRequestBody(message: { destination: { email?: string }; subject: string; body: string }) {
   const from = process.env.NOTIFICATION_EMAIL_FROM;
@@ -25,8 +20,9 @@ function buildRequestBody(message: { destination: { email?: string }; subject: s
 /**
  * The email channel: it skips silently when the destination has no email (an account email is
  * optional, `password-reset-delivery-slice.md` §5), otherwise POSTs a small JSON body to the
- * configured HTTPS gateway. A missing URL, a rejected request, or a timeout throws — the caller
- * isolates and logs the failure (§9).
+ * configured HTTPS gateway as a resilience command (`withResilience` owns the timeout, breaker, and
+ * bulkhead). A missing URL, a rejected request, or a timeout throws — the caller isolates and logs
+ * the failure (§9).
  */
 export function createEmailNotificationChannel(): NotificationChannel {
   return {
@@ -43,35 +39,29 @@ export function createEmailNotificationChannel(): NotificationChannel {
       }
 
       const apiKey = process.env.NOTIFICATION_EMAIL_API_KEY;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
 
-      try {
+      const outcome = await withResilience(DEPENDENCY_POLICIES.email, async (signal) => {
         const response = await fetch(url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
           },
-          signal: controller.signal,
+          signal,
           body: JSON.stringify(buildRequestBody(message)),
         });
 
         if (!response.ok) {
-          throw new Error(`The email gateway rejected the request (${response.status}).`);
+          throw new DependencyRejected(`The email gateway rejected the request (${response.status}).`);
         }
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error("The email gateway timed out.");
-        }
+      });
 
-        if (error instanceof Error) {
-          throw error;
-        }
-
-        throw new Error("The email gateway could not be reached.");
-      } finally {
-        clearTimeout(timer);
+      if (!outcome.ok) {
+        throw new Error(
+          outcome.reason === "timeout"
+            ? "The email gateway timed out."
+            : (outcome.detail ?? "The email gateway could not be reached."),
+        );
       }
     },
   };

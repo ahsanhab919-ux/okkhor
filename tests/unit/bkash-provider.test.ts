@@ -2,6 +2,8 @@ import {
   createBkashProvider,
   resetBkashTokenCacheForTesting,
 } from "@/src/modules/membership/infrastructure/providers/bkash-provider";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 
 const CONFIG = {
   baseUrl: "https://tokenized.sandbox.bkash.test/v1.2.0-beta",
@@ -55,6 +57,11 @@ const COMPLETED = {
 
 describe("bkash provider", () => {
   beforeEach(() => resetBkashTokenCacheForTesting());
+
+  afterEach(() => {
+    resetBreakers();
+    resetBulkheads();
+  });
 
   it("grants a token and creates a checkout with the invoice and callback", async () => {
     const { calls, fetchImpl } = fakeBkash({

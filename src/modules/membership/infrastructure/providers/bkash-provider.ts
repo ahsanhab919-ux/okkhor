@@ -1,3 +1,7 @@
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
+
 import { MembershipError } from "../../domain/membership-errors";
 import type {
   CheckoutRequest,
@@ -62,22 +66,33 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
   const cacheKey = `${checkoutBase}|${config.username}|${config.appKey}`;
 
   async function post<T extends BkashEnvelope>(path: string, body: unknown, headers: Record<string, string>): Promise<T> {
-    let response: Response;
-    try {
-      response = await fetchImpl(`${checkoutBase}${path}`, {
+    // The resilience command owns the timeout, breaker, and bulkhead (spec §6).
+    const outcome = await withResilience(DEPENDENCY_POLICIES.payments, async (signal) => {
+      const response = await fetchImpl(`${checkoutBase}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
+        signal,
         body: JSON.stringify(body),
       });
-    } catch {
-      throw new MembershipError("bKash could not be reached.", "MEMBERSHIP_PROVIDER_INVALID", 502);
+
+      if (!response.ok) {
+        throw new DependencyRejected(`bKash rejected the request (${response.status}).`);
+      }
+
+      return (await response.json()) as T;
+    });
+
+    if (!outcome.ok) {
+      throw new MembershipError(
+        outcome.reason === "rejected"
+          ? (outcome.detail ?? "bKash rejected the request.")
+          : "bKash could not be reached.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
     }
 
-    if (!response.ok) {
-      throw new MembershipError(`bKash rejected the request (${response.status}).`, "MEMBERSHIP_PROVIDER_INVALID", 502);
-    }
-
-    return (await response.json()) as T;
+    return outcome.value;
   }
 
   async function grantToken(): Promise<string> {

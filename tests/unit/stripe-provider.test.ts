@@ -1,6 +1,8 @@
 import { createHmac } from "node:crypto";
 
 import { createStripeProvider } from "@/src/modules/membership/infrastructure/providers/stripe-provider";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 
 const CONFIG = { secretKey: "sk_test_123", webhookSecret: "whsec_test_123" };
 
@@ -9,6 +11,11 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 describe("stripe provider", () => {
+  afterEach(() => {
+    resetBreakers();
+    resetBulkheads();
+  });
+
   it("returns the hosted checkout URL", async () => {
     const provider = createStripeProvider(CONFIG, async () =>
       jsonResponse({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }),
