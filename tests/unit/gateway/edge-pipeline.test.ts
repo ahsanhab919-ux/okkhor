@@ -11,6 +11,7 @@ function makeContext(overrides: Partial<EdgeContext> = {}): EdgeContext {
     pathname: "/",
     search: "",
     host: "okkhor.io",
+    origin: "https://okkhor.io",
     headers: new Map(),
     clientIp: "1.2.3.4",
     forwardedRequestHeaders: {},

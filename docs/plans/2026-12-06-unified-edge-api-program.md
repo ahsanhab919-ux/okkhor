@@ -340,6 +340,7 @@ function makeContext(overrides: Partial<EdgeContext> = {}): EdgeContext {
     pathname: "/",
     search: "",
     host: "okkhor.io",
+    origin: "https://okkhor.io",
     headers: new Map(),
     clientIp: "1.2.3.4",
     forwardedRequestHeaders: {},
@@ -458,6 +459,8 @@ export interface EdgeContext {
   readonly pathname: string;
   readonly search: string;
   readonly host: string;
+  /** The request origin (scheme + host), e.g. `https://okkhor.io`; used to build absolute redirects. */
+  readonly origin: string;
   readonly headers: ReadonlyMap<string, string>;
   readonly clientIp: string;
   /** Headers to set on the downstream (origin) request. */
@@ -618,6 +621,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EdgeContext } from "@/src/modules/gateway/domain/edge-context";
 import { EDGE_FILTERS } from "@/src/modules/gateway/application/edge-filters";
+import { runEdgePipeline } from "@/src/modules/gateway/application/edge-pipeline";
 import { accessLogFilter } from "@/src/modules/gateway/filters/access-log-filter";
 
 function makeContext(overrides: Partial<EdgeContext> = {}): EdgeContext {
@@ -626,6 +630,7 @@ function makeContext(overrides: Partial<EdgeContext> = {}): EdgeContext {
     pathname: "/api/community/threads",
     search: "?page=1",
     host: "okkhor.io",
+    origin: "https://okkhor.io",
     headers: new Map(),
     clientIp: "1.2.3.4",
     forwardedRequestHeaders: {},
@@ -654,7 +659,8 @@ describe("accessLogFilter", () => {
   it("does not log non-api routes", async () => {
     const spy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    await accessLogFilter.run(makeContext({ pathname: "/home" }));
+    // The /api gate lives in `match`; drive it through the pipeline so that gate is exercised.
+    await runEdgePipeline(makeContext({ pathname: "/home" }), [accessLogFilter]);
 
     expect(spy).not.toHaveBeenCalled();
   });
@@ -910,9 +916,9 @@ Command: `npx vitest run tests/unit/gateway/access-log-filter.test.ts` (same as 
 Expected output:
 
 ```
- ✓ tests/unit/gateway/access-log-filter.test.ts (2 tests) 5ms
+ ✓ tests/unit/gateway/access-log-filter.test.ts (3 tests) 5ms
  Test Files  1 passed (1)
-      Tests  2 passed (2)
+      Tests  3 passed (3)
 ```
 
 > After G4 lands, the six filters are further exercised by the parity suite

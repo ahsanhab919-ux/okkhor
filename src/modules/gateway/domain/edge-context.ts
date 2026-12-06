@@ -6,6 +6,8 @@ export interface EdgeContext {
   readonly pathname: string;
   readonly search: string;
   readonly host: string;
+  /** The request origin (scheme + host), e.g. `https://okkhor.io`; used to build absolute redirects. */
+  readonly origin: string;
   readonly headers: ReadonlyMap<string, string>;
   readonly clientIp: string;
   /** Headers to set on the downstream (origin) request. */
