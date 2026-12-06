@@ -3,7 +3,7 @@
 **Date:** 2026-12-06
 **Status:** Proposed (design) — pending review
 **Origin:** brainstorming session on Netflix Zuul (`Netflix/zuul`, video `HZa7zxpNvGA`)
-**Related:** [2026-12-04-api-gate-matrix-design.md](./2026-12-04-api-gate-matrix-design.md) (auth-gate test matrix), [2026-12-02-selfhost-production-go-live-design.md](./2026-12-02-selfhost-production-go-live-design.md) (Cloudflare + Caddy edge)
+**Related:** [2026-12-04-api-gate-matrix-design.md](./2026-12-04-api-gate-matrix-design.md) (auth-gate test matrix), [2026-12-02-selfhost-production-go-live-design.md](./2026-12-02-selfhost-production-go-live-design.md) (Cloudflare + Caddy edge), [2026-12-06-outbound-resilience-command-design.md](./2026-12-06-outbound-resilience-command-design.md) (companion: outbound resilience command)
 
 ## 1. Context
 
@@ -42,6 +42,7 @@ edge, not Zuul's product. No JVM, no origin pools, no discovery, no new runtime.
 | D6 | **No rate-limit filter. Volumetric limiting stays at Cloudflare.** | See §4 — an edge-runtime filter cannot reuse the Node-only Redis counter; Cloudflare is the correct layer. |
 | D7 | **No dynamic filter loading / route-config table / discovery.** | The filter set is a static, compiled list. Dynamic loading is Zuul complexity Okkhor does not have a use for. |
 | D8 | **Route handlers are untouched.** | The "origin" is the app itself; the gateway runs *before* routing, exactly as today. |
+| D9 | **Per-filter failure isolation.** A filter that throws is caught by the runner and turned into a `500` with the uniform error envelope (`EDGE_FILTER_FAILED`). | Zuul isolates a failing filter; today an unhandled throw in the inline ladder 500s the whole middleware. One bad filter must not wedge the edge. This is the single intentional behavior addition to the D1 refactor. |
 
 ## 3. Zuul → Okkhor mapping
 
@@ -68,8 +69,16 @@ rate-limit *filter* in this pipeline cannot reuse the existing counter. The opti
 2. Edge-safe counter in the pipeline — needs Cloudflare KV / Durable Objects (a Workers dependency) or
    Node-runtime middleware (`experimental.nodeMiddleware`) plus a per-request Redis round trip at the
    edge. More surface and latency than it is worth. **Deferred, not adopted.**
+3. **In-memory token bucket (zero-dependency, edge-safe).** A framework-free, per-**instance** token
+   bucket — the `tokenBucket.js` pattern in the reference repo — needs no Redis and runs in edge
+   middleware. Because it is per instance, not global, it is a **secondary** limit behind Cloudflare,
+   not a replacement. **Available but not adopted** — D6 stands: volumetric protection stays at
+   Cloudflare.
 
 This constraint is stated explicitly so the spec does not imply the Redis counter works at the edge.
+The outbound counterpart of this resilience toolkit is the companion
+[outbound resilience command](./2026-12-06-outbound-resilience-command-design.md), which lives in the
+Node runtime and is out of scope here.
 
 ## 5. Module layout (`src/modules/gateway/`)
 
@@ -155,7 +164,14 @@ export async function runEdgePipeline(
 
   for (const filter of filters.filter((f) => f.phase === "pre").sort(byOrder)) {
     if (!filter.match(ctx)) continue;
-    const result = await filter.run(ctx);
+    ctx.meta.filtersRun = [...((ctx.meta.filtersRun as string[]) ?? []), filter.name];
+    let result: EdgeOutcome | void;
+    try {
+      result = await filter.run(ctx);
+    } catch {
+      // D9: one bad filter must not wedge the edge.
+      return { kind: "respond", response: filterFailure(ctx, filter) }; // 500 + EDGE_FILTER_FAILED
+    }
     if (result?.kind === "respond") {
       outcome = result;
       break;
@@ -164,12 +180,21 @@ export async function runEdgePipeline(
 
   for (const filter of filters.filter((f) => f.phase === "post").sort(byOrder)) {
     if (!filter.match(ctx)) continue;
-    await filter.run(ctx); // post filters annotate ctx.responseHeaders / ctx.meta only
+    ctx.meta.filtersRun = [...((ctx.meta.filtersRun as string[]) ?? []), filter.name];
+    try {
+      await filter.run(ctx); // post filters annotate ctx.responseHeaders / ctx.meta only
+    } catch {
+      // A post filter cannot change the outcome; record and continue.
+      ctx.meta.filterErrors = [...((ctx.meta.filterErrors as string[]) ?? []), filter.name];
+    }
   }
 
   return outcome;
 }
 ```
+
+`filterFailure(ctx, filter)` builds a `500` whose body is the uniform envelope
+(`{ error: { code: "EDGE_FILTER_FAILED", message, requestId: ctx.requestId } }`).
 
 ## 7. Filter catalog
 
@@ -189,6 +214,12 @@ The response header echo (`x-request-id`, L184) moves into the adapter, which al
 pass-through request, so `accessLog` records the **edge decision** — a redirect target or an error
 status the pipeline produced — and `pass` when the pipeline continues. Handler-level response status
 stays with the route handler, not this filter.
+
+**Filter-failure isolation & trace (D9).** The runner records the names it ran on `ctx.meta.filtersRun`
+(and any post-filter throws on `ctx.meta.filterErrors`) — a cheap observability trace. A filter that
+throws becomes a `500` with the uniform envelope (`EDGE_FILTER_FAILED`) instead of an unhandled
+middleware error. This is the one intentional behavior *addition* of an otherwise behavior-preserving
+(D1) refactor, and the only behavior the new unit tests assert beyond parity.
 
 ## 8. Non-goals
 
@@ -211,6 +242,7 @@ stays with the route handler, not this filter.
 | `middleware.ts` | edit — thin composition root |
 | `tests/unit/gateway/edge-pipeline.test.ts` | new — ordering, short-circuit, post-phase annotation |
 | `tests/unit/gateway/access-log-filter.test.ts` | new — log shape |
+| `tests/unit/gateway/filter-failure.test.ts` | new — a throwing filter → `500` `EDGE_FILTER_FAILED`; `filtersRun` trace |
 
 ## 10. Verification
 
@@ -221,8 +253,8 @@ stays with the route handler, not this filter.
    redirects) and the [api-gate-matrix](./2026-12-04-api-gate-matrix-design.md) outcomes. This is the
    parity gate for D1.
 4. `npm run build` — agent-runtime/bundling accepts edge-safe imports.
-5. New unit tests cover the runner (order, short-circuit, post-phase filtering) and the access-log
-   shape — the coverage the old inline ladder could not offer.
+5. New unit tests cover the runner (order, short-circuit, post-phase filtering), the access-log shape,
+   and filter-failure isolation (D9) — the coverage the old inline ladder could not offer.
 
 ## 11. Risks
 
@@ -234,3 +266,6 @@ stays with the route handler, not this filter.
   the adapter must emit them with the same status and headers as today.
 - **Nonce/CSP coupling.** `securityHeaders` (post) reads the nonce minted by `requestContext` (pre) via
   `ctx.meta`; this ordering dependency is intentional and must stay.
+- **The D9 addition.** Every filter keeps today's outcome (D1); the only new behavior is the `500`
+  `EDGE_FILTER_FAILED` envelope where an unhandled throw previously propagated. It must be verified as
+  a deliberate addition, not mistaken for parity.
