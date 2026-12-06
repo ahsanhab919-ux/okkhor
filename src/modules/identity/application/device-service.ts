@@ -104,17 +104,26 @@ export async function revokeAllOtherDevices(
   currentDeviceId?: string,
 ): Promise<{ revoked: number }> {
   const repository = getAuthRepository();
-  const now = new Date().toISOString();
   const sessions = await repository.listSessionsByUserId(actor.id);
-  let revoked = 0;
 
-  for (const session of sessions) {
-    if (session.deviceId && session.deviceId !== currentDeviceId && !session.revokedAt) {
-      await repository.updateSession({ ...session, revokedAt: now, revokeReason: "device_revoke" });
-      revoked += 1;
-    }
+  // Identify the caller's current family from the current device, then revoke every *other* family
+  // whole. Revoking by family (like `logoutUser`/`changePassword`) also catches sessions with no
+  // device id, which the previous per-row device check silently skipped.
+  const currentFamilyId = currentDeviceId
+    ? sessions.find((session) => session.deviceId === currentDeviceId && !session.revokedAt)?.familyId
+    : undefined;
+
+  const families = new Set(
+    sessions
+      .filter((session) => !session.revokedAt && session.familyId !== currentFamilyId)
+      .map((session) => session.familyId),
+  );
+
+  for (const familyId of families) {
+    await repository.revokeSessionsByFamilyId(familyId, "device_revoke");
   }
 
   await repository.deleteDevicesByUserId(actor.id, currentDeviceId);
-  return { revoked };
+
+  return { revoked: families.size };
 }

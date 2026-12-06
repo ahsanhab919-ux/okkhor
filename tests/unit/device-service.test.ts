@@ -108,4 +108,18 @@ describe("device service", () => {
     expect((await repo.getSessionById("s-1"))?.revokedAt).toBeTruthy();
     expect((await repo.getSessionById("s-2"))?.revokedAt).toBeFalsy();
   });
+
+  it("revokes other families even without a device id, and keeps the current one", async () => {
+    const repo = getMemoryAuthRepository();
+    await repo.createDevice(device({ id: "d-2" }));
+    await repo.createSession(session({ id: "s-current", deviceId: "d-2" }));
+    // A session with no device id (its own family). The previous per-row check silently skipped it.
+    await repo.createSession(session({ id: "s-orphan" }));
+
+    const result = await revokeAllOtherDevices({ id: "u-1" }, "d-2");
+
+    expect(result.revoked).toBe(1);
+    expect((await repo.getSessionById("s-orphan"))?.revokedAt).toBeTruthy();
+    expect((await repo.getSessionById("s-current"))?.revokedAt).toBeFalsy();
+  });
 });

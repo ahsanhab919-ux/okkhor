@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { compare } from "bcryptjs";
+import { compare, getRounds } from "bcryptjs";
 import { vi } from "vitest";
 
 import {
   confirmLoginStepUp,
   confirmPasswordReset,
+  DUMMY_PASSWORD_HASH,
   getSessionFromAccessToken,
   listMembers,
   loginUser,
@@ -131,6 +132,14 @@ describe("auth service", () => {
     ).rejects.toBeInstanceOf(AuthError);
   });
 
+  it("uses a valid production-cost dummy hash so an unknown-account login burns the same time", async () => {
+    // A malformed literal makes bcrypt.compare return in microseconds, leaking account existence
+    // through timing; the dummy must be a real 60-char digest at the production cost (12).
+    expect(DUMMY_PASSWORD_HASH).toHaveLength(60);
+    expect(getRounds(DUMMY_PASSWORD_HASH)).toBe(12);
+    expect(await compare("anything", DUMMY_PASSWORD_HASH)).toBe(false);
+  });
+
   it("rotates refresh sessions", async () => {
     const registration = await provisionUser({ ...LEARNER, roles: ["learner"] });
 
@@ -229,6 +238,28 @@ describe("auth service", () => {
     expect(result.accepted).toBe(true);
     // A non-log channel never surfaces the code, even when its send fails.
     expect(result.resetTokenPreview).toBeUndefined();
+  });
+
+  it("never sends the reset code to an unverified phone", async () => {
+    // Captured at registration but never proven, so the number may belong to someone else; the
+    // confirm step needs only the code, so delivering it there would hand a stranger a reset token.
+    await provisionUser({ ...LEARNER, phoneNumber: "01712345678", roles: ["learner"] });
+
+    await requestPasswordReset({ email: "member@example.com" });
+
+    expect(getLastNotificationMessageForTesting()?.destination.email).toBe("member@example.com");
+    expect(getLastNotificationMessageForTesting()?.destination.phoneNumber).toBeUndefined();
+  });
+
+  it("also sends the reset code once the phone is verified", async () => {
+    const { user } = await provisionUser({ ...LEARNER, roles: ["learner"] });
+    await requestPhoneVerification({ id: user.id }, { phoneNumber: "01712345678" });
+    await verifyPhone({ id: user.id }, { code: lastDeliveredCode() });
+    resetLogNotificationChannelForTesting();
+
+    await requestPasswordReset({ email: "member@example.com" });
+
+    expect(getLastNotificationMessageForTesting()?.destination.phoneNumber).toBe("+8801712345678");
   });
 
   it("rejects an unknown reset code", async () => {

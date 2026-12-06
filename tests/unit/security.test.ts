@@ -131,7 +131,22 @@ describe("revokeSession", () => {
     const result = await revokeSession({ id: "u-1" }, "s-1");
 
     expect(result.id).toBe("s-1");
-    expect((await repository.getSessionById("s-1"))?.revokedAt).toBe(result.revokedAt);
+    // Revocation is by family (the store stamps its own `now`), so assert the row is revoked rather
+    // than comparing timestamps that are minted independently.
+    expect((await repository.getSessionById("s-1"))?.revokedAt).toBeTruthy();
+  });
+
+  it("revokes the whole rotation family, not just the named row", async () => {
+    const repository = getAuthRepository();
+    // Two rows share one family: a rotated ancestor and the current session. Revoking one must end
+    // both, otherwise the "signed-out" session can be resurrected through its sibling.
+    await repository.createSession(makeSession({ id: "s-1", userId: "u-1", familyId: "fam-1" }));
+    await repository.createSession(makeSession({ id: "s-2", userId: "u-1", familyId: "fam-1" }));
+
+    await revokeSession({ id: "u-1" }, "s-1");
+
+    expect((await repository.getSessionById("s-1"))?.revokedAt).toBeTruthy();
+    expect((await repository.getSessionById("s-2"))?.revokedAt).toBeTruthy();
   });
 
   it("404s a session owned by another member without touching it", async () => {

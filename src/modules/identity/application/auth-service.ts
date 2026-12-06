@@ -654,8 +654,16 @@ export async function provisionUser(
   return createUserWithRoles(parsed, parsed.roles, { verified: true, ...options });
 }
 
-const DUMMY_PASSWORD_HASH =
-  "$2a$04$invalidinvalidinvalidu8R8m0t1Q2w3e4r5t6y7u8i9o0p1a2s3d4f5";
+/**
+ * A valid bcrypt hash, at the production cost (`PASSWORD_SALT_ROUNDS` = 12), that no password can
+ * match. `loginUser` compares against it for an unknown email so an unknown and a known account take
+ * the same time; this is the "user-enumeration resistance" control
+ * (`2026-12-04-security-audit-report.md` §1). It must be a *valid* 60-character digest at the same
+ * cost — a malformed literal makes `bcrypt.compare` return in microseconds, leaking account
+ * existence through timing. A regression test pins both properties (`auth-service.test.ts`).
+ */
+export const DUMMY_PASSWORD_HASH =
+  "$2b$12$1TO0EHgtJffZHowGBLdceeJA89KJQb0Lc1nPszH1SgTJeadHcd.wK";
 
 export async function loginUser(
   input: LoginInput,
@@ -1391,9 +1399,13 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
 
   const channels = getNotificationChannels();
   const expiresInMinutes = Math.round(PASSWORD_RESET_MAX_AGE_SECONDS / 60);
+  // SMS goes only to a *verified* phone (`password-reset-delivery-slice.md` §4, §7): an unverified
+  // number may belong to someone else, and the confirm step needs only the code, so delivering it
+  // there would hand a stranger a working reset token. Mirrors `issueLoginStepUp`.
+  const verifiedPhone = user.phoneVerifiedAt ? user.phoneNumber : undefined;
 
   await deliverNotification(channels, {
-    destination: { email: user.email, phoneNumber: user.phoneNumber },
+    destination: { email: user.email, phoneNumber: verifiedPhone },
     subject: "Your Okkhor password reset code",
     body: `Your Okkhor password reset code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request a reset, you can ignore this message.`,
   });
@@ -1645,16 +1657,16 @@ export async function revokeSession(
     throw new AuthError("Session not found.", "AUTH_SESSION_NOT_FOUND", 404);
   }
 
-  const revokedAt = new Date().toISOString();
-  session.revokedAt = revokedAt;
-  session.revokeReason = "device_revoke";
-  await repository.updateSession(session);
+  // Revoke the whole family, not the single row: refresh rotation leaves rotated ancestors in the
+  // same family, so every other revocation path (`logoutUser`, `changePassword`, reset) revokes by
+  // family. Revoking one row would let a "signed-out" device be resurrected through a sibling row.
+  await repository.revokeSessionsByFamilyId(session.familyId, "device_revoke");
 
   if (session.deviceId) {
     await repository.deleteDevice(session.deviceId);
   }
 
-  return { id: session.id, revokedAt };
+  return { id: session.id, revokedAt: new Date().toISOString() };
 }
 
 /**
