@@ -24,8 +24,8 @@ tsconfig.tsbuildinfo
 !.env.sample
 # Production env template (secrets are blank; safe to track) — consumed by docker-compose.prod.yml.
 !.env.production.example
-# Payment provider credentials (provider secrets; never committed)
-infrastructure/payment-provider-credentials.json
+# Payment provider credential *names* (non-secret key map) are tracked so the CI drift check
+# (doppler-check.yml) and scripts/check-env-parity.mjs can read them. Never put secret values here.
 
 # Logs
 *.log

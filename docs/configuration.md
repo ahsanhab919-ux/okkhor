@@ -521,8 +521,8 @@ gates it), not pg_cron.
 Production runs `infrastructure/docker-compose.prod.yml` with `.env.production` (mode 600, never
 committed). The app runs a single replica because `OPERATIONAL_SCHEDULER_ENABLED=true` starts the
 in-process ADR-008 scheduler. Caddy terminates TLS and reaches `app:3000` over the Compose network;
-`app` publishes no host port. Backups run daily via `scripts/backup-postgres.sh` (see
-`docs/runbooks/backup-restore.md`).
+`app` publishes no host port. The daily off-site database backup runs as a **systemd timer on the
+VPS** (`infrastructure/install-backup-timer.sh`) — see `docs/runbooks/backup-restore.md`.
 
 ## Migration Operations
 

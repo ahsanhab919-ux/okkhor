@@ -21,11 +21,30 @@ Continuity is provided by **two independent media**, so a Supabase-side failure 
    (this is the RPO ≤ 5 min control). Enabled per project in the dashboard.
 2. **Daily off-site logical dump** — `npm run db:backup` runs `pg_dump -Fc` over an **owner**
    connection and uploads to `s3://okkhor-db-dr/db-backups/<database>/<YYYY>/<MM>/<database>-<stamp>.dump`.
-   Scheduled daily at **03:00 UTC**; the `okkhor-db-dr` bucket should carry a **35-day** lifecycle
-   rule (an R2 bucket setting).
+   Scheduled daily at **03:00 UTC** by a **systemd timer on the VPS**; the `okkhor-db-dr` bucket should
+   carry a **35-day** lifecycle rule (an R2 bucket setting).
 
 Implementation: `scripts/backup-supabase-to-r2.ts` (uses the repo SigV4 signer — no AWS SDK).
 The job exits non-zero on any failure so the scheduler surfaces it.
+
+### Scheduling (VPS systemd timer)
+
+The dump **must** run from an allow-listed egress. `okkhor-prod` enforces a network allow-list
+(dashboard → *Database → Network restrictions*), so a GitHub-hosted runner cannot reach the pooler —
+its egress spans thousands of dynamic CIDRs — and the former `.github/workflows/db-backup.yml` was
+retired for exactly that reason. The VPS is allow-listed, so the job runs there:
+
+    # on the VPS, as root, from the production checkout
+    bash infrastructure/install-backup-timer.sh          # defaults to /opt/okkhor
+
+The installer builds the `backup` image, writes `/etc/systemd/system/okkhor-backup.{service,timer}`
+(`OnCalendar=*-*-* 03:00:00 UTC`, `Persistent=true`), and enables the timer. It resolves the compose
+and env files from the checkout; override with `OKKHOR_DIR`, `OKKHOR_ENV_FILE`, or
+`OKKHOR_BACKUP_CALENDAR`. Trigger one now with `systemctl start okkhor-backup.service` and follow it
+with `journalctl -u okkhor-backup.service -f`.
+
+If the host's egress IP changes, or the allow-list is tightened, the backup starts failing with
+`EADDRNOTALLOWED` — update the network allow-list in the Supabase dashboard.
 
 Notes:
 
