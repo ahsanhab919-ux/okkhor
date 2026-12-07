@@ -13,8 +13,8 @@
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
 11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
-12. Set `DATABASE_URL` to your local PostgreSQL instance.
-13. Run `npm run db:migrate` before `npm run dev`.
+12. Set `DATABASE_URL` to your local PostgreSQL instance — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
+13. Run `npm run db:migrate`, then `npm run db:role:local` (once, to set the local app-role password), before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
 16. Notification delivery (your password-reset code, and moderation/report/session outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
@@ -36,9 +36,15 @@ remapped to `643xx` so they never clash with another local Supabase project.
 - start: `npm run supabase:start`
 - stop: `npm run supabase:stop`
 
-The database listens on `127.0.0.1:64322` (database `postgres`, user `postgres`, password
-`postgres`), matching the `DATABASE_URL` example below. The other remapped ports are API `64321`,
-Studio `64323`, and Mailpit / local SMTP `64324`.
+The database listens on `127.0.0.1:64322` (database `postgres`; owner user `postgres`, password
+`postgres`). The other remapped ports are API `64321`, Studio `64323`, and Mailpit / local SMTP
+`64324`.
+
+The app follows the deployed two-role model (`ADR-011`): the `DATABASE_URL` example authenticates as
+the least-privilege, `NOBYPASSRLS` `okkhor_app` role — created by the migrations — while
+`MIGRATION_DATABASE_URL` is the owner (`postgres`) used by DDL and privileged test fixtures. Run
+`npm run db:role:local` once after `npm run db:migrate` to set the local `okkhor_app` password, so
+local dev exercises the same RLS path as `stg`/`prd`.
 
 Supabase's own migration mechanism (`supabase db reset` / `supabase migration`) is **not** used:
 the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this database. A new

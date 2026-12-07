@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import React from "react";
 
 import { listCurriculumUnits } from "@/src/modules/curriculum/application/curriculum-service";
@@ -16,7 +17,7 @@ export default async function AdminConsoleCurriculumPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const units = await listCurriculumUnits({ id: viewer.user.id, roles: viewer.user.roles });

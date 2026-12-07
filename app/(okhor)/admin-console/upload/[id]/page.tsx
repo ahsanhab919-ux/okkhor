@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import React from "react";
 
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
@@ -27,7 +27,7 @@ export default async function AdminConsoleUploadDetailPage({
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const detail = await getBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(

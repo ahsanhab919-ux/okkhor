@@ -1,4 +1,6 @@
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ScholarOsCreatorStudioScreen } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 
 import { getLocale } from "../../../i18n";
 import { getSettingsViewer } from "../../../settings-session";
@@ -15,6 +17,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function CreatorStudioScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return <ScholarOsGateCard locale={locale} />;
+  }
 
   return (
     <ScholarOsCreatorStudioScreen

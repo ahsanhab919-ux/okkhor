@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import React from "react";
 
 import { getApplicationForReview } from "@/src/modules/verification/application/verification-service";
@@ -27,7 +27,7 @@ export default async function AdminConsoleScholarDetailPage({
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const application = await getApplicationForReview(

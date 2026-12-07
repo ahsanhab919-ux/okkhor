@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import React from "react";
 
 import { listVideoProductions } from "@/src/modules/video/application/video-service";
@@ -16,7 +17,7 @@ export default async function AdminConsoleVideoPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const productions = await listVideoProductions({ id: viewer.user.id, roles: viewer.user.roles });

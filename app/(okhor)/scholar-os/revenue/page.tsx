@@ -4,6 +4,7 @@ import {
   ScholarOsRevenueScreen,
   type ScholarOsRevenuePortfolioItem,
 } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
 import { getLocale } from "../../../i18n";
@@ -21,7 +22,7 @@ export default async function RevenueScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
   if (!viewer || !canAuthor(viewer.user.roles)) {
-    return null;
+    return <ScholarOsGateCard locale={locale} />;
   }
 
   const isAdmin = viewer.user.roles.includes("admin");

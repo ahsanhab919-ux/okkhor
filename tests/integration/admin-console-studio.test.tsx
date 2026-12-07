@@ -34,6 +34,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
 }));
 
 const CONFIRMED_PAYMENT: MembershipPayment = {
@@ -137,7 +140,7 @@ describe("admin console studio surfaces", () => {
     expect(screen.getByText("Total items")).toBeInTheDocument();
   });
 
-  it("hides the studio surfaces from a non-administrator", async () => {
+  it("redirects a non-administrator to the auth page", async () => {
     const result = await provisionUser({
       email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
@@ -149,8 +152,6 @@ describe("admin console studio surfaces", () => {
 
     cookieState.accessToken = result.tokens.accessToken;
 
-    await renderServer(AdminConsoleCurriculumPage());
-
-    expect(screen.queryByRole("button", { name: /Add unit/i })).toBeNull();
+    await expect(renderServer(AdminConsoleCurriculumPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 });

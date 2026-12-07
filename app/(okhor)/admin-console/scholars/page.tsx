@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminScholarsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 
@@ -9,7 +10,7 @@ export default async function AdminConsoleScholarsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const applications = await listApplicationsForReview({

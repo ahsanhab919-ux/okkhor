@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import React from "react";
 
 import { AdminCommunityThreadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
@@ -29,7 +29,7 @@ export default async function AdminConsoleCommunityThreadPage({
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const { thread, replies } = await getModerationThread(

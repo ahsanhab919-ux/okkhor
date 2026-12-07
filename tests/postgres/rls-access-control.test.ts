@@ -1,10 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  closeSharedPostgresPool,
-  getSharedPostgresPool,
-} from "@/src/modules/platform/infrastructure/postgres-config";
+import { getPostgresPoolConfig } from "@/src/modules/platform/infrastructure/postgres-config";
 
 // Skips (does not fail) without a database, mirroring the rest of `tests/postgres`.
 const HAS_POSTGRES = Boolean(process.env.DATABASE_URL);
@@ -77,14 +74,26 @@ function isLoopbackDatabase() {
 }
 
 /**
+ * The owner connection. `stg`/`prd` — and, since the local two-role parity fix, local dev too — run
+ * the app as the least-privilege `okkhor_app` role, so the owner is supplied separately as
+ * `MIGRATION_DATABASE_URL`. CI uses a single owner `DATABASE_URL`, so this falls back to it.
+ * The owner is required here because the checks read the catalogs (`pg_roles`, `pg_class`,
+ * `pg_policies`, `information_schema`, `has_table_privilege`) and, on loopback, mint a throwaway
+ * `okkhor_app` password — neither of which the app role may do.
+ */
+function getOwnerConnectionString() {
+  return process.env.MIGRATION_DATABASE_URL?.trim() || process.env.DATABASE_URL?.trim() || "";
+}
+
+/**
  * The RLS backstop the runbook promises (`docs/runbooks/database-roles-and-rls.md`): every business
  * table has RLS enabled and a permissive `okkhor_app` policy, `okkhor_app` is `NOBYPASSRLS` so it is
  * still subject to them, and Supabase's `anon`/`authenticated` hold no grants — so a request that
  * reaches Postgres without going through the app role is denied.
  *
- * The owner connection (`DATABASE_URL`) bypasses RLS, so the first checks read the catalogs
- * (`pg_roles`, `pg_class`, `pg_policies`, `information_schema`, `has_table_privilege`). The final
- * check then opens a real session as `okkhor_app` to prove it can read through its policy.
+ * The owner connection (see `getOwnerConnectionString`) bypasses RLS, so the first checks read the
+ * catalogs. The final check then opens a real session as `okkhor_app` to prove it can read through
+ * its policy.
  */
 describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
   // Built in a hook, not at collection: `describe.skipIf` still runs this factory to register the
@@ -92,11 +101,11 @@ describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
   let pool: Pool;
 
   beforeAll(() => {
-    pool = getSharedPostgresPool();
+    pool = new Pool({ ...getPostgresPoolConfig(), connectionString: getOwnerConnectionString() });
   });
 
   afterAll(async () => {
-    await closeSharedPostgresPool();
+    await pool.end();
   });
 
   it("creates okkhor_app as a least-privilege, NOBYPASSRLS login role", async () => {
@@ -216,20 +225,37 @@ describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
       return;
     }
 
-    // The local `okkhor_app` has no password (the runbook notes the runtime still connects as the
-    // owner and that the app-role password is set out-of-band). Mint an ephemeral one for this
-    // session, then clear it — this runs only against loopback.
-    const password = `rls-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const { rows: minted } = await pool.query<{ statement: string }>(
-      `SELECT format('ALTER ROLE %I WITH PASSWORD %L', $1::text, $2::text) AS statement`,
-      [APP_ROLE, password],
-    );
-    await pool.query(minted[0].statement);
+    // Prove a real `okkhor_app` session can read through its `NOBYPASSRLS` policy. When the runtime
+    // `DATABASE_URL` already authenticates as `okkhor_app` (local dev, after `npm run db:role:local`)
+    // use it directly; otherwise — CI's single owner URL — mint a throwaway password for the session
+    // and clear it afterwards.
+    const runtimeIsAppRole = (() => {
+      try {
+        return new URL(process.env.DATABASE_URL ?? "").username === APP_ROLE;
+      } catch {
+        return false;
+      }
+    })();
 
-    const appUrl = new URL(process.env.DATABASE_URL ?? "");
-    appUrl.username = APP_ROLE;
-    appUrl.password = password;
-    const appPool = new Pool({ connectionString: appUrl.toString(), max: 1 });
+    let appPool: Pool;
+    let mintedPassword = false;
+
+    if (runtimeIsAppRole) {
+      appPool = new Pool({ ...getPostgresPoolConfig(), max: 1 });
+    } else {
+      const password = `rls-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const { rows: minted } = await pool.query<{ statement: string }>(
+        `SELECT format('ALTER ROLE %I WITH PASSWORD %L', $1::text, $2::text) AS statement`,
+        [APP_ROLE, password],
+      );
+      await pool.query(minted[0].statement);
+      mintedPassword = true;
+
+      const appUrl = new URL(getOwnerConnectionString());
+      appUrl.username = APP_ROLE;
+      appUrl.password = password;
+      appPool = new Pool({ connectionString: appUrl.toString(), max: 1 });
+    }
 
     try {
       const { rows } = await appPool.query<{ count: number }>(
@@ -239,7 +265,9 @@ describe.skipIf(!HAS_POSTGRES)("Postgres RLS access control", () => {
       expect(rows[0].count).toBeGreaterThanOrEqual(0);
     } finally {
       await appPool.end();
-      await pool.query(`ALTER ROLE ${APP_ROLE} WITH PASSWORD NULL`);
+      if (mintedPassword) {
+        await pool.query(`ALTER ROLE ${APP_ROLE} WITH PASSWORD NULL`);
+      }
     }
   });
 });

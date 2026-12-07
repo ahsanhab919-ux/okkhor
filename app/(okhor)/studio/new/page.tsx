@@ -1,15 +1,23 @@
 import Link from "next/link";
 import React from "react";
 
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
+import { StudioGateCard } from "@/src/modules/experience/ui/studio-gate";
 import { t } from "@/src/modules/experience/i18n";
 
 import { getLocale } from "../../../i18n";
+import { getStudioViewer } from "../studio-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function StudioNewItemPage() {
   const locale = await getLocale();
+  const viewer = await getStudioViewer();
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return <StudioGateCard locale={locale} signedIn={Boolean(viewer)} />;
+  }
 
   const editorLabels: ItemEditorFormLabels = {
     error: t(locale, "content.editor.error"),

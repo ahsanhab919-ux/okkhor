@@ -7,6 +7,7 @@ import type {
   ScholarOsAnalyticsRange,
   ScholarOsAnalyticsRangeMetrics,
 } from "@/src/modules/experience/ui/scholar-os/types";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
 import {
   listWatchRetentionCohorts,
@@ -70,7 +71,7 @@ export default async function AnalyticsScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
   if (!viewer || !canAuthor(viewer.user.roles)) {
-    return null;
+    return <ScholarOsGateCard locale={locale} />;
   }
 
   const [scopedItems, threads, sessions, ranges, cohortRecords] = await Promise.all([

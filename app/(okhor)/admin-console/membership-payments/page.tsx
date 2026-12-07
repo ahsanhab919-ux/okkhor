@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import React from "react";
 
 import { listMembershipPayments } from "@/src/modules/membership/application/membership-service";
@@ -20,7 +21,7 @@ export default async function AdminConsoleMembershipPaymentsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const payments = await listMembershipPayments(

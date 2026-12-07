@@ -158,7 +158,7 @@ jobs:
       - name: Verify rollback safety (redo latest migration)
         run: npm run db:migrate:redo
 
-      - name: Verify all 26 PostgreSQL tables, privileges, pool reuse & transactions
+      - name: Verify PostgreSQL tables, privileges, pool reuse & transactions
         run: npm run db:verify:postgres
 
       - name: Verify idempotent initial admin bootstrap

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminPaymentsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
@@ -9,7 +10,7 @@ export default async function AdminConsolePaymentsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const entries = await listRevenueEntries({ id: viewer.user.id, roles: viewer.user.roles });

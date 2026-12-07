@@ -1,7 +1,9 @@
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import {
   ScholarOsWalletScreen,
   type ScholarOsLedgerRow,
 } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
 import { getLocale } from "../../../i18n";
@@ -18,7 +20,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function WalletScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
-  const isAdmin = viewer?.user.roles.includes("admin") ?? false;
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return <ScholarOsGateCard locale={locale} />;
+  }
+
+  const isAdmin = viewer.user.roles.includes("admin");
 
   let entries: ScholarOsLedgerRow[] = [];
   let availableBdt = 0;

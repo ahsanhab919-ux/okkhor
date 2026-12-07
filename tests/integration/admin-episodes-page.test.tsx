@@ -90,12 +90,10 @@ describe("admin episode studio page", () => {
     state.accessToken = undefined;
   });
 
-  it("renders nothing for a non-administrator", async () => {
+  it("redirects a non-administrator to the auth page", async () => {
     await signInAsLearner();
 
-    const view = await renderServer(AdminConsoleEpisodesPage());
-
-    expect(view.container).toBeEmptyDOMElement();
+    await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 
   it("lists the editorial workspace and offers the paper for a new draft", async () => {

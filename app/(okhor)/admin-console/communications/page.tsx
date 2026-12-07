@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { listAnnouncements } from "@/src/modules/communications/application/announcement-service";
 import { AdminCommunicationsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 
@@ -9,7 +10,7 @@ export default async function AdminConsoleCommunicationsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const announcements = await listAnnouncements({ id: viewer.user.id, roles: viewer.user.roles });

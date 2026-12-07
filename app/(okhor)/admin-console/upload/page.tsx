@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminUploadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listBatches } from "@/src/modules/media/application/media-service";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
@@ -10,7 +11,7 @@ export default async function AdminConsoleUploadPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const batches = await listBatches({ id: viewer.user.id, roles: viewer.user.roles });

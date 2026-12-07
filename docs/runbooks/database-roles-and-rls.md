@@ -14,7 +14,8 @@ Supabase Postgres. Introduced by the P1 database-security-foundation plan.
 > future tables cannot silently re-expose themselves.
 >
 > As of 2026-12-05 the runtime `DATABASE_URL` on both `stg` (okkhor-qa) and `prd` (okkhor-prod)
-> authenticates as `okkhor_app`, not the owner — see *Connection role* below.
+> authenticates as `okkhor_app`, not the owner — see *Connection role* below. Local dev adopted the
+> same two-URL split on 2026-12-07, so RLS now runs on a developer machine too (`npm run db:role:local`).
 
 ## Role model
 
@@ -63,9 +64,10 @@ Enforcement is verified continuously by
 - Every business table has an `okkhor_app` policy and `SELECT`.
 - `anon` and `authenticated` hold no grants on any business table.
 - The owner's `public` default privileges exclude `anon`/`authenticated`.
-- `okkhor_app` can read through its policy while `anon` is denied at the grant layer (the live
-  session is exercised only against the local stack, where a throwaway password is minted and
-  cleared for the duration of the test).
+- `okkhor_app` can read through its policy while `anon` is denied at the grant layer. Locally the
+  runtime `DATABASE_URL` already authenticates as `okkhor_app`, so the live session uses it directly;
+  against a single-owner database (CI) the test mints a throwaway password for the session and
+  clears it afterwards.
 
 ## Connection pooling and timeouts
 
@@ -101,24 +103,37 @@ SHOW idle_in_transaction_session_timeout;     -- 15s
 SELECT pg_sleep(20);                          -- ERROR: canceling statement due to statement timeout
 ```
 
-### Connection role (verified 2026-12-05)
+### Connection role (verified 2026-12-05; local parity added 2026-12-07)
 
 The gap first recorded on 2026-12-03 — `stg`/`prd` authenticating the runtime `DATABASE_URL` as the
 owner role `postgres.<ref>` — is **closed**. Both Doppler configs point the runtime at the
-least-privilege role while keeping DDL on the owner:
+least-privilege role while keeping DDL on the owner, and local dev now mirrors that split so RLS runs
+on a developer machine too:
 
 | Config | `DATABASE_URL` (runtime) | `MIGRATION_DATABASE_URL` (DDL) |
 |---|---|---|
 | `stg` (okkhor-qa) | `okkhor_app.qkvbgrtfjaeaulkaupck` | `postgres.qkvbgrtfjaeaulkaupck` |
 | `prd` (okkhor-prod) | `okkhor_app.djpvihxvjbcyxyomfvmi` | `postgres.djpvihxvjbcyxyomfvmi` |
+| local (Supabase CLI stack) | `okkhor_app` @ `127.0.0.1:64322` | `postgres` @ `127.0.0.1:64322` |
+| CI (plain Postgres service) | single owner `DATABASE_URL` | falls back to `DATABASE_URL` |
 
-Because the runtime now authenticates as `okkhor_app`, both the `NOBYPASSRLS` guarantee and the
+Because the runtime authenticates as `okkhor_app`, both the `NOBYPASSRLS` guarantee and the
 role-level GUCs (P4 Task 6) apply to it; the connection-level timeouts apply regardless of role.
 Verified live against both projects: `okkhor_app` is a `LOGIN`, non-superuser, `NOBYPASSRLS` role
 with a password; every `public` business table has RLS enabled (only the owner-only
 `schema_migrations` ledger is exempt) and an `okkhor_app` grant; and `anon`/`authenticated` hold
-zero table privileges. Local `dev` (Supabase CLI stack) and CI keep the single owner role — there is
-no production runtime there.
+zero table privileges. CI runs a plain Postgres service with no separate runtime, so it keeps the
+single owner `DATABASE_URL`.
+
+### Local dev (Supabase CLI stack)
+
+`.env.local` supplies the same two-URL split as `stg`/`prd`: `DATABASE_URL` is the `okkhor_app` role
+(`NOBYPASSRLS`, so RLS is enforced exactly as deployed) and `MIGRATION_DATABASE_URL` is the owner.
+After `npm run db:migrate` (which creates the role), run **`npm run db:role:local`** once to set the
+local role password. The script is loopback-only (it refuses any non-`127.0.0.1`/`localhost` host),
+idempotent, and reads an optional `LOCAL_APP_DB_PASSWORD` (defaulting to a throwaway local value);
+the password lives only in git-ignored `.env.local`. Privileged `tests/postgres` fixtures and
+`pg_dump` still use the owner connection, and the app never runs DDL.
 
 ## Rotate the `okkhor_app` password
 

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminTasksConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { listAdminTasks } from "@/src/modules/tasks/application/task-service";
@@ -10,7 +11,7 @@ export default async function AdminConsoleTasksPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles };

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminSettingsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
@@ -14,7 +15,7 @@ export default async function AdminConsoleSettingsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const runtime = getRuntimeStatus();

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminCommunityReportsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listModerationReports } from "@/src/modules/community/application/community-service";
 
@@ -18,7 +19,7 @@ export default async function AdminConsoleCommunityReportsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const entries = await listModerationReports(

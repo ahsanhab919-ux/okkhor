@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import React from "react";
 
 import { getItemForReview } from "@/src/modules/content/application/content-service";
@@ -30,7 +30,7 @@ export default async function AdminConsoleContentDetailPage({
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const item = await getItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(

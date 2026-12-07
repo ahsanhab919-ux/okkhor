@@ -1,4 +1,6 @@
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ScholarOsPermissionsScreen } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listActiveSessions } from "@/src/modules/identity/application/auth-service";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";
 
@@ -15,6 +17,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function PermissionsScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return <ScholarOsGateCard locale={locale} />;
+  }
 
   let activeSessionCount = 0;
   let verificationStatus: string | undefined;

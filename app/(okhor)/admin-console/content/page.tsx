@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
 import { AdminContentConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 
@@ -9,7 +10,7 @@ export default async function AdminConsoleContentPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const items = await listItemsForReview({ id: viewer.user.id, roles: viewer.user.roles });

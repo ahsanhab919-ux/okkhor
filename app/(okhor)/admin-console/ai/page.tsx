@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import React from "react";
 
 import { listContentItems } from "@/src/modules/content/application/content-service";
@@ -45,7 +46,7 @@ export default async function AdminConsoleAiPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const resolvedProvider = resolveSummaryProviderName();

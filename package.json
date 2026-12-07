@@ -25,6 +25,7 @@
     "db:migrate:doppler": "doppler run -- node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
     "db:migrate:down": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js down --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
     "db:migrate:redo": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js redo --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
+    "db:role:local": "node --env-file-if-exists=.env.local ./scripts/setup-local-app-role.mjs",
     "db:verify:postgres": "node --env-file-if-exists=.env.local --import tsx ./scripts/verify-postgres-auth.ts",
     "db:bootstrap-admin": "node --env-file-if-exists=.env.local --import tsx ./scripts/bootstrap-admin.ts",
     "db:backup": "node --env-file-if-exists=.env.local --import tsx ./scripts/backup-supabase-to-r2.ts",

@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import React from "react";
 
 import { getContentItem } from "@/src/modules/content/application/content-service";
+import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
 import { t } from "@/src/modules/experience/i18n";
+import { StudioGateCard } from "@/src/modules/experience/ui/studio-gate";
 
 import { getLocale } from "../../../i18n";
 import { getStudioViewer } from "../studio-session";
@@ -20,8 +22,13 @@ export default async function StudioItemPage({ params }: StudioItemPageProps) {
   const { id } = await params;
   const locale = await getLocale();
   const viewer = await getStudioViewer();
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return <StudioGateCard locale={locale} signedIn={Boolean(viewer)} />;
+  }
+
   const item = await getContentItem(
-    { id: viewer?.user.id ?? "", roles: viewer?.user.roles ?? [] },
+    { id: viewer.user.id, roles: viewer.user.roles },
     id,
   ).catch((error: unknown) => {
     if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminPermissionsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 
@@ -9,7 +10,7 @@ export default async function AdminConsolePermissionsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const members = await listMembers({ id: viewer.user.id, roles: viewer.user.roles });

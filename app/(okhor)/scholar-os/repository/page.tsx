@@ -6,6 +6,7 @@ import {
   type ScholarOsMediaBatchRow,
   type ScholarOsRepositoryItem,
 } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listBatches } from "@/src/modules/media/application/media-service";
 
 import { getLocale } from "../../../i18n";
@@ -23,7 +24,7 @@ export default async function RepositoryScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
   if (!viewer || !canAuthor(viewer.user.roles)) {
-    return null;
+    return <ScholarOsGateCard locale={locale} />;
   }
 
   const isAdmin = viewer.user.roles.includes("admin");

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { buildActivationMetrics } from "@/src/modules/analytics/application/analytics-dashboard";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
@@ -15,7 +16,7 @@ export default async function AdminConsoleAnalyticsPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles };
