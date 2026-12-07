@@ -1,0 +1,9 @@
+$kind: http-request
+description: Administrator only. Every event with its readiness state, the fixed §5 checklist, and the §6 actions, ordered so events needing attention come first.
+url: "{{baseUrl}}/api/operational-calendar/readiness"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read the readiness view.resources/examples
+order: 1000

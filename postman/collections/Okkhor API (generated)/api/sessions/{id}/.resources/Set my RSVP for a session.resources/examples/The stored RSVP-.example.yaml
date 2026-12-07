@@ -1,0 +1,41 @@
+$kind: http-example
+name: The stored RSVP.
+request:
+  url: "{{baseUrl}}/api/sessions/:id/rsvp"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "status": "going"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "rsvp": {
+          "id": "string",
+          "sessionId": "string",
+          "memberId": "string",
+          "status": "not_going",
+          "createdAt": "2001-12-09T20:22:51.994Z",
+          "updatedAt": "2016-07-21T11:09:12.150Z"
+        }
+      }
+order: 1000

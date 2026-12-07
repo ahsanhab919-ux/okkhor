@@ -1,0 +1,9 @@
+$kind: http-request
+description: The signed-in member's access state, the plan catalog, the effective tier policy, and current usage (device count and active stream count).
+url: "{{baseUrl}}/api/membership"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read my membership state.resources/examples
+order: 27000

@@ -51,4 +51,23 @@ export const notificationMessagesBn: Record<NotificationKey, string> = {
   "notification.weekly_roundup.title": "আপনার সাপ্তাহিক রাউন্ডআপ",
   "notification.weekly_roundup.body":
     "এই সপ্তাহে {published}টি নতুন সামগ্রী, {community}টি সম্প্রদায় পোস্ট, এবং {sessions}টি সেশন।",
+
+  // security_new_device / security_password_changed / security_reset_requested — account security.
+  "notification.security_new_device.title": "আপনার অ্যাকাউন্টে নতুন সাইন-ইন",
+  "notification.security_new_device.body":
+    "আপনার অ্যাকাউন্টে একটি নতুন ডিভাইস ({deviceName}) থেকে প্রবেশ করা হয়েছে। এটি আপনি হয়ে থাকলে কোনো পদক্ষেপের প্রয়োজন নেই; নাহলে এখনই পাসওয়ার্ড পরিবর্তন করুন।",
+  "notification.security_password_changed.title": "আপনার পাসওয়ার্ড পরিবর্তিত হয়েছে",
+  "notification.security_password_changed.body":
+    "আপনার Okkhor পাসওয়ার্ড পরিবর্তন করা হয়েছে এবং আপনার অন্য সেশনগুলো সাইন আউট করা হয়েছে। এটি আপনি না করে থাকলে এখনই পাসওয়ার্ড রিসেট করুন।",
+  "notification.security_reset_requested.title": "পাসওয়ার্ড রিসেটের অনুরোধ",
+  "notification.security_reset_requested.body":
+    "আপনার অ্যাকাউন্টের জন্য পাসওয়ার্ড রিসেটের অনুরোধ করা হয়েছে। এটি আপনি না করে থাকলে এই বার্তাটি উপেক্ষা করতে পারেন।",
+
+  // membership_activated / membership_expiring — membership lifecycle.
+  "notification.membership_activated.title": "আপনার সদস্যপদ সক্রিয় হয়েছে",
+  "notification.membership_activated.body":
+    "আপনার {planLabel} সদস্যপদ এখন সক্রিয়। সম্পূর্ণ আর্কাইভ উপভোগ করুন।",
+  "notification.membership_expiring.title": "আপনার সদস্যপদ শীঘ্রই শেষ হবে",
+  "notification.membership_expiring.body":
+    "আপনার আর্কাইভ অ্যাক্সেস {accessEndsAt}-এ শেষ হবে। নিরবচ্ছিন্নভাবে দেখতে নবায়ন করুন।",
 };

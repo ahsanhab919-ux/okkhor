@@ -1,21 +1,65 @@
-import { MEMBERSHIP_PLANS, computeAccessWindow, resolvePlanByCode } from "@/src/modules/membership/domain/membership-plans";
+import {
+  MEMBERSHIP_PLANS,
+  computeAccessWindow,
+  resolvePlanByCode,
+} from "@/src/modules/membership/domain/membership-plans";
 
 describe("membership plans", () => {
-  it("exposes three term tiers priced in BDT minor units", () => {
-    expect(MEMBERSHIP_PLANS.map((plan) => plan.code)).toEqual(["monthly", "quarterly", "annual"]);
-    expect(MEMBERSHIP_PLANS.map((plan) => plan.amountMinor)).toEqual([29900, 79900, 249900]);
+  it("exposes nine tier × term plans priced in BDT minor units", () => {
+    expect(MEMBERSHIP_PLANS.map((plan) => plan.code)).toEqual([
+      "mobile-monthly",
+      "mobile-quarterly",
+      "mobile-annual",
+      "standard-monthly",
+      "standard-quarterly",
+      "standard-annual",
+      "premium-monthly",
+      "premium-quarterly",
+      "premium-annual",
+    ]);
     expect(MEMBERSHIP_PLANS.every((plan) => plan.currency === "BDT")).toBe(true);
   });
 
-  it("makes the annual tier the cheapest per day", () => {
-    const perDay = MEMBERSHIP_PLANS.map((plan) => plan.amountMinor / plan.termDays);
-    const annual = perDay[perDay.length - 1];
-    expect(annual).toBeLessThan(perDay[0]);
+  it("derives code = `${tier}-${term}` and the correct term days", () => {
+    for (const plan of MEMBERSHIP_PLANS) {
+      expect(plan.code).toBe(`${plan.tier}-${plan.term}`);
+    }
+    expect(resolvePlanByCode("standard-annual")?.termDays).toBe(365);
   });
 
-  it("resolves a plan by code and rejects an unknown code", () => {
-    expect(resolvePlanByCode("annual")?.termDays).toBe(365);
+  it("prices the ladder per the spec table (§4.1)", () => {
+    expect(resolvePlanByCode("mobile-monthly")?.amountMinor).toBe(14900);
+    expect(resolvePlanByCode("standard-monthly")?.amountMinor).toBe(34900);
+    expect(resolvePlanByCode("premium-monthly")?.amountMinor).toBe(54900);
+    expect(resolvePlanByCode("mobile-quarterly")?.amountMinor).toBe(39900);
+    expect(resolvePlanByCode("standard-quarterly")?.amountMinor).toBe(93900);
+    expect(resolvePlanByCode("premium-quarterly")?.amountMinor).toBe(147900);
+    expect(resolvePlanByCode("mobile-annual")?.amountMinor).toBe(149900);
+    expect(resolvePlanByCode("standard-annual")?.amountMinor).toBe(349900);
+    expect(resolvePlanByCode("premium-annual")?.amountMinor).toBe(549900);
+  });
+
+  it("makes the annual term the cheapest per day within every tier", () => {
+    for (const tier of ["mobile", "standard", "premium"] as const) {
+      const monthly = resolvePlanByCode(`${tier}-monthly`);
+      const annual = resolvePlanByCode(`${tier}-annual`);
+      expect(monthly).toBeDefined();
+      expect(annual).toBeDefined();
+      expect(annual!.amountMinor / annual!.termDays).toBeLessThan(
+        monthly!.amountMinor / monthly!.termDays,
+      );
+    }
+  });
+
+  it("maps a legacy plan code onto the standard tier (D11)", () => {
+    expect(resolvePlanByCode("annual")?.code).toBe("standard-annual");
+    expect(resolvePlanByCode("monthly")?.tier).toBe("standard");
+    expect(resolvePlanByCode("quarterly")?.term).toBe("quarterly");
+  });
+
+  it("rejects an unknown code", () => {
     expect(resolvePlanByCode("lifetime")).toBeUndefined();
+    expect(resolvePlanByCode("gold-monthly")).toBeUndefined();
   });
 
   it("computes an access window that ends termDays after payment", () => {

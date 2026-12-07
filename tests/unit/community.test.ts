@@ -702,6 +702,29 @@ describe("community reporting", () => {
     });
   });
 
+  it("rejects a second decision on an already-closed report", async () => {
+    const thread = await createThread(member, { title: "T", body: "b" });
+    const report = await createReport(other, { targetType: "thread", targetId: thread.id, reason: "spam" });
+
+    const resolved = await resolveReport(admin, report.id, { action: "resolve", note: "first" });
+
+    expect(resolved).toMatchObject({ status: "resolved", resolutionNote: "first" });
+
+    // A dismissed decision on the same report must not overwrite the recorded triage.
+    await expect(resolveReport(admin, report.id, { action: "dismiss" })).rejects.toMatchObject({
+      code: "COMMUNITY_VALIDATION_FAILED",
+      status: 400,
+    });
+
+    await expect(resolveReport(admin, report.id, { action: "resolve" })).rejects.toMatchObject({
+      code: "COMMUNITY_VALIDATION_FAILED",
+      status: 400,
+    });
+
+    expect((await listModerationReports(admin, { status: "resolved" })).map((e) => e.report.id)).toEqual([report.id]);
+    expect(await listModerationReports(admin, { status: "dismissed" })).toEqual([]);
+  });
+
   it("keeps the reporter identity on the moderation queue only", async () => {
     const thread = await createThread(member, { title: "T", body: "b" });
 

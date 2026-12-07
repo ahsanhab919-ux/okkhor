@@ -7,7 +7,7 @@ import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import {
-  getLastNotificationMessageForTesting,
+  getNotificationMessagesForTesting,
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
@@ -180,7 +180,11 @@ describe("auth routes", () => {
     expect(requestResponse.status).toBe(200);
     expect(requestPayload.accepted).toBe(true);
     expect(requestPayload.resetTokenPreview).toMatch(/^\d{6}$/);
-    expect(getLastNotificationMessageForTesting()?.body).toContain(requestPayload.resetTokenPreview);
+    expect(
+      getNotificationMessagesForTesting().some((message) =>
+        message.body.includes(requestPayload.resetTokenPreview),
+      ),
+    ).toBe(true);
 
     const confirmResponse = await confirmReset(
       jsonRequest("http://localhost/api/auth/password-reset/confirm", {
@@ -311,6 +315,49 @@ describe("auth routes", () => {
 
     const response = await updateProfile(
       patchRequest("http://localhost/api/auth/profile", { email: "not-an-email" }, accessCookie),
+    );
+
+    const payload = (await response.json()) as {
+      error: {
+        code: string;
+        requestId: string;
+        details?: { issues: { path: string; message: string }[] };
+      };
+    };
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+    // The uniform envelope carries a correlation id (echoed on the response) and field-level issues.
+    expect(payload.error.requestId).toBeTruthy();
+    expect(response.headers.get("x-request-id")).toBe(payload.error.requestId);
+    expect(payload.error.details?.issues.some((issue) => issue.path === "email")).toBe(true);
+  });
+
+  it("updates and clears the owner's bio through the profile endpoint", async () => {
+    const accessCookie = await verifiedAccessCookie();
+
+    const setResponse = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "  Soil scientist.  " }, accessCookie),
+    );
+    const setPayload = (await setResponse.json()) as { user: { bio?: string } };
+
+    expect(setResponse.status).toBe(200);
+    expect(setPayload.user.bio).toBe("Soil scientist.");
+
+    const clearResponse = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "" }, accessCookie),
+    );
+    const clearPayload = (await clearResponse.json()) as { user: { bio?: string } };
+
+    expect(clearResponse.status).toBe(200);
+    expect(clearPayload.user.bio).toBeUndefined();
+  });
+
+  it("rejects a bio longer than 280 characters on the profile endpoint", async () => {
+    const accessCookie = await verifiedAccessCookie();
+
+    const response = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { bio: "x".repeat(281) }, accessCookie),
     );
 
     const payload = (await response.json()) as { error: { code: string } };

@@ -1,0 +1,77 @@
+$kind: http-example
+name: The batch register.
+request:
+  url: "{{baseUrl}}/api/media/batches"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "batches": [
+          {
+            "assetCount": 6656,
+            "createdAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "id": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "label": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "ownerId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "status": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "updatedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "uploadedCount": 3308,
+            "publishedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          },
+          {
+            "assetCount": 5621,
+            "createdAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "id": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "label": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "ownerId": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "status": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "updatedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            "uploadedCount": 7579,
+            "publishedAt": {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          }
+        ]
+      }
+order: 1000

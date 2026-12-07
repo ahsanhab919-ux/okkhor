@@ -1,0 +1,14 @@
+$kind: http-request
+description: Public detail for a published episode. `locked` is viewer-resolved; when the viewer may not watch, the video fields are stripped from `episode`.
+url: "{{baseUrl}}/api/episodes/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Get a published episode.resources/examples
+order: 1000

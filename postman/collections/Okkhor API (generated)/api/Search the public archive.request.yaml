@@ -1,0 +1,30 @@
+$kind: http-request
+description: Public, read-only search over published research items only (`kind` is forced to `research`). A blank parameter value is treated as absent.
+url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=newest&limit=5899"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: q
+    value: string
+    disabled: false
+    description: Search query; tokenized into lower-cased AND terms.
+  - key: tag
+    value: string
+    disabled: false
+    description: Restrict to items carrying this tag.
+  - key: author
+    value: string
+    disabled: false
+    description: Restrict to an author id.
+  - key: sort
+    value: newest
+    disabled: false
+    description: Result ordering.
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of hits (clamped to 50).
+settings: {}
+examples: ./.resources/Search the public archive.resources/examples
+order: 6000

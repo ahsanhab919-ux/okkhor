@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     userId = session.user.id;
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
     throw error;

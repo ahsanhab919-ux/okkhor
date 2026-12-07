@@ -1,0 +1,9 @@
+$kind: http-request
+description: Verifies PostgreSQL connectivity (and reports an advisory object-storage sub-signal). Returns 503 when the database is unreachable or, in production, unconfigured so orchestrators do not route to an unhealthy instance.
+url: "{{baseUrl}}/api/health/ready"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Readiness probe.resources/examples
+order: 2000

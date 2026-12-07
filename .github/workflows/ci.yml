@@ -85,6 +85,9 @@ jobs:
       - name: Run type-check
         run: npm run typecheck
 
+      - name: Run documentation drift guard
+        run: npm run docs:check
+
   tests:
     name: tests
     runs-on: ubuntu-latest

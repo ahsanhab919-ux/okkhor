@@ -1,0 +1,29 @@
+$kind: http-example
+name: The database is unreachable or unconfigured.
+request:
+  url: "{{baseUrl}}/api/health/ready"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "ready",
+        "database": "connected",
+        "delivery": "degraded",
+        "checkedAt": "2021-05-15T21:22:26.476Z"
+      }
+order: 2000

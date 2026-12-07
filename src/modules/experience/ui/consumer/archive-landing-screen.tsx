@@ -28,6 +28,44 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
   const { showToast } = useScholarOsChrome();
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
   const [strategistEmail, setStrategistEmail] = useState("");
+  const [strategistSubmitting, setStrategistSubmitting] = useState(false);
+
+  async function handleStrategistSubmit() {
+    const email = strategistEmail.trim();
+
+    if (!email || strategistSubmitting) {
+      return;
+    }
+
+    setStrategistSubmitting(true);
+
+    try {
+      const response = await fetch("/api/institutional-inquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => undefined)) as
+          | { error?: { message?: string } }
+          | undefined;
+
+        throw new Error(payload?.error?.message || "The briefing request could not be sent.");
+      }
+
+      setStrategistModalOpen(false);
+      setStrategistEmail("");
+      showToast("Institutional briefing request received. A strategist will follow up.", "success");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "The briefing request could not be sent.",
+        "warning",
+      );
+    } finally {
+      setStrategistSubmitting(false);
+    }
+  }
 
   const featured = items[0];
   const featuredCover = featured ? resolveResearchCover(featured) : "/images/archive-hero.webp";
@@ -402,9 +440,7 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                setStrategistModalOpen(false);
-                setStrategistEmail("");
-                showToast("Institutional briefing request logged.", "success");
+                void handleStrategistSubmit();
               }}
               className="space-y-3"
             >
@@ -420,9 +456,10 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
               />
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-lg bg-primary text-on-primary text-sm font-bold"
+                disabled={strategistSubmitting}
+                className="w-full py-2.5 rounded-lg bg-primary text-on-primary text-sm font-bold disabled:opacity-60"
               >
-                Request Briefing
+                {strategistSubmitting ? "Sending…" : "Request Briefing"}
               </button>
             </form>
           </div>

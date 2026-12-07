@@ -16,6 +16,7 @@ import type {
   ThreadVote,
 } from "@/src/modules/community/domain/community-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 
 /**
  * The derived vote score, shared by every thread-list query. `COALESCE` keeps a vote-less thread at
@@ -413,20 +414,26 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
 
       return result.rows.map(mapReplyRow);
     },
-    async createReply(reply) {
-      await pool.query(
-        `
-          INSERT INTO community_replies (id, thread_id, author_id, body, created_at, moderation_state)
-          VALUES ($1, $2, $3, $4, $5, $6)
-          ON CONFLICT (id) DO UPDATE SET
-            thread_id = EXCLUDED.thread_id,
-            author_id = EXCLUDED.author_id,
-            body = EXCLUDED.body,
-            created_at = EXCLUDED.created_at,
-            moderation_state = EXCLUDED.moderation_state
-        `,
-        [reply.id, reply.threadId, reply.authorId, reply.body, reply.createdAt, reply.moderationState],
-      );
+    async createReply(reply, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            INSERT INTO community_replies (id, thread_id, author_id, body, created_at, moderation_state)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (id) DO UPDATE SET
+              thread_id = EXCLUDED.thread_id,
+              author_id = EXCLUDED.author_id,
+              body = EXCLUDED.body,
+              created_at = EXCLUDED.created_at,
+              moderation_state = EXCLUDED.moderation_state
+          `,
+          [reply.id, reply.threadId, reply.authorId, reply.body, reply.createdAt, reply.moderationState],
+        );
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
     async getReplyById(id) {
       const result = await pool.query<PostgresCommunityReplyRow>(
@@ -436,45 +443,57 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
 
       return result.rows[0] ? mapReplyRow(result.rows[0]) : undefined;
     },
-    async updateThreadModeration(thread) {
-      await pool.query(
-        `
-          UPDATE community_threads SET
-            moderation_state = $2,
-            locked = $3,
-            moderated_by = $4,
-            moderated_at = $5,
-            moderation_note = $6
-          WHERE id = $1
-        `,
-        [
-          thread.id,
-          thread.moderationState,
-          thread.locked,
-          thread.moderatedBy ?? null,
-          thread.moderatedAt ?? null,
-          thread.moderationNote ?? null,
-        ],
-      );
+    async updateThreadModeration(thread, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            UPDATE community_threads SET
+              moderation_state = $2,
+              locked = $3,
+              moderated_by = $4,
+              moderated_at = $5,
+              moderation_note = $6
+            WHERE id = $1
+          `,
+          [
+            thread.id,
+            thread.moderationState,
+            thread.locked,
+            thread.moderatedBy ?? null,
+            thread.moderatedAt ?? null,
+            thread.moderationNote ?? null,
+          ],
+        );
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
-    async updateReplyModeration(reply) {
-      await pool.query(
-        `
-          UPDATE community_replies SET
-            moderation_state = $2,
-            moderated_by = $3,
-            moderated_at = $4,
-            moderation_note = $5
-          WHERE id = $1
-        `,
-        [
-          reply.id,
-          reply.moderationState,
-          reply.moderatedBy ?? null,
-          reply.moderatedAt ?? null,
-          reply.moderationNote ?? null,
-        ],
-      );
+    async updateReplyModeration(reply, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            UPDATE community_replies SET
+              moderation_state = $2,
+              moderated_by = $3,
+              moderated_at = $4,
+              moderation_note = $5
+            WHERE id = $1
+          `,
+          [
+            reply.id,
+            reply.moderationState,
+            reply.moderatedBy ?? null,
+            reply.moderatedAt ?? null,
+            reply.moderationNote ?? null,
+          ],
+        );
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
     async createReport(report) {
       await pool.query(
@@ -546,24 +565,30 @@ function createPostgresCommunityRepository(pool: Pool): CommunityRepository {
 
       return result.rows.map(mapReportRow);
     },
-    async updateReport(report) {
-      await pool.query(
-        `
-          UPDATE community_reports SET
-            status = $2,
-            resolved_by = $3,
-            resolved_at = $4,
-            resolution_note = $5
-          WHERE id = $1
-        `,
-        [
-          report.id,
-          report.status,
-          report.resolvedBy ?? null,
-          report.resolvedAt ?? null,
-          report.resolutionNote ?? null,
-        ],
-      );
+    async updateReport(report, event) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `
+            UPDATE community_reports SET
+              status = $2,
+              resolved_by = $3,
+              resolved_at = $4,
+              resolution_note = $5
+            WHERE id = $1
+          `,
+          [
+            report.id,
+            report.status,
+            report.resolvedBy ?? null,
+            report.resolvedAt ?? null,
+            report.resolutionNote ?? null,
+          ],
+        );
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+      });
     },
     async setThreadVote(vote) {
       await pool.query(

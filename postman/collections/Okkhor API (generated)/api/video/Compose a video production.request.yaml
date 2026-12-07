@@ -1,0 +1,18 @@
+$kind: http-request
+description: Administrator only. Composes a new video production, stamped with the caller as its creator and starting as `queued`.
+url: "{{baseUrl}}/api/video"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "language": "bn",
+      "format": "landscape"
+    }
+settings: {}
+examples: ./.resources/Compose a video production.resources/examples
+order: 1000

@@ -1,0 +1,97 @@
+$kind: http-example
+name: A page of published research items.
+request:
+  url: "{{baseUrl}}/api/content/items?limit=5899&cursor=string"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "5899"
+    cursor: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "string",
+            "title": "string",
+            "abstract": "string",
+            "summaryBn": "string",
+            "sourceLanguage": "string",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "status": "published",
+            "createdAt": "1953-05-22T18:52:25.126Z",
+            "updatedAt": "1954-04-30T00:28:48.192Z",
+            "sourceUrl": "string",
+            "notesEn": "string",
+            "notesBn": "string",
+            "paperDoi": "string",
+            "paperAuthors": [
+              "string",
+              "string"
+            ],
+            "paperVenue": "string",
+            "paperYear": 6668,
+            "paperPdfAssetId": "string",
+            "paperPdfRedistributionAllowed": true,
+            "publishedAt": "1972-04-15T13:06:00.215Z",
+            "authorId": "string",
+            "updatedBy": "string",
+            "reviewNote": "string",
+            "reviewedBy": "string",
+            "submittedAt": "1991-06-24T06:37:10.131Z",
+            "reviewedAt": "2014-03-25T21:21:24.546Z"
+          },
+          {
+            "id": "string",
+            "title": "string",
+            "abstract": "string",
+            "summaryBn": "string",
+            "sourceLanguage": "string",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "status": "under_review",
+            "createdAt": "1970-11-16T10:52:20.976Z",
+            "updatedAt": "1976-11-28T04:03:28.516Z",
+            "sourceUrl": "string",
+            "notesEn": "string",
+            "notesBn": "string",
+            "paperDoi": "string",
+            "paperAuthors": [
+              "string",
+              "string"
+            ],
+            "paperVenue": "string",
+            "paperYear": 3330,
+            "paperPdfAssetId": "string",
+            "paperPdfRedistributionAllowed": true,
+            "publishedAt": "1953-10-07T09:05:05.099Z",
+            "authorId": "string",
+            "updatedBy": "string",
+            "reviewNote": "string",
+            "reviewedBy": "string",
+            "submittedAt": "1977-07-21T08:43:50.035Z",
+            "reviewedAt": "1947-10-16T03:41:11.342Z"
+          }
+        ],
+        "nextCursor": "string"
+      }
+order: 1000

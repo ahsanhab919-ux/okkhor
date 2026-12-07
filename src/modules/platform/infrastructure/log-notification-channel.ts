@@ -2,6 +2,7 @@ import type { NotificationChannel, NotificationMessage } from "@/src/modules/pla
 
 declare global {
   var __okkhorLastNotificationMessage: NotificationMessage | undefined;
+  var __okkhorNotificationMessages: NotificationMessage[] | undefined;
 }
 
 /**
@@ -15,6 +16,7 @@ export function createLogNotificationChannel(): NotificationChannel {
     kind: "log",
     async send(message) {
       globalThis.__okkhorLastNotificationMessage = message;
+      (globalThis.__okkhorNotificationMessages ??= []).push(message);
       const recipient = message.destination.email ?? message.destination.phoneNumber ?? "(unknown)";
       console.info(`[notification:log] ${recipient} :: ${message.body}`);
     },
@@ -34,7 +36,13 @@ export function getLastNotificationMessageForTesting(): NotificationMessage | un
   return globalThis.__okkhorLastNotificationMessage;
 }
 
+/** Every message the `log` channel recorded in the current test, in delivery order. Test-only. */
+export function getNotificationMessagesForTesting(): NotificationMessage[] {
+  return globalThis.__okkhorNotificationMessages ?? [];
+}
+
 export function resetLogNotificationChannelForTesting() {
   channel = undefined;
   globalThis.__okkhorLastNotificationMessage = undefined;
+  globalThis.__okkhorNotificationMessages = undefined;
 }

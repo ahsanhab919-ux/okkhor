@@ -5,6 +5,8 @@
  */
 export const coreMessages = {
   "brand.name": "Okkhor",
+  "brand.tagline": "Research, in motion.",
+  "brand.stingSkip": "Skip",
 
   "nav.home": "Home",
   "nav.watch": "Watch",
@@ -35,6 +37,19 @@ export const coreMessages = {
   "chrome.localeLabel": "Language",
   "chrome.localeEn": "English",
   "chrome.localeBn": "বাংলা",
+
+  "failure.notFound.eyebrow": "404 · Not Found",
+  "failure.notFound.title": "Archive record not found",
+  "failure.notFound.lead":
+    "The page you requested could not be found. The link may have moved, or it has not been published yet.",
+  "failure.notFound.watch": "Go to Watch",
+  "failure.notFound.home": "Go to Home",
+  "failure.error.eyebrow": "Application Error",
+  "failure.error.title": "Something went wrong",
+  "failure.error.lead":
+    "An unexpected issue occurred while loading this page. Try again, or return to Watch.",
+  "failure.error.retry": "Try Again",
+  "failure.error.watch": "Back to Watch",
 
   "shell.restoringEyebrow": "Restoring Session",
   "shell.restoringTitle": "Loading protected workspace...",
@@ -142,11 +157,11 @@ export const coreMessages = {
   "shell.scholarOs.creatorStudio.discard": "Discard Draft",
   "shell.scholarOs.creatorStudio.publish": "Review & Finalize",
   "shell.scholarOs.creatorStudio.media.title": "Core Media Asset",
-  "shell.scholarOs.creatorStudio.media.lead": "Upload primary 4K lecture, audio symposium, or bind an unlisted stream",
+  "shell.scholarOs.creatorStudio.media.lead": "Bind an unlisted stream to publish now — binary uploads follow editorial review",
   "shell.scholarOs.creatorStudio.media.native": "Native Upload",
   "shell.scholarOs.creatorStudio.media.youtube": "YouTube Link",
-  "shell.scholarOs.creatorStudio.media.dropTitle": "Drop encrypted lecture or click to browse",
-  "shell.scholarOs.creatorStudio.media.dropHint": "Supports MP4, MOV, WAV, FLAC, or PDF up to 10 GB",
+  "shell.scholarOs.creatorStudio.media.dropTitle": "Native upload opens after editorial review",
+  "shell.scholarOs.creatorStudio.media.dropHint": "Lecture binaries, PDFs and datasets are ingested through the encrypted Cloudflare R2 bulk pipeline once your submission is accepted. Link a public stream above to publish a playable reference now.",
   "shell.scholarOs.creatorStudio.media.youtubeLabel": "Unlisted YouTube or Institutional Stream URL",
   "shell.scholarOs.creatorStudio.metadata.title": "Research Metadata",
   "shell.scholarOs.creatorStudio.metadata.badge": "EN + বাংলা Bilingual",
@@ -187,7 +202,7 @@ export const coreMessages = {
   "shell.scholarOs.creatorStudio.preview.openAccess": "Open Access",
   "shell.scholarOs.creatorStudio.preview.untitled": "Untitled Research Monograph",
   "shell.scholarOs.creatorStudio.preview.files": "{count} files",
-  "shell.scholarOs.creatorStudio.toast.fileAttached": "Attached \"{name}\" for AES-256 upload.",
+  "shell.scholarOs.creatorStudio.toast.fileAttached": "Noted \"{name}\" for the encrypted R2 intake.",
   "shell.scholarOs.creatorStudio.toast.attachmentAdded": "Attached {name} to research bundle.",
   "shell.scholarOs.creatorStudio.toast.discarded": "Draft discarded.",
   "shell.scholarOs.creatorStudio.toast.missingTitle": "Please enter a research title before publishing.",
@@ -255,6 +270,7 @@ export const coreMessages = {
   "shell.scholarOs.wallet.pending": "Pending Clearance",
   "shell.scholarOs.wallet.lifetime": "Total Ledger Volume",
   "shell.scholarOs.wallet.payoutRailTitle": "Disbursement Method",
+  "shell.scholarOs.wallet.payoutRailPreview": "Preview",
   "shell.scholarOs.wallet.payoutRailNotice": "Payout requests will unlock once institutional settlement rails are connected. Use Admin Payments to record inflows today.",
   "shell.scholarOs.wallet.ledgerTitle": "Settlement Ledger",
   "shell.scholarOs.wallet.searchPlaceholder": "Search ledger entries…",

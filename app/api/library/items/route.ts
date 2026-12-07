@@ -29,9 +29,9 @@ export async function POST(request: NextRequest) {
     return libraryJson({ item }, { status: created ? 201 : 200 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return libraryErrorResponse(error);
+    return libraryErrorResponse(error, request);
   }
 }

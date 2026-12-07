@@ -1,0 +1,14 @@
+$kind: http-request
+description: "The browser-redirect callback used by redirect providers (bKash `callbackURL?paymentID=…&status=…`), invoked by the customer's browser rather than a session. The query string is only a hint: the adapter confirms the payment with the provider before anything is applied, then the customer is redirected (303) to the billing page with the verified outcome. A provider that does not use a browser redirect answers 405."
+url: "{{baseUrl}}/api/payments/webhooks/:provider"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: provider
+    value: string
+    disabled: false
+    description: (Required) The payment provider; only redirect-callback providers (e.g. `bkash`) are supported.
+settings: {}
+examples: ./.resources/Provider browser-redirect callback.resources/examples
+order: 2000

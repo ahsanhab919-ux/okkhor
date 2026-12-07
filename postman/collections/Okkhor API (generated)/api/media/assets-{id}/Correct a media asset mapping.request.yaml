@@ -1,0 +1,25 @@
+$kind: http-request
+description: Administrators only. Corrects an asset's kind and/or tags while its batch is still a draft. At least one of `kind` or `tags` must be provided.
+url: "{{baseUrl}}/api/media/assets/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "kind": "other",
+      "tags": [
+        "string",
+        "string"
+      ]
+    }
+settings: {}
+examples: ./.resources/Correct a media asset mapping.resources/examples
+order: 1000

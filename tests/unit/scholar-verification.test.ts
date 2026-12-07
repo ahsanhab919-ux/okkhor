@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 
-import { grantUserRole, provisionUser } from "@/src/modules/identity/application/auth-service";
+import { grantUserRole, provisionUser, revokeUserRole } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { getAuthStore, resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
   createMyApplication,
   decideApplication,
@@ -250,25 +250,43 @@ describe("verification review service", () => {
     });
     expect(approved.reviewedAt).toBeTruthy();
   });
+
+  it("replays a committed approval idempotently and still blocks a contradictory re-decision", async () => {
+    const submitted = await seedSubmittedApplication();
+    const approved = await decideApplication(admin, submitted.id, {
+      status: "approved",
+      updatedAt: submitted.updatedAt,
+    });
+
+    // A replayed approval — e.g. retried after the `scholar` grant failed — is a no-op returning
+    // the committed application, so the composition root can re-drive the grant.
+    const replayed = await decideApplication(admin, submitted.id, { status: "approved" });
+    expect(replayed).toMatchObject({ id: approved.id, status: "approved", reviewedBy: "u-admin" });
+
+    // A contradictory re-decision is still a conflict.
+    await expect(
+      decideApplication(admin, submitted.id, { status: "rejected" }),
+    ).rejects.toMatchObject({ code: "VERIFICATION_CONFLICT", status: 409 });
+  });
 });
+
+async function registeredUser(roles: ("learner" | "scholar" | "admin")[]) {
+  const result = await provisionUser({
+    email: "member-01712345678@example.com",
+    phoneNumber: "01712345678",
+    displayName: "Applicant",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles,
+  });
+
+  return result.user;
+}
 
 describe("grantUserRole", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
   });
-
-  async function registeredUser(roles: ("learner" | "scholar" | "admin")[]) {
-    const result = await provisionUser({
-      email: "member-01712345678@example.com",
-      phoneNumber: "01712345678",
-      displayName: "Applicant",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-      roles,
-    });
-
-    return result.user;
-  }
 
   it("forbids a non-admin actor", async () => {
     const user = await registeredUser(["learner"]);
@@ -292,6 +310,42 @@ describe("grantUserRole", () => {
     const again = await grantUserRole(admin, user.id, "scholar");
 
     expect(again.roles.filter((role) => role === "scholar")).toHaveLength(1);
+  });
+
+  it("records an attributable audit row for an effective grant", async () => {
+    const user = await registeredUser(["learner"]);
+
+    await grantUserRole(admin, user.id, "scholar");
+
+    const grants = getAuthStore().adminAudit.filter((entry) => entry.event === "role_granted");
+    expect(grants).toHaveLength(1);
+    expect(grants[0].userId).toBe(admin.id);
+    expect(grants[0].metadata).toMatchObject({ targetUserId: user.id, role: "scholar" });
+  });
+
+  it("does not audit a no-op grant of a role the user already holds", async () => {
+    const user = await registeredUser(["scholar"]);
+
+    await grantUserRole(admin, user.id, "scholar");
+
+    expect(getAuthStore().adminAudit.filter((entry) => entry.event === "role_granted")).toHaveLength(0);
+  });
+});
+
+describe("revokeUserRole", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+  });
+
+  it("records an attributable audit row for an effective revocation", async () => {
+    const user = await registeredUser(["learner", "scholar"]);
+
+    await revokeUserRole(admin, user.id, "scholar");
+
+    const revokes = getAuthStore().adminAudit.filter((entry) => entry.event === "role_revoked");
+    expect(revokes).toHaveLength(1);
+    expect(revokes[0].userId).toBe(admin.id);
+    expect(revokes[0].metadata).toMatchObject({ targetUserId: user.id, role: "scholar" });
   });
 });
 

@@ -19,6 +19,6 @@ export async function GET(request: NextRequest) {
 
     return authJson(session);
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

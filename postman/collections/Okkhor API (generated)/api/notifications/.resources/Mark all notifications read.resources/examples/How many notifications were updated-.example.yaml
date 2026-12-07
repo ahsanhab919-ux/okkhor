@@ -1,0 +1,26 @@
+$kind: http-example
+name: How many notifications were updated.
+request:
+  url: "{{baseUrl}}/api/notifications/read-all"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "updated": 9951
+      }
+order: 1000

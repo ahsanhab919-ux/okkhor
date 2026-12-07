@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,6 +13,9 @@ vi.mock("next/navigation", () => ({
 
 const playSpy = vi.fn(async () => {});
 const pauseSpy = vi.fn(() => {});
+
+/** The reduced-motion tests overwrite this; restore it so the override never leaks across suites. */
+const originalMatchMedia = window.matchMedia;
 
 function renderPlayer(overrides: Partial<WatchPlayerProps> = {}) {
   return render(
@@ -47,6 +50,7 @@ describe("watch player island", () => {
       "src",
       "https://cdn.example.test/ep-1.mp4",
     );
+    expect(container.querySelector("video")).toHaveAttribute("crossorigin", "anonymous");
     expect(container.querySelectorAll("track")).toHaveLength(2);
     expect(container.querySelector('track[srcLang="bn"]')).toHaveAttribute("default");
   });
@@ -78,7 +82,7 @@ describe("watch player island", () => {
  * S1 — the buffering indicator. The timings (150 ms show delay, 400 ms seek delay, 500 ms minimum
  * visible, 8 s stall threshold) are the contract; these tests pin the delays so a flicker or a
  * flicker-free scrub cannot regress unnoticed. See
- * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ * docs/archive/plans/2026-12-02-video-experience-improvements.md (§S1).
  */
 describe("watch player buffering indicator", () => {
   beforeEach(() => {
@@ -202,14 +206,252 @@ describe("watch player buffering indicator", () => {
 
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
+
+  it("renders the brand lockup inside the buffering scrim", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    fireEvent.waiting(video);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(scrim(container).querySelector(".okkhor-brand-lockup")).not.toBeNull();
+  });
 });
 
 /*
- * Account-backed resume and telemetry. The island always writes to the device, but when it is
- * handed a published `episodeId` it also pushes progress to `POST /api/watch/progress` (throttled
- * to a 15s interval, plus an unmount flush) so resume follows the member across devices. The
- * device-local position still wins on restore, so a per-device position is never clobbered.
+ * D4/D10 — the persistent watermark is a decoration for the full player only; the hero `compact`
+ * variant renders no interactive chrome and no watermark.
  */
+describe("watch player brand watermark", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders for the normal player and is suppressed under compact", () => {
+    const { container, unmount } = renderPlayer();
+    expect(container.querySelector(".okkhor-brand-watermark")).not.toBeNull();
+    unmount();
+
+    const { container: hero } = renderPlayer({ compact: true });
+    expect(hero.querySelector(".okkhor-brand-watermark")).toBeNull();
+  });
+});
+
+/*
+ * D3/D6 — the intro sting. It must hold past the beat when the video has not reached canplay, and
+ * yield only once canplay has fired AND the beat has elapsed; reduced motion skips the beat.
+ */
+describe("watch player brand intro", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  const intro = (container: HTMLElement) => container.querySelector(".okkhor-brand-intro");
+
+  it("holds the sting past the beat until canplay, then dismisses", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    expect(intro(container)).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    // The beat elapsed, but the video has not reached canplay — the sting still holds.
+    expect(intro(container)).toHaveAttribute("data-dismissed", "false");
+
+    fireEvent.canPlay(video);
+    expect(intro(container)).toHaveAttribute("data-dismissed", "true");
+
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    expect(intro(container)).toBeNull();
+  });
+
+  it("skips the beat and shows the static lockup under reduced motion", () => {
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    expect(container.querySelector('img[src="/brand/okkhor-loader-static.svg"]')).not.toBeNull();
+
+    fireEvent.canPlay(video);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(intro(container)).toBeNull();
+  });
+});
+
+/*
+ * D5/D6 — the branded end-card. Within the final 20s with a nextUp it replaces the small card; its
+ * Cancel dismisses the takeover (and suppresses auto-advance); reduced motion shows no countdown.
+ */
+describe("watch player brand endcard", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  const nextUp = { id: "ep-2", title: "The next episode", posterSrc: "/images/archive-hero.webp" };
+
+  function setDuration(video: HTMLVideoElement, seconds: number): void {
+    Object.defineProperty(video, "duration", { value: seconds, configurable: true });
+  }
+
+  it("replaces the small card with the takeover inside the next-up window, and Cancel dismisses it", () => {
+    const { container } = renderPlayer({ nextUp });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    setDuration(video, 600);
+    video.currentTime = 590; // 10s left — inside the 20s window
+    fireEvent.timeUpdate(video);
+
+    expect(container.querySelector(".okkhor-brand-endcard")).not.toBeNull();
+    // Missing labels fall back to the English defaults (D7).
+    expect(container.querySelector(".okkhor-brand-endcard-count")).toHaveTextContent("Next in 10s");
+
+    fireEvent.click(
+      container.querySelector(".okkhor-brand-endcard-cancel") as HTMLButtonElement,
+    );
+    expect(container.querySelector(".okkhor-brand-endcard")).toBeNull();
+  });
+
+  it("shows an explicit Play next and no countdown under reduced motion", () => {
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    const { container } = renderPlayer({ nextUp });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    setDuration(video, 600);
+    video.currentTime = 590;
+    fireEvent.timeUpdate(video);
+
+    expect(container.querySelector(".okkhor-brand-endcard-count")).toBeNull();
+    expect(container.querySelector(".okkhor-brand-endcard-cta")).toHaveTextContent("Play next");
+  });
+});
+
+/*
+ * A10 — the speed and caption controls are ARIA menus (`role="menu"` of `menuitemradio`), not plain
+ * buttons; the seek bar carries a real buffered track and a time tooltip.
+ */
+describe("watch player a11y controls", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  it("opens the speed control as a menu and applies the chosen rate", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    fireEvent.click(screen.getByRole("button", { name: /playback speed/i }));
+
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options).toHaveLength(6);
+    expect(screen.getByRole("menuitemradio", { name: "1×" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "2×" }));
+
+    expect(video.playbackRate).toBe(2);
+    expect(screen.getByRole("button", { name: /playback speed/i })).toHaveTextContent("2×");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("lists the episode's real caption languages plus an explicit Off option", () => {
+    renderPlayer();
+
+    fireEvent.click(screen.getByRole("button", { name: /captions and subtitles/i }));
+
+    expect(screen.getByRole("menuitemradio", { name: "বাংলা" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("menuitemradio", { name: "English" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Off" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    // Re-opening shows Off as the checked option.
+    fireEvent.click(screen.getByRole("button", { name: /captions and subtitles/i }));
+    expect(screen.getByRole("menuitemradio", { name: "Off" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("renders no captions menu options when the episode has no tracks", () => {
+    renderPlayer({ captions: [] });
+
+    const trigger = screen.getByRole("button", { name: /unavailable/i });
+    expect(trigger).toBeDisabled();
+  });
+
+  it("renders a buffered track behind the seek bar with the aria value text intact", () => {
+    const { container } = renderPlayer();
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    Object.defineProperty(video, "buffered", {
+      value: { length: 1, end: () => 300 },
+      configurable: true,
+    });
+    video.currentTime = 120;
+
+    fireEvent.timeUpdate(video);
+    fireEvent.progress(video);
+
+    const seek = screen.getByRole("slider", { name: /seek/i });
+    expect(seek).toHaveAttribute("aria-valuetext", "2:00 of 10:00");
+
+    const buffered = container.querySelector(".okkhor-seek-buffered") as HTMLElement;
+    expect(buffered).not.toBeNull();
+    expect(buffered.style.width).toBe("50%");
+  });
+});
+
 describe("watch player account sync", () => {
   const fetchSpy = vi.fn(async () => undefined);
 
@@ -225,9 +467,16 @@ describe("watch player account sync", () => {
     vi.unstubAllGlobals();
   });
 
+  // The island also emits analytics at mount (`brand_intro_shown`) via the same `fetch` fallback,
+  // so the account assertions look only at the progress endpoint.
+  function progressCalls(): [string, RequestInit][] {
+    return (fetchSpy.mock.calls as unknown as [string, RequestInit][]).filter(
+      (call) => call[0] === "/api/watch/progress",
+    );
+  }
+
   function postedBodies(): Record<string, unknown>[] {
-    const calls = fetchSpy.mock.calls as unknown as [string, RequestInit][];
-    return calls.map((call) => JSON.parse(String(call[1].body)) as Record<string, unknown>);
+    return progressCalls().map((call) => JSON.parse(String(call[1].body)) as Record<string, unknown>);
   }
 
   /** jsdom exposes `duration` as a getter-only prototype property; shadow it per element. */
@@ -257,7 +506,7 @@ describe("watch player account sync", () => {
     setDuration(video, 600);
     fireEvent.timeUpdate(video);
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(progressCalls()).toHaveLength(0);
   });
 
   it("pushes throttled progress to the account while playing", () => {
@@ -268,9 +517,8 @@ describe("watch player account sync", () => {
     setDuration(video, 600);
     fireEvent.timeUpdate(video);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const [url] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/watch/progress");
+    expect(progressCalls()).toHaveLength(1);
+    expect(progressCalls()[0][0]).toBe("/api/watch/progress");
     expect(postedBodies()[0]).toEqual({
       episodeId: "ep-1",
       positionSeconds: 120,
@@ -305,11 +553,135 @@ describe("watch player account sync", () => {
 
     unmount();
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(progressCalls()).toHaveLength(1);
     expect(postedBodies()[0]).toEqual({
       episodeId: "ep-1",
       positionSeconds: 200,
       completed: false,
     });
+  });
+});
+
+/*
+ * §4.5-2 / D5 — the player binds paid delivery to an admitted stream. For a members-only title it
+ * opens a stream, shows the "too many devices" dialog when the tier cap refuses it, and releases
+ * the stream on unmount. The HLS broker refuses a members-only playlist without an active stream,
+ * so this is what lets a paid title actually play.
+ */
+describe("watch player playback stream binding", () => {
+  // jsdom cannot drive hls.js, so the binding tests use a plain file source — the admission effect
+  // is independent of the engine, and the HLS attach gate is exercised by the source contract.
+  const boundSource = { kind: "file" as const, src: "https://cdn.example.test/ep-3.mp4" };
+
+  function jsonResponse(body: unknown, status: number): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens an admitted stream for a members-only title and releases it on unmount", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url === "/api/playback/stream" && init?.method === "POST") {
+        return jsonResponse({ streamId: "stream-1" }, 201);
+      }
+
+      if (url === "/api/playback/stream/stream-1" && init?.method === "DELETE") {
+        return jsonResponse({ released: true }, 200);
+      }
+
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = renderPlayer({ streamEpisodeId: "ep-3", source: boundSource });
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+
+    // Let admission settle so the stream id is captured before unmount releases it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    unmount();
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream/stream-1",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+  });
+
+  it("does not open a stream for a title without a members-only episode", () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPlayer({ source: boundSource });
+
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/playback/stream",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("shows the too-many-devices dialog on a 409 and stops another stream to retry", async () => {
+    let posts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url === "/api/playback/stream" && init?.method === "POST") {
+        posts += 1;
+
+        return posts === 1
+          ? jsonResponse(
+              {
+                denied: "concurrency",
+                activeStreams: [{ id: "stream-9", startedAt: "2026-01-01T00:00:00.000Z" }],
+              },
+              409,
+            )
+          : jsonResponse({ streamId: "stream-2" }, 201);
+      }
+
+      if (url === "/api/playback/stream/stream-9" && init?.method === "DELETE") {
+        return jsonResponse({ released: true }, 200);
+      }
+
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPlayer({ streamEpisodeId: "ep-3", source: boundSource });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Watching on too many devices")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream/stream-9",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });

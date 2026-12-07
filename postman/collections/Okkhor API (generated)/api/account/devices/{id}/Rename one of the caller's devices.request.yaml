@@ -1,0 +1,21 @@
+$kind: http-request
+description: Renames one of the caller's own devices. A blank or over-long name (over 60 characters) is a 400. No cookies are written.
+url: "{{baseUrl}}/api/account/devices/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "name": "string"
+    }
+settings: {}
+examples: ./.resources/Rename one of the caller's devices.resources/examples
+order: 1000

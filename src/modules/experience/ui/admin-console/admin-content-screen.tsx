@@ -136,7 +136,7 @@ export function AdminContentConsoleScreen({ initialItems }: { initialItems: Admi
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Link
-                    href={`/admin/content/review/${item.id}`}
+                    href={`/admin-console/content/${item.id}`}
                     className="px-3 py-1.5 rounded-xl bg-surface-container-high text-xs font-bold text-on-surface"
                   >
                     Full Review

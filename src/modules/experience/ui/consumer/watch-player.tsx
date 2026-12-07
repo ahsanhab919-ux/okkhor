@@ -10,8 +10,13 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type PointerEvent,
 } from "react";
 
+import { BrandEndcard } from "./brand-endcard";
+import { BrandIntro } from "./brand-intro";
+import { BrandWatermark } from "./brand-watermark";
+import { PlayerMenu } from "./player-menus";
 import { createPlaybackSessionId, emitPlaybackEvent } from "./playback-events";
 import type { PlaybackSource } from "./playback-source";
 import {
@@ -50,10 +55,23 @@ export type WatchPlayerProps = {
    * (`POST /api/watch/progress`), so resume follows the member across devices.
    */
   episodeId?: string;
+  /**
+   * The published episode id of a **members-only** title. When set, the island opens an admitted
+   * playback stream for it (`POST /api/playback/stream`), heartbeats it and releases it on unmount,
+   * so HLS delivery is bound to a stream admitted against the tier's concurrency cap (`§4.5-2`,
+   * D5). Left unset for free titles and marketing backdrops, which need no admission.
+   */
+  streamEpisodeId?: string;
   /** Localized player strings; any missing key falls back to its English default (`§4.10`). */
   labels?: WatchPlayerLabels;
   /** Marks a free-sample playthrough so the first play reports `sample_start` (`§4.8`). */
   isSample?: boolean;
+  /**
+   * The tier's maximum video height in pixels (§4.5-4). When set, playback is capped to the highest
+   * ladder rendition at or below it; a free viewer is passed the lowest tier's height. Only ever
+   * lowers the ceiling, so it composes with — and never overrides — the "Data saver" toggle.
+   */
+  maxVideoHeight?: number;
 };
 
 /**
@@ -74,7 +92,9 @@ export type WatchPlayerLabels = {
   unmute?: string;
   seek?: string;
   volume?: string;
+  playbackSpeed?: string;
   captions?: string;
+  captionsOff?: string;
   captionsUnavailable?: string;
   pictureInPicture?: string;
   fullscreen?: string;
@@ -82,14 +102,32 @@ export type WatchPlayerLabels = {
   buffering?: string;
   stalled?: string;
   nextUp?: string;
+  introAlt?: string;
+  cancelAutoAdvance?: string;
+  playNext?: string;
+  nextIn?: string;
+  tooManyDevices?: string;
+  tooManyDevicesBody?: string;
+  anotherDevice?: string;
+  stopStream?: string;
+  tryAgain?: string;
 };
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const PROGRESS_WRITE_INTERVAL_MS = 5000;
+/**
+ * The playback-stream heartbeat cadence. Mirrors `STREAM_HEARTBEAT_INTERVAL_SECONDS` in the
+ * playback-stream domain without importing that module into the client bundle; a stream whose
+ * heartbeat is older than the 120 s stale window stops counting against the cap (`D5`).
+ */
+const STREAM_HEARTBEAT_INTERVAL_MS = 5000;
 /** Account writes are heavier than device writes, so they are throttled far apart. */
 const SERVER_WRITE_INTERVAL_MS = 15000;
 const CHROME_HIDE_DELAY_MS = 3000;
 const NEXT_UP_WINDOW_SECONDS = 20;
+
+/** Self-heals allowed before a fatal hls.js error becomes terminal; reset on `canplay` (`D6`). */
+const PLAYBACK_RECOVERY_ATTEMPTS = 2;
 
 /** How often a stall may report `rebuffer` (`§4.8`); a flapping connection must not spam events. */
 const REBUFFER_REPORT_INTERVAL_MS = 10000;
@@ -107,7 +145,9 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
   unmute: "Unmute",
   seek: "Seek",
   volume: "Volume",
+  playbackSpeed: "Playback speed",
   captions: "Captions and subtitles",
+  captionsOff: "Off",
   captionsUnavailable: "Captions and subtitles (unavailable)",
   pictureInPicture: "Picture in picture",
   fullscreen: "Fullscreen",
@@ -115,13 +155,23 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
   buffering: "Buffering",
   stalled: "Still loading. Your connection may be slow.",
   nextUp: "Next up",
+  introAlt: "Okkhor",
+  cancelAutoAdvance: "Cancel",
+  playNext: "Play next",
+  nextIn: "Next in {n}s",
+  tooManyDevices: "Watching on too many devices",
+  tooManyDevicesBody:
+    "Your plan limits how many streams can play at once. Stop another stream to keep watching.",
+  anotherDevice: "Another device",
+  stopStream: "Stop",
+  tryAgain: "Try again",
 };
 
 /*
  * S1 — buffering indicator timings. A spinner that flickers in for 80ms reads as a bug, so the
  * indicator waits before appearing and then holds; a spinner on every scrub is noise, so a seek
  * waits longer than a genuine stall. See
- * docs/plans/2026-12-02-video-experience-improvements.md (§S1).
+ * docs/archive/plans/2026-12-02-video-experience-improvements.md (§S1).
  */
 const BUFFER_SHOW_DELAY_MS = 150;
 const BUFFER_SEEK_DELAY_MS = 400;
@@ -141,12 +191,45 @@ function formatClock(seconds: number): string {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+/** The buffered share (0..1) of a media element, tolerant of jsdom's empty `TimeRanges`. */
+function readBufferedRatio(video: HTMLVideoElement, total: number): number {
+  if (!Number.isFinite(total) || total <= 0 || video.buffered.length === 0) {
+    return 0;
+  }
+
+  const bufferedEnd = video.buffered.end(video.buffered.length - 1);
+
+  return Math.min(1, Math.max(0, bufferedEnd / total));
+}
+
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
   }
 
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** The ladder index at or below `maxVideoHeight`; `-1` means "no cap". Used for `autoLevelCapping`. */
+export function pickCappedLevelIndex(
+  levels: readonly { height?: number }[],
+  maxVideoHeight?: number,
+): number {
+  if (!maxVideoHeight || levels.length === 0) {
+    return -1;
+  }
+
+  let best = -1;
+
+  for (let index = 0; index < levels.length; index += 1) {
+    const height = levels[index]?.height ?? 0;
+
+    if (height <= maxVideoHeight && (best === -1 || height > (levels[best]?.height ?? 0))) {
+      best = index;
+    }
+  }
+
+  return best === -1 ? 0 : best;
 }
 
 const CONTROL_CLASS =
@@ -171,8 +254,10 @@ export function WatchPlayer({
   compact = false,
   initialResumeSeconds,
   episodeId,
+  streamEpisodeId,
   labels: labelOverrides,
   isSample = false,
+  maxVideoHeight,
 }: WatchPlayerProps) {
   const labels = { ...DEFAULT_LABELS, ...labelOverrides };
   const router = useRouter();
@@ -184,16 +269,30 @@ export function WatchPlayer({
   const latestRef = useRef({ position: 0, duration: 0 });
   const startedRef = useRef(false);
   const lastRebufferRef = useRef(0);
-  const hlsRef = useRef<{ destroy: () => void; autoLevelCapping: number } | null>(null);
+  const recoveryAttemptsRef = useRef(0);
+  const hlsRef = useRef<{
+    destroy: () => void;
+    autoLevelCapping: number;
+    levels?: { height?: number }[];
+  } | null>(null);
+  const qualityCapRef = useRef(-1);
+  const dataSaverRef = useRef(false);
   const [sessionId] = useState(() => createPlaybackSessionId());
+
+  // Captions open on the Bengali track (falling back to the first) when the episode has any, exactly
+  // as the server resolved them; an episode with no tracks opens on "Off".
+  const preferredCaptionLanguage =
+    (captions.find((track) => track.language === "bn") ?? captions[0])?.language ?? null;
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedRatio, setBufferedRatio] = useState(0);
+  const [seekPreview, setSeekPreview] = useState<{ ratio: number; label: string } | null>(null);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(autoplayMuted);
   const [rate, setRate] = useState<number>(1);
-  const [captionsOn, setCaptionsOn] = useState(true);
+  const [selectedCaption, setSelectedCaption] = useState<string | null>(preferredCaptionLanguage);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [menu, setMenu] = useState<"none" | "speed" | "captions">("none");
   const [failed, setFailed] = useState(false);
@@ -202,6 +301,38 @@ export function WatchPlayer({
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
+
+  /**
+   * The member's other active streams, set when admission is refused for concurrency (`§4.5-2`).
+   * Non-null means the "Watching on too many devices" dialog is up; each entry can be stopped.
+   */
+  const [concurrency, setConcurrency] = useState<{ id: string; startedAt: string }[] | null>(null);
+  /** The id of the stream this player currently holds open (admitted via `POST /api/playback/stream`). */
+  const streamIdRef = useRef<string | null>(null);
+  /**
+   * Whether an admitted stream is held for `streamEpisodeId`. HLS attach waits on this so the first
+   * playlist request carries an admitted stream — the broker would otherwise refuse it (`§4.5-2`).
+   * Always `false` when `streamEpisodeId` is unset, which leaves free titles unaffected.
+   */
+  const [streamReady, setStreamReady] = useState(false);
+
+  // The motion contract for every brand surface (`D6`). SSR has no `matchMedia`, so the setting is
+  // read after mount rather than during render — a reduced-motion client and the server would
+  // otherwise emit different intro markup and React would flag a hydration mismatch. The ref holds
+  // the settled value for effect bodies that run before this state update is applied.
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotionRef = useRef(false);
+  const [introReady, setIntroReady] = useState(false);
+
+  useEffect(() => {
+    const value = prefersReducedMotion();
+    reducedMotionRef.current = value;
+    setReducedMotion(value);
+  }, []);
+
+  const [nextUpCancelled, setNextUpCancelled] = useState(false);
+  const endcardShownRef = useRef(false);
+  const nextCountdown = nextUp ? Math.max(0, Math.ceil(duration - currentTime)) : 0;
 
   // S1 — buffering indicator, driven by a mutable ref so the timers never read stale state.
   const bufferVisibleRef = useRef(false);
@@ -247,6 +378,13 @@ export function WatchPlayer({
       return;
     }
 
+    // A members-only title waits for its admitted stream before the first playlist request, so the
+    // broker never sees a request the member cannot yet be served (`§4.5-2`). Free titles attach
+    // immediately, because they hold no `streamEpisodeId`.
+    if (streamEpisodeId && !streamReady) {
+      return;
+    }
+
     const src = source.src;
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -256,6 +394,10 @@ export function WatchPlayer({
     }
 
     let cancelled = false;
+
+    const resetRecovery = () => {
+      recoveryAttemptsRef.current = 0;
+    };
 
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled) {
@@ -270,50 +412,121 @@ export function WatchPlayer({
 
       const hls = new Hls({ enableWorker: true });
       hlsRef.current = hls;
+
+      video.addEventListener("canplay", resetRecovery);
+
+      /**
+       * A bounded self-heal (`D6`, `D7`). Returns `true` when the error was handled; only a
+       * recovery past the budget falls through to the terminal failure UI.
+       */
+      const recover = (
+        kind: "network" | "media" | "forbidden",
+        data: { type: string; response?: { code?: number } },
+      ): boolean => {
+        if (recoveryAttemptsRef.current >= PLAYBACK_RECOVERY_ATTEMPTS) {
+          return false;
+        }
+
+        recoveryAttemptsRef.current += 1;
+        emitPlaybackEvent({
+          name: "playback_recovery",
+          sessionId,
+          episodeId,
+          properties: {
+            engine: "hls.js",
+            type: data.type,
+            attempt: recoveryAttemptsRef.current,
+            status: data.response?.code,
+          },
+        });
+
+        if (kind === "forbidden") {
+          // The 4h segment TTL expired: re-broker the playlist for freshly-signed segments (`D7`).
+          hls.loadSource(src);
+        } else if (kind === "media") {
+          hls.recoverMediaError();
+        } else {
+          hls.startLoad();
+        }
+
+        return true;
+      };
+
       hls.loadSource(src);
       hls.attachMedia(video);
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          emitPlaybackEvent({
-            name: "playback_start_failure",
-            sessionId,
-            episodeId,
-            properties: { engine: "hls.js", type: data.type },
-          });
-          setFailed(true);
+        if (!data.fatal) {
+          return;
+        }
+
+        if (
+          data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+          data.response?.code === 403 &&
+          recover("forbidden", data)
+        ) {
+          return;
+        }
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && recover("network", data)) {
+          return;
+        }
+
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && recover("media", data)) {
+          return;
+        }
+
+        emitPlaybackEvent({
+          name: "playback_start_failure",
+          sessionId,
+          episodeId,
+          properties: { engine: "hls.js", type: data.type },
+        });
+        setFailed(true);
+      });
+
+      // The tier's quality cap can only be applied once the ladder is known (§4.5-4). It composes
+      // with the "Data saver" toggle: saver forces level 0, otherwise the cap is the ceiling.
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        qualityCapRef.current = pickCappedLevelIndex(hls.levels ?? [], maxVideoHeight);
+
+        if (qualityCapRef.current >= 0 && !dataSaverRef.current) {
+          hls.autoLevelCapping = qualityCapRef.current;
         }
       });
     });
 
     return () => {
       cancelled = true;
+      video.removeEventListener("canplay", resetRecovery);
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [source, failed, episodeId, sessionId]);
+  }, [source, failed, episodeId, sessionId, maxVideoHeight, streamEpisodeId, streamReady]);
 
-  // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`).
+  // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`); without it
+  // the tier quality cap (or no cap) is the ceiling. The two compose — the saver always wins (§4.5-4).
   useEffect(() => {
+    dataSaverRef.current = dataSaver;
+
     if (hlsRef.current) {
-      hlsRef.current.autoLevelCapping = dataSaver ? 0 : -1;
+      hlsRef.current.autoLevelCapping = dataSaver ? 0 : qualityCapRef.current;
     }
   }, [dataSaver]);
 
   // The `default` attribute only applies at parse time, so drive the live TextTrack modes to
-  // reflect the captions toggle for the whole session.
+  // reflect the caption-language menu (including its "Off" state) for the whole session.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) {
       return;
     }
 
-    const preferred = captions.find((track) => track.language === "bn") ?? captions[0];
     const tracks = video.textTracks;
     for (let index = 0; index < tracks.length; index += 1) {
       const track = tracks[index];
-      track.mode = captionsOn && track.language === preferred?.language ? "showing" : "hidden";
+      track.mode = selectedCaption && track.language === selectedCaption ? "showing" : "hidden";
     }
-  }, [captions, captionsOn]);
+  }, [captions, selectedCaption]);
 
   const persist = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
@@ -344,6 +557,72 @@ export function WatchPlayer({
     [episodeId],
   );
 
+  /**
+   * Admits a playback stream for a members-only title (`§4.5-2`, `D5`). On success the returned
+   * `streamId` is held for heartbeats and release; a `409` opens the "too many devices" dialog with
+   * the member's other streams. Best-effort: a failed admission never interrupts the page — the HLS
+   * broker refuses the members-only playlist and the player's own error path surfaces the failure.
+   */
+  const admitStream = useCallback(async () => {
+    if (!streamEpisodeId) {
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/playback/stream", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({ episodeId: streamEpisodeId }),
+      });
+
+      if (response.status === 201) {
+        const body = (await response.json()) as { streamId?: string };
+
+        if (body.streamId) {
+          streamIdRef.current = body.streamId;
+          setConcurrency(null);
+          setStreamReady(true);
+        }
+
+        return;
+      }
+
+      if (response.status === 409) {
+        const body = (await response.json()) as {
+          activeStreams?: { id: string; startedAt: string }[];
+        };
+
+        setConcurrency(body.activeStreams ?? []);
+        setStreamReady(false);
+      }
+    } catch {
+      // Best-effort (above).
+    }
+  }, [streamEpisodeId]);
+
+  /** Stops one of the member's other streams, then retries admission so this player can start. */
+  const stopStream = useCallback(
+    async (streamId: string) => {
+      try {
+        await fetch(`/api/playback/stream/${streamId}`, {
+          method: "DELETE",
+          credentials: "include",
+          keepalive: true,
+        });
+      } catch {
+        // Best-effort: retry admission regardless.
+      }
+
+      setConcurrency((current) =>
+        current ? current.filter((stream) => stream.id !== streamId) : current,
+      );
+      await admitStream();
+    },
+    [admitStream],
+  );
+
   const handleTimeUpdate = useCallback(() => {
     const video = videoRef.current;
     if (!video) {
@@ -355,6 +634,7 @@ export function WatchPlayer({
 
     const total = video.duration || 0;
     latestRef.current = { position: video.currentTime, duration: total };
+    setBufferedRatio(readBufferedRatio(video, total));
 
     const now = Date.now();
     if (now - lastWriteRef.current >= PROGRESS_WRITE_INTERVAL_MS) {
@@ -372,6 +652,16 @@ export function WatchPlayer({
     }
   }, [nextUp, persist, episodeId, writeServerProgress]);
 
+  /** The share of the episode the browser has buffered, for the seek bar's progress track. */
+  const handleProgress = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    setBufferedRatio(readBufferedRatio(video, video.duration || 0));
+  }, []);
+
   // Flush the latest position to the account when the player unmounts — a member navigating away
   // mid-watch still resumes where they left off. `keepalive` lets the request outlive the unmount.
   useEffect(() => {
@@ -386,6 +676,102 @@ export function WatchPlayer({
       }
     };
   }, [episodeId, writeServerProgress]);
+
+  // Bind paid delivery to an admitted stream (`§4.5-2`, `D5`): for a members-only title, open a
+  // stream, keep it alive with a heartbeat, and release it on unmount (or navigation, via
+  // `keepalive`). The HLS broker refuses a members-only playlist without an active stream, so this
+  // is what lets a paid title actually play — and the same admission enforces the tier's cap, which
+  // is why the tier's concurrency limit cannot be bypassed by fetching a playlist directly.
+  useEffect(() => {
+    if (!streamEpisodeId || source.kind === "unavailable") {
+      return;
+    }
+
+    let cancelled = false;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+    const sendHeartbeat = async () => {
+      const streamId = streamIdRef.current;
+      if (!streamId) {
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/playback/stream", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({ episodeId: streamEpisodeId, streamId }),
+        });
+
+        if (response.status === 404) {
+          // The lease lapsed (server restart or the stale sweep) — re-admit so playback continues.
+          streamIdRef.current = null;
+          await admitStream();
+        }
+      } catch {
+        // Best-effort: the next tick retries; a lapsed stream is re-admitted on the next heartbeat.
+      }
+    };
+
+    void admitStream().then(() => {
+      if (!cancelled) {
+        heartbeat = setInterval(() => void sendHeartbeat(), STREAM_HEARTBEAT_INTERVAL_MS);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+
+      if (heartbeat) {
+        clearInterval(heartbeat);
+      }
+
+      const streamId = streamIdRef.current;
+      if (streamId) {
+        streamIdRef.current = null;
+        void fetch(`/api/playback/stream/${streamId}`, {
+          method: "DELETE",
+          credentials: "include",
+          keepalive: true,
+        }).catch(() => undefined);
+      }
+    };
+  }, [streamEpisodeId, source.kind, admitStream]);
+
+  // `D9` — the intro sting is one brand moment per playthrough, reported once, for the real player
+  // only (the hero `compact` variant has no sting). The guard keeps it single even though
+  // `reducedMotion` settles after mount; the ref carries that settled value.
+  const introShownRef = useRef(false);
+  useEffect(() => {
+    if (compact || introShownRef.current) {
+      return;
+    }
+
+    introShownRef.current = true;
+    emitPlaybackEvent({
+      name: "brand_intro_shown",
+      sessionId,
+      episodeId,
+      properties: { reducedMotion: reducedMotionRef.current },
+    });
+  }, [compact, episodeId, sessionId]);
+
+  // `D9` — the end-card takeover is reported once, the first time it becomes visible.
+  useEffect(() => {
+    if (compact || !showNextUp || !nextUp || nextUpCancelled || endcardShownRef.current) {
+      return;
+    }
+
+    endcardShownRef.current = true;
+    emitPlaybackEvent({
+      name: "brand_endcard_shown",
+      sessionId,
+      episodeId,
+      properties: { hasNextUp: true },
+    });
+  }, [compact, showNextUp, nextUp, nextUpCancelled, episodeId, sessionId]);
 
   const showBuffer = useCallback(() => {
     if (bufferVisibleRef.current) {
@@ -679,6 +1065,31 @@ export function WatchPlayer({
     setCurrentTime(next);
   }, []);
 
+  /** Position the seek tooltip from a pointer x against the bar's box. */
+  const previewSeek = useCallback(
+    (clientX: number, element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || duration <= 0) {
+        return;
+      }
+
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      setSeekPreview({ ratio, label: formatClock(ratio * duration) });
+    },
+    [duration],
+  );
+
+  const handleSeekPointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => previewSeek(event.clientX, event.currentTarget),
+    [previewSeek],
+  );
+
+  // Keyboard focus over the bar shows the current position's time, since there is no pointer.
+  const handleSeekFocus = useCallback(() => {
+    const ratio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+    setSeekPreview({ ratio, label: formatClock(currentTime) });
+  }, [currentTime, duration]);
+
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const key = event.key;
@@ -746,7 +1157,7 @@ export function WatchPlayer({
       }
 
       if (key === "c") {
-        setCaptionsOn((value) => !value);
+        setSelectedCaption((value) => (value === null ? preferredCaptionLanguage : null));
 
         return;
       }
@@ -755,7 +1166,16 @@ export function WatchPlayer({
         seekToRatio(Number(key) / 10);
       }
     },
-    [seekBy, seekToRatio, setVolumeLevel, toggleFullscreen, toggleMute, togglePlay, volume],
+    [
+      preferredCaptionLanguage,
+      seekBy,
+      seekToRatio,
+      setVolumeLevel,
+      toggleFullscreen,
+      toggleMute,
+      togglePlay,
+      volume,
+    ],
   );
 
   if (source.kind === "unavailable") {
@@ -827,6 +1247,7 @@ export function WatchPlayer({
       <video
         ref={videoRef}
         className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
+        crossOrigin="anonymous"
         poster={posterSrc}
         preload="metadata"
         playsInline
@@ -858,6 +1279,7 @@ export function WatchPlayer({
         }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={handleTimeUpdate}
+        onProgress={handleProgress}
         onLoadedMetadata={handleTimeUpdate}
         onWaiting={() => {
           const now = Date.now();
@@ -877,7 +1299,10 @@ export function WatchPlayer({
           seekingRef.current = false;
           hideBuffer();
         }}
-        onCanPlay={() => hideBuffer()}
+        onCanPlay={() => {
+          setIntroReady(true);
+          hideBuffer();
+        }}
         onError={() => {
           hideBuffer();
           emitPlaybackEvent({
@@ -894,7 +1319,15 @@ export function WatchPlayer({
           writeServerProgress(duration, true);
           setShowNextUp(false);
 
-          if (nextUp) {
+          // Only the countdown auto-advances; a cancelled takeover and reduced motion wait for the
+          // explicit "Play next" affordance on the end-card.
+          if (nextUp && !nextUpCancelled && !reducedMotion) {
+            emitPlaybackEvent({
+              name: "brand_endcard_auto_advance",
+              sessionId,
+              episodeId,
+              properties: { nextId: nextUp.id },
+            });
             router.push(`/archive/${nextUp.id}`);
           }
         }}
@@ -906,14 +1339,21 @@ export function WatchPlayer({
             src={track.src}
             srcLang={track.language}
             label={track.label}
-            default={captionsOn && track.language === "bn"}
+            default={selectedCaption === track.language}
           />
         ))}
       </video>
 
+      {/* D3 — the load-time brand sting. Sits above the scrim (z 24 > 20) until it fades. */}
+      {!compact && (
+        <BrandIntro ready={introReady} reducedMotion={reducedMotion} alt={labels.introAlt} />
+      )}
+
       {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
       <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
         <div className="flex flex-col items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
+          <img src="/brand/okkhor-lockup-horizontal.svg" alt="" className="okkhor-brand-lockup" />
           {/* The brand loader (M8) — an animated SVG, so it is deliberately not routed through
               next/image (the optimizer would strip the embedded animation). */}
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative animated brand SVG */}
@@ -932,6 +1372,8 @@ export function WatchPlayer({
       <p role="status" aria-live="polite" className="sr-only">
         {bufferVisible ? (stalled ? labels.stalled : labels.buffering) : ""}
       </p>
+
+      {!compact && <BrandWatermark />}
 
       {!compact && (
         <div
@@ -987,22 +1429,19 @@ export function WatchPlayer({
         </div>
       )}
 
-      {!compact && showNextUp && nextUp && (
-        <div className="absolute bottom-20 right-3 w-64 overflow-hidden rounded-2xl border border-white/20 bg-black/80 p-3 sm:bottom-24 sm:right-4">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/70">
-            {labels.nextUp}
-          </p>
-          <Link href={`/archive/${nextUp.id}`} className="flex items-center gap-3">
-            <Image
-              src={nextUp.posterSrc}
-              alt=""
-              width={80}
-              height={48}
-              className="h-12 w-20 rounded-lg object-cover"
-            />
-            <span className="line-clamp-2 text-xs font-bold text-white">{nextUp.title}</span>
-          </Link>
-        </div>
+      {!compact && showNextUp && nextUp && !nextUpCancelled && (
+        <BrandEndcard
+          nextUp={nextUp}
+          secondsLeft={nextCountdown}
+          reducedMotion={reducedMotion}
+          labels={{
+            title: labels.nextUp,
+            nextIn: labels.nextIn,
+            playNext: labels.playNext,
+            cancel: labels.cancelAutoAdvance,
+          }}
+          onCancel={() => setNextUpCancelled(true)}
+        />
       )}
 
       {!compact && (
@@ -1011,18 +1450,51 @@ export function WatchPlayer({
             chromeShown ? "opacity-100" : "opacity-0"
           }`}
         >
-          <input
-            type="range"
-            name="seek"
-            aria-label={labels.seek}
-            aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
-            min={0}
-            max={duration || 0}
-            step="any"
-            value={currentTime}
-            onChange={handleScrub}
-            className="h-11 w-full cursor-pointer appearance-none bg-transparent accent-primary"
-          />
+          <div
+            className="relative h-11 w-full"
+            onPointerMove={handleSeekPointerMove}
+            onPointerLeave={() => setSeekPreview(null)}
+            onFocus={handleSeekFocus}
+            onBlur={() => setSeekPreview(null)}
+          >
+            {/* The buffered range and played progress sit behind the transparent range input. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20"
+            >
+              <div
+                className="okkhor-seek-buffered absolute inset-y-0 left-0 rounded-full bg-white/35"
+                style={{ width: `${bufferedRatio * 100}%` }}
+              />
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-primary"
+                style={{ width: `${(duration > 0 ? Math.min(1, currentTime / duration) : 0) * 100}%` }}
+              />
+            </div>
+
+            <input
+              type="range"
+              name="seek"
+              aria-label={labels.seek}
+              aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
+              min={0}
+              max={duration || 0}
+              step="any"
+              value={currentTime}
+              onChange={handleScrub}
+              className="relative h-11 w-full cursor-pointer appearance-none bg-transparent"
+            />
+
+            {seekPreview && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-black/90 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
+                style={{ left: `${seekPreview.ratio * 100}%` }}
+              >
+                {seekPreview.label}
+              </div>
+            )}
+          </div>
 
           <div className="relative flex items-center gap-1 sm:gap-2">
             <button
@@ -1061,44 +1533,45 @@ export function WatchPlayer({
               className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
             />
 
-            <button
-              type="button"
-              onClick={() => setMenu(menu === "speed" ? "none" : "speed")}
-              aria-expanded={menu === "speed"}
-              className="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
-            >
-              {rate}×
-            </button>
+            <PlayerMenu
+              id="speed"
+              triggerLabel={labels.playbackSpeed}
+              triggerContent={`${rate}×`}
+              options={PLAYBACK_RATES.map((option) => ({
+                value: String(option),
+                label: `${option}×`,
+                selected: rate === option,
+              }))}
+              onSelect={(value) => changeRate(Number(value))}
+              open={menu === "speed"}
+              onOpenChange={(next) => setMenu(next ? "speed" : "none")}
+              align="right"
+              triggerClassName="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
+            />
 
-            {menu === "speed" && (
-              <div className="absolute bottom-14 right-24 rounded-2xl border border-white/20 bg-black/90 p-1">
-                {PLAYBACK_RATES.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => changeRate(option)}
-                    className={`block w-full rounded-lg px-4 py-2 text-left text-xs font-bold ${
-                      rate === option ? "text-primary" : "text-white/85 hover:bg-white/10"
-                    }`}
-                  >
-                    {option}×
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setCaptionsOn((value) => !value)}
-              aria-pressed={captionsOn}
-              aria-label={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
+            <PlayerMenu
+              id="captions"
+              triggerLabel={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
+              triggerContent={
+                <span className="material-symbols-outlined">
+                  {selectedCaption ? "subtitles" : "subtitles_off"}
+                </span>
+              }
+              options={[
+                ...captions.map((track) => ({
+                  value: track.language,
+                  label: track.label,
+                  selected: selectedCaption === track.language,
+                })),
+                { value: "off", label: labels.captionsOff, selected: selectedCaption === null },
+              ]}
+              onSelect={(value) => setSelectedCaption(value === "off" ? null : value)}
+              open={menu === "captions"}
+              onOpenChange={(next) => setMenu(next ? "captions" : "none")}
+              align="right"
               disabled={captions.length === 0}
-              className={CONTROL_CLASS}
-            >
-              <span className="material-symbols-outlined">
-                {captionsOn ? "subtitles" : "subtitles_off"}
-              </span>
-            </button>
+              triggerClassName={CONTROL_CLASS}
+            />
 
             <div className="flex-1" />
 
@@ -1133,6 +1606,56 @@ export function WatchPlayer({
               className={CONTROL_CLASS}
             >
               <span className="material-symbols-outlined">fullscreen</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* D5 — the concurrency refusal (`§4.5-2`): the tier's cap is reached, so the member picks a
+          stream to stop. Stops the chosen stream, then retries admission. */}
+      {concurrency !== null && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={labels.tooManyDevices}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 text-center"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-outline-variant/25 bg-surface-container p-5">
+            <span className="material-symbols-outlined text-3xl text-on-surface-variant">
+              devices
+            </span>
+            <p className="mt-2 text-sm font-bold text-on-surface">{labels.tooManyDevices}</p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.tooManyDevicesBody}</p>
+
+            {concurrency.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-2">
+                {concurrency.map((stream, index) => (
+                  <li
+                    key={stream.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-surface-container-high px-3 py-2"
+                  >
+                    <span className="text-xs text-on-surface-variant">
+                      {labels.anotherDevice} {index + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void stopStream(stream.id)}
+                      className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-on-primary-container"
+                    >
+                      {labels.stopStream}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void admitStream()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/25 px-4 py-2 text-xs font-bold text-on-surface transition-colors hover:border-primary"
+            >
+              <span className="material-symbols-outlined text-base">refresh</span>
+              {labels.tryAgain}
             </button>
           </div>
         </div>

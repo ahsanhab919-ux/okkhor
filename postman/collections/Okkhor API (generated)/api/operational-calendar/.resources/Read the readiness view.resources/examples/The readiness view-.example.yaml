@@ -1,0 +1,191 @@
+$kind: http-example
+name: The readiness view.
+request:
+  url: "{{baseUrl}}/api/operational-calendar/readiness"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "view": [
+          {
+            "event": {
+              "id": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "name": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "windowStart": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "windowEnd": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "timezone": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "region": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "recurrence": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "confidence": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "expectedImpact": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "criticalPaths": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "owner": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "recurrenceRule": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "expiresAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notes": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "readiness": {
+              "state": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "readinessStart": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "leadTimeHours": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "hoursUntilWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "checklist": {
+              "preWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "twentyFourHour": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "duringWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "exitCriteria": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "actions": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ]
+          },
+          {
+            "event": {
+              "id": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "name": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "windowStart": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "windowEnd": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "timezone": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "region": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "recurrence": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "confidence": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "expectedImpact": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "criticalPaths": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "owner": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "recurrenceRule": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "expiresAt": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "notes": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "readiness": {
+              "state": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "readinessStart": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "leadTimeHours": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "hoursUntilWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "checklist": {
+              "preWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "twentyFourHour": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "duringWindow": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "exitCriteria": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            "actions": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ]
+          }
+        ]
+      }
+order: 1000

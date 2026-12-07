@@ -27,9 +27,9 @@ export async function GET(request: NextRequest) {
     return libraryJson({ items: entries, total: entries.length });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return libraryErrorResponse(error);
+    return libraryErrorResponse(error, request);
   }
 }

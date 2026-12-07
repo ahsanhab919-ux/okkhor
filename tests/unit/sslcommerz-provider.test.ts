@@ -1,4 +1,6 @@
 import { createSslCommerzProvider } from "@/src/modules/membership/infrastructure/providers/sslcommerz-provider";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 
 const CONFIG = { storeId: "test-store", storePassword: "test-pass", baseUrl: "https://sandbox.sslcommerz.test" };
 
@@ -7,6 +9,11 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 describe("sslcommerz provider", () => {
+  afterEach(() => {
+    resetBreakers();
+    resetBulkheads();
+  });
+
   it("returns the gateway URL and sends the tran id", async () => {
     let sentBody = "";
     const provider = createSslCommerzProvider(CONFIG, async (_url, init) => {

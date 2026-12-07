@@ -1,4 +1,5 @@
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 export type SessionStatus = "scheduled" | "cancelled";
 
@@ -86,18 +87,26 @@ export type SessionRepository = {
   createSession(session: JournalClubSession): Promise<void>;
   /**
    * Persists the mutable columns of an existing session — `title`, `description`, `scheduledAt`,
-   * `durationMinutes`, `location`, `status`, `cancelledAt`, and `updatedAt`.
+   * `durationMinutes`, `location`, `status`, `cancelledAt`, and `updatedAt` — **only while the stored
+   * row is still `scheduled`**. That predicate makes the write a compare-and-set: a concurrent
+   * cancellation flips `status` to `cancelled`, so a stale edit matches no row, writes nothing, and
+   * resolves `false` instead of resurrecting the cancelled session (the guard the `cancelSession`
+   * write relies on too, since it only ever applies to a scheduled row). When `event` is given, the
+   * update and the event commit together in one transaction (`transactional-outbox-design.md` §8); a
+   * write that matched no row appends no event.
    */
-  updateSession(session: JournalClubSession): Promise<void>;
+  updateSession(session: JournalClubSession, event?: OutboxEventInput): Promise<boolean>;
   /** Session summaries, each with its `goingCount`; `scheduledAt` ascending then `id` ascending, truncated to `limit`. */
   listSessions(options: ListSessionsOptions): Promise<SessionSummary[]>;
   getSessionById(id: string): Promise<JournalClubSession | undefined>;
   getRsvpBySessionAndMember(sessionId: string, memberId: string): Promise<SessionRsvp | undefined>;
   /**
    * Inserts or updates the RSVP for `(sessionId, memberId)`; idempotent — there is never more than
-   * one row per pair (the unique key in §9). Returns the RSVP that is stored afterwards.
+   * one row per pair (the unique key in §9). Returns the RSVP that is stored afterwards. When
+   * `event` is given, the upsert and the event commit together in one transaction
+   * (`transactional-outbox-design.md` §8).
    */
-  upsertRsvp(rsvp: SessionRsvp): Promise<SessionRsvp>;
+  upsertRsvp(rsvp: SessionRsvp, event?: OutboxEventInput): Promise<SessionRsvp>;
   /** Every RSVP for a session; the service derives the going count and the recipients from it. */
   listRsvpsBySessionId(sessionId: string): Promise<SessionRsvp[]>;
 };

@@ -3353,6 +3353,64 @@ code {
   font-size: 0.85rem;
 }
 
+.profile-hero__bio {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--color-on-surface-variant);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.profile-hero__bio--empty {
+  color: var(--color-outline);
+  font-style: italic;
+}
+
+.profile-hero__scholar {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.profile-hero__badge {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--color-primary);
+  font-family: var(--font-headline);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.profile-hero__degrees {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.profile-hero__degrees dt {
+  color: var(--color-outline);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.profile-hero__degrees dd {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 0.9rem;
+}
+
+.profile-hero__locale {
+  margin: 0;
+  color: var(--color-outline);
+  font-size: 0.85rem;
+}
+
 @media (max-width: 640px) {
   .profile-hero {
     flex-direction: column;

@@ -1,0 +1,18 @@
+$kind: http-request
+description: Public, paginated list of published research items, newest-published first. The `cursor` is the opaque value from a previous response's `nextCursor`.
+url: "{{baseUrl}}/api/content/items?limit=5899&cursor=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of items to return.
+  - key: cursor
+    value: string
+    disabled: false
+    description: Opaque pagination cursor from a previous response.
+settings: {}
+examples: ./.resources/List published research items.resources/examples
+order: 1000

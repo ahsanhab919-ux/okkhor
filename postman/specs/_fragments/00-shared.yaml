@@ -1,0 +1,165 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API
+  version: 0.1.0
+  description: >-
+    Okkhor backend HTTP API (Next.js App Router route handlers). Application-layer
+    authorization is authoritative (ADR-011): each route resolves an actor from the
+    `okkhor_access` cookie and re-asserts role predicates. Failures use a shared
+    envelope `{ error: { code, message } }`.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+  - url: https://qa.okkhor.io
+    description: QA
+security:
+  - accessTokenCookie: []
+tags:
+  - name: Health
+    description: Liveness and readiness probes. Public.
+  - name: Auth
+    description: Registration, sign-in, step-up, tokens, verification, and password lifecycle.
+  - name: Account
+    description: The caller's own sessions and remembered devices.
+  - name: Content
+    description: Archive content items and reviews.
+  - name: Episodes
+    description: Episode catalog, workspace, publishers, and reviews.
+  - name: Archive
+    description: Archive search.
+  - name: Search
+    description: Unified search.
+  - name: Library
+    description: The member's personal library.
+  - name: Media
+    description: Media batches, assets, and HLS manifests.
+  - name: Playback
+    description: Playback session issuance.
+  - name: Stream
+    description: Server-sent event stream.
+  - name: Watch
+    description: Playback progress.
+  - name: Community
+    description: Threads, replies, votes, saves, reports, and moderation.
+  - name: Communications
+    description: Direct communications.
+  - name: Notifications
+    description: Member notifications.
+  - name: Feedback
+    description: Member feedback.
+  - name: Analytics
+    description: Client analytics ingestion.
+  - name: Institutional
+    description: Institutional inquiries.
+  - name: Admin
+    description: Administrator-only operations.
+  - name: Verification
+    description: Scholar verification applications.
+  - name: Sessions
+    description: Scheduled research sessions.
+  - name: OperationalCalendar
+    description: Operational calendar events, actions, and readiness.
+  - name: Payments
+    description: Membership payments and provider webhooks.
+  - name: Curriculum
+    description: Curricula.
+  - name: Video
+    description: Video records.
+  - name: Membership
+    description: The caller's membership state.
+  - name: Settings
+    description: The caller's account preferences.
+  - name: Platform
+    description: Cross-cutting platform endpoints.
+paths: {}
+components:
+  securitySchemes:
+    accessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_access
+      description: >-
+        HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
+        cookie jar carries it across requests within a run.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+      description: Maximum number of items to return.
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque pagination cursor from a previous response.
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Resource identifier.
+  responses:
+    ValidationFailed:
+      description: The request body or parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: No valid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: The caller is authenticated but not permitted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: The resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: The request conflicts with current state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    TooManyRequests:
+      description: Rate limit exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServerError:
+      description: Unexpected server failure.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code.
+              examples: [AUTH_UNAUTHORIZED]
+            message:
+              type: string
+              description: Human-readable message.

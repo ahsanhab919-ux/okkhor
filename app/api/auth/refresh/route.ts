@@ -26,12 +26,7 @@ export async function POST(request: NextRequest) {
     const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
 
     if (!refreshToken) {
-      const response = authJson(
-        { error: { code: "AUTH_UNAUTHORIZED", message: "Refresh token is required." } },
-        { status: 401 },
-      );
-      clearAuthCookies(response);
-      return response;
+      throw new AuthError("Refresh token is required.", "AUTH_UNAUTHORIZED", 401);
     }
 
     const payload = await verifyRefreshToken(refreshToken).catch(() => {
@@ -56,10 +51,10 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (error instanceof AuthError && error.status === 429) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    const response = authErrorResponse(error);
+    const response = authErrorResponse(error, request);
     clearAuthCookies(response);
 
     return response;

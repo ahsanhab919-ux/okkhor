@@ -1,0 +1,22 @@
+$kind: http-request
+description: Hides or restores a reply and records the moderation audit trail. Staff/administrator only; a non-moderator receives 403.
+url: "{{baseUrl}}/api/community/moderation/replies/:id"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "action": "hide",
+      "note": "string"
+    }
+settings: {}
+examples: ./.resources/Moderate a reply.resources/examples
+order: 3000

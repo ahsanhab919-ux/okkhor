@@ -2,6 +2,8 @@ import {
   createBkashProvider,
   resetBkashTokenCacheForTesting,
 } from "@/src/modules/membership/infrastructure/providers/bkash-provider";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 
 const CONFIG = {
   baseUrl: "https://tokenized.sandbox.bkash.test/v1.2.0-beta",
@@ -56,13 +58,22 @@ const COMPLETED = {
 describe("bkash provider", () => {
   beforeEach(() => resetBkashTokenCacheForTesting());
 
+  afterEach(() => {
+    resetBreakers();
+    resetBulkheads();
+  });
+
   it("grants a token and creates a checkout with the invoice and callback", async () => {
     const { calls, fetchImpl } = fakeBkash({
       "/create": () => ({ statusCode: "0000", paymentID: "P1", bkashURL: "https://sandbox.bkash.test/pay/P1" }),
     });
     const result = await createBkashProvider(CONFIG, fetchImpl).createCheckout(REQUEST);
 
-    expect(result).toEqual({ url: "https://sandbox.bkash.test/pay/P1", providerReference: "bkash-pay-1" });
+    expect(result).toEqual({
+      url: "https://sandbox.bkash.test/pay/P1",
+      providerReference: "bkash-pay-1",
+      gatewayPaymentId: "P1",
+    });
     const create = calls.find((call) => call.path === "/create");
     expect(create?.body).toMatchObject({
       mode: "0011",

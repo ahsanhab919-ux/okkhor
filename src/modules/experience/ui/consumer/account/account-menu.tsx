@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+import { ScholarAvatar } from "../../scholar-os/scholar-avatar";
+
+import { ACCOUNT_SECTIONS } from "./account-sections";
+import type { AccountMenuLabels } from "./account-labels";
+
+/**
+ * The signed-in member's account menu that replaces the bare avatar link in the shell. The trigger
+ * shows the plan badge and avatar; the dropdown exposes the Hub sections plus a Sign out action.
+ * Copy is resolved server-side and passed in as plain strings (`ADR-002`).
+ */
+export function AccountMenu({
+  name,
+  initials,
+  planLabel,
+  labels,
+}: {
+  name: string;
+  initials: string;
+  planLabel: string;
+  labels: AccountMenuLabels;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointer(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointer);
+    return () => document.removeEventListener("mousedown", handlePointer);
+  }, [open]);
+
+  async function signOut() {
+    setBusy(true);
+
+    try {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      window.location.assign("/");
+    } catch {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={labels.ariaLabel}
+        className="flex items-center gap-2 pl-2 border-l border-outline-variant/25"
+      >
+        <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold">
+          {planLabel}
+        </span>
+        <ScholarAvatar name={name} initials={initials} size="sm" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 mt-2 w-56 rounded-2xl bg-surface-container-lowest border border-outline-variant/25 shadow-lg p-2 flex flex-col z-50"
+        >
+          <div className="px-3 py-2">
+            <strong className="block text-sm text-on-surface">{name}</strong>
+            <span className="text-xs text-on-surface-variant">{planLabel}</span>
+          </div>
+
+          {ACCOUNT_SECTIONS.map((section) => (
+            <Link
+              key={section.key}
+              href={section.href}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+            >
+              <span className="material-symbols-outlined text-lg">{section.icon}</span>
+              <span>{labels[section.key]}</span>
+            </Link>
+          ))}
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => void signOut()}
+            disabled={busy}
+            className="flex items-center gap-3 px-3 py-2 mt-1 rounded-xl text-sm font-semibold text-tertiary hover:bg-tertiary/10 disabled:opacity-60"
+          >
+            <span className="material-symbols-outlined text-lg">logout</span>
+            <span>{busy ? labels.signingOut : labels.signOut}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

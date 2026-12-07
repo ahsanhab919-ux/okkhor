@@ -4,12 +4,14 @@ import type {
   ConsumerInboxItem,
   ConsumerInboxLabels,
 } from "@/src/modules/experience/ui/consumer";
-import type {
-  Notification,
-  NotificationType,
+import {
+  categoryForType,
+  type Notification,
+  type NotificationCategory,
+  type NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
 
-import { resolveNotificationCopy } from "../../notifications/notification-copy";
+import { resolveNotificationCopy } from "../../notification-copy";
 
 /**
  * The glyph and accent a notification's real `type` renders in the feed (okhor-new draws one per
@@ -30,6 +32,11 @@ const TYPE_ART: Record<NotificationType, { icon: string; accent: "primary" | "te
   session_cancelled: { icon: "event_busy", accent: "tertiary" },
   announcement: { icon: "campaign", accent: "primary" },
   weekly_roundup: { icon: "summarize", accent: "primary" },
+  security_new_device: { icon: "gpp_maybe", accent: "primary" },
+  security_password_changed: { icon: "lock_reset", accent: "primary" },
+  security_reset_requested: { icon: "lock_open", accent: "tertiary" },
+  membership_activated: { icon: "workspace_premium", accent: "primary" },
+  membership_expiring: { icon: "event_busy", accent: "tertiary" },
 };
 
 /** The BCP-47 tag each supported locale formats its dates with. */
@@ -97,6 +104,7 @@ export function toInboxItems(
       icon: art.icon,
       accent: art.accent,
       group: groupOf(notification.createdAt, now),
+      category: categoryForType(notification.type),
     };
   });
 }
@@ -122,5 +130,16 @@ export function inboxLabels(locale: Locale, unreadCount: number): ConsumerInboxL
     groupArchiveUpdates: t(locale, "library.inbox.group.archiveUpdates"),
     emptyTitle: t(locale, "library.inbox.empty.title"),
     emptyLead: t(locale, "library.inbox.empty.lead"),
+    filterAll: t(locale, "library.inbox.filter.all"),
+    filterUnread: t(locale, "library.inbox.filter.unread"),
+    filterEmpty: t(locale, "library.inbox.filter.empty"),
+    categoryLabels: {
+      security: t(locale, "library.inbox.filter.security"),
+      membership: t(locale, "library.inbox.filter.membership"),
+      content: t(locale, "library.inbox.filter.content"),
+      community: t(locale, "library.inbox.filter.community"),
+      sessions: t(locale, "library.inbox.filter.sessions"),
+      announcement: t(locale, "library.inbox.filter.announcement"),
+    },
   };
 }

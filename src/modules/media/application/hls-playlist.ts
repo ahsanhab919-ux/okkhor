@@ -11,6 +11,17 @@ export type RewriteHlsPlaylistInput = {
   sign: PlaylistSigner;
 };
 
+/** A URI that failed to sign and was removed from the rewritten playlist (`D4`). */
+export type DroppedHlsUri = { key: string; error: string };
+
+export type RewriteHlsPlaylistResult = {
+  playlist: string;
+  /** URIs that failed to sign and were removed from the output. */
+  dropped: DroppedHlsUri[];
+  /** URIs that signed successfully (the survivor count). */
+  kept: number;
+};
+
 const ABSOLUTE_URI = /^[a-z][a-z0-9+.-]*:\/\//i;
 const URI_ATTRIBUTE = /URI="([^"]*)"/g;
 
@@ -32,45 +43,62 @@ function isUriLine(line: string): boolean {
   return trimmed.length > 0 && !trimmed.startsWith("#");
 }
 
-/** Signs each `URI="…"` attribute inside a tag line (e.g. `EXT-X-MEDIA` audio renditions). */
+/** Signs each `URI="…"` attribute inside a tag line, tolerating a per-attribute failure. */
 async function rewriteUriAttributes(
   line: string,
   basePrefix: string,
   sign: PlaylistSigner,
-): Promise<string> {
+  dropped: DroppedHlsUri[],
+): Promise<{ line: string; kept: number }> {
   let result = "";
   let lastIndex = 0;
+  let kept = 0;
   let match: RegExpExecArray | null;
 
   URI_ATTRIBUTE.lastIndex = 0;
 
   while ((match = URI_ATTRIBUTE.exec(line)) !== null) {
     const key = resolveKey(basePrefix, match[1]);
-    const replacement = key ? `URI="${await sign(key)}"` : match[0];
+    let replacement = match[0];
+
+    if (key) {
+      try {
+        replacement = `URI="${await sign(key)}"`;
+        kept += 1;
+      } catch (error) {
+        dropped.push({ key, error: error instanceof Error ? error.message : String(error) });
+        replacement = "";
+      }
+    }
 
     result += line.slice(lastIndex, match.index) + replacement;
     lastIndex = match.index + match[0].length;
   }
 
-  return result + line.slice(lastIndex);
+  return { line: result + line.slice(lastIndex), kept };
 }
 
 /**
- * Rewrites an HLS master playlist so every relative variant/rendition URI becomes a short-lived
- * signed R2 GET URL. Comments, tags, and already-absolute URIs pass through unchanged; the HLS
- * structure is never altered — only the URIs are brokered (`§4.2`).
+ * Rewrites an HLS master/variant playlist so every relative URI becomes a short-lived signed R2 GET
+ * URL. Comments, tags, and already-absolute URIs pass through unchanged; the HLS structure is never
+ * altered — only the URIs are brokered (`§4.2`). A URI that fails to sign is dropped (`D4`), so one
+ * transient presign failure cannot take the whole playlist offline.
  */
 export async function rewriteHlsPlaylist({
   playlist,
   basePrefix,
   sign,
-}: RewriteHlsPlaylistInput): Promise<string> {
+}: RewriteHlsPlaylistInput): Promise<RewriteHlsPlaylistResult> {
   const lines = playlist.split("\n");
   const rewritten: string[] = [];
+  const dropped: DroppedHlsUri[] = [];
+  let kept = 0;
 
   for (const line of lines) {
     if (line.includes('URI="')) {
-      rewritten.push(await rewriteUriAttributes(line, basePrefix, sign));
+      const result = await rewriteUriAttributes(line, basePrefix, sign, dropped);
+      rewritten.push(result.line);
+      kept += result.kept;
       continue;
     }
 
@@ -80,8 +108,19 @@ export async function rewriteHlsPlaylist({
     }
 
     const key = resolveKey(basePrefix, line.trim());
-    rewritten.push(key ? await sign(key) : line);
+
+    if (!key) {
+      rewritten.push(line);
+      continue;
+    }
+
+    try {
+      rewritten.push(await sign(key));
+      kept += 1;
+    } catch (error) {
+      dropped.push({ key, error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
-  return rewritten.join("\n");
+  return { playlist: rewritten.join("\n"), dropped, kept };
 }

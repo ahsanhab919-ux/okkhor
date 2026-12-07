@@ -1,0 +1,31 @@
+$kind: http-example
+name: Redirects the customer to the billing page with the verified `status` query parameter (`success`, `failed`, or `cancelled`).
+request:
+  url: "{{baseUrl}}/api/payments/webhooks/:provider"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+  pathVariables:
+    - key: provider
+      value: string
+      disabled: false
+      description: (Required) The payment provider; only redirect-callback providers (e.g. `bkash`) are supported.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 303
+  statusText: See Other
+  headers:
+    - key: Location
+      value: string
+      disabled: false
+      description: The billing page URL carrying the verified outcome.
+    - key: Content-Type
+      value: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

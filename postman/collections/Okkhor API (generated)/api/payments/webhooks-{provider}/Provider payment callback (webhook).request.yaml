@@ -1,0 +1,19 @@
+$kind: http-request
+description: 'The provider callback (SSLCommerz IPN / Stripe webhook), invoked by an external server, not by a session. The raw body is read untouched so the provider adapter can verify its signature over the exact bytes. An unknown reference answers 200 with `outcome: "ignored"` so the provider stops retrying; a confirmed amount that does not match the recorded payment is a 409.'
+url: "{{baseUrl}}/api/payments/webhooks/:provider"
+method: POST
+headers:
+  Content-Type: application/x-www-form-urlencoded
+  Accept: application/json
+pathVariables:
+  - key: provider
+    value: string
+    disabled: false
+    description: (Required) The payment provider, e.g. `bkash`, `sslcommerz`, or `stripe`.
+body:
+  type: urlencoded
+  content:
+    key_0: string
+settings: {}
+examples: ./.resources/Provider payment callback (webhook).resources/examples
+order: 1000

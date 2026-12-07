@@ -4,7 +4,15 @@ import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
 import {
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+} from "@/src/modules/identity/domain/admin-totp";
+import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ADMIN_RECOVERY_CODE_COUNT,
+  ADMIN_TOTP_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   MAX_ACTIVE_SESSIONS,
@@ -24,16 +32,24 @@ import {
 } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
+import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
+import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from "@/src/modules/identity/domain/totp";
 import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
 import {
   signAccessToken,
+  signAdminTotpToken,
   signRefreshToken,
   signStepUpToken,
   verifyAccessToken,
+  verifyAdminTotpToken,
   verifyRefreshToken,
   verifyStepUpToken,
 } from "@/src/modules/identity/domain/auth-jwt";
 import {
+  adminRecoveryCodeSchema,
+  type AdminRecoveryCodeInput,
+  adminTotpCodeSchema,
+  type AdminTotpCodeInput,
   type EmailVerificationConfirmInput,
   emailVerificationConfirmSchema,
   type LoginInput,
@@ -63,9 +79,13 @@ import {
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
   ActiveSessionSummary,
+  AdminAuditEvent,
+  AdminAuditRecord,
   AuthDeviceRecord,
   AuthSessionRecord,
   AuthSuccess,
+  LoginActivityOutcome,
+  LoginActivitySummary,
   MemberRosterEntry,
   PublicProfile,
   UserProfile,
@@ -76,6 +96,7 @@ import type {
 } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
 
 const PASSWORD_SALT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
@@ -118,7 +139,12 @@ function parseSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown
   } catch (error) {
     if (error instanceof ZodError) {
       const detail = error.issues[0]?.message || "Authentication request failed validation.";
-      throw new AuthError(detail, "AUTH_VALIDATION_FAILED", 400);
+      throw new AuthError(detail, "AUTH_VALIDATION_FAILED", 400, {
+        issues: error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
     }
 
     throw error;
@@ -138,16 +164,50 @@ async function assertPasswordNotBreached(password: string): Promise<void> {
 export type AuthSessionGrant = AuthSuccess & {
   /** The raw `okkhor_device` value to set when the use case minted a new device; absent otherwise. */
   deviceToken?: string;
+  /**
+   * `true` when this call **created** a device (never for a remembered one). The
+   * `security_new_device` producer's trigger (`account-identity-hub-design.md` §5.1, §5.4).
+   */
+  deviceCreated?: boolean;
+  /**
+   * The resolved device's id — the `security_new_device` dedupe key, so one notice is sent per
+   * device. Never serialized to a response (the routes pick only `status`/`user`/`tokenMeta`).
+   */
+  deviceId?: string;
 };
 
-/** The step-up-required branch of a login (D-14): a 200 body, never an error. */
+/**
+ * The non-session branches of a login (D-14): 200 bodies, never errors. Members get the email/SMS
+ * `step_up_required` branch; administrators (WP-C, C2/C4) get `totp_required` when their authenticator
+ * is confirmed, or `totp_enroll_required` — carrying the fresh secret and a copyable `otpauth://` URI
+ * — on the first sign-in or while enrolment is pending.
+ */
 export type LoginResult =
   | (AuthSessionGrant & { status: "authenticated" })
   | {
       status: "step_up_required";
       stepUpToken: string;
       destinations: { email: string; phoneNumber?: string };
-    };
+    }
+  | { status: "totp_required"; adminToken: string }
+  | { status: "totp_enroll_required"; adminToken: string; secret: string; otpAuthUri: string };
+
+/**
+ * Shared sign-in options for the create/login/step-up use cases. `deviceContext` carries the
+ * composition-root device facts and `resolveDeviceLimit` is an injected port, so `identity` never
+ * imports `membership` (module-boundaries rule).
+ */
+export type DeviceSignInOptions = {
+  /** The presented device token, already hashed (`hashDeviceId`) by the caller. */
+  deviceHash?: string;
+  /** Composition-root-supplied device facts for a device created during this call. */
+  deviceContext?: { userAgent?: string | null; lastIp?: string };
+  /**
+   * Composition-root port: the member's plan device cap, or `undefined` for no cap. Injected so
+   * `identity` never imports `membership` (module-boundaries rule).
+   */
+  resolveDeviceLimit?: (userId: string) => Promise<number | undefined>;
+};
 
 type SessionLineage = {
   familyId: string;
@@ -191,37 +251,78 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   };
 }
 
+/** Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. */
+async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOptions) {
+  const limit = await options?.resolveDeviceLimit?.(user.id);
+
+  if (limit === undefined) {
+    return;
+  }
+
+  const devices = await getAuthRepository().listDevicesByUserId(user.id);
+
+  if (devices.length >= limit) {
+    throw new AuthError(
+      "You have reached your plan's device limit. Remove a device to continue.",
+      "AUTH_DEVICE_LIMIT_REACHED",
+      409,
+    );
+  }
+}
+
+/**
+ * The `security.new_device` event for a freshly-stored device. The device id is the dedupe key, so
+ * the notice is sent once per device; the instant is not needed because the recipient sees the
+ * device name, not a time (`transactional-outbox-design.md` §8).
+ */
+function newDeviceEvent(record: AuthDeviceRecord): OutboxEventInput {
+  return {
+    type: "security.new_device",
+    payload: { userId: record.userId, deviceId: record.id, deviceName: record.deviceName ?? "" },
+    dedupeKey: `security_new_device:${record.id}`,
+  };
+}
+
 /**
  * Resolves the device for a family birth: a presented hash that is already known is reused (and
- * touched); otherwise a fresh opaque id is generated, hashed, stored, and returned raw so the route
- * can set `okkhor_device` (2d §6.5, D-9).
+ * touched); otherwise a fresh opaque id is generated, hashed, classified, stored, and returned raw
+ * so the route can set `okkhor_device` (2d §6.5, D-9). A *new* device is gated by the plan's cap
+ * first; an already-remembered device always signs in (OD4 grandfathering).
  */
 async function resolveDevice(
   user: UserRecord,
-  deviceHash?: string,
-): Promise<{ id: string; token?: string } | undefined> {
+  options?: DeviceSignInOptions,
+): Promise<{ id: string; token?: string; created: boolean } | undefined> {
   const repository = getAuthRepository();
   const now = new Date().toISOString();
+  const classification = classifyDevice(options?.deviceContext?.userAgent);
 
-  if (deviceHash) {
-    const known = await repository.getDeviceByUserAndHash(user.id, deviceHash);
+  if (options?.deviceHash) {
+    const known = await repository.getDeviceByUserAndHash(user.id, options.deviceHash);
 
     if (known) {
       await repository.touchDevice(known.id, now);
-      return { id: known.id };
+      return { id: known.id, created: false };
     }
 
+    await assertDeviceCapacity(user, options);
     const record: AuthDeviceRecord = {
       id: randomUUID(),
       userId: user.id,
-      deviceHash,
+      deviceHash: options.deviceHash,
       createdAt: now,
       lastSeenAt: now,
+      firstSeenAt: now,
+      deviceType: classification.deviceType,
+      deviceName: classification.suggestedName,
+      userAgent: options.deviceContext?.userAgent ?? undefined,
+      lastIp: options.deviceContext?.lastIp,
     };
-    await repository.createDevice(record);
-    return { id: record.id };
+    await repository.createDevice(record, newDeviceEvent(record));
+    return { id: record.id, created: true };
   }
 
+  await assertDeviceCapacity(user, options);
   const raw = generateDeviceId();
   const record: AuthDeviceRecord = {
     id: randomUUID(),
@@ -229,9 +330,14 @@ async function resolveDevice(
     deviceHash: hashDeviceId(raw),
     createdAt: now,
     lastSeenAt: now,
+    firstSeenAt: now,
+    deviceType: classification.deviceType,
+    deviceName: classification.suggestedName,
+    userAgent: options?.deviceContext?.userAgent ?? undefined,
+    lastIp: options?.deviceContext?.lastIp,
   };
-  await repository.createDevice(record);
-  return { id: record.id, token: raw };
+  await repository.createDevice(record, newDeviceEvent(record));
+  return { id: record.id, token: raw, created: true };
 }
 
 /**
@@ -269,16 +375,20 @@ async function enforceSessionCap(user: UserRecord) {
 /** Births a new family root (login / registration / step-up confirm) with the cap applied first. */
 async function birthSessionFamily(
   user: UserRecord,
-  options?: { deviceHash?: string; deviceId?: string },
+  options?: DeviceSignInOptions & { deviceId?: string },
 ): Promise<AuthSessionGrant> {
   await enforceSessionCap(user);
 
   const device = options?.deviceId
-    ? { id: options.deviceId }
-    : await resolveDevice(user, options?.deviceHash);
+    ? { id: options.deviceId, created: false }
+    : await resolveDevice(user, options);
   const grant = await mintSession(user, { familyId: randomUUID(), deviceId: device?.id });
 
-  return { ...grant, ...(device && "token" in device && device.token ? { deviceToken: device.token } : {}) };
+  return {
+    ...grant,
+    ...(device?.token ? { deviceToken: device.token } : {}),
+    ...(device ? { deviceCreated: device.created, deviceId: device.id } : {}),
+  };
 }
 
 async function getUserByPhone(phoneNumber: string) {
@@ -287,6 +397,18 @@ async function getUserByPhone(phoneNumber: string) {
 
 async function getUserByEmail(email: string) {
   return getAuthRepository().getUserByEmail(email);
+}
+
+/**
+ * The id of the account owning `email`, or `undefined`. Composition-root seam for the
+ * `security_reset_requested` producer (`account-identity-hub-design.md` §5.1, §5.4). Never
+ * surfaced on a response — the reset route's body is the same neutral message either way, so this
+ * is never an existence oracle.
+ */
+export async function getUserIdByEmail(email: string): Promise<string | undefined> {
+  const user = await getUserByEmail(email);
+
+  return user?.id;
 }
 
 async function getSessionOrThrow(sessionId: string) {
@@ -309,6 +431,7 @@ async function issueVerificationCode(
   purpose: VerificationCodePurpose,
   destination: string,
   maxAgeSeconds: number,
+  event?: OutboxEventInput,
 ): Promise<IssuedVerificationCode> {
   const repository = getAuthRepository();
   const prior = await repository.getLatestVerificationCode(user.id, purpose);
@@ -329,7 +452,7 @@ async function issueVerificationCode(
     expiresAt: toIsoDate(maxAgeSeconds),
   };
 
-  await repository.createVerificationCode(record);
+  await repository.createVerificationCode(record, event);
 
   return { code, expiresAt: record.expiresAt };
 }
@@ -395,6 +518,79 @@ async function issueLoginStepUp(user: UserRecord): Promise<{
   };
 }
 
+/** The composition-root device facts an admin audit row records, if any (`DeviceSignInOptions`). */
+function adminAuditContext(options?: DeviceSignInOptions): { userAgent?: string; ip?: string } {
+  return {
+    userAgent: options?.deviceContext?.userAgent ?? undefined,
+    ip: options?.deviceContext?.lastIp,
+  };
+}
+
+/**
+ * Appends one admin authn audit row (`2026-12-05-admin-signin-hardening-design.md` §7). Best-effort
+ * by design: a logging failure is reported and swallowed so it can never block or fail a sign-in.
+ */
+async function recordAdminAudit(
+  event: AdminAuditEvent,
+  details: { userId?: string; ip?: string; userAgent?: string; metadata?: Record<string, unknown> },
+): Promise<void> {
+  const record: AdminAuditRecord = {
+    id: randomUUID(),
+    userId: details.userId,
+    event,
+    ip: details.ip,
+    userAgent: details.userAgent,
+    metadata: details.metadata ?? {},
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await getAuthRepository().createAdminAudit(record);
+  } catch (error) {
+    console.error("[admin-auth] audit write failed.", error);
+  }
+}
+
+/**
+ * The admin second-factor entry (WP-C, C2/C3/C4): an administrator never receives an email/SMS
+ * `login_stepup` code. A confirmed authenticator routes to `totp_required`; a first sign-in — or one
+ * whose enrolment was started but never confirmed — forces enrolment and returns the secret plus a
+ * copyable `otpauth://` URI. Both branches hand back only a short-lived `admin_totp` handle; no
+ * session is minted until the factor is proven.
+ */
+async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions): Promise<LoginResult> {
+  const repository = getAuthRepository();
+  await recordAdminAudit("password_ok", { userId: user.id, ...adminAuditContext(options) });
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (credential?.confirmedAt) {
+    return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
+  }
+
+  const now = new Date().toISOString();
+  // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
+  // brand-new enrolment mints (and audits) a fresh secret.
+  const secret = credential ? decryptTotpSecret(credential.secretCiphertext) : generateTotpSecret();
+
+  if (!credential) {
+    await repository.upsertTotpCredential({
+      userId: user.id,
+      secretCiphertext: encryptTotpSecret(secret),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await recordAdminAudit("totp_enroll_started", { userId: user.id, ...adminAuditContext(options) });
+  }
+
+  return {
+    status: "totp_enroll_required",
+    adminToken: await signAdminTotpToken(user.id),
+    secret,
+    otpAuthUri: buildOtpAuthUri({ secret, accountName: user.email, issuer: "Okkhor" }),
+  };
+}
+
 /**
  * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
  * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
@@ -418,7 +614,7 @@ async function applyEmailChange(user: UserRecord, email: string) {
 async function createUserWithRoles(
   parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
-  options: { verified: boolean; deviceHash?: string },
+  options: DeviceSignInOptions & { verified: boolean },
 ): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
 
@@ -451,18 +647,18 @@ async function createUserWithRoles(
     await issueAndDeliverEmailVerification(user);
   }
 
-  return birthSessionFamily(user, { deviceHash: options.deviceHash });
+  return birthSessionFamily(user, options);
 }
 
 /** Self-service registration. Always creates a `learner` and leaves the email unverified. */
 export async function registerUser(
   input: RegistrationInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(registrationSchema, input);
   await assertPasswordNotBreached(parsed.password);
 
-  return createUserWithRoles(parsed, ["learner"], { verified: false, deviceHash: options?.deviceHash });
+  return createUserWithRoles(parsed, ["learner"], { verified: false, ...options });
 }
 
 /**
@@ -471,19 +667,27 @@ export async function registerUser(
  */
 export async function provisionUser(
   input: ProvisionUserInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(provisionUserSchema, input);
 
-  return createUserWithRoles(parsed, parsed.roles, { verified: true, deviceHash: options?.deviceHash });
+  return createUserWithRoles(parsed, parsed.roles, { verified: true, ...options });
 }
 
-const DUMMY_PASSWORD_HASH =
-  "$2a$04$invalidinvalidinvalidu8R8m0t1Q2w3e4r5t6y7u8i9o0p1a2s3d4f5";
+/**
+ * A valid bcrypt hash, at the production cost (`PASSWORD_SALT_ROUNDS` = 12), that no password can
+ * match. `loginUser` compares against it for an unknown email so an unknown and a known account take
+ * the same time; this is the "user-enumeration resistance" control
+ * (`2026-12-04-security-audit-report.md` §1). It must be a *valid* 60-character digest at the same
+ * cost — a malformed literal makes `bcrypt.compare` return in microseconds, leaking account
+ * existence through timing. A regression test pins both properties (`auth-service.test.ts`).
+ */
+export const DUMMY_PASSWORD_HASH =
+  "$2b$12$1TO0EHgtJffZHowGBLdceeJA89KJQb0Lc1nPszH1SgTJeadHcd.wK";
 
 export async function loginUser(
   input: LoginInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
   const user = await getUserByEmail(parsed.email);
@@ -499,15 +703,24 @@ export async function loginUser(
     throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
-  const isAdmin = user.roles.includes("admin");
+  // Administrators take the possession-factor branch (WP-C, C2/C3): the admin TOTP entry returns
+  // before `issueLoginStepUp`, so an admin account is never sent an email/SMS sign-in code.
+  if (user.roles.includes("admin")) {
+    return beginAdminSignIn(user, options);
+  }
+
   const known = options?.deviceHash
     ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
     : undefined;
 
-  if (!isAdmin && known) {
+  if (known) {
     const grant = await birthSessionFamily(user, { deviceId: known.id });
     return { status: "authenticated", ...grant };
   }
+
+  // A new, unrecognised device is gated before the step-up code is sent, so a member at their cap
+  // learns immediately instead of after verifying (OD4 — only *new* devices are ever gated).
+  await assertDeviceCapacity(user, options);
 
   const stepUp = await issueLoginStepUp(user);
   return { status: "step_up_required", ...stepUp };
@@ -517,7 +730,7 @@ export async function loginUser(
 export async function confirmLoginStepUp(
   stepUpToken: string,
   input: LoginStepUpConfirmInput,
-  options?: { deviceHash?: string },
+  options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant & { status: "authenticated" }> {
   const parsed = parseSchema(loginStepUpConfirmSchema, input);
   const { userId } = await verifyStepUpToken(stepUpToken);
@@ -561,6 +774,172 @@ export async function requestLoginStepUp(stepUpToken: string): Promise<{ sent: t
   await issueLoginStepUp(user);
 
   return { sent: true };
+}
+
+/**
+ * Confirms an admin's authenticator code and mints the session (WP-C, C11). The handle is the
+ * dedicated `admin_totp` JWT, so a member step-up handle cannot be redeemed here. The matched step is
+ * stored as `lastUsedStep` — a code cannot be replayed inside its window — and every outcome is
+ * audited (best-effort).
+ */
+export async function confirmAdminTotp(
+  adminToken: string,
+  input: AdminTotpCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(adminTotpCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (!credential?.confirmedAt) {
+    throw new AuthError("Authenticator verification is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, parsed.code);
+  const replay = result.valid && result.step === credential.lastUsedStep;
+
+  if (!result.valid || replay) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { reason: replay ? "replay" : "mismatch" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  await repository.upsertTotpCredential({ ...credential, lastUsedStep: result.step, updatedAt: now });
+  await recordAdminAudit("totp_success", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/**
+ * Confirms a first-time admin enrolment (WP-C, C4/C6): the pending secret is proven, stamped
+ * confirmed, and the account is issued its single-use recovery codes. The codes are returned in
+ * plaintext exactly once; only their hashes are stored.
+ */
+export async function confirmTotpEnrollment(
+  adminToken: string,
+  input: AdminTotpCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated"; recoveryCodes: string[] }> {
+  const parsed = parseSchema(adminTotpCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (!credential || credential.confirmedAt) {
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+
+  if (!verifyTotpCode(secret, parsed.code).valid) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { stage: "enrol" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
+
+  await repository.deleteRecoveryCodesByUserId(user.id);
+  await repository.createRecoveryCodes(
+    recoveryCodes.map((code) => ({
+      id: randomUUID(),
+      userId: user.id,
+      codeHash: hashOpaqueToken(normalizeRecoveryCode(code)),
+      createdAt: now,
+    })),
+  );
+  await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
+  await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant, recoveryCodes };
+}
+
+/**
+ * Redeems a single-use recovery code when the authenticator is unavailable (WP-C, C6). The presented
+ * code is normalized, hashed, and compared constant-time against the stored hashes; a match is
+ * consumed so the same code cannot be used twice. Every outcome is audited.
+ */
+export async function confirmAdminRecovery(
+  adminToken: string,
+  input: AdminRecoveryCodeInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(adminRecoveryCodeSchema, input);
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(userId);
+
+  if (!user) {
+    throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const presentedHash = hashOpaqueToken(normalizeRecoveryCode(parsed.code));
+  const codes = await repository.getRecoveryCodesByUserId(user.id);
+  const match = codes.find(
+    (code) => !code.usedAt && constantTimeEqualsHex(code.codeHash, presentedHash),
+  );
+
+  if (!match) {
+    await recordAdminAudit("recovery_failure", { userId: user.id, ...adminAuditContext(options) });
+    throw new AuthError("The recovery code is invalid.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+  const consumed = await repository.consumeRecoveryCode(match.id, now);
+
+  if (!consumed) {
+    // The row was already stamped by a concurrent request between our read and this consume
+    // (single-use). Refuse the session rather than redeeming a spent code twice.
+    await recordAdminAudit("recovery_failure", { userId: user.id, ...adminAuditContext(options) });
+    throw new AuthError("The recovery code is invalid.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  await recordAdminAudit("recovery_success", { userId: user.id, ...adminAuditContext(options) });
+
+  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+
+  return { status: "authenticated", ...grant };
+}
+
+/**
+ * Reads the admin authn audit trail (WP-C, C10). Admin-only; the privilege check is re-applied here
+ * so it never rests solely on the route (`grantUserRole` is the model).
+ */
+export async function listAdminAudit(
+  actor: { id: string; roles: UserRole[] },
+  options?: { limit?: number },
+): Promise<AdminAuditRecord[]> {
+  if (!actor.roles.includes("admin")) {
+    throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  return getAuthRepository().listAdminAudit(options);
 }
 
 export async function getSessionFromAccessToken(
@@ -616,6 +995,13 @@ export async function grantUserRole(
     user.roles = [...user.roles, role];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
+    // Record the privilege change (best-effort, matching every other audit write). The acting admin
+    // is the trail's `userId`; the affected account and the role go in metadata so a grant — including
+    // a grant of `admin` — is always attributable after the fact.
+    await recordAdminAudit("role_granted", {
+      userId: actor.id,
+      metadata: { targetUserId: userId, role },
+    });
   }
 
   return sanitizeUser(user);
@@ -654,6 +1040,11 @@ export async function revokeUserRole(
     user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
+    // Symmetric with `grantUserRole`: every effective revocation is attributable to the acting admin.
+    await recordAdminAudit("role_revoked", {
+      userId: actor.id,
+      metadata: { targetUserId: userId, role },
+    });
   }
 
   return sanitizeUser(user);
@@ -685,6 +1076,7 @@ export async function getPublicProfile(id: string): Promise<PublicProfile | unde
   return {
     id: user.id,
     displayName: user.displayName,
+    bio: user.bio,
     roles: user.roles,
     createdAt: user.createdAt,
   };
@@ -1038,18 +1430,30 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
     };
   }
 
+  const requestedAt = new Date().toISOString();
   const { code, expiresAt } = await issueVerificationCode(
     user,
     "password_reset",
     user.email,
     PASSWORD_RESET_MAX_AGE_SECONDS,
+    // The deciding instant is carried in the event, so the handler's dedupe key is stable across a
+    // relay retry (`transactional-outbox-design.md` §5, D4).
+    {
+      type: "security.reset_requested",
+      payload: { userId: user.id, requestedAt },
+      dedupeKey: `security_reset_requested:${user.id}:${requestedAt}`,
+    },
   );
 
   const channels = getNotificationChannels();
   const expiresInMinutes = Math.round(PASSWORD_RESET_MAX_AGE_SECONDS / 60);
+  // SMS goes only to a *verified* phone (`password-reset-delivery-slice.md` §4, §7): an unverified
+  // number may belong to someone else, and the confirm step needs only the code, so delivering it
+  // there would hand a stranger a working reset token. Mirrors `issueLoginStepUp`.
+  const verifiedPhone = user.phoneVerifiedAt ? user.phoneNumber : undefined;
 
   await deliverNotification(channels, {
-    destination: { email: user.email, phoneNumber: user.phoneNumber },
+    destination: { email: user.email, phoneNumber: verifiedPhone },
     subject: "Your Okkhor password reset code",
     body: `Your Okkhor password reset code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request a reset, you can ignore this message.`,
   });
@@ -1079,20 +1483,20 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
     throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
-  user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
-  user.passwordUpdatedAt = new Date().toISOString();
-  user.updatedAt = user.passwordUpdatedAt;
-  record.usedAt = new Date().toISOString();
-  await repository.updateUser(user);
+  const now = new Date().toISOString();
 
-  const sessions = await repository.listSessionsByUserId(user.id);
-
-  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
-    await repository.revokeSessionsByFamilyId(familyId, "password_reset");
-  }
-
-  await repository.deleteDevicesByUserId(user.id);
-  await repository.updateVerificationCode(record);
+  // The password write, the spent code, the session revocation, and the device wipe commit as one
+  // unit of work: a crash between the individual writes would otherwise leave the account partially
+  // reset — the new password live with an old session able to refresh, or the code spent with the
+  // password unchanged (`WP-C`).
+  await repository.applyPasswordReset({
+    userId: user.id,
+    passwordHash: await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS),
+    passwordUpdatedAt: now,
+    resetCodeId: record.id,
+    resetCodeUsedAt: now,
+    revokeReason: "password_reset",
+  });
 }
 
 /**
@@ -1136,6 +1540,11 @@ export async function updateProfile(actor: { id: string }, input: ProfileUpdateI
 
   if (parsed.displayName !== undefined) {
     user.displayName = parsed.displayName;
+  }
+
+  if (parsed.bio !== undefined) {
+    // An empty bio clears the field (the key, not the value, decides whether it is written).
+    user.bio = parsed.bio.length > 0 ? parsed.bio : undefined;
   }
 
   if (Object.prototype.hasOwnProperty.call(parsed, "email")) {
@@ -1241,6 +1650,45 @@ export async function listActiveSessions(
     }));
 }
 
+/** Maps a session's end state to the history vocabulary. A revoked session is a sign-out only when
+ *  the member (or a device revoke) initiated it; a cap eviction or reuse is reported as `revoked`. */
+function loginOutcomeOf(session: AuthSessionRecord, now: number): LoginActivityOutcome {
+  if (session.revokedAt) {
+    return session.revokeReason === "logout" || session.revokeReason === "device_revoke"
+      ? "signed_out"
+      : "revoked";
+  }
+
+  if (new Date(session.expiresAt).getTime() <= now) {
+    return "expired";
+  }
+
+  return "active";
+}
+
+/**
+ * The member's session history, newest first, bounded by `limit` (`§4.4`). Derived from
+ * `auth_sessions` alone — created instant, the device it was born on, and the outcome — so no audit
+ * table is needed for Phase 1. The route joins device names; this stays free of device policy.
+ */
+export async function listSessionHistory(
+  actor: { id: string },
+  limit = 20,
+): Promise<LoginActivitySummary[]> {
+  const now = Date.now();
+
+  return (await getAuthRepository().listSessionsByUserId(actor.id))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, Math.max(limit, 0))
+    .map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt,
+      deviceId: session.deviceId,
+      lastSeenAt: session.lastSeenAt,
+      outcome: loginOutcomeOf(session, now),
+    }));
+}
+
 /**
  * Revokes one of the caller's **own** sessions (`security-settings-slice.md` §6.2). A session that is
  * unknown or belongs to someone else both raise `AUTH_SESSION_NOT_FOUND` (404), so the endpoint
@@ -1257,16 +1705,16 @@ export async function revokeSession(
     throw new AuthError("Session not found.", "AUTH_SESSION_NOT_FOUND", 404);
   }
 
-  const revokedAt = new Date().toISOString();
-  session.revokedAt = revokedAt;
-  session.revokeReason = "device_revoke";
-  await repository.updateSession(session);
+  // Revoke the whole family, not the single row: refresh rotation leaves rotated ancestors in the
+  // same family, so every other revocation path (`logoutUser`, `changePassword`, reset) revokes by
+  // family. Revoking one row would let a "signed-out" device be resurrected through a sibling row.
+  await repository.revokeSessionsByFamilyId(session.familyId, "device_revoke");
 
   if (session.deviceId) {
     await repository.deleteDevice(session.deviceId);
   }
 
-  return { id: session.id, revokedAt };
+  return { id: session.id, revokedAt: new Date().toISOString() };
 }
 
 /**
@@ -1297,7 +1745,13 @@ export async function changePassword(
   user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
   user.passwordUpdatedAt = now;
   user.updatedAt = now;
-  await repository.updateUser(user);
+  // The deciding instant is carried in the event, so the handler's dedupe key is stable across a
+  // relay retry (`transactional-outbox-design.md` §5, D4).
+  await repository.updateUser(user, {
+    type: "security.password_changed",
+    payload: { userId: user.id, changedAt: now },
+    dedupeKey: `security_password_changed:${user.id}:${now}`,
+  });
 
   const sessions = await repository.listSessionsByUserId(user.id);
   const current = sessions.find((session) => session.id === currentSessionId);

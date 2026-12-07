@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrators only. Every item regardless of status, newest-edited first, optionally narrowed to a single lifecycle `status`.
+url: "{{baseUrl}}/api/content/reviews?status=published"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: status
+    value: published
+    disabled: false
+    description: Narrow the queue to one lifecycle status.
+settings: {}
+examples: ./.resources/List research items for review.resources/examples
+order: 1000

@@ -366,6 +366,7 @@ export type ScholarOsWalletLabels = {
   pending: string;
   lifetime: string;
   payoutRailTitle: string;
+  payoutRailPreview: string;
   payoutRailNotice: string;
   ledgerTitle: string;
   searchPlaceholder: string;

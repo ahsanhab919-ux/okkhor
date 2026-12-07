@@ -9,49 +9,126 @@ type RevenueTimeframe = "realtime" | "30d" | "yearly";
 
 const TIMEFRAME_ORDER: readonly RevenueTimeframe[] = ["realtime", "30d", "yearly"];
 
+/** The publication window each timeframe scopes the works metrics to. `null` is the full archive. */
+const TIMEFRAME_WINDOW_DAYS: Record<RevenueTimeframe, number | null> = {
+  realtime: null,
+  "30d": 30,
+  yearly: 365,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function fillTemplate(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? String(values[key]) : match,
   );
 }
 
+/** True when `publishedAt` falls inside the trailing `days` window (or the window is open-ended). */
+function withinWindow(publishedAt: string, days: number | null, now: number): boolean {
+  if (days === null) {
+    return true;
+  }
+
+  const published = new Date(publishedAt).getTime();
+
+  if (Number.isNaN(published)) {
+    return true;
+  }
+
+  return now - published <= days * DAY_MS;
+}
+
+/**
+ * Buckets a portfolio into the trailing seven months (the current month is "Now"). Deterministic in
+ * `now`, which the server passes down, so it never mismatches on hydration.
+ */
+function buildCadenceBars(items: ScholarOsRevenuePortfolioItem[], now: Date) {
+  const buckets: { key: string; label: string; count: number }[] = [];
+
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    const label =
+      offset === 0
+        ? "Now"
+        : date.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+    buckets.push({ key, label, count: 0 });
+  }
+
+  const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+
+  for (const item of items) {
+    const bucket = bucketByKey.get(item.publishedAt.slice(0, 7));
+
+    if (bucket) {
+      bucket.count += 1;
+    }
+  }
+
+  const maxCount = Math.max(1, ...buckets.map((bucket) => bucket.count));
+
+  return buckets.map((bucket) => ({
+    label: bucket.label,
+    count: bucket.count,
+    pct: bucket.count > 0 ? Math.max(12, Math.round((bucket.count / maxCount) * 100)) : 4,
+  }));
+}
+
 /**
  * The okhor-new `ScholarRevenueDashboardScreen`, ported into Scholar OS and wired to real
  * `okkhor` revenue ledger totals (for administrators) plus the viewer's published research works.
+ * The timeframe toggle scopes the works metrics (count, cadence, portfolio table) to a trailing
+ * publication window; the ledger balance card is a running total and is not windowed.
  */
 export function ScholarOsRevenueScreen({
   labels,
   settledBdt,
   pendingBdt,
   portfolio,
-  monthlyBars,
+  generatedAt,
 }: {
   labels: ScholarOsRevenueLabels;
   settledBdt: number;
   pendingBdt: number;
   portfolio: ScholarOsRevenuePortfolioItem[];
-  monthlyBars: { label: string; pct: number; count: number }[];
+  generatedAt: string;
 }) {
   const [timeframe, setTimeframe] = useState<RevenueTimeframe>("realtime");
   const [topicFilter, setTopicFilter] = useState<string>("ALL");
 
+  const now = useMemo(() => new Date(generatedAt).getTime(), [generatedAt]);
+
+  const windowedPortfolio = useMemo(() => {
+    const days = TIMEFRAME_WINDOW_DAYS[timeframe];
+
+    return portfolio.filter((item) => withinWindow(item.publishedAt, days, now));
+  }, [portfolio, timeframe, now]);
+
+  const cadenceBars = useMemo(
+    () => buildCadenceBars(windowedPortfolio, new Date(now)),
+    [windowedPortfolio, now],
+  );
+
   const topics = useMemo(() => {
     const unique = new Set<string>();
-    for (const item of portfolio) {
+
+    for (const item of windowedPortfolio) {
       for (const tag of item.tags) {
         unique.add(tag);
       }
     }
+
     return ["ALL", ...Array.from(unique).sort()];
-  }, [portfolio]);
+  }, [windowedPortfolio]);
 
   const filteredPortfolio = useMemo(() => {
     if (topicFilter === "ALL") {
-      return portfolio;
+      return windowedPortfolio;
     }
 
-    return portfolio.filter((item) => item.tags.includes(topicFilter));
-  }, [portfolio, topicFilter]);
+    return windowedPortfolio.filter((item) => item.tags.includes(topicFilter));
+  }, [windowedPortfolio, topicFilter]);
 
   return (
     <>
@@ -65,23 +142,6 @@ export function ScholarOsRevenueScreen({
             {labels.title}
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-
-        <div className="inline-flex p-1 rounded-xl bg-surface-container border border-outline-variant/20 self-start md:self-auto">
-          {TIMEFRAME_ORDER.map((tf) => (
-            <button
-              key={tf}
-              type="button"
-              onClick={() => setTimeframe(tf)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                timeframe === tf
-                  ? "bg-primary text-on-primary-container shadow-sm"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              {labels.rangeLabels[tf]}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -127,22 +187,42 @@ export function ScholarOsRevenueScreen({
 
         {/* Published Works Cadence Chart */}
         <section className="p-6 rounded-2xl bg-surface-container border border-outline-variant/20 flex flex-col justify-between">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 {labels.publishedCount}
               </span>
               <div className="font-headline text-3xl font-extrabold text-on-surface mt-1">
-                {portfolio.length}
+                {windowedPortfolio.length}
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold">
-              {labels.rangeLabels[timeframe]}
-            </span>
+            <div
+              aria-label={labels.publishedCount}
+              className="inline-flex p-1 rounded-lg bg-surface-container-high border border-outline-variant/20 self-start"
+            >
+              {TIMEFRAME_ORDER.map((tf) => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => {
+                    setTimeframe(tf);
+                    setTopicFilter("ALL");
+                  }}
+                  aria-pressed={timeframe === tf}
+                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all ${
+                    timeframe === tf
+                      ? "bg-primary text-on-primary-container shadow-sm"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {labels.rangeLabels[tf]}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex items-end justify-between gap-2 h-24 mt-4 pt-2">
-            {monthlyBars.map((bar, idx) => (
+            {cadenceBars.map((bar, idx) => (
               <div
                 key={bar.label}
                 className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group"
@@ -152,7 +232,7 @@ export function ScholarOsRevenueScreen({
                     title={`${bar.label}: ${bar.count}`}
                     style={{ height: `${Math.max(12, bar.pct)}%` }}
                     className={`w-full rounded-t-lg transition-all ${
-                      idx === monthlyBars.length - 1
+                      idx === cadenceBars.length - 1
                         ? "bg-gradient-to-t from-primary to-tertiary"
                         : "bg-primary/35 group-hover:bg-primary/70"
                     }`}

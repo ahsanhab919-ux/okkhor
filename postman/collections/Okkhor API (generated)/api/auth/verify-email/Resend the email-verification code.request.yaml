@@ -1,0 +1,9 @@
+$kind: http-request
+description: Re-issues and re-delivers the acting member's `email_verify` code. The account comes from the session, never the body; a no-op once the email is already proven. No request body; no cookies are written. Public.
+url: "{{baseUrl}}/api/auth/verify-email"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Resend the email-verification code.resources/examples
+order: 1000

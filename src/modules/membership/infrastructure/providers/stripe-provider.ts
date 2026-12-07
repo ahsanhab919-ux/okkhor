@@ -1,5 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
+
 import { MembershipError } from "../../domain/membership-errors";
 import type {
   CheckoutRequest,
@@ -34,30 +38,52 @@ export function createStripeProvider(
     body.set("line_items[0][price_data][unit_amount]", String(request.amountMinor));
     body.set("line_items[0][price_data][product_data][name]", request.planLabel);
 
-    const response = await fetchImpl(`${baseUrl}/v1/checkout/sessions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.secretKey}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: body.toString(),
+    // The resilience command owns the timeout, breaker, and bulkhead (spec §6); only a transport
+    // failure or a non-2xx response degrades the outcome, so the "no session" check stays outside it
+    // with its own message (plan §1120).
+    const outcome = await withResilience(DEPENDENCY_POLICIES.payments, async (signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/checkout/sessions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.secretKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        signal,
+        body: body.toString(),
+      });
+
+      if (!response.ok) {
+        throw new DependencyRejected("Stripe could not start a checkout session.");
+      }
+
+      return (await response.json()) as { id?: string; url?: string };
     });
 
-    if (!response.ok) {
+    if (!outcome.ok) {
       throw new MembershipError(
-        "Stripe could not start a checkout session.",
+        outcome.reason === "rejected"
+          ? "Stripe could not start a checkout session."
+          : "Stripe could not be reached.",
         "MEMBERSHIP_PROVIDER_INVALID",
         502,
       );
     }
 
-    const payload = (await response.json()) as { id?: string; url?: string };
+    const payload = outcome.value;
 
-    if (!payload.url) {
-      throw new MembershipError("Stripe returned no checkout URL.", "MEMBERSHIP_PROVIDER_INVALID", 502);
+    if (!payload.url || !payload.id) {
+      throw new MembershipError(
+        "Stripe returned no checkout session.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
     }
 
-    return { url: payload.url, providerReference: request.providerReference };
+    return {
+      url: payload.url,
+      providerReference: request.providerReference,
+      gatewayPaymentId: payload.id,
+    };
   }
 
   function verifySignature(rawBody: string, header: string): void {

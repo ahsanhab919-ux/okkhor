@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Records a measurement event. Public by design: player events land even when the viewer is signed out, and the acting member — when present — is resolved from the cookie, never the body."
+url: "{{baseUrl}}/api/analytics/events"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "resume_success",
+      "sessionId": "string",
+      "episodeId": "string",
+      "properties": {
+        "key_0": false
+      },
+      "occurredAt": "string"
+    }
+settings: {}
+examples: ./.resources/Record an analytics event.resources/examples
+order: 17000

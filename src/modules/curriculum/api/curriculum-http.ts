@@ -1,31 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { CurriculumError } from "@/src/modules/curriculum/domain/curriculum-errors";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 export function curriculumJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
 
-export function curriculumErrorResponse(error: unknown) {
-  if (error instanceof CurriculumError) {
-    return curriculumJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  return curriculumJson(
-    {
-      error: {
-        code: "CURRICULUM_UNKNOWN",
-        message: "Unexpected curriculum service failure.",
-      },
-    },
-    { status: 500 },
-  );
+export function curriculumErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "curriculum",
+    isDomainError: (candidate): candidate is CurriculumError => candidate instanceof CurriculumError,
+    validationCode: "CURRICULUM_VALIDATION_FAILED",
+    unknownCode: "CURRICULUM_UNKNOWN",
+    unknownMessage: "Unexpected curriculum service failure.",
+  });
 }

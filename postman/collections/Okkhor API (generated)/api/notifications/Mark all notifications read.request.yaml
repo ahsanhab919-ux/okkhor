@@ -1,0 +1,9 @@
+$kind: http-request
+description: Marks every unread notification of the caller read. Requires an authenticated member.
+url: "{{baseUrl}}/api/notifications/read-all"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Mark all notifications read.resources/examples
+order: 3000

@@ -46,8 +46,7 @@ export type VerificationStepKey = {
 };
 
 export const PUBLIC_NAV_ITEMS: NavItemKey[] = [
-  { labelKey: "nav.allEpisodes", href: "/" },
-  { labelKey: "nav.research", href: "/archive" },
+  { labelKey: "nav.watch", href: "/archive" },
   { labelKey: "nav.learningPath", href: "/learning" },
   { labelKey: "nav.topics", href: "/topics" },
   { labelKey: "nav.search", href: "/search" },
@@ -55,8 +54,6 @@ export const PUBLIC_NAV_ITEMS: NavItemKey[] = [
   { labelKey: "nav.community", href: "/community" },
   { labelKey: "nav.sessions", href: "/sessions" },
   { labelKey: "nav.library", href: "/library" },
-  { labelKey: "nav.notifications", href: "/notifications" },
-  { labelKey: "nav.profile", href: "/profile" },
 ];
 
 export const ARCHIVE_CARDS: ArchiveCardKey[] = [

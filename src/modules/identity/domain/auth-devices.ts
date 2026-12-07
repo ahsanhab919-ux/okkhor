@@ -27,3 +27,18 @@ export function maskDestination(value: string): string {
   const digits = value.replace(/\D/g, "");
   return digits.length >= 4 ? `••••${digits.slice(-4)}` : "••••";
 }
+
+/**
+ * Trims an IP to a coarse, non-identifying display value for the devices card (`§4.6`, `OD3`):
+ * `103.230.45.67` becomes `103.230.·.·`. No third-party geolocation is used.
+ */
+export function maskLastIp(value: string): string {
+  const v4 = value.split(".");
+
+  if (v4.length === 4) {
+    return `${v4[0]}.${v4[1]}.·.·`;
+  }
+
+  const [head] = value.split(":");
+  return head ? `${head}::·` : "·.·.·.·";
+}

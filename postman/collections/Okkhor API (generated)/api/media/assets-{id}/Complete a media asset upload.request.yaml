@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrators only. The service reads the object back from storage and marks the asset `uploaded` (or `failed`).
+url: "{{baseUrl}}/api/media/assets/:id/complete"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Complete a media asset upload.resources/examples
+order: 3000

@@ -45,7 +45,9 @@ describe("step-up panel", () => {
 
     expect(screen.getByText(/m•••@example\.com/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Sign-in code"), { target: { value: "123456" } });
+    fireEvent.paste(screen.getByLabelText("Sign-in code 1"), {
+      clipboardData: { getData: () => "123456" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm and sign in" }));
 
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/library"));
@@ -96,7 +98,9 @@ describe("step-up panel", () => {
 
     render(<StepUpPanel labels={labels} nextPath="/library" />);
 
-    fireEvent.change(screen.getByLabelText("Sign-in code"), { target: { value: "000000" } });
+    fireEvent.paste(screen.getByLabelText("Sign-in code 1"), {
+      clipboardData: { getData: () => "000000" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm and sign in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

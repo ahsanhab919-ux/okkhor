@@ -4,6 +4,7 @@ export const REFRESH_TOKEN_COOKIE = "okkhor_refresh";
 export const ACCESS_TOKEN_MAX_AGE_SECONDS = 60 * 15;
 export const REFRESH_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 export const PASSWORD_RESET_MAX_AGE_SECONDS = 60 * 15;
+export const PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60;
 export const EMAIL_VERIFICATION_MAX_AGE_SECONDS = 60 * 15;
 export const EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 export const PHONE_VERIFICATION_MAX_AGE_SECONDS = 60 * 15;
@@ -14,6 +15,17 @@ export const STEPUP_TOKEN_COOKIE = "okkhor_stepup";
 export const DEVICE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
 export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
+
+/**
+ * The admin second factor (WP-C, decision C8): a dedicated handle cookie and JWT type, separate from
+ * the member `okkhor_stepup`, so an admin handle cannot be redeemed at the member step-up endpoint and
+ * vice-versa. The handle lifetime matches the member step-up window, and five wrong codes burn it.
+ */
+export const ADMIN_TOTP_TOKEN_COOKIE = "okkhor_admin_totp";
+export const ADMIN_TOTP_MAX_AGE_SECONDS = 600;
+export const ADMIN_TOTP_MAX_FAILED_ATTEMPTS = 5;
+/** How many single-use recovery codes enrolment mints (decision C6). */
+export const ADMIN_RECOVERY_CODE_COUNT = 10;
 
 function readPositiveInt(name: string, fallback: number): number {
   const parsed = Number.parseInt(process.env[name] ?? "", 10);
@@ -50,6 +62,73 @@ export function getAuthSecret() {
   return configured;
 }
 
-export function getAuthSecretKey(): Uint8Array {
-  return new TextEncoder().encode(getAuthSecret());
+const secretKeyCache = new Map<string, Promise<CryptoKey>>();
+
+/**
+ * The HMAC secret as a realm-safe `CryptoKey`. jose v6 recognises a symmetric key with
+ * `key instanceof Uint8Array`, which is false for a `Uint8Array` minted in another realm — the jsdom
+ * test environment hits exactly that and rejects an otherwise valid key. Importing the raw secret
+ * through Web Crypto (present on both the Node origin and the Edge runtime) yields a `CryptoKey` jose
+ * brands reliably. Keys are cached per secret value, so a rotated secret is never served stale.
+ */
+export function getAuthSecretKey(): Promise<CryptoKey> {
+  const secret = getAuthSecret();
+  let key = secretKeyCache.get(secret);
+
+  if (!key) {
+    key = crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign", "verify"],
+    );
+    secretKeyCache.set(secret, key);
+  }
+
+  return key;
+}
+
+/** The default signing algorithm; HS256 keeps every current deployment byte-identical until cutover. */
+const DEFAULT_AUTH_ALGORITHM = "HS256";
+
+/**
+ * The access-token signing algorithm (hybrid spec D2). `EdDSA` selects the asymmetric path the edge can
+ * verify from a public key; anything else keeps today's symmetric HS256 behaviour.
+ */
+export function getAuthSigningAlgorithm(): "HS256" | "EdDSA" {
+  return process.env.AUTH_JWT_ALG?.trim().toUpperCase() === "EDDSA" ? "EdDSA" : DEFAULT_AUTH_ALGORITHM;
+}
+
+/**
+ * The Ed25519 private key (PKCS8 PEM) that signs access tokens. Origin-only: it is never shipped to the
+ * Worker, which receives only the public JWKS.
+ */
+export function getAuthSigningPrivateKey(): string {
+  const configured = process.env.AUTH_JWT_PRIVATE_KEY?.trim();
+
+  if (!configured) {
+    throw new Error("AUTH_JWT_PRIVATE_KEY is required when AUTH_JWT_ALG=EdDSA.");
+  }
+
+  return configured;
+}
+
+/**
+ * The Ed25519 public key (SPKI PEM) the origin verifies access tokens with. Supplied directly rather
+ * than derived from the private key so the Edge-runtime middleware never imports `node:crypto`.
+ */
+export function getAuthPublicKey(): string {
+  const configured = process.env.AUTH_JWT_PUBLIC_KEY?.trim();
+
+  if (!configured) {
+    throw new Error("AUTH_JWT_PUBLIC_KEY is required when AUTH_JWT_ALG=EdDSA.");
+  }
+
+  return configured;
+}
+
+/** The public JWKS url the edge consumes; unset at the origin, which uses the local public key. */
+export function getAuthJwksUrl(): string | undefined {
+  return process.env.AUTH_JWT_JWKS_URL?.trim() || undefined;
 }

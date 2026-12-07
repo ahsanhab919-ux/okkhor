@@ -1,5 +1,8 @@
 import { type R2Config } from "@/src/modules/media/domain/media-config";
 import type { ObjectStore, PresignedUploadInput, PresignedUrl } from "@/src/modules/media/domain/media-types";
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
 
 import { presignS3Url } from "./sigv4";
 
@@ -55,53 +58,94 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
       return { url: presign("GET", key, expiresInSeconds), expiresIn: expiresInSeconds };
     },
     async getObject(key) {
-      const response = await fetch(presign("GET", key, OPERATION_URL_TTL_SECONDS), { method: "GET" });
+      // A 404 is a domain outcome (the object is simply absent), not a failure, so the invoke
+      // returns `undefined` rather than throwing — only a real non-2xx becomes `rejected`
+      // (plan §1120). `withResilience` owns the timeout, breaker, and bulkhead.
+      const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+        const response = await fetch(presign("GET", key, OPERATION_URL_TTL_SECONDS), {
+          method: "GET",
+          signal,
+        });
 
-      if (response.status === 404) {
-        return undefined;
-      }
+        if (response.status === 404) {
+          return undefined;
+        }
 
-      if (!response.ok) {
-        throw new Error(`R2 could not read the object (status ${response.status}).`);
-      }
+        if (!response.ok) {
+          throw new DependencyRejected(`R2 could not read the object (status ${response.status}).`);
+        }
 
-      return {
-        bytes: new Uint8Array(await response.arrayBuffer()),
-        contentType: response.headers.get("content-type") ?? "application/octet-stream",
-      };
-    },
-    async putObject(key, bytes, contentType) {
-      const response = await fetch(presign("PUT", key, OPERATION_URL_TTL_SECONDS, contentType), {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        // `Uint8Array` is accepted at runtime (Node/undici); the DOM `BodyInit` type is narrower.
-        body: bytes as unknown as BodyInit,
+        return {
+          bytes: new Uint8Array(await response.arrayBuffer()),
+          contentType: response.headers.get("content-type") ?? "application/octet-stream",
+        };
       });
 
-      if (!response.ok) {
-        throw new Error(`R2 could not write the object (status ${response.status}).`);
+      if (!outcome.ok) {
+        throw new Error(outcome.detail ?? `R2 could not read the object (${outcome.reason}).`);
+      }
+
+      return outcome.value;
+    },
+    async putObject(key, bytes, contentType) {
+      const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+        const response = await fetch(presign("PUT", key, OPERATION_URL_TTL_SECONDS, contentType), {
+          method: "PUT",
+          headers: { "content-type": contentType },
+          signal,
+          // `Uint8Array` is accepted at runtime (Node/undici); the DOM `BodyInit` type is narrower.
+          body: bytes as unknown as BodyInit,
+        });
+
+        if (!response.ok) {
+          throw new DependencyRejected(`R2 could not write the object (status ${response.status}).`);
+        }
+      });
+
+      if (!outcome.ok) {
+        throw new Error(outcome.detail ?? `R2 could not write the object (${outcome.reason}).`);
       }
     },
     async head(key) {
-      const response = await fetch(presign("HEAD", key, OPERATION_URL_TTL_SECONDS), { method: "HEAD" });
+      const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+        const response = await fetch(presign("HEAD", key, OPERATION_URL_TTL_SECONDS), {
+          method: "HEAD",
+          signal,
+        });
 
-      if (response.status === 404) {
-        return undefined;
+        if (response.status === 404) {
+          return undefined;
+        }
+
+        if (!response.ok) {
+          throw new DependencyRejected(`R2 could not read the object metadata (status ${response.status}).`);
+        }
+
+        const length = Number.parseInt(response.headers.get("content-length") ?? "", 10);
+
+        return { sizeBytes: Number.isFinite(length) ? length : 0 };
+      });
+
+      if (!outcome.ok) {
+        throw new Error(outcome.detail ?? `R2 could not read the object metadata (${outcome.reason}).`);
       }
 
-      if (!response.ok) {
-        throw new Error(`R2 could not read the object metadata (status ${response.status}).`);
-      }
-
-      const length = Number.parseInt(response.headers.get("content-length") ?? "", 10);
-
-      return { sizeBytes: Number.isFinite(length) ? length : 0 };
+      return outcome.value;
     },
     async remove(key) {
-      const response = await fetch(presign("DELETE", key, OPERATION_URL_TTL_SECONDS), { method: "DELETE" });
+      const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+        const response = await fetch(presign("DELETE", key, OPERATION_URL_TTL_SECONDS), {
+          method: "DELETE",
+          signal,
+        });
 
-      if (!response.ok && response.status !== 404) {
-        throw new Error(`R2 could not remove the object (status ${response.status}).`);
+        if (!response.ok && response.status !== 404) {
+          throw new DependencyRejected(`R2 could not remove the object (status ${response.status}).`);
+        }
+      });
+
+      if (!outcome.ok) {
+        throw new Error(outcome.detail ?? `R2 could not remove the object (${outcome.reason}).`);
       }
     },
     publicUrl(key) {

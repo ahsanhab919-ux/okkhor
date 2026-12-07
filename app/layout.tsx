@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { resolveCdnAssetUrl } from "@/src/modules/experience/ui/consumer/cover-art";
+
 import { getLocale } from "./i18n";
 
 import "./globals.css";
@@ -32,6 +34,8 @@ const siteDescription =
 // Icons, favicon, and the manifest are wired by the Next.js file conventions (app/icon.svg,
 // app/icon.png, app/apple-icon.png, app/favicon.ico, app/manifest.ts), so only the Open Graph /
 // Twitter card needs an explicit declaration; `metadataBase` resolves its relative image URL.
+const ogImageUrl = resolveCdnAssetUrl("/brand/og-default.png");
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Okkhor | Learn Create Impact",
@@ -44,7 +48,7 @@ export const metadata: Metadata = {
     description: siteDescription,
     images: [
       {
-        url: "/brand/og-default.png",
+        url: ogImageUrl,
         width: 1200,
         height: 630,
         alt: "Okkhor — Learn Create Impact",
@@ -55,7 +59,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Okkhor | Learn Create Impact",
     description: siteDescription,
-    images: ["/brand/og-default.png"],
+    images: [ogImageUrl],
   },
 };
 

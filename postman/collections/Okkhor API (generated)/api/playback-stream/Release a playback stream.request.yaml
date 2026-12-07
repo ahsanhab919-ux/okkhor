@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Authenticated. Releases a stream on stop/unload. Idempotent: an already-closed stream returns `released: false`."
+url: "{{baseUrl}}/api/playback/stream/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Release a playback stream.resources/examples
+order: 2000

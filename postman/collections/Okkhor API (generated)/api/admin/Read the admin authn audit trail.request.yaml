@@ -1,0 +1,9 @@
+$kind: http-request
+description: Administrator only. Returns the queryable administrator authentication audit trail, newest first. The actor is resolved from the access-token cookie; an unauthenticated caller gets 401 and a non-admin 403.
+url: "{{baseUrl}}/api/admin/audit"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read the admin authn audit trail.resources/examples
+order: 1000

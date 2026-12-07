@@ -141,6 +141,31 @@ export const loginStepUpConfirmSchema = z.object({
     ),
 });
 
+/**
+ * The admin TOTP confirm behind `POST /api/auth/admin/totp` and `POST /api/auth/admin/totp/enroll`
+ * (WP-C, C2): the current authenticator code. The account comes from the signed admin TOTP handle,
+ * never the body.
+ */
+export const adminTotpCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(new RegExp(`^\\d{6}$`), "Enter the 6-digit authenticator code."),
+});
+
+/**
+ * The admin recovery redeem behind `POST /api/auth/admin/recovery` (WP-C, C12): a formatted
+ * `XXXXX-XXXXX` code, normalized (uppercase, non-alphanumerics stripped) before it is hashed and
+ * compared, so `abcde-fghij` and `ABCDE FGHIJ` redeem identically.
+ */
+export const adminRecoveryCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(6, "Enter a recovery code.")
+    .max(32, "Enter a recovery code."),
+});
+
 /** The owner-only email edit: a valid address sets it, an empty string clears it. */
 export const profileEmailUpdateSchema = z.object({
   email: optionalEmailSchema,
@@ -153,18 +178,19 @@ const editableDisplayNameSchema = z
   .max(80, "Display name must be 80 characters or fewer.");
 
 /**
- * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): either a
- * display name, an email, or both. Every field is optional but the payload must carry one, and an
- * empty email string still carries the key (so the presence of the key, not its value, decides
- * whether the email branch runs).
+ * The owner-only profile edit behind `PATCH /api/auth/profile` (`settings-slice.md` §6): a display
+ * name, a bio, an email, or any combination. Every field is optional but the payload must carry one,
+ * and an empty email string still carries the key (so the presence of the key, not its value, decides
+ * whether the email branch runs). The bio is public and capped at 280 characters (`WP4 §6`).
  */
 export const profileUpdateSchema = z
   .object({
     displayName: editableDisplayNameSchema.optional(),
+    bio: z.string().trim().max(280, "Bio must be 280 characters or fewer.").optional(),
     email: optionalEmailSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
-    message: "Provide a display name or an email to update.",
+    message: "Provide a display name, a bio, or an email to update.",
   });
 
 /**
@@ -195,3 +221,5 @@ export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
 export type PhoneEnrollmentInput = z.infer<typeof phoneEnrollmentSchema>;
 export type PhoneVerificationConfirmInput = z.infer<typeof phoneVerificationConfirmSchema>;
 export type LoginStepUpConfirmInput = z.infer<typeof loginStepUpConfirmSchema>;
+export type AdminTotpCodeInput = z.infer<typeof adminTotpCodeSchema>;
+export type AdminRecoveryCodeInput = z.infer<typeof adminRecoveryCodeSchema>;

@@ -154,9 +154,9 @@ Centralizing the rule in `ContentScope` makes authorization testable without a d
 
 ## References
 
-- `docs/security/2026-12-04-security-audit-report.md` — the audit finding this ADR resolves (spec §6.3)
-- `docs/superpowers/specs/2026-12-04-authorization-hardening-design.md` — SP1 design spec
-- `docs/plans/2026-12-04-authorization-hardening.md` — the execution plan
+- `docs/archive/security/2026-12-04-security-audit-report.md` — the audit finding this ADR resolves (spec §6.3)
+- `docs/archive/superpowers/specs/2026-12-04-authorization-hardening-design.md` — SP1 design spec
+- `docs/archive/plans/2026-12-04-authorization-hardening.md` — the execution plan
 - `src/modules/content/domain/content-access.ts` — the `ContentScope` compensating control
 - `tests/unit/content-access.test.ts` — the scope truth-table test
 - `docs/adr/ADR-001-adopt-modular-monolith.md` — module boundaries the scoping rule respects

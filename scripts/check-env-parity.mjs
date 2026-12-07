@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Verifies every key in .env.example exists in each Doppler config, and that configs do not drift
-// from each other. Requires the Doppler CLI and access to the `okkhor` project.
+// from each other. Also enforces that the configured payment provider's credentials are nonblank —
+// the same rule the CI drift check (.github/workflows/doppler-check.yml) applies, reading the shared
+// provider map in infrastructure/payment-provider-credentials.json. Requires the Doppler CLI and
+// access to the `okkhor` project.
 // Usage: npm run env:check            (dev, stg, prd)
 //        npm run env:check -- stg prd (subset)
 import { execFileSync } from "node:child_process";
@@ -28,6 +31,15 @@ const optionalBlank = new Set([
   "STRIPE_WEBHOOK_SECRET",
   "NEXT_PUBLIC_CDN_BASE_URL",
 ]);
+// provider → its required credential keys; shared with the GitHub drift check. A selected provider
+// whose credentials are blank passes a presence-only check but fails checkout with
+// MEMBERSHIP_PROVIDER_INVALID, so blanks are a hard failure outside dev.
+const providerCredentials = JSON.parse(
+  readFileSync(
+    new URL("../infrastructure/payment-provider-credentials.json", import.meta.url),
+    "utf8",
+  ),
+);
 
 const keysByConfig = {};
 let failed = false;
@@ -69,6 +81,24 @@ for (const config of configs) {
     console.error(`✗ ${config}: missing ${missing.join(", ")}`);
   }
   if (blank.length) console.warn(`! ${config}: blank ${blank.join(", ")}`);
+
+  // The selected payment provider's credentials must be nonblank — a blank value is present but
+  // still breaks checkout.
+  const provider = secrets.MEMBERSHIP_PAYMENT_PROVIDER || "bkash";
+  const credentials = providerCredentials[provider];
+  if (!credentials) {
+    failed = true;
+    console.error(`✗ ${config}: unsupported MEMBERSHIP_PAYMENT_PROVIDER: ${provider}`);
+  } else if (config !== "dev") {
+    const blankCredentials = credentials.filter((k) => !secrets[k]);
+    if (blankCredentials.length) {
+      failed = true;
+      console.error(
+        `✗ ${config}: ${provider} is selected but ${blankCredentials.join(", ")} is blank`,
+      );
+    }
+  }
+
   if (!missing.length)
     console.log(`✓ ${config}: all ${required.size} .env.example keys present`);
 }

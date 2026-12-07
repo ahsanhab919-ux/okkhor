@@ -4,8 +4,7 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import LibraryLayout from "@/app/library/layout";
-import LibraryPage from "@/app/library/page";
+import LibraryPage from "@/app/(okhor)/library/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -17,6 +16,8 @@ import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/
 import { saveItem } from "@/src/modules/library/application/library-service";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
 import { SaveItemButton } from "@/src/modules/library/ui/save-item-button";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -91,20 +92,13 @@ describe("library pages", () => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
     resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("renders the library inside the session-backed workspace chrome", async () => {
-    await signInAs();
-
-    await renderServer(LibraryLayout({ children: <p>Library body</p> }));
-
-    expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
-    expect(screen.getByText("Library body")).toBeInTheDocument();
   });
 
   it("lists saved items with a link to the item", async () => {

@@ -1,0 +1,40 @@
+$kind: http-example
+name: The created entry.
+request:
+  url: "{{baseUrl}}/api/payments"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "label": "string",
+        "source": "episode",
+        "amount": 8919
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "entry": {
+          "id": "string",
+          "label": "string",
+          "source": "subscription",
+          "amount": 7938,
+          "status": "settled",
+          "recordedBy": "string",
+          "recordedAt": "2015-07-22T05:52:10.381Z",
+          "updatedAt": "2005-01-27T02:22:52.054Z"
+        }
+      }
+order: 1000

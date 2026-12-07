@@ -1,0 +1,33 @@
+$kind: http-example
+name: No valid session.
+request:
+  url: "{{baseUrl}}/api/curriculum"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "string",
+        "status": "draft"
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 3000

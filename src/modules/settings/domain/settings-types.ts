@@ -17,6 +17,22 @@ export type MemberPreferences = {
   systemPush: boolean;
   weeklyRoundups: boolean;
   screenReaderOptimized: boolean;
+  /**
+   * Per-category notification toggles (`§5.3`, `D8`). Security is transactional and never muted, so
+   * `notifySecurity` is persisted for completeness but is not consultable by the delivery gate
+   * (`D9`).
+   */
+  notifySecurity: boolean;
+  notifyMembership: boolean;
+  notifyContent: boolean;
+  notifyCommunity: boolean;
+  notifySessions: boolean;
+  /**
+   * Whether the post-sign-in brand sting may play its sonic logo. Its visuals are unaffected — the
+   * preference gates audio only, and the sting mirrors this value to
+   * `localStorage['okkhor_brand_sound']` so the shell can honour it without a round-trip.
+   */
+  brandSound: boolean;
   updatedAt: string;
 };
 
@@ -37,6 +53,12 @@ export type UpdatePreferencesInput = {
   systemPush?: boolean;
   weeklyRoundups?: boolean;
   screenReaderOptimized?: boolean;
+  notifySecurity?: boolean;
+  notifyMembership?: boolean;
+  notifyContent?: boolean;
+  notifyCommunity?: boolean;
+  notifySessions?: boolean;
+  brandSound?: boolean;
 };
 
 export type SettingsRepository = {

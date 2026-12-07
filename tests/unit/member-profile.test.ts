@@ -11,7 +11,7 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
-import { getPublicProfile, provisionUser } from "@/src/modules/identity/application/auth-service";
+import { getPublicProfile, provisionUser, updateProfile } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { countSavedItems, saveItem } from "@/src/modules/library/application/library-service";
 import type { LibraryActor } from "@/src/modules/library/domain/library-types";
@@ -62,6 +62,40 @@ describe("getPublicProfile", () => {
 
   it("returns undefined for an unknown id", async () => {
     expect(await getPublicProfile("missing")).toBeUndefined();
+  });
+
+  it("exposes a member-authored bio publicly but never the locale", async () => {
+    const { user } = await provisionUser({
+      email: "bio@example.com",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+
+    await updateProfile({ id: user.id }, { bio: "  Soil scientist.  " });
+
+    const profile = await getPublicProfile(user.id);
+
+    // The bio is trimmed and public; the display name is untouched.
+    expect(profile?.bio).toBe("Soil scientist.");
+    expect(profile?.displayName).toBe("Ahsan Habib");
+    expect(profile).not.toHaveProperty("locale");
+  });
+
+  it("clears the bio when an empty string is written", async () => {
+    const { user } = await provisionUser({
+      email: "bio-clear@example.com",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+
+    await updateProfile({ id: user.id }, { bio: "First draft" });
+    await updateProfile({ id: user.id }, { bio: "" });
+
+    expect((await getPublicProfile(user.id))?.bio).toBeUndefined();
   });
 });
 

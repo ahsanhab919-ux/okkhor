@@ -1,0 +1,16 @@
+$kind: http-request
+description: Administrator only. Confirms the administrator's authenticator code. The account is bound by the signed `okkhor_admin_totp` handle cookie, never the body; a code cannot be replayed within its window. On success the session and device cookies are set and the handle is cleared; on the fifth wrong code the handle is burned.
+url: "{{baseUrl}}/api/auth/admin/totp"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "439261"
+    }
+settings: {}
+examples: ./.resources/Confirm an administrator authenticator code.resources/examples
+order: 1000

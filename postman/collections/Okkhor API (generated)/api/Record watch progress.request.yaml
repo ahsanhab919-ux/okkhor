@@ -1,0 +1,18 @@
+$kind: http-request
+description: Authenticated. Records the member's resume state for a published episode. Idempotent upsert on `(userId, episodeId)`; completion, once set, is sticky.
+url: "{{baseUrl}}/api/watch/progress"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "episodeId": "string",
+      "positionSeconds": 1262.6825249753892,
+      "completed": true
+    }
+settings: {}
+examples: ./.resources/Record watch progress.resources/examples
+order: 12000

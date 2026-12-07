@@ -1,0 +1,33 @@
+$kind: http-example
+name: Rate limit exceeded.
+request:
+  url: "{{baseUrl}}/api/auth/login"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "L35npaIk-pezw@JPMApUuzdpnapjYBlyFJxEUibUJtP.dsny",
+        "password": "string"
+      }
+response:
+  statusCode: 429
+  statusText: Too Many Requests
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 5000

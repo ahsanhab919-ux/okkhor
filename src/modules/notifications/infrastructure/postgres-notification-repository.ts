@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import type {
   CreateNotificationResult,
   Notification,
+  NotificationCategory,
   NotificationParams,
   NotificationRepository,
   NotificationType,
@@ -13,6 +14,7 @@ type PostgresNotificationRow = {
   id: string;
   recipient_id: string;
   type: NotificationType;
+  category: NotificationCategory | null;
   title: string;
   body: string;
   href: string;
@@ -44,6 +46,7 @@ function mapNotificationRow(row: PostgresNotificationRow): Notification {
     id: row.id,
     recipientId: row.recipient_id,
     type: row.type,
+    category: row.category ?? undefined,
     title: row.title,
     body: row.body,
     href: row.href,
@@ -55,7 +58,7 @@ function mapNotificationRow(row: PostgresNotificationRow): Notification {
 }
 
 const NOTIFICATION_COLUMNS =
-  "id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at, params";
+  "id, recipient_id, type, category, title, body, href, dedupe_key, read_at, created_at, params";
 
 function getPool() {
   return getSharedPostgresPool();
@@ -75,8 +78,8 @@ function createPostgresNotificationRepository(pool: Pool): NotificationRepositor
     async createNotification(notification): Promise<CreateNotificationResult> {
       const inserted = await pool.query<PostgresNotificationRow>(
         `
-          INSERT INTO notifications (id, recipient_id, type, title, body, href, dedupe_key, read_at, created_at, params)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          INSERT INTO notifications (id, recipient_id, type, category, title, body, href, dedupe_key, read_at, created_at, params)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
           ON CONFLICT (recipient_id, dedupe_key) DO NOTHING
           RETURNING ${NOTIFICATION_COLUMNS}
         `,
@@ -84,6 +87,7 @@ function createPostgresNotificationRepository(pool: Pool): NotificationRepositor
           notification.id,
           notification.recipientId,
           notification.type,
+          notification.category ?? null,
           notification.title,
           notification.body,
           notification.href,

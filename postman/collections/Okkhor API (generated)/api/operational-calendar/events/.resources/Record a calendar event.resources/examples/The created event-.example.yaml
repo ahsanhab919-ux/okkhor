@@ -1,0 +1,58 @@
+$kind: http-example
+name: The created event.
+request:
+  url: "{{baseUrl}}/api/operational-calendar/events"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string",
+        "windowStart": "2012-10-29T12:35:57.313Z",
+        "windowEnd": "2023-08-15T05:06:34.547Z",
+        "timezone": "string",
+        "region": "string",
+        "recurrence": "weekly",
+        "confidence": "high",
+        "expectedImpact": "low",
+        "owner": "string",
+        "recurrenceRule": "string",
+        "expiresAt": "1969-05-05T11:34:15.800Z",
+        "notes": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "event": {
+          "id": "string",
+          "name": "string",
+          "windowStart": "1957-01-29T17:19:41.637Z",
+          "windowEnd": "2024-10-21T19:24:26.367Z",
+          "timezone": "string",
+          "region": "string",
+          "recurrence": "none",
+          "confidence": "low",
+          "expectedImpact": "medium",
+          "criticalPaths": [
+            "string",
+            "string"
+          ],
+          "owner": "string",
+          "recurrenceRule": "string",
+          "expiresAt": "1967-03-08T21:05:36.170Z",
+          "notes": "string"
+        }
+      }
+order: 1000

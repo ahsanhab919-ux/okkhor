@@ -1,0 +1,17 @@
+$kind: http-request
+description: Administrator only. Advances a production's status (`queued` → `in_production` → `published`); an unknown id is a 404.
+url: "{{baseUrl}}/api/video"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "string",
+      "status": "in_production"
+    }
+settings: {}
+examples: ./.resources/Advance a video production's status.resources/examples
+order: 2000

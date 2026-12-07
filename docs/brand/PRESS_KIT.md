@@ -4,7 +4,7 @@ The single place a journalist, partner, or prospective collaborator looks for co
 assets and correct facts. Every claim below is derived from this repository.
 
 **Version:** 1.0 · **Date:** 2026-12-01
-**Governing spec:** [../plans/2026-12-01-brand-asset-ecosystem.md](../plans/2026-12-01-brand-asset-ecosystem.md)
+**Governing spec:** [../archive/plans/2026-12-01-brand-asset-ecosystem.md](../archive/plans/2026-12-01-brand-asset-ecosystem.md)
 **Full brand rules:** [BRAND_GUIDE.md](./BRAND_GUIDE.md)
 
 ---

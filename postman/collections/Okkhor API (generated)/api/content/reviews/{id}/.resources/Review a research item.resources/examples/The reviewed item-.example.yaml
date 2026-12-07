@@ -1,0 +1,68 @@
+$kind: http-example
+name: The reviewed item.
+request:
+  url: "{{baseUrl}}/api/content/reviews/:id"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "status": "under_review",
+        "reviewNote": "string",
+        "updatedAt": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "item": {
+          "id": "string",
+          "title": "string",
+          "abstract": "string",
+          "summaryBn": "string",
+          "sourceLanguage": "string",
+          "tags": [
+            "string",
+            "string"
+          ],
+          "status": "published",
+          "createdAt": "1996-06-16T23:20:51.242Z",
+          "updatedAt": "1994-08-03T16:59:33.962Z",
+          "sourceUrl": "string",
+          "notesEn": "string",
+          "notesBn": "string",
+          "paperDoi": "string",
+          "paperAuthors": [
+            "string",
+            "string"
+          ],
+          "paperVenue": "string",
+          "paperYear": 2148,
+          "paperPdfAssetId": "string",
+          "paperPdfRedistributionAllowed": true,
+          "publishedAt": "1969-03-22T02:02:45.290Z",
+          "authorId": "string",
+          "updatedBy": "string",
+          "reviewNote": "string",
+          "reviewedBy": "string",
+          "submittedAt": "2015-03-24T13:19:32.059Z",
+          "reviewedAt": "1973-12-10T18:16:41.382Z"
+        }
+      }
+order: 1000

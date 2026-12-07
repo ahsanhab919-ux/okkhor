@@ -13,7 +13,11 @@ import type { PaymentProvider } from "@/src/modules/membership/domain/payment-pr
 const FAKE_PROVIDER: PaymentProvider = {
   name: "fake",
   async createCheckout(request) {
-    return { url: `https://pay.test/${request.providerReference}`, providerReference: request.providerReference };
+    return {
+      url: `https://pay.test/${request.providerReference}`,
+      providerReference: request.providerReference,
+      gatewayPaymentId: `gw-${request.providerReference}`,
+    };
   },
   async parseWebhook() {
     throw new Error("parseWebhook is not used in this test.");
@@ -36,8 +40,8 @@ const PAYMENT: MembershipPayment = {
   userId: "user-1",
   provider: "stripe",
   providerReference: "cs_test_123",
-  planCode: "monthly",
-  amountMinor: 29900,
+  planCode: "standard-monthly",
+  amountMinor: 34900,
   currency: "BDT",
   accessDays: 30,
   status: "pending",
@@ -68,16 +72,22 @@ describe("membership repository (memory)", () => {
       userId: "user-1",
       accessStartsAt: "2026-01-01T00:00:00.000Z",
       accessEndsAt: "2026-01-31T00:00:00.000Z",
+      tier: "standard",
+      planCode: "standard-monthly",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     await repo.upsertMembership({
       userId: "user-1",
       accessStartsAt: "2026-02-01T00:00:00.000Z",
       accessEndsAt: "2026-03-03T00:00:00.000Z",
+      tier: "premium",
+      planCode: "premium-annual",
       updatedAt: "2026-02-01T00:00:00.000Z",
     });
     const record = await repo.getMembership("user-1");
     expect(record?.accessEndsAt).toBe("2026-03-03T00:00:00.000Z");
+    expect(record?.tier).toBe("premium");
+    expect(record?.planCode).toBe("premium-annual");
   });
 });
 
@@ -114,25 +124,28 @@ describe("membership service", () => {
     expect(session.redirectUrl).toBe(`https://pay.test/${session.providerReference}`);
     const stored = await getMembershipRepository().getPaymentByReference("fake", session.providerReference);
     expect(stored?.status).toBe("pending");
-    expect(stored?.amountMinor).toBe(249900);
+    expect(stored?.planCode).toBe("standard-annual");
+    expect(stored?.amountMinor).toBe(349900);
   });
 
-  it("activates access once and is idempotent on replay", async () => {
+  it("activates access once, records the tier, and is idempotent on replay", async () => {
     const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const first = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 29900,
+      amountMinor: 34900,
       currency: "BDT",
     });
     expect(first.status).toBe("activated");
     const state = await getMembershipState("user-1");
     expect(state.status).toBe("active");
+    expect(state.tier).toBe("standard");
+    expect(state.renewalAt).toBe(state.accessEndsAt);
 
     const replay = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 29900,
+      amountMinor: 34900,
       currency: "BDT",
     });
     expect(replay.status).toBe("already_confirmed");
@@ -156,7 +169,7 @@ describe("membership service", () => {
     const result = await activateFromProviderEvent("fake", {
       providerReference: "missing",
       status: "confirmed",
-      amountMinor: 29900,
+      amountMinor: 34900,
       currency: "BDT",
     });
     expect(result.status).toBe("ignored");

@@ -1,0 +1,40 @@
+$kind: http-request
+description: Staff prepare a draft or submit an episode for review. `researchItemId`, `title`, and `narrationLanguage` are required; the video fields may be filled during production.
+url: "{{baseUrl}}/api/episodes"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "researchItemId": "string",
+      "title": "string",
+      "narrationLanguage": "en",
+      "accessLevel": "members_only",
+      "videoProvider": "string",
+      "videoReference": "string",
+      "durationSeconds": 3253,
+      "discipline": "string",
+      "notesEn": "string",
+      "notesBn": "string",
+      "editorialBrief": "string",
+      "coverAssetId": "string",
+      "captionTracks": [
+        {
+          "language": "en",
+          "assetId": "string",
+          "providerReference": "string"
+        },
+        {
+          "language": "en",
+          "assetId": "string",
+          "providerReference": "string"
+        }
+      ],
+      "status": "draft"
+    }
+settings: {}
+examples: ./.resources/Create an episode.resources/examples
+order: 2000

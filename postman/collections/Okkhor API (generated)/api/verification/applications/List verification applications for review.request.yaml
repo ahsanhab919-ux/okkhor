@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrator only. Returns the review queue; the optional `status` filter (draft, submitted, approved, rejected) narrows it, and an unknown filter is a 400.
+url: "{{baseUrl}}/api/verification/applications?status=rejected"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: status
+    value: rejected
+    disabled: false
+    description: Filter the queue by application status.
+settings: {}
+examples: ./.resources/List verification applications for review.resources/examples
+order: 1000

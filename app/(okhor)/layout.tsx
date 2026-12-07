@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
+import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sign-in-sting";
+import { FailureCopyProvider } from "@/src/modules/experience/ui/consumer/failure-copy";
 import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
+import { t } from "@/src/modules/experience/i18n";
+
+import { getLocale } from "../i18n";
 
 import "./theme.css";
 
@@ -15,7 +20,22 @@ import "./theme.css";
  * the legacy routes, so `.dark` is applied to the shell wrapper here instead; `theme.css` mirrors
  * the dark canvas onto `<html>` via `html:has(.okhor-shell)`.
  */
-export default function OkhorLayout({ children }: { children: ReactNode }) {
+export default async function OkhorLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale();
+
+  const failureCopy = {
+    notFoundEyebrow: t(locale, "failure.notFound.eyebrow"),
+    notFoundTitle: t(locale, "failure.notFound.title"),
+    notFoundLead: t(locale, "failure.notFound.lead"),
+    notFoundWatch: t(locale, "failure.notFound.watch"),
+    notFoundHome: t(locale, "failure.notFound.home"),
+    errorEyebrow: t(locale, "failure.error.eyebrow"),
+    errorTitle: t(locale, "failure.error.title"),
+    errorLead: t(locale, "failure.error.lead"),
+    errorRetry: t(locale, "failure.error.retry"),
+    errorWatch: t(locale, "failure.error.watch"),
+  };
+
   return (
     <>
       {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
@@ -25,10 +45,16 @@ export default function OkhorLayout({ children }: { children: ReactNode }) {
         precedence="default"
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       />
-      <div className="okhor-shell-root min-h-screen font-body antialiased">
-        <ServiceWorkerRegistrar />
-        {children}
-      </div>
+      <FailureCopyProvider copy={failureCopy}>
+        <div className="okhor-shell-root min-h-screen font-body antialiased">
+          <ServiceWorkerRegistrar />
+          {children}
+          <BrandSignInSting
+            skipLabel={t(locale, "brand.stingSkip")}
+            tagline={t(locale, "brand.tagline")}
+          />
+        </div>
+      </FailureCopyProvider>
     </>
   );
 }

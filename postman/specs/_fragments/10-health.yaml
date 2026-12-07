@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: Okkhor API — Health
+  version: 0.1.0
+tags:
+  - name: Health
+    description: Liveness and readiness probes. Public.
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: >-
+        Reports static runtime metadata. Always 200 while the process is serving;
+        performs no dependency check.
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeStatus'
+  /api/health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: >-
+        Verifies PostgreSQL connectivity and reports three distinct background
+        signals so an operator can tell a dead database from a stalled loop:
+        `database` (the hard dependency), `scheduler` (the recurring-job
+        runner's state and leader flag), and `outbox` (the transactional-outbox
+        backlog and its oldest pending age). Returns 503 when the database is
+        unreachable or, in production, unconfigured so orchestrators do not
+        route to an unhealthy instance. The scheduler and outbox signals are
+        advisory and never fail readiness on their own.
+      operationId: getHealthReady
+      security: []
+      responses:
+        '200':
+          description: Dependencies are reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessStatus'
+        '503':
+          description: The database is unreachable or unconfigured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessStatus'
+components:
+  schemas:
+    RuntimeStatus:
+      type: object
+      required: [name, status, architecture, defaultLocale, summary, timestamp]
+      properties:
+        name:
+          type: string
+          examples: [Okkhor]
+        status:
+          type: string
+          const: ok
+        architecture:
+          type: string
+          examples: [modular-monolith]
+        defaultLocale:
+          type: string
+          examples: [bn-BD]
+        summary:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ReadinessStatus:
+      type: object
+      required: [status, database, scheduler, outbox, delivery, checkedAt]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        database:
+          type: string
+          enum: [connected, unreachable, unconfigured, memory]
+        scheduler:
+          $ref: '#/components/schemas/SchedulerStatus'
+        outbox:
+          description: >-
+            The outbox backlog when a database is configured, `null` in
+            memory mode or when the advisory read fails. Advisory only.
+          oneOf:
+            - $ref: '#/components/schemas/OutboxHealth'
+            - type: 'null'
+        delivery:
+          type: string
+          enum: [ok, degraded]
+          description: Advisory object-storage sub-signal; never fails readiness on its own.
+        checkedAt:
+          type: string
+          format: date-time
+    SchedulerStatus:
+      type: object
+      required: [state, leader, lastTickAt]
+      properties:
+        state:
+          type: string
+          enum: [disabled, not_started, running, standby]
+          description: >-
+            `disabled` (env off), `not_started`, `running` (this instance runs
+            jobs), or `standby` (a follower awaiting leadership).
+        leader:
+          description: >-
+            Whether this instance holds the scheduler leader lock; `null` when
+            no lock is configured (single-instance memory mode).
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        lastTickAt:
+          description: The last tick this instance ran, or `null` before its first tick.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    OutboxHealth:
+      type: object
+      required: [pending, failed, oldestPendingAgeMs]
+      properties:
+        pending:
+          type: integer
+          minimum: 0
+          description: Rows awaiting dispatch (`pending` plus `processing`).
+        failed:
+          type: integer
+          minimum: 0
+          description: Dead-lettered rows retained for an operator.
+        oldestPendingAgeMs:
+          description: Age of the oldest pending event in milliseconds, or `null` when none wait.
+          oneOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'

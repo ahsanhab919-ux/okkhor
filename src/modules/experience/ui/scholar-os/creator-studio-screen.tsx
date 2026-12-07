@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type { ScholarOsCreatorStudioLabels, ScholarOsCreatorStudioVisibility } from "./types";
@@ -42,7 +42,6 @@ export function ScholarOsCreatorStudioScreen({
   const { showToast } = useScholarOsChrome();
 
   const [mediaSource, setMediaSource] = useState<"native" | "youtube">("youtube");
-  const [selectedFileName, setSelectedFileName] = useState<string>("");
   const [youtubeUrl, setYoutubeUrl] = useState<string>("");
 
   const [englishTitle, setEnglishTitle] = useState<string>("");
@@ -55,21 +54,10 @@ export function ScholarOsCreatorStudioScreen({
   const [visibility, setVisibility] = useState<ScholarOsCreatorStudioVisibility>("Public");
   const [publishing, setPublishing] = useState<boolean>(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   const fillTemplate = (template: string, values: Record<string, string | number>) =>
     template.replace(/\{(\w+)\}/g, (match, key: string) =>
       key in values ? String(values[key]) : match,
     );
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-
-    if (file) {
-      setSelectedFileName(file.name);
-      showToast(fillTemplate(labels.toast.fileAttachedTemplate, { name: file.name }), "info");
-    }
-  };
 
   const handleAddTag = (event: React.FormEvent) => {
     event.preventDefault();
@@ -230,30 +218,16 @@ export function ScholarOsCreatorStudioScreen({
             </div>
 
             {mediaSource === "native" ? (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-outline-variant/35 hover:border-primary/60 rounded-2xl p-6 sm:p-8 text-center cursor-pointer bg-surface-container-lowest/40 transition-colors"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="video/*,audio/*,.pdf"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
+              <div className="border-2 border-dashed border-outline-variant/35 rounded-2xl p-6 sm:p-8 text-center bg-surface-container-lowest/40">
                 <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary mx-auto mb-3 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-2xl">cloud_upload</span>
+                  <span className="material-symbols-outlined text-2xl">schedule</span>
                 </div>
                 <div className="font-headline font-bold text-sm text-on-surface">
                   {labels.media.dropTitle}
                 </div>
-                <p className="text-xs text-on-surface-variant mt-1">{labels.media.dropHint}</p>
-                {selectedFileName && (
-                  <div className="inline-flex items-center gap-2 mt-4 px-3.5 py-1.5 rounded-xl bg-primary/15 text-primary text-xs font-bold">
-                    <span className="material-symbols-outlined text-base">check_circle</span>
-                    <span>{selectedFileName}</span>
-                  </div>
-                )}
+                <p className="text-xs text-on-surface-variant mt-1 max-w-md mx-auto leading-relaxed">
+                  {labels.media.dropHint}
+                </p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -509,7 +483,7 @@ export function ScholarOsCreatorStudioScreen({
                 <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-outline-variant/15 text-[11px] text-on-surface-variant">
                   <span>{viewerName}</span>
                   <span>
-                    {selectedFileName || (youtubeUrl.trim() ? "Linked Stream" : "Manuscript Only")}
+                    {youtubeUrl.trim() ? "Linked Stream" : "Manuscript Only"}
                   </span>
                 </div>
               </div>

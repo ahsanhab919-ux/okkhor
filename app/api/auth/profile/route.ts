@@ -22,9 +22,10 @@ async function resolveActor(request: NextRequest) {
 
 /**
  * The owner-only profile edit (`password-reset-delivery-slice.md` §6, widened by
- * `settings-slice.md` §6). The body carries a `displayName` and/or an `email` to set; an empty
- * email string clears the email. The response returns the updated `UserProfile`. The endpoint edits
- * only the session's own user and has no role requirement.
+ * `settings-slice.md` §6 and `WP4 §6`). The body carries a `displayName`, a `bio`, and/or an
+ * `email` to set; an empty `email` is rejected and an empty `bio` clears it. The response returns
+ * the updated `UserProfile`. The endpoint edits only the session's own user and has no role
+ * requirement.
  */
 export async function PATCH(request: NextRequest) {
   try {
@@ -34,6 +35,6 @@ export async function PATCH(request: NextRequest) {
 
     return authJson({ user });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

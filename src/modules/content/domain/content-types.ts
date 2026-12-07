@@ -1,5 +1,6 @@
 import type { ContentScope } from "@/src/modules/content/domain/content-access";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
  * The research-item lifecycle, mirroring the scholar-verification lifecycle:
@@ -141,9 +142,21 @@ export type ContentCursor = {
   id: string;
 };
 
+/**
+ * The public-list orderings the archive may request. `newest`/`oldest` order by publish instant
+ * (the keyset cursor's own axis); `title` orders A–Z and so cannot be resumed by that cursor.
+ */
+export type PublishedItemsSort = "newest" | "oldest" | "title";
+
 export type ListPublishedItemsOptions = {
   limit: number;
   cursor?: ContentCursor;
+  /** Case-insensitive match against the item's title, abstract, or Bangla summary. */
+  query?: string;
+  /** Exact match against the discipline of the item's published episode. */
+  discipline?: string;
+  /** The list ordering; defaults to `newest`. */
+  sort?: PublishedItemsSort;
 };
 
 export type ListPublishedItemsResult = {
@@ -196,9 +209,16 @@ export type ContentRepository = {
   createItem(item: ResearchItem): Promise<void>;
   /**
    * Writes the item only if the stored `updated_at` still equals `expectedUpdatedAt`.
-   * Returns `false` when another writer changed the row first.
+   * Returns `false` when another writer changed the row first. When supplied, `event` is appended to
+   * the outbox **inside the same transaction**, and only when the write actually lands — so a lost
+   * optimistic-concurrency race never queues a notification for a decision that did not happen
+   * (transactional outbox).
    */
-  updateItemIfUnchanged(item: ResearchItem, expectedUpdatedAt: string): Promise<boolean>;
+  updateItemIfUnchanged(
+    item: ResearchItem,
+    expectedUpdatedAt: string,
+    event?: OutboxEventInput,
+  ): Promise<boolean>;
 };
 
 export type ContentStore = {

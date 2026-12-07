@@ -1,0 +1,9 @@
+$kind: http-request
+description: The caller's own account preferences. A member who has never saved any receives the module defaults, never a 404.
+url: "{{baseUrl}}/api/settings"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read my account preferences.resources/examples
+order: 1000

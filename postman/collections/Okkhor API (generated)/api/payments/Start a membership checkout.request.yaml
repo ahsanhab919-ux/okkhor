@@ -1,0 +1,17 @@
+$kind: http-request
+description: Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to. The payment is recorded as `pending` before the gateway is contacted, so an unknown plan is a 404 even when the provider is not configured.
+url: "{{baseUrl}}/api/payments/checkout"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "planCode": "string",
+      "next": "string"
+    }
+settings: {}
+examples: ./.resources/Start a membership checkout.resources/examples
+order: 3000

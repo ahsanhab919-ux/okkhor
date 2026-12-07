@@ -5,6 +5,8 @@ type CoreKey = keyof typeof coreMessages;
 /** Bangla translations for the `core` area. Exhaustive over the English keys (a gap is a type error). */
 export const coreMessagesBn: Record<CoreKey, string> = {
   "brand.name": "অক্ষর",
+  "brand.tagline": "গবেষণা, চলমান।",
+  "brand.stingSkip": "এড়িয়ে যান",
 
   "nav.home": "হোম",
   "nav.watch": "দেখুন",
@@ -35,6 +37,19 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "chrome.localeLabel": "ভাষা",
   "chrome.localeEn": "English",
   "chrome.localeBn": "বাংলা",
+
+  "failure.notFound.eyebrow": "৪০৪ · পাওয়া যায়নি",
+  "failure.notFound.title": "আর্কাইভ রেকর্ড পাওয়া যায়নি",
+  "failure.notFound.lead":
+    "আপনি যে পৃষ্ঠাটি খুঁজছেন তা পাওয়া যায়নি। লিংকটি সরিয়ে ফেলা হয়েছে, অথবা এখনো প্রকাশিত হয়নি।",
+  "failure.notFound.watch": "দেখুন-এ যান",
+  "failure.notFound.home": "হোমে যান",
+  "failure.error.eyebrow": "অ্যাপ্লিকেশন ত্রুটি",
+  "failure.error.title": "কিছু একটা ভুল হয়েছে",
+  "failure.error.lead":
+    "এই পৃষ্ঠাটি লোড করার সময় একটি অপ্রত্যাশিত সমস্যা হয়েছে। আবার চেষ্টা করুন, অথবা দেখুন-এ ফিরে যান।",
+  "failure.error.retry": "আবার চেষ্টা করুন",
+  "failure.error.watch": "দেখুন-এ ফিরে যান",
 
   "shell.restoringEyebrow": "সেশন পুনরুদ্ধার",
   "shell.restoringTitle": "সুরক্ষিত কর্মক্ষেত্র লোড হচ্ছে...",
@@ -142,11 +157,11 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "shell.scholarOs.creatorStudio.discard": "খসড়া বাতিল করুন",
   "shell.scholarOs.creatorStudio.publish": "পর্যালোচনা ও চূড়ান্ত করুন",
   "shell.scholarOs.creatorStudio.media.title": "মূল মিডিয়া সামগ্রী",
-  "shell.scholarOs.creatorStudio.media.lead": "মূল ৪K বক্তৃতা, অডিও সিম্পোজিয়াম আপলোড করুন বা একটি আনলিস্টেড স্ট্রিম যুক্ত করুন",
+  "shell.scholarOs.creatorStudio.media.lead": "এখনই প্রকাশ করতে একটি আনলিস্টেড স্ট্রিম যুক্ত করুন — বাইনারি আপলোড সম্পাদকীয় পর্যালোচনার পর হয়",
   "shell.scholarOs.creatorStudio.media.native": "নেটিভ আপলোড",
   "shell.scholarOs.creatorStudio.media.youtube": "ইউটিউব লিংক",
-  "shell.scholarOs.creatorStudio.media.dropTitle": "এনক্রিপ্টেড বক্তৃতা ড্রপ করুন বা ব্রাউজ করতে ক্লিক করুন",
-  "shell.scholarOs.creatorStudio.media.dropHint": "MP4, MOV, WAV, FLAC বা ১০ GB পর্যন্ত PDF সমর্থিত",
+  "shell.scholarOs.creatorStudio.media.dropTitle": "সম্পাদকীয় পর্যালোচনার পর নেটিভ আপলোড চালু হয়",
+  "shell.scholarOs.creatorStudio.media.dropHint": "আপনার জমা গৃহীত হওয়ার পর বক্তৃতার বাইনারি, PDF ও ডেটাসেট এনক্রিপ্টেড Cloudflare R2 বাল্ক পাইপলাইনে যুক্ত করা হয়। এখনই চালনাযোগ্য রেফারেন্স প্রকাশ করতে উপরে একটি পাবলিক স্ট্রিম যুক্ত করুন।",
   "shell.scholarOs.creatorStudio.media.youtubeLabel": "আনলিস্টেড ইউটিউব বা প্রাতিষ্ঠানিক স্ট্রিম URL",
   "shell.scholarOs.creatorStudio.metadata.title": "গবেষণা মেটাডেটা",
   "shell.scholarOs.creatorStudio.metadata.badge": "EN + বাংলা দ্বিভাষিক",
@@ -187,7 +202,7 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "shell.scholarOs.creatorStudio.preview.openAccess": "উন্মুক্ত অ্যাক্সেস",
   "shell.scholarOs.creatorStudio.preview.untitled": "শিরোনামহীন গবেষণা মনোগ্রাফ",
   "shell.scholarOs.creatorStudio.preview.files": "{count} ফাইল",
-  "shell.scholarOs.creatorStudio.toast.fileAttached": "\"{name}\" AES-256 আপলোডের জন্য সংযুক্ত হয়েছে।",
+  "shell.scholarOs.creatorStudio.toast.fileAttached": "\"{name}\" এনক্রিপ্টেড R2 ইনটেকের জন্য নোট করা হয়েছে।",
   "shell.scholarOs.creatorStudio.toast.attachmentAdded": "{name} গবেষণা বান্ডেলে সংযুক্ত হয়েছে।",
   "shell.scholarOs.creatorStudio.toast.discarded": "খসড়া বাতিল হয়েছে।",
   "shell.scholarOs.creatorStudio.toast.missingTitle": "প্রকাশের আগে অনুগ্রহ করে একটি গবেষণা শিরোনাম লিখুন।",
@@ -255,6 +270,7 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "shell.scholarOs.wallet.pending": "নিষ্পত্তির অপেক্ষায়",
   "shell.scholarOs.wallet.lifetime": "মোট খতিয়ান পরিমাণ",
   "shell.scholarOs.wallet.payoutRailTitle": "অর্থ বিতরণ পদ্ধতি",
+  "shell.scholarOs.wallet.payoutRailPreview": "প্রিভিউ",
   "shell.scholarOs.wallet.payoutRailNotice": "প্রাতিষ্ঠানিক সেটেলমেন্ট রেল যুক্ত হলে পেআউট অনুরোধ চালু হবে। আজকের আয় নথিভুক্ত করতে অ্যাডমিন পেমেন্ট ব্যবহার করুন।",
   "shell.scholarOs.wallet.ledgerTitle": "নিষ্পত্তি খতিয়ান",
   "shell.scholarOs.wallet.searchPlaceholder": "খতিয়ান এন্ট্রি খুঁজুন…",

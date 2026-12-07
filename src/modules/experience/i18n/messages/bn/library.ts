@@ -66,6 +66,7 @@ export const libraryMessagesBn: Record<LibraryKey, string> = {
   "library.session.going.other": "{count} জন সদস্য",
   "library.session.on": "যার ওপর",
   "library.session.signInToRsvp": "এই সেশনে RSVP করতে সাইন ইন করুন।",
+  "library.session.signInToRsvpCta": "সাইন ইন করুন",
 
   // session-actions.tsx — the RSVP island.
   "library.sessionActions.cancelled": "এই সেশনটি আয়োজক বাতিল করেছেন।",
@@ -104,6 +105,15 @@ export const libraryMessagesBn: Record<LibraryKey, string> = {
   "library.inbox.marking": "চিহ্নিত করা হচ্ছে...",
   "library.inbox.error": "অনুরোধটি সম্পন্ন করা যায়নি।",
   "library.inbox.unreadDot": "অপঠিত",
+  "library.inbox.filter.all": "সব",
+  "library.inbox.filter.unread": "অপঠিত",
+  "library.inbox.filter.security": "নিরাপত্তা",
+  "library.inbox.filter.membership": "সদস্যপদ",
+  "library.inbox.filter.content": "কনটেন্ট",
+  "library.inbox.filter.community": "কমিউনিটি",
+  "library.inbox.filter.sessions": "জার্নাল ক্লাব",
+  "library.inbox.filter.announcement": "ঘোষণা",
+  "library.inbox.filter.empty": "এই ফিল্টারে এখনও কিছু নেই।",
   "library.inbox.group.today": "আজ",
   "library.inbox.group.earlierThisWeek": "এই সপ্তাহের আগে",
   "library.inbox.group.archiveUpdates": "আর্কাইভ আপডেট",

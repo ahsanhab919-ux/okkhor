@@ -1,0 +1,9 @@
+$kind: http-request
+description: Administrator only. Lists every operational calendar event, ordered by `windowStart` ascending.
+url: "{{baseUrl}}/api/operational-calendar/events"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List calendar events.resources/examples
+order: 1000

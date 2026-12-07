@@ -86,6 +86,21 @@ describe("community routes", () => {
     expect(((await response.json()) as ErrorPayload).error.code).toBe("COMMUNITY_VALIDATION_FAILED");
   });
 
+  it("rejects a malformed JSON body with 400", async () => {
+    const member = await persona("01712345678");
+    const request = new NextRequest(THREADS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{",
+    });
+    request.cookies.set(ACCESS_TOKEN_COOKIE, member.token);
+
+    const response = await createThreadRoute(request);
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as ErrorPayload).error.code).toBe("COMMUNITY_VALIDATION_FAILED");
+  });
+
   it("reads a thread with its replies", async () => {
     const member = await persona("01712345678");
     const created = (await (

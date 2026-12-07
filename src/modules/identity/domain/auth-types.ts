@@ -1,4 +1,6 @@
 import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
+import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 export type UserRole = "learner" | "scholar" | "admin";
 
@@ -9,6 +11,8 @@ export type UserProfile = {
   /** Optional personal contact; unique when present (`phone_number` is unique-when-present, 2b §7). */
   phoneNumber?: string;
   displayName: string;
+  /** Optional member-authored public self-description shown on the profile (`WP4 §6`). */
+  bio?: string;
   locale: string;
   roles: UserRole[];
   createdAt: string;
@@ -31,16 +35,32 @@ export type UserProfileLabel = {
   displayName: string;
 };
 
+/** A single publicly renderable academic degree: no evidence link, no contact data (`WP4 §6`). */
+export type PublicDegree = {
+  degreeType: string;
+  institution: string;
+  year: string;
+};
+
+/** The public scholar footprint: present only when the member holds an **approved** verification. */
+export type PublicScholar = {
+  degrees: PublicDegree[];
+};
+
 /**
  * The public footprint of a member: the only member shape a profile page may render. It deliberately
  * excludes `email`, `phoneNumber`, `locale`, `lastLoginAt`, `updatedAt`, and `passwordUpdatedAt` so no
- * sensitive field can leak through a profile route (`member-profile-slice.md` §5, §7).
+ * sensitive field can leak through a profile route (`member-profile-slice.md` §5, §7). WP4 adds
+ * `bio` (member-authored and public by design) and `scholar` (present only when approved); `locale`
+ * stays owner-only (`WP4 §6`).
  */
 export type PublicProfile = {
   id: string;
   displayName: string;
+  bio?: string;
   roles: UserRole[];
   createdAt: string;
+  scholar?: PublicScholar;
 };
 
 /**
@@ -65,6 +85,22 @@ export type SessionRevokeReason =
   | "admin_revoke"
   | "device_revoke";
 
+/**
+ * The four writes a confirmed password reset must apply together (WP-C `confirmPasswordReset`):
+ * stamp the reset code spent, write the new password, revoke every session family, and clear the
+ * member's devices. Committing them as separate statements leaves the account partially reset if a
+ * crash lands between them — the code spent with the password unchanged, or the new password live
+ * with an old session still able to refresh.
+ */
+export type PasswordResetCommit = {
+  userId: string;
+  passwordHash: string;
+  passwordUpdatedAt: string;
+  resetCodeId: string;
+  resetCodeUsedAt: string;
+  revokeReason: SessionRevokeReason;
+};
+
 export type AuthSessionRecord = {
   id: string;
   userId: string;
@@ -86,6 +122,11 @@ export type AuthDeviceRecord = {
   deviceHash: string;
   createdAt: string;
   lastSeenAt: string;
+  deviceType?: DeviceType;
+  deviceName?: string;
+  userAgent?: string;
+  firstSeenAt?: string;
+  lastIp?: string;
 };
 
 /**
@@ -99,6 +140,20 @@ export type ActiveSessionSummary = {
   expiresAt: string;
   lastSeenAt?: string;
   isCurrent: boolean;
+};
+
+export type LoginActivityOutcome = "active" | "signed_out" | "revoked" | "expired";
+
+/**
+ * One row of the member's login/activity history (`§4.4 GET /api/account/sessions?history=1`). It is
+ * a *session* view — never the refresh-token hash — with the device it was born on and how it ended.
+ */
+export type LoginActivitySummary = {
+  id: string;
+  createdAt: string;
+  deviceId?: string;
+  lastSeenAt?: string;
+  outcome: LoginActivityOutcome;
 };
 
 /**
@@ -115,6 +170,54 @@ export type VerificationCodeRecord = {
   createdAt: string;
   expiresAt: string;
   usedAt?: string;
+};
+
+/**
+ * An administrator's authenticator enrolment and replay guard (WP-C, C5/C11). `secretCiphertext` is
+ * the AES-256-GCM `iv:tag:ciphertext` blob; `confirmedAt` stays unset until the member proves a live
+ * code, and `lastUsedStep` records the last TOTP step spent so a code cannot be replayed
+ * (`2026-12-05-admin-signin-hardening-design.md` §5).
+ */
+export type TotpCredentialRecord = {
+  userId: string;
+  secretCiphertext: string;
+  confirmedAt?: string;
+  lastUsedStep?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** A single-use recovery code, stored only as a hash; `usedAt` marks it spent (WP-C, C6). */
+export type RecoveryCodeRecord = {
+  id: string;
+  userId: string;
+  codeHash: string;
+  usedAt?: string;
+  createdAt: string;
+};
+
+/** The admin events the audit trail records (WP-C, C7; role changes added by the RBAC audit). */
+export type AdminAuditEvent =
+  | "password_ok"
+  | "totp_enroll_started"
+  | "totp_enrolled"
+  | "totp_success"
+  | "totp_failure"
+  | "recovery_success"
+  | "recovery_failure"
+  | "totp_reset"
+  | "role_granted"
+  | "role_revoked";
+
+/** One row of the queryable admin authn audit trail (WP-C, C7/C10). */
+export type AdminAuditRecord = {
+  id: string;
+  userId?: string;
+  event: AdminAuditEvent;
+  ip?: string;
+  userAgent?: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
 };
 
 export type AuthTokens = {
@@ -153,6 +256,9 @@ export type AuthStore = {
   sessionsById: Map<string, AuthSessionRecord>;
   verificationCodeById: Map<string, VerificationCodeRecord>;
   devicesById: Map<string, AuthDeviceRecord>;
+  totpCredentialsByUserId: Map<string, TotpCredentialRecord>;
+  recoveryCodesByUserId: Map<string, RecoveryCodeRecord[]>;
+  adminAudit: AdminAuditRecord[];
 };
 
 export type AuthRepository = {
@@ -166,12 +272,21 @@ export type AuthRepository = {
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   createUser(user: UserRecord): Promise<void>;
-  updateUser(user: UserRecord): Promise<void>;
+  /**
+   * Writes the whole user row. When `event` is supplied, the update and the appended event commit
+   * together — the seam the security producers use to make the domain write and its notification
+   * intent atomic (`transactional-outbox-design.md` §5, §8).
+   */
+  updateUser(user: UserRecord, event?: OutboxEventInput): Promise<void>;
   getSessionById(id: string): Promise<AuthSessionRecord | undefined>;
   createSession(session: AuthSessionRecord): Promise<void>;
   updateSession(session: AuthSessionRecord): Promise<void>;
   listSessionsByUserId(userId: string): Promise<AuthSessionRecord[]>;
-  createVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  /**
+   * Mints a code. When `event` is supplied, the insert and the appended event commit together — the
+   * seam the `security.reset_requested` producer uses (`transactional-outbox-design.md` §5, §8).
+   */
+  createVerificationCode(record: VerificationCodeRecord, event?: OutboxEventInput): Promise<void>;
   /** The newest code for a `(user, purpose)` pair, used to redeem a session-scoped code (2b §6.2). */
   getLatestVerificationCode(
     userId: string,
@@ -183,12 +298,42 @@ export type AuthRepository = {
     purpose: VerificationCodePurpose,
   ): Promise<VerificationCodeRecord | undefined>;
   updateVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  /**
+   * Applies a confirmed password reset as **one unit of work** — the new password, the spent reset
+   * code, the session-family revocation, and the device wipe commit or roll back together, so a
+   * mid-reset crash can never leave the account partially reset (`WP-C confirmPasswordReset`).
+   */
+  applyPasswordReset(commit: PasswordResetCommit): Promise<void>;
   rotateSession(session: AuthSessionRecord): Promise<boolean>;
   revokeSessionsByFamilyId(familyId: string, reason: SessionRevokeReason): Promise<void>;
   getDeviceByUserAndHash(userId: string, deviceHash: string): Promise<AuthDeviceRecord | undefined>;
   getDeviceById(id: string): Promise<AuthDeviceRecord | undefined>;
-  createDevice(record: AuthDeviceRecord): Promise<void>;
+  /** Every device the member has signed in from, newest-seen first. */
+  listDevicesByUserId(userId: string): Promise<AuthDeviceRecord[]>;
+  /**
+   * Stores a newly-remembered device. When `event` is supplied, the insert and the appended event
+   * commit together — the seam the `security.new_device` producer uses
+   * (`transactional-outbox-design.md` §5, §8).
+   */
+  createDevice(record: AuthDeviceRecord, event?: OutboxEventInput): Promise<void>;
+  setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;
   deleteDevicesByUserId(userId: string, exceptDeviceId?: string): Promise<void>;
+  /** The admin authenticator credential for a user, confirmed or pending (WP-C). */
+  getTotpCredential(userId: string): Promise<TotpCredentialRecord | undefined>;
+  /** Insert or replace the admin authenticator credential for a user (WP-C). */
+  upsertTotpCredential(record: TotpCredentialRecord): Promise<void>;
+  /** Every recovery code a user holds, spent or not (WP-C). */
+  getRecoveryCodesByUserId(userId: string): Promise<RecoveryCodeRecord[]>;
+  /** Mint a fresh batch of recovery codes, replacing nothing on its own (WP-C). */
+  createRecoveryCodes(records: RecoveryCodeRecord[]): Promise<void>;
+  /** Mark one recovery code spent; returns whether an unused row was stamped (WP-C). */
+  consumeRecoveryCode(id: string, usedAt: string): Promise<boolean>;
+  /** Remove every recovery code a user holds, used when re-enrolling (WP-C). */
+  deleteRecoveryCodesByUserId(userId: string): Promise<void>;
+  /** Append one admin authn audit row (best-effort at the call site) (WP-C). */
+  createAdminAudit(record: AdminAuditRecord): Promise<void>;
+  /** The admin authn audit trail, newest-first, optionally scoped to a user (WP-C). */
+  listAdminAudit(options?: { limit?: number; userId?: string }): Promise<AdminAuditRecord[]>;
 };

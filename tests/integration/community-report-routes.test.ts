@@ -131,6 +131,32 @@ describe("community report routes", () => {
     expect(((await openQueue.json()) as ReportQueuePayload).entries).toEqual([]);
   });
 
+  it("rejects a second decision on an already-closed report", async () => {
+    const admin = await persona("01710000001", ["admin"]);
+    const member = await persona("01712345678");
+    const threadId = await createThreadFor(member.token, "Reported thread");
+
+    const created = await reportsRoute(
+      jsonRequest("POST", { targetType: "thread", targetId: threadId, reason: "spam" }, member.token, REPORTS_URL),
+    );
+    const report = (await created.json()) as { report: { id: string } };
+
+    const resolved = await resolveReportRoute(
+      jsonRequest("POST", { action: "resolve", note: "hidden" }, admin.token),
+      idContext(report.report.id),
+    );
+
+    expect(resolved.status).toBe(200);
+
+    const again = await resolveReportRoute(
+      jsonRequest("POST", { action: "dismiss" }, admin.token),
+      idContext(report.report.id),
+    );
+
+    expect(again.status).toBe(400);
+    expect(((await again.json()) as ErrorPayload).error.code).toBe("COMMUNITY_VALIDATION_FAILED");
+  });
+
   it("returns the same report on a duplicate report", async () => {
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);

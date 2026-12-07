@@ -1,0 +1,56 @@
+$kind: http-example
+name: The caller is authenticated but not permitted.
+request:
+  url: "{{baseUrl}}/api/episodes"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "researchItemId": "string",
+        "title": "string",
+        "narrationLanguage": "en",
+        "accessLevel": "members_only",
+        "videoProvider": "string",
+        "videoReference": "string",
+        "durationSeconds": 1779,
+        "discipline": "string",
+        "notesEn": "string",
+        "notesBn": "string",
+        "editorialBrief": "string",
+        "coverAssetId": "string",
+        "captionTracks": [
+          {
+            "language": "bn",
+            "assetId": "string",
+            "providerReference": "string"
+          },
+          {
+            "language": "en",
+            "assetId": "string",
+            "providerReference": "string"
+          }
+        ],
+        "status": "submitted"
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "AUTH_UNAUTHORIZED",
+          "message": "string"
+        }
+      }
+order: 4000

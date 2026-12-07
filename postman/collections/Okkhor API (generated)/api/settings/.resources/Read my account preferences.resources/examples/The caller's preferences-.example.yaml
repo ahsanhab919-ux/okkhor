@@ -1,0 +1,41 @@
+$kind: http-example
+name: The caller's preferences.
+request:
+  url: "{{baseUrl}}/api/settings"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "preferences": {
+          "userId": "string",
+          "theme": "light",
+          "fontScale": 20,
+          "emailDispatch": true,
+          "systemPush": true,
+          "weeklyRoundups": false,
+          "screenReaderOptimized": false,
+          "notifySecurity": false,
+          "notifyMembership": true,
+          "notifyContent": false,
+          "notifyCommunity": true,
+          "notifySessions": true,
+          "brandSound": false,
+          "updatedAt": "2002-07-02T04:46:11.766Z"
+        }
+      }
+order: 1000

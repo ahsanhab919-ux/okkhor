@@ -1,0 +1,29 @@
+$kind: http-example
+name: The verification code was sent.
+request:
+  url: "{{baseUrl}}/api/auth/verify-phone"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "phoneNumber": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "sent": false
+      }
+order: 1000

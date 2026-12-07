@@ -95,11 +95,25 @@ export function FeedbackForm({ initialEmail, labels = DEFAULT_LABELS }: { initia
     }
   }
 
+  const inputClass =
+    "w-full bg-surface-container border border-outline-variant/30 rounded-xl px-3.5 py-2.5 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary";
+  const labelClass = "block text-[11px] font-bold uppercase tracking-widest text-outline mb-1.5";
+  const statusClass =
+    statusTone === "error"
+      ? "rounded-xl bg-error/10 border border-error/30 px-4 py-2.5 text-xs text-error"
+      : statusTone === "success"
+        ? "rounded-xl bg-primary/10 border border-primary/30 px-4 py-2.5 text-xs text-primary"
+        : "text-sm text-on-surface-variant";
+
   return (
-    <form className="feedback-form" onSubmit={handleSubmit}>
-      <label className="feedback-form__field">
-        <span className="feedback-form__label">{labels.categoryLabel}</span>
+    <form
+      className="p-6 sm:p-8 rounded-3xl bg-surface-container border border-outline-variant/25 space-y-5 max-w-2xl"
+      onSubmit={handleSubmit}
+    >
+      <label className="block">
+        <span className={labelClass}>{labels.categoryLabel}</span>
         <select
+          className={inputClass}
           name="feedback-category"
           onChange={(event) => setCategory(event.target.value as FeedbackCategory)}
           value={category}
@@ -112,9 +126,10 @@ export function FeedbackForm({ initialEmail, labels = DEFAULT_LABELS }: { initia
         </select>
       </label>
 
-      <label className="feedback-form__field">
-        <span className="feedback-form__label">{labels.messageLabel}</span>
+      <label className="block">
+        <span className={labelClass}>{labels.messageLabel}</span>
         <textarea
+          className={`${inputClass} resize-y`}
           name="feedback-message"
           onChange={(event) => setMessage(event.target.value)}
           placeholder={labels.messagePlaceholder}
@@ -123,9 +138,10 @@ export function FeedbackForm({ initialEmail, labels = DEFAULT_LABELS }: { initia
         />
       </label>
 
-      <label className="feedback-form__field">
-        <span className="feedback-form__label">{labels.emailLabel}</span>
+      <label className="block">
+        <span className={labelClass}>{labels.emailLabel}</span>
         <input
+          className={inputClass}
           name="feedback-email"
           onChange={(event) => setEmail(event.target.value)}
           placeholder={labels.emailPlaceholder}
@@ -134,15 +150,19 @@ export function FeedbackForm({ initialEmail, labels = DEFAULT_LABELS }: { initia
         />
       </label>
 
-      <p className={`auth-status auth-status--${statusTone}`} role={statusTone === "error" ? "alert" : "status"}>
+      <p className={statusClass} role={statusTone === "error" ? "alert" : "status"}>
         {statusMessage}
       </p>
 
-      <div className="feedback-form__actions">
-        <button className="button button--primary" disabled={sending} type="submit">
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <button
+          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 disabled:opacity-60"
+          disabled={sending}
+          type="submit"
+        >
           {sending ? labels.sending : labels.send}
         </button>
-        <span className="feedback-form__note">{labels.note}</span>
+        <span className="text-xs text-on-surface-variant">{labels.note}</span>
       </div>
     </form>
   );

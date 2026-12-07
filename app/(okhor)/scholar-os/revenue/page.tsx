@@ -13,37 +13,6 @@ import { revenueLabels } from "../scholar-os-copy";
 
 export const dynamic = "force-dynamic";
 
-function buildMonthlyBuckets(portfolio: ScholarOsRevenuePortfolioItem[]) {
-  const now = new Date();
-  const buckets: { key: string; label: string; count: number }[] = [];
-
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
-    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-    const label =
-      offset === 0
-        ? "Now"
-        : date.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-    buckets.push({ key, label, count: 0 });
-  }
-
-  const bucketByKey = new Map(buckets.map((b) => [b.key, b]));
-  for (const item of portfolio) {
-    const monthKey = item.publishedAt.slice(0, 7);
-    const bucket = bucketByKey.get(monthKey);
-    if (bucket) {
-      bucket.count += 1;
-    }
-  }
-
-  const maxCount = Math.max(1, ...buckets.map((b) => b.count));
-  return buckets.map((bucket) => ({
-    label: bucket.label,
-    count: bucket.count,
-    pct: bucket.count > 0 ? Math.max(12, Math.round((bucket.count / maxCount) * 100)) : 4,
-  }));
-}
-
 /**
  * The Monetization Command Center screen (`ADR-010`). Displays real BDT settled/pending inflows
  * from `payments` (for administrators) alongside the scholar's published research portfolio.
@@ -81,12 +50,10 @@ export default async function RevenueScreenPage() {
     publishedAt: item.publishedAt ?? item.updatedAt,
   }));
 
-  const monthlyBars = buildMonthlyBuckets(portfolio);
-
   return (
     <ScholarOsRevenueScreen
+      generatedAt={new Date().toISOString()}
       labels={revenueLabels(locale)}
-      monthlyBars={monthlyBars}
       pendingBdt={pendingBdt}
       portfolio={portfolio}
       settledBdt={settledBdt}

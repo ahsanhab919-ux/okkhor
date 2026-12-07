@@ -1,0 +1,14 @@
+$kind: http-request
+description: Revokes one of the caller's own sessions (the whole family). A session that is unknown or owned by another member both return 404 (`AUTH_SESSION_NOT_FOUND`), so the endpoint cannot probe for foreign ids. No cookies are written.
+url: "{{baseUrl}}/api/auth/sessions/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Revoke one of the caller's sessions.resources/examples
+order: 2000

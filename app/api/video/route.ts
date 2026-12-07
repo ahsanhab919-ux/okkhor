@@ -25,10 +25,10 @@ export async function POST(request: NextRequest) {
     return videoJson({ production }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return videoErrorResponse(error);
+    return videoErrorResponse(error, request);
   }
 }
 
@@ -45,9 +45,9 @@ export async function PATCH(request: NextRequest) {
     return videoJson({ production });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return videoErrorResponse(error);
+    return videoErrorResponse(error, request);
   }
 }

@@ -1,0 +1,55 @@
+$kind: http-request
+description: "Creates the caller's application as a `draft` or, when `status: submitted`, validates and submits it. There is one application per user; a second create is a 409."
+url: "{{baseUrl}}/api/verification/application"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "string",
+      "degrees": [
+        {
+          "degreeType": "string",
+          "institution": "string",
+          "year": "string",
+          "evidenceUrl": "string"
+        },
+        {
+          "degreeType": "string",
+          "institution": "string",
+          "year": "string",
+          "evidenceUrl": "string"
+        }
+      ],
+      "affiliations": [
+        {
+          "role": "string",
+          "organization": "string",
+          "since": "string",
+          "evidenceUrl": "string"
+        },
+        {
+          "role": "string",
+          "organization": "string",
+          "since": "string",
+          "evidenceUrl": "string"
+        }
+      ],
+      "portfolio": "string",
+      "specializations": [
+        "string",
+        "string"
+      ],
+      "languages": [
+        "string",
+        "string"
+      ],
+      "status": "submitted",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Create my verification application.resources/examples
+order: 2000

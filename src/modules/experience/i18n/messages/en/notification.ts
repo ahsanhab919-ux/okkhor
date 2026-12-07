@@ -63,6 +63,27 @@ export const notificationMessages = {
   "notification.weekly_roundup.title": "Your weekly roundup",
   "notification.weekly_roundup.body":
     "{published} new items, {community} community posts, and {sessions} sessions this week.",
+
+  // security_new_device / security_password_changed / security_reset_requested — account security
+  // (`app/api/security/notify-producers.ts`). Transactional (`D9`); the device name rides as `params`.
+  "notification.security_new_device.title": "New sign-in to your account",
+  "notification.security_new_device.body":
+    'Your account was accessed from a new device ({deviceName}). If this was you, no action is needed; otherwise change your password now.',
+  "notification.security_password_changed.title": "Your password was changed",
+  "notification.security_password_changed.body":
+    "Your Okkhor password was changed and your other sessions were signed out. If this wasn't you, reset your password immediately.",
+  "notification.security_reset_requested.title": "Password reset requested",
+  "notification.security_reset_requested.body":
+    "A password reset was requested for your account. If this wasn't you, you can safely ignore this message.",
+
+  // membership_activated / membership_expiring — membership lifecycle
+  // (`app/api/membership/notify-producers.ts`). The plan label and the renewal date ride as `params`.
+  "notification.membership_activated.title": "Your membership is active",
+  "notification.membership_activated.body":
+    "Your {planLabel} membership is now active. Enjoy the full archive.",
+  "notification.membership_expiring.title": "Your membership is expiring soon",
+  "notification.membership_expiring.body":
+    "Your archive access ends on {accessEndsAt}. Renew to keep watching without interruption.",
 } as const;
 
 export type NotificationKey = keyof typeof notificationMessages;

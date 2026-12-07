@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { notifyNewDeviceSignIn } from "@/app/api/security/notify-producers";
 import {
   authErrorResponse,
   authJson,
@@ -16,6 +17,8 @@ import {
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE, STEPUP_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
+import { resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
 
@@ -46,7 +49,14 @@ export async function POST(request: NextRequest) {
       const result = await confirmLoginStepUp(
         stepUpToken,
         body as Parameters<typeof confirmLoginStepUp>[1],
-        { deviceHash: deviceToken ? hashDeviceId(deviceToken) : undefined },
+        {
+          deviceHash: deviceToken ? hashDeviceId(deviceToken) : undefined,
+          deviceContext: {
+            userAgent: request.headers.get("user-agent"),
+            lastIp: getClientIdentifier(request),
+          },
+          resolveDeviceLimit: resolveDeviceLimitForUser,
+        },
       );
 
       const response = authJson({
@@ -65,13 +75,20 @@ export async function POST(request: NextRequest) {
         setDeviceCookie(response, result.deviceToken);
       }
 
+      if (result.deviceCreated && result.user) {
+        await notifyNewDeviceSignIn(result.user.id, {
+          deviceId: result.deviceId ?? "",
+          deviceName: classifyDevice(request.headers.get("user-agent")).suggestedName,
+        });
+      }
+
       return response;
     } catch (error) {
       if (error instanceof AuthError && error.code === "AUTH_VERIFICATION_INVALID") {
         const burned = await recordLoginStepUpFailure(stepUpToken);
 
         if (burned) {
-          const response = authErrorResponse(error);
+          const response = authErrorResponse(error, request);
           clearStepUpCookie(response);
           return response;
         }
@@ -80,6 +97,6 @@ export async function POST(request: NextRequest) {
       throw error;
     }
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

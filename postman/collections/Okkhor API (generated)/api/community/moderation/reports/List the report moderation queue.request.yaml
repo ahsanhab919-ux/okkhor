@@ -1,0 +1,18 @@
+$kind: http-request
+description: Open reports by default, newest first, each paired with the reported content. Staff/administrator only; a non-moderator receives 403.
+url: "{{baseUrl}}/api/community/moderation/reports?limit=5899&status=resolved"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of items to return.
+  - key: status
+    value: resolved
+    disabled: false
+    description: Report status filter. Defaults to `open`.
+settings: {}
+examples: ./.resources/List the report moderation queue.resources/examples
+order: 1000

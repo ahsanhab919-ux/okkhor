@@ -46,16 +46,24 @@ the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this
 locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
 (it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
 
-### Plain-Docker PostgreSQL (alternative)
+### Supabase is used as PostgreSQL only
 
-A bare `postgres:17-alpine` container is an optional alternative DB host (database `okkhor`, user
-`postgres`, password `postgres`). Start it ad hoc:
+The application treats Supabase as its **PostgreSQL host** — nothing more. Every module reads the
+database over the standard `pg` driver through the single `DATABASE_URL` connection string
+(`MIGRATION_DATABASE_URL` for DDL), and no repository imports the Supabase JS client or PostgREST.
+Supabase **Auth**, **PostgREST**, **Storage** and **Realtime** are deliberately unused: identity is
+a first-class in-app module (email-first, custom sessions), authorization lives in the application
+layer (`ADR-011`) with RLS as defence-in-depth, and the runtime connects as the `okkhor_app` role
+while migrations use the owner role. So "moving to Supabase" is an environment change only — point
+`DATABASE_URL` (and `MIGRATION_DATABASE_URL`) at the hosted instance and set `DB_SSL=true`; no
+repository code changes.
 
-- start: `docker run -d --name okkhor-postgres -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=okkhor postgres:17-alpine`
+### Other PostgreSQL hosts
 
-Point `DATABASE_URL` at `postgres://postgres:postgres@localhost:5432/okkhor` to use it. The
-application and the `tests/postgres` suite are `DATABASE_URL`-agnostic, so switching between the
-Supabase stack and this container needs no code or test change.
+The local Supabase stack above is the default development database. The application and the
+`tests/postgres` suite are `DATABASE_URL`-agnostic, so they can also run against any other PG 17
+host (for example a plain Docker Postgres container) by pointing `DATABASE_URL` at it — no code or
+test change is needed.
 
 ## Local Redis
 
@@ -355,7 +363,6 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - PostgreSQL connection string for migrations and runtime queries
 - local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
-- alternative plain-Docker Postgres: `postgres://postgres:postgres@localhost:5432/okkhor`
 
 ### `DB_POOL_MAX`
 
@@ -449,6 +456,49 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - how long a single email send may run before it is aborted
 - default: `10000`
+
+### Notification categories & member preferences (WP3)
+
+The Account & Identity Hub's Notifications work package
+([account-identity-hub-design.md](archive/superpowers/specs/2026-12-05-account-identity-hub-design.md) §5)
+added notification **categories** and per-category **member preferences**. These are data/behaviour,
+not new environment variables — **no new migration variable is required**: the `notifications.category`
+column, its index, and the five `member_preferences.notify_*` columns all shipped in
+`20261205160000_account_identity_hub.cjs` (see
+[notifications-slice.md](architecture/notifications-slice.md) §16).
+
+**Categories** (`NotificationCategory`, derived from the notification's `type` by the single
+`categoryForType` mapping):
+
+| Category | Transactional? | Muted by |
+| --- | --- | --- |
+| `security` | **yes — never muted** (`D9`) | nothing |
+| `membership` | no | `notifyMembership` |
+| `content` | no | `notifyContent` |
+| `community` | no | `notifyCommunity` |
+| `sessions` | no | `notifySessions` |
+| `announcement` | yes — operator-authored, never muted | nothing |
+
+**Member preferences** (each on `member_preferences`, `boolean not null default true`, edited through
+`PATCH /api/settings`):
+
+| Column | TS field | Default | Consulted? |
+| --- | --- | --- | --- |
+| `notify_security` | `notifySecurity` | `true` | never (security is transactional) |
+| `notify_membership` | `notifyMembership` | `true` | yes |
+| `notify_content` | `notifyContent` | `true` | yes |
+| `notify_community` | `notifyCommunity` | `true` | yes |
+| `notify_sessions` | `notifySessions` | `true` | yes |
+
+Each toggle is compared `=== false`, so an absent field fails **open**, and the delivery gate
+(`app/api/notification-preferences.ts`) fails open on a preferences-read error. `systemPush` and
+`emailDispatch` continue to apply to every category as before.
+
+**Expiry reminder window.** `EXPIRY_REMINDER_DAYS` (a constant in
+`app/api/membership/notify-producers.ts`, **default `3`**) sets how many days before access ends the
+daily `membership-expiring` job reminds a member. It is **not** an environment variable; change the
+constant to tune it. The job is the **in-process** recurring runner (`OPERATIONAL_SCHEDULER_ENABLED`
+gates it), not pg_cron.
 
 ### `OPERATIONAL_SCHEDULER_ENABLED`
 

@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkHibpRange,
   HIBP_RANGE_BASE,
-  HIBP_TIMEOUT_MS,
   HIBP_USER_AGENT,
 } from "@/src/modules/identity/infrastructure/password-breach-hibp";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
 
 function sha1Hex(value: string) {
   return createHash("sha1").update(value).digest("hex").toUpperCase();
@@ -20,6 +22,8 @@ const PREFIX = SHA1.slice(0, 5);
 const SUFFIX = SHA1.slice(5);
 
 afterEach(() => {
+  resetBreakers();
+  resetBulkheads();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -66,7 +70,7 @@ describe("checkHibpRange", () => {
     await expect(checkHibpRange(PASSWORD)).rejects.toThrow(/offline/);
   });
 
-  it("aborts and rejects when the request outlives the timeout", async () => {
+  it("rejects when the request outlives the resilience timeout", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
       "fetch",
@@ -79,8 +83,8 @@ describe("checkHibpRange", () => {
     );
 
     const pending = checkHibpRange(PASSWORD);
-    const assertion = expect(pending).rejects.toThrow(/Aborted/);
-    await vi.advanceTimersByTimeAsync(HIBP_TIMEOUT_MS + 1);
+    const assertion = expect(pending).rejects.toThrow(/exceeded its timeout/i);
+    await vi.advanceTimersByTimeAsync(DEPENDENCY_POLICIES.hibp.timeoutMs + 1);
     await assertion;
   });
 });

@@ -1,0 +1,40 @@
+$kind: http-example
+name: The updated announcement.
+request:
+  url: "{{baseUrl}}/api/communications"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "string",
+        "status": "published"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "announcement": {
+          "id": "string",
+          "title": "string",
+          "body": "string",
+          "segment": "all",
+          "channel": "in_app",
+          "status": "draft",
+          "createdBy": "string",
+          "createdAt": "1995-12-26T20:57:52.496Z",
+          "updatedAt": "1958-02-08T18:57:33.295Z"
+        }
+      }
+order: 1000

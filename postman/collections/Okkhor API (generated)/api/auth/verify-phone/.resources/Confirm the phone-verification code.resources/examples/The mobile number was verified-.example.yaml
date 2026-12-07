@@ -1,0 +1,46 @@
+$kind: http-example
+name: The mobile number was verified.
+request:
+  url: "{{baseUrl}}/api/auth/verify-phone/confirm"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "476186"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "string",
+          "email": "VpL60Ycs@TWtuRsiSyDOjSXSeEXxRsFRArXfWEo.vt",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "scholar",
+            "learner"
+          ],
+          "createdAt": "1996-02-28T05:51:19.945Z",
+          "updatedAt": "2009-11-03T07:14:40.131Z",
+          "passwordUpdatedAt": "1985-04-05T17:34:06.638Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "1967-03-27T21:20:04.412Z",
+          "emailVerifiedAt": "2008-04-18T21:42:57.440Z",
+          "phoneVerifiedAt": "1950-11-16T08:28:27.588Z"
+        }
+      }
+order: 1000

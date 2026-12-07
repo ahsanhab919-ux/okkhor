@@ -1,12 +1,7 @@
 import type { NotificationChannel } from "@/src/modules/platform/domain/notification-types";
-
-const DEFAULT_TIMEOUT_MS = 10000;
-
-function resolveTimeoutMs(): number {
-  const raw = Number.parseInt(process.env.NOTIFICATION_SMS_TIMEOUT_MS ?? "", 10);
-
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_MS;
-}
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
 
 function buildRequestBody(message: { destination: { phoneNumber?: string }; body: string }) {
   const sender = process.env.NOTIFICATION_SMS_SENDER;
@@ -19,7 +14,8 @@ function buildRequestBody(message: { destination: { phoneNumber?: string }; body
 }
 
 /**
- * The SMS channel: it POSTs a small JSON body to the configured HTTPS gateway, mirroring
+ * The SMS channel: it POSTs a small JSON body to the configured HTTPS gateway as a resilience
+ * command (`withResilience` owns the timeout, breaker, and bulkhead), mirroring
  * `gemini-summary-provider.ts` (no vendor SDK, no new dependency). A missing URL, a rejected
  * request, or a timeout throws — the caller isolates and logs the failure
  * (`password-reset-delivery-slice.md` §9).
@@ -39,35 +35,29 @@ export function createSmsNotificationChannel(): NotificationChannel {
       }
 
       const apiKey = process.env.NOTIFICATION_SMS_API_KEY;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
 
-      try {
+      const outcome = await withResilience(DEPENDENCY_POLICIES.sms, async (signal) => {
         const response = await fetch(url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
           },
-          signal: controller.signal,
+          signal,
           body: JSON.stringify(buildRequestBody(message)),
         });
 
         if (!response.ok) {
-          throw new Error(`The SMS gateway rejected the request (${response.status}).`);
+          throw new DependencyRejected(`The SMS gateway rejected the request (${response.status}).`);
         }
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error("The SMS gateway timed out.");
-        }
+      });
 
-        if (error instanceof Error) {
-          throw error;
-        }
-
-        throw new Error("The SMS gateway could not be reached.");
-      } finally {
-        clearTimeout(timer);
+      if (!outcome.ok) {
+        throw new Error(
+          outcome.reason === "timeout"
+            ? "The SMS gateway timed out."
+            : (outcome.detail ?? "The SMS gateway could not be reached."),
+        );
       }
     },
   };

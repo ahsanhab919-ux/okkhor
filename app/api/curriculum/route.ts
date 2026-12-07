@@ -25,10 +25,10 @@ export async function POST(request: NextRequest) {
     return curriculumJson({ unit }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return curriculumErrorResponse(error);
+    return curriculumErrorResponse(error, request);
   }
 }
 
@@ -45,9 +45,9 @@ export async function PATCH(request: NextRequest) {
     return curriculumJson({ unit });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return curriculumErrorResponse(error);
+    return curriculumErrorResponse(error, request);
   }
 }

@@ -1,0 +1,23 @@
+$kind: http-request
+description: "Publisher decision: claim (`under_review`), publish (`published`), or send back (`changes_requested`). Publishing enforces the playable-video and editorial invariants."
+url: "{{baseUrl}}/api/episodes/reviews/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "under_review",
+      "reviewNote": "string",
+      "updatedAt": "string"
+    }
+settings: {}
+examples: ./.resources/Review an episode.resources/examples
+order: 2000

@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrator only. Lists the preparation actions recorded against one event, named by the required `eventId` query parameter.
+url: "{{baseUrl}}/api/operational-calendar/actions?eventId=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: eventId
+    value: string
+    disabled: false
+    description: (Required) The calendar event whose actions to list.
+settings: {}
+examples: ./.resources/List preparation actions for an event.resources/examples
+order: 1000

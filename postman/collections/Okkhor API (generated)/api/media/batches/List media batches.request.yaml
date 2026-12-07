@@ -1,0 +1,9 @@
+$kind: http-request
+description: Administrators only. Every batch, newest-created first, each with its asset counts.
+url: "{{baseUrl}}/api/media/batches"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List media batches.resources/examples
+order: 1000

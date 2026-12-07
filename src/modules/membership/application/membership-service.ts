@@ -8,10 +8,13 @@ import { checkoutSchema } from "../domain/membership-schemas";
 import type {
   MembershipActor,
   MembershipPayment,
+  MembershipPaymentStatus,
   MembershipState,
 } from "../domain/membership-types";
 import type { NormalizedEvent, PaymentProvider } from "../domain/payment-provider";
 import { getMembershipRepository } from "../infrastructure/membership-repository";
+import { logPaymentEvent } from "../infrastructure/payment-log";
+import { getPaymentProvider } from "../infrastructure/providers/payment-provider-selector";
 
 function parseInput<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -98,6 +101,9 @@ export async function startCheckout(
     customer: context.customer,
   });
 
+  // Persist the gateway's own id so a later refund can address the payment at the provider.
+  await getMembershipRepository().setGatewayPaymentId(paymentId, checkout.gatewayPaymentId);
+
   return { paymentId, providerReference, redirectUrl: checkout.url };
 }
 
@@ -110,6 +116,11 @@ export type ActivationOutcome = {
  * payment already `confirmed` short-circuits, so a replayed webhook never moves the access window.
  * An unknown reference is reported as `ignored` (the route answers 200 so the provider stops
  * retrying). A confirmed event whose amount differs from the payment is refused.
+ *
+ * The confirmation, the entitlement write, and the outbox event run as one transaction with a
+ * conditional one-row update as the guard, so two concurrent deliveries of one event cannot both
+ * activate (the loser returns `already_confirmed` and writes nothing) and a crash can never leave a
+ * confirmed payment without access.
  */
 export async function activateFromProviderEvent(
   providerName: string,
@@ -124,6 +135,11 @@ export async function activateFromProviderEvent(
 
   if (payment.status === "confirmed") {
     return { status: "already_confirmed" };
+  }
+
+  // A refunded payment is terminal: a late or replayed webhook must not re-grant access.
+  if (payment.status === "refunded") {
+    return { status: "ignored" };
   }
 
   if (event.status !== "confirmed") {
@@ -155,28 +171,60 @@ export async function activateFromProviderEvent(
     );
   }
 
-  const existing = await repository.getMembership(payment.userId);
   const now = new Date();
-  // An active membership is extended from its current end; otherwise the window starts now.
-  const stillActive =
-    existing && !existing.revokedAt && new Date(existing.accessEndsAt).getTime() > now.getTime();
-  const window = computeAccessWindow(stillActive ? new Date(existing.accessEndsAt) : now, termDays);
   const confirmedAt = now.toISOString();
 
-  await repository.updatePayment({
-    ...payment,
-    status: "confirmed",
-    confirmedAt,
-    accessAppliedAt: confirmedAt,
-    updatedAt: confirmedAt,
-  });
+  // Confirmation, entitlement, and the outbox event commit as one unit of work, and the window is
+  // computed from the member's window *inside* that transaction (under a per-member lock). A crash
+  // can no longer strand a confirmed payment without access, two concurrent renewals each extend
+  // from the other's committed result instead of one overwriting the other's term (`P1`), and the
+  // conditional update keeps a concurrent duplicate delivery from double-activating.
+  const activated = await repository.activatePayment(
+    {
+      ...payment,
+      status: "confirmed",
+      confirmedAt,
+      accessAppliedAt: confirmedAt,
+      gatewayTrxId: event.gatewayTrxId ?? payment.gatewayTrxId,
+      updatedAt: confirmedAt,
+    },
+    (existing, appliedAt) => {
+      // An active membership is extended from its current end; otherwise the window starts now.
+      const stillActive =
+        existing &&
+        !existing.revokedAt &&
+        new Date(existing.accessEndsAt).getTime() > new Date(appliedAt).getTime();
+      const window = computeAccessWindow(
+        stillActive ? new Date(existing.accessEndsAt) : new Date(appliedAt),
+        termDays,
+      );
 
-  await repository.upsertMembership({
-    userId: payment.userId,
-    accessStartsAt: window.startsAt,
-    accessEndsAt: window.endsAt,
-    updatedAt: confirmedAt,
-  });
+      return {
+        record: {
+          userId: payment.userId,
+          accessStartsAt: window.startsAt,
+          accessEndsAt: window.endsAt,
+          tier: plan?.tier,
+          planCode: payment.planCode,
+          updatedAt: appliedAt,
+        },
+        event: {
+          type: "membership.activated",
+          payload: {
+            userId: payment.userId,
+            planLabel: payment.planCode ?? "archive",
+            accessEndsAt: window.endsAt,
+            planCode: payment.planCode,
+          },
+          dedupeKey: `membership_activated:${payment.userId}:${window.endsAt}`,
+        },
+      };
+    },
+  );
+
+  if (!activated) {
+    return { status: "already_confirmed" };
+  }
 
   return { status: "activated" };
 }
@@ -194,13 +242,118 @@ export async function getMembershipState(userId: string): Promise<MembershipStat
       status: "revoked",
       accessStartsAt: record.accessStartsAt,
       accessEndsAt: record.accessEndsAt,
+      tier: record.tier,
+      planCode: record.planCode,
     };
   }
 
   return {
-    status:
-      new Date(record.accessEndsAt).getTime() > Date.now() ? "active" : "expired",
+    status: new Date(record.accessEndsAt).getTime() > Date.now() ? "active" : "expired",
     accessStartsAt: record.accessStartsAt,
     accessEndsAt: record.accessEndsAt,
+    tier: record.tier,
+    planCode: record.planCode,
+    renewalAt: record.accessEndsAt,
   };
+}
+
+/** Guards the admin-only membership operator surfaces. */
+function requireAdmin(actor: MembershipActor): void {
+  if (!actor.roles?.includes("admin")) {
+    throw new MembershipError("Administrator access is required.", "MEMBERSHIP_FORBIDDEN", 403);
+  }
+}
+
+/**
+ * The admin-only membership-payment ledger, most recent first. Read-only: the operator surface
+ * lists every payment regardless of status so a refund can be issued deliberately.
+ */
+export async function listMembershipPayments(
+  actor: MembershipActor,
+  options: { limit?: number; status?: MembershipPaymentStatus } = {},
+): Promise<MembershipPayment[]> {
+  requireAdmin(actor);
+
+  return getMembershipRepository().listPayments({
+    limit: options.limit ?? 100,
+    status: options.status,
+  });
+}
+
+/**
+ * Admin-initiated refund of a confirmed payment. There is no member-facing flow and no policy
+ * classifier: Bangladesh has no refund-policy framework, so the operator decides deliberately and
+ * the gateway records the reason. `revokeAccess` additionally ends the member's access window.
+ */
+export async function refundMembershipPayment(
+  actor: MembershipActor,
+  paymentId: string,
+  options: { reason: string; revokeAccess: boolean },
+  deps: { provider?: PaymentProvider } = {},
+): Promise<MembershipPayment> {
+  requireAdmin(actor);
+  const repository = getMembershipRepository();
+  const payment = await repository.getPaymentById(paymentId);
+
+  if (!payment) {
+    throw new MembershipError("The payment does not exist.", "MEMBERSHIP_NOT_FOUND", 404);
+  }
+
+  if (payment.status !== "confirmed" || !payment.gatewayPaymentId || !payment.providerReference) {
+    throw new MembershipError(
+      "Only a confirmed payment with a gateway id can be refunded.",
+      "MEMBERSHIP_VALIDATION_FAILED",
+      400,
+    );
+  }
+
+  const provider = deps.provider ?? getPaymentProvider(payment.provider);
+
+  if (!provider.refund) {
+    throw new MembershipError(
+      "The payment provider does not support refunds.",
+      "MEMBERSHIP_PROVIDER_INVALID",
+      400,
+    );
+  }
+
+  logPaymentEvent("refund_requested", {
+    provider: payment.provider,
+    providerReference: payment.providerReference,
+    gatewayPaymentId: payment.gatewayPaymentId,
+    outcome: "requested",
+  });
+
+  const result = await provider.refund({
+    gatewayPaymentId: payment.gatewayPaymentId,
+    gatewayTrxId: payment.gatewayTrxId ?? "",
+    providerReference: payment.providerReference,
+    amountMinor: payment.amountMinor,
+    currency: payment.currency,
+    reason: options.reason,
+  });
+
+  const at = new Date().toISOString();
+  const refunded: MembershipPayment = {
+    ...payment,
+    status: "refunded",
+    refundedAt: at,
+    refundReference: result.refundReference,
+    updatedAt: at,
+  };
+
+  await repository.updatePayment(refunded);
+
+  if (options.revokeAccess) {
+    await repository.setMembershipRevoked(payment.userId, at);
+  }
+
+  logPaymentEvent("refund_settled", {
+    provider: payment.provider,
+    providerReference: payment.providerReference,
+    gatewayPaymentId: payment.gatewayPaymentId,
+    outcome: "refunded",
+  });
+
+  return refunded;
 }

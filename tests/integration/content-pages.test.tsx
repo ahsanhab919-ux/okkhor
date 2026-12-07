@@ -4,26 +4,41 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import ContentDetailPage from "@/app/content/[id]/page";
+import ContentDetailPage from "@/app/(okhor)/content/[id]/page";
 import ContentListPage from "@/app/content/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
+import { t } from "@/src/modules/experience/i18n";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
+const cookieState = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  locale: undefined as string | undefined,
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
+    get: (name: string) => {
+      if (name === "okkhor_locale") {
+        return cookieState.locale ? { name, value: cookieState.locale } : undefined;
+      }
+
+      return cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined;
+    },
   }),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/content/a",
+  permanentRedirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -48,30 +63,22 @@ describe("content pages", () => {
   beforeEach(() => {
     resetContentStoreForTesting();
     resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
+    cookieState.locale = undefined;
   });
 
-  it("renders the list page with published items fetched on the server", async () => {
-    await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
-
-    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("heading", { name: /The Knowledge/i })).toBeInTheDocument();
-    expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
-  });
-
-  it("links to the next page of archives when more items exist", async () => {
-    const items = Array.from({ length: 21 }, (_, index) =>
-      publishedItem({
-        id: `item-${index}`,
-        publishedAt: `2026-02-${String(index + 1).padStart(2, "0")}T00:00:00.000Z`,
-      }),
+  it("redirects the consolidated /content catalogue to /archive", async () => {
+    await expect(ContentListPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      "NEXT_REDIRECT:/archive",
     );
-    await Promise.all(items.map((item) => getMemoryContentRepository().createItem(item)));
+  });
 
-    await renderServer(ContentListPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("link", { name: /Load More Archives/i })).toBeInTheDocument();
+  it("forwards the old tag and cursor search params to /archive", async () => {
+    await expect(
+      ContentListPage({ searchParams: Promise.resolve({ tag: "climate", cursor: "abc" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/archive?tag=climate&cursor=abc");
   });
 
   it("renders title, abstract, and Bangla summary on the detail page", async () => {
@@ -90,6 +97,25 @@ describe("content pages", () => {
     await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
 
     expect(screen.getByRole("link", { name: /Sign in to save/i })).toBeInTheDocument();
+  });
+
+  it("renders the research item inside the okhor shell, without the legacy public top nav", async () => {
+    await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
+
+    const { container } = await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+
+    expect(container.querySelector(".public-nav")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Sediment cores reveal rapid shifts" })).toBeInTheDocument();
+  });
+
+  it("renders the detail page's copy in Bangla for the bn locale", async () => {
+    cookieState.locale = "bn";
+    await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
+
+    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+
+    expect(screen.getByRole("heading", { name: t("bn", "content.detail.overview") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("en", "content.detail.overview") })).toBeNull();
   });
 
   it("calls notFound for an unpublished or unknown id", async () => {

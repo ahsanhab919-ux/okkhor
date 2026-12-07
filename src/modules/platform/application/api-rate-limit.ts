@@ -1,0 +1,70 @@
+// src/modules/platform/application/api-rate-limit.ts
+import { createHash } from "node:crypto";
+
+import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemeral-store";
+
+/**
+ * The general (non-auth) API rate limiter — the fine layer of the two-layer edge throttle (hybrid spec
+ * §6.6, D7). The coarse per-IP layer is Cloudflare; this is the per-user/per-route layer that lives at
+ * the origin because the `redis` client is Node-only.
+ *
+ * Every scope is `degrade`, not `fail-closed`: ADR-005 says losing the ephemeral store must degrade
+ * behaviour rather than deny it, and this surface guards ordinary traffic (unlike the authentication
+ * scopes in `auth-rate-limit.ts`, which stay `fail-closed` per audit L5).
+ */
+export const API_RATE_LIMITS = {
+  read: { keyPrefix: "okkhor:ratelimit:api:read", limit: 600, windowSeconds: 60, onStoreFailure: "degrade" },
+  write: { keyPrefix: "okkhor:ratelimit:api:write", limit: 120, windowSeconds: 60, onStoreFailure: "degrade" },
+  search: { keyPrefix: "okkhor:ratelimit:api:search", limit: 120, windowSeconds: 60, onStoreFailure: "degrade" },
+  upload: { keyPrefix: "okkhor:ratelimit:api:upload", limit: 30, windowSeconds: 60, onStoreFailure: "degrade" },
+  report: { keyPrefix: "okkhor:ratelimit:api:report", limit: 20, windowSeconds: 3600, onStoreFailure: "degrade" },
+} as const;
+
+export type ApiRateLimitScope = keyof typeof API_RATE_LIMITS;
+
+/**
+ * The throttle failure, shaped to satisfy `DomainErrorLike` (`code`/`message`/`status`) so a route maps
+ * it through `apiErrorResponse` exactly like every module error.
+ */
+export class RateLimitError extends Error {
+  readonly code = "RATE_LIMITED";
+  readonly status = 429;
+
+  constructor(message = "Too many requests. Please try again later.") {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
+/** Identifiers are hashed before they reach a key, so a raw user id never appears in the keyspace (ADR-005). */
+function buildKey(keyPrefix: string, identifier: string) {
+  const digest = createHash("sha256").update(identifier).digest("hex");
+
+  return `${keyPrefix}:${digest}`;
+}
+
+/**
+ * Counts one request for the scope against the identifier's budget and throws a 429 when it is spent.
+ * A store outage is swallowed (`degrade`), so Redis loss never turns into an API outage.
+ */
+export async function enforceApiRateLimit(scope: ApiRateLimitScope, identifier: string) {
+  const rule = API_RATE_LIMITS[scope];
+
+  let count: number;
+
+  try {
+    count = await getEphemeralStore().increment(buildKey(rule.keyPrefix, identifier), rule.windowSeconds);
+  } catch (error) {
+    if ((rule.onStoreFailure as "degrade" | "fail-closed") === "fail-closed") {
+      console.error(`[api] Rate-limit store unavailable for the ${scope} scope.`, error);
+
+      throw new RateLimitError();
+    }
+
+    return;
+  }
+
+  if (count > rule.limit) {
+    throw new RateLimitError();
+  }
+}

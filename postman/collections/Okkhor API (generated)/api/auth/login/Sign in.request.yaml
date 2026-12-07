@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Verifies the email/password and returns one of several 200 shapes. A full sign-in returns `status: authenticated` and sets the session and device cookies. A member on an unrecognised device returns `step_up_required` and sets the short-lived `okkhor_stepup` handle cookie instead of a session. An administrator returns `totp_required`, or `totp_enroll_required` (carrying the fresh secret and `otpauth://` URI) on a first sign-in, setting the distinct `okkhor_admin_totp` handle cookie. Public."
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "L35npaIk-pezw@JPMApUuzdpnapjYBlyFJxEUibUJtP.dsny",
+      "password": "string"
+    }
+settings: {}
+examples: ./.resources/Sign in.resources/examples
+order: 1000

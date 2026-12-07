@@ -1,7 +1,10 @@
 import type {
+  AdminAuditRecord,
   AuthRepository,
   AuthSessionRecord,
   AuthStore,
+  RecoveryCodeRecord,
+  TotpCredentialRecord,
   UserRecord,
   VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
@@ -18,6 +21,9 @@ function createStore(): AuthStore {
     sessionsById: new Map(),
     verificationCodeById: new Map(),
     devicesById: new Map(),
+    totpCredentialsByUserId: new Map(),
+    recoveryCodesByUserId: new Map(),
+    adminAudit: [],
   };
 }
 
@@ -129,8 +135,19 @@ function createMemoryAuthRepository(): AuthRepository {
         (device) => device.userId === userId && device.deviceHash === deviceHash,
       ),
     getDeviceById: async (id) => store.devicesById.get(id),
+    listDevicesByUserId: async (userId) =>
+      Array.from(store.devicesById.values())
+        .filter((device) => device.userId === userId)
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)),
     createDevice: async (record) => {
       store.devicesById.set(record.id, { ...record });
+    },
+    setDeviceName: async (id, name) => {
+      const device = store.devicesById.get(id);
+
+      if (device) {
+        device.deviceName = name;
+      }
     },
     touchDevice: async (id, lastSeenAt) => {
       const device = store.devicesById.get(id);
@@ -169,6 +186,84 @@ function createMemoryAuthRepository(): AuthRepository {
     },
     async updateVerificationCode(record) {
       getAuthStore().verificationCodeById.set(record.id, record);
+    },
+    async applyPasswordReset(commit) {
+      // No `await` between the reads and writes below, so the memory store applies the reset
+      // atomically the way the postgres transaction does (`WP-C confirmPasswordReset`).
+      const store = getAuthStore();
+      const user = store.usersById.get(commit.userId);
+
+      if (user) {
+        user.passwordHash = commit.passwordHash;
+        user.passwordUpdatedAt = commit.passwordUpdatedAt;
+        user.updatedAt = commit.passwordUpdatedAt;
+      }
+
+      const code = store.verificationCodeById.get(commit.resetCodeId);
+
+      if (code && !code.usedAt) {
+        code.usedAt = commit.resetCodeUsedAt;
+      }
+
+      for (const session of store.sessionsById.values()) {
+        if (session.userId === commit.userId && !session.revokedAt) {
+          session.revokedAt = commit.resetCodeUsedAt;
+          session.revokeReason = commit.revokeReason;
+        }
+      }
+
+      for (const [id, device] of store.devicesById.entries()) {
+        if (device.userId === commit.userId) {
+          store.devicesById.delete(id);
+        }
+      }
+    },
+    async getTotpCredential(userId) {
+      const credential = getAuthStore().totpCredentialsByUserId.get(userId);
+
+      return credential ? { ...credential } : undefined;
+    },
+    async upsertTotpCredential(record) {
+      getAuthStore().totpCredentialsByUserId.set(record.userId, { ...record });
+    },
+    async getRecoveryCodesByUserId(userId) {
+      return [...(getAuthStore().recoveryCodesByUserId.get(userId) ?? [])];
+    },
+    async createRecoveryCodes(records) {
+      const store = getAuthStore();
+
+      for (const record of records) {
+        const existing = store.recoveryCodesByUserId.get(record.userId) ?? [];
+        existing.push({ ...record });
+        store.recoveryCodesByUserId.set(record.userId, existing);
+      }
+    },
+    async consumeRecoveryCode(id, usedAt) {
+      for (const codes of getAuthStore().recoveryCodesByUserId.values()) {
+        const match = codes.find((code) => code.id === id && !code.usedAt);
+
+        if (match) {
+          match.usedAt = usedAt;
+          return true;
+        }
+      }
+
+      return false;
+    },
+    async deleteRecoveryCodesByUserId(userId) {
+      getAuthStore().recoveryCodesByUserId.delete(userId);
+    },
+    async createAdminAudit(record) {
+      getAuthStore().adminAudit.push({ ...record });
+    },
+    async listAdminAudit(options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+
+      return getAuthStore()
+        .adminAudit.filter((record) => (options?.userId ? record.userId === options.userId : true))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((record) => ({ ...record }));
     },
   };
 }

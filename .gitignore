@@ -24,6 +24,8 @@ tsconfig.tsbuildinfo
 !.env.sample
 # Production env template (secrets are blank; safe to track) — consumed by docker-compose.prod.yml.
 !.env.production.example
+# Payment provider credentials (provider secrets; never committed)
+infrastructure/payment-provider-credentials.json
 
 # Logs
 *.log
@@ -72,6 +74,7 @@ docker-compose.override.yml
 # Unrelated nested projects (separate repositories; reference-only clones)
 shothik-verification/
 ArtPlayer/
+reference/
 
 # Agent / editor tool state (not part of the project)
 .superpowers/

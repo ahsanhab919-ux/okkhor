@@ -1,0 +1,38 @@
+$kind: http-request
+description: Authenticated search across published research items and community threads. Requires a valid session.
+url: "{{baseUrl}}/api/search?q=string&kind=research&tag=string&category=string&author=string&sort=newest&limit=5899"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: q
+    value: string
+    disabled: false
+    description: Search query; required when present and non-blank.
+  - key: kind
+    value: research
+    disabled: false
+    description: Which corpora to search.
+  - key: tag
+    value: string
+    disabled: false
+    description: Restrict to research items carrying this tag.
+  - key: category
+    value: string
+    disabled: false
+    description: Restrict to threads in this category.
+  - key: author
+    value: string
+    disabled: false
+    description: Restrict to an author id.
+  - key: sort
+    value: newest
+    disabled: false
+    description: Result ordering.
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of hits (clamped to 50).
+settings: {}
+examples: ./.resources/Unified search.resources/examples
+order: 7000

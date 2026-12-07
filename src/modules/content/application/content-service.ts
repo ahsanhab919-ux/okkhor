@@ -18,6 +18,7 @@ import {
   type ContentCursor,
   type CorrectNotesInput,
   type CreateItemInput,
+  type PublishedItemsSort,
   type ResearchItem,
   type ResearchItemStatus,
   type ReviewItemInput,
@@ -120,6 +121,12 @@ export function decodeContentCursor(value: string): ContentCursor {
 export type ListPublishedItemsInput = {
   limit?: number;
   cursor?: string;
+  /** Case-insensitive match against the item's title, abstract, or Bangla summary. */
+  query?: string;
+  /** Exact match against the discipline of the item's published episode. */
+  discipline?: string;
+  /** The list ordering; defaults to `newest`. */
+  sort?: PublishedItemsSort;
 };
 
 /**
@@ -135,6 +142,9 @@ export async function listPublishedItems(input: ListPublishedItemsInput = {}): P
   const result = await getContentRepository().listPublishedItems({
     limit: normalizeLimit(input.limit),
     cursor: input.cursor ? decodeContentCursor(input.cursor) : undefined,
+    query: input.query,
+    discipline: input.discipline,
+    sort: input.sort,
   });
 
   return {
@@ -454,7 +464,19 @@ export async function reviewContentItem(
   assertPublishableSummary(updated.status, updated.summaryBn);
   assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  // Only a publish or a change-request reaches the author; an in-progress `under_review` claim
+  // queues no event (transactional outbox, §8).
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    updated.status === "published" || updated.status === "changes_requested"
+      ? {
+          type: "content.review_decided",
+          payload: { itemId: updated.id, actorId: actor.id, reviewedAt: updated.reviewedAt },
+          dedupeKey: `${updated.status === "published" ? "content_approved" : "content_changes_requested"}:${updated.id}:${updated.reviewedAt}`,
+        }
+      : undefined,
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");

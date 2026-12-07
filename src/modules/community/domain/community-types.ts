@@ -1,4 +1,5 @@
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
  * Whether members can see a thread or reply. Hidden content is a reversible moderator action:
@@ -256,12 +257,12 @@ export type CommunityRepository = {
   createThread(thread: CommunityThread): Promise<void>;
   /** Replies for a thread, oldest first. Hidden replies are omitted unless asked for. */
   listRepliesByThreadId(threadId: string, options?: ListRepliesOptions): Promise<CommunityReply[]>;
-  createReply(reply: CommunityReply): Promise<void>;
+  createReply(reply: CommunityReply, event?: OutboxEventInput): Promise<void>;
   getReplyById(id: string): Promise<CommunityReply | undefined>;
   /** Persists the moderation columns of an existing thread. */
-  updateThreadModeration(thread: CommunityThread): Promise<void>;
+  updateThreadModeration(thread: CommunityThread, event?: OutboxEventInput): Promise<void>;
   /** Persists the moderation columns of an existing reply. */
-  updateReplyModeration(reply: CommunityReply): Promise<void>;
+  updateReplyModeration(reply: CommunityReply, event?: OutboxEventInput): Promise<void>;
   /**
    * Insert unless a report already exists for `(reporterId, targetType, targetId)`, then return the
    * stored report — the new one, or the pre-existing one. **Idempotent**, mirroring the library
@@ -272,7 +273,7 @@ export type CommunityRepository = {
   /** Reports filtered by `status`, `createdAt` descending then `id` descending, truncated to `limit`. */
   listReports(options: ListReportsOptions): Promise<CommunityReport[]>;
   /** Persists the triage columns of an existing report. */
-  updateReport(report: CommunityReport): Promise<void>;
+  updateReport(report: CommunityReport, event?: OutboxEventInput): Promise<void>;
   /**
    * Inserts or updates the member's vote on a thread — one row per `(threadId, voterId)`, so a
    * changed mind overwrites rather than accumulating (`community-ranking-slice.md` §5, §9).

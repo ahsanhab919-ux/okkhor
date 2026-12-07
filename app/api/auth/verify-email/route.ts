@@ -35,6 +35,6 @@ export async function POST(request: NextRequest) {
 
     return authJson(result);
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

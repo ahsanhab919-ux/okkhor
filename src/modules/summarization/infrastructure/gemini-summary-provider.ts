@@ -1,7 +1,7 @@
-import {
-  resolveSummaryModel,
-  resolveSummaryTimeoutMs,
-} from "@/src/modules/summarization/domain/summarization-config";
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
+import { resolveSummaryModel } from "@/src/modules/summarization/domain/summarization-config";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
 import type { SummaryProvider, SummaryResult } from "@/src/modules/summarization/domain/summarization-types";
 
@@ -64,17 +64,18 @@ export function createGeminiSummaryProvider(): SummaryProvider {
       const apiKey = process.env.GEMINI_API_KEY;
       const model = resolveSummaryModel();
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), resolveSummaryTimeoutMs());
 
-      try {
+      // The resilience command owns the timeout, breaker, and bulkhead (spec §6); the envelope
+      // extraction and JSON parsing happen outside it so a domain/parse failure keeps its own message
+      // and never trips the breaker (plan §1120).
+      const outcome = await withResilience(DEPENDENCY_POLICIES.gemini, async (signal) => {
         const response = await fetch(url, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey ?? "",
           },
-          signal: controller.signal,
+          signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: buildPrompt(input) }] }],
             generationConfig: {
@@ -85,19 +86,23 @@ export function createGeminiSummaryProvider(): SummaryProvider {
         });
 
         if (!response.ok) {
-          throw new SummarizationError("The summary provider rejected the request.", "AI_SUMMARY_FAILED", 502);
+          throw new DependencyRejected("The summary provider rejected the request.");
         }
 
-        return parseSummaryText(extractSummaryText((await response.json()) as GeminiResponse));
-      } catch (error) {
-        if (error instanceof SummarizationError) {
-          throw error;
-        }
+        return (await response.json()) as GeminiResponse;
+      });
 
-        throw new SummarizationError("The summary provider could not be reached.", "AI_SUMMARY_FAILED", 502);
-      } finally {
-        clearTimeout(timer);
+      if (!outcome.ok) {
+        throw new SummarizationError(
+          outcome.reason === "rejected"
+            ? "The summary provider rejected the request."
+            : "The summary provider could not be reached.",
+          "AI_SUMMARY_FAILED",
+          502,
+        );
       }
+
+      return parseSummaryText(extractSummaryText(outcome.value));
     },
   };
 }

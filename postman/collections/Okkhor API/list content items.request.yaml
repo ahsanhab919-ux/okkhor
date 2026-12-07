@@ -1,0 +1,9 @@
+$kind: http-request
+name: 'GET /api/content/items (public)'
+method: GET
+url: '{{base_url}}/api/content/items'
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

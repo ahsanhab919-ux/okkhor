@@ -1,0 +1,17 @@
+$kind: http-request
+description: Administrator only. Advances a unit's status (`draft` ↔ `published`); an unknown id is a 404.
+url: "{{baseUrl}}/api/curriculum"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "string",
+      "status": "draft"
+    }
+settings: {}
+examples: ./.resources/Advance a curriculum unit's status.resources/examples
+order: 2000

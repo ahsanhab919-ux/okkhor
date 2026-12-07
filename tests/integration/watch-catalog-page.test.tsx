@@ -37,7 +37,7 @@ function renderCatalog() {
     <ScholarOsChromeProvider showToast={vi.fn()}>
       <WatchScreen
         items={ITEMS}
-        disciplines={[{ name: "oceanography", count: 1 }]}
+        tagFacets={[{ name: "oceanography", count: 1 }]}
         initialSavedIds={[]}
         isAuthenticated={false}
       />

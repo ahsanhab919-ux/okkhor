@@ -1,0 +1,91 @@
+$kind: http-example
+name: A page of published episodes.
+request:
+  url: "{{baseUrl}}/api/episodes?limit=5899&cursor=string"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "5899"
+    cursor: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episodes": [
+          {
+            "id": "string",
+            "researchItemId": "string",
+            "title": "string",
+            "narrationLanguage": "en",
+            "accessLevel": "members_only",
+            "status": "changes_requested",
+            "captionTracks": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ],
+            "createdAt": "1958-11-25T06:32:11.764Z",
+            "updatedAt": "1992-07-16T22:41:36.718Z",
+            "videoProvider": "string",
+            "videoReference": "string",
+            "durationSeconds": 5654,
+            "discipline": "string",
+            "notesEn": "string",
+            "notesBn": "string",
+            "editorialBrief": "string",
+            "coverAssetId": "string",
+            "approvedBy": "string",
+            "publishedAt": "1950-03-01T01:14:35.262Z",
+            "reviewedAt": "2015-02-23T00:04:02.272Z",
+            "reviewNote": "string"
+          },
+          {
+            "id": "string",
+            "researchItemId": "string",
+            "title": "string",
+            "narrationLanguage": "bn",
+            "accessLevel": "free",
+            "status": "submitted",
+            "captionTracks": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ],
+            "createdAt": "1976-12-26T12:10:43.739Z",
+            "updatedAt": "1993-07-11T10:22:12.556Z",
+            "videoProvider": "string",
+            "videoReference": "string",
+            "durationSeconds": 5091,
+            "discipline": "string",
+            "notesEn": "string",
+            "notesBn": "string",
+            "editorialBrief": "string",
+            "coverAssetId": "string",
+            "approvedBy": "string",
+            "publishedAt": "1954-01-04T18:46:18.009Z",
+            "reviewedAt": "1981-01-03T16:09:34.644Z",
+            "reviewNote": "string"
+          }
+        ],
+        "nextCursor": "string"
+      }
+order: 1000

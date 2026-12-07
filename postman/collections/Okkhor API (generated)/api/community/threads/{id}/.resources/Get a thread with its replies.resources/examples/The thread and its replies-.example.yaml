@@ -1,0 +1,68 @@
+$kind: http-example
+name: The thread and its replies.
+request:
+  url: "{{baseUrl}}/api/community/threads/:id"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "thread": {
+          "id": "string",
+          "authorId": "string",
+          "title": "string",
+          "body": "string",
+          "category": "string",
+          "createdAt": "1948-09-18T08:33:05.817Z",
+          "updatedAt": "2010-09-12T12:34:14.670Z",
+          "moderationState": "hidden",
+          "locked": false,
+          "moderatedBy": "string",
+          "moderatedAt": "1982-09-20T11:14:48.177Z",
+          "moderationNote": "string"
+        },
+        "replies": [
+          {
+            "id": "string",
+            "threadId": "string",
+            "authorId": "string",
+            "body": "string",
+            "createdAt": "1973-02-13T20:06:13.377Z",
+            "moderationState": "visible",
+            "moderatedBy": "string",
+            "moderatedAt": "1992-07-24T06:36:26.132Z",
+            "moderationNote": "string"
+          },
+          {
+            "id": "string",
+            "threadId": "string",
+            "authorId": "string",
+            "body": "string",
+            "createdAt": "2022-08-26T12:25:54.457Z",
+            "moderationState": "hidden",
+            "moderatedBy": "string",
+            "moderatedAt": "1952-08-28T23:11:11.717Z",
+            "moderationNote": "string"
+          }
+        ]
+      }
+order: 1000

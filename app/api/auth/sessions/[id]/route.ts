@@ -20,6 +20,6 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
     return authJson({ session });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

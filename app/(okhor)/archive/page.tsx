@@ -1,9 +1,12 @@
 import {
   listDistinctPublishedTags,
   listPublishedItems,
+  listPublishedItemsByTag,
 } from "@/src/modules/content/application/content-service";
+import type { PublishedItemsSort } from "@/src/modules/content/domain/content-types";
 import type {
   ArchiveCardItem,
+  ArchiveItemFacet,
   DisciplineFacet,
 } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { WatchScreen } from "@/src/modules/experience/ui/consumer/watch-screen";
@@ -23,35 +26,73 @@ export const metadata = {
     "Research-paper-backed video explainers, with bilingual Bangla notes and the original study linked on every page.",
 };
 
+const ARCHIVE_PAGE_SIZE = 50;
+
+type ArchiveSearchParams = {
+  q?: string;
+  tag?: string;
+  discipline?: string;
+  sort?: string;
+  cursor?: string;
+};
+
+function resolveSort(value?: string): PublishedItemsSort {
+  return value === "oldest" || value === "title" ? value : "newest";
+}
+
 export default async function ArchivePage({
   searchParams,
 }: {
-  searchParams?: Promise<{ q?: string; tag?: string }>;
+  searchParams?: Promise<ArchiveSearchParams>;
 }) {
-  const [viewer, publishedPage, tagCounts, episodePage, params] = await Promise.all([
+  const params = (await (searchParams ?? Promise.resolve({}))) as ArchiveSearchParams;
+  const query = params.q?.trim() || undefined;
+  const tag = params.tag?.trim() || undefined;
+  const discipline = params.discipline?.trim() || undefined;
+  const sort = resolveSort(params.sort);
+  const cursor = params.cursor?.trim() || undefined;
+
+  const [viewer, publishedPage, tagCounts, episodePage] = await Promise.all([
     getSettingsViewer(),
-    listPublishedItems({ limit: 50 }),
+    // A tag browse is served by the dedicated by-tag read; every other facet combines on the
+    // filtered keyset read. Both are the real published catalogue.
+    tag
+      ? listPublishedItemsByTag(tag, { limit: ARCHIVE_PAGE_SIZE }).then((items) => ({
+          items,
+          nextCursor: undefined,
+        }))
+      : listPublishedItems({ limit: ARCHIVE_PAGE_SIZE, cursor, query, discipline, sort }),
     listDistinctPublishedTags(),
-    listPublishedEpisodes({ limit: 50 }),
-    searchParams ?? Promise.resolve({} as { q?: string; tag?: string }),
+    listPublishedEpisodes({ limit: ARCHIVE_PAGE_SIZE }),
   ]);
   const published = publishedPage.items;
 
   const heroPlaybackByItemId = new Map(
     episodePage.episodes.map((entry) => [
       entry.researchItemId,
-      { videoProvider: entry.videoProvider, videoReference: entry.videoReference },
+      {
+        episodeId: entry.id,
+        videoProvider: entry.videoProvider,
+        videoReference: entry.videoReference,
+      },
     ]),
   );
 
-  // The real runtime of each published episode, so the catalog's length filter and duration sort
-  // reflect the video that actually plays instead of a synthesized number.
-  const episodeDurationByItemId = new Map(
-    episodePage.episodes
-      .filter((entry): entry is typeof entry & { durationSeconds: number } =>
-        typeof entry.durationSeconds === "number" && entry.durationSeconds > 0,
-      )
-      .map((entry) => [entry.researchItemId, entry.durationSeconds]),
+  // The real catalogue attributes (discipline, access level, runtime) of each published episode,
+  // keyed by the monograph it explains — so the catalog's discipline rail, access filter, length
+  // filter and duration sort reflect the video that actually plays instead of a synthesized number.
+  const episodeFacetsByItemId = new Map<string, ArchiveItemFacet>(
+    episodePage.episodes.map((entry) => [
+      entry.researchItemId,
+      {
+        discipline: entry.discipline,
+        accessLevel: entry.accessLevel,
+        durationSeconds:
+          typeof entry.durationSeconds === "number" && entry.durationSeconds > 0
+            ? entry.durationSeconds
+            : undefined,
+      },
+    ]),
   );
 
   const authorIds = published
@@ -78,20 +119,37 @@ export default async function ArchivePage({
     sourceUrl: item.sourceUrl,
   }));
 
-  const disciplines: DisciplineFacet[] = tagCounts.map((entry) => ({
+  // The real published tags, shown by the catalog sidebar as its topic index.
+  const tagFacets: DisciplineFacet[] = tagCounts.map((entry) => ({
     name: entry.tag,
     count: entry.count,
   }));
 
+  // The real published disciplines, grouped from the published episodes so the sidebar's index is a
+  // catalogue-wide facet rather than only the disciplines present on this page.
+  const disciplineCounts = new Map<string, number>();
+  for (const entry of episodePage.episodes) {
+    if (entry.discipline) {
+      disciplineCounts.set(entry.discipline, (disciplineCounts.get(entry.discipline) ?? 0) + 1);
+    }
+  }
+  const disciplineFacets: DisciplineFacet[] = [...disciplineCounts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
   return (
     <ConsumerShellServer>
       <WatchScreen
-        disciplines={disciplines}
-        episodeDurationByItemId={episodeDurationByItemId}
+        tagFacets={tagFacets}
+        disciplineFacets={disciplineFacets}
+        episodeFacetsByItemId={episodeFacetsByItemId}
         heroPlaybackByItemId={heroPlaybackByItemId}
-        initialQuery={params?.q}
+        initialQuery={query}
+        initialTag={tag}
+        initialDiscipline={discipline}
+        initialSort={sort}
+        nextCursor={publishedPage.nextCursor}
         initialSavedIds={savedRows.map((row) => row.itemId)}
-        initialTag={params?.tag}
         isAuthenticated={Boolean(viewer)}
         items={items}
       />

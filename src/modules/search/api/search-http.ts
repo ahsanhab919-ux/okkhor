@@ -1,31 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { SearchError } from "@/src/modules/search/domain/search-errors";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 export function searchJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
 
-export function searchErrorResponse(error: unknown) {
-  if (error instanceof SearchError) {
-    return searchJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  return searchJson(
-    {
-      error: {
-        code: "SEARCH_UNKNOWN",
-        message: "Unexpected search service failure.",
-      },
-    },
-    { status: 500 },
-  );
+export function searchErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "search",
+    isDomainError: (candidate): candidate is SearchError => candidate instanceof SearchError,
+    validationCode: "SEARCH_VALIDATION_FAILED",
+    unknownCode: "SEARCH_UNKNOWN",
+    unknownMessage: "Unexpected search service failure.",
+  });
 }

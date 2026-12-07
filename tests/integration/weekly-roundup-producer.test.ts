@@ -43,6 +43,12 @@ function preferences(userId: string, overrides: Partial<MemberPreferences> = {})
     systemPush: true,
     weeklyRoundups: true,
     screenReaderOptimized: false,
+    notifySecurity: true,
+    notifyMembership: true,
+    notifyContent: true,
+    notifyCommunity: true,
+    notifySessions: true,
+    brandSound: true,
     updatedAt: "2026-11-29T00:00:00.000Z",
     ...overrides,
   };
@@ -213,7 +219,7 @@ describe("weekly roundup producer", () => {
       recipientId: optedIn,
       type: "weekly_roundup",
       title: "Your weekly roundup",
-      href: "/content",
+      href: "/archive",
       dedupeKey: `weekly_roundup:${WEEK_KEY}`,
     });
     // The body carries the counts the week's real activity produces (1 item, 1 thread + 1 reply, 1 session).

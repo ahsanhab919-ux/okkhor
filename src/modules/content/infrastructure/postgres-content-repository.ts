@@ -4,11 +4,13 @@ import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentRepository,
+  type PublishedItemsSort,
   type ResearchItem,
   type ResearchItemStatus,
   type TagCount,
 } from "@/src/modules/content/domain/content-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 
 type PostgresContentItemRow = {
   id: string;
@@ -101,21 +103,64 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/** Escapes the `LIKE` metacharacters so a query is matched literally. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+/** The SQL `ORDER BY` for a requested ordering — the exact mirror of `compareItemsBySort`. */
+function orderByClause(sort: "newest" | "oldest" | "title"): string {
+  if (sort === "oldest") {
+    return "published_at ASC, id ASC";
+  }
+
+  if (sort === "title") {
+    return "lower(title) ASC, id ASC";
+  }
+
+  return "published_at DESC, id DESC";
+}
+
 function createPostgresContentRepository(pool: Pool): ContentRepository {
   return {
-    async listPublishedItems({ limit, cursor }) {
+    async listPublishedItems({ limit, cursor, query, discipline, sort = "newest" }) {
       const values: unknown[] = ["published"];
-      let whereClause = "WHERE status = $1";
+      const clauses = ["status = $1"];
+      const needle = query?.trim();
 
-      if (cursor) {
+      if (needle) {
+        values.push(`%${escapeLikePattern(needle)}%`);
+        const position = values.length;
+        clauses.push(
+          `(title ILIKE $${position} OR abstract ILIKE $${position} OR summary_bn ILIKE $${position})`,
+        );
+      }
+
+      if (discipline) {
+        values.push(discipline);
+        // A catalogue attribute that lives on the item's published episode, joined here so the
+        // keyset cursor stays valid (the filter never re-orders the scan).
+        clauses.push(
+          `EXISTS (
+            SELECT 1 FROM episodes e
+            WHERE e.research_item_id = content_items.id
+              AND e.status = 'published'
+              AND e.discipline = $${values.length}
+          )`,
+        );
+      }
+
+      // The cursor is a publish-instant pair, so it only advances the publish-ordered scans.
+      if (cursor && sort !== "title") {
         values.push(cursor.publishedAt, cursor.id);
-        whereClause += " AND (published_at, id) < ($2, $3)";
+        const operator = sort === "oldest" ? ">" : "<";
+        clauses.push(`(published_at, id) ${operator} ($${values.length - 1}, $${values.length})`);
       }
 
       values.push(limit + 1);
 
       const result = await pool.query<PostgresContentItemRow>(
-        `SELECT * FROM content_items ${whereClause} ORDER BY published_at DESC, id DESC LIMIT $${values.length}`,
+        `SELECT * FROM content_items WHERE ${clauses.join(" AND ")} ORDER BY ${orderByClause(sort)} LIMIT $${values.length}`,
         values,
       );
 
@@ -125,7 +170,8 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
 
       return {
         items,
-        nextCursor: rows.length > limit && last ? getItemCursor(last) : undefined,
+        nextCursor:
+          sort !== "title" && rows.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
     async listItems(scope) {
@@ -286,67 +332,78 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
         ],
       );
     },
-    async updateItemIfUnchanged(item, expectedUpdatedAt) {
-      const result = await pool.query(
-        `
-          UPDATE content_items
-          SET title = $2,
-              abstract = $3,
-              summary_bn = $4,
-              source_language = $5,
-              tags = $6::jsonb,
-              status = $7,
-              source_url = $8,
-              published_at = $9,
-              author_id = $10,
-              updated_by = $11,
-              review_note = $12,
-              reviewed_by = $13,
-              submitted_at = $14,
-              reviewed_at = $15,
-              created_at = $16,
-              updated_at = $17,
-              notes_en = $18,
-              notes_bn = $19,
-              paper_doi = $20,
-              paper_authors = $21,
-              paper_venue = $22,
-              paper_year = $23,
-              paper_pdf_asset_id = $24,
-              paper_pdf_redistribution_allowed = $25
-          WHERE id = $1 AND updated_at = $26
-        `,
-        [
-          item.id,
-          item.title,
-          item.abstract,
-          item.summaryBn,
-          item.sourceLanguage,
-          JSON.stringify(item.tags),
-          item.status,
-          item.sourceUrl ?? null,
-          item.publishedAt ?? null,
-          item.authorId ?? null,
-          item.updatedBy ?? null,
-          item.reviewNote ?? null,
-          item.reviewedBy ?? null,
-          item.submittedAt ?? null,
-          item.reviewedAt ?? null,
-          item.createdAt,
-          item.updatedAt,
-          item.notesEn ?? null,
-          item.notesBn ?? null,
-          item.paperDoi ?? null,
-          item.paperAuthors ?? [],
-          item.paperVenue ?? null,
-          item.paperYear ?? null,
-          item.paperPdfAssetId ?? null,
-          item.paperPdfRedistributionAllowed ?? false,
-          expectedUpdatedAt,
-        ],
-      );
+    async updateItemIfUnchanged(item, expectedUpdatedAt, event) {
+      return withTransaction(async (client) => {
+        const result = await client.query(
+          `
+            UPDATE content_items
+            SET title = $2,
+                abstract = $3,
+                summary_bn = $4,
+                source_language = $5,
+                tags = $6::jsonb,
+                status = $7,
+                source_url = $8,
+                published_at = $9,
+                author_id = $10,
+                updated_by = $11,
+                review_note = $12,
+                reviewed_by = $13,
+                submitted_at = $14,
+                reviewed_at = $15,
+                created_at = $16,
+                updated_at = $17,
+                notes_en = $18,
+                notes_bn = $19,
+                paper_doi = $20,
+                paper_authors = $21,
+                paper_venue = $22,
+                paper_year = $23,
+                paper_pdf_asset_id = $24,
+                paper_pdf_redistribution_allowed = $25
+            WHERE id = $1 AND updated_at = $26
+          `,
+          [
+            item.id,
+            item.title,
+            item.abstract,
+            item.summaryBn,
+            item.sourceLanguage,
+            JSON.stringify(item.tags),
+            item.status,
+            item.sourceUrl ?? null,
+            item.publishedAt ?? null,
+            item.authorId ?? null,
+            item.updatedBy ?? null,
+            item.reviewNote ?? null,
+            item.reviewedBy ?? null,
+            item.submittedAt ?? null,
+            item.reviewedAt ?? null,
+            item.createdAt,
+            item.updatedAt,
+            item.notesEn ?? null,
+            item.notesBn ?? null,
+            item.paperDoi ?? null,
+            item.paperAuthors ?? [],
+            item.paperVenue ?? null,
+            item.paperYear ?? null,
+            item.paperPdfAssetId ?? null,
+            item.paperPdfRedistributionAllowed ?? false,
+            expectedUpdatedAt,
+          ],
+        );
 
-      return (result.rowCount ?? 0) === 1;
+        const written = (result.rowCount ?? 0) === 1;
+
+        // Only a landed write queues the review notification; a lost optimistic-concurrency race
+        // appends nothing, so a notice is never sent for a decision that never happened
+        // (`transactional-outbox-design.md` §5, §8).
+        if (written && event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return written;
+      });
     },
   };
 }

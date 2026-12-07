@@ -1,0 +1,5 @@
+name: QA
+values:
+  - key: base_url
+    value: 'https://qa.okkhor.io'
+    description: Okkhor QA base URL

@@ -26,6 +26,11 @@ const TYPE_ICON: Record<
   session_cancelled: "calendar",
   announcement: "bell",
   weekly_roundup: "bell",
+  security_new_device: "shield",
+  security_password_changed: "shield",
+  security_reset_requested: "shield",
+  membership_activated: "check",
+  membership_expiring: "bell",
 };
 
 type NotificationGroup = {

@@ -1,0 +1,9 @@
+$kind: http-request
+description: "The caller's own active sessions, newest first, each flagged with whether it is the one in use (`isCurrent`). Owner-scoped: the response never carries the refresh-token hash and never includes another member's session."
+url: "{{baseUrl}}/api/auth/sessions"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the caller's active sessions.resources/examples
+order: 1000

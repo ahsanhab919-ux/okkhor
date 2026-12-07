@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import LearningPathPage from "@/app/learning/page";
+import LearningPathPage from "@/app/(okhor)/learning/page";
 import {
   createCurriculumUnit,
   setCurriculumUnitStatus,

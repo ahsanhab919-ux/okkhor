@@ -1,0 +1,52 @@
+$kind: http-example
+name: The audit trail.
+request:
+  url: "{{baseUrl}}/api/admin/audit"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "entries": [
+          {
+            "id": "string",
+            "event": "totp_enrolled",
+            "metadata": {
+              "key_0": 9142,
+              "key_1": false
+            },
+            "createdAt": "1993-09-22T21:15:24.089Z",
+            "userId": "string",
+            "ip": "string",
+            "userAgent": "string"
+          },
+          {
+            "id": "string",
+            "event": "role_revoked",
+            "metadata": {
+              "key_0": "string",
+              "key_1": "string",
+              "key_2": 9126.05257704854
+            },
+            "createdAt": "2020-02-19T05:33:54.305Z",
+            "userId": "string",
+            "ip": "string",
+            "userAgent": "string"
+          }
+        ]
+      }
+order: 1000

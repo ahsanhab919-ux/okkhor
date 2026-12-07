@@ -1,0 +1,21 @@
+$kind: http-request
+description: Scholar or administrator only. Schedules a session for the acting host; a `learner` is rejected with 403, a past `scheduledAt` and an unknown or unpublished `researchItemId` with 400.
+url: "{{baseUrl}}/api/sessions"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "researchItemId": "string",
+      "title": "string",
+      "scheduledAt": "string",
+      "location": "string",
+      "description": "string",
+      "durationMinutes": 6866
+    }
+settings: {}
+examples: ./.resources/Schedule a research session.resources/examples
+order: 2000

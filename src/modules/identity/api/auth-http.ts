@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ADMIN_TOTP_MAX_AGE_SECONDS,
+  ADMIN_TOTP_TOKEN_COOKIE,
   DEVICE_TOKEN_COOKIE,
   DEVICE_TOKEN_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
@@ -12,6 +14,7 @@ import {
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import type { AuthTokens } from "@/src/modules/identity/domain/auth-types";
+import { apiErrorResponse } from "@/src/shared/http/api-error";
 
 /**
  * Every auth cookie is `HttpOnly` + `SameSite=Strict` (`Secure` in production). The refresh and
@@ -101,6 +104,30 @@ export function clearStepUpCookie(response: NextResponse) {
   });
 }
 
+/**
+ * The admin second-factor handle (WP-C, C8). A distinct cookie from the member step-up handle so the
+ * two can never be exchanged; scoped to `/api/auth` where its readers live.
+ */
+export function setAdminTotpCookie(response: NextResponse, token: string) {
+  response.cookies.set(ADMIN_TOTP_TOKEN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: ADMIN_TOTP_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearAdminTotpCookie(response: NextResponse) {
+  response.cookies.set(ADMIN_TOTP_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+}
+
 export function authJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
@@ -125,40 +152,18 @@ export function getClientIdentifier(request: NextRequest) {
   return "unknown";
 }
 
-export function authErrorResponse(error: unknown) {
-  if (error instanceof AuthError) {
-    return authJson(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-        },
-      },
-      { status: error.status },
-    );
-  }
-
-  if (error instanceof SyntaxError) {
-    return authJson(
-      {
-        error: {
-          code: "AUTH_VALIDATION_FAILED",
-          message: "Request body must be valid JSON.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  console.error("[auth] Unexpected authentication failure.", error);
-
-  return authJson(
-    {
-      error: {
-        code: "AUTH_UNKNOWN",
-        message: "Unexpected authentication failure.",
-      },
-    },
-    { status: 500 },
-  );
+/**
+ * The single failure choke point for every identity-backed endpoint. It delegates to the shared
+ * `apiErrorResponse`, so an `AuthError` (with its optional field-level `details`) is surfaced
+ * uniformly with the rest of the app: `{ error: { code, message, details?, requestId } }`, the id
+ * echoed on the response, a malformed JSON body as a 400, anything else as a logged 500.
+ */
+export function authErrorResponse(error: unknown, request?: NextRequest) {
+  return apiErrorResponse(error, request, {
+    label: "auth",
+    isDomainError: (candidate): candidate is AuthError => candidate instanceof AuthError,
+    validationCode: "AUTH_VALIDATION_FAILED",
+    unknownCode: "AUTH_UNKNOWN",
+    unknownMessage: "Unexpected authentication failure.",
+  });
 }

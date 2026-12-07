@@ -79,6 +79,27 @@ describe("runTranscodeQueue", () => {
     expect(await runTranscodeQueue(new Date(), { execute: async () => [] })).toBe(0);
   });
 
+  it("reclaims a job stranded by a dead worker and completes it in the same tick", async () => {
+    const repository = getTranscodeJobsRepository();
+    await repository.enqueueJob(queuedJob());
+
+    // A worker claimed the job, then crashed before marking the outcome.
+    await repository.claimNextQueued("2026-01-01T00:00:00.000Z");
+
+    const completed = await runTranscodeQueue(new Date("2026-01-01T02:00:00.000Z"), {
+      execute: async (job) => [
+        {
+          key: `${job.outputPrefix}/master.m3u8`,
+          bytes: new TextEncoder().encode("#EXTM3U"),
+          contentType: "application/vnd.apple.mpegurl",
+        },
+      ],
+    });
+
+    expect(completed).toBe(1);
+    expect((await repository.getJobById("job-1"))?.status).toBe("succeeded");
+  });
+
   it("enqueues a ladder when a video asset finishes uploading", async () => {
     const created = await createBatch(ADMIN, {
       files: [{ filename: "talk.mp4", contentType: "video/mp4", sizeBytes: 1024 }],

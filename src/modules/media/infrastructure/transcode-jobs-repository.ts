@@ -94,6 +94,32 @@ function createMemoryTranscodeJobsRepository(): TranscodeJobsRepository {
         updatedAt: now,
       });
     },
+    async reclaimExpired(now, staleBefore) {
+      const store = getTranscodeJobsStore();
+      let reclaimed = 0;
+
+      for (const job of Array.from(store.values())) {
+        if (job.status !== "running" || !job.startedAt || job.startedAt >= staleBefore) {
+          continue;
+        }
+
+        const attempts = job.attempts + 1;
+        const terminal = attempts >= TRANSCODE_MAX_ATTEMPTS;
+
+        store.set(job.id, {
+          ...job,
+          attempts,
+          status: terminal ? "failed" : "queued",
+          error: "Transcode worker lease expired.",
+          startedAt: terminal ? job.startedAt : undefined,
+          completedAt: terminal ? now : undefined,
+          updatedAt: now,
+        });
+        reclaimed += 1;
+      }
+
+      return reclaimed;
+    },
     async getJobById(jobId) {
       return getTranscodeJobsStore().get(jobId);
     },

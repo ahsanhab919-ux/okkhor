@@ -1,0 +1,18 @@
+$kind: http-request
+description: Public catalog of published episodes, newest-published first. The staff-only editorial brief and reviewer note are never exposed. `cursor` is the opaque `nextCursor` value.
+url: "{{baseUrl}}/api/episodes?limit=5899&cursor=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of items to return.
+  - key: cursor
+    value: string
+    disabled: false
+    description: Opaque pagination cursor from a previous response.
+settings: {}
+examples: ./.resources/List published episodes.resources/examples
+order: 1000

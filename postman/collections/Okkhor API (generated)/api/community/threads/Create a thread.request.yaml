@@ -1,0 +1,18 @@
+$kind: http-request
+description: Records a member-authored discussion thread. Role-free; the acting member is resolved from the access-token cookie.
+url: "{{baseUrl}}/api/community/threads"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "string",
+      "body": "string",
+      "category": "General"
+    }
+settings: {}
+examples: ./.resources/Create a thread.resources/examples
+order: 2000

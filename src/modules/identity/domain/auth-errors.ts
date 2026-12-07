@@ -16,8 +16,15 @@ export class AuthError extends Error {
       | "AUTH_PASSWORD_MISMATCH"
       | "AUTH_SESSION_NOT_FOUND"
       | "AUTH_USER_NOT_FOUND"
+      | "AUTH_DEVICE_NOT_FOUND"
+      | "AUTH_DEVICE_LIMIT_REACHED"
       | "AUTH_PASSWORD_BREACHED",
     public readonly status: number,
+    /**
+     * Optional machine-readable context for the failure, surfaced verbatim as `error.details` in the
+     * response envelope. A validation failure carries `{ issues: [{ path, message }] }`.
+     */
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = "AuthError";

@@ -34,4 +34,26 @@ describe("resolvePlaybackAccess", () => {
       true,
     );
   });
+
+  it("denies a member whose plan cannot play on this device", () => {
+    expect(
+      resolvePlaybackAccess(
+        { accessLevel: "members_only" },
+        { hasActiveAccess: true, deviceAllowed: false },
+      ),
+    ).toEqual({ allowed: false, accessLevel: "members_only", reason: "device_not_allowed" });
+  });
+
+  it("allows a member whose plan permits this device (and free titles on any device)", () => {
+    expect(
+      resolvePlaybackAccess(
+        { accessLevel: "members_only" },
+        { hasActiveAccess: true, deviceAllowed: true },
+      ),
+    ).toEqual({ allowed: true, accessLevel: "members_only", reason: "active_membership" });
+
+    expect(
+      resolvePlaybackAccess({ accessLevel: "free" }, { hasActiveAccess: true, deviceAllowed: false }),
+    ).toEqual({ allowed: true, accessLevel: "free", reason: "free" });
+  });
 });

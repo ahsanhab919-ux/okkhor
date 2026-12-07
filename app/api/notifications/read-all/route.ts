@@ -18,9 +18,9 @@ export async function POST(request: NextRequest) {
     return notificationJson({ updated });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return notificationErrorResponse(error);
+    return notificationErrorResponse(error, request);
   }
 }

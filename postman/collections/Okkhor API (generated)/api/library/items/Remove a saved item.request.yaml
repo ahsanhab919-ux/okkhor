@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Removes a save by the research item id. Removing a save that does not exist is a no-op that returns `removed: false`."
+url: "{{baseUrl}}/api/library/items/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Remove a saved item.resources/examples
+order: 2000

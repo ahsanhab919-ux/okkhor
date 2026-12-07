@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Administrator only. Confirms a first-time enrolment: the pending secret is proven, the credential is marked confirmed, and a single-use batch of recovery codes is returned in the body exactly once (only their hashes are stored). On success the session and device cookies are set and the handle is cleared; on the fifth wrong code the handle is burned."
+url: "{{baseUrl}}/api/auth/admin/totp/enroll"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "439261"
+    }
+settings: {}
+examples: ./.resources/Confirm a first-time administrator authenticator enrolment.resources/examples
+order: 2000

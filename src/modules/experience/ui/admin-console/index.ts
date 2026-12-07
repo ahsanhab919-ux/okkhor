@@ -7,6 +7,16 @@ export { AdminScholarsConsoleScreen } from "./admin-scholars-screen";
 export type { AdminVerificationRow } from "./admin-scholars-screen";
 export { AdminContentConsoleScreen } from "./admin-content-screen";
 export type { AdminContentRow } from "./admin-content-screen";
+export {
+  AdminCommunityConsoleScreen,
+  AdminCommunityReportsConsoleScreen,
+  AdminCommunityThreadConsoleScreen,
+} from "./admin-community-screens";
+export type {
+  AdminCommunityReportEntry,
+  AdminCommunityReplyRow,
+  AdminCommunityThreadRow,
+} from "./admin-community-screens";
 export { AdminEpisodesConsoleScreen } from "./admin-episodes-screen";
 export type { AdminEpisodeRow, AdminEpisodePaperOption, AdminPublisherCandidate } from "./admin-episodes-screen";
 export { AdminPaymentsConsoleScreen } from "./admin-payments-screen";

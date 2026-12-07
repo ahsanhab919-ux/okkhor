@@ -1,0 +1,9 @@
+$kind: http-request
+description: The member's own devices, newest-seen first, each with its type, name, first/last-seen and the one in use (`isCurrent`). Masked IP only — no geolocation.
+url: "{{baseUrl}}/api/account/devices"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the caller's devices.resources/examples
+order: 1000

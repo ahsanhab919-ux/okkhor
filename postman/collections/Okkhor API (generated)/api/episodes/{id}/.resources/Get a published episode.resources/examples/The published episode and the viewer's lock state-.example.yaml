@@ -1,0 +1,77 @@
+$kind: http-example
+name: The published episode and the viewer's lock state.
+request:
+  url: "{{baseUrl}}/api/episodes/:id"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episode": {
+          "id": "string",
+          "researchItemId": "string",
+          "title": "string",
+          "narrationLanguage": "en",
+          "accessLevel": "free",
+          "status": "published",
+          "captionTracks": [
+            {
+              "language": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "assetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "providerReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            {
+              "language": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "assetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "providerReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            }
+          ],
+          "createdAt": "2017-09-07T07:39:59.378Z",
+          "updatedAt": "1957-05-09T14:49:34.294Z",
+          "videoProvider": "string",
+          "videoReference": "string",
+          "durationSeconds": 9208,
+          "discipline": "string",
+          "notesEn": "string",
+          "notesBn": "string",
+          "editorialBrief": "string",
+          "coverAssetId": "string",
+          "approvedBy": "string",
+          "publishedAt": "1966-02-07T00:07:20.875Z",
+          "reviewedAt": "1970-03-27T16:37:02.536Z",
+          "reviewNote": "string"
+        },
+        "locked": true
+      }
+order: 1000

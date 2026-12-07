@@ -60,7 +60,18 @@ function createMemorySessionRepository(): SessionRepository {
       getSessionStore().sessions.set(session.id, session);
     },
     async updateSession(session) {
-      getSessionStore().sessions.set(session.id, session);
+      const store = getSessionStore();
+      const current = store.sessions.get(session.id);
+
+      // Mirror the Postgres compare-and-set: only a row still in `scheduled` may be edited or
+      // cancelled, so a stale edit cannot resurrect a concurrently-cancelled session.
+      if (!current || current.status !== "scheduled") {
+        return false;
+      }
+
+      store.sessions.set(session.id, session);
+
+      return true;
     },
     async listSessions({ limit }): Promise<SessionSummary[]> {
       const store = getSessionStore();

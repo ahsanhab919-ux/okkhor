@@ -51,6 +51,7 @@ const EXPECTED_TABLES = [
   "media_assets",
   "member_preferences",
   "feedback_submissions",
+  "institutional_inquiries",
   "curriculum_units",
   "revenue_entries",
   "video_productions",
@@ -65,6 +66,7 @@ const EXPECTED_TABLES = [
   "membership_payments",
   "watch_progress",
   "scholar_waitlist",
+  "outbox_events",
 ] as const;
 
 async function verifySchemaPresence(pool: Pool) {

@@ -1,0 +1,65 @@
+$kind: http-example
+name: The events.
+request:
+  url: "{{baseUrl}}/api/operational-calendar/events"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "events": [
+          {
+            "id": "string",
+            "name": "string",
+            "windowStart": "2010-07-03T22:03:04.156Z",
+            "windowEnd": "1981-04-25T23:28:59.372Z",
+            "timezone": "string",
+            "region": "string",
+            "recurrence": "none",
+            "confidence": "medium",
+            "expectedImpact": "medium",
+            "criticalPaths": [
+              "string",
+              "string"
+            ],
+            "owner": "string",
+            "recurrenceRule": "string",
+            "expiresAt": "2007-11-20T01:52:10.186Z",
+            "notes": "string"
+          },
+          {
+            "id": "string",
+            "name": "string",
+            "windowStart": "2020-05-05T12:01:13.484Z",
+            "windowEnd": "2001-01-22T20:28:16.228Z",
+            "timezone": "string",
+            "region": "string",
+            "recurrence": "annual",
+            "confidence": "medium",
+            "expectedImpact": "high",
+            "criticalPaths": [
+              "string",
+              "string"
+            ],
+            "owner": "string",
+            "recurrenceRule": "string",
+            "expiresAt": "1969-11-27T05:47:58.359Z",
+            "notes": "string"
+          }
+        ]
+      }
+order: 1000

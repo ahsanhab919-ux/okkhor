@@ -1,0 +1,91 @@
+$kind: http-example
+name: The updated item and, on submit, the generated summary.
+request:
+  url: "{{baseUrl}}/api/content/items/:id"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "abstract": "string",
+        "summaryBn": "string",
+        "sourceLanguage": "string",
+        "tags": [
+          "string",
+          "string"
+        ],
+        "sourceUrl": "string",
+        "notesEn": "string",
+        "notesBn": "string",
+        "paperDoi": "string",
+        "paperAuthors": [
+          "string",
+          "string"
+        ],
+        "paperVenue": "string",
+        "paperYear": 4616,
+        "paperPdfAssetId": "string",
+        "paperPdfRedistributionAllowed": false,
+        "status": "submitted",
+        "updatedAt": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "item": {
+          "id": "string",
+          "title": "string",
+          "abstract": "string",
+          "summaryBn": "string",
+          "sourceLanguage": "string",
+          "tags": [
+            "string",
+            "string"
+          ],
+          "status": "published",
+          "createdAt": "2003-02-04T03:35:24.057Z",
+          "updatedAt": "2016-04-08T11:09:13.480Z",
+          "sourceUrl": "string",
+          "notesEn": "string",
+          "notesBn": "string",
+          "paperDoi": "string",
+          "paperAuthors": [
+            "string",
+            "string"
+          ],
+          "paperVenue": "string",
+          "paperYear": 6489,
+          "paperPdfAssetId": "string",
+          "paperPdfRedistributionAllowed": false,
+          "publishedAt": "2008-09-02T08:36:05.740Z",
+          "authorId": "string",
+          "updatedBy": "string",
+          "reviewNote": "string",
+          "reviewedBy": "string",
+          "submittedAt": "2007-06-23T16:42:59.702Z",
+          "reviewedAt": "1985-02-19T22:54:53.803Z"
+        },
+        "summary": {
+          "summaryEn": "string",
+          "summaryBn": "string"
+        }
+      }
+order: 1000

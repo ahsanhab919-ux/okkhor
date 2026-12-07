@@ -1,4 +1,5 @@
 import type { MessageKey } from "../en";
+import { accountMessagesBn } from "./account";
 import { communityMessagesBn } from "./community";
 import { contentMessagesBn } from "./content";
 import { coreMessagesBn } from "./core";
@@ -14,6 +15,7 @@ import { studioMessagesBn } from "./studio";
  * against its English sibling, so a missing translation is a type error at the area file.
  */
 export const bnMessages: Record<MessageKey, string> = {
+  ...accountMessagesBn,
   ...coreMessagesBn,
   ...marketingMessagesBn,
   ...contentMessagesBn,

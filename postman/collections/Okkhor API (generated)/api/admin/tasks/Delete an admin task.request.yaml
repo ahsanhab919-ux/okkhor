@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrator only. Deletes one task, named by the required `id` query parameter.
+url: "{{baseUrl}}/api/admin/tasks?id=string"
+method: DELETE
+headers:
+  Accept: application/json
+queryParams:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) The task to delete.
+settings: {}
+examples: ./.resources/Delete an admin task.resources/examples
+order: 4000

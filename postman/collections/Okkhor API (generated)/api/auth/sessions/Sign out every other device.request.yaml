@@ -1,0 +1,9 @@
+$kind: http-request
+description: Signs out every device except the one making the call. The current device is resolved from the `okkhor_device` cookie, so the caller is never ejected from the browser they pressed the button in. No request body; no cookies are written.
+url: "{{baseUrl}}/api/auth/sessions/revoke-all"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Sign out every other device.resources/examples
+order: 3000

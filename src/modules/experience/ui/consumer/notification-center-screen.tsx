@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import type { NotificationCategory } from "@/src/modules/notifications/domain/notification-types";
 
 /** The recency bucket a notification is rendered under, resolved server-side from `createdAt`. */
 export type ConsumerInboxGroup = "today" | "earlierThisWeek" | "archiveUpdates";
@@ -19,6 +21,8 @@ export type ConsumerInboxItem = {
   icon: string;
   accent: "primary" | "tertiary";
   group: ConsumerInboxGroup;
+  /** The notification's category, derived server-side from its `type` (`D8`). */
+  category: NotificationCategory;
 };
 
 /** The screen's localized copy, resolved server-side so the catalog never crosses the boundary. */
@@ -35,9 +39,25 @@ export type ConsumerInboxLabels = {
   groupArchiveUpdates: string;
   emptyTitle: string;
   emptyLead: string;
+  /** The segmented All/Unread control's two labels and the category chips' "All" label. */
+  filterAll: string;
+  filterUnread: string;
+  /** Shown when a filter matches no rows (the inbox is not itself empty). */
+  filterEmpty: string;
+  categoryLabels: Record<NotificationCategory, string>;
 };
 
 const GROUP_ORDER: ConsumerInboxGroup[] = ["today", "earlierThisWeek", "archiveUpdates"];
+
+/** The category chips' order — the operator/security-first order the spec fixes (`§5.2`). */
+const CATEGORY_ORDER: NotificationCategory[] = [
+  "security",
+  "membership",
+  "content",
+  "community",
+  "sessions",
+  "announcement",
+];
 
 function groupLabel(labels: ConsumerInboxLabels, group: ConsumerInboxGroup): string {
   if (group === "today") {
@@ -49,9 +69,11 @@ function groupLabel(labels: ConsumerInboxLabels, group: ConsumerInboxGroup): str
 
 /**
  * The `okhor-new` Notification Center feed (`ADR-010` rollout step 5). The shell, header, sidebar and
- * mobile nav are supplied by `OkkhorConsumerShell`; this island owns only the grouped feed and its two
+ * mobile nav are supplied by `OkkhorConsumerShell`; this island owns only the grouped feed, its two
  * writes — a card click marks that notification read before following its `href`, and the header's
- * "Mark all as read" action marks the whole inbox (`notifications-slice.md` §7).
+ * "Mark all as read" action marks the whole inbox (`notifications-slice.md` §7) — and the client-side
+ * All/Unread + category filters (`account-identity-hub-design.md` §5.4). Filtering happens here, over
+ * rows already reduced to plain strings; the island never sees a `NotificationType`.
  */
 export function NotificationCenterScreen({
   items,
@@ -63,8 +85,29 @@ export function NotificationCenterScreen({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "unread">("all");
+  const [categoryFilter, setCategoryFilter] = useState<NotificationCategory | "all">("all");
 
   const unreadCount = items.filter((item) => !item.read).length;
+
+  // Refresh on focus (`§5.4`): when the tab regains focus, re-fetch the server-rendered feed so a
+  // notification produced on another device (also broadcast over `userChannel`) appears without a
+  // manual reload.
+  useEffect(() => {
+    function onFocus() {
+      router.refresh();
+    }
+
+    window.addEventListener("focus", onFocus);
+
+    return () => window.removeEventListener("focus", onFocus);
+  }, [router]);
+
+  const visible = items.filter(
+    (item) =>
+      (statusFilter === "all" || !item.read) &&
+      (categoryFilter === "all" || item.category === categoryFilter),
+  );
 
   async function post(url: string) {
     const response = await fetch(url, { method: "POST", credentials: "include" });
@@ -102,6 +145,13 @@ export function NotificationCenterScreen({
     router.push(item.href);
   }
 
+  const chipClass = (active: boolean) =>
+    `px-3 py-1.5 rounded-full border text-xs font-bold transition-colors ${
+      active
+        ? "bg-primary text-on-primary border-primary"
+        : "bg-surface-container border-outline-variant/35 text-on-surface-variant hover:border-outline"
+    }`;
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -137,64 +187,119 @@ export function NotificationCenterScreen({
         </div>
       ) : (
         <div className="space-y-8">
-          {GROUP_ORDER.map((group) => {
-            const groupItems = items.filter((item) => item.group === group);
+          <div className="space-y-3">
+            <div
+              role="group"
+              aria-label={labels.filterAll}
+              className="inline-flex rounded-full border border-outline-variant/35 overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-pressed={statusFilter === "all"}
+                onClick={() => setStatusFilter("all")}
+                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                  statusFilter === "all"
+                    ? "bg-primary text-on-primary"
+                    : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+                }`}
+              >
+                {labels.filterAll}
+              </button>
+              <button
+                type="button"
+                aria-pressed={statusFilter === "unread"}
+                onClick={() => setStatusFilter("unread")}
+                className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                  statusFilter === "unread"
+                    ? "bg-primary text-on-primary"
+                    : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+                }`}
+              >
+                {labels.filterUnread}
+              </button>
+            </div>
 
-            if (groupItems.length === 0) {
-              return null;
-            }
+            <div className="flex flex-wrap gap-2">
+              {CATEGORY_ORDER.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={categoryFilter === category}
+                  onClick={() =>
+                    setCategoryFilter((current) => (current === category ? "all" : category))
+                  }
+                  className={chipClass(categoryFilter === category)}
+                >
+                  {labels.categoryLabels[category]}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            return (
-              <section key={group} className="space-y-3">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-outline">
-                  {groupLabel(labels, group)}
-                </h2>
-                <div className="space-y-2.5">
-                  {groupItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => void openItem(item)}
-                      className={`w-full text-left cursor-pointer p-4 sm:p-5 rounded-2xl border transition-all flex items-start gap-4 ${
-                        item.read
-                          ? "bg-surface-container border-outline-variant/25 hover:border-outline"
-                          : "bg-surface-container-high border-l-4 border-l-primary border-outline-variant/35 hover:border-primary/60"
-                      }`}
-                    >
-                      <span
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          item.accent === "tertiary"
-                            ? "bg-tertiary/15 text-tertiary"
-                            : "bg-primary/15 text-primary"
+          {visible.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-surface-container border border-outline-variant/25 text-center">
+              <p className="text-xs text-on-surface-variant max-w-md mx-auto">{labels.filterEmpty}</p>
+            </div>
+          ) : (
+            GROUP_ORDER.map((group) => {
+              const groupItems = visible.filter((item) => item.group === group);
+
+              if (groupItems.length === 0) {
+                return null;
+              }
+
+              return (
+                <section key={group} className="space-y-3">
+                  <h2 className="text-xs font-bold uppercase tracking-widest text-outline">
+                    {groupLabel(labels, group)}
+                  </h2>
+                  <div className="space-y-2.5">
+                    {groupItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => void openItem(item)}
+                        className={`w-full text-left cursor-pointer p-4 sm:p-5 rounded-2xl border transition-all flex items-start gap-4 ${
+                          item.read
+                            ? "bg-surface-container border-outline-variant/25 hover:border-outline"
+                            : "bg-surface-container-high border-l-4 border-l-primary border-outline-variant/35 hover:border-primary/60"
                         }`}
                       >
-                        <span className="material-symbols-outlined text-xl">{item.icon}</span>
-                      </span>
-                      <span className="flex-1 min-w-0 space-y-1 block">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="font-headline font-bold text-sm text-on-surface">
-                            {item.title}
+                        <span
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            item.accent === "tertiary"
+                              ? "bg-tertiary/15 text-tertiary"
+                              : "bg-primary/15 text-primary"
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-xl">{item.icon}</span>
+                        </span>
+                        <span className="flex-1 min-w-0 space-y-1 block">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="font-headline font-bold text-sm text-on-surface">
+                              {item.title}
+                            </span>
+                            <span className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] text-outline">{item.timestamp}</span>
+                              {!item.read && (
+                                <span
+                                  className="w-2 h-2 rounded-full bg-primary"
+                                  aria-label={labels.unreadDot}
+                                />
+                              )}
+                            </span>
                           </span>
-                          <span className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] text-outline">{item.timestamp}</span>
-                            {!item.read && (
-                              <span
-                                className="w-2 h-2 rounded-full bg-primary"
-                                aria-label={labels.unreadDot}
-                              />
-                            )}
+                          <span className="block text-xs text-on-surface-variant leading-relaxed">
+                            {item.body}
                           </span>
                         </span>
-                        <span className="block text-xs text-on-surface-variant leading-relaxed">
-                          {item.body}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              );
+            })
+          )}
         </div>
       )}
     </div>

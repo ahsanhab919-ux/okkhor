@@ -4,11 +4,11 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import CategoryBrowsePage from "@/app/categories/[category]/page";
-import CommunityThreadPage from "@/app/community/[id]/page";
-import ContentDetailPage from "@/app/content/[id]/page";
-import TagBrowsePage from "@/app/tags/[tag]/page";
-import TopicsPage from "@/app/topics/page";
+import CategoryBrowsePage from "@/app/(okhor)/categories/[category]/page";
+import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
+import ContentDetailPage from "@/app/(okhor)/content/[id]/page";
+import TagBrowsePage from "@/app/(okhor)/tags/[tag]/page";
+import TopicsPage from "@/app/(okhor)/topics/page";
 import type { ModerationState } from "@/src/modules/community/domain/community-types";
 import {
   getMemoryCommunityRepository,
@@ -22,6 +22,8 @@ import {
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
 
@@ -97,6 +99,8 @@ describe("topic browse pages", () => {
     resetContentStoreForTesting();
     resetCommunityStoreForTesting();
     resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
     cookieState.accessToken = undefined;
   });
 

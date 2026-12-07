@@ -1,3 +1,7 @@
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
+
 import { MembershipError } from "../../domain/membership-errors";
 import type {
   CheckoutRequest,
@@ -6,6 +10,8 @@ import type {
   NormalizedEvent,
   PaymentProvider,
   RawWebhookInput,
+  RefundRequest,
+  RefundResult,
 } from "../../domain/payment-provider";
 
 /**
@@ -41,6 +47,7 @@ type PaymentResponse = BkashEnvelope & {
   currency?: string;
   merchantInvoiceNumber?: string;
 };
+type RefundResponse = BkashEnvelope & { trxID?: string; amount?: string; currency?: string };
 
 // Tokens live ~1h; refresh a few minutes early. Keyed per credential set so sandbox and live never mix.
 const TOKEN_SAFETY_MS = 5 * 60 * 1000;
@@ -59,22 +66,33 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
   const cacheKey = `${checkoutBase}|${config.username}|${config.appKey}`;
 
   async function post<T extends BkashEnvelope>(path: string, body: unknown, headers: Record<string, string>): Promise<T> {
-    let response: Response;
-    try {
-      response = await fetchImpl(`${checkoutBase}${path}`, {
+    // The resilience command owns the timeout, breaker, and bulkhead (spec §6).
+    const outcome = await withResilience(DEPENDENCY_POLICIES.payments, async (signal) => {
+      const response = await fetchImpl(`${checkoutBase}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
+        signal,
         body: JSON.stringify(body),
       });
-    } catch {
-      throw new MembershipError("bKash could not be reached.", "MEMBERSHIP_PROVIDER_INVALID", 502);
+
+      if (!response.ok) {
+        throw new DependencyRejected(`bKash rejected the request (${response.status}).`);
+      }
+
+      return (await response.json()) as T;
+    });
+
+    if (!outcome.ok) {
+      throw new MembershipError(
+        outcome.reason === "rejected"
+          ? (outcome.detail ?? "bKash rejected the request.")
+          : "bKash could not be reached.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
     }
 
-    if (!response.ok) {
-      throw new MembershipError(`bKash rejected the request (${response.status}).`, "MEMBERSHIP_PROVIDER_INVALID", 502);
-    }
-
-    return (await response.json()) as T;
+    return outcome.value;
   }
 
   async function grantToken(): Promise<string> {
@@ -130,7 +148,7 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
       );
     }
 
-    return { url: payload.bkashURL, providerReference: request.providerReference };
+    return { url: payload.bkashURL, providerReference: request.providerReference, gatewayPaymentId: payload.paymentID };
   }
 
   function toEvent(payment: PaymentResponse, fallbackStatus: NormalizedEvent["status"]): NormalizedEvent {
@@ -146,6 +164,7 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
       status: completed ? "confirmed" : fallbackStatus,
       amountMinor: Number.isFinite(amount) ? Math.round(amount * 100) : 0,
       currency: (payment.currency ?? "BDT").toUpperCase(),
+      gatewayTrxId: payment.trxID,
     };
   }
 
@@ -180,5 +199,31 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
     return toEvent(current, "failed");
   }
 
-  return { name: "bkash", createCheckout, parseWebhook };
+  async function refund(request: RefundRequest): Promise<RefundResult> {
+    const payload = await authed<RefundResponse>("/payment/refund", {
+      paymentID: request.gatewayPaymentId,
+      trxID: request.gatewayTrxId,
+      amount: (request.amountMinor / 100).toFixed(2),
+      currency: request.currency,
+      reason: request.reason,
+    });
+
+    if (payload.statusCode !== "0000" || !payload.trxID) {
+      throw new MembershipError(
+        payload.statusMessage ?? payload.errorMessage ?? "bKash did not confirm the refund.",
+        "MEMBERSHIP_PROVIDER_INVALID",
+        502,
+      );
+    }
+
+    const amount = Number(payload.amount);
+    return {
+      providerReference: request.providerReference,
+      refundReference: payload.trxID,
+      amountMinor: Number.isFinite(amount) ? Math.round(amount * 100) : request.amountMinor,
+      status: "refunded",
+    };
+  }
+
+  return { name: "bkash", createCheckout, parseWebhook, refund };
 }

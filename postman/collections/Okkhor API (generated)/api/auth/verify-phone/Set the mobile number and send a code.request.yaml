@@ -1,0 +1,16 @@
+$kind: http-request
+description: Sets or changes the acting member's mobile number and issues a `phone_verify` code. The number travels in the body. Changing it clears the verified stamp. No cookies are written. Public.
+url: "{{baseUrl}}/api/auth/verify-phone"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "phoneNumber": "string"
+    }
+settings: {}
+examples: ./.resources/Set the mobile number and send a code.resources/examples
+order: 1000

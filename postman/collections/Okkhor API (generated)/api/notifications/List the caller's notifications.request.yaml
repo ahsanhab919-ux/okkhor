@@ -1,0 +1,14 @@
+$kind: http-request
+description: The caller's inbox, newest first. Requires an authenticated member.
+url: "{{baseUrl}}/api/notifications?limit=5899"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "5899"
+    disabled: false
+    description: Maximum number of items to return.
+settings: {}
+examples: ./.resources/List the caller's notifications.resources/examples
+order: 1000

@@ -17,3 +17,16 @@ export type DisciplineFacet = {
   name: string;
   count: number;
 };
+
+/**
+ * The real catalogue attributes of a published monograph — taken from the published episode that
+ * explains it, never synthesized from the item id or its position in the list.
+ */
+export type ArchiveItemFacet = {
+  /** `episode.discipline`; absent when the episode does not name one. */
+  discipline?: string;
+  /** `episode.accessLevel` — whether the video is free to watch or members-only. */
+  accessLevel: "free" | "members_only";
+  /** `episode.durationSeconds`; absent when the episode reports no runtime. */
+  durationSeconds?: number;
+};

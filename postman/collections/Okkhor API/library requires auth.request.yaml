@@ -1,0 +1,9 @@
+$kind: http-request
+name: 'GET /api/library (requires auth)'
+method: GET
+url: '{{base_url}}/api/library'
+order: 6000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects an anonymous caller with 401', () => pm.response.to.have.status(401));

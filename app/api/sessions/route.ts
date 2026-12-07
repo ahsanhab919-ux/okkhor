@@ -23,10 +23,10 @@ export async function GET(request: NextRequest) {
     return sessionJson({ sessions });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return sessionErrorResponse(error);
+    return sessionErrorResponse(error, request);
   }
 }
 
@@ -48,9 +48,9 @@ export async function POST(request: NextRequest) {
     return sessionJson({ session }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return sessionErrorResponse(error);
+    return sessionErrorResponse(error, request);
   }
 }

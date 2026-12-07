@@ -21,10 +21,10 @@ export async function GET(request: NextRequest) {
     return verificationJson({ application: application ?? null });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }
 
@@ -37,10 +37,10 @@ export async function POST(request: NextRequest) {
     return verificationJson({ application }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }
 
@@ -53,9 +53,9 @@ export async function PATCH(request: NextRequest) {
     return verificationJson({ application });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return verificationErrorResponse(error);
+    return verificationErrorResponse(error, request);
   }
 }

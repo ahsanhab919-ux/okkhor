@@ -1,0 +1,37 @@
+$kind: http-example
+name: A fresh presigned upload ticket.
+request:
+  url: "{{baseUrl}}/api/media/assets/:id/upload-url"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "upload": {
+          "assetId": "string",
+          "objectKey": "string",
+          "uploadUrl": "string",
+          "expiresIn": 7953,
+          "contentDisposition": "string"
+        }
+      }
+order: 1000

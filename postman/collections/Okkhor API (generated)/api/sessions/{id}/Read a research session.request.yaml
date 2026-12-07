@@ -1,0 +1,14 @@
+$kind: http-request
+description: One session with its derived `goingCount` and the caller's own RSVP when they have set one. Never returns another member's identity.
+url: "{{baseUrl}}/api/sessions/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Read a research session.resources/examples
+order: 1000

@@ -1,0 +1,98 @@
+name: Doppler drift check
+
+on:
+  push:
+    branches:
+      - main
+      - development
+  pull_request:
+    branches:
+      - main
+      - development
+  schedule:
+    # Weekly (Mondays 06:00 UTC) — catches a secret deleted between deploys.
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doppler-check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drift-check:
+    name: doppler-drift-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      # Fork PRs (and any run without the repository secret) have no DOPPLER_TOKEN, so the check
+      # is skipped rather than failed.
+      - name: Detect Doppler token
+        id: token
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+        run: |
+          if [[ -n "${DOPPLER_TOKEN:-}" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DOPPLER_TOKEN is not set for this run — skipping the Doppler drift check."
+          fi
+
+      - name: Install Doppler CLI
+        if: steps.token.outputs.present == 'true'
+        run: curl -sSLf https://cli.doppler.com/install.sh | sudo sh
+
+      # Compares the key names present in the Doppler `okkhor`/`prd` config against the manifest, and
+      # asserts the configured payment provider's credentials are nonblank — a blank value is present
+      # but still breaks checkout with MEMBERSHIP_PROVIDER_INVALID. Only key names are ever printed —
+      # never a secret value. The provider map is shared with scripts/check-env-parity.mjs.
+      - name: Compare Doppler prd against the required-secrets manifest
+        if: steps.token.outputs.present == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          secrets="$(doppler secrets download --no-file --format json --project okkhor --config prd)"
+
+          printf '%s' "$secrets" | jq -r 'keys[]' | sort -u > prd-keys.txt
+
+          grep -vE '^[[:space:]]*(#|$)' infrastructure/required-secrets.txt \
+            | sed -E 's/[[:space:]]*#.*$//; s/[[:space:]]+$//' \
+            | sort -u > required-keys.txt
+
+          missing="$(comm -23 required-keys.txt prd-keys.txt || true)"
+
+          if [[ -n "$missing" ]]; then
+            echo "::error::Doppler config okkhor/prd is missing required secrets:"
+            echo "$missing"
+            exit 1
+          fi
+
+          echo "Doppler config okkhor/prd contains all $(wc -l < required-keys.txt) required keys."
+
+          # The selected provider's credential values must be nonblank, not merely present.
+          provider="$(printf '%s' "$secrets" | jq -r '.MEMBERSHIP_PAYMENT_PROVIDER // "bkash"')"
+
+          if ! jq -e --arg provider "$provider" 'has($provider)' infrastructure/payment-provider-credentials.json > /dev/null; then
+            echo "::error::Doppler config okkhor/prd selects an unsupported MEMBERSHIP_PAYMENT_PROVIDER: ${provider}"
+            exit 1
+          fi
+
+          blank="$(printf '%s' "$secrets" | jq -r --arg provider "$provider" \
+            --slurpfile map infrastructure/payment-provider-credentials.json \
+            '($map[0][$provider]) as $keys | $keys[] as $k | select((.[$k] // "") == "") | $k')"
+
+          if [[ -n "$blank" ]]; then
+            echo "::error::The configured payment provider (${provider}) has blank credentials in okkhor/prd:"
+            echo "$blank"
+            exit 1
+          fi
+
+          echo "Payment provider ${provider}: all credentials are nonblank."

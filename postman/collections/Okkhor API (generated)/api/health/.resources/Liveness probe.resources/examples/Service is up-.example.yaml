@@ -1,0 +1,31 @@
+$kind: http-example
+name: Service is up.
+request:
+  url: "{{baseUrl}}/api/health"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "name": "Okkhor",
+        "status": "string",
+        "architecture": "modular-monolith",
+        "defaultLocale": "bn-BD",
+        "summary": "string",
+        "timestamp": "2016-03-08T00:35:06.842Z"
+      }
+order: 1000

@@ -1,0 +1,47 @@
+$kind: http-example
+name: The updated notification.
+request:
+  url: "{{baseUrl}}/api/notifications/:id/read"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "notification": {
+          "id": "string",
+          "recipientId": "string",
+          "type": "membership_expiring",
+          "title": "string",
+          "body": "string",
+          "href": "string",
+          "dedupeKey": "string",
+          "createdAt": "1994-02-23T12:49:18.192Z",
+          "params": {
+            "key_0": 6134.515551384538,
+            "key_1": 2506.4548943191767,
+            "key_2": 778.7494314834476
+          },
+          "category": "community",
+          "readAt": "2017-07-31T15:03:28.428Z"
+        }
+      }
+order: 1000

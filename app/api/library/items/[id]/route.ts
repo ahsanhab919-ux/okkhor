@@ -18,9 +18,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     return libraryJson({ removed });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return libraryErrorResponse(error);
+    return libraryErrorResponse(error, request);
   }
 }

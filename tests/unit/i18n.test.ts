@@ -8,7 +8,7 @@ import {
 } from "@/src/modules/experience/i18n";
 import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { formatTaka, revenueSourceLabel } from "@/src/modules/payments/ui/payment-format";
-import { resolveNotificationCopy } from "@/app/notifications/notification-copy";
+import { resolveNotificationCopy } from "@/app/notification-copy";
 import type { Notification } from "@/src/modules/notifications/domain/notification-types";
 
 function storedNotification(overrides: Partial<Notification> & { type: Notification["type"] }): Notification {

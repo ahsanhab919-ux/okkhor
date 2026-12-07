@@ -1,0 +1,40 @@
+$kind: http-example
+name: The created production.
+request:
+  url: "{{baseUrl}}/api/video"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "title": "string",
+        "language": "bn",
+        "format": "landscape"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "production": {
+          "id": "string",
+          "title": "string",
+          "language": "bn",
+          "format": "portrait",
+          "status": "in_production",
+          "createdBy": "string",
+          "createdAt": "1966-06-10T19:04:44.045Z",
+          "updatedAt": "2000-03-29T18:51:41.189Z"
+        }
+      }
+order: 1000

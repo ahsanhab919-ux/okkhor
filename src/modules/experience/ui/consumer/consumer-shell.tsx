@@ -12,6 +12,8 @@ import {
   type ScholarOsToastTone,
 } from "../scholar-os/toast-container";
 
+import { AccountMenu } from "./account/account-menu";
+import type { AccountMenuLabels } from "./account/account-labels";
 import { GlobalSearchOverlay } from "./global-search-overlay";
 import { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
 import { useLiveEvents } from "./use-live-events";
@@ -106,12 +108,16 @@ export function OkkhorConsumerShell({
   unreadCount,
   theme: initialTheme,
   labels: labelOverrides,
+  planLabel,
+  accountMenuLabels,
   children,
 }: {
   viewer?: ConsumerShellViewer;
   unreadCount: number;
   theme: "dark" | "light";
   labels?: Partial<ConsumerShellLabels>;
+  planLabel?: string;
+  accountMenuLabels?: AccountMenuLabels;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -350,18 +356,32 @@ export function OkkhorConsumerShell({
           {viewer ? (
             <>
               <Link
-                href="/inbox"
+                href="/account/notifications"
                 aria-label="Notifications"
                 className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">notifications</span>
                 {unread > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-tertiary" />
+                  <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-tertiary text-on-tertiary text-[10px] font-bold flex items-center justify-center">
+                    {unread > 9 ? "9+" : unread}
+                  </span>
                 )}
               </Link>
-              <Link href="/profile" className="flex items-center gap-2 pl-2 border-l border-outline-variant/25">
-                <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
-              </Link>
+              {accountMenuLabels ? (
+                <AccountMenu
+                  name={viewer.name}
+                  initials={viewer.initials}
+                  planLabel={planLabel ?? ""}
+                  labels={accountMenuLabels}
+                />
+              ) : (
+                <Link
+                  href="/profile"
+                  className="flex items-center gap-2 pl-2 border-l border-outline-variant/25"
+                >
+                  <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
+                </Link>
+              )}
             </>
           ) : (
             <Link

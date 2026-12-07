@@ -1,0 +1,9 @@
+$kind: http-request
+description: The caller's own scholar-verification application, or `null` when they have not started one.
+url: "{{baseUrl}}/api/verification/application"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read my verification application.resources/examples
+order: 1000

@@ -1,0 +1,42 @@
+$kind: http-example
+name: The renamed device.
+request:
+  url: "{{baseUrl}}/api/account/devices/:id"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: json
+    content: |-
+      {
+        "name": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "device": {
+          "id": "string",
+          "name": "string",
+          "deviceType": "computer",
+          "firstSeenAt": "1960-05-10T04:04:38.061Z",
+          "lastSeenAt": "2025-08-13T10:54:23.012Z",
+          "isCurrent": false,
+          "lastIp": "string"
+        }
+      }
+order: 1000

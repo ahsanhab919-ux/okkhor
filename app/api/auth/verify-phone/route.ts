@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     return authJson({ sent: true });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }
 
@@ -49,6 +49,6 @@ export async function DELETE(request: NextRequest) {
 
     return authJson({ user });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

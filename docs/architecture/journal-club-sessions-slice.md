@@ -171,7 +171,7 @@ Repository additions (`SessionRepository`):
 | Method | Contract |
 | --- | --- |
 | `createSession(session)` | Insert a new session |
-| `updateSession(session)` | Persist the mutable columns (`title`, `description`, `scheduledAt`, `durationMinutes`, `location`, `status`, `cancelledAt`, `updatedAt`) of an existing session |
+| `updateSession(session)` | Persist the mutable columns (`title`, `description`, `scheduledAt`, `durationMinutes`, `location`, `status`, `cancelledAt`, `updatedAt`) of an existing session **only while the stored row is still `scheduled`** — a compare-and-set, so a stale edit that races a cancellation matches no row and returns `false` rather than resurrecting the cancelled session |
 | `listSessions(options)` | Session **summaries** (each with its `goingCount`), `scheduledAt` ascending then `id` ascending, truncated to `limit` — soonest first, time-independent |
 | `getSessionById(id)` | A single session, or `undefined` |
 | `getRsvpBySessionAndMember(sessionId, memberId)` | A single RSVP, or `undefined` |

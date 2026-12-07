@@ -1,0 +1,18 @@
+$kind: http-request
+description: Administrator only. Records a new revenue entry, stamped with the caller as its recorder and starting as `pending`.
+url: "{{baseUrl}}/api/payments"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "label": "string",
+      "source": "episode",
+      "amount": 8919
+    }
+settings: {}
+examples: ./.resources/Record a revenue entry.resources/examples
+order: 1000

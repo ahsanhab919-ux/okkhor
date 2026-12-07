@@ -1,0 +1,20 @@
+$kind: http-request
+description: Creates a self-service account. Roles are assigned server-side (always `learner`); the body cannot choose them. The body is validated against the registration schema and a known-breached password is rejected. On success the response sets the `okkhor_access` and `okkhor_refresh` session cookies and, when the caller presented no known `okkhor_device` cookie, mints and sets a new one. Public.
+url: "{{baseUrl}}/api/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "CfQUXf@IxqqYJssxhTOKfB.rcc",
+      "displayName": "string",
+      "password": "stringstring",
+      "phoneNumber": "string",
+      "locale": "bn-BD"
+    }
+settings: {}
+examples: ./.resources/Register a new member.resources/examples
+order: 1000

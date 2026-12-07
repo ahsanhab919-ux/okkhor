@@ -69,6 +69,7 @@ export const libraryMessages = {
   "library.session.going.other": "{count} members",
   "library.session.on": "On",
   "library.session.signInToRsvp": "Sign in to RSVP to this session.",
+  "library.session.signInToRsvpCta": "Sign in",
 
   // session-actions.tsx — the RSVP island.
   "library.sessionActions.cancelled": "This session was cancelled by its host.",
@@ -107,6 +108,15 @@ export const libraryMessages = {
   "library.inbox.marking": "Marking...",
   "library.inbox.error": "The request could not be completed.",
   "library.inbox.unreadDot": "Unread",
+  "library.inbox.filter.all": "All",
+  "library.inbox.filter.unread": "Unread",
+  "library.inbox.filter.security": "Security",
+  "library.inbox.filter.membership": "Membership",
+  "library.inbox.filter.content": "Content",
+  "library.inbox.filter.community": "Community",
+  "library.inbox.filter.sessions": "Sessions",
+  "library.inbox.filter.announcement": "Announcements",
+  "library.inbox.filter.empty": "Nothing in this filter yet.",
   "library.inbox.group.today": "Today",
   "library.inbox.group.earlierThisWeek": "Earlier This Week",
   "library.inbox.group.archiveUpdates": "Archive Updates",

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
@@ -15,6 +15,7 @@ import {
   downloadResearchNotesMarkdown,
 } from "./research-exports";
 import { WatchPlayer, type WatchPlayerTrack } from "./watch-player";
+import { addStudyNote, readStudyNotes, removeStudyNote, type StudyNote } from "./watch-notes";
 
 /** The title, resolved to plain strings by the server page (`ADR-002`). */
 export type WatchTitleView = {
@@ -44,8 +45,6 @@ export type WatchTitlePaper = {
 
 type Tab = "overview" | "notes" | "paper";
 
-type StudyNote = { id: string; text: string; createdAt: string };
-
 function formatRuntime(seconds?: number): string {
   if (!seconds || seconds <= 0) {
     return "—";
@@ -71,7 +70,9 @@ export function WatchTitleScreen({
   playback,
   nextUp,
   episodeId,
+  streamEpisodeId,
   initialResumeSeconds,
+  maxVideoHeight,
 }: {
   title: WatchTitleView;
   paper: WatchTitlePaper;
@@ -84,8 +85,15 @@ export function WatchTitleScreen({
   nextUp?: { id: string; title: string; posterSrc: string };
   /** The published episode id, so the player can write account-backed progress. */
   episodeId?: string;
+  /**
+   * The published episode id of a members-only title, so the player opens an admitted playback
+   * stream and binds paid HLS delivery to it (`§4.5-2`, D5). Left unset for free titles.
+   */
+  streamEpisodeId?: string;
   /** The member's server-resolved resume position, when this device has none. */
   initialResumeSeconds?: number;
+  /** The tier's maximum video height in pixels, resolved server-side (§4.5-4); absent means no cap. */
+  maxVideoHeight?: number;
 }) {
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<Tab>("overview");
@@ -93,6 +101,12 @@ export function WatchTitleScreen({
   const [saving, setSaving] = useState(false);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [noteDraft, setNoteDraft] = useState("");
+
+  // Device storage is unavailable during SSR, so the saved notes load after mount rather than in
+  // the initial state — an empty first render on both sides, then the real notes on the client.
+  useEffect(() => {
+    setNotes(readStudyNotes(title.id));
+  }, [title.id]);
 
   const locked =
     canWatch === undefined
@@ -153,18 +167,19 @@ export function WatchTitleScreen({
 
   function handleAddNote(event: FormEvent) {
     event.preventDefault();
-    const trimmed = noteDraft.trim();
 
-    if (!trimmed) {
+    if (!noteDraft.trim()) {
       return;
     }
 
-    setNotes((prev) => [
-      { id: `note-${Date.now()}`, text: trimmed, createdAt: new Date().toISOString() },
-      ...prev,
-    ]);
+    setNotes(addStudyNote(title.id, noteDraft));
     setNoteDraft("");
-    showToast("Study note added.", "success");
+    showToast("Study note saved on this device.", "success");
+  }
+
+  function handleRemoveNote(noteId: string) {
+    setNotes(removeStudyNote(title.id, noteId));
+    showToast("Study note deleted.", "info");
   }
 
   const tabs: readonly [Tab, string][] = [
@@ -219,7 +234,9 @@ export function WatchTitleScreen({
             captions={title.captions}
             nextUp={nextUp}
             episodeId={episodeId}
+            streamEpisodeId={streamEpisodeId}
             initialResumeSeconds={initialResumeSeconds}
+            maxVideoHeight={maxVideoHeight}
           />
         )}
 
@@ -398,7 +415,7 @@ export function WatchTitleScreen({
 
               {notes.length === 0 ? (
                 <p className="text-xs text-on-surface-variant">
-                  Notes stay in this session and can be exported anytime as Markdown.
+                  Notes are saved on this device and can be exported anytime as Markdown.
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -407,7 +424,17 @@ export function WatchTitleScreen({
                       key={note.id}
                       className="rounded-xl border border-outline-variant/15 bg-surface-container-low p-3 text-xs text-on-surface"
                     >
-                      <p>{note.text}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="flex-1">{note.text}</p>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveNote(note.id)}
+                          aria-label="Delete study note"
+                          className="shrink-0 text-on-surface-variant transition-colors hover:text-error"
+                        >
+                          <span className="material-symbols-outlined text-base">delete</span>
+                        </button>
+                      </div>
                       <span className="mt-1 block text-[10px] text-on-surface-variant">
                         {note.createdAt.slice(11, 16)} UTC
                       </span>

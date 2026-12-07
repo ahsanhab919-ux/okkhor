@@ -1,0 +1,31 @@
+$kind: http-example
+name: A stream was opened.
+request:
+  url: "{{baseUrl}}/api/playback/stream"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episodeId": "string",
+        "deviceId": "string",
+        "streamId": "string"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "streamId": "string"
+      }
+order: 2000

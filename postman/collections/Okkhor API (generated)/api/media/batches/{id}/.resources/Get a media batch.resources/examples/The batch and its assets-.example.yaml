@@ -1,0 +1,73 @@
+$kind: http-example
+name: The batch and its assets.
+request:
+  url: "{{baseUrl}}/api/media/batches/:id"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "batch": {
+          "id": "string",
+          "ownerId": "string",
+          "label": "string",
+          "status": "published",
+          "createdAt": "1978-04-04T16:05:46.056Z",
+          "updatedAt": "1981-11-15T08:58:02.184Z",
+          "publishedAt": "1977-10-21T13:05:27.131Z"
+        },
+        "assets": [
+          {
+            "id": "string",
+            "batchId": "string",
+            "filename": "string",
+            "contentType": "string",
+            "sizeBytes": 4163,
+            "objectKey": "string",
+            "kind": "archive",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "status": "pending",
+            "createdAt": "2024-08-27T08:07:37.975Z",
+            "uploadedAt": "1965-08-31T22:12:32.359Z"
+          },
+          {
+            "id": "string",
+            "batchId": "string",
+            "filename": "string",
+            "contentType": "string",
+            "sizeBytes": 5032,
+            "objectKey": "string",
+            "kind": "document",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "status": "failed",
+            "createdAt": "1990-08-19T12:27:35.209Z",
+            "uploadedAt": "1976-10-01T17:11:11.815Z"
+          }
+        ]
+      }
+order: 1000

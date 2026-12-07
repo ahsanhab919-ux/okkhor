@@ -16,6 +16,14 @@ export const TRANSCODE_JOB_STATUSES: readonly TranscodeJobStatus[] = [
 /** How many times a job may fail before it is terminal. */
 export const TRANSCODE_MAX_ATTEMPTS = 3;
 
+/**
+ * How long a `running` job's claim is honoured. A worker that crashes mid-transcode leaves a
+ * `running` job that would otherwise never be reclaimed; after this window the claim is considered
+ * abandoned and the job is retried (`reclaimExpired`). Generous on purpose — a legitimate ladder
+ * must never be re-run while its worker is still alive.
+ */
+export const TRANSCODE_CLAIM_LEASE_MS = 60 * 60 * 1000;
+
 /** A unit of transcode work: one uploaded video asset → one HLS ladder. */
 export type TranscodeJob = {
   id: string;
@@ -55,6 +63,13 @@ export type TranscodeJobsRepository = {
    * returns the job to `queued`; at the ceiling it becomes `failed` and terminal.
    */
   markFailed(jobId: string, error: string, now: string): Promise<void>;
+  /**
+   * Reclaims `running` jobs whose `startedAt` predates `staleBefore` — a claim stranded by a worker
+   * that crashed mid-transcode. Each reclaimed job is retried exactly like a failed attempt
+   * (`attempts` incremented; `queued` while under the ceiling, `failed` at it). Returns how many
+   * jobs were reclaimed. The `startedAt` field is the lease, so this is safe to run on every node.
+   */
+  reclaimExpired(now: string, staleBefore: string): Promise<number>;
   getJobById(jobId: string): Promise<TranscodeJob | undefined>;
   /** The live (`queued`/`running`) job for an asset, if any — the enqueue idempotency read. */
   findLiveJobByAssetId(assetId: string): Promise<TranscodeJob | undefined>;

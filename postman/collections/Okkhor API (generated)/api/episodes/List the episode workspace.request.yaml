@@ -1,0 +1,9 @@
+$kind: http-request
+description: Staff only. Every episode regardless of status, newest-edited first.
+url: "{{baseUrl}}/api/episodes/workspace"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the episode workspace.resources/examples
+order: 4000

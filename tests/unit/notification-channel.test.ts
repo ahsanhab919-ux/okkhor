@@ -2,6 +2,8 @@ import { vi } from "vitest";
 
 import type { NotificationMessage } from "@/src/modules/platform/domain/notification-types";
 import { createEmailNotificationChannel } from "@/src/modules/platform/infrastructure/email-notification-channel";
+import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
+import { resetBreakers } from "@/src/modules/platform/resilience/application/breaker";
 import {
   getLastNotificationMessageForTesting,
   getLogNotificationChannel,
@@ -105,6 +107,8 @@ describe("sms notification channel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    resetBreakers();
+    resetBulkheads();
     resetSmsNotificationChannelForTesting();
   });
 
@@ -164,6 +168,8 @@ describe("email notification channel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    resetBreakers();
+    resetBulkheads();
   });
 
   it("skips a destination without an email", async () => {

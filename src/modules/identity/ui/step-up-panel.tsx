@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import { confirmLoginStepUp, requestLoginStepUp } from "@/src/modules/identity/client/session-client";
 import { LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
-const INPUT_CLASSES =
-  "w-full px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/35 text-center text-lg tracking-[0.4em] text-on-surface focus:outline-none focus:border-primary";
 const PRIMARY_BUTTON_CLASSES =
   "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
 const SECONDARY_BUTTON_CLASSES =
@@ -49,17 +49,12 @@ export function StepUpPanel({
   labels: StepUpPanelLabels;
 }) {
   const router = useRouter();
-  const codeInputRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS);
   const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
   const [statusMessage, setStatusMessage] = useState("");
-
-  useEffect(() => {
-    codeInputRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -82,6 +77,7 @@ export function StepUpPanel({
 
     try {
       await confirmLoginStepUp(code.trim());
+      markSignInSting();
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
@@ -129,15 +125,12 @@ export function StepUpPanel({
         <label className="text-xs font-semibold text-on-surface-variant" htmlFor="sign-in-code">
           {labels.fieldCode}
         </label>
-        <input
-          autoComplete="one-time-code"
-          className={INPUT_CLASSES}
+        <CodeInput
+          ariaLabel={labels.fieldCode}
+          autoFocus
+          disabled={submitting}
           id="sign-in-code"
-          inputMode="numeric"
-          maxLength={6}
-          name="sign-in-code"
-          onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-          ref={codeInputRef}
+          onChange={setCode}
           value={code}
         />
       </div>

@@ -206,6 +206,14 @@ export async function decideApplication(
   }
 
   if (!canReviewStatus(existing.status)) {
+    // A repeat of the *same* decision is an idempotent no-op. Approval and the `scholar` role grant
+    // are two writes across two modules (the route is the composition root), so the grant can fail
+    // after the decision commits; returning the committed application lets that request be replayed
+    // to re-drive the grant. Only a contradictory re-decision is a conflict.
+    if (existing.status === parsed.status) {
+      return existing;
+    }
+
     throw conflict("Only a submitted application can be decided.");
   }
 
@@ -223,7 +231,11 @@ export async function decideApplication(
     updatedAt: now,
   };
 
-  const written = await repository.updateIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateIfUnchanged(updated, existing.updatedAt, {
+    type: "verification.decided",
+    payload: { applicationId: updated.id, actorId: actor.id, reviewedAt: updated.reviewedAt },
+    dedupeKey: `verification_${updated.status}:${updated.id}:${updated.reviewedAt}`,
+  });
 
   if (!written) {
     throw conflict("The application was changed elsewhere. Reload it and try again.");

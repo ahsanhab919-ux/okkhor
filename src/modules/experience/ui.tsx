@@ -1,9 +1,8 @@
 import Link from "next/link";
 import React from "react";
-import type { ReactNode, SVGProps } from "react";
+import type { SVGProps } from "react";
 
-import type { ChromeLabels, NavItem, StepRailLabels, VerificationStep } from "@/src/modules/experience/site-content";
-import type { UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { ChromeLabels, NavItem } from "@/src/modules/experience/site-content";
 
 import { LocaleSwitch } from "./ui/locale-switch";
 
@@ -177,42 +176,6 @@ export function BrandMark({ name }: { name: string }) {
   );
 }
 
-export function PublicTopNav({
-  items,
-  labels,
-}: {
-  items: NavItem[];
-  labels: Pick<
-    ChromeLabels,
-    "brandName" | "primaryNav" | "signIn" | "getStarted" | "locale" | "localeLabel" | "localeEn" | "localeBn"
-  >;
-}) {
-  return (
-    <header className="public-nav">
-      <BrandMark name={labels.brandName} />
-      <nav className="public-nav__links" aria-label={labels.primaryNav}>
-        {items.map((item) => (
-          <Link key={item.label} href={item.href}>
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-      <div className="public-nav__actions">
-        <LocaleSwitch
-          current={labels.locale}
-          labels={{ label: labels.localeLabel, en: labels.localeEn, bn: labels.localeBn }}
-        />
-        <Link className="button button--ghost" href="/auth">
-          {labels.signIn}
-        </Link>
-        <Link className="button button--primary" href="/auth">
-          {labels.getStarted}
-        </Link>
-      </div>
-    </header>
-  );
-}
-
 type SidebarLabels = Pick<
   ChromeLabels,
   | "brandName"
@@ -256,7 +219,7 @@ export function AppSidebar({
             href={item.href}
           >
             {item.label}
-            {item.href === "/notifications" && unreadCount > 0 ? (
+            {item.href === "/account/notifications" && unreadCount > 0 ? (
               <span
                 className="sidebar-badge"
                 aria-label={labels.unreadNotifications.replace("{count}", String(unreadCount))}
@@ -278,9 +241,9 @@ export function AppSidebar({
         <Link className="sidebar-link" href="/settings">
           {labels.settings}
         </Link>
-        <a className="sidebar-link" href="#support">
+        <Link className="sidebar-link" href="/feedback">
           {labels.support}
-        </a>
+        </Link>
       </div>
       <div className="app-sidebar__footer">
         <LocaleSwitch
@@ -293,122 +256,5 @@ export function AppSidebar({
         </button>
       </div>
     </aside>
-  );
-}
-
-export function AppTopBar({
-  eyebrow,
-  title,
-  user,
-  labels,
-}: {
-  eyebrow: string;
-  title: string;
-  user: UserProfile;
-  labels: Pick<ChromeLabels, "searchArchive" | "settings">;
-}) {
-  return (
-    <div className="app-topbar">
-      <div>
-        <p className="eyebrow eyebrow--blue">{eyebrow}</p>
-        <h1>{title}</h1>
-      </div>
-      <div className="app-topbar__tools">
-        <button className="icon-button" type="button" aria-label={labels.searchArchive}>
-          <Icon className="icon-sm" name="search" />
-        </button>
-        <button className="icon-button" type="button" aria-label={labels.settings}>
-          <Icon className="icon-sm" name="settings" />
-        </button>
-        <div className="topbar-user">
-          <div className="topbar-user__meta">
-            <strong>{user.displayName}</strong>
-            <span>{user.roles.join(", ")}</span>
-          </div>
-          <div className="avatar-chip">{user.displayName.slice(0, 2).toUpperCase()}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The Stitch "Expert Onboarding" stepper rail: the four verification stages as nav rows, with the
- * stage the applicant is actually on highlighted, plus the real current-progress bar. Every value
- * comes from the `VerificationStep` statuses the caller derives from the stored application.
- */
-export function StepRail({ steps, labels }: { steps: VerificationStep[]; labels: StepRailLabels }) {
-  const total = steps.length;
-  const activeIndex = steps.findIndex((step) => step.status === "active");
-  const completedCount = steps.filter((step) => step.status === "completed").length;
-  // A stage counts as reached once it is complete, or once it is the one in progress.
-  const reachedCount = completedCount + (activeIndex === -1 ? 0 : 1);
-  const currentStep = activeIndex === -1 ? total : activeIndex + 1;
-  const progress = total === 0 ? 0 : Math.round((reachedCount / total) * 100);
-
-  return (
-    <aside className="verification-rail">
-      <div className="verification-rail__head">
-        <p className="eyebrow eyebrow--blue">{labels.eyebrow}</p>
-        <h2 className="verification-rail__title">{labels.title}</h2>
-      </div>
-
-      <p className="verification-rail__summary">{labels.summary}</p>
-
-      <ol className="verification-steps">
-        {steps.map((step) => (
-          <li key={step.title} className={`verification-step verification-step--${step.status}`}>
-            <span className="verification-step__icon" aria-hidden="true">
-              {step.status === "completed" ? <Icon className="icon-xs" name="check" /> : null}
-            </span>
-            <div>
-              <strong>{step.title}</strong>
-              <p>{step.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="verification-rail__progress">
-        <p className="eyebrow">{labels.currentProgress}</p>
-        <div
-          aria-label={labels.progressAria}
-          aria-valuemax={100}
-          aria-valuemin={0}
-          aria-valuenow={progress}
-          className="verification-progress"
-          role="progressbar"
-        >
-          <span className="verification-progress__fill" style={{ width: `${progress}%` }} />
-        </div>
-        <p className="verification-rail__progress-meta">
-          {labels.progress
-            .replace("{current}", String(currentStep))
-            .replace("{total}", String(total))
-            .replace("{percent}", String(progress))}
-        </p>
-      </div>
-    </aside>
-  );
-}
-
-export function GradientPanel({
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  description: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="gradient-panel">
-      <p className="eyebrow">{eyebrow}</p>
-      <h1>{title}</h1>
-      <p className="lead">{description}</p>
-      {children}
-    </div>
   );
 }

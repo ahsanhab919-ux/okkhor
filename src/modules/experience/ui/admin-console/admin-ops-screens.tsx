@@ -20,13 +20,6 @@ export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaB
             controls.
           </p>
         </div>
-
-        <Link
-          href="/admin/upload"
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold self-start md:self-auto"
-        >
-          Open Upload Workbench
-        </Link>
       </div>
 
       {batches.length === 0 ? (
@@ -38,7 +31,7 @@ export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaB
           {batches.map((batch) => (
             <Link
               key={batch.id}
-              href={`/admin/upload/${batch.id}`}
+              href={`/admin-console/upload/${batch.id}`}
               className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors"
             >
               <div className="flex items-center justify-between gap-2">

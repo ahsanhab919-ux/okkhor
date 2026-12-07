@@ -1,0 +1,52 @@
+$kind: http-example
+name: Playback was refused (not a member, or the device type is not allowed).
+request:
+  url: "{{baseUrl}}/api/playback/stream"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episodeId": "string",
+        "deviceId": "string",
+        "streamId": "string"
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "denied": "not_member",
+        "upgradeTo": "string",
+        "activeStreams": [
+          {
+            "id": "string",
+            "userId": "string",
+            "startedAt": "1992-12-16T11:18:19.949Z",
+            "lastHeartbeatAt": "1951-09-19T11:40:34.450Z",
+            "deviceId": "string",
+            "episodeId": "string",
+            "endedAt": "1986-10-27T21:34:31.153Z"
+          },
+          {
+            "id": "string",
+            "userId": "string",
+            "startedAt": "1972-05-03T13:05:11.241Z",
+            "lastHeartbeatAt": "1971-11-22T20:13:29.483Z",
+            "deviceId": "string",
+            "episodeId": "string",
+            "endedAt": "1960-11-21T22:58:12.724Z"
+          }
+        ]
+      }
+order: 5000

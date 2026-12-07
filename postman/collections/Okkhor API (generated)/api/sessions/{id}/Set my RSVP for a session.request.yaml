@@ -1,0 +1,21 @@
+$kind: http-request
+description: Sets the caller's own RSVP; one row per (session, member), so a repeat updates the same row. An RSVP to a cancelled or unknown session is a 400 or 404.
+url: "{{baseUrl}}/api/sessions/:id/rsvp"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "going"
+    }
+settings: {}
+examples: ./.resources/Set my RSVP for a session.resources/examples
+order: 4000

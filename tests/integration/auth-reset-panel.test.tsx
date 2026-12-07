@@ -1,0 +1,244 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
+
+import {
+  CredentialAuthPanel,
+  type CredentialAuthPanelLabels,
+} from "@/src/modules/identity/ui/credential-auth-panel";
+
+const router = {
+  push: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+};
+
+let searchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => searchParams,
+}));
+
+const labels: CredentialAuthPanelLabels = {
+  heading: "Sign In to Okkhor",
+  lead: "Access your illuminated monographs, saved paths, and peer discussions.",
+  forgotPassword: "Forgot Password?",
+  orContinueWith: "Or continue with",
+  federatedSoon: "Soon",
+  federatedUnavailable: "Federated sign-in isn't enabled for this workspace yet.",
+  newToArchive: "New to Okkhor?",
+  createAccount: "Create an account",
+  requestFailed: "Authentication request failed.",
+  tabAria: "Credential auth mode",
+  tabLogin: "Login",
+  tabRegister: "Register",
+  tabReset: "Reset",
+  statusInitial: "Use your email address plus password for the backend-authenticated path.",
+  sessionRestored: "Session restored for {name}.",
+  sessionFound: "Active session found for {name}.",
+  loginSuccess: "Login successful.",
+  loginFailed: "Login failed.",
+  registerSuccess: "Registration successful.",
+  registerFailed: "Registration failed.",
+  sessionCleared: "Session cleared.",
+  continue: "Continue",
+  logout: "Logout",
+  fieldEmail: "Email address",
+  fieldDisplayName: "Display name",
+  fieldPhoneOptional: "Phone number (optional)",
+  fieldPassword: "Password",
+  signingIn: "Signing In...",
+  loginContinue: "Login and Continue",
+  creatingAccount: "Creating Account...",
+  registerContinue: "Register and Continue",
+  reset: {
+    title: "Reset your password",
+    step1Lead: "Enter the email address on your account and we'll send a 6-digit reset code.",
+    sendCode: "Send reset code",
+    sending: "Sending...",
+    step2Title: "Enter the reset code",
+    step2Lead: "If the account exists, we sent a 6-digit code to the email address on file.",
+    fieldCode: "Reset code",
+    resend: "Resend code",
+    resendIn: "Resend in {seconds}s",
+    resent: "A new code is on its way.",
+    changeEmail: "Change email",
+    back: "Back",
+    step3Title: "Choose a new password",
+    step3Lead: "Pick a strong password you haven't used before.",
+    fieldNewPassword: "New password",
+    fieldConfirmPassword: "Confirm new password",
+    show: "Show",
+    hide: "Hide",
+    strengthWeak: "Weak password",
+    strengthFair: "Fair password",
+    strengthStrong: "Strong password",
+    strengthHint: "At least 8 characters, including a letter and a number.",
+    mismatch: "The two passwords do not match.",
+    submit: "Update password",
+    updating: "Updating...",
+    doneTitle: "Password updated",
+    doneLead: "Your password has been changed.",
+    doneCta: "Back to sign in",
+    invalidEmail: "Enter a valid email address.",
+    requestFailed: "Password reset request failed.",
+    confirmFailed: "Password reset confirmation failed.",
+  },
+};
+
+function resetBox(index: number) {
+  return screen.getByLabelText(`Reset code ${index}`);
+}
+
+describe("CredentialAuthPanel reset wizard", () => {
+  beforeEach(() => {
+    searchParams = new URLSearchParams();
+    router.push.mockReset();
+    router.replace.mockReset();
+    router.refresh.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("advances from identify to verify with neutral copy and never renders a previewed token", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/password-reset/request")) {
+        return new Response(
+          JSON.stringify({ accepted: true, resetTokenPreview: "654321" }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter the reset code")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("If the account exists, we sent a 6-digit code to the email address on file."),
+    ).toBeInTheDocument();
+
+    for (let index = 1; index <= 6; index += 1) {
+      expect(resetBox(index)).toHaveValue("");
+    }
+    expect(screen.queryByDisplayValue("654321")).not.toBeInTheDocument();
+  });
+
+  it("keeps the renew CTA disabled until the password passes policy and matches, then completes", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("/api/auth/password-reset/request")) {
+        return new Response(JSON.stringify({ accepted: true }), { status: 200 });
+      }
+
+      if (url.includes("/api/auth/password-reset/confirm")) {
+        return new Response(JSON.stringify({ updated: true }), { status: 200 });
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter the reset code")).toBeInTheDocument();
+    });
+
+    fireEvent.paste(resetBox(1), { clipboardData: { getData: () => "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Choose a new password")).toBeInTheDocument();
+    });
+
+    const updateButton = screen.getByRole("button", { name: "Update password" });
+    expect(updateButton).toBeDisabled();
+
+    // A weak password keeps it disabled.
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
+    expect(updateButton).toBeDisabled();
+
+    // A policy-passing password that does not match the confirmation is still disabled, and shows
+    // the mismatch reason.
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "Str0ngPass" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "different1" } });
+    expect(updateButton).toBeDisabled();
+    expect(screen.getByText("The two passwords do not match.")).toBeInTheDocument();
+
+    // Matching policy password enables the CTA.
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "Str0ngPass" } });
+    expect(updateButton).toBeEnabled();
+
+    fireEvent.click(updateButton);
+
+    await waitFor(() => {
+      expect(screen.getByText("Password updated")).toBeInTheDocument();
+    });
+
+    // Done → back to sign in, and the login password field is NOT pre-filled with the new password.
+    fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+
+    const loginPassword = screen.getByLabelText("Password");
+    expect(loginPassword).toHaveValue("");
+  });
+
+  it("routes registration to the verify-email screen, preserving the requested next path", async () => {
+    searchParams = new URLSearchParams("next=/scholar-verify");
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/register")) {
+        return new Response(JSON.stringify({ user: { id: "u-1" } }), { status: 201 });
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Ahsan Habib" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Str0ngPass" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register and Continue" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/auth/verify?next=%2Fscholar-verify");
+    });
+  });
+});

@@ -1,15 +1,21 @@
 import type { Pool } from "pg";
 
 import type {
+  AdminAuditEvent,
+  AdminAuditRecord,
   AuthDeviceRecord,
   AuthRepository,
   AuthSessionRecord,
+  PasswordResetCommit,
+  RecoveryCodeRecord,
   SessionRevokeReason,
+  TotpCredentialRecord,
   UserRole,
   UserRecord,
   VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth-codes";
+import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresUserRow = {
@@ -17,6 +23,7 @@ type PostgresUserRow = {
   email: string;
   phone_number: string | null;
   display_name: string;
+  bio: string | null;
   locale: string;
   roles: UserRole[];
   created_at: Date | string;
@@ -24,8 +31,8 @@ type PostgresUserRow = {
   last_login_at: Date | string | null;
   password_updated_at: Date | string;
   password_hash: string;
-  email_verified_at: string | null;
-  phone_verified_at: string | null;
+  email_verified_at: Date | string | null;
+  phone_verified_at: Date | string | null;
 };
 
 type PostgresSessionRow = {
@@ -36,9 +43,9 @@ type PostgresSessionRow = {
   device_id: string | null;
   refresh_token_hash: string;
   created_at: Date | string;
-  last_seen_at: string;
+  last_seen_at: Date | string;
   expires_at: Date | string;
-  rotated_at: string | null;
+  rotated_at: Date | string | null;
   revoked_at: Date | string | null;
   revoke_reason: string | null;
 };
@@ -47,8 +54,13 @@ type PostgresDeviceRow = {
   id: string;
   user_id: string;
   device_hash: string;
-  created_at: string;
-  last_seen_at: string;
+  created_at: Date | string;
+  last_seen_at: Date | string;
+  device_type: string | null;
+  device_name: string | null;
+  user_agent: string | null;
+  first_seen_at: Date | string | null;
+  last_ip: string | null;
 };
 
 type PostgresVerificationCodeRow = {
@@ -57,9 +69,37 @@ type PostgresVerificationCodeRow = {
   purpose: VerificationCodePurpose;
   destination: string;
   code_hash: string;
-  created_at: string;
-  expires_at: string;
-  used_at: string | null;
+  created_at: Date | string;
+  expires_at: Date | string;
+  used_at: Date | string | null;
+};
+
+type PostgresTotpCredentialRow = {
+  user_id: string;
+  secret_ciphertext: string;
+  confirmed_at: Date | string | null;
+  /** `bigint`, which the `pg` driver returns as a string. */
+  last_used_step: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+};
+
+type PostgresRecoveryCodeRow = {
+  id: string;
+  user_id: string;
+  code_hash: string;
+  used_at: Date | string | null;
+  created_at: Date | string;
+};
+
+type PostgresAdminAuditRow = {
+  id: string;
+  user_id: string | null;
+  event: AdminAuditEvent;
+  ip: string | null;
+  user_agent: string | null;
+  metadata: Record<string, unknown> | null;
+  created_at: Date | string;
 };
 
 declare global {
@@ -85,6 +125,7 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     email: row.email,
     phoneNumber: row.phone_number || undefined,
     displayName: row.display_name,
+    bio: row.bio ?? undefined,
     locale: row.locale,
     roles: row.roles,
     createdAt: toIsoRequired(row.created_at),
@@ -92,8 +133,8 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     lastLoginAt: toIso(row.last_login_at),
     passwordUpdatedAt: toIsoRequired(row.password_updated_at),
     passwordHash: row.password_hash,
-    emailVerifiedAt: row.email_verified_at || undefined,
-    phoneVerifiedAt: row.phone_verified_at || undefined,
+    emailVerifiedAt: toIso(row.email_verified_at),
+    phoneVerifiedAt: toIso(row.phone_verified_at),
   };
 }
 
@@ -106,9 +147,9 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
     createdAt: toIsoRequired(row.created_at),
-    lastSeenAt: row.last_seen_at,
+    lastSeenAt: toIsoRequired(row.last_seen_at),
     expiresAt: toIsoRequired(row.expires_at),
-    rotatedAt: row.rotated_at ?? undefined,
+    rotatedAt: toIso(row.rotated_at),
     revokedAt: toIso(row.revoked_at),
     revokeReason: (row.revoke_reason ?? undefined) as SessionRevokeReason | undefined,
   };
@@ -119,8 +160,13 @@ function mapDeviceRow(row: PostgresDeviceRow): AuthDeviceRecord {
     id: row.id,
     userId: row.user_id,
     deviceHash: row.device_hash,
-    createdAt: row.created_at,
-    lastSeenAt: row.last_seen_at,
+    createdAt: toIsoRequired(row.created_at),
+    lastSeenAt: toIsoRequired(row.last_seen_at),
+    deviceType: (row.device_type ?? undefined) as AuthDeviceRecord["deviceType"],
+    deviceName: row.device_name ?? undefined,
+    userAgent: row.user_agent ?? undefined,
+    firstSeenAt: toIso(row.first_seen_at),
+    lastIp: row.last_ip ?? undefined,
   };
 }
 
@@ -131,9 +177,42 @@ function mapVerificationCodeRow(row: PostgresVerificationCodeRow): VerificationC
     purpose: row.purpose,
     destination: row.destination,
     codeHash: row.code_hash,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    usedAt: row.used_at || undefined,
+    createdAt: toIsoRequired(row.created_at),
+    expiresAt: toIsoRequired(row.expires_at),
+    usedAt: toIso(row.used_at),
+  };
+}
+
+function mapTotpCredentialRow(row: PostgresTotpCredentialRow): TotpCredentialRecord {
+  return {
+    userId: row.user_id,
+    secretCiphertext: row.secret_ciphertext,
+    confirmedAt: toIso(row.confirmed_at),
+    lastUsedStep: row.last_used_step === null ? undefined : Number(row.last_used_step),
+    createdAt: toIsoRequired(row.created_at),
+    updatedAt: toIsoRequired(row.updated_at),
+  };
+}
+
+function mapRecoveryCodeRow(row: PostgresRecoveryCodeRow): RecoveryCodeRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    codeHash: row.code_hash,
+    usedAt: toIso(row.used_at),
+    createdAt: toIsoRequired(row.created_at),
+  };
+}
+
+function mapAdminAuditRow(row: PostgresAdminAuditRow): AdminAuditRecord {
+  return {
+    id: row.id,
+    userId: row.user_id ?? undefined,
+    event: row.event,
+    ip: row.ip ?? undefined,
+    userAgent: row.user_agent ?? undefined,
+    metadata: row.metadata ?? {},
+    createdAt: toIsoRequired(row.created_at),
   };
 }
 
@@ -194,6 +273,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             email,
             phone_number,
             display_name,
+            bio,
             locale,
             roles,
             created_at,
@@ -203,13 +283,14 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             password_hash,
             email_verified_at,
             phone_verified_at
-          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)
         `,
         [
           user.id,
           user.email,
           user.phoneNumber ?? null,
           user.displayName,
+          user.bio ?? null,
           user.locale,
           JSON.stringify(user.roles),
           user.createdAt,
@@ -222,40 +303,53 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         ],
       );
     },
-    async updateUser(user) {
-      await pool.query(
-        `
+    async updateUser(user, event) {
+      const sql = `
           UPDATE auth_users
           SET email = $2,
               phone_number = $3,
               display_name = $4,
-              locale = $5,
-              roles = $6::jsonb,
-              created_at = $7,
-              updated_at = $8,
-              last_login_at = $9,
-              password_updated_at = $10,
-              password_hash = $11,
-              email_verified_at = $12,
-              phone_verified_at = $13
+              bio = $5,
+              locale = $6,
+              roles = $7::jsonb,
+              created_at = $8,
+              updated_at = $9,
+              last_login_at = $10,
+              password_updated_at = $11,
+              password_hash = $12,
+              email_verified_at = $13,
+              phone_verified_at = $14
           WHERE id = $1
-        `,
-        [
-          user.id,
-          user.email,
-          user.phoneNumber ?? null,
-          user.displayName,
-          user.locale,
-          JSON.stringify(user.roles),
-          user.createdAt,
-          user.updatedAt,
-          user.lastLoginAt ?? null,
-          user.passwordUpdatedAt,
-          user.passwordHash,
-          user.emailVerifiedAt ?? null,
-          user.phoneVerifiedAt ?? null,
-        ],
-      );
+        `;
+      const params = [
+        user.id,
+        user.email,
+        user.phoneNumber ?? null,
+        user.displayName,
+        user.bio ?? null,
+        user.locale,
+        JSON.stringify(user.roles),
+        user.createdAt,
+        user.updatedAt,
+        user.lastLoginAt ?? null,
+        user.passwordUpdatedAt,
+        user.passwordHash,
+        user.emailVerifiedAt ?? null,
+        user.phoneVerifiedAt ?? null,
+      ];
+
+      // A security producer passes an event so the password write and its notice commit together;
+      // every other caller omits it and keeps the plain single write (`transactional-outbox-design.md` §5).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
     },
     async getSessionById(id) {
       const result = await pool.query<PostgresSessionRow>("SELECT * FROM auth_sessions WHERE id = $1 LIMIT 1", [id]);
@@ -332,12 +426,45 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       const row = result.rows[0];
       return row ? mapDeviceRow(row) : undefined;
     },
-    createDevice: async (record) => {
-      await pool.query(
-        `INSERT INTO auth_devices (id, user_id, device_hash, created_at, last_seen_at)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [record.id, record.userId, record.deviceHash, record.createdAt, record.lastSeenAt],
+    createDevice: async (record, event) => {
+      const sql = `INSERT INTO auth_devices
+           (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`;
+      const params = [
+        record.id,
+        record.userId,
+        record.deviceHash,
+        record.createdAt,
+        record.lastSeenAt,
+        record.deviceType ?? "other",
+        record.deviceName ?? null,
+        record.userAgent ?? null,
+        record.firstSeenAt ?? record.createdAt,
+        record.lastIp ?? null,
+      ];
+
+      // The `security.new_device` producer passes an event so the new device and its notice commit
+      // together (`transactional-outbox-design.md` §5, §8).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
+    },
+    listDevicesByUserId: async (userId) => {
+      const result = await pool.query<PostgresDeviceRow>(
+        "SELECT * FROM auth_devices WHERE user_id = $1 ORDER BY last_seen_at DESC",
+        [userId],
       );
+      return result.rows.map(mapDeviceRow);
+    },
+    setDeviceName: async (id, name) => {
+      await pool.query("UPDATE auth_devices SET device_name = $2 WHERE id = $1", [id, name]);
     },
     touchDevice: async (id, lastSeenAt) => {
       await pool.query("UPDATE auth_devices SET last_seen_at = $2 WHERE id = $1", [id, lastSeenAt]);
@@ -359,9 +486,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map(mapSessionRow);
     },
-    async createVerificationCode(record) {
-      await pool.query(
-        `
+    async createVerificationCode(record, event) {
+      const sql = `
           INSERT INTO auth_verification_codes (
             id,
             user_id,
@@ -372,18 +498,30 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             expires_at,
             used_at
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        `,
-        [
-          record.id,
-          record.userId,
-          record.purpose,
-          record.destination,
-          record.codeHash,
-          record.createdAt,
-          record.expiresAt,
-          record.usedAt ?? null,
-        ],
-      );
+        `;
+      const params = [
+        record.id,
+        record.userId,
+        record.purpose,
+        record.destination,
+        record.codeHash,
+        record.createdAt,
+        record.expiresAt,
+        record.usedAt ?? null,
+      ];
+
+      // The `security.reset_requested` producer passes an event so the issued reset code and its
+      // notice commit together (`transactional-outbox-design.md` §5, §8).
+      if (event) {
+        await withTransaction(async (client) => {
+          await client.query(sql, params);
+          await appendOutboxEvent(client, event);
+        });
+
+        return;
+      }
+
+      await pool.query(sql, params);
     },
     async getLatestVerificationCode(userId, purpose) {
       const result = await pool.query<PostgresVerificationCodeRow>(
@@ -425,6 +563,139 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.usedAt ?? null,
         ],
       );
+    },
+    async applyPasswordReset(commit) {
+      // One transaction: a crash between these statements must not leave the password changed with
+      // old sessions alive, nor the reset code spent with the password untouched.
+      await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE auth_users
+              SET password_hash = $2, password_updated_at = $3, updated_at = $3
+            WHERE id = $1`,
+          [commit.userId, commit.passwordHash, commit.passwordUpdatedAt],
+        );
+        await client.query(
+          "UPDATE auth_verification_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL",
+          [commit.resetCodeId, commit.resetCodeUsedAt],
+        );
+        await client.query(
+          `UPDATE auth_sessions
+              SET revoked_at = $3, revoke_reason = $2
+            WHERE user_id = $1 AND revoked_at IS NULL`,
+          [commit.userId, commit.revokeReason, commit.resetCodeUsedAt],
+        );
+        await client.query("DELETE FROM auth_devices WHERE user_id = $1", [commit.userId]);
+      });
+    },
+    async getTotpCredential(userId) {
+      const result = await pool.query<PostgresTotpCredentialRow>(
+        "SELECT * FROM auth_totp_credentials WHERE user_id = $1 LIMIT 1",
+        [userId],
+      );
+
+      return result.rows[0] ? mapTotpCredentialRow(result.rows[0]) : undefined;
+    },
+    async upsertTotpCredential(record) {
+      await pool.query(
+        `
+          INSERT INTO auth_totp_credentials (
+            user_id,
+            secret_ciphertext,
+            confirmed_at,
+            last_used_step,
+            created_at,
+            updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (user_id) DO UPDATE SET
+            secret_ciphertext = EXCLUDED.secret_ciphertext,
+            confirmed_at = EXCLUDED.confirmed_at,
+            last_used_step = EXCLUDED.last_used_step,
+            updated_at = EXCLUDED.updated_at
+        `,
+        [
+          record.userId,
+          record.secretCiphertext,
+          record.confirmedAt ?? null,
+          record.lastUsedStep ?? null,
+          record.createdAt,
+          record.updatedAt,
+        ],
+      );
+    },
+    async getRecoveryCodesByUserId(userId) {
+      const result = await pool.query<PostgresRecoveryCodeRow>(
+        "SELECT * FROM auth_recovery_codes WHERE user_id = $1 ORDER BY created_at ASC",
+        [userId],
+      );
+
+      return result.rows.map(mapRecoveryCodeRow);
+    },
+    async createRecoveryCodes(records) {
+      if (records.length === 0) {
+        return;
+      }
+
+      const values: unknown[] = [];
+      const placeholders = records.map((record, index) => {
+        const base = index * 5;
+        values.push(record.id, record.userId, record.codeHash, record.usedAt ?? null, record.createdAt);
+
+        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`;
+      });
+
+      await pool.query(
+        `INSERT INTO auth_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES ${placeholders.join(", ")}`,
+        values,
+      );
+    },
+    async consumeRecoveryCode(id, usedAt) {
+      const result = await pool.query(
+        "UPDATE auth_recovery_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL",
+        [id, usedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    async deleteRecoveryCodesByUserId(userId) {
+      await pool.query("DELETE FROM auth_recovery_codes WHERE user_id = $1", [userId]);
+    },
+    async createAdminAudit(record) {
+      await pool.query(
+        `
+          INSERT INTO auth_admin_audit (
+            id,
+            user_id,
+            event,
+            ip,
+            user_agent,
+            metadata,
+            created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+        `,
+        [
+          record.id,
+          record.userId ?? null,
+          record.event,
+          record.ip ?? null,
+          record.userAgent ?? null,
+          JSON.stringify(record.metadata),
+          record.createdAt,
+        ],
+      );
+    },
+    async listAdminAudit(options) {
+      const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+      const result = options?.userId
+        ? await pool.query<PostgresAdminAuditRow>(
+            "SELECT * FROM auth_admin_audit WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+            [options.userId, limit],
+          )
+        : await pool.query<PostgresAdminAuditRow>(
+            "SELECT * FROM auth_admin_audit ORDER BY created_at DESC LIMIT $1",
+            [limit],
+          );
+
+      return result.rows.map(mapAdminAuditRow);
     },
   };
 }

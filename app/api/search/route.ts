@@ -40,9 +40,9 @@ export async function GET(request: NextRequest) {
     return searchJson(result);
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return searchErrorResponse(error);
+    return searchErrorResponse(error, request);
   }
 }

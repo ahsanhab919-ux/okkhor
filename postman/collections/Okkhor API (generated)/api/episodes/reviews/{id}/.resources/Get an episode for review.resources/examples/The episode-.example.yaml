@@ -1,0 +1,76 @@
+$kind: http-example
+name: The episode.
+request:
+  url: "{{baseUrl}}/api/episodes/reviews/:id"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episode": {
+          "id": "string",
+          "researchItemId": "string",
+          "title": "string",
+          "narrationLanguage": "bn",
+          "accessLevel": "members_only",
+          "status": "submitted",
+          "captionTracks": [
+            {
+              "language": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "assetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "providerReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            },
+            {
+              "language": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "assetId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "providerReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            }
+          ],
+          "createdAt": "2005-03-14T19:01:28.040Z",
+          "updatedAt": "1964-12-22T19:08:04.354Z",
+          "videoProvider": "string",
+          "videoReference": "string",
+          "durationSeconds": 552,
+          "discipline": "string",
+          "notesEn": "string",
+          "notesBn": "string",
+          "editorialBrief": "string",
+          "coverAssetId": "string",
+          "approvedBy": "string",
+          "publishedAt": "2025-10-13T06:29:39.372Z",
+          "reviewedAt": "1963-10-04T12:02:07.694Z",
+          "reviewNote": "string"
+        }
+      }
+order: 1000

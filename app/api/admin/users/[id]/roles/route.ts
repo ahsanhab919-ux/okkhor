@@ -35,7 +35,7 @@ export async function POST(
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!token) {
-    return authErrorResponse(new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401));
+    return authErrorResponse(new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401), request);
   }
 
   try {
@@ -60,7 +60,7 @@ export async function POST(
 
     return NextResponse.json({ user: toRosterEntry(user) });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }
 
@@ -72,7 +72,7 @@ export async function DELETE(
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!token) {
-    return authErrorResponse(new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401));
+    return authErrorResponse(new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401), request);
   }
 
   try {
@@ -98,6 +98,6 @@ export async function DELETE(
 
     return NextResponse.json({ user: toRosterEntry(user) });
   } catch (error) {
-    return authErrorResponse(error);
+    return authErrorResponse(error, request);
   }
 }

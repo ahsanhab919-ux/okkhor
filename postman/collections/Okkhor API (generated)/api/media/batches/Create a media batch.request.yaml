@@ -1,0 +1,23 @@
+$kind: http-request
+description: Administrators only. Creates a batch and its pending assets and returns one presigned upload ticket per file; the bytes go directly from the browser to object storage.
+url: "{{baseUrl}}/api/media/batches"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "files": [
+        {
+          "filename": "string",
+          "contentType": "string",
+          "sizeBytes": 8522
+        }
+      ],
+      "label": "string"
+    }
+settings: {}
+examples: ./.resources/Create a media batch.resources/examples
+order: 2000

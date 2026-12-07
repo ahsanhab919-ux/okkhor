@@ -31,6 +31,6 @@ export async function GET(request: NextRequest) {
 
     return searchJson(result);
   } catch (error) {
-    return searchErrorResponse(error);
+    return searchErrorResponse(error, request);
   }
 }

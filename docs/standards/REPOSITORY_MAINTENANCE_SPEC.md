@@ -76,6 +76,19 @@ If documents conflict, use this order:
 - outdated process documents must be corrected within the same sprint they are identified
 - recurring operational fixes must produce or update a runbook
 
+The documentation surface has two kinds of files, and docs must be honest about which is which:
+
+- **Living docs** (`docs/architecture/`, `docs/adr/`, `docs/runbooks/`, `docs/standards/`,
+  `docs/brand/`, `docs/security/`, `docs/configuration.md`, `docs/ROADMAP.md`, and the repo-root
+  markdown) are kept in sync with the code.
+- **Frozen records** (`docs/archive/`) are point-in-time snapshots — plans, specs, reports, and
+  audit logs. They are never updated; their paths reflect the tree at the time of writing.
+
+`npm run docs:check` (run in CI) enforces the living surface: every relative link in a living doc
+must resolve, and every doc in an indexed folder (`docs/architecture/`, `docs/adr/`) must be listed
+in that folder's `README.md`. It also warns about living docs that no other doc links to. A living
+doc that cites an archived record must link to the `docs/archive/...` path.
+
 ## 9. Label Governance
 
 The repository maintains labels across these dimensions:
@@ -101,6 +114,10 @@ When removing obsolete files, workflows, or standards:
 - remove dead references
 - update linked docs
 - ensure replacement behavior is clear
+
+Documentation that has served its purpose is **archived, not deleted**: move it under
+`docs/archive/` (use `git mv` to preserve history) and repoint any living references to the archived
+path. See `docs/archive/README.md` for the archive's contents and retention note.
 
 ## 12. Ownership
 

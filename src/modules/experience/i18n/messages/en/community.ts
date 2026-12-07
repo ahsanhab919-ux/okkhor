@@ -3,6 +3,7 @@
  * islands. Filled by the community localization wave.
  */
 export const communityMessages = {
+  "community.hero.eyebrow": "Discussions",
   "community.hero.title": "Community Hub",
   "community.hero.lead":
     "Connect with scholars, challenge ideas, and debate how research should be translated into living curriculum for South Asian learners.",

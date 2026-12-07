@@ -27,6 +27,9 @@ export type SettingsWorkbenchLabels = {
   fontScaleLabel: string;
   fontScaleCompact: string;
   fontScaleSpacious: string;
+  brandSoundLabel: string;
+  brandSoundDescription: string;
+  brandSoundHint: string;
   notificationsTitle: string;
   emailDispatchLabel: string;
   emailDispatchDescription: string;
@@ -34,6 +37,17 @@ export type SettingsWorkbenchLabels = {
   systemPushDescription: string;
   weeklyRoundupsLabel: string;
   weeklyRoundupsDescription: string;
+  notifySecurityLabel: string;
+  notifySecurityDescription: string;
+  notifySecurityHint: string;
+  notifyMembershipLabel: string;
+  notifyMembershipDescription: string;
+  notifyContentLabel: string;
+  notifyContentDescription: string;
+  notifyCommunityLabel: string;
+  notifyCommunityDescription: string;
+  notifySessionsLabel: string;
+  notifySessionsDescription: string;
   accessibilityTitle: string;
   screenReaderLabel: string;
   screenReaderDescription: string;
@@ -64,6 +78,9 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   fontScaleLabel: "Font size",
   fontScaleCompact: "Compact",
   fontScaleSpacious: "Spacious",
+  brandSoundLabel: "Brand sting sound",
+  brandSoundDescription: "Play the Okkhor sonic logo after you sign in",
+  brandSoundHint: "The sign-in sting still runs its animation; this only controls the sound.",
   notificationsTitle: "Notifications",
   emailDispatchLabel: "Email dispatch",
   emailDispatchDescription: "Activity reports & archive digests",
@@ -71,6 +88,17 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   systemPushDescription: "Real-time alerts in your dashboard",
   weeklyRoundupsLabel: "Weekly roundups",
   weeklyRoundupsDescription: "Curated knowledge from the community",
+  notifySecurityLabel: "Security alerts",
+  notifySecurityDescription: "New sign-ins and password changes",
+  notifySecurityHint: "Always on — account-security alerts can't be turned off.",
+  notifyMembershipLabel: "Membership",
+  notifyMembershipDescription: "Activation and renewal reminders",
+  notifyContentLabel: "Content & review",
+  notifyContentDescription: "Publishing and review outcomes",
+  notifyCommunityLabel: "Community",
+  notifyCommunityDescription: "Replies and moderation outcomes",
+  notifySessionsLabel: "Journal club",
+  notifySessionsDescription: "RSVP confirmations and session changes",
   accessibilityTitle: "Accessibility",
   screenReaderLabel: "Screen reader optimization",
   screenReaderDescription:
@@ -86,27 +114,43 @@ const THEME_OPTIONS: { value: ArchiveTheme; labelKey: "themeDark" | "themeLight"
   { value: "system", labelKey: "themeSystem" },
 ];
 
+/**
+ * Mirror of `brandSound` for the shell: the sign-in sting reads this without a round-trip, since it
+ * fires on the sign-in screen where no preferences fetch has happened yet. Written on save; an
+ * absent key means "on" (the default).
+ */
+const BRAND_SOUND_STORAGE_KEY = "okkhor_brand_sound";
+
 function ToggleRow({
   label,
   description,
   checked,
   onChange,
+  hint,
+  disabled = false,
 }: {
   label: string;
   description: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="settings-toggle-row">
       <div className="settings-toggle-row__text">
         <strong>{label}</strong>
         <span>{description}</span>
+        {hint ? <span className="settings-toggle-row__hint">{hint}</span> : null}
       </div>
       <button
         aria-checked={checked}
+        aria-disabled={disabled}
         aria-label={label}
-        className={`settings-switch${checked ? " settings-switch--on" : ""}`}
+        className={`settings-switch${checked ? " settings-switch--on" : ""}${
+          disabled ? " settings-switch--locked" : ""
+        }`}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         role="switch"
         type="button"
@@ -142,6 +186,12 @@ export function SettingsWorkbench({
   const [emailDispatch, setEmailDispatch] = useState(initialPreferences.emailDispatch);
   const [systemPush, setSystemPush] = useState(initialPreferences.systemPush);
   const [weeklyRoundups, setWeeklyRoundups] = useState(initialPreferences.weeklyRoundups);
+  const [notifySecurity, setNotifySecurity] = useState(initialPreferences.notifySecurity);
+  const [notifyMembership, setNotifyMembership] = useState(initialPreferences.notifyMembership);
+  const [notifyContent, setNotifyContent] = useState(initialPreferences.notifyContent);
+  const [notifyCommunity, setNotifyCommunity] = useState(initialPreferences.notifyCommunity);
+  const [notifySessions, setNotifySessions] = useState(initialPreferences.notifySessions);
+  const [brandSound, setBrandSound] = useState(initialPreferences.brandSound);
   const [screenReaderOptimized, setScreenReaderOptimized] = useState(initialPreferences.screenReaderOptimized);
   const [saving, setSaving] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
@@ -155,6 +205,12 @@ export function SettingsWorkbench({
     setEmailDispatch(initialPreferences.emailDispatch);
     setSystemPush(initialPreferences.systemPush);
     setWeeklyRoundups(initialPreferences.weeklyRoundups);
+    setNotifySecurity(initialPreferences.notifySecurity);
+    setNotifyMembership(initialPreferences.notifyMembership);
+    setNotifyContent(initialPreferences.notifyContent);
+    setNotifyCommunity(initialPreferences.notifyCommunity);
+    setNotifySessions(initialPreferences.notifySessions);
+    setBrandSound(initialPreferences.brandSound);
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
     setStatusTone("neutral");
     setStatusMessage(labels.statusDiscarded);
@@ -181,6 +237,12 @@ export function SettingsWorkbench({
             emailDispatch,
             systemPush,
             weeklyRoundups,
+            notifySecurity,
+            notifyMembership,
+            notifyContent,
+            notifyCommunity,
+            notifySessions,
+            brandSound,
             screenReaderOptimized,
           }),
         }),
@@ -194,6 +256,13 @@ export function SettingsWorkbench({
       if (!preferencesResponse.ok) {
         const payload = (await preferencesResponse.json()) as { error?: { message?: string } };
         throw new Error(payload.error?.message || labels.errorPreferences);
+      }
+
+      try {
+        window.localStorage.setItem(BRAND_SOUND_STORAGE_KEY, brandSound ? "1" : "0");
+      } catch {
+        // Storage may be unavailable (private mode, disabled cookies); the shell then keeps the
+        // default. The saved preference remains authoritative on the next authenticated fetch.
       }
 
       setStatusTone("success");
@@ -281,6 +350,14 @@ export function SettingsWorkbench({
                 <span>{labels.fontScaleSpacious}</span>
               </span>
             </label>
+
+            <ToggleRow
+              checked={brandSound}
+              description={labels.brandSoundDescription}
+              hint={labels.brandSoundHint}
+              label={labels.brandSoundLabel}
+              onChange={setBrandSound}
+            />
           </div>
         </section>
 
@@ -304,6 +381,38 @@ export function SettingsWorkbench({
               description={labels.weeklyRoundupsDescription}
               label={labels.weeklyRoundupsLabel}
               onChange={setWeeklyRoundups}
+            />
+            <ToggleRow
+              checked={notifySecurity}
+              description={labels.notifySecurityDescription}
+              disabled
+              hint={labels.notifySecurityHint}
+              label={labels.notifySecurityLabel}
+              onChange={setNotifySecurity}
+            />
+            <ToggleRow
+              checked={notifyMembership}
+              description={labels.notifyMembershipDescription}
+              label={labels.notifyMembershipLabel}
+              onChange={setNotifyMembership}
+            />
+            <ToggleRow
+              checked={notifyContent}
+              description={labels.notifyContentDescription}
+              label={labels.notifyContentLabel}
+              onChange={setNotifyContent}
+            />
+            <ToggleRow
+              checked={notifyCommunity}
+              description={labels.notifyCommunityDescription}
+              label={labels.notifyCommunityLabel}
+              onChange={setNotifyCommunity}
+            />
+            <ToggleRow
+              checked={notifySessions}
+              description={labels.notifySessionsDescription}
+              label={labels.notifySessionsLabel}
+              onChange={setNotifySessions}
             />
           </div>
         </section>

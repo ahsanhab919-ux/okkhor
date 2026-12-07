@@ -1,0 +1,18 @@
+$kind: http-request
+description: Authenticated. A body naming only `episodeId` opens a stream after the device-type and concurrency gates; a body that also names `streamId` refreshes that stream's heartbeat (`200`). Opening returns `201`. A refused gate returns a `denied` body.
+url: "{{baseUrl}}/api/playback/stream"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "episodeId": "string",
+      "deviceId": "string",
+      "streamId": "string"
+    }
+settings: {}
+examples: ./.resources/Open or heartbeat a playback stream.resources/examples
+order: 1000

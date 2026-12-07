@@ -1,0 +1,51 @@
+$kind: http-example
+name: The authenticator code was accepted and a session was minted. Sets the session (and device) cookies and clears `okkhor_admin_totp`.
+request:
+  url: "{{baseUrl}}/api/auth/admin/totp"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "439261"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "string",
+        "user": {
+          "id": "string",
+          "email": "QBEZP@FVbUzJwhYPUxUzGNCkYwid.wp",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "learner",
+            "learner"
+          ],
+          "createdAt": "1960-08-05T04:44:02.007Z",
+          "updatedAt": "1963-05-07T02:52:39.200Z",
+          "passwordUpdatedAt": "1963-08-21T05:55:51.202Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "1998-05-06T03:51:50.242Z",
+          "emailVerifiedAt": "1987-06-13T14:32:53.025Z",
+          "phoneVerifiedAt": "1994-12-04T20:12:11.299Z"
+        },
+        "tokenMeta": {
+          "accessExpiresAt": "2005-07-17T13:01:06.949Z",
+          "refreshExpiresAt": "1963-05-19T23:29:47.392Z"
+        }
+      }
+order: 1000

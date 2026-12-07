@@ -1,7 +1,7 @@
-import {
-  resolveOpenRouterModel,
-  resolveSummaryTimeoutMs,
-} from "@/src/modules/summarization/domain/summarization-config";
+import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
+import { withResilience } from "@/src/modules/platform/resilience/application/resilience";
+import { DependencyRejected } from "@/src/modules/platform/resilience/domain/dependency-policy";
+import { resolveOpenRouterModel } from "@/src/modules/summarization/domain/summarization-config";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
 import type { SummaryProvider, SummaryResult } from "@/src/modules/summarization/domain/summarization-types";
 
@@ -66,10 +66,11 @@ function parseSummaryText(text: string): SummaryResult {
 export function createOpenRouterSummaryProvider(fetchImpl: typeof fetch = fetch): SummaryProvider {
   return {
     async summarize(input) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), resolveSummaryTimeoutMs());
-
-      try {
+      // The resilience command owns the timeout, breaker, and bulkhead (spec §6); only a real
+      // transport failure or a non-2xx response degrades the outcome, while the domain checks below
+      // stay outside it so an empty/unreadable model reply keeps its own message and never trips the
+      // breaker (plan §1120).
+      const outcome = await withResilience(DEPENDENCY_POLICIES.openrouter, async (signal) => {
         const response = await fetchImpl(OPENROUTER_URL, {
           method: "POST",
           headers: {
@@ -79,7 +80,7 @@ export function createOpenRouterSummaryProvider(fetchImpl: typeof fetch = fetch)
             "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "https://okkhor.io",
             "X-Title": "Okkhor",
           },
-          signal: controller.signal,
+          signal,
           body: JSON.stringify({
             model: resolveOpenRouterModel(),
             messages: buildMessages(input),
@@ -89,26 +90,29 @@ export function createOpenRouterSummaryProvider(fetchImpl: typeof fetch = fetch)
         });
 
         if (!response.ok) {
-          throw new SummarizationError("The summary provider rejected the request.", "AI_SUMMARY_FAILED", 502);
+          throw new DependencyRejected("The summary provider rejected the request.");
         }
 
-        const payload = (await response.json()) as ChatCompletion;
-        const text = payload.choices?.[0]?.message?.content ?? "";
+        return (await response.json()) as ChatCompletion;
+      });
 
-        if (!text.trim()) {
-          throw new SummarizationError("The summary provider returned no content.", "AI_SUMMARY_FAILED", 502);
-        }
-
-        return parseSummaryText(text);
-      } catch (error) {
-        if (error instanceof SummarizationError) {
-          throw error;
-        }
-
-        throw new SummarizationError("The summary provider could not be reached.", "AI_SUMMARY_FAILED", 502);
-      } finally {
-        clearTimeout(timer);
+      if (!outcome.ok) {
+        throw new SummarizationError(
+          outcome.reason === "rejected"
+            ? "The summary provider rejected the request."
+            : "The summary provider could not be reached.",
+          "AI_SUMMARY_FAILED",
+          502,
+        );
       }
+
+      const text = outcome.value.choices?.[0]?.message?.content ?? "";
+
+      if (!text.trim()) {
+        throw new SummarizationError("The summary provider returned no content.", "AI_SUMMARY_FAILED", 502);
+      }
+
+      return parseSummaryText(text);
     },
   };
 }

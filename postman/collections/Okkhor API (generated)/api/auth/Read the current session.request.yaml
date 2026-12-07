@@ -1,0 +1,9 @@
+$kind: http-request
+description: Resolves the acting member and session from the `okkhor_access` cookie. The email gate is not enforced here (`allowUnverified`), so an unverified member can still read their own session.
+url: "{{baseUrl}}/api/auth/session"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read the current session.resources/examples
+order: 5000

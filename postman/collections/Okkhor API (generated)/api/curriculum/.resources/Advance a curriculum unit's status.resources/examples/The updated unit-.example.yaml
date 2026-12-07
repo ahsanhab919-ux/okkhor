@@ -1,0 +1,40 @@
+$kind: http-example
+name: The updated unit.
+request:
+  url: "{{baseUrl}}/api/curriculum"
+  method: PATCH
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "string",
+        "status": "draft"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "unit": {
+          "id": "string",
+          "title": "string",
+          "level": "class-9",
+          "subject": "string",
+          "status": "draft",
+          "createdBy": "string",
+          "createdAt": "1951-12-09T07:08:31.848Z",
+          "updatedAt": "2015-10-04T13:38:57.521Z",
+          "summary": "string"
+        }
+      }
+order: 1000

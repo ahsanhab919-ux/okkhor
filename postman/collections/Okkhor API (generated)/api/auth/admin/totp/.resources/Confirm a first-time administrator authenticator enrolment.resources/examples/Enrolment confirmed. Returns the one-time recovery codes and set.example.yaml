@@ -1,0 +1,55 @@
+$kind: http-example
+name: Enrolment confirmed. Returns the one-time recovery codes and sets the session (and device) cookies.
+request:
+  url: "{{baseUrl}}/api/auth/admin/totp/enroll"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "439261"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "string",
+        "user": {
+          "id": "string",
+          "email": "rIPGwj@wBXqJgDITwAoNmmD.cs",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "admin",
+            "scholar"
+          ],
+          "createdAt": "2019-09-05T10:36:19.717Z",
+          "updatedAt": "1976-07-30T04:15:43.045Z",
+          "passwordUpdatedAt": "1989-02-08T10:54:51.206Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "2009-02-08T08:58:31.846Z",
+          "emailVerifiedAt": "1959-11-29T17:44:25.029Z",
+          "phoneVerifiedAt": "1982-09-30T23:24:53.506Z"
+        },
+        "recoveryCodes": [
+          "string",
+          "string"
+        ],
+        "tokenMeta": {
+          "accessExpiresAt": "1959-06-25T01:35:35.966Z",
+          "refreshExpiresAt": "2010-05-18T22:05:39.359Z"
+        }
+      }
+order: 1000

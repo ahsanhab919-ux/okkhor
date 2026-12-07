@@ -24,10 +24,10 @@ export async function GET(request: NextRequest) {
     return calendarJson({ events });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return calendarErrorResponse(error);
+    return calendarErrorResponse(error, request);
   }
 }
 
@@ -44,9 +44,9 @@ export async function POST(request: NextRequest) {
     return calendarJson({ event }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return authErrorResponse(error);
+      return authErrorResponse(error, request);
     }
 
-    return calendarErrorResponse(error);
+    return calendarErrorResponse(error, request);
   }
 }

@@ -2,11 +2,10 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import AccountProfilePage from "@/app/(okhor)/account/profile/page";
+import AccountSecurityPage from "@/app/(okhor)/account/security/page";
+import MemberProfilePage from "@/app/(okhor)/u/[id]/page";
 import { renderServer } from "@/tests/support/render-server";
-
-import ProfileLayout from "@/app/profile/layout";
-import ProfilePage from "@/app/profile/page";
-import MemberProfilePage from "@/app/u/[id]/page";
 import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
@@ -16,16 +15,35 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
+import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { saveItem } from "@/src/modules/library/application/library-service";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
+import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
+import {
+  createMyApplication,
+  decideApplication,
+  saveMyApplication,
+} from "@/src/modules/verification/application/verification-service";
+import type { VerificationActor } from "@/src/modules/verification/domain/verification-types";
+import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
 
-const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
+const cookieState = vi.hoisted(() => ({
+  accessToken: undefined as string | undefined,
+  locale: undefined as string | undefined,
+}));
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (name: string) => (cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined),
+    get: (name: string) => {
+      if (name === "okkhor_locale") {
+        return cookieState.locale ? { name, value: cookieState.locale } : undefined;
+      }
+
+      return cookieState.accessToken ? { name, value: cookieState.accessToken } : undefined;
+    },
   }),
 }));
 
@@ -37,7 +55,7 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   },
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/profile",
+  usePathname: () => "/account/profile",
 }));
 
 function buildItem(overrides: Partial<ResearchItem> & { id: string }): ResearchItem {
@@ -55,19 +73,6 @@ function buildItem(overrides: Partial<ResearchItem> & { id: string }): ResearchI
   };
 }
 
-function sessionUser(id: string) {
-  return {
-    id,
-    phoneNumber: "+8801712345678",
-    displayName: "Ahsan Habib",
-    locale: "bn-BD",
-    roles: ["learner"],
-    createdAt: "2026-07-18T00:00:00.000Z",
-    updatedAt: "2026-07-18T00:00:00.000Z",
-    passwordUpdatedAt: "2026-07-18T00:00:00.000Z",
-  };
-}
-
 async function signInAs(email = "ahsan.habib@example.com"): Promise<string> {
   const result = await provisionUser({
     phoneNumber: "01712345678",
@@ -80,15 +85,6 @@ async function signInAs(email = "ahsan.habib@example.com"): Promise<string> {
 
   cookieState.accessToken = result.tokens.accessToken;
 
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ user: sessionUser(result.user.id), sessionId: "sess-12345678" }), {
-        status: 200,
-      }),
-    ),
-  );
-
   return result.user.id;
 }
 
@@ -98,27 +94,22 @@ describe("member profile pages", () => {
     resetContentStoreForTesting();
     resetCommunityStoreForTesting();
     resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
+    resetVerificationStoreForTesting();
     cookieState.accessToken = undefined;
+    cookieState.locale = undefined;
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the profile inside the session-backed workspace chrome", async () => {
-    await signInAs();
-
-    await renderServer(ProfileLayout({ children: <p>Profile body</p> }));
-
-    expect(await screen.findByText(/Signed in as Ahsan Habib/i)).toBeInTheDocument();
-    expect(screen.getByText("Profile body")).toBeInTheDocument();
+  it("redirects an anonymous visitor from the owner profile to sign-in", async () => {
+    await expect(AccountProfilePage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=%2Faccount%2Fprofile");
   });
 
-  it("redirects an anonymous visitor to sign-in", async () => {
-    await expect(ProfilePage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=/profile");
-  });
-
-  it("shows the owner their authored items (drafts flagged), threads, and saved rollup", async () => {
+  it("shows the owner their hero, stats, editor, items, and threads — but no contact forms", async () => {
     const memberId = await signInAs();
     const content = getMemoryContentRepository();
 
@@ -138,26 +129,56 @@ describe("member profile pages", () => {
     });
     await saveItem({ id: memberId, roles: ["learner"] }, { itemId: "published" });
 
-    await renderServer(ProfilePage());
+    await renderServer(AccountProfilePage());
 
+    // Hero: display name, member-since, and the owner-only locale line.
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByText(/Member since \d{4}-\d{2}-\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText("Language: bn-BD")).toBeInTheDocument();
+
+    // Stats strip: saved / authored / threads.
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    expect(screen.getByText("Research items")).toBeInTheDocument();
+    expect(screen.getByText("Threads")).toBeInTheDocument();
+
+    // The reading-list deep link and the authored items (drafts flagged, Studio-linked).
     expect(screen.getByRole("link", { name: /1 saved item/i })).toHaveAttribute("href", "/library");
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open in Studio/i })).toHaveAttribute("href", "/studio/draft");
     expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
+
     // Another member's item is never shown on this profile.
     expect(screen.queryByText("Another member's item")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /Read the summary/i })).toHaveLength(1);
+
+    // Contact (email/phone) management moved to `/account/security`; it is not on the profile page.
+    expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Mobile number/i)).not.toBeInTheDocument();
   });
 
   it("shows an empty authored state for a member with no items or threads", async () => {
     await signInAs();
 
-    await renderServer(ProfilePage());
+    await renderServer(AccountProfilePage());
 
     expect(screen.getByText(/You have not authored any research items/i)).toBeInTheDocument();
     expect(screen.getByText(/You have not started a thread/i)).toBeInTheDocument();
+  });
+
+  it("redirects an anonymous visitor from security to sign-in", async () => {
+    await expect(AccountSecurityPage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=%2Faccount%2Fsecurity");
+  });
+
+  it("hosts the sign-in & contact forms with the member's email on the security page", async () => {
+    await signInAs("member@example.com");
+
+    await renderServer(AccountSecurityPage());
+
+    // The security workbench still renders above the moved contact section.
+    expect(screen.getByText("Active sessions")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Email & phone" })).toBeInTheDocument();
+    expect(screen.getByText("Sign-in & contact")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toHaveValue("member@example.com");
+    expect(screen.getByLabelText(/Mobile number/i)).toBeInTheDocument();
   });
 
   it("renders a public footprint to an anonymous visitor with a sign-in prompt for threads", async () => {
@@ -214,19 +235,43 @@ describe("member profile pages", () => {
     expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
   });
 
+  it("renders the public profile inside the okhor shell, without the legacy public top nav", async () => {
+    const { user } = await provisionUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+
+    const { container } = await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+
+    expect(container.querySelector(".public-nav")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
+  });
+
+  it("renders the public profile's copy in Bangla for the bn locale", async () => {
+    const { user } = await provisionUser({
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+      email: "member@example.com",
+    });
+    cookieState.locale = "bn";
+
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+
+    expect(screen.getByRole("heading", { name: t("bn", "identity.profile.researchItemsTitle") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("en", "identity.profile.researchItemsTitle") })).toBeNull();
+  });
+
   it("calls notFound for an unknown member", async () => {
     await expect(MemberProfilePage({ params: Promise.resolve({ id: "missing" }) })).rejects.toThrow(
       "NEXT_NOT_FOUND",
     );
-  });
-
-  it("shows the owner their account-email island with the current email", async () => {
-    await signInAs("member@example.com");
-
-    await renderServer(ProfilePage());
-
-    expect(screen.getByRole("heading", { name: "Account Email" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Email address/i)).toHaveValue("member@example.com");
   });
 
   it("never renders a member's email on their public profile", async () => {
@@ -244,5 +289,39 @@ describe("member profile pages", () => {
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.queryByText("member@example.com")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the approved scholar badge and degrees on the public profile, and never the locale", async () => {
+    const { user } = await provisionUser({
+      email: "nadia.islam@example.com",
+      phoneNumber: "01712345678",
+      displayName: "Dr. Nadia Islam",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    const applicant: VerificationActor = { id: user.id, roles: ["learner"] };
+
+    const created = await createMyApplication(applicant, {
+      displayName: "Dr. Nadia Islam",
+      degrees: [{ degreeType: "PhD", institution: "University of Dhaka", year: "2018" }],
+      affiliations: [{ role: "Associate Professor", organization: "CRMH", since: "2021" }],
+      portfolio: "Archive Cities of the Bay (2024)",
+      specializations: ["history of science"],
+      languages: ["bn", "en"],
+    });
+    const submitted = await saveMyApplication(applicant, {
+      status: "submitted",
+      updatedAt: created.updatedAt,
+    });
+    await decideApplication({ id: "u-admin", roles: ["admin"] }, submitted.id, { status: "approved" });
+
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+
+    expect(screen.getByRole("heading", { name: "Dr. Nadia Islam" })).toBeInTheDocument();
+    expect(screen.getByText("Verified scholar")).toBeInTheDocument();
+    expect(screen.getByText("PhD · University of Dhaka · 2018")).toBeInTheDocument();
+    // The locale is owner-only, so an anonymous public visitor never sees it.
+    expect(screen.queryByText(/Language:/)).not.toBeInTheDocument();
   });
 });

@@ -16,6 +16,12 @@ type PostgresMemberPreferencesRow = {
   system_push: boolean;
   weekly_roundups: boolean;
   screen_reader_optimized: boolean;
+  notify_security: boolean;
+  notify_membership: boolean;
+  notify_content: boolean;
+  notify_community: boolean;
+  notify_sessions: boolean;
+  brand_sound: boolean;
   updated_at: Date | string;
 };
 
@@ -42,6 +48,12 @@ function mapPreferencesRow(row: PostgresMemberPreferencesRow): MemberPreferences
     systemPush: row.system_push,
     weeklyRoundups: row.weekly_roundups,
     screenReaderOptimized: row.screen_reader_optimized,
+    notifySecurity: row.notify_security,
+    notifyMembership: row.notify_membership,
+    notifyContent: row.notify_content,
+    notifyCommunity: row.notify_community,
+    notifySessions: row.notify_sessions,
+    brandSound: row.brand_sound,
     updatedAt: toIsoRequired(row.updated_at),
   };
 }
@@ -65,7 +77,9 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
       const result = await pool.query<PostgresMemberPreferencesRow>(
         `
           SELECT user_id, theme, font_scale, email_dispatch, system_push,
-                 weekly_roundups, screen_reader_optimized, updated_at
+                 weekly_roundups, screen_reader_optimized,
+                 notify_security, notify_membership, notify_content,
+                 notify_community, notify_sessions, brand_sound, updated_at
           FROM member_preferences
           WHERE user_id = $1
           LIMIT 1
@@ -80,9 +94,11 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
         `
           INSERT INTO member_preferences (
             user_id, theme, font_scale, email_dispatch, system_push,
-            weekly_roundups, screen_reader_optimized, updated_at
+            weekly_roundups, screen_reader_optimized,
+            notify_security, notify_membership, notify_content,
+            notify_community, notify_sessions, brand_sound, updated_at
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT (user_id) DO UPDATE SET
             theme = EXCLUDED.theme,
             font_scale = EXCLUDED.font_scale,
@@ -90,9 +106,17 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
             system_push = EXCLUDED.system_push,
             weekly_roundups = EXCLUDED.weekly_roundups,
             screen_reader_optimized = EXCLUDED.screen_reader_optimized,
+            notify_security = EXCLUDED.notify_security,
+            notify_membership = EXCLUDED.notify_membership,
+            notify_content = EXCLUDED.notify_content,
+            notify_community = EXCLUDED.notify_community,
+            notify_sessions = EXCLUDED.notify_sessions,
+            brand_sound = EXCLUDED.brand_sound,
             updated_at = EXCLUDED.updated_at
           RETURNING user_id, theme, font_scale, email_dispatch, system_push,
-                    weekly_roundups, screen_reader_optimized, updated_at
+                    weekly_roundups, screen_reader_optimized,
+                    notify_security, notify_membership, notify_content,
+                    notify_community, notify_sessions, brand_sound, updated_at
         `,
         [
           preferences.userId,
@@ -102,6 +126,12 @@ function createPostgresSettingsRepository(pool: Pool): SettingsRepository {
           preferences.systemPush,
           preferences.weeklyRoundups,
           preferences.screenReaderOptimized,
+          preferences.notifySecurity,
+          preferences.notifyMembership,
+          preferences.notifyContent,
+          preferences.notifyCommunity,
+          preferences.notifySessions,
+          preferences.brandSound,
           preferences.updatedAt,
         ],
       );

@@ -1,0 +1,14 @@
+$kind: http-request
+description: Administrators only. One batch together with its assets.
+url: "{{baseUrl}}/api/media/batches/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Get a media batch.resources/examples
+order: 1000

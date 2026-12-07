@@ -1,0 +1,21 @@
+$kind: http-request
+description: Adds a reply to an unlocked, visible thread. A locked thread is a 409; an unknown or hidden thread is a 404. Requires an authenticated member.
+url: "{{baseUrl}}/api/community/threads/:id/replies"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "body": "string"
+    }
+settings: {}
+examples: ./.resources/Reply to a thread.resources/examples
+order: 2000
