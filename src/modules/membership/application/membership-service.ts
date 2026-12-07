@@ -116,6 +116,9 @@ export type ActivationOutcome = {
  * payment already `confirmed` short-circuits, so a replayed webhook never moves the access window.
  * An unknown reference is reported as `ignored` (the route answers 200 so the provider stops
  * retrying). A confirmed event whose amount differs from the payment is refused.
+ *
+ * The move to `confirmed` is atomic (a conditional one-row update), so two concurrent deliveries of
+ * one event cannot both activate: the loser returns `already_confirmed` and writes no membership.
  */
 export async function activateFromProviderEvent(
   providerName: string,
@@ -174,7 +177,9 @@ export async function activateFromProviderEvent(
   const window = computeAccessWindow(stillActive ? new Date(existing.accessEndsAt) : now, termDays);
   const confirmedAt = now.toISOString();
 
-  await repository.updatePayment({
+  // The transition to `confirmed` is atomic: a concurrent duplicate delivery that loses this race
+  // gets `false` and must not write a second membership.
+  const confirmed = await repository.confirmPendingPayment({
     ...payment,
     status: "confirmed",
     confirmedAt,
@@ -182,6 +187,10 @@ export async function activateFromProviderEvent(
     gatewayTrxId: event.gatewayTrxId ?? payment.gatewayTrxId,
     updatedAt: confirmedAt,
   });
+
+  if (!confirmed) {
+    return { status: "already_confirmed" };
+  }
 
   await repository.upsertMembership(
     {

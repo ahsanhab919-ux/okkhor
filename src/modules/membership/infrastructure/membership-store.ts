@@ -33,6 +33,15 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     async updatePayment(payment) {
       store(payment);
     },
+    async confirmPendingPayment(payment) {
+      // Single-threaded: no `await` between the read and the write, so the transition is atomic.
+      const current = paymentsById.get(payment.id);
+      if (!current || current.status !== "pending") {
+        return false;
+      }
+      store(payment);
+      return true;
+    },
     async setGatewayPaymentId(id, gatewayPaymentId) {
       const payment = paymentsById.get(id);
       if (payment) {

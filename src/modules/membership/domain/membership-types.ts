@@ -65,6 +65,13 @@ export interface MembershipRepository {
     providerReference: string,
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
+  /**
+   * Atomically transitions a `pending` payment to `confirmed`, returning `true` only for the caller
+   * that actually made the change. This is the guard that keeps two concurrent deliveries of one
+   * provider event from double-activating: the loser matches no row (it is already `confirmed`) and
+   * gets `false`, so it writes no membership.
+   */
+  confirmPendingPayment(payment: MembershipPayment): Promise<boolean>;
   setGatewayPaymentId(id: string, gatewayPaymentId: string): Promise<void>;
   listPayments(options: {
     limit: number;

@@ -153,6 +153,27 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       );
     },
 
+    async confirmPendingPayment(payment) {
+      // The `AND status = 'pending'` predicate is the guard: two concurrent deliveries of one
+      // provider event serialize on this row, so exactly one matches and the other gets no row.
+      const { rowCount } = await pool.query(
+        `UPDATE membership_payments
+            SET status = 'confirmed', confirmed_at = $2::timestamptz,
+                access_applied_at = $3::timestamptz, gateway_trx_id = $4,
+                updated_at = $5::timestamptz
+          WHERE id = $1 AND status = 'pending'`,
+        [
+          payment.id,
+          payment.confirmedAt ?? null,
+          payment.accessAppliedAt ?? null,
+          payment.gatewayTrxId ?? null,
+          payment.updatedAt,
+        ],
+      );
+
+      return rowCount === 1;
+    },
+
     async setGatewayPaymentId(id, gatewayPaymentId) {
       await pool.query(
         `UPDATE membership_payments SET gateway_payment_id = $2, updated_at = now() WHERE id = $1`,
