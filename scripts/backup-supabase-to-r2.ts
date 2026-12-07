@@ -10,8 +10,11 @@
  *
  * Staging-first rehearsal (no upload):
  *   doppler run --project okkhor --config stg -- npm run db:backup -- --dry-run
- * Containerised `pg_dump` (no local Postgres client), e.g. in CI:
+ * On a host without a local Postgres client, run pg_dump from a container:
  *   PG_DUMP_BIN=docker PG_DUMP_ARGS_PREFIX="run --rm -i postgres:17 pg_dump" npm run db:backup
+ *
+ * Scheduled in production by a systemd timer on the VPS (the Dockerfile `backup` stage carries its
+ * own pg_dump) — see docs/runbooks/backup-restore.md.
  */
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";

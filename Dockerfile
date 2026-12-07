@@ -24,6 +24,21 @@ FROM base AS prod-deps
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
+# Off-site DR backup runner (Phase P3): a one-shot `pg_dump -Fc` of the managed Postgres, uploaded to
+# the `okkhor-db-dr` R2 bucket. It is its own stage so the runtime (`runner`) image never carries the
+# owner-connection tooling. The VPS systemd timer runs this target on a schedule — see
+# docs/runbooks/backup-restore.md. Keep this stage *before* `runner`: compose builds `runner` as the
+# last stage by default.
+FROM base AS backup
+# The target is PostgreSQL 17; the matching client makes pg_dump speak the v17 wire format.
+RUN apk add --no-cache postgresql17-client
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY scripts/backup-supabase-to-r2.ts ./scripts/backup-supabase-to-r2.ts
+COPY src/modules/media/infrastructure/sigv4.ts ./src/modules/media/infrastructure/sigv4.ts
+COPY src/modules/platform/infrastructure/backup-object-key.ts ./src/modules/platform/infrastructure/backup-object-key.ts
+ENTRYPOINT ["node", "--import", "tsx", "./scripts/backup-supabase-to-r2.ts"]
+
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
