@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   cancelSession,
@@ -125,6 +125,29 @@ describe("sessions service", () => {
       code: "SESSION_VALIDATION_FAILED",
       status: 400,
     });
+  });
+
+  it("refuses a stale edit that races a concurrent cancellation", async () => {
+    const session = await createSession(host, scheduleInput());
+    const repository = getMemorySessionRepository();
+    const snapshot = await repository.getSessionById(session.id);
+
+    // The edit reads the still-`scheduled` snapshot; a cancellation lands before it writes, so the
+    // compare-and-set matches no row and the edit must not resurrect the cancelled session.
+    vi.spyOn(repository, "getSessionById").mockResolvedValueOnce(snapshot);
+
+    const now = new Date().toISOString();
+    await repository.updateSession({ ...snapshot!, status: "cancelled", cancelledAt: now, updatedAt: now });
+
+    await expect(updateSession(host, session.id, { title: "Stale edit" })).rejects.toMatchObject({
+      code: "SESSION_VALIDATION_FAILED",
+      status: 400,
+    });
+
+    const stored = await repository.getSessionById(session.id);
+
+    expect(stored?.status).toBe("cancelled");
+    expect(stored?.title).toBe("Reading the Lothal record");
   });
 
   it("rejects an unknown session id on read, edit and cancel", async () => {

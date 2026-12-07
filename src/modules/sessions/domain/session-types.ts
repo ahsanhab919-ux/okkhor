@@ -87,10 +87,15 @@ export type SessionRepository = {
   createSession(session: JournalClubSession): Promise<void>;
   /**
    * Persists the mutable columns of an existing session — `title`, `description`, `scheduledAt`,
-   * `durationMinutes`, `location`, `status`, `cancelledAt`, and `updatedAt`. When `event` is given,
-   * the update and the event commit together in one transaction (`transactional-outbox-design.md` §8).
+   * `durationMinutes`, `location`, `status`, `cancelledAt`, and `updatedAt` — **only while the stored
+   * row is still `scheduled`**. That predicate makes the write a compare-and-set: a concurrent
+   * cancellation flips `status` to `cancelled`, so a stale edit matches no row, writes nothing, and
+   * resolves `false` instead of resurrecting the cancelled session (the guard the `cancelSession`
+   * write relies on too, since it only ever applies to a scheduled row). When `event` is given, the
+   * update and the event commit together in one transaction (`transactional-outbox-design.md` §8); a
+   * write that matched no row appends no event.
    */
-  updateSession(session: JournalClubSession, event?: OutboxEventInput): Promise<void>;
+  updateSession(session: JournalClubSession, event?: OutboxEventInput): Promise<boolean>;
   /** Session summaries, each with its `goingCount`; `scheduledAt` ascending then `id` ascending, truncated to `limit`. */
   listSessions(options: ListSessionsOptions): Promise<SessionSummary[]>;
   getSessionById(id: string): Promise<JournalClubSession | undefined>;

@@ -115,13 +115,16 @@ function createPostgresSessionRepository(pool: Pool): SessionRepository {
       );
     },
     async updateSession(session, event) {
-      await withTransaction(async (client) => {
-        await client.query(
+      return withTransaction(async (client) => {
+        // Compare-and-set on `status = 'scheduled'`: a concurrent cancellation makes this match no
+        // row, so a stale edit cannot resurrect the cancelled session — and a losing cancel writes
+        // no duplicate event.
+        const result = await client.query(
           `
             UPDATE journal_club_sessions
             SET title = $2, description = $3, scheduled_at = $4, duration_minutes = $5, location = $6,
                 status = $7, updated_at = $8, cancelled_at = $9
-            WHERE id = $1
+            WHERE id = $1 AND status = 'scheduled'
           `,
           [
             session.id,
@@ -136,9 +139,15 @@ function createPostgresSessionRepository(pool: Pool): SessionRepository {
           ],
         );
 
+        if (result.rowCount === 0) {
+          return false;
+        }
+
         if (event) {
           await appendOutboxEvent(client, event);
         }
+
+        return true;
       });
     },
     async listSessions({ limit }): Promise<SessionSummary[]> {
