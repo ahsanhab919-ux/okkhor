@@ -42,6 +42,17 @@ const durationSecondsSchema = z
   .max(86_400, "The duration is implausibly long.")
   .optional();
 
+/** Free-text browse keywords: short, trimmed, at most 12, and never repeated. */
+const tagsSchema = z
+  .array(z.string().trim().min(1).max(40, "A tag is too long."))
+  .max(12, "An episode can carry at most 12 tags.")
+  .refine((tags) => new Set(tags).size === tags.length, {
+    message: "A tag can only be added once.",
+  });
+
+/** A short public lede; optional. */
+const descriptionSchema = z.string().trim().min(1).max(4000, "The description is too long.");
+
 /**
  * The authoring payload. `researchItemId`, `title`, and `narrationLanguage` are required; the rest
  * may be omitted and filled while the video is in production. `status` defaults to `draft` — staff
@@ -51,6 +62,7 @@ const durationSecondsSchema = z
 export const createEpisodeSchema = z.object({
   researchItemId: z.string().trim().min(1, "A source research item is required.").max(200),
   title: z.string().trim().min(1, "Title is required.").max(200, "Title is too long."),
+  description: descriptionSchema.optional(),
   narrationLanguage: narrationLanguageSchema,
   accessLevel: accessLevelSchema.default("free"),
   videoProvider: z.string().trim().min(1).max(60).optional(),
@@ -61,6 +73,7 @@ export const createEpisodeSchema = z.object({
   notesBn: z.string().trim().min(1).max(20_000).optional(),
   editorialBrief: z.string().trim().min(1).max(20_000).optional(),
   coverAssetId: z.string().trim().min(1).max(200).optional(),
+  tags: tagsSchema.optional(),
   captionTracks: captionTracksSchema.optional(),
   status: authoringStatusSchema.default("draft"),
 });
@@ -72,6 +85,7 @@ export const createEpisodeSchema = z.object({
 export const updateEpisodeSchema = z.object({
   researchItemId: z.string().trim().min(1).max(200).optional(),
   title: z.string().trim().min(1, "Title is required.").max(200, "Title is too long.").optional(),
+  description: descriptionSchema.optional(),
   narrationLanguage: narrationLanguageSchema.optional(),
   accessLevel: accessLevelSchema.optional(),
   videoProvider: z.string().trim().min(1).max(60).optional(),
@@ -82,6 +96,7 @@ export const updateEpisodeSchema = z.object({
   notesBn: z.string().trim().min(1).max(20_000).optional(),
   editorialBrief: z.string().trim().min(1).max(20_000).optional(),
   coverAssetId: z.string().trim().min(1).max(200).optional(),
+  tags: tagsSchema.optional(),
   captionTracks: captionTracksSchema.optional(),
   status: authoringStatusSchema.optional(),
   updatedAt: z.string().trim().min(1).optional(),

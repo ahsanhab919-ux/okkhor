@@ -29,6 +29,7 @@ describe("HLS broker fault boundary", () => {
       discipline: "oceanography",
       notesEn: "Notes.",
       notesBn: "নোট।",
+      tags: [],
       captionTracks: [],
       status: "published",
       approvedBy: "publisher-1",

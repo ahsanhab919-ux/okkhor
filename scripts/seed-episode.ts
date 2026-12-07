@@ -94,6 +94,9 @@ function buildEpisode(approvedBy: string): Episode {
       "উত্তর আটলান্টিকের পশ্চিম ও মধ্যাঞ্চল থেকে সংগৃহীত তিনটি পলির স্তরে শেষ হিমবাহ শুরুর সময়ে মহাসাগরের স্রোতব্যবস্থার আকস্মিক দুর্বলতার প্রমাণ মেলে। Pa/Th ও বেন্থিক δ18O সংকেত বায়ুমণ্ডলের কার্বন ডাই-অক্সাইড হ্রাসের সাথে মিলে যায়, ফলে গভীর স্রোতের এই পরিবর্তনই সেই পতনের সময়সীমা ব্যাখ্যা করতে সহায়তা করে।",
     editorialBrief:
       "Findings: Pa/Th records from three cores show an abrupt AMOC weakening at the last glacial inception, coincident with the delayed CO2 decline. Why it matters: it links deep-circulation reorganisation to a major atmospheric change. What remains uncertain: the exact freshwater forcing and the amplitude of the slowdown.",
+    description:
+      "Three North Atlantic sediment cores show the deep ocean circulation weakening just as the last ice age began — a clue to why atmospheric carbon dioxide fell when it did.",
+    tags: ["oceanography", "climate"],
     captionTracks: [
       { language: "en", providerReference: CAPTIONS_EN },
       { language: "bn", providerReference: CAPTIONS_BN },

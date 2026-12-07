@@ -69,6 +69,7 @@ function hlsEpisode(id: string, accessLevel: "free" | "members_only"): Episode {
     discipline: "oceanography",
     notesEn: "Notes.",
     notesBn: "নোট।",
+    tags: [],
     captionTracks: [],
     status: "published",
     approvedBy: "publisher-1",

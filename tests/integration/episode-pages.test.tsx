@@ -72,6 +72,7 @@ async function seedPublishedEpisode() {
     discipline: "oceanography",
     notesEn: "The reshuffled deep circulation helps explain the delayed CO2 drop.",
     notesBn: "গভীর স্রোতের পুনর্বিন্যাস কার্বন ডাই-অক্সাইড পতনের সময়সীমা ব্যাখ্যা করে।",
+    tags: ["oceanography", "climate"],
     captionTracks: [
       { language: "en", providerReference: "/captions/first-episode.en.vtt" },
       { language: "bn", providerReference: "/captions/first-episode.bn.vtt" },

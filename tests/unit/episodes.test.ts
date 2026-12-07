@@ -34,6 +34,7 @@ function submitReadyEpisode(overrides: Partial<Episode> = {}): Episode {
     notesEn: "The cores record abrupt shifts in circulation.",
     notesBn: "কোরগুলো স্রোতের আকস্মিক পরিবর্তন ধরে রাখে।",
     editorialBrief: "Internal brief.",
+    tags: [],
     captionTracks: [{ language: "en", providerReference: "https://cdn.example.test/episode-1.en.vtt" }],
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
@@ -111,9 +112,43 @@ describe("episode service", () => {
       narrationLanguage: "bn",
       accessLevel: "free",
       status: "draft",
+      tags: [],
       captionTracks: [],
     });
     expect(episode.publishedAt).toBeUndefined();
+  });
+
+  it("carries the public description and browse tags through create and update", async () => {
+    const created = await createEpisode(EDITOR, {
+      researchItemId: "paper-1",
+      title: "Draft with metadata",
+      narrationLanguage: "en",
+      description: "A short public lede.",
+      tags: ["climate", "oceans"],
+    });
+
+    expect(created.description).toBe("A short public lede.");
+    expect(created.tags).toEqual(["climate", "oceans"]);
+
+    const updated = await updateEpisode(EDITOR, created.id, {
+      description: "A revised lede.",
+      tags: ["climate"],
+      updatedAt: created.updatedAt,
+    });
+
+    expect(updated.description).toBe("A revised lede.");
+    expect(updated.tags).toEqual(["climate"]);
+  });
+
+  it("rejects a repeated tag with 400", async () => {
+    await expect(
+      createEpisode(EDITOR, {
+        researchItemId: "paper-1",
+        title: "Draft with bad tags",
+        narrationLanguage: "en",
+        tags: ["climate", "climate"],
+      }),
+    ).rejects.toMatchObject({ code: "EPISODE_VALIDATION_FAILED", status: 400 });
   });
 
   it("forbids a scholar from reviewing with 403", async () => {
@@ -140,6 +175,34 @@ describe("episode service", () => {
     await expect(
       reviewEpisode(PUBLISHER, "ep-1", { status: "published", updatedAt: "2026-11-01T00:00:00.000Z" }),
     ).rejects.toMatchObject({ code: "EPISODE_VALIDATION_FAILED", status: 400 });
+  });
+
+  it("refuses to publish a members-only episode delivered as a plain file URL", async () => {
+    await getMemoryEpisodeRepository().saveEpisode(
+      submitReadyEpisode({ accessLevel: "members_only" }),
+    );
+
+    await expect(
+      reviewEpisode(PUBLISHER, "ep-1", { status: "published", updatedAt: "2026-11-01T00:00:00.000Z" }),
+    ).rejects.toMatchObject({ code: "EPISODE_VALIDATION_FAILED", status: 400 });
+  });
+
+  it("publishes a members-only episode delivered through the gated HLS pipeline", async () => {
+    await getMemoryEpisodeRepository().saveEpisode(
+      submitReadyEpisode({
+        accessLevel: "members_only",
+        videoProvider: "hls",
+        videoReference: "media/ep-1/hls/master.m3u8",
+      }),
+    );
+
+    const published = await reviewEpisode(PUBLISHER, "ep-1", {
+      status: "published",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+
+    expect(published.status).toBe("published");
+    expect(published.accessLevel).toBe("members_only");
   });
 
   it("publishes a prepared episode, stamps the approval, and surfaces it in the catalog", async () => {

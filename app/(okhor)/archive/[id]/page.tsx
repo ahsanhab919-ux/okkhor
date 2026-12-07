@@ -159,6 +159,7 @@ export default async function ArchiveTitlePage({
         title={{
           id: item.id,
           title: item.title,
+          description: episode?.description,
           discipline: item.tags[0] ?? "General",
           durationSeconds: episode?.durationSeconds,
           publishedAt: item.publishedAt ?? item.createdAt,
@@ -170,7 +171,7 @@ export default async function ArchiveTitlePage({
           abstract: item.abstract,
           summaryBn: item.summaryBn,
           authorName: toCard(item).authorName,
-          tags: item.tags,
+          tags: episode ? Array.from(new Set([...item.tags, ...episode.tags])) : item.tags,
         }}
         paper={{
           title: item.title,

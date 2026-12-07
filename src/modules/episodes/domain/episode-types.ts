@@ -58,6 +58,8 @@ export type Episode = {
   /** The linked research item (`content_items.id`) whose paper this episode explains. */
   researchItemId: string;
   title: string;
+  /** A short public lede shown above the notes on the Watch title page; optional. */
+  description?: string;
   narrationLanguage: NarrationLanguage;
   /** The playback provider key (e.g. `mux`, `cloudflare_stream`); required to publish. */
   videoProvider?: string;
@@ -77,6 +79,8 @@ export type Episode = {
   editorialBrief?: string;
   /** The cover image asset; optional. */
   coverAssetId?: string;
+  /** Browse keywords the catalog can surface; may be empty. */
+  tags: string[];
   captionTracks: EpisodeCaptionTrack[];
   /** The publisher who approved the episode; required to publish. */
   approvedBy?: string;
@@ -103,6 +107,7 @@ export type EpisodeActor = {
 export type CreateEpisodeInput = {
   researchItemId: string;
   title: string;
+  description?: string;
   narrationLanguage: NarrationLanguage;
   accessLevel?: AccessLevel;
   videoProvider?: string;
@@ -113,6 +118,7 @@ export type CreateEpisodeInput = {
   notesBn?: string;
   editorialBrief?: string;
   coverAssetId?: string;
+  tags?: string[];
   captionTracks?: EpisodeCaptionTrack[];
   status?: AuthoringStatus;
 };

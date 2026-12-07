@@ -60,6 +60,7 @@ function episode(overrides: Partial<Episode> & { id: string }): Episode {
     discipline: "oceanography",
     notesEn: "The cores record abrupt shifts in circulation.",
     notesBn: "কোরগুলো স্রোতের আকস্মিক পরিবর্তন ধরে রাখে।",
+    tags: [],
     captionTracks: [],
     approvedBy: "u-admin",
     publishedAt: "2026-01-01T00:00:00.000Z",

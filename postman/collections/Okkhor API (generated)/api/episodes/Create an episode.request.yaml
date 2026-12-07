@@ -12,6 +12,7 @@ body:
       "researchItemId": "string",
       "title": "string",
       "narrationLanguage": "en",
+      "description": "string",
       "accessLevel": "members_only",
       "videoProvider": "string",
       "videoReference": "string",
@@ -21,6 +22,10 @@ body:
       "notesBn": "string",
       "editorialBrief": "string",
       "coverAssetId": "string",
+      "tags": [
+        "string",
+        "string"
+      ],
       "captionTracks": [
         {
           "language": "en",

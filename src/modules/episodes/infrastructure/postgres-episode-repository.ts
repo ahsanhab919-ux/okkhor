@@ -14,6 +14,7 @@ type PostgresEpisodeRow = {
   id: string;
   research_item_id: string;
   title: string;
+  description: string | null;
   narration_language: string;
   video_provider: string | null;
   video_reference: string | null;
@@ -25,6 +26,7 @@ type PostgresEpisodeRow = {
   notes_bn: string | null;
   editorial_brief: string | null;
   cover_asset_id: string | null;
+  tags: string[] | null;
   approved_by: string | null;
   published_at: Date | string | null;
   reviewed_at: Date | string | null;
@@ -70,6 +72,7 @@ function mapEpisodeRow(row: PostgresEpisodeRow, captionTracks: EpisodeCaptionTra
     id: row.id,
     researchItemId: row.research_item_id,
     title: row.title,
+    description: row.description ?? undefined,
     narrationLanguage: (row.narration_language === "bn" ? "bn" : "en") as NarrationLanguage,
     videoProvider: row.video_provider ?? undefined,
     videoReference: row.video_reference ?? undefined,
@@ -81,6 +84,7 @@ function mapEpisodeRow(row: PostgresEpisodeRow, captionTracks: EpisodeCaptionTra
     notesBn: row.notes_bn ?? undefined,
     editorialBrief: row.editorial_brief ?? undefined,
     coverAssetId: row.cover_asset_id ?? undefined,
+    tags: row.tags ?? [],
     captionTracks,
     approvedBy: row.approved_by ?? undefined,
     publishedAt: toIso(row.published_at),
@@ -222,16 +226,17 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
         await client.query(
           `
             INSERT INTO episodes (
-              id, research_item_id, title, narration_language, video_provider, video_reference,
+              id, research_item_id, title, description, narration_language, video_provider, video_reference,
               duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
-              cover_asset_id, approved_by, published_at, reviewed_at, review_note, created_at, updated_at
+              cover_asset_id, tags, approved_by, published_at, reviewed_at, review_note, created_at, updated_at
             ) VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-              $16::timestamptz, $17::timestamptz, $18, $19::timestamptz, $20::timestamptz
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+              $18::timestamptz, $19::timestamptz, $20, $21::timestamptz, $22::timestamptz
             )
             ON CONFLICT (id) DO UPDATE SET
               research_item_id = EXCLUDED.research_item_id,
               title = EXCLUDED.title,
+              description = EXCLUDED.description,
               narration_language = EXCLUDED.narration_language,
               video_provider = EXCLUDED.video_provider,
               video_reference = EXCLUDED.video_reference,
@@ -243,6 +248,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
               notes_bn = EXCLUDED.notes_bn,
               editorial_brief = EXCLUDED.editorial_brief,
               cover_asset_id = EXCLUDED.cover_asset_id,
+              tags = EXCLUDED.tags,
               approved_by = EXCLUDED.approved_by,
               published_at = EXCLUDED.published_at,
               reviewed_at = EXCLUDED.reviewed_at,
@@ -253,6 +259,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.id,
             episode.researchItemId,
             episode.title,
+            episode.description ?? null,
             episode.narrationLanguage,
             episode.videoProvider ?? null,
             episode.videoReference ?? null,
@@ -264,6 +271,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.notesBn ?? null,
             episode.editorialBrief ?? null,
             episode.coverAssetId ?? null,
+            episode.tags,
             episode.approvedBy ?? null,
             episode.publishedAt ?? null,
             episode.reviewedAt ?? null,
@@ -283,28 +291,31 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             UPDATE episodes
             SET research_item_id = $2,
                 title = $3,
-                narration_language = $4,
-                video_provider = $5,
-                video_reference = $6,
-                duration_seconds = $7,
-                access_level = $8,
-                status = $9,
-                discipline = $10,
-                notes_en = $11,
-                notes_bn = $12,
-                editorial_brief = $13,
-                cover_asset_id = $14,
-                approved_by = $15,
-                published_at = $16::timestamptz,
-                reviewed_at = $17::timestamptz,
-                review_note = $18,
-                updated_at = $19::timestamptz
-            WHERE id = $1 AND updated_at = $20::timestamptz
+                description = $4,
+                narration_language = $5,
+                video_provider = $6,
+                video_reference = $7,
+                duration_seconds = $8,
+                access_level = $9,
+                status = $10,
+                discipline = $11,
+                notes_en = $12,
+                notes_bn = $13,
+                editorial_brief = $14,
+                cover_asset_id = $15,
+                tags = $16,
+                approved_by = $17,
+                published_at = $18::timestamptz,
+                reviewed_at = $19::timestamptz,
+                review_note = $20,
+                updated_at = $21::timestamptz
+            WHERE id = $1 AND updated_at = $22::timestamptz
           `,
           [
             episode.id,
             episode.researchItemId,
             episode.title,
+            episode.description ?? null,
             episode.narrationLanguage,
             episode.videoProvider ?? null,
             episode.videoReference ?? null,
@@ -316,6 +327,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.notesBn ?? null,
             episode.editorialBrief ?? null,
             episode.coverAssetId ?? null,
+            episode.tags,
             episode.approvedBy ?? null,
             episode.publishedAt ?? null,
             episode.reviewedAt ?? null,

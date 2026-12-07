@@ -4729,6 +4729,7 @@ components:
         - narrationLanguage
         - accessLevel
         - status
+        - tags
         - captionTracks
         - createdAt
         - updatedAt
@@ -4739,6 +4740,9 @@ components:
           type: string
         title:
           type: string
+        description:
+          type: string
+          description: A short public lede shown above the notes on the Watch title page; optional.
         narrationLanguage:
           type: string
           enum:
@@ -4774,6 +4778,11 @@ components:
           description: Staff-facing brief; never exposed on the public projection.
         coverAssetId:
           type: string
+        tags:
+          type: array
+          items:
+            type: string
+          description: Browse keywords the catalog can surface; may be empty.
         captionTracks:
           type: array
           items:
@@ -4845,6 +4854,9 @@ components:
           type: string
         title:
           type: string
+        description:
+          type: string
+          description: A short public lede shown above the notes on the Watch title page; optional.
         narrationLanguage:
           type: string
           enum:
@@ -4872,6 +4884,11 @@ components:
           type: string
         coverAssetId:
           type: string
+        tags:
+          type: array
+          items:
+            type: string
+          description: Browse keywords the catalog can surface; at most 12, each unique.
         captionTracks:
           type: array
           items:
@@ -4888,6 +4905,9 @@ components:
           type: string
         title:
           type: string
+        description:
+          type: string
+          description: A short public lede shown above the notes on the Watch title page; optional.
         narrationLanguage:
           type: string
           enum:
@@ -4915,6 +4935,11 @@ components:
           type: string
         coverAssetId:
           type: string
+        tags:
+          type: array
+          items:
+            type: string
+          description: Browse keywords the catalog can surface; at most 12, each unique.
         captionTracks:
           type: array
           items:

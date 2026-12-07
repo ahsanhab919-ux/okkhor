@@ -31,6 +31,15 @@ import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/epis
 export const DEFAULT_EPISODE_PAGE_SIZE = 20;
 export const MAX_EPISODE_PAGE_SIZE = 50;
 
+/**
+ * The one provider that delivers gated media: a `members_only` episode must be served through the
+ * brokered HLS pipeline (`§4.3`), never a directly-fetchable file URL. A plain `url` reference is
+ * embedded in the served page and can be fetched by anyone who knows it, so it must never back a
+ * paid title. Mirrors `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`)
+ * without importing media code into this module.
+ */
+const GATED_VIDEO_PROVIDER = "hls";
+
 function parseEpisodeSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
     return schema.parse(value);
@@ -65,7 +74,9 @@ function assertCanApprove(actor: EpisodeActor) {
  * duration), and the editorial framing (discipline and both research-note languages), plus the
  * approval stamps. This mirrors the two database CHECK constraints — `episodes_status_check` in the
  * baseline and `episodes_published_editorial_check` in the complete migration — so a bad direct
- * caller fails here with a readable message rather than at the database.
+ * caller fails here with a readable message rather than at the database. It additionally enforces
+ * gated delivery (`GATED_VIDEO_PROVIDER`): a `members_only` episode must not carry a directly
+ * fetchable file URL.
  */
 function assertPublishableEpisode(episode: Episode) {
   if (episode.status !== "published") {
@@ -87,6 +98,16 @@ function assertPublishableEpisode(episode: Episode) {
   if (missing.length > 0) {
     throw new EpisodeError(
       `An episode cannot be published without: ${missing.join(", ")}.`,
+      "EPISODE_VALIDATION_FAILED",
+      400,
+    );
+  }
+
+  // Gated delivery: a paid title must go through the brokered HLS pipeline, so its asset is never a
+  // directly-fetchable URL. Without this, a `members_only` + `url` episode leaks its file to anyone.
+  if (episode.accessLevel === "members_only" && episode.videoProvider !== GATED_VIDEO_PROVIDER) {
+    throw new EpisodeError(
+      `A members-only episode must be delivered through the gated HLS pipeline (video provider "${GATED_VIDEO_PROVIDER}"), not a directly-fetchable file URL.`,
       "EPISODE_VALIDATION_FAILED",
       400,
     );
@@ -254,6 +275,7 @@ export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInp
     id: randomUUID(),
     researchItemId: parsed.researchItemId,
     title: parsed.title,
+    description: parsed.description,
     narrationLanguage: parsed.narrationLanguage,
     accessLevel: parsed.accessLevel,
     videoProvider: parsed.videoProvider,
@@ -264,6 +286,7 @@ export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInp
     notesBn: parsed.notesBn,
     editorialBrief: parsed.editorialBrief,
     coverAssetId: parsed.coverAssetId,
+    tags: parsed.tags ?? [],
     captionTracks: parsed.captionTracks ?? [],
     status: parsed.status,
     approvedBy: undefined,
@@ -314,6 +337,7 @@ export async function updateEpisode(
     ...existing,
     researchItemId: parsed.researchItemId ?? existing.researchItemId,
     title: parsed.title ?? existing.title,
+    description: parsed.description ?? existing.description,
     narrationLanguage: parsed.narrationLanguage ?? existing.narrationLanguage,
     accessLevel: parsed.accessLevel ?? existing.accessLevel,
     videoProvider: parsed.videoProvider ?? existing.videoProvider,
@@ -324,6 +348,7 @@ export async function updateEpisode(
     notesBn: parsed.notesBn ?? existing.notesBn,
     editorialBrief: parsed.editorialBrief ?? existing.editorialBrief,
     coverAssetId: parsed.coverAssetId ?? existing.coverAssetId,
+    tags: parsed.tags ?? existing.tags,
     captionTracks: parsed.captionTracks ?? existing.captionTracks,
     status: nextStatus,
     // A submission clears the previous review; a plain save keeps whatever was recorded.

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
 import { listEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {
@@ -26,6 +27,7 @@ function toRow(episode: Episode): AdminEpisodeRow {
   return {
     id: episode.id,
     title: episode.title,
+    description: episode.description ?? "",
     status: episode.status,
     researchItemId: episode.researchItemId,
     narrationLanguage: episode.narrationLanguage,
@@ -37,6 +39,7 @@ function toRow(episode: Episode): AdminEpisodeRow {
     notesEn: episode.notesEn ?? "",
     notesBn: episode.notesBn ?? "",
     editorialBrief: episode.editorialBrief ?? "",
+    tags: episode.tags.join(", "),
     captionEn: captionReference(episode, "en"),
     captionBn: captionReference(episode, "bn"),
     updatedAt: episode.updatedAt,
@@ -47,7 +50,7 @@ export default async function AdminConsoleEpisodesPage() {
   const viewer = await getSettingsViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
-    return null;
+    redirect("/auth");
   }
 
   const repository = getEpisodeRepository();

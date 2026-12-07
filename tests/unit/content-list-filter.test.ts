@@ -29,6 +29,7 @@ function buildEpisode(overrides: Partial<Episode> & { id: string; researchItemId
     narrationLanguage: "en",
     accessLevel: "free",
     status: "published",
+    tags: [],
     captionTracks: [],
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

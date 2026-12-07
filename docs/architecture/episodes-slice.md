@@ -129,7 +129,7 @@ The module is `src/modules/episodes/`, mirroring the `content` module's layering
 | `NarrationLanguage` / `CaptionLanguage` | `"bn" \| "en"` |
 | `AccessLevel` | `"free" \| "members_only"` |
 | `EpisodeCaptionTrack` | `language`; exactly one of `assetId` or `providerReference` |
-| `Episode` | `id`, `researchItemId`, `title`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
+| `Episode` | `id`, `researchItemId`, `title`, `description?`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `tags`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
 | `EpisodeActor` | `{ id, roles, canPublish }` — `canPublish` is the explicit grant, resolved by the composition root |
 
 The paper's citation details (DOI, authors, venue, year) live on the linked **research item**, not
@@ -277,6 +277,12 @@ All four tables enable RLS and revoke `PUBLIC`/`anon`/`authenticated`.
   `episodes_published_catalog_idx (published_at DESC, id DESC) WHERE status = 'published'` the
   catalog read uses; and enables RLS on the new tables.
 
+### 9.3 `20261207010000_add_episode_description_tags.cjs`
+
+An additive follow-up that adds the episode's public browse metadata: `description` (nullable `text`)
+and `tags` (`text[]`, not null, defaulting to `'{}'::text[]`). Both are additive — no backfill and no
+existing row is rewritten — and `down` drops both columns.
+
 Driver selection: `EPISODE_STORAGE_DRIVER=auto|memory|postgres`. In `auto`, tests read the in-memory
 store and a configured `DATABASE_URL` reads PostgreSQL.
 
@@ -390,12 +396,15 @@ tests → docs. Follow the order used by the content and content-review slices
 
 The Phase-1 acceptance walkthrough names surface area this slice never modelled. Each item below is
 an explicit, honest omission (in the spirit of §4) rather than a defect against §3, which this slice
-passes as written. They are recorded here to be picked up by a follow-up slice:
+passes as written. The first two are now closed by the `description`/`tags` follow-up (migration
+§9.3); the rest are recorded here to be picked up by a follow-up slice:
 
-- **Episode `description`** — the entity carries only `editorialBrief` (internal) and the bilingual
-  `notesEn`/`notesBn`; there is no public short description field (§5).
-- **Episode `tags`** — tags exist on **media assets**, not on the episode; the episode has no
-  tagging of its own (§5).
+- **Episode `description`** — *implemented.* The episode carries an optional public `description`
+  (nullable `text`) alongside the internal `editorialBrief` and the bilingual `notesEn`/`notesBn`;
+  it renders as the lede above the abstract on the Watch title page (§5, §6, §9.3).
+- **Episode `tags`** — *implemented.* The episode carries its own `tags: string[]` (browse keywords,
+  not null, defaulting to `[]`), authored as a comma-separated field in the studio and merged with the
+  linked item's tags on the Watch page (§5, §6, §9.3).
 - **Episode-level research PDF** — the paper PDF is `content_items.paperPdfAssetId`; episodes link a
   paper via `researchItemId` and never attach a PDF themselves. Extends the deferred
   **PDF redistribution** item in §4.

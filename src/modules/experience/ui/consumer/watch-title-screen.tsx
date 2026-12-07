@@ -21,6 +21,8 @@ import { addStudyNote, readStudyNotes, removeStudyNote, type StudyNote } from ".
 export type WatchTitleView = {
   id: string;
   title: string;
+  /** A short public lede the episode carries; optional. */
+  description?: string;
   discipline: string;
   durationSeconds?: number;
   publishedAt: string;
@@ -284,6 +286,19 @@ export function WatchTitleScreen({
               <span>{saved ? "Saved in Library" : "Save"}</span>
             </button>
           </div>
+
+          {title.tags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {title.tags.slice(0, 10).map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full bg-surface-container-high px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -313,7 +328,16 @@ export function WatchTitleScreen({
               <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
                 Synopsis
               </h2>
-              <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+              {title.description && (
+                <p className="mb-4 whitespace-pre-line text-lg font-medium leading-relaxed text-on-surface">
+                  {title.description}
+                </p>
+              )}
+              <p
+                className={`whitespace-pre-line leading-relaxed ${
+                  title.description ? "text-sm text-on-surface-variant" : "text-base text-on-surface"
+                }`}
+              >
                 {title.abstract || title.summaryBn}
               </p>
             </div>

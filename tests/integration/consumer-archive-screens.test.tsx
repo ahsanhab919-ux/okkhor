@@ -167,6 +167,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
       discipline: "geology",
       notesEn: "Layered sediments trace the monsoon across millennia.",
       notesBn: "স্তরিত পলল সহস্রাব্দ জুড়ে বর্ষাকালের চিহ্ন রাখে।",
+      tags: ["monsoon", "geology"],
       captionTracks: [],
       approvedBy: admin.user.id,
       publishedAt: "2026-03-12T00:00:00.000Z",
