@@ -39,6 +39,18 @@ COPY src/modules/media/infrastructure/sigv4.ts ./src/modules/media/infrastructur
 COPY src/modules/platform/infrastructure/backup-object-key.ts ./src/modules/platform/infrastructure/backup-object-key.ts
 ENTRYPOINT ["node", "--import", "tsx", "./scripts/backup-supabase-to-r2.ts"]
 
+# One-shot migration applier for the self-hosted compose stack. The schema lives in
+# `supabase/migrations` and is applied with `supabase db push --remote=<owner url>`
+# (scripts/db-migrate.mjs) — the same applier CI and the hosted projects use, recorded in
+# `supabase_migrations.schema_migrations`. Kept as its own stage so the runtime `runner` image never
+# carries the Supabase CLI or the migration sources. Like `backup`, keep it *before* `runner`.
+FROM base AS migrate
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY supabase ./supabase
+COPY scripts/db-migrate.mjs ./scripts/db-migrate.mjs
+ENTRYPOINT ["node", "./scripts/db-migrate.mjs"]
+
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
@@ -52,14 +64,12 @@ RUN addgroup --system --gid 1001 nodejs \
 # ffmpeg powers the self-hosted HLS transcode runner (`§4.3`); it is the only consumer.
 RUN apk add --no-cache ffmpeg
 
-# Copy full production node_modules first so release hooks (node-pg-migrate + glob/jiti/yargs)
-# resolve cleanly inside the container, then overlay Next.js standalone output.
+# Copy full production node_modules first (Next.js standalone does not trace every runtime
+# dependency), then overlay the standalone output.
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder /app/migrations ./migrations
-COPY --from=builder /app/node-pg-migrate.config.cjs ./node-pg-migrate.config.cjs
 
 USER nextjs
 EXPOSE 3000

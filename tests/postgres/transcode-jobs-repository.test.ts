@@ -12,9 +12,10 @@ const HAS_POSTGRES = Boolean(process.env.DATABASE_URL);
 /**
  * Regression cover for the `timestamptz` write paths of the transcode-queue repository. The
  * `completed_at = CASE WHEN … THEN $n ELSE NULL END` branches previously let Postgres infer the
- * parameter as `text`, which fails against the normalised `timestamptz` column
- * (`migrations/20261203180000_normalize_timestamp_columns.cjs`). Seeding running rows directly and
- * driving `reclaimExpired`/`markFailed` pins those paths without depending on queue ordering.
+ * parameter as `text`, which fails against the normalised `timestamptz` column (originally a
+ * standalone timestamp-normalisation migration, now folded into the baseline at
+ * `supabase/migrations`). Seeding running rows directly and driving `reclaimExpired`/`markFailed`
+ * pins those paths without depending on queue ordering.
  */
 describe.skipIf(!HAS_POSTGRES)("postgres transcode jobs repository", () => {
   let pool: Pool;

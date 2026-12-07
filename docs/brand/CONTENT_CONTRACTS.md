@@ -18,8 +18,8 @@ a composition, and a corrected citation updates everywhere at once.
 
 An episode **links exactly one research item** (`episodes.research_item_id` →
 `content_items.id`), and the paper's citation details live on that item, never on the episode. The
-columns are the phase-one additions in
-[`migrations/20261130153300_complete_phase_one_database.cjs`](../../migrations/20261130153300_complete_phase_one_database.cjs):
+columns are the phase-one additions in the baseline schema at
+[`supabase/migrations`](../../supabase/migrations):
 
 | Column | Type | Meaning |
 |---|---|---|

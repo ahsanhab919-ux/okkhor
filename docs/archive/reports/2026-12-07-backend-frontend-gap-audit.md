@@ -16,6 +16,86 @@ Severity legend: **H**igh / **M**edium / **L**ow · **Info** (by-design, no acti
 
 ---
 
+## Re-audit (2026-12-07 — post-ship)
+
+A second **read-only** pass was run *after* the three fix commits landed on `development`
+(`83e087b` episodes description/tags · `e95a46c` transcode-job timestamp casts · `2c539bd`
+protected-surface gates + local RLS alignment). Evidence = a live local-DB sweep (runtime
+`okkhor_app` + owner `postgres`) plus a static route/guard/i18n re-enumeration.
+
+### Finding status
+
+| # | Original | Now | Evidence |
+|---|----------|-----|----------|
+| 1 | **[H]** `url` provider + `members_only` leaks the raw asset | ✅ **Fixed** | `GATED_VIDEO_PROVIDER = "hls"` and `assertPublishableEpisode` rejects any `members_only` episode whose provider ≠ `hls` ([episode-service.ts:41,108](file:///c:/Users/USER/New%20folder/src/modules/episodes/application/episode-service.ts#L41-L110)); no episode row carries a `url` provider |
+| 2 | **[M]** ~13 backend surfaces with no consumer | ⏳ **25 now** — triage: **keep** | route tree is **94** files (was 93). The wider re-enumeration adds webhook / health / csp-report / HLS-segment / ops endpoints that are **not `fetch()`-called by design**; the original 13 are in §1.3. All documented / tested / ops-only — same keep decision |
+| 3 | **[M]** 25 guarded pages `return null` → blank screen | ✅ **Closed** | no page-level `return null` role guard remains; the only hits are `auth/bounce/page.tsx` (transient client redirect) and the `analytics-actor` helper — not guards |
+| 4 | **[L]** `scholar-os`/`studio` sub-pages rely on the layout only | ✅ **Closed** | every sub-page carries its own guard — `redirect("/auth")` in **23** files (all `admin-console/*`) or the shared `ScholarOsGateCard` (7 files) / `StudioGateCard` (3 files) |
+| 5 | **[Info]** RLS inert *locally* (app connected as `postgres`) | ✅ **Closed — now parity** | local runtime session is `okkhor_app`, `rolbypassrls = false`, `rolsuper = false` → RLS **runs locally**, matching QA/Prod |
+| 6 | **[Info]** `maintenance_reports` RLS-enabled, 0 policies | ✅ **explained — by design** | it is written **only** by the pg_cron index-usage job (owner role, `BYPASSRLS`) and has no application consumer → 0 policies is intentional (see *Supabase function inspection*) |
+| 7 | **[Info]** edge middleware gates only `/admin*` | ↺ by design | layouts + the new per-page guards cover scholar/author trees |
+| 8 | **[Info]** local 1 migration ahead of QA | ✅ **Closed — QA at parity** | re-checked live via Doppler `stg` (QA, `aws-0-ap-south-1` pooler, role `postgres`): QA ledger is **58**, includes `20261207010000_add_episode_description_tags`, and `episodes.description`/`tags` exist → no lag remains |
+| 9 | **[Info]** CI label "all 26 PostgreSQL tables" (actual 43) | ✅ **Fixed** | label now reads "Verify PostgreSQL tables, privileges, pool reuse & transactions" ([ci.yml:161](file:///c:/Users/USER/New%20folder/.github/workflows/ci.yml#L161)) |
+
+**No new findings.** No authorization bypass, no privilege escalation, no dangling
+`fetch("/api/…")`, no HTTP-method mismatch. i18n remains at **compile-time parity**
+(`Record<MessageKey, string>` on both catalogs — raw grep diff of 1391 EN vs 1389 BN is a
+multi-line-string artifact, not a missing key).
+
+### Re-audit DB evidence (local, 2026-12-07)
+
+```
+runtime session : okkhor_app  ·  rolbypassrls = false  ·  rolsuper = false
+public tables   : 43  (RLS-enabled: 42;  only schema_migrations has none)
+0-policy RLS    : maintenance_reports        1-policy RLS: all others (no multi-policy tables)
+grants          : postgres 301 · service_role 301 · okkhor_app 165 · anon 0 · authenticated 0
+migration ledger: 58 rows, last = 20261207010000_add_episode_description_tags
+episodes        : 0 rows (nothing seeded locally); columns description + tags present
+supabase db lint: no schema errors (schemas: extensions, public)   [Supabase CLI 3.5.0]
+QA (doppler stg): host aws-0-ap-south-1.pooler.supabase.com · role postgres ·
+                  58 migrations incl. 20261207010000_add_episode_description_tags ·
+                  episodes.description + tags present · 43 public tables
+```
+
+Both the DB sweep and the static counts (94 route files; 23 `redirect("/auth")`; no page-level
+`return null` guards) are **identical** to the prior pass — no code shipped between runs.
+
+The DB pass confirms **#5 flipped from drift to parity**, **#6 is by design** (see the function
+inspection), and the schema now carries the episodes columns the shipped migration adds. A live
+**QA** cross-check (Doppler `stg`) shows the **same 58-migration ledger** with
+`episodes.description`/`tags` present — so **#8 is closed on QA** (the migration is already applied
+there; nothing to push).
+
+### Supabase function inspection (2026-12-07)
+
+A requested pass over the Supabase layer for **functions** (Edge + database) and scheduled jobs.
+
+- **Edge Functions: none.** There is no `supabase/functions/` directory, and `supabase functions list`
+  needs a hosted login (not linked). Okkhor defines **zero** edge functions — Supabase is used as
+  PostgreSQL only.
+- **Database functions: no Okkhor-owned function.** The `public` schema holds **0** functions. Every
+  function present lives in a Supabase-managed schema (`auth`: `uid()`/`role()`/`jwt()`/`email()`;
+  `cron`; `extensions`; `realtime`; `storage`; `vault`; `graphql_public`; `supabase_functions`).
+- **Business triggers: none.** The only non-internal trigger is `cron.job → job_cache_invalidate`
+  (pg_cron internal). No Okkhor table carries a trigger.
+- **Scheduled jobs: 3, all Okkhor-defined** — created via migrations, so they apply to QA/Prod with
+  the rest of the ledger:
+
+  | Job | Schedule | Action | Defined in |
+  |-----|----------|--------|------------|
+  | VACUUM ANALYZE | `30 18 * * *` | vacuum 8 hot tables | `20261203220000_schedule_pg_cron_maintenance.cjs` |
+  | index-usage report | `0 19 * * 0` | snapshot → `maintenance_reports` | same |
+  | outbox prune | `15 18 * * *` | delete published `outbox_events` > 30d | `20261207000000_outbox_events.cjs` |
+
+- **Extensions:** `pg_cron 1.6.4`, `pg_stat_statements 1.11`, `pgcrypto 1.3`, `plpgsql 1.0`,
+  `supabase_vault 0.3.2`, `uuid-ossp 1.1`.
+
+**Resolves §5.1 / #6:** `maintenance_reports` is RLS-enabled with **0 policies by design** — it is
+written only by the pg_cron index-usage job (which runs as the owner role, `BYPASSRLS`) and has no
+application consumer, so its deny-all for app roles is intentional, not an oversight.
+
+---
+
 ## Executive summary (severity-ranked)
 
 | # | Gap | Severity | Evidence |

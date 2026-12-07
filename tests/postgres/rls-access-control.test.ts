@@ -14,10 +14,11 @@ const APP_ROLE = "okkhor_app";
  * `"<table>_app_all"` policy `TO okkhor_app`, and `SELECT` granted to it. The admin audit/TOTP
  * tables (`auth_admin_audit`, `auth_totp_credentials`, `auth_recovery_codes`) and the playback
  * ledger (`playback_streams`) are included — the RBAC audit found them missing from this guard.
- * `auth_password_resets` is absent because `20261204120000_identity_email_first` replaced it with
- * `auth_verification_codes`. `maintenance_reports` (owner-only `pg_cron` reporting) and
- * `schema_migrations` (the migration ledger, RLS intentionally off with a read grant) are excluded
- * for the same reasons the runbook documents.
+ * `auth_password_resets` is absent because an earlier identity migration replaced it with
+ * `auth_verification_codes`. `maintenance_reports` (owner-only `pg_cron` reporting) is excluded for
+ * the same reason the runbook documents: it carries no `okkhor_app` grant, so it needs no policy.
+ * (The migration ledger now lives in the Supabase CLI's `supabase_migrations.schema_migrations`,
+ * outside `public`, so there is no public ledger table to exclude.)
  */
 const BUSINESS_TABLES = [
   "admin_tasks",

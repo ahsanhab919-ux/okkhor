@@ -73,9 +73,9 @@ documentation (ADR-001, ADR-002) and the first recorded step of ADR-008.
 ### ADR-004 — PostgreSQL as primary source of truth
 
 - Status: `Implemented`.
-- Evidence: `migrations/20260718222000_create_auth_identity_tables.cjs` creates
-  `auth_users`, `auth_sessions`, and `auth_password_resets`; `node-pg-migrate.config.cjs` sets
-  `"single-transaction": true`; `scripts/verify-postgres-auth.ts` backs the
+- Evidence: the baseline `supabase/migrations` migration creates
+  `auth_users`, `auth_sessions`, and `auth_password_resets`; the Supabase CLI records applied
+  versions in `supabase_migrations.schema_migrations`; `scripts/verify-postgres-auth.ts` backs the
   `db:verify:postgres` script; `src/modules/platform/infrastructure/postgres-config.ts`
   configures the pool; `infrastructure/docker-compose.yml` provides the local instance with the
   `okkhor-postgres-data` volume; a missing `DATABASE_URL` outside tests is a hard failure in

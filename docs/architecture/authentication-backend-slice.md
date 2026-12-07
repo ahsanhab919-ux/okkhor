@@ -19,7 +19,7 @@ Current runtime behavior:
 - `memory` driver for tests and explicitly requested non-durable local execution
 - `PostgreSQL` driver when `DATABASE_URL` is present or `AUTH_STORAGE_DRIVER=postgres`
 - a missing `DATABASE_URL` outside tests is a hard failure, not a silent fallback
-- schema is managed through `node-pg-migrate`, not repository startup DDL
+- schema is managed through Supabase CLI migrations (`supabase/migrations`), not repository startup DDL
 
 ## Design Alignment
 
@@ -122,14 +122,14 @@ Unauthenticated requests are redirected to `/auth?next=...`.
   - `auth_users`
   - `auth_sessions`
   - `auth_password_resets`
-- tracks applied versions in `schema_migrations`
+- tracks applied versions in `supabase_migrations.schema_migrations`
 
 ## Migration Operations
 
-- migration tool: `node-pg-migrate`
+- migration tool: Supabase CLI (`supabase/migrations` applied via `npm run db:migrate`; forward-only)
 - apply pending migrations: `npm run db:migrate`
-- roll back the latest migration: `npm run db:migrate:down`
-- roll back and re-apply the latest migration: `npm run db:migrate:redo`
+- preview pending migrations: `npm run db:migrate:dry`
+- list local vs remote migration history: `npm run db:migrate:list`
 - create a new versioned migration: `npm run db:migrate:create -- migration-name`
 
 This aligns the auth slice with the handbook rule that migrations run before app startup and production schema changes never happen outside the migration workflow.

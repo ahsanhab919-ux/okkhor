@@ -46,11 +46,14 @@ the least-privilege, `NOBYPASSRLS` `okkhor_app` role — created by the migratio
 `npm run db:role:local` once after `npm run db:migrate` to set the local `okkhor_app` password, so
 local dev exercises the same RLS path as `stg`/`prd`.
 
-Supabase's own migration mechanism (`supabase db reset` / `supabase migration`) is **not** used:
-the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this database. A new
-`public` table therefore requires an explicit `GRANT`; `auto_expose_new_tables` is set to `false`
-locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
-(it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
+The schema lives in `supabase/migrations` and is applied with the Supabase CLI — `npm run db:migrate`
+wraps `supabase db push --remote=<url>`, which works against any Postgres URL (this database, CI's
+vanilla `postgres:17-alpine`, the self-hosted stack, and the hosted projects alike) and records what
+it ran in `supabase_migrations.schema_migrations`. The legacy `node-pg-migrate` tool and its
+`public.schema_migrations` ledger are retired. A new `public` table therefore requires an explicit
+`GRANT`; `auto_expose_new_tables` is set to `false` locally (`supabase/config.jsonc`) so the Supabase
+default-privileges trap cannot recur in dev (and it is not relied on in `stg`/`prd`, where the
+baseline migration already revokes the API-role default privileges).
 
 ### Supabase is used as PostgreSQL only
 
@@ -533,9 +536,12 @@ VPS** (`infrastructure/install-backup-timer.sh`) — see `docs/runbooks/backup-r
 
 ## Migration Operations
 
-- apply migrations: `npm run db:migrate`
-- roll back one migration: `npm run db:migrate:down`
-- roll back and re-apply the latest migration: `npm run db:migrate:redo`
+Migrations are **forward-only** — `supabase/migrations` is applied with the Supabase CLI
+(`npm run db:migrate` wraps `supabase db push --remote=<url>`), and there is no `down`/`redo`.
+
+- apply pending migrations: `npm run db:migrate`
+- preview what would be applied (no writes): `npm run db:migrate:dry`
+- list local vs remote migration history: `npm run db:migrate:list`
 - create a new migration: `npm run db:migrate:create -- migration-name`
 - seed illustrative content items: `npm run db:seed:content` (upserts the `content` module's sample rows; re-runnable)
 

@@ -42,12 +42,12 @@ These are deliberate designs. They were reviewed on 2026-12-05 and left as-is.
 
 | Finding | Why it is correct |
 |---|---|
-| `public.maintenance_reports` — RLS enabled, no policy | Owner-only `pg_cron` reporting table (`migrations/20261203220000_schedule_pg_cron_maintenance.cjs`). No `okkhor_app` grant, so no policy is needed or wanted. |
-| `public.schema_migrations` — RLS disabled | Migration ledger. RLS is intentionally off; API-role (`anon` / `authenticated`) grants are revoked, so PostgREST cannot reach it. |
+| `public.maintenance_reports` — RLS enabled, no policy | Owner-only `pg_cron` reporting table (created by the baseline at `supabase/migrations`). No `okkhor_app` grant, so no policy is needed or wanted. |
+| Migration ledger — outside `public` | The ledger now lives in the Supabase CLI's `supabase_migrations.schema_migrations`, not `public`, so it is unreachable from the API roles by construction; the legacy `public.schema_migrations` table is dropped. |
 | `auth_db_connections_absolute` (info) | Informational connection-count advisory, not a fault. |
 
-`tests/postgres/rls-access-control.test.ts` already excludes both tables from `BUSINESS_TABLES`,
-which is why the parity suite is green.
+`tests/postgres/rls-access-control.test.ts` already excludes `maintenance_reports` from
+`BUSINESS_TABLES`, which is why the parity suite is green.
 
 ---
 
@@ -159,11 +159,12 @@ release assumes an individual membership plus free samples.
 ## 7. Working agreements
 
 - **Branches:** feature work on `development`; promotion to `main` triggers production CD.
-- **Migrations:** `node-pg-migrate` (`npm run db:migrate`) — **not** `supabase migration`. Two-role
-  model (ADR-011): `DATABASE_URL` = runtime (`okkhor_app`, NOBYPASSRLS);
-  `MIGRATION_DATABASE_URL` = DDL owner (`postgres`).
-- **New tables:** require an explicit `GRANT`; `auto_expose_new_tables = false` locally, enforced in
-  `stg`/`prd` by `migrations/20261204150000_*`.
+- **Migrations:** Supabase CLI migrations — the schema lives in `supabase/migrations` and is applied
+  with `npm run db:migrate` (wraps `supabase db push --remote=<url>`, forward-only; the ledger is
+  `supabase_migrations.schema_migrations`). Two-role model (ADR-011): `DATABASE_URL` = runtime
+  (`okkhor_app`, NOBYPASSRLS); `MIGRATION_DATABASE_URL` = DDL owner (`postgres`).
+- **New tables:** require an explicit `GRANT`; `auto_expose_new_tables = false` locally, and the
+  baseline migration revokes the API-role default privileges everywhere.
 - **RLS:** one `"<table>_app_all"` `FOR ALL TO okkhor_app USING (true) WITH CHECK (true)` policy per
   business table; authorization stays application-layer authoritative (ADR-011).
 - **Commits:** conventional commits; commit at task boundaries.

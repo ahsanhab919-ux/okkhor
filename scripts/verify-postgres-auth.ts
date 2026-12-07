@@ -32,7 +32,6 @@ async function verifyConnectivity(pool: Pool) {
 }
 
 const EXPECTED_TABLES = [
-  "schema_migrations",
   "auth_users",
   "auth_sessions",
   "auth_verification_codes",
@@ -108,9 +107,7 @@ async function verifyPrivileges(pool: Pool) {
   );
 
   const insufficient = result.rows.filter(
-    (row) =>
-      !row.can_select ||
-      (row.table_name !== "schema_migrations" && (!row.can_insert || !row.can_update || !row.can_delete)),
+    (row) => !row.can_select || !row.can_insert || !row.can_update || !row.can_delete,
   );
 
   if (insufficient.length > 0) {

@@ -35,8 +35,8 @@ The handbook is explicit that this decision is expected:
 The identity slice has already been implemented against this decision, which makes recording it now a correctness requirement rather than a forward-looking plan:
 
 - `src/modules/platform/infrastructure/postgres-config.ts` reads `DATABASE_URL` and pool tuning variables
-- `node-pg-migrate.config.cjs` defines a `schema_migrations` table, ordered checks, a single migration transaction, and fail-fast advisory locking
-- `migrations/20260718222000_create_auth_identity_tables.cjs` creates `auth_users`, `auth_sessions`, and `auth_password_resets` with foreign keys and a supporting index
+- `supabase/migrations` holds the versioned schema, applied with the Supabase CLI (`npm run db:migrate` wraps `supabase db push`), which records applied versions in `supabase_migrations.schema_migrations`
+- the baseline in `supabase/migrations` creates `auth_users`, `auth_sessions`, and `auth_password_resets` with foreign keys and a supporting index
 - `scripts/verify-postgres-auth.ts` verifies connectivity, schema presence, privileges, connection reuse, and CRUD within a transaction
 
 One existing behaviour requires an explicit decision rather than an implicit default: `getAuthRepository()` resolves the storage driver to `auto`, and when `DATABASE_URL` is absent it silently falls back to the in-memory store. That fallback keeps local and test workflows frictionless, but in a real environment it would silently discard user data.
@@ -51,7 +51,7 @@ This means:
 
 - structured application records are written to PostgreSQL and read back from PostgreSQL
 - each domain accesses its data through a repository boundary owned by that domain, not through ad hoc queries spread across the app
-- all schema change happens through versioned `node-pg-migrate` migrations committed to the repository
+- all schema change happens through versioned Supabase CLI migrations (`supabase/migrations`) committed to the repository
 - migrations run before the application serves traffic, per handbook section `4.2`
 - connections are pooled and configured through environment variables, not hard-coded
 - derived and non-critical stores may cache or index PostgreSQL data but never replace it
@@ -173,7 +173,7 @@ Expected operational effects:
 
 - every query must use parameter binding; string-concatenated SQL is prohibited
 - the application connects with a least-privilege role rather than a superuser
-- `schema_migrations` is read-only to the application role, as the verification script already assumes
+- the migration ledger (`supabase_migrations.schema_migrations`) is owner-only and outside `public`, so the application role cannot read or write it
 - credentials live in environment configuration and are never committed
 - personal data such as phone numbers requires an explicit retention and deletion policy
 - password material is stored only as a hash, and reset tokens only as hashes

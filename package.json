@@ -20,11 +20,11 @@
     "test:postgres": "node --env-file-if-exists=.env.local ./node_modules/vitest/vitest.mjs run tests/postgres --no-file-parallelism",
     "supabase:start": "npx supabase start -x studio,postgres-meta,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor",
     "supabase:stop": "npx supabase stop",
-    "db:migrate:create": "node-pg-migrate create --config-file node-pg-migrate.config.cjs --migration-file-language cjs",
-    "db:migrate": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
-    "db:migrate:doppler": "doppler run -- node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
-    "db:migrate:down": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js down --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
-    "db:migrate:redo": "node --env-file-if-exists=.env.local ./node_modules/node-pg-migrate/bin/node-pg-migrate.js redo --config-file node-pg-migrate.config.cjs --database-url-var MIGRATION_DATABASE_URL",
+    "db:migrate": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs",
+    "db:migrate:doppler": "doppler run -- node ./scripts/db-migrate.mjs",
+    "db:migrate:dry": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs --dry-run",
+    "db:migrate:list": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs list",
+    "db:migrate:create": "supabase migration new",
     "db:role:local": "node --env-file-if-exists=.env.local ./scripts/setup-local-app-role.mjs",
     "db:verify:postgres": "node --env-file-if-exists=.env.local --import tsx ./scripts/verify-postgres-auth.ts",
     "db:bootstrap-admin": "node --env-file-if-exists=.env.local --import tsx ./scripts/bootstrap-admin.ts",
@@ -42,7 +42,6 @@
     "hls.js": "^1.5.20",
     "jose": "^6.2.3",
     "next": "^15.0.0",
-    "node-pg-migrate": "^9.0.0",
     "pg": "^8.22.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -71,9 +70,6 @@
   "overrides": {
     "postcss": "^8.5.34",
     "brace-expansion": "^5.1.0",
-    "tinypool": "^2.2.0",
-    "node-pg-migrate": {
-      "glob": "^14.0.6"
-    }
+    "tinypool": "^2.2.0"
   }
 }
