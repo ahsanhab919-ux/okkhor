@@ -321,7 +321,7 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - default (blank): sandbox `https://tokenized.sandbox.bka.sh/v1.2.0-beta`
 - production: `https://tokenized.pay.bka.sh/v1.2.0-beta` with live merchant credentials
-- `prd` currently sets the production URL but holds the public **sandbox** bKash credentials as a temporary placeholder (so the Doppler drift check passes and the app can boot). Replace `BKASH_USERNAME`/`BKASH_PASSWORD`/`BKASH_APP_KEY`/`BKASH_APP_SECRET` with the live merchant credentials from bKash PGW onboarding before accepting real payments.
+- `prd` currently uses the **sandbox** base URL and the public **sandbox** bKash credentials as a temporary placeholder (so the Doppler drift check passes and the app can boot). At go-live, set `BKASH_BASE_URL` to the production URL and replace `BKASH_USERNAME`/`BKASH_PASSWORD`/`BKASH_APP_KEY`/`BKASH_APP_SECRET` with the live merchant credentials from bKash PGW onboarding before accepting real payments.
 
 ### `AI_SUMMARY_DRIVER`
 
