@@ -385,3 +385,32 @@ repository) → HTTP helpers and the `/api/episodes/**` routes → the consumer 
 with their islands → the admin studio page and its island → the seed script and caption tracks →
 tests → docs. Follow the order used by the content and content-review slices
 ([content-review-slice.md](content-review-slice.md) §15).
+
+## 16. Follow-up Backlog
+
+The Phase-1 acceptance walkthrough names surface area this slice never modelled. Each item below is
+an explicit, honest omission (in the spirit of §4) rather than a defect against §3, which this slice
+passes as written. They are recorded here to be picked up by a follow-up slice:
+
+- **Episode `description`** — the entity carries only `editorialBrief` (internal) and the bilingual
+  `notesEn`/`notesBn`; there is no public short description field (§5).
+- **Episode `tags`** — tags exist on **media assets**, not on the episode; the episode has no
+  tagging of its own (§5).
+- **Episode-level research PDF** — the paper PDF is `content_items.paperPdfAssetId`; episodes link a
+  paper via `researchItemId` and never attach a PDF themselves. Extends the deferred
+  **PDF redistribution** item in §4.
+- **Admin preview of a draft/transcoded video** — the studio is a form only; `authorizeHlsEpisode`
+  serves a playlist only for a `published` episode, so there is no admin path to preview a draft's
+  video before release (§6, §13 decision 2).
+- **Explicit HLS-exists validation before publish** — `assertPublishableEpisode` checks provider,
+  reference, and duration, but nothing verifies that the HLS master/variants actually exist. The
+  HLS ladder is produced by the media transcode queue (`video-studio-slice.md`), which is not
+  consulted at publish time.
+- **Post-publish metadata correction** — a `published` episode is frozen (`canEditEpisode` → `409`
+  "An episode that is in review or published cannot be edited."); there is no correction path (§5).
+- **Replace video / replace PDF** — no dedicated replace operation exists for either artefact, and
+  a published episode cannot be changed.
+- **Unpublish** — the lifecycle is forward-only
+  (`draft → submitted → under_review → published | changes_requested`); there is no transition out of
+  `published` (§5). Note the delivery guarantee already holds regardless: the HLS broker reads via
+  `getPublishedEpisodeById`, so a non-published episode stops issuing playback access.
