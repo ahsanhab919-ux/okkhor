@@ -66,12 +66,29 @@ export interface MembershipRepository {
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
   /**
-   * Atomically transitions a `pending` payment to `confirmed`, returning `true` only for the caller
-   * that actually made the change. This is the guard that keeps two concurrent deliveries of one
-   * provider event from double-activating: the loser matches no row (it is already `confirmed`) and
-   * gets `false`, so it writes no membership.
+   * Applies a confirmed provider payment as **one unit of work**: transitions the `pending` payment
+   * to `confirmed`, writes the member's access window, and appends the `membership.activated`
+   * outbox event — all in a single transaction, serialized per member. Returns `true` only for the
+   * caller whose conditional update matched, so a concurrent duplicate delivery (or a replay) gets
+   * `false` and writes nothing.
+   *
+   * `build` is invoked inside the transaction with the member's **current** window, read under a
+   * per-member lock, so two concurrent renewals each extend from the other's committed result
+   * instead of the later write overwriting the earlier term (`P1`). It returns the record to write
+   * and the optional outbox event.
+   *
+   * The three writes must commit together. Were the confirmation to commit alone, a crash before
+   * the entitlement write would leave a confirmed payment without access, and a replay would
+   * short-circuit at the `confirmed` status and never grant it
+   * (`transactional-outbox-design.md` §5).
    */
-  confirmPendingPayment(payment: MembershipPayment): Promise<boolean>;
+  activatePayment(
+    payment: MembershipPayment,
+    build: (
+      existing: MembershipRecord | undefined,
+      confirmedAt: string,
+    ) => { record: MembershipRecord; event?: OutboxEventInput },
+  ): Promise<boolean>;
   setGatewayPaymentId(id: string, gatewayPaymentId: string): Promise<void>;
   listPayments(options: {
     limit: number;

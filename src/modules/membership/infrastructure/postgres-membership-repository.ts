@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
@@ -85,6 +85,48 @@ function mapMembershipRow(row: MembershipRow): MembershipRecord {
   };
 }
 
+/**
+ * Writes the member's access window on the caller's connection, so it can join a surrounding
+ * transaction (activation or a plain grant). `ON CONFLICT (user_id)` makes a grant an upsert.
+ */
+async function upsertMembershipRow(client: PoolClient, record: MembershipRecord): Promise<void> {
+  await client.query(
+    `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, tier, plan_code, revoked_at, updated_at)
+     VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5, $6::timestamptz, $7::timestamptz)
+     ON CONFLICT (user_id) DO UPDATE SET
+       access_starts_at = EXCLUDED.access_starts_at,
+       access_ends_at = EXCLUDED.access_ends_at,
+       tier = EXCLUDED.tier,
+       plan_code = EXCLUDED.plan_code,
+       revoked_at = EXCLUDED.revoked_at,
+       updated_at = EXCLUDED.updated_at`,
+    [
+      record.userId,
+      record.accessStartsAt,
+      record.accessEndsAt,
+      record.tier ?? null,
+      record.planCode ?? null,
+      record.revokedAt ?? null,
+      record.updatedAt,
+    ],
+  );
+}
+
+/**
+ * Reads the member's current window on the caller's connection, so it can join a surrounding
+ * transaction and observe the latest committed state once that transaction holds the member lock.
+ */
+async function readMembershipRow(
+  client: PoolClient,
+  userId: string,
+): Promise<MembershipRecord | undefined> {
+  const { rows } = await client.query<MembershipRow>(
+    `SELECT * FROM memberships WHERE user_id = $1 LIMIT 1`,
+    [userId],
+  );
+  return rows[0] ? mapMembershipRow(rows[0]) : undefined;
+}
+
 function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
   return {
     async createPayment(payment) {
@@ -153,25 +195,58 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       );
     },
 
-    async confirmPendingPayment(payment) {
-      // The `AND status = 'pending'` predicate is the guard: two concurrent deliveries of one
-      // provider event serialize on this row, so exactly one matches and the other gets no row.
-      const { rowCount } = await pool.query(
-        `UPDATE membership_payments
-            SET status = 'confirmed', confirmed_at = $2::timestamptz,
-                access_applied_at = $3::timestamptz, gateway_trx_id = $4,
-                updated_at = $5::timestamptz
-          WHERE id = $1 AND status = 'pending'`,
-        [
-          payment.id,
-          payment.confirmedAt ?? null,
-          payment.accessAppliedAt ?? null,
-          payment.gatewayTrxId ?? null,
-          payment.updatedAt,
-        ],
-      );
+    async activatePayment(payment, build) {
+      // One transaction, serialized per member by an advisory lock: every entitlement update for a
+      // member waits its turn, then re-reads the now-committed window, so two concurrent renewals
+      // each extend from the other's result instead of the later write overwriting the earlier term
+      // (`D5`, `P1`). The lock is released automatically at COMMIT/ROLLBACK. The key is namespaced
+      // so it never collides with another module's per-user lock (e.g. playback admission).
+      return withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)", [
+          `membership:${payment.userId}`,
+        ]);
 
-      return rowCount === 1;
+        // The `AND status = 'pending'` predicate is the guard: two concurrent deliveries of one
+        // provider event serialize on this row, so exactly one matches and the other gets no row.
+        const { rowCount } = await client.query(
+          `UPDATE membership_payments
+              SET status = 'confirmed', confirmed_at = $2::timestamptz,
+                  access_applied_at = $3::timestamptz, gateway_trx_id = $4,
+                  updated_at = $5::timestamptz
+            WHERE id = $1 AND status = 'pending'`,
+          [
+            payment.id,
+            payment.confirmedAt ?? null,
+            payment.accessAppliedAt ?? null,
+            payment.gatewayTrxId ?? null,
+            payment.updatedAt,
+          ],
+        );
+
+        // A concurrent delivery that lost the race (or a replay) matches no row: commit nothing so
+        // the payment keeps the winner's `confirmed` state and no second membership is granted.
+        if (rowCount !== 1) {
+          return false;
+        }
+
+        // Read the member's current window *under the lock* so the renewal extends from the latest
+        // committed state rather than a stale snapshot.
+        const existing = await readMembershipRow(client, payment.userId);
+        const { record, event } = build(existing, payment.confirmedAt ?? payment.updatedAt);
+
+        await upsertMembershipRow(client, record);
+
+        // The confirmation, the entitlement, and the intent to notify commit together — a crash
+        // between any two would otherwise strand a confirmed payment without access, and a replay
+        // would short-circuit at the `confirmed` status and never grant it
+        // (`transactional-outbox-design.md` §5). Only the postgres store is durable, so the memory
+        // store ignores the event and the route delivers through the fallback.
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return true;
+      });
     },
 
     async setGatewayPaymentId(id, gatewayPaymentId) {
@@ -204,28 +279,9 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
 
     async upsertMembership(record, event) {
       await withTransaction(async (client) => {
-        await client.query(
-          `INSERT INTO memberships (user_id, access_starts_at, access_ends_at, tier, plan_code, revoked_at, updated_at)
-           VALUES ($1, $2::timestamptz, $3::timestamptz, $4, $5, $6::timestamptz, $7::timestamptz)
-           ON CONFLICT (user_id) DO UPDATE SET
-             access_starts_at = EXCLUDED.access_starts_at,
-             access_ends_at = EXCLUDED.access_ends_at,
-             tier = EXCLUDED.tier,
-             plan_code = EXCLUDED.plan_code,
-             revoked_at = EXCLUDED.revoked_at,
-             updated_at = EXCLUDED.updated_at`,
-          [
-            record.userId,
-            record.accessStartsAt,
-            record.accessEndsAt,
-            record.tier ?? null,
-            record.planCode ?? null,
-            record.revokedAt ?? null,
-            record.updatedAt,
-          ],
-        );
+        await upsertMembershipRow(client, record);
 
-        // The activation and the intent to notify commit together — a crash between them is closed
+        // The grant and the intent to notify commit together — a crash between them is closed
         // (`transactional-outbox-design.md` §5). Only the postgres store is durable, so the memory
         // store ignores the event and the route delivers through the fallback.
         if (event) {

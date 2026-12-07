@@ -57,6 +57,37 @@ export async function openStream(
   return record;
 }
 
+/**
+ * Admits a stream against the member's live cap (§4.5-2, `D5`): the repository counts the member's
+ * open, non-stale streams and inserts only under the cap **as one serialized step**, so two
+ * simultaneous starts cannot both clear the count and exceed `maxConcurrentStreams`. Returns the
+ * admitted record, or `undefined` when the cap is already reached (the caller renders `409`).
+ */
+export async function admitStream(
+  actor: PlaybackStreamActor,
+  input: OpenStreamInput,
+  maxConcurrentStreams: number,
+): Promise<PlaybackStreamRecord | undefined> {
+  const parsed = parseOpenStreamInput(input);
+  const now = new Date().toISOString();
+  const record: PlaybackStreamRecord = {
+    id: randomUUID(),
+    userId: actor.id,
+    deviceId: parsed.deviceId,
+    episodeId: parsed.episodeId,
+    startedAt: now,
+    lastHeartbeatAt: now,
+  };
+
+  const admitted = await getPlaybackStreamRepository().admitStream(
+    record,
+    maxConcurrentStreams,
+    staleBefore(),
+  );
+
+  return admitted ? record : undefined;
+}
+
 /** Refreshes a stream's heartbeat. A stream the member does not own reads back as `undefined`. */
 export async function heartbeatStream(
   actor: PlaybackStreamActor,
@@ -90,4 +121,15 @@ export async function listActiveStreams(
 /** How many non-stale streams the member currently holds. */
 export async function countActiveStreams(actor: PlaybackStreamActor): Promise<number> {
   return getPlaybackStreamRepository().countActiveStreams(actor.id, staleBefore());
+}
+
+/**
+ * Whether the member holds an open, non-stale stream for `episodeId`. The HLS broker requires this
+ * before serving a members-only playlist, binding paid delivery to an admitted stream (`§4.5-2`, D5).
+ */
+export async function hasActiveStreamForEpisode(
+  userId: string,
+  episodeId: string,
+): Promise<boolean> {
+  return getPlaybackStreamRepository().hasActiveStreamForEpisode(userId, episodeId, staleBefore());
 }

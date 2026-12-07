@@ -55,6 +55,13 @@ export type WatchPlayerProps = {
    * (`POST /api/watch/progress`), so resume follows the member across devices.
    */
   episodeId?: string;
+  /**
+   * The published episode id of a **members-only** title. When set, the island opens an admitted
+   * playback stream for it (`POST /api/playback/stream`), heartbeats it and releases it on unmount,
+   * so HLS delivery is bound to a stream admitted against the tier's concurrency cap (`§4.5-2`,
+   * D5). Left unset for free titles and marketing backdrops, which need no admission.
+   */
+  streamEpisodeId?: string;
   /** Localized player strings; any missing key falls back to its English default (`§4.10`). */
   labels?: WatchPlayerLabels;
   /** Marks a free-sample playthrough so the first play reports `sample_start` (`§4.8`). */
@@ -99,10 +106,21 @@ export type WatchPlayerLabels = {
   cancelAutoAdvance?: string;
   playNext?: string;
   nextIn?: string;
+  tooManyDevices?: string;
+  tooManyDevicesBody?: string;
+  anotherDevice?: string;
+  stopStream?: string;
+  tryAgain?: string;
 };
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const PROGRESS_WRITE_INTERVAL_MS = 5000;
+/**
+ * The playback-stream heartbeat cadence. Mirrors `STREAM_HEARTBEAT_INTERVAL_SECONDS` in the
+ * playback-stream domain without importing that module into the client bundle; a stream whose
+ * heartbeat is older than the 120 s stale window stops counting against the cap (`D5`).
+ */
+const STREAM_HEARTBEAT_INTERVAL_MS = 5000;
 /** Account writes are heavier than device writes, so they are throttled far apart. */
 const SERVER_WRITE_INTERVAL_MS = 15000;
 const CHROME_HIDE_DELAY_MS = 3000;
@@ -141,6 +159,12 @@ const DEFAULT_LABELS: Required<WatchPlayerLabels> = {
   cancelAutoAdvance: "Cancel",
   playNext: "Play next",
   nextIn: "Next in {n}s",
+  tooManyDevices: "Watching on too many devices",
+  tooManyDevicesBody:
+    "Your plan limits how many streams can play at once. Stop another stream to keep watching.",
+  anotherDevice: "Another device",
+  stopStream: "Stop",
+  tryAgain: "Try again",
 };
 
 /*
@@ -230,6 +254,7 @@ export function WatchPlayer({
   compact = false,
   initialResumeSeconds,
   episodeId,
+  streamEpisodeId,
   labels: labelOverrides,
   isSample = false,
   maxVideoHeight,
@@ -276,6 +301,20 @@ export function WatchPlayer({
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
+
+  /**
+   * The member's other active streams, set when admission is refused for concurrency (`§4.5-2`).
+   * Non-null means the "Watching on too many devices" dialog is up; each entry can be stopped.
+   */
+  const [concurrency, setConcurrency] = useState<{ id: string; startedAt: string }[] | null>(null);
+  /** The id of the stream this player currently holds open (admitted via `POST /api/playback/stream`). */
+  const streamIdRef = useRef<string | null>(null);
+  /**
+   * Whether an admitted stream is held for `streamEpisodeId`. HLS attach waits on this so the first
+   * playlist request carries an admitted stream — the broker would otherwise refuse it (`§4.5-2`).
+   * Always `false` when `streamEpisodeId` is unset, which leaves free titles unaffected.
+   */
+  const [streamReady, setStreamReady] = useState(false);
 
   // The motion contract for every brand surface (`D6`). SSR has no `matchMedia`, so the setting is
   // read after mount rather than during render — a reduced-motion client and the server would
@@ -336,6 +375,13 @@ export function WatchPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || source.kind !== "hls" || failed) {
+      return;
+    }
+
+    // A members-only title waits for its admitted stream before the first playlist request, so the
+    // broker never sees a request the member cannot yet be served (`§4.5-2`). Free titles attach
+    // immediately, because they hold no `streamEpisodeId`.
+    if (streamEpisodeId && !streamReady) {
       return;
     }
 
@@ -455,7 +501,7 @@ export function WatchPlayer({
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [source, failed, episodeId, sessionId, maxVideoHeight]);
+  }, [source, failed, episodeId, sessionId, maxVideoHeight, streamEpisodeId, streamReady]);
 
   // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`); without it
   // the tier quality cap (or no cap) is the ceiling. The two compose — the saver always wins (§4.5-4).
@@ -511,6 +557,72 @@ export function WatchPlayer({
     [episodeId],
   );
 
+  /**
+   * Admits a playback stream for a members-only title (`§4.5-2`, `D5`). On success the returned
+   * `streamId` is held for heartbeats and release; a `409` opens the "too many devices" dialog with
+   * the member's other streams. Best-effort: a failed admission never interrupts the page — the HLS
+   * broker refuses the members-only playlist and the player's own error path surfaces the failure.
+   */
+  const admitStream = useCallback(async () => {
+    if (!streamEpisodeId) {
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/playback/stream", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({ episodeId: streamEpisodeId }),
+      });
+
+      if (response.status === 201) {
+        const body = (await response.json()) as { streamId?: string };
+
+        if (body.streamId) {
+          streamIdRef.current = body.streamId;
+          setConcurrency(null);
+          setStreamReady(true);
+        }
+
+        return;
+      }
+
+      if (response.status === 409) {
+        const body = (await response.json()) as {
+          activeStreams?: { id: string; startedAt: string }[];
+        };
+
+        setConcurrency(body.activeStreams ?? []);
+        setStreamReady(false);
+      }
+    } catch {
+      // Best-effort (above).
+    }
+  }, [streamEpisodeId]);
+
+  /** Stops one of the member's other streams, then retries admission so this player can start. */
+  const stopStream = useCallback(
+    async (streamId: string) => {
+      try {
+        await fetch(`/api/playback/stream/${streamId}`, {
+          method: "DELETE",
+          credentials: "include",
+          keepalive: true,
+        });
+      } catch {
+        // Best-effort: retry admission regardless.
+      }
+
+      setConcurrency((current) =>
+        current ? current.filter((stream) => stream.id !== streamId) : current,
+      );
+      await admitStream();
+    },
+    [admitStream],
+  );
+
   const handleTimeUpdate = useCallback(() => {
     const video = videoRef.current;
     if (!video) {
@@ -564,6 +676,69 @@ export function WatchPlayer({
       }
     };
   }, [episodeId, writeServerProgress]);
+
+  // Bind paid delivery to an admitted stream (`§4.5-2`, `D5`): for a members-only title, open a
+  // stream, keep it alive with a heartbeat, and release it on unmount (or navigation, via
+  // `keepalive`). The HLS broker refuses a members-only playlist without an active stream, so this
+  // is what lets a paid title actually play — and the same admission enforces the tier's cap, which
+  // is why the tier's concurrency limit cannot be bypassed by fetching a playlist directly.
+  useEffect(() => {
+    if (!streamEpisodeId || source.kind === "unavailable") {
+      return;
+    }
+
+    let cancelled = false;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+    const sendHeartbeat = async () => {
+      const streamId = streamIdRef.current;
+      if (!streamId) {
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/playback/stream", {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({ episodeId: streamEpisodeId, streamId }),
+        });
+
+        if (response.status === 404) {
+          // The lease lapsed (server restart or the stale sweep) — re-admit so playback continues.
+          streamIdRef.current = null;
+          await admitStream();
+        }
+      } catch {
+        // Best-effort: the next tick retries; a lapsed stream is re-admitted on the next heartbeat.
+      }
+    };
+
+    void admitStream().then(() => {
+      if (!cancelled) {
+        heartbeat = setInterval(() => void sendHeartbeat(), STREAM_HEARTBEAT_INTERVAL_MS);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+
+      if (heartbeat) {
+        clearInterval(heartbeat);
+      }
+
+      const streamId = streamIdRef.current;
+      if (streamId) {
+        streamIdRef.current = null;
+        void fetch(`/api/playback/stream/${streamId}`, {
+          method: "DELETE",
+          credentials: "include",
+          keepalive: true,
+        }).catch(() => undefined);
+      }
+    };
+  }, [streamEpisodeId, source.kind, admitStream]);
 
   // `D9` — the intro sting is one brand moment per playthrough, reported once, for the real player
   // only (the hero `compact` variant has no sting). The guard keeps it single even though
@@ -1431,6 +1606,56 @@ export function WatchPlayer({
               className={CONTROL_CLASS}
             >
               <span className="material-symbols-outlined">fullscreen</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* D5 — the concurrency refusal (`§4.5-2`): the tier's cap is reached, so the member picks a
+          stream to stop. Stops the chosen stream, then retries admission. */}
+      {concurrency !== null && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={labels.tooManyDevices}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 text-center"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-outline-variant/25 bg-surface-container p-5">
+            <span className="material-symbols-outlined text-3xl text-on-surface-variant">
+              devices
+            </span>
+            <p className="mt-2 text-sm font-bold text-on-surface">{labels.tooManyDevices}</p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.tooManyDevicesBody}</p>
+
+            {concurrency.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-2">
+                {concurrency.map((stream, index) => (
+                  <li
+                    key={stream.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-surface-container-high px-3 py-2"
+                  >
+                    <span className="text-xs text-on-surface-variant">
+                      {labels.anotherDevice} {index + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void stopStream(stream.id)}
+                      className="rounded-lg bg-primary px-3 py-1 text-xs font-bold text-on-primary-container"
+                    >
+                      {labels.stopStream}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void admitStream()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/25 px-4 py-2 text-xs font-bold text-on-surface transition-colors hover:border-primary"
+            >
+              <span className="material-symbols-outlined text-base">refresh</span>
+              {labels.tryAgain}
             </button>
           </div>
         </div>

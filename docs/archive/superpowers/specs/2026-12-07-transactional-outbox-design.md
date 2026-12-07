@@ -170,7 +170,7 @@ WITH claimed AS (
 UPDATE outbox_events o
 SET status = 'processing', locked_at = now(), attempts = o.attempts + 1, updated_at = now()
 FROM claimed WHERE o.id = claimed.id
-RETURNING o.id, o.type, o.payload, o.attempts;
+RETURNING o.id, o.type, o.payload, o.attempts, o.locked_at::text AS "claimToken";
 ```
 
 **Dispatch** each row to `outboxHandlers[type]`:
@@ -179,6 +179,11 @@ RETURNING o.id, o.type, o.payload, o.attempts;
 - **throw** → `invalid` (zod / unknown type) → `status='failed'` immediately; any other → `status='pending'`,
   `available_at = now() + backoff(attempts)`, `last_error = …`. Backoff = `min(5s · 2^(attempts-1), 15min)`
   + jitter; at `attempts >= OUTBOX_MAX_ATTEMPTS` → `status='failed'`.
+
+Every terminal write is guarded by the **claim token**: the `locked_at` set on claim is returned as
+`claimToken` and required back (`WHERE id = $1 AND locked_at = $2::timestamptz`). A worker whose lease
+expired — and whose row was therefore reclaimed by another relay — matches zero rows and writes
+nothing, so its stale outcome cannot overwrite the newer worker's result (`P1`).
 
 A row stuck in `processing` (crash after claim) is reclaimed once its lease (`locked_at` older than
 `OUTBOX_LEASE_MS`, default 60 s) expires — no reaper process.

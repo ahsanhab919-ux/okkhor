@@ -114,15 +114,43 @@ export async function runOutboxRelayOnce(options: OutboxRelayOptions): Promise<O
       }
     }
 
+    let applied: boolean;
+
     if (outcome === "published") {
-      await markOutboxPublished(pool, event.id);
-      summary.published += 1;
+      applied = await markOutboxPublished(pool, { id: event.id, claimToken: event.claimToken });
     } else if (outcome === "failed") {
-      await markOutboxFailed(pool, { id: event.id, lastError: failure ?? "unknown" });
-      summary.failed += 1;
+      applied = await markOutboxFailed(pool, {
+        id: event.id,
+        claimToken: event.claimToken,
+        lastError: failure ?? "unknown",
+      });
     } else {
       const availableAt = new Date(now().getTime() + computeOutboxBackoffMs(event.attempts));
-      await rescheduleOutboxEvent(pool, { id: event.id, availableAt, lastError: failure ?? "unknown" });
+      applied = await rescheduleOutboxEvent(pool, {
+        id: event.id,
+        claimToken: event.claimToken,
+        availableAt,
+        lastError: failure ?? "unknown",
+      });
+    }
+
+    // The lease expired and another worker already reclaimed this row: its newer claim owns the
+    // outcome now, so this stale result is dropped rather than clobbering it (`P1`).
+    if (!applied) {
+      log.warn("Stale claim dropped; another worker reclaimed the event.", {
+        id: event.id,
+        type: event.type,
+        outcome,
+      });
+      incrementCounter("outbox.stale_claims");
+      continue;
+    }
+
+    if (outcome === "published") {
+      summary.published += 1;
+    } else if (outcome === "failed") {
+      summary.failed += 1;
+    } else {
       summary.retried += 1;
     }
 

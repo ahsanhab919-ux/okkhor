@@ -85,6 +85,22 @@ export type SessionRevokeReason =
   | "admin_revoke"
   | "device_revoke";
 
+/**
+ * The four writes a confirmed password reset must apply together (WP-C `confirmPasswordReset`):
+ * stamp the reset code spent, write the new password, revoke every session family, and clear the
+ * member's devices. Committing them as separate statements leaves the account partially reset if a
+ * crash lands between them — the code spent with the password unchanged, or the new password live
+ * with an old session still able to refresh.
+ */
+export type PasswordResetCommit = {
+  userId: string;
+  passwordHash: string;
+  passwordUpdatedAt: string;
+  resetCodeId: string;
+  resetCodeUsedAt: string;
+  revokeReason: SessionRevokeReason;
+};
+
 export type AuthSessionRecord = {
   id: string;
   userId: string;
@@ -282,6 +298,12 @@ export type AuthRepository = {
     purpose: VerificationCodePurpose,
   ): Promise<VerificationCodeRecord | undefined>;
   updateVerificationCode(record: VerificationCodeRecord): Promise<void>;
+  /**
+   * Applies a confirmed password reset as **one unit of work** — the new password, the spent reset
+   * code, the session-family revocation, and the device wipe commit or roll back together, so a
+   * mid-reset crash can never leave the account partially reset (`WP-C confirmPasswordReset`).
+   */
+  applyPasswordReset(commit: PasswordResetCommit): Promise<void>;
   rotateSession(session: AuthSessionRecord): Promise<boolean>;
   revokeSessionsByFamilyId(familyId: string, reason: SessionRevokeReason): Promise<void>;
   getDeviceByUserAndHash(userId: string, deviceHash: string): Promise<AuthDeviceRecord | undefined>;

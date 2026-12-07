@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -559,5 +559,129 @@ describe("watch player account sync", () => {
       positionSeconds: 200,
       completed: false,
     });
+  });
+});
+
+/*
+ * §4.5-2 / D5 — the player binds paid delivery to an admitted stream. For a members-only title it
+ * opens a stream, shows the "too many devices" dialog when the tier cap refuses it, and releases
+ * the stream on unmount. The HLS broker refuses a members-only playlist without an active stream,
+ * so this is what lets a paid title actually play.
+ */
+describe("watch player playback stream binding", () => {
+  // jsdom cannot drive hls.js, so the binding tests use a plain file source — the admission effect
+  // is independent of the engine, and the HLS attach gate is exercised by the source contract.
+  const boundSource = { kind: "file" as const, src: "https://cdn.example.test/ep-3.mp4" };
+
+  function jsonResponse(body: unknown, status: number): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    HTMLMediaElement.prototype.play = playSpy as unknown as HTMLMediaElement["play"];
+    HTMLMediaElement.prototype.pause = pauseSpy as unknown as HTMLMediaElement["pause"];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens an admitted stream for a members-only title and releases it on unmount", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url === "/api/playback/stream" && init?.method === "POST") {
+        return jsonResponse({ streamId: "stream-1" }, 201);
+      }
+
+      if (url === "/api/playback/stream/stream-1" && init?.method === "DELETE") {
+        return jsonResponse({ released: true }, 200);
+      }
+
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = renderPlayer({ streamEpisodeId: "ep-3", source: boundSource });
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+
+    // Let admission settle so the stream id is captured before unmount releases it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    unmount();
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream/stream-1",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+  });
+
+  it("does not open a stream for a title without a members-only episode", () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPlayer({ source: boundSource });
+
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/playback/stream",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("shows the too-many-devices dialog on a 409 and stops another stream to retry", async () => {
+    let posts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url === "/api/playback/stream" && init?.method === "POST") {
+        posts += 1;
+
+        return posts === 1
+          ? jsonResponse(
+              {
+                denied: "concurrency",
+                activeStreams: [{ id: "stream-9", startedAt: "2026-01-01T00:00:00.000Z" }],
+              },
+              409,
+            )
+          : jsonResponse({ streamId: "stream-2" }, 201);
+      }
+
+      if (url === "/api/playback/stream/stream-9" && init?.method === "DELETE") {
+        return jsonResponse({ released: true }, 200);
+      }
+
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPlayer({ streamEpisodeId: "ep-3", source: boundSource });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Watching on too many devices")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/playback/stream/stream-9",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });

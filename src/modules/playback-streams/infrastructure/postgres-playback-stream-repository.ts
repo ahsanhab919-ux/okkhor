@@ -2,6 +2,7 @@ import type {
   PlaybackStreamRecord,
   PlaybackStreamRepository,
 } from "@/src/modules/playback-streams/domain/playback-stream-types";
+import { withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresPlaybackStreamRow = {
@@ -42,28 +43,56 @@ function mapStreamRow(row: PostgresPlaybackStreamRow): PlaybackStreamRecord {
 const SELECT_COLUMNS =
   "id, user_id, device_id, episode_id, started_at, last_heartbeat_at, ended_at";
 
+const INSERT_STREAM_SQL = `
+  INSERT INTO playback_streams
+    (id, user_id, device_id, episode_id, started_at, last_heartbeat_at, ended_at)
+  VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz)
+`;
+
+function insertStreamParams(record: PlaybackStreamRecord): (string | null)[] {
+  return [
+    record.id,
+    record.userId,
+    record.deviceId ?? null,
+    record.episodeId ?? null,
+    record.startedAt,
+    record.lastHeartbeatAt,
+    record.endedAt ?? null,
+  ];
+}
+
 export function getPostgresPlaybackStreamRepository(): PlaybackStreamRepository {
   if (!globalThis.__okkhorPostgresPlaybackStreamRepository) {
     const pool = getSharedPostgresPool();
 
     globalThis.__okkhorPostgresPlaybackStreamRepository = {
       async createStream(record) {
-        await pool.query(
-          `
-            INSERT INTO playback_streams
-              (id, user_id, device_id, episode_id, started_at, last_heartbeat_at, ended_at)
-            VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::timestamptz)
-          `,
-          [
-            record.id,
-            record.userId,
-            record.deviceId ?? null,
-            record.episodeId ?? null,
-            record.startedAt,
-            record.lastHeartbeatAt,
-            record.endedAt ?? null,
-          ],
-        );
+        await pool.query(INSERT_STREAM_SQL, insertStreamParams(record));
+      },
+      async admitStream(record, maxConcurrentStreams, staleBefore) {
+        // One transaction, serialized per member by an advisory lock: a concurrent start waits for
+        // the lock, then re-counts the now-committed rows, so a check-then-insert race cannot exceed
+        // the tier cap (`D5`). The lock is released automatically at COMMIT/ROLLBACK.
+        return withTransaction(async (client) => {
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)", [record.userId]);
+
+          const count = await client.query<{ count: number }>(
+            `
+              SELECT COUNT(*)::int AS count
+              FROM playback_streams
+              WHERE user_id = $1 AND ended_at IS NULL AND last_heartbeat_at >= $2::timestamptz
+            `,
+            [record.userId, staleBefore],
+          );
+
+          if ((count.rows[0]?.count ?? 0) >= maxConcurrentStreams) {
+            return false;
+          }
+
+          await client.query(INSERT_STREAM_SQL, insertStreamParams(record));
+
+          return true;
+        });
       },
       async getStreamById(id) {
         const result = await pool.query<PostgresPlaybackStreamRow>(
@@ -111,6 +140,19 @@ export function getPostgresPlaybackStreamRepository(): PlaybackStreamRepository 
         );
 
         return result.rows[0]?.count ?? 0;
+      },
+      async hasActiveStreamForEpisode(userId, episodeId, staleBefore) {
+        const result = await pool.query(
+          `
+            SELECT 1
+            FROM playback_streams
+            WHERE user_id = $1 AND episode_id = $2 AND ended_at IS NULL AND last_heartbeat_at >= $3::timestamptz
+            LIMIT 1
+          `,
+          [userId, episodeId, staleBefore],
+        );
+
+        return (result.rowCount ?? 0) > 0;
       },
     };
   }

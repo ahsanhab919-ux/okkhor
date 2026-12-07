@@ -70,6 +70,7 @@ export function WatchTitleScreen({
   playback,
   nextUp,
   episodeId,
+  streamEpisodeId,
   initialResumeSeconds,
   maxVideoHeight,
 }: {
@@ -84,6 +85,11 @@ export function WatchTitleScreen({
   nextUp?: { id: string; title: string; posterSrc: string };
   /** The published episode id, so the player can write account-backed progress. */
   episodeId?: string;
+  /**
+   * The published episode id of a members-only title, so the player opens an admitted playback
+   * stream and binds paid HLS delivery to it (`§4.5-2`, D5). Left unset for free titles.
+   */
+  streamEpisodeId?: string;
   /** The member's server-resolved resume position, when this device has none. */
   initialResumeSeconds?: number;
   /** The tier's maximum video height in pixels, resolved server-side (§4.5-4); absent means no cap. */
@@ -228,6 +234,7 @@ export function WatchTitleScreen({
             captions={title.captions}
             nextUp={nextUp}
             episodeId={episodeId}
+            streamEpisodeId={streamEpisodeId}
             initialResumeSeconds={initialResumeSeconds}
             maxVideoHeight={maxVideoHeight}
           />

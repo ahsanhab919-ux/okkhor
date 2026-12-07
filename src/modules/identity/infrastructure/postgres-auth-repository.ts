@@ -6,6 +6,7 @@ import type {
   AuthDeviceRecord,
   AuthRepository,
   AuthSessionRecord,
+  PasswordResetCommit,
   RecoveryCodeRecord,
   SessionRevokeReason,
   TotpCredentialRecord,
@@ -562,6 +563,29 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.usedAt ?? null,
         ],
       );
+    },
+    async applyPasswordReset(commit) {
+      // One transaction: a crash between these statements must not leave the password changed with
+      // old sessions alive, nor the reset code spent with the password untouched.
+      await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE auth_users
+              SET password_hash = $2, password_updated_at = $3, updated_at = $3
+            WHERE id = $1`,
+          [commit.userId, commit.passwordHash, commit.passwordUpdatedAt],
+        );
+        await client.query(
+          "UPDATE auth_verification_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL",
+          [commit.resetCodeId, commit.resetCodeUsedAt],
+        );
+        await client.query(
+          `UPDATE auth_sessions
+              SET revoked_at = $3, revoke_reason = $2
+            WHERE user_id = $1 AND revoked_at IS NULL`,
+          [commit.userId, commit.revokeReason, commit.resetCodeUsedAt],
+        );
+        await client.query("DELETE FROM auth_devices WHERE user_id = $1", [commit.userId]);
+      });
     },
     async getTotpCredential(userId) {
       const result = await pool.query<PostgresTotpCredentialRow>(

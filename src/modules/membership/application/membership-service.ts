@@ -117,8 +117,10 @@ export type ActivationOutcome = {
  * An unknown reference is reported as `ignored` (the route answers 200 so the provider stops
  * retrying). A confirmed event whose amount differs from the payment is refused.
  *
- * The move to `confirmed` is atomic (a conditional one-row update), so two concurrent deliveries of
- * one event cannot both activate: the loser returns `already_confirmed` and writes no membership.
+ * The confirmation, the entitlement write, and the outbox event run as one transaction with a
+ * conditional one-row update as the guard, so two concurrent deliveries of one event cannot both
+ * activate (the loser returns `already_confirmed` and writes nothing) and a crash can never leave a
+ * confirmed payment without access.
  */
 export async function activateFromProviderEvent(
   providerName: string,
@@ -169,49 +171,60 @@ export async function activateFromProviderEvent(
     );
   }
 
-  const existing = await repository.getMembership(payment.userId);
   const now = new Date();
-  // An active membership is extended from its current end; otherwise the window starts now.
-  const stillActive =
-    existing && !existing.revokedAt && new Date(existing.accessEndsAt).getTime() > now.getTime();
-  const window = computeAccessWindow(stillActive ? new Date(existing.accessEndsAt) : now, termDays);
   const confirmedAt = now.toISOString();
 
-  // The transition to `confirmed` is atomic: a concurrent duplicate delivery that loses this race
-  // gets `false` and must not write a second membership.
-  const confirmed = await repository.confirmPendingPayment({
-    ...payment,
-    status: "confirmed",
-    confirmedAt,
-    accessAppliedAt: confirmedAt,
-    gatewayTrxId: event.gatewayTrxId ?? payment.gatewayTrxId,
-    updatedAt: confirmedAt,
-  });
-
-  if (!confirmed) {
-    return { status: "already_confirmed" };
-  }
-
-  await repository.upsertMembership(
+  // Confirmation, entitlement, and the outbox event commit as one unit of work, and the window is
+  // computed from the member's window *inside* that transaction (under a per-member lock). A crash
+  // can no longer strand a confirmed payment without access, two concurrent renewals each extend
+  // from the other's committed result instead of one overwriting the other's term (`P1`), and the
+  // conditional update keeps a concurrent duplicate delivery from double-activating.
+  const activated = await repository.activatePayment(
     {
-      userId: payment.userId,
-      accessStartsAt: window.startsAt,
-      accessEndsAt: window.endsAt,
-      tier: plan?.tier,
-      planCode: payment.planCode,
+      ...payment,
+      status: "confirmed",
+      confirmedAt,
+      accessAppliedAt: confirmedAt,
+      gatewayTrxId: event.gatewayTrxId ?? payment.gatewayTrxId,
       updatedAt: confirmedAt,
     },
-    {
-      type: "membership.activated",
-      payload: {
-        userId: payment.userId,
-        planLabel: payment.planCode ?? "archive",
-        accessEndsAt: window.endsAt,
-        planCode: payment.planCode,
-      },
-      dedupeKey: `membership_activated:${payment.userId}:${window.endsAt}`,
+    (existing, appliedAt) => {
+      // An active membership is extended from its current end; otherwise the window starts now.
+      const stillActive =
+        existing &&
+        !existing.revokedAt &&
+        new Date(existing.accessEndsAt).getTime() > new Date(appliedAt).getTime();
+      const window = computeAccessWindow(
+        stillActive ? new Date(existing.accessEndsAt) : new Date(appliedAt),
+        termDays,
+      );
+
+      return {
+        record: {
+          userId: payment.userId,
+          accessStartsAt: window.startsAt,
+          accessEndsAt: window.endsAt,
+          tier: plan?.tier,
+          planCode: payment.planCode,
+          updatedAt: appliedAt,
+        },
+        event: {
+          type: "membership.activated",
+          payload: {
+            userId: payment.userId,
+            planLabel: payment.planCode ?? "archive",
+            accessEndsAt: window.endsAt,
+            planCode: payment.planCode,
+          },
+          dedupeKey: `membership_activated:${payment.userId}:${window.endsAt}`,
+        },
+      };
     },
   );
+
+  if (!activated) {
+    return { status: "already_confirmed" };
+  }
 
   return { status: "activated" };
 }

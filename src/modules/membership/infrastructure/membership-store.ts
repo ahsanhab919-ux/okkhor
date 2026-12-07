@@ -33,13 +33,21 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     async updatePayment(payment) {
       store(payment);
     },
-    async confirmPendingPayment(payment) {
-      // Single-threaded: no `await` between the read and the write, so the transition is atomic.
+    async activatePayment(payment, build) {
+      // Single-threaded: no `await` between the read and the writes, so the confirm, the window
+      // computation, and the entitlement grant are atomic — two renewals cannot interleave. The
+      // memory store is not durable, so the outbox event is ignored (the route delivers through the
+      // fallback).
       const current = paymentsById.get(payment.id);
       if (!current || current.status !== "pending") {
         return false;
       }
+      const { record } = build(
+        memberships.get(payment.userId),
+        payment.confirmedAt ?? payment.updatedAt,
+      );
       store(payment);
+      memberships.set(record.userId, record);
       return true;
     },
     async setGatewayPaymentId(id, gatewayPaymentId) {

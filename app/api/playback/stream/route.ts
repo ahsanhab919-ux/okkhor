@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { getPublishedEpisode } from "@/src/modules/episodes/application/episode-service";
 import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
-import { authorizePlayback } from "@/src/modules/experience/application/playback-gate";
+import { admitPlaybackStream } from "@/src/modules/experience/application/playback-gate";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/src/modules/playback-streams/api/playback-stream-http";
 import {
   heartbeatStream,
-  openStream,
   parseOpenStreamInput,
 } from "@/src/modules/playback-streams/application/playback-stream-service";
 import { PlaybackStreamError } from "@/src/modules/playback-streams/domain/playback-stream-errors";
@@ -52,13 +51,13 @@ export async function POST(request: NextRequest) {
       throw error;
     }
 
-    const authorization = await authorizePlayback({
+    const authorization = await admitPlaybackStream({
       userId: actor.id,
       episodeId: input.episodeId,
       deviceId: actor.deviceId,
     });
 
-    if (!authorization.allowed) {
+    if (!authorization.admitted) {
       const status = authorization.denied === "concurrency" ? 409 : 403;
 
       return playbackStreamJson(
@@ -71,9 +70,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const stream = await openStream(streamActor, { episodeId: input.episodeId, deviceId: actor.deviceId });
-
-    return playbackStreamJson({ streamId: stream.id }, { status: 201 });
+    return playbackStreamJson({ streamId: authorization.streamId }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
       return authErrorResponse(error, request);

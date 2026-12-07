@@ -187,6 +187,37 @@ function createMemoryAuthRepository(): AuthRepository {
     async updateVerificationCode(record) {
       getAuthStore().verificationCodeById.set(record.id, record);
     },
+    async applyPasswordReset(commit) {
+      // No `await` between the reads and writes below, so the memory store applies the reset
+      // atomically the way the postgres transaction does (`WP-C confirmPasswordReset`).
+      const store = getAuthStore();
+      const user = store.usersById.get(commit.userId);
+
+      if (user) {
+        user.passwordHash = commit.passwordHash;
+        user.passwordUpdatedAt = commit.passwordUpdatedAt;
+        user.updatedAt = commit.passwordUpdatedAt;
+      }
+
+      const code = store.verificationCodeById.get(commit.resetCodeId);
+
+      if (code && !code.usedAt) {
+        code.usedAt = commit.resetCodeUsedAt;
+      }
+
+      for (const session of store.sessionsById.values()) {
+        if (session.userId === commit.userId && !session.revokedAt) {
+          session.revokedAt = commit.resetCodeUsedAt;
+          session.revokeReason = commit.revokeReason;
+        }
+      }
+
+      for (const [id, device] of store.devicesById.entries()) {
+        if (device.userId === commit.userId) {
+          store.devicesById.delete(id);
+        }
+      }
+    },
     async getTotpCredential(userId) {
       const credential = getAuthStore().totpCredentialsByUserId.get(userId);
 

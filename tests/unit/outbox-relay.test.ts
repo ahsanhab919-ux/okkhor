@@ -9,20 +9,23 @@ import {
   computeOutboxBackoffMs,
 } from "@/src/modules/platform/infrastructure/outbox";
 
-/** A pool double that records the SQL it received and returns a fixed claim batch. */
-function fakePool(claimed: ClaimedOutboxEvent[]) {
+/**
+ * A pool double that records the SQL it received and returns a fixed claim batch. `transitionRowCount`
+ * is what a terminal write reports: 1 when the claim token still matched, 0 when it was stale.
+ */
+function fakePool(claimed: ClaimedOutboxEvent[], transitionRowCount = 1) {
   const queries: string[] = [];
 
   return {
     queries,
-    query: async (sql: string): Promise<{ rows: unknown[] }> => {
+    query: async (sql: string): Promise<{ rows: unknown[]; rowCount: number }> => {
       queries.push(sql.trim());
 
       if (sql.includes("WITH claimed AS")) {
-        return { rows: claimed };
+        return { rows: claimed, rowCount: claimed.length };
       }
 
-      return { rows: [] };
+      return { rows: [], rowCount: transitionRowCount };
     },
   };
 }
@@ -30,7 +33,14 @@ function fakePool(claimed: ClaimedOutboxEvent[]) {
 const TYPE = "community.reply_posted";
 
 function claimedEvent(overrides: Partial<ClaimedOutboxEvent> = {}): ClaimedOutboxEvent {
-  return { id: "evt-1", type: TYPE, payload: {}, attempts: 1, ...overrides };
+  return {
+    id: "evt-1",
+    type: TYPE,
+    payload: {},
+    attempts: 1,
+    claimToken: "2026-12-07 00:00:00+00",
+    ...overrides,
+  };
 }
 
 async function run(
@@ -121,5 +131,21 @@ describe("runOutboxRelayOnce", () => {
       value: 1,
     });
     expect(gauges).toContainEqual({ name: "outbox.batch_size", labels: {}, value: 1 });
+  });
+
+  it("drops a stale claim whose terminal write no longer matches", async () => {
+    // The claim token was superseded: the row was reclaimed by another worker, so its terminal
+    // write matched zero rows and the outcome must not be counted (`P1`).
+    const pool = fakePool([claimedEvent()], 0);
+    const summary = await runOutboxRelayOnce({
+      handlers: { [TYPE]: async () => {} },
+      pool: pool as unknown as Pool,
+      now: () => new Date("2026-12-07T00:00:00.000Z"),
+    });
+
+    expect(summary).toEqual({ claimed: 1, published: 0, retried: 0, failed: 0 });
+
+    const { counters } = renderMetrics();
+    expect(counters).toContainEqual({ name: "outbox.stale_claims", labels: {}, value: 1 });
   });
 });

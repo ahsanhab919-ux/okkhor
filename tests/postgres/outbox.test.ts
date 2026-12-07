@@ -83,31 +83,70 @@ describe.skipIf(!HAS_POSTGRES)("outbox storage (postgres)", () => {
     const pool = getSharedPostgresPool();
     const claimed = await claimOutboxBatch(pool, { batchSize: 100, leaseMs: 60_000 });
     const row = await readRow(dedupeKey);
+    const claim = claimed.find((event) => event.id === row.id);
 
-    expect(claimed.some((event) => event.id === row.id)).toBe(true);
+    expect(claim).toBeDefined();
     expect(row.attempts).toBe(1);
 
-    await markOutboxPublished(pool, row.id);
+    expect(await markOutboxPublished(pool, { id: row.id, claimToken: claim!.claimToken })).toBe(true);
 
     expect((await readRow(dedupeKey)).status).toBe("published");
   });
 
-  it("moves a row to the retained dead-letter state with its last error", async () => {
+  it("moves a claimed row to the retained dead-letter state with its last error", async () => {
     const dedupeKey = `${prefix}failed`;
 
     await withTransaction(async (client) => {
       await appendOutboxEvent(client, { type: "test.event", payload: {}, dedupeKey });
     });
 
+    const pool = getSharedPostgresPool();
     const row = await readRow(dedupeKey);
-    await markOutboxFailed(getSharedPostgresPool(), { id: row.id, lastError: "boom" });
+    const claimed = await claimOutboxBatch(pool, { batchSize: 100, leaseMs: 60_000 });
+    const claim = claimed.find((event) => event.id === row.id);
 
-    const stored = await getSharedPostgresPool().query<{ status: string; last_error: string }>(
+    expect(
+      await markOutboxFailed(pool, { id: row.id, claimToken: claim!.claimToken, lastError: "boom" }),
+    ).toBe(true);
+
+    const stored = await pool.query<{ status: string; last_error: string }>(
       "SELECT status, last_error FROM outbox_events WHERE id = $1",
       [row.id],
     );
 
     expect(stored.rows[0]).toMatchObject({ status: "failed", last_error: "boom" });
+  });
+
+  it("rejects a stale worker's write after the lease expires and a second worker reclaims", async () => {
+    const dedupeKey = `${prefix}stale`;
+
+    await withTransaction(async (client) => {
+      await appendOutboxEvent(client, { type: "test.event", payload: {}, dedupeKey });
+    });
+
+    const pool = getSharedPostgresPool();
+    const row = await readRow(dedupeKey);
+
+    // Worker A claims with a zero-length lease, so its claim is immediately reclaimable.
+    const firstBatch = await claimOutboxBatch(pool, { batchSize: 100, leaseMs: 0 });
+    const claimA = firstBatch.find((event) => event.id === row.id);
+    expect(claimA).toBeDefined();
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Worker B reclaims the same row (the lease lapsed) and owns a fresh claim token.
+    const secondBatch = await claimOutboxBatch(pool, { batchSize: 100, leaseMs: 0 });
+    const claimB = secondBatch.find((event) => event.id === row.id);
+    expect(claimB).toBeDefined();
+    expect(claimB!.claimToken).not.toBe(claimA!.claimToken);
+
+    // Worker A's late publish is rejected — worker B's claim owns the row now.
+    expect(await markOutboxPublished(pool, { id: row.id, claimToken: claimA!.claimToken })).toBe(false);
+    expect((await readRow(dedupeKey)).status).toBe("processing");
+
+    // Worker B's publish with the current token succeeds.
+    expect(await markOutboxPublished(pool, { id: row.id, claimToken: claimB!.claimToken })).toBe(true);
+    expect((await readRow(dedupeKey)).status).toBe("published");
   });
 
   it("reports a health snapshot whose age is null only when nothing waits", async () => {

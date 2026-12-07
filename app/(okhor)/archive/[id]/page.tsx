@@ -201,6 +201,7 @@ export default async function ArchiveTitlePage({
             : undefined
         }
         episodeId={episode?.id}
+        streamEpisodeId={episode?.accessLevel === "members_only" ? episode.id : undefined}
         initialResumeSeconds={initialResumeSeconds}
         maxVideoHeight={maxVideoHeight}
       />

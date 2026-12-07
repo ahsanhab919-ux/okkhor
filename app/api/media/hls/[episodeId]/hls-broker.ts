@@ -7,6 +7,7 @@ import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/epis
 import { HLS_VIDEO_PROVIDER } from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
+import { hasActiveStreamForEpisode } from "@/src/modules/playback-streams/application/playback-stream-service";
 
 /** Long enough to watch one episode; short enough that a copied playlist expires quickly. */
 export const SIGNED_SEGMENT_TTL_SECONDS = 4 * 60 * 60;
@@ -85,6 +86,26 @@ export async function authorizeHlsEpisode(
         status: 403,
       }),
     };
+  }
+
+  // Paid delivery is bound to an admitted stream (`§4.5-2`, D5): a members-only playlist is served
+  // only while the member holds an open, non-stale stream for this episode, so the tier's
+  // concurrency cap cannot be bypassed by fetching a playlist directly. A free title is unaffected.
+  if (episode.accessLevel === "members_only") {
+    const admitted =
+      viewer.userId !== undefined &&
+      (await hasActiveStreamForEpisode(viewer.userId, episode.id));
+
+    if (!admitted) {
+      logMediaEvent("hls_denied", { episodeId, level: "warn" });
+      return {
+        ok: false,
+        response: new NextResponse(
+          "Open a playback stream before requesting this episode's playlist.",
+          { status: 403 },
+        ),
+      };
+    }
   }
 
   const basePrefix = episode.videoReference.slice(0, episode.videoReference.lastIndexOf("/"));

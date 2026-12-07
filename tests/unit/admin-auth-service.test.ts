@@ -176,6 +176,30 @@ describe("admin auth service", () => {
     expect(events).toContain("recovery_failure");
   });
 
+  it("refuses a session when a concurrent request already consumed the recovery code", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    const { recoveryCodes } = await enrolAdmin();
+    const [recoveryCode] = recoveryCodes;
+
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
+    const sessionsBefore = getAuthStore().sessionsById.size;
+
+    // Simulate the race the atomic UPDATE guards: the row still reads as unused, but a
+    // concurrent request has already stamped it, so the consume reports "not this caller".
+    vi.spyOn(getMemoryAuthRepository(), "consumeRecoveryCode").mockResolvedValueOnce(false);
+
+    await expect(
+      confirmAdminRecovery(challenge.adminToken, { code: recoveryCode }),
+    ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID", status: 400 });
+
+    // The losing caller mints no session and records a failure, not a success.
+    expect(getAuthStore().sessionsById.size).toBe(sessionsBefore);
+    const events = getAuthStore().adminAudit.map((entry) => entry.event);
+    expect(events).toContain("recovery_failure");
+    expect(events).not.toContain("recovery_success");
+  });
+
   it("normalizes a recovery code before matching", async () => {
     await provisionUser({ ...ADMIN, roles: ["admin"] });
     const { recoveryCodes } = await enrolAdmin();

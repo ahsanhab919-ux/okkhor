@@ -911,7 +911,15 @@ export async function confirmAdminRecovery(
   }
 
   const now = new Date().toISOString();
-  await repository.consumeRecoveryCode(match.id, now);
+  const consumed = await repository.consumeRecoveryCode(match.id, now);
+
+  if (!consumed) {
+    // The row was already stamped by a concurrent request between our read and this consume
+    // (single-use). Refuse the session rather than redeeming a spent code twice.
+    await recordAdminAudit("recovery_failure", { userId: user.id, ...adminAuditContext(options) });
+    throw new AuthError("The recovery code is invalid.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
   await recordAdminAudit("recovery_success", { userId: user.id, ...adminAuditContext(options) });
 
   const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
@@ -1475,20 +1483,20 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
     throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
-  user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
-  user.passwordUpdatedAt = new Date().toISOString();
-  user.updatedAt = user.passwordUpdatedAt;
-  record.usedAt = new Date().toISOString();
-  await repository.updateUser(user);
+  const now = new Date().toISOString();
 
-  const sessions = await repository.listSessionsByUserId(user.id);
-
-  for (const familyId of new Set(sessions.map((session) => session.familyId))) {
-    await repository.revokeSessionsByFamilyId(familyId, "password_reset");
-  }
-
-  await repository.deleteDevicesByUserId(user.id);
-  await repository.updateVerificationCode(record);
+  // The password write, the spent code, the session revocation, and the device wipe commit as one
+  // unit of work: a crash between the individual writes would otherwise leave the account partially
+  // reset — the new password live with an old session able to refresh, or the code spent with the
+  // password unchanged (`WP-C`).
+  await repository.applyPasswordReset({
+    userId: user.id,
+    passwordHash: await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS),
+    passwordUpdatedAt: now,
+    resetCodeId: record.id,
+    resetCodeUsedAt: now,
+    revokeReason: "password_reset",
+  });
 }
 
 /**

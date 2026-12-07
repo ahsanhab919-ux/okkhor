@@ -29,15 +29,22 @@ async function resolveDeviceAllowed(userId: string, rawDeviceToken?: string): Pr
 }
 
 /**
+ * The viewer's access facts plus the resolved account id, when signed in. `userId` is what lets the
+ * HLS broker bind a members-only playlist to the member's admitted playback stream (`§4.5-2`).
+ */
+export type ResolvedViewerAccess = ViewerAccess & { userId?: string };
+
+/**
  * Composition-root helper: resolves the viewer's membership facts for read paths that do not
  * require a session. A signed-out visitor — or a token that no longer resolves — has no access
  * (`hasActiveAccess` returns `false` for any member without an open window). Shared by the episode
  * detail route and the HLS playlist broker.
  *
  * `deviceAllowed` is the composition-root device verdict (does the member's plan permit this device
- * type?); an unclassified or unknown device fails open as `true` (D4).
+ * type?); an unclassified or unknown device fails open as `true` (D4). `userId` is present only when
+ * the access token resolves to a live session.
  */
-export async function resolveViewerAccess(request: NextRequest): Promise<ViewerAccess> {
+export async function resolveViewerAccess(request: NextRequest): Promise<ResolvedViewerAccess> {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!accessToken) {
@@ -48,6 +55,7 @@ export async function resolveViewerAccess(request: NextRequest): Promise<ViewerA
     const session = await getSessionFromAccessToken(accessToken);
 
     return {
+      userId: session.user.id,
       hasActiveAccess: await hasActiveAccess(session.user.id),
       deviceAllowed: await resolveDeviceAllowed(
         session.user.id,

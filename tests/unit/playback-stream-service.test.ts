@@ -1,4 +1,5 @@
 import {
+  admitStream,
   countActiveStreams,
   heartbeatStream,
   listActiveStreams,
@@ -56,5 +57,24 @@ describe("playback stream service", () => {
     expect(await countActiveStreams(ACTOR)).toBe(0);
     expect(await repository.countActiveStreams("user-1", "2026-12-04T23:00:00.000Z")).toBe(1);
     expect(staleBefore(new Date("2026-12-05T00:02:00.000Z"))).toBe("2026-12-05T00:00:00.000Z");
+  });
+
+  it("admits up to the cap and refuses the stream past it (D5)", async () => {
+    expect((await admitStream(ACTOR, { episodeId: "ep-1" }, 1))?.userId).toBe("user-1");
+    expect(await countActiveStreams(ACTOR)).toBe(1);
+
+    // The second start is refused and writes nothing, so the member never exceeds the cap.
+    expect(await admitStream(ACTOR, { episodeId: "ep-2" }, 1)).toBeUndefined();
+    expect(await countActiveStreams(ACTOR)).toBe(1);
+  });
+
+  it("serializes simultaneous admissions so two starts cannot both clear the cap", async () => {
+    const results = await Promise.all([
+      admitStream(ACTOR, { episodeId: "ep-1" }, 1),
+      admitStream(ACTOR, { episodeId: "ep-2" }, 1),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await countActiveStreams(ACTOR)).toBe(1);
   });
 });

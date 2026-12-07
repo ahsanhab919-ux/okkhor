@@ -34,8 +34,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const body = await request.json();
     const application = await decideApplication(actor, id, body);
 
-    // Composition root: approval grants the `scholar` role through identity's public surface.
-    // The grant is idempotent, so a partial failure is safe to retry against the approved state.
+    // Composition root: approval grants the `scholar` role through identity's public surface. The
+    // grant is idempotent, and `decideApplication` treats a repeat of the same decision as a no-op,
+    // so if the grant fails after the decision commits a replayed PATCH re-drives it rather than
+    // being rejected as an already-decided application.
     if (application.status === "approved") {
       await grantUserRole({ id: actor.id, roles: actor.roles }, application.applicantId, "scholar");
     }

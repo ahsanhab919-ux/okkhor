@@ -84,4 +84,45 @@ describe("transcode jobs repository (memory)", () => {
     expect((await repository.getJobById("job-1"))?.status).toBe("failed");
     expect((await repository.getJobById("job-1"))?.attempts).toBe(TRANSCODE_MAX_ATTEMPTS);
   });
+
+  it("reclaims a running job whose lease expired and requeues it with the attempt counted", async () => {
+    const repository = getTranscodeJobsRepository();
+    await repository.enqueueJob(queuedJob());
+    await repository.claimNextQueued("2026-01-01T00:00:00.000Z");
+
+    const reclaimed = await repository.reclaimExpired("2026-01-01T02:00:00.000Z", "2026-01-01T01:00:00.000Z");
+
+    expect(reclaimed).toBe(1);
+
+    const job = await repository.getJobById("job-1");
+
+    expect(job?.status).toBe("queued");
+    expect(job?.attempts).toBe(1);
+    expect(job?.startedAt).toBeUndefined();
+    expect(job?.error).toBe("Transcode worker lease expired.");
+  });
+
+  it("leaves a running job alone while its claim is still within the lease", async () => {
+    const repository = getTranscodeJobsRepository();
+    await repository.enqueueJob(queuedJob());
+    await repository.claimNextQueued("2026-01-01T01:30:00.000Z");
+
+    const reclaimed = await repository.reclaimExpired("2026-01-01T02:00:00.000Z", "2026-01-01T01:00:00.000Z");
+
+    expect(reclaimed).toBe(0);
+    expect((await repository.getJobById("job-1"))?.status).toBe("running");
+  });
+
+  it("fails a stranded job at the attempt ceiling instead of requeuing forever", async () => {
+    const repository = getTranscodeJobsRepository();
+    await repository.enqueueJob(queuedJob({ attempts: TRANSCODE_MAX_ATTEMPTS - 1 }));
+    await repository.claimNextQueued("2026-01-01T00:00:00.000Z");
+
+    await repository.reclaimExpired("2026-01-01T02:00:00.000Z", "2026-01-01T01:00:00.000Z");
+
+    const job = await repository.getJobById("job-1");
+
+    expect(job?.status).toBe("failed");
+    expect(job?.attempts).toBe(TRANSCODE_MAX_ATTEMPTS);
+  });
 });

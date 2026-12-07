@@ -12,6 +12,8 @@ import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-
 import { getObjectStore, resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
+import { openStream } from "@/src/modules/playback-streams/application/playback-stream-service";
+import { resetPlaybackStreamStoreForTesting } from "@/src/modules/playback-streams/infrastructure/playback-stream-store";
 
 const MASTER = [
   "#EXTM3U",
@@ -96,6 +98,7 @@ describe("HLS master and variant playlist routes", () => {
     resetAuthStoreForTesting();
     resetEpisodeStoreForTesting();
     resetMembershipStoreForTesting();
+    resetPlaybackStreamStoreForTesting();
     resetObjectStoreForTesting();
   });
 
@@ -149,7 +152,7 @@ describe("HLS master and variant playlist routes", () => {
     expect(response.status).toBe(404);
   });
 
-  it("serves playlists to a member with active access", async () => {
+  it("serves playlists to a member with active access and an admitted stream", async () => {
     const episode = hlsEpisode("ep-3", "members_only");
     await getEpisodeRepository().saveEpisode(episode);
     await storeLadder(episode);
@@ -168,6 +171,7 @@ describe("HLS master and variant playlist routes", () => {
       accessEndsAt: "2999-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
+    await openStream({ id: session.user.id, roles: ["learner"] }, { episodeId: "ep-3" });
 
     const masterRes = await masterPlaylist(request(session.tokens.accessToken), context("ep-3"));
     const variantRes = await variantPlaylist(
@@ -177,6 +181,46 @@ describe("HLS master and variant playlist routes", () => {
 
     expect(masterRes.status).toBe(200);
     expect(variantRes.status).toBe(200);
+  });
+
+  it("refuses a members-only playlist to a member with no admitted stream, then allows it once a stream opens", async () => {
+    const episode = hlsEpisode("ep-5", "members_only");
+    await getEpisodeRepository().saveEpisode(episode);
+    await storeLadder(episode);
+
+    const session = await provisionUser({
+      email: "member-01710000032@example.com",
+      phoneNumber: "01710000032",
+      displayName: "Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    await getMembershipRepository().upsertMembership({
+      userId: session.user.id,
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    // Paid delivery is bound to an admitted stream (`§4.5-2`): access alone is not enough.
+    const denied = await masterPlaylist(request(session.tokens.accessToken), context("ep-5"));
+    expect(denied.status).toBe(403);
+
+    await openStream({ id: session.user.id, roles: ["learner"] }, { episodeId: "ep-5" });
+
+    const allowed = await masterPlaylist(request(session.tokens.accessToken), context("ep-5"));
+    expect(allowed.status).toBe(200);
+  });
+
+  it("keeps a free title playable without an admitted stream", async () => {
+    const episode = hlsEpisode("ep-6", "free");
+    await getEpisodeRepository().saveEpisode(episode);
+    await storeLadder(episode);
+
+    const response = await masterPlaylist(request(), context("ep-6"));
+
+    expect(response.status).toBe(200);
   });
 
   it("returns 404 for an episode that is not an HLS title", async () => {

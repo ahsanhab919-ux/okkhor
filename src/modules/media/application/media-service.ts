@@ -271,12 +271,15 @@ export async function completeAssetUpload(actor: MediaActor, assetId: string): P
     uploadedAt: new Date().toISOString(),
   };
 
-  await getMediaRepository().updateAsset(uploaded);
-
-  // A verified video kicks off its ladder; the runner drains the queue on the next tick.
+  // Queue the ladder **before** flipping the asset to `uploaded`. `publishBatch` treats an asset as
+  // publishable the moment it reads `uploaded`, so if the status write preceded the enqueue a
+  // concurrent publish could accept the batch with a video whose transcode was never queued (`P1`).
+  // The bytes are already verified above, so the source the runner needs is present.
   if (uploaded.kind === "video") {
     await enqueueTranscodeJobForAsset(uploaded);
   }
+
+  await getMediaRepository().updateAsset(uploaded);
 
   return uploaded;
 }

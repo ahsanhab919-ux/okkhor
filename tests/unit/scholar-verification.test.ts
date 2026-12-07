@@ -250,6 +250,24 @@ describe("verification review service", () => {
     });
     expect(approved.reviewedAt).toBeTruthy();
   });
+
+  it("replays a committed approval idempotently and still blocks a contradictory re-decision", async () => {
+    const submitted = await seedSubmittedApplication();
+    const approved = await decideApplication(admin, submitted.id, {
+      status: "approved",
+      updatedAt: submitted.updatedAt,
+    });
+
+    // A replayed approval — e.g. retried after the `scholar` grant failed — is a no-op returning
+    // the committed application, so the composition root can re-drive the grant.
+    const replayed = await decideApplication(admin, submitted.id, { status: "approved" });
+    expect(replayed).toMatchObject({ id: approved.id, status: "approved", reviewedBy: "u-admin" });
+
+    // A contradictory re-decision is still a conflict.
+    await expect(
+      decideApplication(admin, submitted.id, { status: "rejected" }),
+    ).rejects.toMatchObject({ code: "VERIFICATION_CONFLICT", status: 409 });
+  });
 });
 
 async function registeredUser(roles: ("learner" | "scholar" | "admin")[]) {

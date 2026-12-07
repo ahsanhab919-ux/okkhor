@@ -456,7 +456,9 @@ export async function listModerationReports(
 /**
  * Closes a report as resolved or dismissed, recording the triage audit trail. Closing a report does
  * not change the reported content's visibility — hiding is a separate moderation action
- * (`member-reporting-slice.md` §13 decision 2). Administrators only.
+ * (`member-reporting-slice.md` §13 decision 2). A `resolved`/`dismissed` report is terminal: a
+ * second decision is rejected with `COMMUNITY_VALIDATION_FAILED` (400) rather than silently
+ * overwriting the first triage. Administrators only.
  */
 export async function resolveReport(
   actor: CommunityActor,
@@ -471,6 +473,14 @@ export async function resolveReport(
 
   if (!existing) {
     throw new CommunityError("Report was not found.", "COMMUNITY_REPORT_NOT_FOUND", 404);
+  }
+
+  if (existing.status !== "open") {
+    throw new CommunityError(
+      "This report was already closed and can no longer be decided.",
+      "COMMUNITY_VALIDATION_FAILED",
+      400,
+    );
   }
 
   const isResolve = parsed.action === "resolve";

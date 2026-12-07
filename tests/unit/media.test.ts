@@ -30,6 +30,10 @@ import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-
 import { getMediaRepository, resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructure/media-repository";
 import { getObjectStore, resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
 import { presignS3Url } from "@/src/modules/media/infrastructure/sigv4";
+import {
+  getTranscodeJobsRepository,
+  resetTranscodeJobsStoreForTesting,
+} from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
 const admin: MediaActor = { id: "user-admin", roles: ["admin"] };
 const learner: MediaActor = { id: "user-learner", roles: ["learner"] };
@@ -261,9 +265,11 @@ describe("media service", () => {
   beforeEach(() => {
     resetMediaRepositoryForTesting();
     resetObjectStoreForTesting();
+    resetTranscodeJobsStoreForTesting();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
@@ -327,6 +333,50 @@ describe("media service", () => {
     expect(uploaded.status).toBe("uploaded");
     expect(uploaded.sizeBytes).toBe(4096);
     expect(uploaded.uploadedAt).toBeTypeOf("string");
+  });
+
+  it("queues a video's HLS ladder before the asset can read as uploaded", async () => {
+    const { assets } = await seedBatch();
+    const target = assets[0];
+
+    getMemoryObjectStore().simulateUpload(target.objectKey, 4096);
+
+    const transcodeRepository = getTranscodeJobsRepository();
+    const mediaRepository = getMediaRepository();
+    const originalEnqueue = transcodeRepository.enqueueJob.bind(transcodeRepository);
+    const originalUpdate = mediaRepository.updateAsset.bind(mediaRepository);
+    const calls: string[] = [];
+
+    vi.spyOn(transcodeRepository, "enqueueJob").mockImplementation(async (job) => {
+      calls.push("enqueue");
+      return originalEnqueue(job);
+    });
+    vi.spyOn(mediaRepository, "updateAsset").mockImplementation(async (uploaded) => {
+      calls.push("update");
+      return originalUpdate(uploaded);
+    });
+
+    await completeAssetUpload(admin, target.id);
+
+    // The ladder is enqueued before the `uploaded` write, so a concurrent publish that reads
+    // `uploaded` always finds a live job — the window the audit flagged is closed (`P1`).
+    expect(calls).toEqual(["enqueue", "update"]);
+    await expect(transcodeRepository.findLiveJobByAssetId(target.id)).resolves.toMatchObject({
+      assetId: target.id,
+      status: "queued",
+    });
+  });
+
+  it("does not queue a ladder for a non-video asset", async () => {
+    const { assets } = await seedBatch([
+      { filename: "paper.pdf", contentType: "application/pdf", sizeBytes: 2048 },
+    ]);
+    const target = assets[0];
+
+    getMemoryObjectStore().simulateUpload(target.objectKey, 2048);
+    await completeAssetUpload(admin, target.id);
+
+    await expect(getTranscodeJobsRepository().findLiveJobByAssetId(target.id)).resolves.toBeUndefined();
   });
 
   it("marks an asset failed and reports when its object is absent", async () => {

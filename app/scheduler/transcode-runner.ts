@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
 
 import { buildHlsTranscodeArgs } from "@/src/modules/media/application/ffmpeg-ladder";
-import type { TranscodeJob } from "@/src/modules/media/domain/transcode-types";
+import { TRANSCODE_CLAIM_LEASE_MS, type TranscodeJob } from "@/src/modules/media/domain/transcode-types";
 import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
 import { getTranscodeJobsRepository } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
@@ -52,6 +52,13 @@ export async function runTranscodeQueue(now: Date, deps: TranscodeRunnerDeps): P
   const timestamp = now.toISOString();
   const attempted = new Set<string>();
   let completed = 0;
+
+  // First reclaim any claim whose worker never came back (a crash mid-transcode strands a
+  // `running` job). Doing this before claiming means a reclaimed job is picked up in the same tick.
+  await repository.reclaimExpired(
+    timestamp,
+    new Date(now.getTime() - TRANSCODE_CLAIM_LEASE_MS).toISOString(),
+  );
 
   for (let index = 0; index < (deps.batchSize ?? TRANSCODE_BATCH_SIZE); index += 1) {
     const job = await repository.claimNextQueued(timestamp);

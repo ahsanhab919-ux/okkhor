@@ -27,6 +27,12 @@ export type ClaimedOutboxEvent = {
   payload: unknown;
   /** The attempt number *after* this claim (the claim increments on read). */
   attempts: number;
+  /**
+   * The **claim token**: the `locked_at` stamped at claim time, as text. Every terminal write
+   * carries it back so a worker whose lease expired cannot overwrite the result of the newer worker
+   * that reclaimed the row (`P1`).
+   */
+  claimToken: string;
 };
 
 /**
@@ -87,7 +93,8 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
 /**
  * Claims a disjoint batch of due rows for dispatch. `FOR UPDATE SKIP LOCKED` lets concurrent relays
  * claim independent batches without a distributed lock (`D5`); the lease folds crash-after-claim
- * recovery into the same statement, so no reaper process is needed.
+ * recovery into the same statement, so no reaper process is needed. Each row is returned with its
+ * claim token (`locked_at`) that the terminal writes must present.
  */
 export async function claimOutboxBatch(
   pool: Pool,
@@ -106,7 +113,7 @@ export async function claimOutboxBatch(
       UPDATE outbox_events o
       SET status = 'processing', locked_at = now(), attempts = o.attempts + 1, updated_at = now()
       FROM claimed WHERE o.id = claimed.id
-      RETURNING o.id, o.type, o.payload, o.attempts
+      RETURNING o.id, o.type, o.payload, o.attempts, o.locked_at::text AS "claimToken"
     `,
     [batchSize, String(leaseMs)],
   );
@@ -114,35 +121,62 @@ export async function claimOutboxBatch(
   return result.rows;
 }
 
-/** Marks a claimed row delivered — the write-once terminal success state. */
-export async function markOutboxPublished(pool: Pool, id: string): Promise<void> {
-  await pool.query("UPDATE outbox_events SET status = 'published', updated_at = now() WHERE id = $1", [id]);
+/**
+ * Marks a claimed row delivered — the write-once terminal success state. The update is keyed on the
+ * claim token, so a stale worker whose lease expired (and whose row was reclaimed) writes nothing;
+ * it resolves `false` and the current claim keeps ownership (`P1`).
+ */
+export async function markOutboxPublished(
+  pool: Pool,
+  { id, claimToken }: { id: string; claimToken: string },
+): Promise<boolean> {
+  const result = await pool.query(
+    "UPDATE outbox_events SET status = 'published', updated_at = now() WHERE id = $1 AND locked_at = $2::timestamptz",
+    [id, claimToken],
+  );
+
+  return result.rowCount === 1;
 }
 
-/** Returns a claimed row to `pending` with a future `available_at` and the failure recorded. */
+/**
+ * Returns a claimed row to `pending` with a future `available_at` and the failure recorded. Guarded
+ * by the claim token, so a stale worker cannot reschedule a row a newer worker now owns (`P1`).
+ */
 export async function rescheduleOutboxEvent(
   pool: Pool,
-  { id, availableAt, lastError }: { id: string; availableAt: Date; lastError: string },
-): Promise<void> {
-  await pool.query(
+  {
+    id,
+    claimToken,
+    availableAt,
+    lastError,
+  }: { id: string; claimToken: string; availableAt: Date; lastError: string },
+): Promise<boolean> {
+  const result = await pool.query(
     `
       UPDATE outbox_events
-      SET status = 'pending', available_at = $2, last_error = $3, locked_at = NULL, updated_at = now()
-      WHERE id = $1
+      SET status = 'pending', available_at = $3, last_error = $4, locked_at = NULL, updated_at = now()
+      WHERE id = $1 AND locked_at = $2::timestamptz
     `,
-    [id, availableAt.toISOString(), lastError],
+    [id, claimToken, availableAt.toISOString(), lastError],
   );
+
+  return result.rowCount === 1;
 }
 
-/** Moves a claimed row to the retained dead-letter terminal state. */
+/**
+ * Moves a claimed row to the retained dead-letter terminal state. Guarded by the claim token, so a
+ * stale worker cannot dead-letter a row a newer worker now owns (`P1`).
+ */
 export async function markOutboxFailed(
   pool: Pool,
-  { id, lastError }: { id: string; lastError: string },
-): Promise<void> {
-  await pool.query(
-    "UPDATE outbox_events SET status = 'failed', last_error = $2, locked_at = NULL, updated_at = now() WHERE id = $1",
-    [id, lastError],
+  { id, claimToken, lastError }: { id: string; claimToken: string; lastError: string },
+): Promise<boolean> {
+  const result = await pool.query(
+    "UPDATE outbox_events SET status = 'failed', last_error = $3, locked_at = NULL, updated_at = now() WHERE id = $1 AND locked_at = $2::timestamptz",
+    [id, claimToken, lastError],
   );
+
+  return result.rowCount === 1;
 }
 
 /**
