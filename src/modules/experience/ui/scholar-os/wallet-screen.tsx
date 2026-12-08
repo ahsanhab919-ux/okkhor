@@ -1,16 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type FormEvent } from "react";
+
+import { PAYOUT_METHODS, type PayoutMethod } from "@/src/modules/payouts/domain/payout-types";
 
 import { useScholarOsChrome } from "./scholar-os-chrome";
-import type { ScholarOsLedgerRow, ScholarOsWalletLabels } from "./types";
+import type {
+  ScholarOsLedgerRow,
+  ScholarOsPayoutRow,
+  ScholarOsWalletLabels,
+} from "./types";
 import { downloadWalletLedgerCsv, downloadWalletStatementHtml } from "./wallet-export";
 
 type LedgerFilter = "ALL" | "settled" | "pending";
 
+type DecisionStatus = "approved" | "paid" | "rejected";
+
+const STATUS_TONE: Record<ScholarOsPayoutRow["status"], string> = {
+  requested: "bg-tertiary/15 text-tertiary",
+  approved: "bg-primary/15 text-primary",
+  paid: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  rejected: "bg-error/15 text-error",
+};
+
+const DECISION_ORDER: DecisionStatus[] = ["approved", "paid", "rejected"];
+
 /**
- * The okhor-new `WalletPayoutsScreen`, ported into Scholar OS with real ledger rows (BDT),
- * Bangladesh-first disbursement method preview, and formula-injection-safe CSV/HTML exports.
+ * The okhor-new `WalletPayoutsScreen`, ported into Scholar OS with real BDT ledger rows, a working
+ * withdrawal-request form (bKash / Nagad / BEFTN) that posts to the payouts API, the caller's payout
+ * request list, administrator decision controls, and formula-injection-safe CSV/HTML exports.
  */
 export function ScholarOsWalletScreen({
   labels,
@@ -19,6 +38,9 @@ export function ScholarOsWalletScreen({
   pendingBdt,
   totalBdt,
   entries,
+  requests,
+  canRequest,
+  canDecide,
 }: {
   labels: ScholarOsWalletLabels;
   viewerName: string;
@@ -26,10 +48,19 @@ export function ScholarOsWalletScreen({
   pendingBdt: number;
   totalBdt: number;
   entries: ScholarOsLedgerRow[];
+  requests: ScholarOsPayoutRow[];
+  canRequest: boolean;
+  canDecide: boolean;
 }) {
+  const router = useRouter();
   const { showToast } = useScholarOsChrome();
   const [filter, setFilter] = useState<LedgerFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PayoutMethod>("bkash");
+  const [accountReference, setAccountReference] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -50,6 +81,70 @@ export function ScholarOsWalletScreen({
       );
     });
   }, [entries, filter, searchQuery]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const parsed = Number(amount);
+
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      showToast(labels.invalidAmount, "warning");
+      return;
+    }
+
+    if (!accountReference.trim()) {
+      showToast(labels.invalidAccount, "warning");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const response = await fetch("/api/payouts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ amount: parsed, method, accountReference: accountReference.trim() }),
+      });
+
+      if (!response.ok) {
+        showToast(labels.requestErrorToast, "warning");
+        return;
+      }
+
+      showToast(labels.requestSuccessToast, "success");
+      setAmount("");
+      setAccountReference("");
+      router.refresh();
+    } catch {
+      showToast(labels.requestErrorToast, "warning");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDecision(id: string, status: DecisionStatus) {
+    setDecidingId(id);
+
+    try {
+      const response = await fetch(`/api/payouts/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+
+      if (!response.ok) {
+        showToast(labels.decideErrorToast, "warning");
+        return;
+      }
+
+      showToast(labels.decideSuccessToast, "success");
+      router.refresh();
+    } catch {
+      showToast(labels.decideErrorToast, "warning");
+    } finally {
+      setDecidingId(null);
+    }
+  }
 
   return (
     <>
@@ -136,33 +231,145 @@ export function ScholarOsWalletScreen({
         </div>
       </div>
 
-      {/* Disbursement Rail Readiness */}
+      {/* Withdrawal Request */}
       <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="font-headline font-bold text-base text-on-surface">
-            {labels.payoutRailTitle}
-          </h2>
-          <span className="px-2.5 py-0.5 rounded-md bg-surface-container-high text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-            {labels.payoutRailPreview}
-          </span>
+        <div className="mb-4">
+          <h2 className="font-headline font-bold text-base text-on-surface">{labels.withdrawTitle}</h2>
+          <p className="text-xs text-on-surface-variant mt-1">{labels.withdrawSubtitle}</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-          <div className="p-3.5 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary">smartphone</span>
-            <div>
-              <div className="text-xs font-bold text-on-surface">bKash / Nagad (MFS)</div>
-              <div className="text-[11px] text-on-surface-variant">Bangladesh mobile settlement</div>
+
+        {canRequest ? (
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            <div className="md:col-span-3">
+              <label
+                htmlFor="payout-amount"
+                className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5"
+              >
+                {labels.amountLabel}
+              </label>
+              <input
+                id="payout-amount"
+                type="text"
+                inputMode="numeric"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder={labels.amountPlaceholder}
+                className="w-full bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+              />
             </div>
-          </div>
-          <div className="p-3.5 rounded-xl border border-outline-variant/20 bg-surface-container-low flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary">account_balance</span>
-            <div>
-              <div className="text-xs font-bold text-on-surface">BEFTN / Bank Transfer</div>
-              <div className="text-[11px] text-on-surface-variant">Local & institutional bank rail</div>
+
+            <div className="md:col-span-4">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
+                {labels.methodLabel}
+              </span>
+              <div className="flex items-center gap-2">
+                {PAYOUT_METHODS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setMethod(option)}
+                    aria-pressed={method === option}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                      method === option
+                        ? "bg-primary text-on-primary-container border-primary"
+                        : "bg-surface-container-low text-on-surface-variant border-outline-variant/25 hover:text-on-surface"
+                    }`}
+                  >
+                    {labels.methodLabels[option]}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <div className="md:col-span-3">
+              <label
+                htmlFor="payout-account"
+                className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5"
+              >
+                {labels.accountLabel}
+              </label>
+              <input
+                id="payout-account"
+                type="text"
+                value={accountReference}
+                onChange={(event) => setAccountReference(event.target.value)}
+                placeholder={labels.accountPlaceholder}
+                className="w-full bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-base">send</span>
+                <span>{submitting ? labels.submitting : labels.submitRequest}</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-xs text-on-surface-variant">{labels.withdrawUnavailable}</p>
+        )}
+      </section>
+
+      {/* Payout Requests */}
+      <section className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6">
+        <h2 className="font-headline font-bold text-base text-on-surface mb-4">
+          {labels.requestsTitle}
+        </h2>
+
+        {requests.length === 0 ? (
+          <p className="text-sm text-on-surface-variant py-2">{labels.emptyRequests}</p>
+        ) : (
+          <div className="divide-y divide-outline-variant/15">
+            {requests.map((request) => (
+              <div
+                key={request.id}
+                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-on-surface">
+                    {labels.methodLabels[request.method]} · {request.accountReference}
+                  </p>
+                  <p className="text-xs text-on-surface-variant">
+                    {labels.statusLabels[request.status]} · {request.requestedAt.slice(0, 10)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-headline font-extrabold text-sm text-on-surface">
+                    ৳{request.amount.toLocaleString("en-US")}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${STATUS_TONE[request.status]}`}
+                  >
+                    {labels.statusLabels[request.status]}
+                  </span>
+                  {canDecide ? (
+                    <div className="flex items-center gap-1.5">
+                      {DECISION_ORDER.map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          disabled={decidingId === request.id || request.status === status}
+                          onClick={() => handleDecision(request.id, status)}
+                          className="px-2.5 py-1 rounded-lg bg-surface-container-high border border-outline-variant/25 text-[11px] font-bold text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {status === "approved"
+                            ? labels.decideApprove
+                            : status === "paid"
+                              ? labels.decidePaid
+                              : labels.decideReject}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
-        <p className="text-xs text-on-surface-variant">{labels.payoutRailNotice}</p>
+        )}
       </section>
 
       {/* Settlement Ledger */}

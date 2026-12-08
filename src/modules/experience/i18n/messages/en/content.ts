@@ -47,6 +47,7 @@ export const contentMessages = {
   "content.role.member": "Member",
   "content.role.scholar": "Scholar",
   "content.role.admin": "Admin",
+  "content.role.super_admin": "Super Admin",
   "content.backToArchive": "Back to the archive",
 
   // app/content/[id]/not-found.

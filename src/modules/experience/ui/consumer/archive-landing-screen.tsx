@@ -23,8 +23,17 @@ function readMinutes(item: ArchiveCardItem): number {
  * `LandingScreen`: cinematic hero with featured monograph, "Featured Research Episodes" grid,
  * the Scholarly Ecosystem + bilingual-preservation band, the institutional CTA banner, and the
  * site footer. Signed-in members are redirected to `/home` by the server page before this renders.
+ *
+ * `stats` carries the live archive figures the server composition root reads (`COUNT(*)` over
+ * published items and verified scholars), so the hero band never shows a hardcoded number.
  */
-export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
+export function ArchiveLandingScreen({
+  items,
+  stats,
+}: {
+  items: ArchiveCardItem[];
+  stats: { episodeCount: number; scholarCount: number };
+}) {
   const { showToast } = useScholarOsChrome();
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
   const [strategistEmail, setStrategistEmail] = useState("");
@@ -117,11 +126,15 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
             </div>
             <div className="pt-4 flex flex-wrap items-center gap-8 border-t border-outline-variant/20">
               <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">1,420+</p>
+                <p className="text-2xl font-extrabold font-headline text-on-surface">
+                  {stats.episodeCount.toLocaleString("en-US")}
+                </p>
                 <p className="text-xs text-on-surface-variant">Archival Episodes</p>
               </div>
               <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">180+</p>
+                <p className="text-2xl font-extrabold font-headline text-on-surface">
+                  {stats.scholarCount.toLocaleString("en-US")}
+                </p>
                 <p className="text-xs text-on-surface-variant">Verified Scholars</p>
               </div>
               <div>
@@ -341,7 +354,7 @@ export function ArchiveLandingScreen({ items }: { items: ArchiveCardItem[] }) {
                 <ul className="space-y-2 text-xs text-on-surface-variant pt-2">
                   <li className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-sm text-tertiary">check</span>
-                    Full 1,420+ episode dossier library
+                    Full {stats.episodeCount.toLocaleString("en-US")} episode dossier library
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-sm text-tertiary">check</span>

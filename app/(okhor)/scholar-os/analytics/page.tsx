@@ -1,14 +1,23 @@
-import { listThreads } from "@/src/modules/community/application/community-service";
+import { countEventsByName } from "@/src/modules/analytics/application/analytics-service";
+import type { AnalyticsEventName } from "@/src/modules/analytics/domain/analytics-types";
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
+import { listEpisodesByResearchItemIds } from "@/src/modules/episodes/application/episode-service";
+import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import { ScholarOsAnalyticsScreen } from "@/src/modules/experience/ui/scholar-os";
 import type {
   ScholarOsAnalyticsCohort,
+  ScholarOsAnalyticsFunnelRow,
+  ScholarOsAnalyticsFunnelStage,
+  ScholarOsAnalyticsIncome,
+  ScholarOsAnalyticsLiveMetrics,
   ScholarOsAnalyticsRange,
   ScholarOsAnalyticsRangeMetrics,
+  ScholarOsAnalyticsVideoRow,
 } from "@/src/modules/experience/ui/scholar-os/types";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
-import { listSessions } from "@/src/modules/sessions/application/session-service";
+import { listScholarEarnings } from "@/src/modules/payments/application/payment-service";
+import { formatTaka } from "@/src/modules/payments/ui/payment-format";
 import {
   listWatchRetentionCohorts,
   summarizeWatchRange,
@@ -29,16 +38,39 @@ const RANGE_WINDOWS: Record<ScholarOsAnalyticsRange, { days: number; bucket: Wat
   quarter: { days: 90, bucket: "month" },
 };
 
-/** Rolls the watch telemetry up for all three range presets in one pass. */
-async function loadAnalyticsRanges(): Promise<
-  Record<ScholarOsAnalyticsRange, ScholarOsAnalyticsRangeMetrics>
-> {
+/** The commerce-funnel stage → the `analytics_events` name that tallies it. */
+const FUNNEL_EVENT_BY_STAGE: Record<ScholarOsAnalyticsFunnelStage, AnalyticsEventName> = {
+  sample: "sample_start",
+  checkout: "checkout_start",
+  purchase: "checkout_success",
+  playback: "first_paid_playback",
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Rolls the creator's own watch telemetry and commerce funnel up for all three range presets. Every
+ * read is scoped to `episodeIds` — the episodes linked to the titles this scholar published — so a
+ * range never mixes in platform-wide activity.
+ */
+async function loadAnalyticsRanges(
+  episodeIds: string[],
+): Promise<Record<ScholarOsAnalyticsRange, ScholarOsAnalyticsRangeMetrics>> {
   const now = Date.now();
+  const until = new Date(now).toISOString();
   const entries = await Promise.all(
     (Object.keys(RANGE_WINDOWS) as ScholarOsAnalyticsRange[]).map(async (key) => {
       const { days, bucket } = RANGE_WINDOWS[key];
-      const since = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
-      const summary = await summarizeWatchRange({ since, bucket });
+      const since = new Date(now - days * DAY_MS).toISOString();
+      const [summary, eventCounts] = await Promise.all([
+        summarizeWatchRange({ since, bucket, episodeIds }),
+        countEventsByName({ since, until, episodeIds }),
+      ]);
+
+      const countsByName = new Map(eventCounts.map((entry) => [entry.name, entry.count]));
+      const funnel: ScholarOsAnalyticsFunnelRow[] = (
+        Object.keys(FUNNEL_EVENT_BY_STAGE) as ScholarOsAnalyticsFunnelStage[]
+      ).map((stage) => ({ stage, count: countsByName.get(FUNNEL_EVENT_BY_STAGE[stage]) ?? 0 }));
 
       const metrics: ScholarOsAnalyticsRangeMetrics = {
         watchTimeSeconds: summary.watchSeconds,
@@ -53,6 +85,7 @@ async function loadAnalyticsRanges(): Promise<
           records: point.records,
           completions: point.completions,
         })),
+        funnel,
       };
 
       return [key, metrics] as const;
@@ -63,9 +96,10 @@ async function loadAnalyticsRanges(): Promise<
 }
 
 /**
- * The Analytics workspace screen (`ADR-010` rollout step 5). Resolves live archive telemetry from
- * real `okkhor` domain services alongside localized copy, keeping all module imports server-side
- * (`ADR-002`).
+ * The creator-scoped Analytics workspace (`ADR-010` rollout step 5). Every read is narrowed to the
+ * scholar's own channel — the episodes linked to the titles they authored and the revenue attributed
+ * to them — never a platform-wide rollup, matching the "YouTube Studio" model. All module imports
+ * stay server-side and every value crosses the client boundary as a plain string (`ADR-002`).
  */
 export default async function AnalyticsScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
@@ -74,26 +108,23 @@ export default async function AnalyticsScreenPage() {
     return <ScholarOsGateCard locale={locale} />;
   }
 
-  const [scopedItems, threads, sessions, ranges, cohortRecords] = await Promise.all([
-    listContentItems({ id: viewer.user.id, roles: viewer.user.roles }),
-    listThreads({ limit: 50 }),
-    listSessions({ limit: 50 }),
-    loadAnalyticsRanges(),
-    listWatchRetentionCohorts(),
+  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const canPublish = await getEpisodeRepository().isPublisher(viewer.user.id);
+  const episodeActor = { id: viewer.user.id, roles: viewer.user.roles, canPublish };
+
+  const scopedItems = await listContentItems(actor);
+  const researchItemIds = scopedItems.map((item) => item.id);
+  const episodes =
+    researchItemIds.length > 0
+      ? await listEpisodesByResearchItemIds(episodeActor, researchItemIds)
+      : [];
+  const episodeIds = episodes.map((episode) => episode.id);
+
+  const [ranges, cohortRecords, earnings] = await Promise.all([
+    loadAnalyticsRanges(episodeIds),
+    listWatchRetentionCohorts({ episodeIds }),
+    listScholarEarnings(actor, viewer.user.id),
   ]);
-
-  const tagCounts = new Map<string, number>();
-
-  for (const item of scopedItems) {
-    for (const tag of item.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-  }
-
-  const topTags = Array.from(tagCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([tag, count]) => ({ tag, count }));
 
   const cohorts: ScholarOsAnalyticsCohort[] = cohortRecords.map((cohort) => ({
     weekStart: cohort.weekStart,
@@ -101,7 +132,40 @@ export default async function AnalyticsScreenPage() {
     retention: cohort.retention,
   }));
 
-  const liveMetrics = {
+  const videos: ScholarOsAnalyticsVideoRow[] = [...episodes]
+    .sort((a, b) => {
+      const left = a.publishedAt ?? a.updatedAt;
+      const right = b.publishedAt ?? b.updatedAt;
+
+      return left === right ? 0 : left < right ? 1 : -1;
+    })
+    .map((episode) => ({
+      id: episode.id,
+      title: episode.title,
+      status: episode.status,
+      publishedAt: episode.publishedAt,
+      href: episode.status === "published" ? `/archive/${episode.researchItemId}` : undefined,
+    }));
+
+  let settled = 0;
+  let pending = 0;
+
+  for (const entry of earnings) {
+    if (entry.status === "settled") {
+      settled += entry.amount;
+    } else {
+      pending += entry.amount;
+    }
+  }
+
+  const income: ScholarOsAnalyticsIncome = {
+    settled: formatTaka(settled, locale),
+    pending: formatTaka(pending, locale),
+    lifetime: formatTaka(settled + pending, locale),
+    entryCount: earnings.length,
+  };
+
+  const liveMetrics: ScholarOsAnalyticsLiveMetrics = {
     publishedCount: scopedItems.filter((item) => item.status === "published").length,
     inReviewCount: scopedItems.filter(
       (item) => item.status === "submitted" || item.status === "under_review",
@@ -109,9 +173,9 @@ export default async function AnalyticsScreenPage() {
     draftCount: scopedItems.filter(
       (item) => item.status === "draft" || item.status === "changes_requested",
     ).length,
-    threadCount: threads.threads.length,
-    sessionCount: sessions.length,
-    topTags,
+    videoCount: episodes.length,
+    videos,
+    income,
     ranges,
     cohorts,
   };

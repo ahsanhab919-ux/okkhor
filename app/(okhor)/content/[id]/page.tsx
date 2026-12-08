@@ -91,6 +91,7 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
     learner: t(locale, "content.role.member"),
     scholar: t(locale, "content.role.scholar"),
     admin: t(locale, "content.role.admin"),
+    super_admin: t(locale, "content.role.super_admin"),
   };
 
   // The rail mirrors Stitch's "Expand Your Horizons": the item's own tag first, topped up by the

@@ -17,8 +17,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * optional `BOOTSTRAP_ADMIN_NAME` from the environment. The email is the account identifier (2b), so
  * it is required while the phone number is optional. If the account does not exist yet, creates it —
  * email verified so the account can use the platform immediately — with `["learner", "scholar",
- * "admin"]` roles; if it already exists, ensures `"admin"` and `"scholar"` are present without
- * overwriting the existing password hash.
+ * "admin", "super_admin"]` roles; if it already exists, ensures `"admin"`, `"scholar"`, and
+ * `"super_admin"` are present without overwriting the existing password hash.
  */
 async function main() {
   const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim() ?? "";
@@ -39,7 +39,7 @@ async function main() {
   const existing = await repository.getUserByEmail(email);
 
   if (existing) {
-    const requiredRoles: UserRole[] = ["learner", "scholar", "admin"];
+    const requiredRoles: UserRole[] = ["learner", "scholar", "admin", "super_admin"];
     const mergedRoles = Array.from(new Set<UserRole>([...existing.roles, ...requiredRoles]));
 
     if (mergedRoles.length !== existing.roles.length) {
@@ -72,7 +72,7 @@ async function main() {
     phoneNumber,
     displayName,
     locale: "bn-BD",
-    roles: ["learner", "scholar", "admin"],
+    roles: ["learner", "scholar", "admin", "super_admin"],
     createdAt: now,
     updatedAt: now,
     passwordUpdatedAt: now,

@@ -21,6 +21,9 @@ function createMemoryRevenueRepository(): RevenueRepository {
     async listEntries() {
       return [...getRevenueStore().entries];
     },
+    async listEntriesByScholar(scholarId) {
+      return getRevenueStore().entries.filter((entry) => entry.attributedScholarId === scholarId);
+    },
     async updateEntryStatus(id, status, updatedAt) {
       const entry = getRevenueStore().entries.find((candidate) => candidate.id === id);
 

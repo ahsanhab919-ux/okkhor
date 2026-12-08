@@ -85,6 +85,14 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
         .sort(compareEpisodesByUpdatedDesc)
         .map(cloneEpisode);
     },
+    async listEpisodesByResearchItemIds(researchItemIds) {
+      const scope = new Set(researchItemIds);
+
+      return Array.from(getEpisodeStore().episodes.values())
+        .filter((episode) => scope.has(episode.researchItemId))
+        .sort(compareEpisodesByPublishedDesc)
+        .map(cloneEpisode);
+    },
     async getEpisodeById(id) {
       const episode = getEpisodeStore().episodes.get(id);
 

@@ -17,9 +17,11 @@ type PostgresRevenueEntryRow = {
   recorded_by: string;
   recorded_at: Date | string;
   updated_at: Date | string;
+  attributed_scholar_id: string | null;
 };
 
-const ENTRY_COLUMNS = "id, label, source, amount, status, recorded_by, recorded_at, updated_at";
+const ENTRY_COLUMNS =
+  "id, label, source, amount, status, recorded_by, recorded_at, updated_at, attributed_scholar_id";
 
 declare global {
   var __okkhorPostgresRevenueRepository: RevenueRepository | undefined;
@@ -40,6 +42,7 @@ function mapEntryRow(row: PostgresRevenueEntryRow): RevenueEntry {
     recordedBy: row.recorded_by,
     recordedAt: toIsoRequired(row.recorded_at),
     updatedAt: toIsoRequired(row.updated_at),
+    attributedScholarId: row.attributed_scholar_id ?? undefined,
   };
 }
 
@@ -52,8 +55,8 @@ function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
     async createEntry(entry) {
       const result = await pool.query<PostgresRevenueEntryRow>(
         `
-          INSERT INTO revenue_entries (id, label, source, amount, status, recorded_by, recorded_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          INSERT INTO revenue_entries (id, label, source, amount, status, recorded_by, recorded_at, updated_at, attributed_scholar_id)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
           RETURNING ${ENTRY_COLUMNS}
         `,
         [
@@ -65,6 +68,7 @@ function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
           entry.recordedBy,
           entry.recordedAt,
           entry.updatedAt,
+          entry.attributedScholarId ?? null,
         ],
       );
 
@@ -77,6 +81,19 @@ function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
           FROM revenue_entries
           ORDER BY recorded_at DESC, id DESC
         `,
+      );
+
+      return result.rows.map(mapEntryRow);
+    },
+    async listEntriesByScholar(scholarId) {
+      const result = await pool.query<PostgresRevenueEntryRow>(
+        `
+          SELECT ${ENTRY_COLUMNS}
+          FROM revenue_entries
+          WHERE attributed_scholar_id = $1
+          ORDER BY recorded_at DESC, id DESC
+        `,
+        [scholarId],
       );
 
       return result.rows.map(mapEntryRow);

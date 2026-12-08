@@ -2,7 +2,12 @@ import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth
 import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
-export type UserRole = "learner" | "scholar" | "admin";
+/**
+ * The full role vocabulary. `super_admin` always co-occurs with `admin` (it is a superset marker),
+ * so every `includes("admin")` gate keeps working; `super_admin` additionally unlocks staff/owner
+ * operations such as granting or revoking the `admin` role.
+ */
+export type UserRole = "learner" | "scholar" | "admin" | "super_admin";
 
 export type UserProfile = {
   id: string;
@@ -272,6 +277,8 @@ export type AuthRepository = {
   listUsers(): Promise<UserRecord[]>;
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
+  /** The number of accounts holding `role` — the public landing's live verified-scholar count. */
+  countUsersByRole(role: UserRole): Promise<number>;
   createUser(user: UserRecord): Promise<void>;
   /**
    * Writes the whole user row. When `event` is supplied, the update and the appended event commit

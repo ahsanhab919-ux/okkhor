@@ -180,6 +180,11 @@ export type ListPublishedItemsByTagOptions = {
 
 export type ContentRepository = {
   listPublishedItems(options: ListPublishedItemsOptions): Promise<ListPublishedItemsResult>;
+  /**
+   * The number of published items — the archive's live episode count for the public landing. A
+   * `COUNT(*)` only, so the landing never materialises the catalogue to render one number.
+   */
+  countPublishedItems(): Promise<number>;
   /** All items visible to `scope`, newest-edited first. The authoring view. */
   listItems(scope: ContentScope): Promise<ResearchItem[]>;
   getPublishedItemById(id: string): Promise<ResearchItem | undefined>;

@@ -265,6 +265,14 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map(mapUserRow);
     },
+    async countUsersByRole(role) {
+      const result = await pool.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM auth_users WHERE roles @> $1::jsonb",
+        [JSON.stringify([role])],
+      );
+
+      return Number(result.rows[0]?.count ?? 0);
+    },
     async createUser(user) {
       await pool.query(
         `

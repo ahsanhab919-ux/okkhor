@@ -238,6 +238,22 @@ export async function listEpisodes(actor: EpisodeActor): Promise<Episode[]> {
 }
 
 /**
+ * The episodes linked to a set of research items — the creator-scoped read a scholar's Analytics
+ * uses to resolve the episodes for the titles they published. Staff only; an empty input matches
+ * nothing.
+ */
+export async function listEpisodesByResearchItemIds(
+  actor: EpisodeActor,
+  researchItemIds: string[],
+): Promise<Episode[]> {
+  if (!canPrepareEpisodes(actor.roles) && !canApproveEpisodes(actor)) {
+    throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
+  }
+
+  return getEpisodeRepository().listEpisodesByResearchItemIds(researchItemIds);
+}
+
+/**
  * The review queue: every episode regardless of status, newest-edited first, optionally narrowed to
  * a single status. Publishers only.
  */

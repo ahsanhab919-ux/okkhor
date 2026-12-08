@@ -31,6 +31,95 @@ const VISIBILITY_OPTIONS: readonly { value: ScholarOsCreatorStudioVisibility; ic
 
 const PREVIEW_COVER_SRC = "/images/scholar-os-cover.webp";
 
+/** True when a presigned URL can actually be PUT to from the browser (a real object store). */
+function isStorableUpload(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
+}
+
+/**
+ * Uploads one source file through the author-scoped media pipeline: create a batch, PUT the bytes
+ * straight to object storage through the presigned URL (never through the app, `ADR-003`), then
+ * confirm the object landed. Returns the verified asset id, or the reason it could not be stored.
+ */
+async function uploadNativeSource(
+  file: File,
+): Promise<{ ok: true; assetId: string } | { ok: false; reason: "storage" | "upload" }> {
+  const created = await fetch("/api/media/batches", {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      files: [
+        {
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          sizeBytes: file.size,
+        },
+      ],
+    }),
+  });
+
+  if (!created.ok) {
+    return { ok: false, reason: "upload" };
+  }
+
+  const body = (await created.json()) as {
+    assets?: { id: string }[];
+    uploads?: { uploadUrl: string; contentDisposition: string }[];
+  };
+  const asset = body.assets?.[0];
+  const ticket = body.uploads?.[0];
+
+  if (!asset || !ticket) {
+    return { ok: false, reason: "upload" };
+  }
+
+  if (!isStorableUpload(ticket.uploadUrl)) {
+    return { ok: false, reason: "storage" };
+  }
+
+  const put = await fetch(ticket.uploadUrl, {
+    method: "PUT",
+    headers: {
+      "content-type": file.type || "application/octet-stream",
+      "content-disposition": ticket.contentDisposition,
+    },
+    body: file,
+  });
+
+  if (!put.ok) {
+    return { ok: false, reason: "upload" };
+  }
+
+  const complete = await fetch(`/api/media/assets/${asset.id}/complete`, {
+    method: "POST",
+    credentials: "include",
+  });
+
+  if (!complete.ok) {
+    return { ok: false, reason: "upload" };
+  }
+
+  return { ok: true, assetId: asset.id };
+}
+
 export function ScholarOsCreatorStudioScreen({
   labels,
   viewerName,
@@ -43,6 +132,7 @@ export function ScholarOsCreatorStudioScreen({
 
   const [mediaSource, setMediaSource] = useState<"native" | "youtube">("youtube");
   const [youtubeUrl, setYoutubeUrl] = useState<string>("");
+  const [nativeFile, setNativeFile] = useState<File | null>(null);
 
   const [englishTitle, setEnglishTitle] = useState<string>("");
   const [banglaSummary, setBanglaSummary] = useState<string>("");
@@ -84,9 +174,18 @@ export function ScholarOsCreatorStudioScreen({
     setBanglaSummary("");
     setAbstractText("");
     setYoutubeUrl("");
+    setNativeFile(null);
     setTags([]);
     showToast(labels.toast.discarded, "info");
     router.push("/scholar-os/repository");
+  };
+
+  const handleNativeFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+
+    setNativeFile(file);
+    // Allow re-selecting the same file after a removal.
+    event.target.value = "";
   };
 
   const handlePublish = async () => {
@@ -100,10 +199,29 @@ export function ScholarOsCreatorStudioScreen({
     const trimmedAbstract = abstractText.trim() || trimmedTitle;
     const trimmedBanglaSummary = banglaSummary.trim();
     const trimmedSourceUrl = mediaSource === "youtube" ? youtubeUrl.trim() : "";
+    const nativeToUpload = mediaSource === "native" ? nativeFile : null;
 
     setPublishing(true);
 
     try {
+      let attachedAssetId: string | undefined;
+
+      if (nativeToUpload) {
+        const uploaded = await uploadNativeSource(nativeToUpload);
+
+        if (!uploaded.ok) {
+          showToast(
+            uploaded.reason === "storage"
+              ? labels.toast.storageUnavailable
+              : fillTemplate(labels.toast.uploadFailedTemplate, { name: nativeToUpload.name }),
+            "warning",
+          );
+          return;
+        }
+
+        attachedAssetId = uploaded.assetId;
+      }
+
       const response = await fetch("/api/content/items", {
         method: "POST",
         credentials: "include",
@@ -114,6 +232,9 @@ export function ScholarOsCreatorStudioScreen({
           ...(trimmedBanglaSummary ? { summaryBn: trimmedBanglaSummary } : {}),
           tags,
           ...(trimmedSourceUrl ? { sourceUrl: trimmedSourceUrl } : {}),
+          ...(attachedAssetId
+            ? { paperPdfAssetId: attachedAssetId, paperPdfRedistributionAllowed: true }
+            : {}),
           status: visibility === "Private" ? "draft" : "submitted",
         }),
       });
@@ -218,16 +339,54 @@ export function ScholarOsCreatorStudioScreen({
             </div>
 
             {mediaSource === "native" ? (
-              <div className="border-2 border-dashed border-outline-variant/35 rounded-2xl p-6 sm:p-8 text-center bg-surface-container-lowest/40">
-                <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary mx-auto mb-3 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-2xl">schedule</span>
-                </div>
-                <div className="font-headline font-bold text-sm text-on-surface">
-                  {labels.media.dropTitle}
-                </div>
-                <p className="text-xs text-on-surface-variant mt-1 max-w-md mx-auto leading-relaxed">
-                  {labels.media.dropHint}
-                </p>
+              <div>
+                <label className="block border-2 border-dashed border-outline-variant/35 rounded-2xl p-6 sm:p-8 text-center bg-surface-container-lowest/40 cursor-pointer hover:border-primary/50 transition-colors">
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={handleNativeFileChange}
+                    accept="video/*,application/pdf,.doc,.docx,.csv,.zip,image/*"
+                  />
+                  <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary mx-auto mb-3 flex items-center justify-center">
+                    <span className="material-symbols-outlined text-2xl">upload_file</span>
+                  </div>
+                  <div className="font-headline font-bold text-sm text-on-surface">
+                    {labels.media.dropTitle}
+                  </div>
+                  <p className="text-xs text-on-surface-variant mt-1 max-w-md mx-auto leading-relaxed">
+                    {labels.media.dropHint}
+                  </p>
+                  <span className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-on-primary-container text-xs font-bold">
+                    <span className="material-symbols-outlined text-sm">folder_open</span>
+                    {nativeFile ? labels.media.changeFile : labels.media.chooseFile}
+                  </span>
+                </label>
+
+                {nativeFile ? (
+                  <div className="mt-3 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="material-symbols-outlined text-primary text-lg">draft</span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-on-surface truncate">
+                          {nativeFile.name}
+                        </div>
+                        <div className="text-[11px] text-on-surface-variant">
+                          {formatFileSize(nativeFile.size)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNativeFile(null)}
+                      aria-label={fillTemplate(labels.assets.removeFileTemplate, {
+                        name: nativeFile.name,
+                      })}
+                      className="p-1 rounded-lg text-on-surface-variant hover:text-on-surface"
+                    >
+                      <span className="material-symbols-outlined text-base">close</span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-2">
@@ -366,9 +525,9 @@ export function ScholarOsCreatorStudioScreen({
                   {labels.assets.title}
                 </h2>
                 <p className="text-xs text-on-surface-variant mt-1">
-                  Binary PDF, video, and dataset uploads are ingested through Cloudflare R2 bulk
-                  batches after editorial submission. Attach a public reference URL above to link a
-                  lecture stream or preprint immediately.
+                  Upload a source PDF, video, or dataset directly — the bytes go straight to
+                  encrypted Cloudflare R2 storage and attach to this item when you submit. A public
+                  stream URL above publishes a playable reference immediately.
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-surface-container-high text-[11px] font-bold text-on-surface-variant shrink-0">

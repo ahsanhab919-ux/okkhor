@@ -62,7 +62,7 @@ export const registrationSchema = z.object({
  * any route handler; used by seeds and tests (spec §6.2, decision D4).
  */
 export const provisionUserSchema = registrationSchema.extend({
-  roles: z.array(z.enum(["learner", "scholar", "admin"])).default(["learner"]),
+  roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
 });
 
 export const loginSchema = z.object({

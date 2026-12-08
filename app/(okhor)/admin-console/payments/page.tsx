@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AdminPaymentsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -13,7 +14,15 @@ export default async function AdminConsolePaymentsPage() {
     redirect("/auth");
   }
 
-  const entries = await listRevenueEntries({ id: viewer.user.id, roles: viewer.user.roles });
+  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const [entries, members] = await Promise.all([listRevenueEntries(actor), listMembers(actor)]);
+
+  // The scholars a revenue entry can be attributed to. Attribution is what turns a platform inflow into
+  // a scholar's channel income, surfaced in their creator-scoped Analytics and Wallet.
+  const scholars = members
+    .filter((member) => member.roles.includes("scholar"))
+    .map((member) => ({ id: member.id, name: member.displayName }));
+  const scholarNameById = new Map(scholars.map((scholar) => [scholar.id, scholar.name]));
 
   return (
     <AdminPaymentsConsoleScreen
@@ -24,7 +33,11 @@ export default async function AdminConsolePaymentsPage() {
         amount: entry.amount,
         status: entry.status,
         recordedAt: entry.recordedAt,
+        attributedScholarName: entry.attributedScholarId
+          ? (scholarNameById.get(entry.attributedScholarId) ?? entry.attributedScholarId)
+          : undefined,
       }))}
+      scholars={scholars}
       viewerName={viewer.user.displayName}
     />
   );

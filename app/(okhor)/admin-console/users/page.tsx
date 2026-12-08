@@ -17,6 +17,7 @@ export default async function AdminConsoleUsersPage() {
 
   return (
     <AdminUsersConsoleScreen
+      canManageAdmins={viewer.user.roles.includes("super_admin")}
       initialUsers={members.map((member) => ({
         id: member.id,
         displayName: member.displayName,

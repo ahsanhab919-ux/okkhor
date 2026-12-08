@@ -158,6 +158,12 @@ export type EpisodeRepository = {
   listPublishedEpisodes(options: ListPublishedEpisodesOptions): Promise<ListPublishedEpisodesResult>;
   /** Every episode regardless of status, newest-edited first. The editorial workspace read. */
   listEpisodes(): Promise<Episode[]>;
+  /**
+   * Episodes whose linked research item is one of `researchItemIds`, newest-published first. Lets a
+   * scholar's Analytics resolve the episodes for the titles they published. An empty array matches
+   * nothing.
+   */
+  listEpisodesByResearchItemIds(researchItemIds: string[]): Promise<Episode[]>;
   /** Any episode regardless of status. The editorial path. */
   getEpisodeById(id: string): Promise<Episode | undefined>;
   /** A published episode only. The public detail path. */

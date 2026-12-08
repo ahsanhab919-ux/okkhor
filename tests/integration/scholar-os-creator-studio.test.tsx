@@ -77,14 +77,15 @@ describe("Scholar OS Creator Studio screen", () => {
     expect(screen.getAllByText("Ahsan Habib").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("toggles between YouTube stream URL and native upload note", async () => {
+  it("toggles between the YouTube stream URL and the native upload zone", async () => {
     await renderCreatorStudio();
 
     expect(screen.getByText("Unlisted YouTube or Institutional Stream URL")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Native Upload" }));
 
-    expect(screen.getByText("Native upload opens after editorial review")).toBeInTheDocument();
+    expect(screen.getByText("Upload a source file")).toBeInTheDocument();
+    expect(screen.getByText("Choose file")).toBeInTheDocument();
   });
 
   it("discards the draft and routes back to the repository", async () => {

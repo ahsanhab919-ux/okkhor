@@ -44,6 +44,7 @@ export const contentMessagesBn: Record<ContentKey, string> = {
   "content.role.member": "সদস্য",
   "content.role.scholar": "পণ্ডিত",
   "content.role.admin": "প্রশাসক",
+  "content.role.super_admin": "সুপার অ্যাডমিন",
   "content.backToArchive": "আর্কাইভে ফিরে যান",
 
   // app/content/[id]/not-found.

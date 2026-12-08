@@ -1,11 +1,17 @@
 import { redirect } from "next/navigation";
 
-import { listPublishedItems } from "@/src/modules/content/application/content-service";
+import {
+  countPublishedItems,
+  listPublishedItems,
+} from "@/src/modules/content/application/content-service";
 import {
   ArchiveLandingScreen,
   type ArchiveCardItem,
 } from "@/src/modules/experience/ui/consumer";
-import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
+import {
+  countVerifiedScholars,
+  getUserProfilesByIds,
+} from "@/src/modules/identity/application/auth-service";
 
 import { getSettingsViewer } from "../settings-session";
 
@@ -25,9 +31,11 @@ export const metadata = {
  * research episodes, the scholarly ecosystem overview, and the institutional inquiry desk.
  */
 export default async function RootArchiveHomePage() {
-  const [viewer, publishedPage] = await Promise.all([
+  const [viewer, publishedPage, episodeCount, scholarCount] = await Promise.all([
     getSettingsViewer(),
     listPublishedItems({ limit: 12 }),
+    countPublishedItems(),
+    countVerifiedScholars(),
   ]);
 
   if (viewer) {
@@ -56,7 +64,7 @@ export default async function RootArchiveHomePage() {
 
   return (
     <ConsumerShellServer>
-      <ArchiveLandingScreen items={items} />
+      <ArchiveLandingScreen items={items} stats={{ episodeCount, scholarCount }} />
     </ConsumerShellServer>
   );
 }

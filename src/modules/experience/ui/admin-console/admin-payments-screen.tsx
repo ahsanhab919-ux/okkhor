@@ -8,9 +8,11 @@ import { downloadWalletLedgerCsv, downloadWalletStatementHtml } from "../scholar
 
 export function AdminPaymentsConsoleScreen({
   initialEntries,
+  scholars,
   viewerName,
 }: {
   initialEntries: ScholarOsLedgerRow[];
+  scholars: { id: string; name: string }[];
   viewerName: string;
 }) {
   const { showToast } = useScholarOsChrome();
@@ -20,7 +22,10 @@ export function AdminPaymentsConsoleScreen({
     "licensing",
   );
   const [amount, setAmount] = useState("");
+  const [attributedScholarId, setAttributedScholarId] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const scholarNameById = new Map(scholars.map((scholar) => [scholar.id, scholar.name]));
 
   const settledBdt = entries
     .filter((row) => row.status === "settled")
@@ -44,7 +49,12 @@ export function AdminPaymentsConsoleScreen({
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ label: label.trim(), source, amount: numeric }),
+        body: JSON.stringify({
+          label: label.trim(),
+          source,
+          amount: numeric,
+          attributedScholarId: attributedScholarId || undefined,
+        }),
       });
 
       if (!response.ok) {
@@ -54,10 +64,20 @@ export function AdminPaymentsConsoleScreen({
 
       const payload = (await response.json()) as { entry?: ScholarOsLedgerRow };
       if (payload.entry) {
-        setEntries((prev) => [payload.entry!, ...prev]);
+        const entry = payload.entry;
+        setEntries((prev) => [
+          {
+            ...entry,
+            attributedScholarName: attributedScholarId
+              ? scholarNameById.get(attributedScholarId)
+              : undefined,
+          },
+          ...prev,
+        ]);
       }
       setLabel("");
       setAmount("");
+      setAttributedScholarId("");
       showToast("Recorded new revenue ledger entry.", "success");
     } catch {
       showToast("Network error while recording revenue entry.", "warning");
@@ -176,7 +196,7 @@ export function AdminPaymentsConsoleScreen({
           value={label}
           onChange={(event) => setLabel(event.target.value)}
           placeholder="Entry label (e.g. BUET Department License)"
-          className="md:col-span-5 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3.5 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+          className="md:col-span-4 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3.5 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
         />
         <select
           value={source}
@@ -186,12 +206,25 @@ export function AdminPaymentsConsoleScreen({
             )
           }
           aria-label="Revenue source"
-          className="md:col-span-3 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface"
+          className="md:col-span-2 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface"
         >
           <option value="licensing">Licensing</option>
           <option value="subscription">Subscription</option>
           <option value="sponsorship">Sponsorship</option>
           <option value="episode">Episode</option>
+        </select>
+        <select
+          value={attributedScholarId}
+          onChange={(event) => setAttributedScholarId(event.target.value)}
+          aria-label="Attribute to scholar channel"
+          className="md:col-span-2 bg-surface-container-low border border-outline-variant/25 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface"
+        >
+          <option value="">Unattributed (platform)</option>
+          {scholars.map((scholar) => (
+            <option key={scholar.id} value={scholar.id}>
+              {scholar.name}
+            </option>
+          ))}
         </select>
         <input
           type="number"
@@ -226,6 +259,7 @@ export function AdminPaymentsConsoleScreen({
                 <div className="font-semibold text-sm text-on-surface">{row.label}</div>
                 <div className="text-xs text-on-surface-variant">
                   {row.source} · {row.recordedAt.slice(0, 10)}
+                  {row.attributedScholarName ? ` · attributed to ${row.attributedScholarName}` : ""}
                 </div>
               </div>
               <div className="flex items-center gap-3">

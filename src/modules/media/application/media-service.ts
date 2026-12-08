@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { canManageMedia } from "@/src/modules/media/domain/media-authorization";
+import { canManageMedia, canUploadMedia } from "@/src/modules/media/domain/media-authorization";
 import { resolveMediaMaxUploadBytes, resolveMediaUploadUrlTtlSeconds } from "@/src/modules/media/domain/media-config";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { createBatchSchema, updateAssetSchema } from "@/src/modules/media/domain/media-schemas";
@@ -39,6 +39,26 @@ function assertCanManage(actor: MediaActor) {
   if (!canManageMedia(actor.roles)) {
     throw new MediaError("Only administrators can manage media ingestion.", "MEDIA_FORBIDDEN", 403);
   }
+}
+
+/** A scholar or admin may open their own batch (`Creator Studio` native upload). */
+function assertCanUpload(actor: MediaActor) {
+  if (!canUploadMedia(actor.roles)) {
+    throw new MediaError("Only scholars and administrators can upload media.", "MEDIA_FORBIDDEN", 403);
+  }
+}
+
+/**
+ * Resolves authorization for a batch-scoped write. An administrator reaches any batch; everyone
+ * else only reaches the batches they own, so a scholar can drive their own uploads but never touch
+ * another author's media.
+ */
+function assertCanWriteBatch(actor: MediaActor, batch: MediaBatch) {
+  if (canManageMedia(actor.roles) || batch.ownerId === actor.id) {
+    return;
+  }
+
+  throw new MediaError("You can only manage media you uploaded.", "MEDIA_FORBIDDEN", 403);
 }
 
 function conflict(message: string) {
@@ -116,10 +136,10 @@ function isBlockedContentType(contentType: string, filename: string): boolean {
 /**
  * Creates a batch and its pending assets, then issues one presigned `PUT` per asset. The bytes go
  * directly from the browser to object storage; the application only ever holds metadata
- * (`ADR-003`). Administrators only.
+ * (`ADR-003`). A `scholar` (their own Creator Studio upload) or an administrator may open a batch.
  */
 export async function createBatch(actor: MediaActor, input: CreateBatchInput): Promise<CreateBatchResult> {
-  assertCanManage(actor);
+  assertCanUpload(actor);
 
   const parsed = parseMediaSchema(createBatchSchema, input);
   const blocked = parsed.files.find((file) => isBlockedContentType(file.contentType, file.filename));
@@ -181,13 +201,12 @@ export async function createBatch(actor: MediaActor, input: CreateBatchInput): P
 
 /**
  * Re-issues a presigned `PUT` for an asset whose upload stalled or failed, so the browser can try
- * again without starting a new batch. Administrators only.
+ * again without starting a new batch. The batch owner (or an administrator) only.
  */
 export async function reissueAssetUpload(actor: MediaActor, assetId: string): Promise<MediaUploadTicket> {
-  assertCanManage(actor);
-
   const asset = await getAssetOrThrow(assetId);
   const batch = await getBatchOrThrow(asset.batchId);
+  assertCanWriteBatch(actor, batch);
   assertBatchDraft(batch);
 
   return issueUploadTicket(asset);
@@ -231,13 +250,12 @@ async function enqueueTranscodeJobForAsset(asset: MediaAsset): Promise<void> {
  * Confirms that an asset's bytes have landed in storage: the object is read back via `head` and,
  * when present, the asset is marked `uploaded` with the verified size. When the object is absent
  * the asset is marked `failed` and the caller is told, so the client can retry within the URL's
- * lifetime. Administrators only.
+ * lifetime. The batch owner (or an administrator) only.
  */
 export async function completeAssetUpload(actor: MediaActor, assetId: string): Promise<MediaAsset> {
-  assertCanManage(actor);
-
   const asset = await getAssetOrThrow(assetId);
   const batch = await getBatchOrThrow(asset.batchId);
+  assertCanWriteBatch(actor, batch);
   assertBatchDraft(batch);
 
   const objectStore = getObjectStore();
@@ -290,11 +308,10 @@ export async function updateAssetMapping(
   assetId: string,
   input: UpdateAssetInput,
 ): Promise<MediaAsset> {
-  assertCanManage(actor);
-
   const parsed = parseMediaSchema(updateAssetSchema, input);
   const asset = await getAssetOrThrow(assetId);
   const batch = await getBatchOrThrow(asset.batchId);
+  assertCanWriteBatch(actor, batch);
   assertBatchDraft(batch);
 
   const updated: MediaAsset = {

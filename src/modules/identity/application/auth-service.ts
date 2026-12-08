@@ -981,9 +981,11 @@ export async function getSessionFromAccessToken(
 
 /**
  * Grants a role to a user through identity's public surface (see
- * `scholar-verification-slice.md` §5.1). Only an administrator may grant a role, and the check
- * is re-applied here so the privilege decision never rests solely on the caller. Idempotent —
- * adding a role the user already holds is a no-op.
+ * `scholar-verification-slice.md` §5.1). Any administrator may grant the non-privileged roles, but
+ * the `admin` and `super_admin` roles are owner operations reserved for a super administrator, so
+ * staff administrators cannot create further administrators. The check is re-applied here so the
+ * privilege decision never rests solely on the caller. Idempotent — adding a role the user already
+ * holds is a no-op. Granting `super_admin` also grants `admin`, since the owner role is a superset.
  */
 export async function grantUserRole(
   actor: { id: string; roles: UserRole[] },
@@ -994,6 +996,14 @@ export async function grantUserRole(
     throw new AuthError("Only administrators can grant roles.", "AUTH_FORBIDDEN", 403);
   }
 
+  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
+    throw new AuthError(
+      "Only a super administrator can grant administrator roles.",
+      "AUTH_FORBIDDEN",
+      403,
+    );
+  }
+
   const repository = getAuthRepository();
   const user = await repository.getUserById(userId);
 
@@ -1001,13 +1011,17 @@ export async function grantUserRole(
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
   }
 
-  if (!user.roles.includes(role)) {
-    user.roles = [...user.roles, role];
+  const desiredRoles: UserRole[] =
+    role === "super_admin" ? ["admin", "super_admin"] : [role];
+  const added = desiredRoles.filter((item) => !user.roles.includes(item));
+
+  if (added.length > 0) {
+    user.roles = [...user.roles, ...added];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
     // Record the privilege change (best-effort, matching every other audit write). The acting admin
     // is the trail's `userId`; the affected account and the role go in metadata so a grant — including
-    // a grant of `admin` — is always attributable after the fact.
+    // a grant of `admin` or `super_admin` — is always attributable after the fact.
     await recordAdminAudit("role_granted", {
       userId: actor.id,
       metadata: { targetUserId: userId, role },
@@ -1018,8 +1032,10 @@ export async function grantUserRole(
 }
 
 /**
- * Revokes a role from a user. Only administrators may revoke roles, `learner` cannot be revoked,
- * and an administrator cannot revoke their own `admin` role to prevent accidental lockout.
+ * Revokes a role from a user. Any administrator may revoke the non-privileged roles, but the `admin`
+ * and `super_admin` roles are owner operations reserved for a super administrator. `learner` cannot
+ * be revoked, and an administrator cannot revoke their own administrator role to prevent accidental
+ * lockout. Revoking `admin` also drops `super_admin`, since the owner role cannot stand alone.
  */
 export async function revokeUserRole(
   actor: { id: string; roles: UserRole[] },
@@ -1034,8 +1050,20 @@ export async function revokeUserRole(
     throw new AuthError("The base learner role cannot be revoked.", "AUTH_VALIDATION_FAILED", 400);
   }
 
-  if (actor.id === userId && role === "admin") {
-    throw new AuthError("Administrators cannot revoke their own admin role.", "AUTH_FORBIDDEN", 403);
+  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
+    throw new AuthError(
+      "Only a super administrator can revoke administrator roles.",
+      "AUTH_FORBIDDEN",
+      403,
+    );
+  }
+
+  if (actor.id === userId && (role === "admin" || role === "super_admin")) {
+    throw new AuthError(
+      "Administrators cannot revoke their own administrator role.",
+      "AUTH_FORBIDDEN",
+      403,
+    );
   }
 
   const repository = getAuthRepository();
@@ -1046,7 +1074,8 @@ export async function revokeUserRole(
   }
 
   if (user.roles.includes(role)) {
-    const remaining = user.roles.filter((item) => item !== role);
+    const removed: UserRole[] = role === "admin" ? ["admin", "super_admin"] : [role];
+    const remaining = user.roles.filter((item) => !removed.includes(item));
     user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
@@ -1128,6 +1157,14 @@ export async function listVerifiedScholars(limit = 100): Promise<PublicProfile[]
     roles: ["scholar"],
     createdAt: user.createdAt,
   }));
+}
+
+/**
+ * The number of verified scholars — the public landing's live "Verified Scholars" count. A
+ * `COUNT(*)` over the `scholar` role; it exposes no member data.
+ */
+export async function countVerifiedScholars(): Promise<number> {
+  return getAuthRepository().countUsersByRole("scholar");
 }
 
 /**

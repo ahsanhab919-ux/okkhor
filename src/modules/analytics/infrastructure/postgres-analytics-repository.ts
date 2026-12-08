@@ -63,28 +63,34 @@ function createPostgresAnalyticsRepository(pool: Pool): AnalyticsRepository {
 
       return event;
     },
-    async countEventsByName({ since, until }) {
+    async countEventsByName({ since, until, episodeIds }) {
+      const scoped = episodeIds !== undefined;
+      const params: unknown[] = scoped ? [since, until, episodeIds] : [since, until];
+      const episodeFilter = scoped ? " AND episode_id = ANY($3::text[])" : "";
       const result = await pool.query<{ name: string; count: string }>(
         `
           SELECT name, COUNT(*)::text AS count
           FROM analytics_events
-          WHERE occurred_at >= $1 AND occurred_at < $2
+          WHERE occurred_at >= $1 AND occurred_at < $2${episodeFilter}
           GROUP BY name
           ORDER BY COUNT(*) DESC, name ASC
         `,
-        [since, until],
+        params,
       );
 
       return result.rows.map((row) => ({ name: row.name as AnalyticsEventName, count: Number(row.count) }));
     },
-    async countDistinctSessions({ since, until }) {
+    async countDistinctSessions({ since, until, episodeIds }) {
+      const scoped = episodeIds !== undefined;
+      const params: unknown[] = scoped ? [since, until, episodeIds] : [since, until];
+      const episodeFilter = scoped ? " AND episode_id = ANY($3::text[])" : "";
       const result = await pool.query<{ count: string }>(
         `
           SELECT COUNT(DISTINCT session_id)::text AS count
           FROM analytics_events
-          WHERE occurred_at >= $1 AND occurred_at < $2
+          WHERE occurred_at >= $1 AND occurred_at < $2${episodeFilter}
         `,
-        [since, until],
+        params,
       );
 
       return Number(result.rows[0]?.count ?? 0);

@@ -5,6 +5,8 @@
  * (`ADR-002`).
  */
 
+import type { PayoutMethod, PayoutStatus } from "@/src/modules/payouts/domain/payout-types";
+
 /** The six workspace screens the shell navigates between (okhor-new `activeScreen`). */
 export type ScholarOsScreen =
   | "analytics"
@@ -91,13 +93,13 @@ export type ScholarOsViewer = {
 /** The Analytics dashboard's range presets (okhor-new `AnalyticsRange`). */
 export type ScholarOsAnalyticsRange = "7d" | "30d" | "quarter";
 
-/** The trending-topic ids the Analytics heatmap keys its localized names by. */
-export type ScholarOsAnalyticsTopicId = "ai" | "linguistics" | "economics";
-
 /**
- * The Analytics screen's copy, resolved in the active locale at the composition root. Every value is
- * a plain string (or a record of plain strings), so the catalog never reaches the client (`ADR-002`);
- * the two `…Template` fields carry a `{range}` placeholder the island fills with the active preset.
+ * The Analytics screen's copy, resolved in the active locale at the composition root. It is a
+ * creator-scoped dashboard — the scholar's own published videos and their channel income — so every
+ * key describes the creator's channel rather than the whole platform. Every value is a plain string
+ * (or a record of plain strings), so the catalog never reaches the client (`ADR-002`); the
+ * `subtitleTemplate` and `exportedToastTemplate` fields carry a `{range}` placeholder the island
+ * fills with the active preset.
  */
 export type ScholarOsAnalyticsLabels = {
   eyebrow: string;
@@ -106,25 +108,39 @@ export type ScholarOsAnalyticsLabels = {
   rangeLabels: Record<ScholarOsAnalyticsRange, string>;
   exportReport: string;
   exportedToastTemplate: string;
+  /** The creator-scope disclaimer strip shown under the header. */
+  scopeNote: string;
+  scopeBadge: string;
+  /** The placeholder a live metric falls back to before any telemetry exists. */
+  noData: string;
+  /** The creator-counts strip: their research items by lifecycle status plus their video total. */
+  counts: {
+    published: string;
+    videos: string;
+    inReview: string;
+    drafts: string;
+  };
   kpi: {
     watchTime: string;
+    completions: string;
     completionRate: string;
-    churnRate: string;
-    activeEngagement: string;
+    activeViewers: string;
   };
   trends: {
     title: string;
     subtitleTemplate: string;
     views: string;
     completions: string;
+    /** Shown in place of the chart when the creator has no watch telemetry yet. */
+    empty: string;
   };
-  heatmap: {
+  videos: {
     title: string;
     subtitle: string;
-    growthWord: string;
-    manuscriptsWord: string;
-    indexWord: string;
-    explore: string;
+    empty: string;
+    /** The link label routing to a video's watch page. */
+    open: string;
+    statusLabels: Record<ScholarOsRepositoryItem["status"], string>;
   };
   cohort: {
     title: string;
@@ -140,19 +156,21 @@ export type ScholarOsAnalyticsLabels = {
   funnel: {
     title: string;
     subtitle: string;
-    impressions: string;
-    opened: string;
-    deepReading: string;
-    download: string;
+    sample: string;
+    checkout: string;
+    purchase: string;
+    playback: string;
   };
-  vitality: {
+  income: {
     title: string;
     subtitle: string;
-    uptime: string;
-    latency: string;
-    errorRate: string;
+    settled: string;
+    pending: string;
+    lifetime: string;
+    entries: string;
+    /** Shown when no revenue has been attributed to the creator's channel yet. */
+    empty: string;
   };
-  topics: Record<ScholarOsAnalyticsTopicId, string>;
 };
 
 /** The archive visibility a creator picks for a new manuscript (okhor-new `VaultPermissionLevel`). */
@@ -178,6 +196,8 @@ export type ScholarOsCreatorStudioLabels = {
     youtube: string;
     dropTitle: string;
     dropHint: string;
+    chooseFile: string;
+    changeFile: string;
     youtubeLabel: string;
   };
   metadata: {
@@ -230,16 +250,18 @@ export type ScholarOsCreatorStudioLabels = {
     missingTitle: string;
     publishedTemplate: string;
     publishFailed: string;
+    uploadFailedTemplate: string;
+    storageUnavailable: string;
   };
 };
 
 /**
- * One range preset's live watch rollup, resolved at the composition root from member watch
- * telemetry. These are the values that back the KPI cards and the engagement chart once the
- * `watch-progress` repository is wired; a range is absent when no telemetry source is configured.
+ * One range preset's live watch rollup, resolved at the composition root from the watch telemetry
+ * of the creator's own videos. These are the values that back the KPI cards and the engagement
+ * chart; a range is absent when no telemetry source is configured.
  */
 export type ScholarOsAnalyticsRangeMetrics = {
-  /** Total watched seconds across the window. */
+  /** Total watched seconds across the window, over the creator's own videos. */
   watchTimeSeconds: number;
   /** How many progress records fall in the window, so the island can tell "no data" from "0%". */
   totalRecords: number;
@@ -249,23 +271,66 @@ export type ScholarOsAnalyticsRangeMetrics = {
   activeUsers: number;
   /** The engagement series, one entry per bucket, oldest first. */
   series: { bucket: string; records: number; completions: number }[];
+  /**
+   * The creator-scoped commerce funnel for this range, tallied from `analytics_events` limited to
+   * the creator's own episodes; absent when no event source is wired.
+   */
+  funnel?: ScholarOsAnalyticsFunnelRow[];
 };
 
-/** One weekly return-rate cohort row, resolved from member watch telemetry. */
+/** One weekly return-rate cohort row, resolved from the watch telemetry of the creator's videos. */
 export type ScholarOsAnalyticsCohort = {
   weekStart: string;
   users: number;
   retention: [number, number, number, number];
 };
 
-/** Live archive metrics passed from the server composition root into Analytics. */
+/** The four commerce-funnel stages the Analytics panel renders, in delivery order. */
+export type ScholarOsAnalyticsFunnelStage = "sample" | "checkout" | "purchase" | "playback";
+
+/** One live funnel stage with its event tally, resolved from `analytics_events`. */
+export type ScholarOsAnalyticsFunnelRow = {
+  stage: ScholarOsAnalyticsFunnelStage;
+  count: number;
+};
+
+/** One video the creator owns, for the Analytics "Your Videos" list. */
+export type ScholarOsAnalyticsVideoRow = {
+  id: string;
+  title: string;
+  status: ScholarOsRepositoryItem["status"];
+  /** ISO-8601 publish instant; absent while the video is not published. */
+  publishedAt?: string;
+  /** The live route the video plays at, when it has one. */
+  href?: string;
+};
+
+/**
+ * The creator's channel income, rolled up from the payments ledger entries attributed to them. The
+ * amounts are formatted at the composition root (`formatTaka`) so the island stays locale-agnostic.
+ */
+export type ScholarOsAnalyticsIncome = {
+  settled: string;
+  pending: string;
+  lifetime: string;
+  entryCount: number;
+};
+
+/**
+ * Live, creator-scoped metrics passed from the server composition root into Analytics: the scholar's
+ * own videos and their channel income, never a platform-wide rollup.
+ */
 export type ScholarOsAnalyticsLiveMetrics = {
+  /** The creator's own research items by lifecycle status. */
   publishedCount: number;
   inReviewCount: number;
   draftCount: number;
-  threadCount: number;
-  sessionCount: number;
-  topTags: { tag: string; count: number }[];
+  /** How many videos the creator owns across every status. */
+  videoCount: number;
+  /** The creator's videos, newest-published first. */
+  videos: ScholarOsAnalyticsVideoRow[];
+  /** The creator's channel income from the attributed payments ledger. */
+  income: ScholarOsAnalyticsIncome;
   /** Live watch rollups per range preset; absent when no telemetry repository is wired. */
   ranges?: Record<ScholarOsAnalyticsRange, ScholarOsAnalyticsRangeMetrics>;
   /** Live weekly retention cohorts, newest first; absent when no telemetry repository is wired. */
@@ -352,6 +417,22 @@ export type ScholarOsLedgerRow = {
   amount: number;
   status: "pending" | "settled";
   recordedAt: string;
+  /** The scholar whose channel this entry is attributed to, when an administrator set one. */
+  attributedScholarName?: string;
+};
+
+/**
+ * One withdrawal request as the Wallet screen renders it: the destination rail, the requested amount,
+ * and the decision trail. A scholar sees their own; an administrator sees the whole queue.
+ */
+export type ScholarOsPayoutRow = {
+  id: string;
+  amount: number;
+  method: PayoutMethod;
+  accountReference: string;
+  status: PayoutStatus;
+  requestedAt: string;
+  note?: string;
 };
 
 export type ScholarOsWalletLabels = {
@@ -365,9 +446,33 @@ export type ScholarOsWalletLabels = {
   available: string;
   pending: string;
   lifetime: string;
-  payoutRailTitle: string;
-  payoutRailPreview: string;
-  payoutRailNotice: string;
+  /** The withdrawal-request form. */
+  withdrawTitle: string;
+  withdrawSubtitle: string;
+  /** Shown in place of the form when the viewer may not withdraw. */
+  withdrawUnavailable: string;
+  amountLabel: string;
+  amountPlaceholder: string;
+  methodLabel: string;
+  methodLabels: Record<PayoutMethod, string>;
+  accountLabel: string;
+  accountPlaceholder: string;
+  submitRequest: string;
+  submitting: string;
+  requestSuccessToast: string;
+  requestErrorToast: string;
+  invalidAmount: string;
+  invalidAccount: string;
+  /** The payout request list (a scholar's own; an administrator's full queue with decision controls). */
+  requestsTitle: string;
+  emptyRequests: string;
+  statusLabels: Record<PayoutStatus, string>;
+  decideApprove: string;
+  decidePaid: string;
+  decideReject: string;
+  decideSuccessToast: string;
+  decideErrorToast: string;
+  /** The settlement ledger. */
   ledgerTitle: string;
   searchPlaceholder: string;
   filterAll: string;
