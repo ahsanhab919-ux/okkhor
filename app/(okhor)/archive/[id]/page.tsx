@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import {
   getPublishedItem,
@@ -30,6 +31,12 @@ const CAPTION_LABELS: Record<"bn" | "en", string> = {
   bn: "বাংলা",
 };
 
+/**
+ * `getPublishedItem` is read by both the page and `generateMetadata` in one request; React's `cache`
+ * dedupes the lookup so the watch page still performs a single content read.
+ */
+const loadPublishedItem = cache(getPublishedItem);
+
 export async function generateMetadata({
   params,
 }: {
@@ -38,7 +45,7 @@ export async function generateMetadata({
   const { id } = await params;
 
   try {
-    const item = await getPublishedItem(id);
+    const item = await loadPublishedItem(id);
     return {
       title: `${item.title} · Okkhor`,
       description: item.abstract.slice(0, 160),
@@ -64,7 +71,7 @@ export default async function ArchiveTitlePage({
   let item;
 
   try {
-    item = await getPublishedItem(id);
+    item = await loadPublishedItem(id);
   } catch {
     notFound();
   }

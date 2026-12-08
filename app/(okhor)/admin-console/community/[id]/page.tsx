@@ -1,5 +1,6 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import React from "react";
+import React, { cache } from "react";
 
 import { AdminCommunityThreadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { getModerationThread } from "@/src/modules/community/application/community-service";
@@ -13,8 +14,32 @@ type AdminConsoleCommunityThreadPageProps = {
   params: Promise<{ id: string }>;
 };
 
+const loadViewer = cache(getSettingsViewer);
+const loadModerationThread = cache(getModerationThread);
+
 function excerpt(body: string) {
   return body.length > 180 ? `${body.slice(0, 180).trimEnd()}…` : body;
+}
+
+export async function generateMetadata({
+  params,
+}: AdminConsoleCommunityThreadPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const viewer = await loadViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return { title: "Admin Console · Okkhor" };
+  }
+
+  try {
+    const { thread } = await loadModerationThread(
+      { id: viewer.user.id, roles: viewer.user.roles },
+      id,
+    );
+    return { title: `${thread.title} · Admin Console` };
+  } catch {
+    return { title: "Admin Console · Okkhor" };
+  }
 }
 
 /**
@@ -26,13 +51,13 @@ export default async function AdminConsoleCommunityThreadPage({
   params,
 }: AdminConsoleCommunityThreadPageProps) {
   const { id } = await params;
-  const viewer = await getSettingsViewer();
+  const viewer = await loadViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
     redirect("/auth");
   }
 
-  const { thread, replies } = await getModerationThread(
+  const { thread, replies } = await loadModerationThread(
     { id: viewer.user.id, roles: viewer.user.roles },
     id,
   ).catch((error: unknown) => {

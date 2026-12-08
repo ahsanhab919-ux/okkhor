@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { listThreadsByAuthor } from "@/src/modules/community/application/community-service";
 import { ThreadList } from "@/src/modules/community/ui/thread-list";
@@ -18,13 +19,31 @@ import { ConsumerShellServer } from "../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Member Profile | Okkhor",
-};
+/**
+ * `getPublicProfile` is read by both the page and `generateMetadata` in one request; React's `cache`
+ * dedupes the lookup so the profile page still performs a single identity read.
+ */
+const loadPublicProfile = cache(getPublicProfile);
 
 type MemberProfilePageProps = {
   params: Promise<{ id: string }>;
 };
+
+export async function generateMetadata({
+  params,
+}: MemberProfilePageProps): Promise<Metadata> {
+  const { id } = await params;
+  const profile = await loadPublicProfile(id);
+
+  if (!profile) {
+    return { title: "Member Profile · Okkhor" };
+  }
+
+  return {
+    title: `${profile.displayName} · Okkhor`,
+    description: profile.bio,
+  };
+}
 
 /**
  * The public member profile, in the `okhor-new` consumer shell (`ADR-010`). The author profile block
@@ -35,7 +54,7 @@ type MemberProfilePageProps = {
  */
 export default async function MemberProfilePage({ params }: MemberProfilePageProps) {
   const { id } = await params;
-  const baseProfile = await getPublicProfile(id);
+  const baseProfile = await loadPublicProfile(id);
 
   if (!baseProfile) {
     notFound();

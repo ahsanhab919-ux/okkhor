@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import React from "react";
+import React, { cache } from "react";
 
 import { getItemForReview } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
@@ -13,6 +14,32 @@ export const dynamic = "force-dynamic";
 type AdminConsoleContentDetailPageProps = {
   params: Promise<{ id: string }>;
 };
+
+/**
+ * The viewer and the review read are shared by the page and `generateMetadata` in one request;
+ * React's `cache` dedupes both lookups so the page still performs one session read and one item
+ * read.
+ */
+const loadViewer = cache(getSettingsViewer);
+const loadItemForReview = cache(getItemForReview);
+
+export async function generateMetadata({
+  params,
+}: AdminConsoleContentDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const viewer = await loadViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return { title: "Admin Console · Okkhor" };
+  }
+
+  try {
+    const item = await loadItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    return { title: `${item.title} · Admin Console` };
+  } catch {
+    return { title: "Admin Console · Okkhor" };
+  }
+}
 
 function formatStamp(value?: string): string | undefined {
   return value ? value.slice(0, 10) : undefined;
@@ -27,13 +54,13 @@ export default async function AdminConsoleContentDetailPage({
   params,
 }: AdminConsoleContentDetailPageProps) {
   const { id } = await params;
-  const viewer = await getSettingsViewer();
+  const viewer = await loadViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
     redirect("/auth");
   }
 
-  const item = await getItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
+  const item = await loadItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
     (error: unknown) => {
       if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
         notFound();

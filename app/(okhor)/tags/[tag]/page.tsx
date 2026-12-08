@@ -15,21 +15,36 @@ type TagBrowsePageProps = {
   params: Promise<{ tag: string }>;
 };
 
+/**
+ * `params` carries the raw percent-encoded path segment, so a tag such as `Deep Learning` arrives
+ * as `Deep%20Learning`. Decode it before it is queried or shown; a malformed escape (a hand-typed
+ * URL) falls back to the raw value so the page still renders its empty state rather than throwing.
+ */
+function decodeTagSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export async function generateMetadata({ params }: TagBrowsePageProps): Promise<Metadata> {
   const { tag } = await params;
 
-  return { title: `${tag} | Okkhor` };
+  return { title: `${decodeTagSegment(tag)} | Okkhor` };
 }
 
 /**
  * The public research-by-tag page (`topic-browse-slice.md` §3), in the `okhor-new` consumer shell
- * (`ADR-010`). Next.js has already decoded the dynamic segment, so `params.tag` is the exact stored
- * value; an unknown or tag-less value simply renders the empty state rather than a 404. The
- * migration swaps the legacy `marketing-shell`/`PublicTopNav` chrome for the shell; the by-tag read
- * is unchanged and the shared `ContentItemList` still renders the cards (retired lazily — D4).
+ * (`ADR-010`). The dynamic segment arrives percent-encoded, so it is decoded to the exact stored
+ * value before the by-tag read; an unknown or tag-less value simply renders the empty state rather
+ * than a 404. The migration swaps the legacy `marketing-shell`/`PublicTopNav` chrome for the shell;
+ * the by-tag read is unchanged and the shared `ContentItemList` still renders the cards (retired
+ * lazily — D4).
  */
 export default async function TagBrowsePage({ params }: TagBrowsePageProps) {
-  const { tag } = await params;
+  const { tag: encodedTag } = await params;
+  const tag = decodeTagSegment(encodedTag);
   const locale = await getLocale();
   const items = await listPublishedItemsByTag(tag, { limit: 20 });
 

@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import React from "react";
+import React, { cache } from "react";
 
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
@@ -16,6 +17,32 @@ type AdminConsoleUploadDetailPageProps = {
 };
 
 /**
+ * The viewer and the batch read are shared by the page and `generateMetadata` in one request;
+ * React's `cache` dedupes both lookups so the page still performs one session read and one batch
+ * read.
+ */
+const loadViewer = cache(getSettingsViewer);
+const loadBatchDetail = cache(getBatchDetail);
+
+export async function generateMetadata({
+  params,
+}: AdminConsoleUploadDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const viewer = await loadViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return { title: "Admin Console · Okkhor" };
+  }
+
+  try {
+    const detail = await loadBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    return { title: `${detail.batch.label} · Admin Console` };
+  } catch {
+    return { title: "Admin Console · Okkhor" };
+  }
+}
+
+/**
  * The console's ingestion-batch detail (`/admin-console/upload/[id]`), the surviving-console port of
  * the retired `/admin/upload/[id]`. It resumes the `BulkUploadWorkbench` for an existing batch,
  * inside the `okhor-new` Admin Console shell.
@@ -24,13 +51,13 @@ export default async function AdminConsoleUploadDetailPage({
   params,
 }: AdminConsoleUploadDetailPageProps) {
   const { id } = await params;
-  const viewer = await getSettingsViewer();
+  const viewer = await loadViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
     redirect("/auth");
   }
 
-  const detail = await getBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
+  const detail = await loadBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
     (error: unknown) => {
       if (error instanceof MediaError && error.code === "MEDIA_BATCH_NOT_FOUND") {
         notFound();

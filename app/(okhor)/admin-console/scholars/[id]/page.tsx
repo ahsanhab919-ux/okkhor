@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import React from "react";
+import React, { cache } from "react";
 
 import { getApplicationForReview } from "@/src/modules/verification/application/verification-service";
 import { VerificationError } from "@/src/modules/verification/domain/verification-errors";
@@ -14,6 +15,30 @@ type AdminConsoleScholarDetailPageProps = {
   params: Promise<{ id: string }>;
 };
 
+const loadViewer = cache(getSettingsViewer);
+const loadApplication = cache(getApplicationForReview);
+
+export async function generateMetadata({
+  params,
+}: AdminConsoleScholarDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const viewer = await loadViewer();
+
+  if (!viewer || !viewer.user.roles.includes("admin")) {
+    return { title: "Admin Console · Okkhor" };
+  }
+
+  try {
+    const application = await loadApplication(
+      { id: viewer.user.id, roles: viewer.user.roles },
+      id,
+    );
+    return { title: `${application.displayName} · Admin Console` };
+  } catch {
+    return { title: "Admin Console · Okkhor" };
+  }
+}
+
 /**
  * The console's scholar-verification detail (`/admin-console/scholars/[id]`), the
  * surviving-console port of the retired `/admin/verifications/[id]`. It renders the submitted
@@ -24,13 +49,13 @@ export default async function AdminConsoleScholarDetailPage({
   params,
 }: AdminConsoleScholarDetailPageProps) {
   const { id } = await params;
-  const viewer = await getSettingsViewer();
+  const viewer = await loadViewer();
 
   if (!viewer || !viewer.user.roles.includes("admin")) {
     redirect("/auth");
   }
 
-  const application = await getApplicationForReview(
+  const application = await loadApplication(
     { id: viewer.user.id, roles: viewer.user.roles },
     id,
   ).catch((error: unknown) => {

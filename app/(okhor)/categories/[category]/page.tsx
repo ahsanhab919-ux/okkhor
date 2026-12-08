@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
@@ -13,6 +14,27 @@ export const dynamic = "force-dynamic";
 type CategoryBrowsePageProps = {
   params: Promise<{ category: string }>;
 };
+
+/**
+ * `params` carries the raw percent-encoded path segment, so a category such as `AI & NLP` arrives
+ * as `AI%20%26%20NLP`. Decode it before it is queried or shown; a malformed escape (a hand-typed
+ * URL) falls back to the raw value so the page still renders its empty state rather than throwing.
+ */
+function decodeCategorySegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export async function generateMetadata({
+  params,
+}: CategoryBrowsePageProps): Promise<Metadata> {
+  const { category } = await params;
+
+  return { title: `${decodeCategorySegment(category)} | Okkhor` };
+}
 
 /** Resolves the discussion-card copy the category surface threads into `ThreadList`, server-side. */
 function buildThreadListLabels(locale: Awaited<ReturnType<typeof getLocale>>): ThreadListLabels {
@@ -48,7 +70,8 @@ function buildThreadListLabels(locale: Awaited<ReturnType<typeof getLocale>>): T
  * `ThreadList` still renders the cards (retired lazily — D4).
  */
 export default async function CategoryBrowsePage({ params }: CategoryBrowsePageProps) {
-  const { category } = await params;
+  const { category: encodedCategory } = await params;
+  const category = decodeCategorySegment(encodedCategory);
   const { threads } = await listThreadsByCategory(category, { limit: 20 });
   const locale = await getLocale();
 

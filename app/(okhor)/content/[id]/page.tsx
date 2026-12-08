@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import {
   getPublishedItem,
@@ -21,9 +22,29 @@ import { ConsumerShellServer } from "../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Research Item | Okkhor",
-};
+/**
+ * `getPublishedItem` is read by both the page and `generateMetadata` in one request; React's `cache`
+ * dedupes the lookup so the detail page still performs a single content read (`ADR-010`).
+ */
+const loadPublishedItem = cache(getPublishedItem);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+
+  try {
+    const item = await loadPublishedItem(id);
+    return {
+      title: `${item.title} · Okkhor`,
+      description: item.abstract.slice(0, 160),
+    };
+  } catch {
+    return { title: "Research Monograph · Okkhor" };
+  }
+}
 
 /** The most senior role the author holds, shown as the expert-card subtitle. */
 function roleLabel(roles: UserRole[], labels: Record<UserRole, string>) {
@@ -50,7 +71,7 @@ type ContentDetailPageProps = {
  */
 export default async function ContentDetailPage({ params }: ContentDetailPageProps) {
   const { id } = await params;
-  const item = await getPublishedItem(id).catch((error: unknown) => {
+  const item = await loadPublishedItem(id).catch((error: unknown) => {
     if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
       notFound();
     }

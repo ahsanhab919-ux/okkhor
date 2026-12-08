@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getThread } from "@/src/modules/community/application/community-service";
 import { canModerate } from "@/src/modules/community/domain/community-authorization";
@@ -21,6 +23,28 @@ export const dynamic = "force-dynamic";
 type CommunityThreadPageProps = {
   params: Promise<{ id: string }>;
 };
+
+/**
+ * `getThread` is read by both the page and `generateMetadata` in one request; React's `cache`
+ * dedupes the lookup so the thread page still performs a single thread read.
+ */
+const loadThread = cache(getThread);
+
+export async function generateMetadata({
+  params,
+}: CommunityThreadPageProps): Promise<Metadata> {
+  const { id } = await params;
+
+  try {
+    const { thread } = await loadThread(id);
+    return {
+      title: `${thread.title} · Okkhor`,
+      description: thread.body.slice(0, 160),
+    };
+  } catch {
+    return { title: "Discussion · Okkhor" };
+  }
+}
 
 /** Resolves the member/moderator island copy for the thread surface, server-side (`ADR-002`). */
 function buildIslandLabels(locale: Locale): {
@@ -87,7 +111,7 @@ function buildThreadLabels(locale: Locale): CommunityThreadLabels {
  */
 export default async function CommunityThreadPage({ params }: CommunityThreadPageProps) {
   const { id } = await params;
-  const { thread, replies } = await getThread(id).catch((error: unknown) => {
+  const { thread, replies } = await loadThread(id).catch((error: unknown) => {
     if (error instanceof CommunityError && error.code === "COMMUNITY_THREAD_NOT_FOUND") {
       notFound();
     }

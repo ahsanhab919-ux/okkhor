@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import React from "react";
+import React, { cache } from "react";
 
 import { getContentItem } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
@@ -18,16 +19,35 @@ type StudioItemPageProps = {
   params: Promise<{ id: string }>;
 };
 
+const loadViewer = cache(getStudioViewer);
+const loadItem = cache(getContentItem);
+
+export async function generateMetadata({ params }: StudioItemPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const viewer = await loadViewer();
+
+  if (!viewer || !canAuthor(viewer.user.roles)) {
+    return { title: "Authoring Studio | Okkhor" };
+  }
+
+  try {
+    const item = await loadItem({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    return { title: `${item.title} · Authoring Studio` };
+  } catch {
+    return { title: "Authoring Studio | Okkhor" };
+  }
+}
+
 export default async function StudioItemPage({ params }: StudioItemPageProps) {
   const { id } = await params;
   const locale = await getLocale();
-  const viewer = await getStudioViewer();
+  const viewer = await loadViewer();
 
   if (!viewer || !canAuthor(viewer.user.roles)) {
     return <StudioGateCard locale={locale} signedIn={Boolean(viewer)} />;
   }
 
-  const item = await getContentItem(
+  const item = await loadItem(
     { id: viewer.user.id, roles: viewer.user.roles },
     id,
   ).catch((error: unknown) => {
