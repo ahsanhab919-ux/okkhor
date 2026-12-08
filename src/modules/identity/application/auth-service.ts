@@ -20,6 +20,7 @@ import {
   PASSWORD_RESET_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
+  isAdminTotpBypassEnabled,
 } from "@/src/modules/identity/domain/auth-config";
 import {
   generateVerificationCode,
@@ -561,6 +562,15 @@ async function recordAdminAudit(
 async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions): Promise<LoginResult> {
   const repository = getAuthRepository();
   await recordAdminAudit("password_ok", { userId: user.id, ...adminAuditContext(options) });
+
+  // Development-only bypass (auth-config gate): with the flag set and not in production, skip the
+  // possession factor so a developer is not forced to pair an authenticator. Audited distinctly so
+  // the trail records why no code was requested; production never reaches this branch.
+  if (isAdminTotpBypassEnabled()) {
+    await recordAdminAudit("totp_bypass", { userId: user.id, ...adminAuditContext(options) });
+    const grant = await birthSessionFamily(user, options);
+    return { status: "authenticated", ...grant };
+  }
 
   const credential = await repository.getTotpCredential(user.id);
 

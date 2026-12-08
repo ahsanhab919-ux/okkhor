@@ -203,6 +203,7 @@ export type AdminAuditEvent =
   | "totp_enrolled"
   | "totp_success"
   | "totp_failure"
+  | "totp_bypass"
   | "recovery_success"
   | "recovery_failure"
   | "totp_reset"

@@ -32,6 +32,22 @@ function readPositiveInt(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/**
+ * Development-only admin TOTP bypass. When `ADMIN_TOTP_BYPASS` is truthy and the process is not
+ * running in production, an administrator with a valid password is signed in without the
+ * authenticator step, so a local session never needs a paired device. The `NODE_ENV` check runs
+ * first, so production ignores the flag outright and a leaked local env file cannot weaken a
+ * deployed instance.
+ */
+export function isAdminTotpBypassEnabled(): boolean {
+  if (process.env.NODE_ENV === "production") {
+    return false;
+  }
+
+  const flag = process.env.ADMIN_TOTP_BYPASS?.trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes" || flag === "on";
+}
+
 /** Cap on a member's live session families; an account holding `admin` uses the smaller admin cap. */
 export const MAX_ACTIVE_SESSIONS = readPositiveInt("AUTH_MAX_ACTIVE_SESSIONS", 10);
 export const MAX_ACTIVE_SESSIONS_ADMIN = readPositiveInt("AUTH_MAX_ACTIVE_SESSIONS_ADMIN", 5);
