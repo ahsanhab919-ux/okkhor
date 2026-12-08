@@ -13,7 +13,13 @@ export type HlsRendition = {
   audioBitrateKbps: number;
 };
 
-/** Three rungs: a data-saver floor, a mid rung, and a desktop rung. Ascending by resolution. */
+/**
+ * Five rungs, ascending by resolution, top rung 1080p — the highest rendition a membership tier can
+ * actually be capped to (`maxVideoHeight` 720 mobile / 1080 standard / 2160 premium), so the tier
+ * cap binds to a real rung instead of always resolving to the ladder's ceiling. The ladder stops at
+ * 1080p because a single mezzanine is ingested and the tier ceiling above 1080p is met by the top
+ * rung. 4K would need an HLG/HDR-aware pipeline that the ingestion surface does not yet carry.
+ */
 export const HLS_LADDER: readonly HlsRendition[] = [
   {
     name: "240p",
@@ -42,10 +48,43 @@ export const HLS_LADDER: readonly HlsRendition[] = [
     bufferSizeKbps: 2400,
     audioBitrateKbps: 128,
   },
+  {
+    name: "720p",
+    width: 1280,
+    height: 720,
+    videoBitrateKbps: 2800,
+    maxRateKbps: 3080,
+    bufferSizeKbps: 5600,
+    audioBitrateKbps: 128,
+  },
+  {
+    name: "1080p",
+    width: 1920,
+    height: 1080,
+    videoBitrateKbps: 5000,
+    maxRateKbps: 5500,
+    bufferSizeKbps: 10000,
+    audioBitrateKbps: 192,
+  },
 ];
 
 /** 6s segments: short enough to start fast, long enough to keep request counts sane. */
 export const HLS_SEGMENT_SECONDS = 6;
+
+/** x264 speed/quality tradeoff — `veryfast` keeps a single-box launch pipeline ahead of arrival. */
+export const HLS_ENCODE_PRESET = "veryfast";
+
+/** `high` profile for every rung: universally decodable yet better compression than `main`. */
+export const HLS_ENCODE_PROFILE = "high";
+
+/**
+ * Keyframes are forced onto each segment boundary (`t` is source time; a new keyframe every
+ * `HLS_SEGMENT_SECONDS`), so every rendition's segments start at a random-access point. Paired with
+ * `-sc_threshold 0` (scene-cut keyframes off) the GOP cadence stays regular, which keeps ABR
+ * switches and seeks landing on clean boundaries. This holds without assuming a frame rate, unlike
+ * `-g <frames>`, which would misalign on a variable-fps source.
+ */
+export const HLS_KEYFRAME_EXPRESSION = `expr:gte(t,n_forced*${HLS_SEGMENT_SECONDS})`;
 
 export type HlsTranscodeInput = {
   /** The local path of the downloaded mezzanine source. */
@@ -74,6 +113,14 @@ export function buildHlsTranscodeArgs({ inputPath, outputDir }: HlsTranscodeInpu
       `[v${index}out]`,
       `-c:v:${index}`,
       "libx264",
+      `-preset:v:${index}`,
+      HLS_ENCODE_PRESET,
+      `-profile:v:${index}`,
+      HLS_ENCODE_PROFILE,
+      `-sc_threshold:v:${index}`,
+      "0",
+      `-force_key_frames:v:${index}`,
+      HLS_KEYFRAME_EXPRESSION,
       `-b:v:${index}`,
       `${rendition.videoBitrateKbps}k`,
       `-maxrate:v:${index}`,
@@ -90,6 +137,9 @@ export function buildHlsTranscodeArgs({ inputPath, outputDir }: HlsTranscodeInpu
   args.push(
     "-var_stream_map",
     HLS_LADDER.map((_, index) => `v:${index},a:${index}`).join(" "),
+    // MPEG-TS packaging is kept over fMP4/CMAF for now: TS is playable by every target, needs no
+    // init segment, and the variant broker already signs `.ts` URIs. fMP4/CMAF's smaller overhead
+    // and `EXT-X-MAP` init segment are a follow-up (ROADMAP §4), not a launch blocker.
     "-master_pl_name",
     "master.m3u8",
     "-f",

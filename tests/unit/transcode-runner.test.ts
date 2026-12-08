@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { runTranscodeQueue } from "@/app/scheduler/transcode-runner";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import type { MediaActor } from "@/src/modules/media/domain/media-types";
@@ -38,13 +41,18 @@ describe("runTranscodeQueue", () => {
     await repository.enqueueJob(queuedJob());
 
     const completed = await runTranscodeQueue(new Date("2026-01-01T00:00:00.000Z"), {
-      execute: async (job) => [
-        {
-          key: `${job.outputPrefix}/master.m3u8`,
-          bytes: new TextEncoder().encode("#EXTM3U"),
-          contentType: "application/vnd.apple.mpegurl",
-        },
-      ],
+      execute: async (job, workspace) => {
+        const file = join(workspace, "master.m3u8");
+        await writeFile(file, "#EXTM3U");
+
+        return [
+          {
+            key: `${job.outputPrefix}/master.m3u8`,
+            file,
+            contentType: "application/vnd.apple.mpegurl",
+          },
+        ];
+      },
     });
 
     expect(completed).toBe(1);
@@ -87,13 +95,18 @@ describe("runTranscodeQueue", () => {
     await repository.claimNextQueued("2026-01-01T00:00:00.000Z");
 
     const completed = await runTranscodeQueue(new Date("2026-01-01T02:00:00.000Z"), {
-      execute: async (job) => [
-        {
-          key: `${job.outputPrefix}/master.m3u8`,
-          bytes: new TextEncoder().encode("#EXTM3U"),
-          contentType: "application/vnd.apple.mpegurl",
-        },
-      ],
+      execute: async (job, workspace) => {
+        const file = join(workspace, "master.m3u8");
+        await writeFile(file, "#EXTM3U");
+
+        return [
+          {
+            key: `${job.outputPrefix}/master.m3u8`,
+            file,
+            contentType: "application/vnd.apple.mpegurl",
+          },
+        ];
+      },
     });
 
     expect(completed).toBe(1);

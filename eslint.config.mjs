@@ -13,6 +13,7 @@ const config = [
       "shothik-verification/**",
       "ArtPlayer/**",
       "reference/**",
+      "workers/**",
     ],
   },
   {

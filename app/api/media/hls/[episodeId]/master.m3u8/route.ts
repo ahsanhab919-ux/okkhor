@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { createHlsDeliverySigner } from "@/src/modules/media/application/hls-delivery";
 import { rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
@@ -41,6 +42,7 @@ export async function GET(
       return hlsNotFound();
     }
 
+    const signDelivery = createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS);
     const { playlist, dropped, kept } = await rewriteHlsPlaylist({
       playlist: new TextDecoder().decode(master.bytes),
       basePrefix: auth.basePrefix,
@@ -54,7 +56,7 @@ export async function GET(
           return `/api/media/hls/${encodeURIComponent(episodeId)}/${encodeURIComponent(variantMatch[1])}/index.m3u8`;
         }
 
-        return (await store.presignGet(key, SIGNED_SEGMENT_TTL_SECONDS)).url;
+        return signDelivery(key);
       },
     });
 

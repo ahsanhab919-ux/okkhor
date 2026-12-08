@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import type {
   ObjectBody,
   ObjectMetadata,
@@ -46,6 +48,17 @@ export function createMemoryObjectStore(): MemoryObjectStore {
 
       return stored ? { bytes: stored.bytes, contentType: stored.contentType } : undefined;
     },
+    async downloadToFile(key, destPath) {
+      const stored = objects.get(key);
+
+      if (!stored) {
+        return false;
+      }
+
+      await writeFile(destPath, stored.bytes);
+
+      return true;
+    },
     async putObject(key, bytes, contentType) {
       objects.set(key, { bytes, contentType, sizeBytes: bytes.byteLength });
     },
@@ -56,6 +69,13 @@ export function createMemoryObjectStore(): MemoryObjectStore {
     },
     async remove(key) {
       objects.delete(key);
+    },
+    async removePrefix(prefix) {
+      for (const key of [...objects.keys()]) {
+        if (key.startsWith(prefix)) {
+          objects.delete(key);
+        }
+      }
     },
     publicUrl() {
       return undefined;

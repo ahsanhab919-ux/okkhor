@@ -385,7 +385,14 @@ export async function discardBatch(
   const objectStore = getObjectStore();
   const assets = await getMediaRepository().listAssetsByBatchId(batch.id);
 
-  await Promise.all(assets.map((asset) => objectStore.remove(asset.objectKey)));
+  // Remove each asset's source *and* its transcoded ladder: the HLS outputs live under a sibling
+  // `.../hls` prefix, so deleting only the source key would strand the whole ladder (`§4.3`).
+  await Promise.all(
+    assets.flatMap((asset) => [
+      objectStore.remove(asset.objectKey),
+      objectStore.removePrefix(hlsOutputPrefix(asset.objectKey)),
+    ]),
+  );
 
   return updated;
 }

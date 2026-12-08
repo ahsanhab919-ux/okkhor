@@ -74,3 +74,24 @@ export function resolveR2Config(): R2Config | undefined {
     publicBaseUrl: publicBaseUrl && publicBaseUrl.length > 0 ? publicBaseUrl.replace(/\/+$/, "") : undefined,
   };
 }
+
+/**
+ * Where paid HLS bytes are delivered from (`§4.2`; ROADMAP §6 "Playback hosting"). With a CDN host
+ * and token secret configured, the broker signs segment URLs onto the Cloudflare edge in front of the
+ * R2 bucket; without them it falls back to a direct presigned R2 GET, so local, CI, and any CDN-less
+ * environment behave exactly as before. `presign` is the default so a missing CDN config is inert.
+ */
+export type MediaDeliveryConfig =
+  | { mode: "presign" }
+  | { mode: "cdn"; baseUrl: string; tokenSecret: string };
+
+export function resolveMediaDeliveryConfig(): MediaDeliveryConfig {
+  const baseUrl = process.env.MEDIA_CDN_BASE_URL?.trim();
+  const tokenSecret = process.env.MEDIA_CDN_TOKEN_SECRET?.trim();
+
+  if (!baseUrl || !tokenSecret) {
+    return { mode: "presign" };
+  }
+
+  return { mode: "cdn", baseUrl: baseUrl.replace(/\/+$/, ""), tokenSecret };
+}

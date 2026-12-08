@@ -38,3 +38,93 @@ stored metadata, written through the presigned upload.
 Verifying magic bytes on completion would re-introduce the application into the upload byte path
 that `ADR-003` deliberately keeps out (and was explicitly deferred — SP4 §3). Delivery hardening plus
 the declared-type blocklist close the practical risk for an admin-only ingestion surface.
+
+---
+
+## Paid-video CDN delivery (operator contract)
+
+Paid HLS is served from the private R2 bucket **through the Cloudflare edge** (the `media.okkhor.io`
+R2 custom domain), not from the R2 S3 origin and never from the application (ROADMAP §6 "Playback
+hosting", decided 2026-12-08). The application stays out of the byte path: the HLS broker
+(`app/api/media/hls/**`) keeps the membership gate, the per-rendition authorization, and the
+admitted-stream check, then signs each variant/segment URI and hands it to the player.
+
+### The token the broker issues (code)
+
+Set both `MEDIA_CDN_BASE_URL` (e.g. `https://media.okkhor.io`) and `MEDIA_CDN_TOKEN_SECRET`. The
+broker then rewrites each storage key into:
+
+```
+{MEDIA_CDN_BASE_URL}/{percent-encoded key}?expires={unix seconds}&signature={token}
+```
+
+where
+
+```
+token = base64url( HMAC-SHA256( MEDIA_CDN_TOKEN_SECRET, "{raw storage key}\n{expires}" ) )
+```
+
+The signature is bound to exactly one key and one expiry, so a token cannot be replayed against a
+different object. `expires` is the broker's signed-URL TTL (currently 4 hours, `SIGNED_SEGMENT_TTL_SECONDS`).
+Leave either variable unset and the broker falls back to a direct presigned R2 GET — the default, and
+the only mode in local and CI, so the CDN seam is inert until the operator opts in.
+
+### What the edge must do
+
+A Cloudflare Worker bound to `media.okkhor.io/*` validates the token **before** it reads R2:
+
+1. Parse `expires` and `signature`; reject (`403`) when `expires < now`.
+2. Recompute the HMAC over `"{raw key}\n{expires}"` — the key is the decoded request path with the
+   leading `/` removed — and compare in constant time; reject (`403`) on mismatch.
+3. On success, fetch the object from the R2 bucket binding and return it with a **cache-friendly**
+   `Cache-Control` plus the media-host hardening headers already required above (`X-Content-Type-Options:
+   nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`).
+4. **Normalize the cache key to the path only** — strip `expires`/`signature` from the cache key (e.g.
+   `fetch(originUrl, { cf: { cacheKey: pathOnly } })`). Otherwise every viewer's token is a distinct
+   cache entry and segments never hit the edge cache. With the query stripped, all viewers share one
+   cached copy per segment and the CDN absorbs the bulk of paid bytes.
+
+Because the bytes are gated by the token and cached after validation, a copied playlist URL expires
+with its token; a segment already cached is served from the edge without re-touching R2.
+
+## R2 bucket operator configuration
+
+Two bucket settings the application cannot set from code (they are R2 account configuration):
+
+### CORS
+
+The admin workbench uploads bytes **directly** to R2 with a presigned `PUT` that is signature-bound to
+`Content-Type` and `Content-Disposition`, and the player fetches manifests/segments from the media host
+(hls.js uses `fetch`/XHR, so a cross-origin media host must answer CORS). Configure the media bucket
+CORS to allow the app origins:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://okkhor.io", "https://qa.okkhor.io"],
+    "AllowedMethods": ["GET", "HEAD", "PUT"],
+    "AllowedHeaders": ["Content-Type", "Content-Disposition"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+`Content-Disposition` must be allowed as a request header or the signature-bound upload `PUT` is
+rejected by the browser before it leaves. `ETag` is exposed so the workbench can verify the upload.
+
+### Lifecycle / retention
+
+Published media is permanent, so **do not** set a blanket age-expiry on `media/**` — it would delete
+live HLS. Retention is enforced two ways:
+
+- **Abort incomplete multipart uploads** after 7 days. This reclaims bytes from uploads that were
+  started but never finished (a closed tab, a dropped connection) and is the only lifecycle rule the
+  bucket needs.
+- **Discarded batches are cascade-deleted by the application**, not by a lifecycle rule: `discardBatch`
+  removes the source object and every object under `.../hls/**` (`ObjectStore.removePrefix`), so an
+  abandoned batch leaves nothing behind. A crash mid-discard is the only gap, and it is bounded to a
+  draft batch's own prefix.
+
+If a staging/temp prefix is ever introduced, scope an explicit age rule to that prefix only — never to
+`media/**`.

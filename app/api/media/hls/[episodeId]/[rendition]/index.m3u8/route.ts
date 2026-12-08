@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { createHlsDeliverySigner } from "@/src/modules/media/application/hls-delivery";
 import { rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
@@ -49,7 +50,7 @@ export async function GET(
     const { playlist, dropped, kept } = await rewriteHlsPlaylist({
       playlist: new TextDecoder().decode(variant.bytes),
       basePrefix: renditionPrefix,
-      sign: async (key) => (await store.presignGet(key, SIGNED_SEGMENT_TTL_SECONDS)).url,
+      sign: createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS),
     });
 
     if (dropped.length > 0) {

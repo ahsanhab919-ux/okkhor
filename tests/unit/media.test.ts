@@ -458,6 +458,30 @@ describe("media service", () => {
     expect(getMemoryObjectStore().has(assets[0].objectKey)).toBe(false);
   });
 
+  it("cascade-deletes a video asset's transcoded ladder when the batch is discarded", async () => {
+    const { batch, assets } = await seedBatch();
+    const assetDir = assets[0].objectKey.slice(0, assets[0].objectKey.lastIndexOf("/"));
+    const ladderPrefix = `${assetDir}/hls`;
+
+    getMemoryObjectStore().simulateUpload(assets[0].objectKey, 4096);
+    await getMemoryObjectStore().putObject(
+      `${ladderPrefix}/master.m3u8`,
+      new TextEncoder().encode("#EXTM3U"),
+      "application/vnd.apple.mpegurl",
+    );
+    await getMemoryObjectStore().putObject(
+      `${ladderPrefix}/0/segment_000.ts`,
+      new TextEncoder().encode("ts"),
+      "video/mp2t",
+    );
+
+    await discardBatch(admin, batch.id, batch.updatedAt);
+
+    expect(getMemoryObjectStore().has(`${ladderPrefix}/master.m3u8`)).toBe(false);
+    expect(getMemoryObjectStore().has(`${ladderPrefix}/0/segment_000.ts`)).toBe(false);
+    expect(getMemoryObjectStore().has(assets[0].objectKey)).toBe(false);
+  });
+
   it("reports not-found for unknown batches and assets", async () => {
     await expect(getBatchDetail(admin, "missing")).rejects.toMatchObject({
       code: "MEDIA_BATCH_NOT_FOUND",

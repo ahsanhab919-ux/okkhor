@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { afterEach, vi } from "vitest";
 
 import { GET as variantPlaylist } from "@/app/api/media/hls/[episodeId]/[rendition]/index.m3u8/route";
 import { GET as masterPlaylist } from "@/app/api/media/hls/[episodeId]/master.m3u8/route";
@@ -101,6 +102,10 @@ describe("HLS master and variant playlist routes", () => {
     resetMembershipStoreForTesting();
     resetPlaybackStreamStoreForTesting();
     resetObjectStoreForTesting();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("rewrites master playlist renditions to gated app variant routes", async () => {
@@ -235,6 +240,25 @@ describe("HLS master and variant playlist routes", () => {
     const response = await masterPlaylist(request(), context("ep-4"));
 
     expect(response.status).toBe(404);
+  });
+
+  it("serves segments from the configured CDN host with a signed token", async () => {
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io");
+    vi.stubEnv("MEDIA_CDN_TOKEN_SECRET", "test-secret");
+
+    const episode = hlsEpisode("ep-cdn", "free");
+    await getEpisodeRepository().saveEpisode(episode);
+    await storeLadder(episode);
+
+    const response = await variantPlaylist(request(), variantContext("ep-cdn", "0"));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain(
+      "https://media.okkhor.io/media/batch-1/asset-ep-cdn/hls/0/segment_000.ts?expires=",
+    );
+    expect(body).toContain("signature=");
+    expect(body).not.toContain("memory://object-store");
   });
 
   it("answers 503 when no segment URI can be signed", async () => {

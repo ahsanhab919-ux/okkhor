@@ -56,6 +56,15 @@ export const DEPENDENCY_POLICIES = {
     failureThreshold: 5,
     cooldownMs: 30_000,
   },
+  r2Stream: {
+    // Bulk byte transfers (a mezzanine download, an artifact upload): a much longer budget than a
+    // metadata call, and a smaller bulkhead so a few large streams cannot saturate the box.
+    name: "r2-stream",
+    timeoutMs: timeoutFromEnv("R2_STREAM_TIMEOUT_MS", 600_000),
+    maxConcurrent: 4,
+    failureThreshold: 5,
+    cooldownMs: 30_000,
+  },
   payments: {
     name: "payments",
     timeoutMs: timeoutFromEnv("PAYMENT_TIMEOUT_MS", 15_000),

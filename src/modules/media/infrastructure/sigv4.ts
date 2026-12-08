@@ -25,6 +25,11 @@ export type PresignS3Input = {
   contentType?: string;
   /** Optional Content-Disposition to bind into SigV4 signed headers alongside `content-type`. */
   contentDisposition?: string;
+  /**
+   * Operation query parameters to sign into the canonical query string (e.g. `list-type=2` and
+   * `prefix` for `ListObjectsV2`). They are sorted and encoded together with the `X-Amz-*` params.
+   */
+  query?: Record<string, string>;
   now?: Date;
 };
 
@@ -95,6 +100,7 @@ export function presignS3Url(input: PresignS3Input): string {
   const canonicalHeaders = signedHeaderPairs.map(([name, value]) => `${name}:${value}\n`).join("");
 
   const queryParams: [string, string][] = [
+    ...Object.entries(input.query ?? {}),
     ["X-Amz-Algorithm", ALGORITHM],
     ["X-Amz-Credential", `${input.accessKeyId}/${credentialScope}`],
     ["X-Amz-Date", amzDate],

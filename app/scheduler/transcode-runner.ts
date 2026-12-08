@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
 
@@ -25,15 +25,21 @@ export const TRANSCODE_BATCH_SIZE = 2;
 /** 30s: often enough to keep the queue moving, rarely enough to stay idle when it is empty. */
 export const TRANSCODE_TICK_MS = 30_000;
 
-/** One produced object the runner writes back to storage. */
+/** One artifact the executor produced on disk, ready for the runner to upload. */
 export type TranscodeOutput = {
+  /** The destination object key. */
   key: string;
-  bytes: Uint8Array;
+  /** The absolute path of the produced file inside the workspace. */
+  file: string;
   contentType: string;
 };
 
-/** The seam that turns a claimed job into outputs. The production one shells out to ffmpeg. */
-export type TranscodeExecutor = (job: TranscodeJob) => Promise<TranscodeOutput[]>;
+/**
+ * The seam that turns a claimed job into files on disk. The runner hands the executor a fresh,
+ * writable `workspace` and deletes it after uploading, so a produced ladder is streamed to storage
+ * one artifact at a time rather than buffered in the Node heap.
+ */
+export type TranscodeExecutor = (job: TranscodeJob, workspace: string) => Promise<TranscodeOutput[]>;
 
 export type TranscodeRunnerDeps = {
   execute: TranscodeExecutor;
@@ -41,10 +47,18 @@ export type TranscodeRunnerDeps = {
   batchSize?: number;
 };
 
+/** The base directory transcode work runs in; `TRANSCODE_WORK_DIR` overrides the OS temp dir. */
+function resolveWorkDirRoot(): string {
+  const configured = process.env.TRANSCODE_WORK_DIR?.trim();
+
+  return configured && configured.length > 0 ? configured : tmpdir();
+}
+
 /**
- * Drains the transcode queue once: claim → execute → upload → mark. Uploading happens only after
- * the executor returns, so a half-written ladder is never published. Returns the number of jobs
- * that succeeded this tick.
+ * Drains the transcode queue once: claim → execute → upload → mark. The executor writes its ladder
+ * to a private workspace on disk; the runner uploads each artifact (one file read at a time) and
+ * removes the workspace, so uploads happen only once the ladder is complete and never all at once.
+ * Returns the number of jobs that succeeded this tick.
  */
 export async function runTranscodeQueue(now: Date, deps: TranscodeRunnerDeps): Promise<number> {
   const repository = getTranscodeJobsRepository();
@@ -71,17 +85,24 @@ export async function runTranscodeQueue(now: Date, deps: TranscodeRunnerDeps): P
 
     attempted.add(job.id);
 
-    try {
-      const outputs = await deps.execute(job);
+    const workRoot = resolveWorkDirRoot();
+    await mkdir(workRoot, { recursive: true });
+    const workspace = await mkdtemp(join(workRoot, "okkhor-transcode-"));
 
+    try {
+      const outputs = await deps.execute(job, workspace);
+
+      // Uploaded one artifact at a time, straight off disk: at most one segment is in the heap.
       for (const output of outputs) {
-        await store.putObject(output.key, output.bytes, output.contentType);
+        await store.putObject(output.key, await readFile(output.file), output.contentType);
       }
 
       await repository.markSucceeded(job.id, timestamp);
       completed += 1;
     } catch (error) {
       await repository.markFailed(job.id, error instanceof Error ? error.message : String(error), timestamp);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
     }
   }
 
@@ -121,41 +142,31 @@ async function walkFiles(dir: string, base = dir): Promise<string[]> {
 }
 
 /**
- * The production executor: pull the mezzanine from object storage, run one ffmpeg ladder pass, and
- * return every playlist and segment as an output. The mezzanine is read through an application-side
- * `getObject`, so source bytes never need a public URL (`ADR-003`).
+ * The production executor: stream the mezzanine from object storage straight to disk, run one
+ * ffmpeg ladder pass, and describe every produced playlist and segment by its path in the
+ * workspace. The runner uploads them, so neither the mezzanine nor the whole ladder ever lives in
+ * the Node heap (`§4.3`).
  */
-export async function ffmpegTranscodeExecutor(job: TranscodeJob): Promise<TranscodeOutput[]> {
+export async function ffmpegTranscodeExecutor(job: TranscodeJob, workspace: string): Promise<TranscodeOutput[]> {
   const store = getObjectStore();
-  const source = await store.getObject(job.sourceKey);
+  const inputPath = join(workspace, `source${extname(job.sourceKey) || ".mp4"}`);
+  const downloaded = await store.downloadToFile(job.sourceKey, inputPath);
 
-  if (!source) {
+  if (!downloaded) {
     throw new Error(`Transcode source ${job.sourceKey} is missing from storage.`);
   }
 
-  const workDir = await mkdtemp(join(tmpdir(), "okkhor-transcode-"));
+  const outputDir = join(workspace, "hls");
+  await mkdir(outputDir, { recursive: true });
+  await spawnFfmpeg(buildHlsTranscodeArgs({ inputPath, outputDir }));
 
-  try {
-    const inputPath = join(workDir, `source${extname(job.sourceKey) || ".mp4"}`);
-    await writeFile(inputPath, source.bytes);
+  const files = await walkFiles(outputDir);
 
-    const outputDir = join(workDir, "hls");
-    await mkdir(outputDir, { recursive: true });
-    await spawnFfmpeg(buildHlsTranscodeArgs({ inputPath, outputDir }));
-
-    const files = await walkFiles(outputDir);
-
-    return Promise.all(
-      files.map(async (file) => ({
-        key: `${job.outputPrefix}/${file}`,
-        bytes: await readFile(join(outputDir, file)),
-        contentType:
-          CONTENT_TYPES_BY_EXTENSION[extname(file).toLowerCase()] ?? "application/octet-stream",
-      })),
-    );
-  } finally {
-    await rm(workDir, { recursive: true, force: true });
-  }
+  return files.map((file) => ({
+    key: `${job.outputPrefix}/${file}`,
+    file: join(outputDir, file),
+    contentType: CONTENT_TYPES_BY_EXTENSION[extname(file).toLowerCase()] ?? "application/octet-stream",
+  }));
 }
 
 /** The scheduled wiring: the queue drain, at its own cadence, with the ffmpeg executor. */

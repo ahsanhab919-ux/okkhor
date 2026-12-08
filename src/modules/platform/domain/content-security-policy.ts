@@ -22,9 +22,10 @@ export function contentSecurityPolicyHeaderName(mode: CspMode): string {
 }
 
 /**
- * The origins the policy must allow beyond `'self'`: the media CDN (`R2_PUBLIC_BASE_URL` and the QA
- * media host) and the R2 S3 endpoint the ingestion workbench `PUT`s bytes straight to
- * (`https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`). De-duplicated; the QA host is always present.
+ * The origins the policy must allow beyond `'self'`: the media CDN (`R2_PUBLIC_BASE_URL`, the paid-video
+ * delivery host `MEDIA_CDN_BASE_URL`, and the QA media host) and the R2 S3 endpoint the ingestion
+ * workbench `PUT`s bytes straight to (`https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`).
+ * De-duplicated; the QA host is always present.
  */
 export function resolveCspOrigins(): string[] {
   const origins = new Set<string>([QA_MEDIA_ORIGIN]);
@@ -32,6 +33,11 @@ export function resolveCspOrigins(): string[] {
   const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.trim();
   if (publicBaseUrl) {
     origins.add(publicBaseUrl.replace(/\/+$/, ""));
+  }
+
+  const deliveryBaseUrl = process.env.MEDIA_CDN_BASE_URL?.trim();
+  if (deliveryBaseUrl) {
+    origins.add(deliveryBaseUrl.replace(/\/+$/, ""));
   }
 
   const accountId = process.env.R2_ACCOUNT_ID?.trim();

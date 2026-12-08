@@ -220,10 +220,14 @@ export function WatchTitleScreen({
                 This video is for members
               </p>
               <Link
-                href={`/auth?next=${encodeURIComponent(`/archive/${title.id}`)}`}
+                href={
+                  isAuthenticated
+                    ? "/account/plan"
+                    : `/auth?next=${encodeURIComponent(`/archive/${title.id}`)}`
+                }
                 className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary-container"
               >
-                Sign in to watch
+                {isAuthenticated ? "Upgrade to watch" : "Sign in to watch"}
               </Link>
             </div>
           </div>

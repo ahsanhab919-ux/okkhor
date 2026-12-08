@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 
 import { hash } from "bcryptjs";
 
@@ -338,14 +338,16 @@ function runFfmpeg(args: string[]): Promise<void> {
   });
 }
 
-/** Recursively lists every file beneath `dir`, as paths relative to `dir`. */
+/** Recursively lists every file beneath `dir`, as POSIX keys relative to `dir`. */
 async function walkFiles(dir: string, base = dir): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const nested = await Promise.all(
     entries.map((entry) => {
       const path = join(dir, entry.name);
 
-      return entry.isDirectory() ? walkFiles(path, base) : Promise.resolve([relative(base, path)]);
+      return entry.isDirectory()
+        ? walkFiles(path, base)
+        : Promise.resolve([relative(base, path).split(sep).join("/")]);
     }),
   );
 

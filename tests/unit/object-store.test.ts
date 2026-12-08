@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { createMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
 
 describe("memory object store", () => {
@@ -31,5 +35,41 @@ describe("memory object store", () => {
     await store.remove("gone.bin");
 
     await expect(store.getObject("gone.bin")).resolves.toBeUndefined();
+  });
+
+  it("streams an object to a file path, reporting a miss for a missing key", async () => {
+    const store = createMemoryObjectStore();
+    const dir = await mkdtemp(join(tmpdir(), "okkhor-objstore-"));
+
+    try {
+      await store.putObject(
+        "media/ep-1/hls/master.m3u8",
+        new TextEncoder().encode("#EXTM3U\n"),
+        "application/vnd.apple.mpegurl",
+      );
+
+      const dest = join(dir, "master.m3u8");
+
+      await expect(store.downloadToFile("media/ep-1/hls/master.m3u8", dest)).resolves.toBe(true);
+      expect(await readFile(dest, "utf8")).toBe("#EXTM3U\n");
+
+      await expect(store.downloadToFile("missing.bin", join(dir, "missing.bin"))).resolves.toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("removes every object under a prefix, leaving its siblings", async () => {
+    const store = createMemoryObjectStore();
+
+    await store.putObject("media/a/hls/master.m3u8", new Uint8Array([1]), "application/vnd.apple.mpegurl");
+    await store.putObject("media/a/hls/0/segment_000.ts", new Uint8Array([2]), "video/mp2t");
+    await store.putObject("media/a/source.mp4", new Uint8Array([3]), "video/mp4");
+
+    await store.removePrefix("media/a/hls");
+
+    expect(store.has("media/a/hls/master.m3u8")).toBe(false);
+    expect(store.has("media/a/hls/0/segment_000.ts")).toBe(false);
+    expect(store.has("media/a/source.mp4")).toBe(true);
   });
 });

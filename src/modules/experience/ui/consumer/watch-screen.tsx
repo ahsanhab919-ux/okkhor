@@ -1431,20 +1431,35 @@ export function WatchScreen({
                     </div>
 
                     <div className="lg:col-span-5 h-56 lg:h-auto relative min-h-[240px] bg-black">
-                      <WatchPlayer
-                        key={activeHero.id}
-                        id={activeHero.id}
-                        title={activeHero.title}
-                        posterSrc={activeHero.image}
-                        source={resolvePlaybackSource({
-                          episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
-                          videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
-                          videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
-                        })}
-                        captions={[]}
-                        autoplayMuted
-                        compact
-                      />
+                      {activeHero.isFree ? (
+                        <WatchPlayer
+                          key={activeHero.id}
+                          id={activeHero.id}
+                          title={activeHero.title}
+                          posterSrc={activeHero.image}
+                          source={resolvePlaybackSource({
+                            episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
+                            videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
+                            videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
+                          })}
+                          captions={[]}
+                          autoplayMuted
+                          compact
+                        />
+                      ) : (
+                        // A members-only episode is delivered only through the gated broker, which
+                        // refuses a preview with no admitted stream (`§4.5-2`, D5). The catalogue
+                        // hero shows the cover instead of firing a doomed gated request; the detail
+                        // page still enforces the real access decision and admits the stream.
+                        <Image
+                          src={activeHero.image}
+                          alt={activeHero.title}
+                          fill
+                          priority
+                          sizes="(max-width: 1024px) 100vw, 42vw"
+                          className="object-cover"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
                       <ThumbnailProgressOverlay

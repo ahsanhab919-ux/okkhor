@@ -1,3 +1,8 @@
+import { createWriteStream } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+
 import { type R2Config } from "@/src/modules/media/domain/media-config";
 import type { ObjectStore, PresignedUploadInput, PresignedUrl } from "@/src/modules/media/domain/media-types";
 import { DEPENDENCY_POLICIES } from "@/src/modules/platform/resilience/application/policies";
@@ -11,6 +16,31 @@ const OPERATION_URL_TTL_SECONDS = 60;
 
 /** R2's S3-compatible API signs against the `auto` region. */
 const R2_REGION = "auto";
+
+/** Decodes the XML entities R2 escapes in a listed key (our keys only need the basic five). */
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/** The `<Key>` values from a `ListObjectsV2` XML response. */
+function listKeys(xml: string): string[] {
+  return [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((match) => decodeXmlEntities(match[1]));
+}
+
+function isTruncated(xml: string): boolean {
+  return /<IsTruncated>true<\/IsTruncated>/i.test(xml);
+}
+
+function nextContinuationToken(xml: string): string | undefined {
+  const match = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml);
+
+  return match ? decodeXmlEntities(match[1]) : undefined;
+}
 
 /**
  * The R2 object store (`ADR-003`): bytes go browser ↔ R2 through presigned URLs; the application
@@ -26,6 +56,7 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
     expiresInSeconds: number,
     contentType?: string,
     contentDisposition?: string,
+    query?: Record<string, string>,
   ): string {
     return presignS3Url({
       method,
@@ -38,7 +69,26 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
       expiresInSeconds,
       contentType,
       contentDisposition,
+      query,
     });
+  }
+
+  /** Deletes one object, treating a missing object as success. Shared by `remove` and `removePrefix`. */
+  async function removeKey(key: string): Promise<void> {
+    const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+      const response = await fetch(presign("DELETE", key, OPERATION_URL_TTL_SECONDS), {
+        method: "DELETE",
+        signal,
+      });
+
+      if (!response.ok && response.status !== 404) {
+        throw new DependencyRejected(`R2 could not remove the object (status ${response.status}).`);
+      }
+    });
+
+    if (!outcome.ok) {
+      throw new Error(outcome.detail ?? `R2 could not remove the object (${outcome.reason}).`);
+    }
   }
 
   return {
@@ -79,6 +129,31 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
           bytes: new Uint8Array(await response.arrayBuffer()),
           contentType: response.headers.get("content-type") ?? "application/octet-stream",
         };
+      });
+
+      if (!outcome.ok) {
+        throw new Error(outcome.detail ?? `R2 could not read the object (${outcome.reason}).`);
+      }
+
+      return outcome.value;
+    },
+    async downloadToFile(key, destPath) {
+      // Streamed under the bulk-transfer policy: the body is piped straight to disk, so a
+      // multi-gigabyte mezzanine never materialises in the Node heap (`media`/`§4.3`).
+      const outcome = await withResilience(DEPENDENCY_POLICIES.r2Stream, async (signal) => {
+        const response = await fetch(presign("GET", key, OPERATION_URL_TTL_SECONDS), { method: "GET", signal });
+
+        if (response.status === 404) {
+          return false;
+        }
+
+        if (!response.ok || !response.body) {
+          throw new DependencyRejected(`R2 could not read the object (status ${response.status}).`);
+        }
+
+        await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream), createWriteStream(destPath));
+
+        return true;
       });
 
       if (!outcome.ok) {
@@ -133,20 +208,43 @@ export function createR2ObjectStore(config: R2Config): ObjectStore {
       return outcome.value;
     },
     async remove(key) {
-      const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
-        const response = await fetch(presign("DELETE", key, OPERATION_URL_TTL_SECONDS), {
-          method: "DELETE",
-          signal,
+      await removeKey(key);
+    },
+    async removePrefix(prefix) {
+      // `ListObjectsV2` is paginated; each page's keys are deleted before the next page is read, so
+      // only one page of keys is ever held, and the loop ends when the listing is not truncated.
+      let continuationToken: string | undefined;
+
+      do {
+        const query: Record<string, string> = { "list-type": "2", prefix };
+
+        if (continuationToken) {
+          query["continuation-token"] = continuationToken;
+        }
+
+        const outcome = await withResilience(DEPENDENCY_POLICIES.r2, async (signal) => {
+          const response = await fetch(
+            presign("GET", "", OPERATION_URL_TTL_SECONDS, undefined, undefined, query),
+            { method: "GET", signal },
+          );
+
+          if (!response.ok) {
+            throw new DependencyRejected(`R2 could not list objects (status ${response.status}).`);
+          }
+
+          return response.text();
         });
 
-        if (!response.ok && response.status !== 404) {
-          throw new DependencyRejected(`R2 could not remove the object (status ${response.status}).`);
+        if (!outcome.ok) {
+          throw new Error(outcome.detail ?? `R2 could not list objects (${outcome.reason}).`);
         }
-      });
 
-      if (!outcome.ok) {
-        throw new Error(outcome.detail ?? `R2 could not remove the object (${outcome.reason}).`);
-      }
+        for (const key of listKeys(outcome.value)) {
+          await removeKey(key);
+        }
+
+        continuationToken = isTruncated(outcome.value) ? nextContinuationToken(outcome.value) : undefined;
+      } while (continuationToken);
     },
     publicUrl(key) {
       return config.publicBaseUrl ? `${config.publicBaseUrl}/${key}` : undefined;
