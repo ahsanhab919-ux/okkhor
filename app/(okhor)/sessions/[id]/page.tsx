@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getPublishedItemsByIds } from "@/src/modules/content/application/content-service";
 import {
@@ -20,6 +22,27 @@ type SessionPageProps = {
   params: Promise<{ id: string }>;
 };
 
+/**
+ * `getSessionDetail` is read by both the page and `generateMetadata` in one request; React's `cache`
+ * dedupes the lookup so the session page still performs a single read.
+ */
+const loadSessionDetail = cache(getSessionDetail);
+
+export async function generateMetadata({ params }: SessionPageProps): Promise<Metadata> {
+  const { id } = await params;
+
+  try {
+    // The session detail resolves for an anonymous actor too, so the title is public.
+    const session = await loadSessionDetail({ id: "", roles: [] }, id);
+    return {
+      title: `${session.title} · Okkhor`,
+      description: session.description,
+    };
+  } catch {
+    return { title: "Session · Okkhor" };
+  }
+}
+
 /** Resolves the session-detail copy (hero, config rows, RSVP island) for the active locale. */
 function buildLabels(locale: Locale): SessionDetailLabels {
   return {
@@ -34,6 +57,7 @@ function buildLabels(locale: Locale): SessionDetailLabels {
     location: t(locale, "library.session.location"),
     host: t(locale, "library.session.host"),
     hostFallback: t(locale, "library.session.hostFallback"),
+    goingLabel: t(locale, "library.session.going"),
     going: t(locale, "library.session.going.other"),
     on: t(locale, "library.session.on"),
     signInToRsvp: t(locale, "library.session.signInToRsvp"),
@@ -62,7 +86,7 @@ export default async function SessionPage({ params }: SessionPageProps) {
   // An anonymous visitor can never match a stored RSVP, so an empty id resolves no `callerRsvp`.
   const actor = viewer?.actor ?? { id: "", roles: [] };
 
-  const session = await getSessionDetail(actor, id).catch((error: unknown) => {
+  const session = await loadSessionDetail(actor, id).catch((error: unknown) => {
     if (error instanceof SessionError && error.code === "SESSION_NOT_FOUND") {
       notFound();
     }

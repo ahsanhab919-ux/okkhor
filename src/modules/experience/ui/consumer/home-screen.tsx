@@ -167,7 +167,7 @@ export function ConsumerHomeScreen({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {latestItems.slice(0, 6).map((item) => (
+              {latestItems.slice(0, 6).map((item, index) => (
                 <Link
                   key={item.id}
                   href={`/archive/${item.id}`}
@@ -178,6 +178,9 @@ export function ConsumerHomeScreen({
                       src={resolveResearchCover(item)}
                       alt={item.title}
                       fill
+                      // The first grid row sits above the fold, so its covers are the page's
+                      // Largest Contentful Paint; mark them `priority` so they are not lazy-loaded.
+                      priority={index < 2}
                       sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
                       className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />

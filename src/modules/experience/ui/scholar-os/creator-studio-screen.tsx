@@ -456,6 +456,7 @@ export function ScholarOsCreatorStudioScreen({
                   src={PREVIEW_COVER_SRC}
                   alt="Research Preview Cover"
                   fill
+                  priority
                   sizes="(max-width: 768px) 100vw, 460px"
                   className="object-cover"
                 />
