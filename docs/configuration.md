@@ -18,7 +18,7 @@
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
 16. Notification delivery (your password-reset code, and moderation/report/session outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
-17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2.
+17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2. `npm run dev:doppler` reaches R2 with no extra flags: the shared Doppler `dev` config carries QA-scoped R2 values (`MEDIA_OBJECT_DRIVER=r2`, bucket `okkhor-media-qa`, never the production `okkhor-media`).
 18. Set `SETTINGS_STORAGE_DRIVER=postgres` (the example default) for durable member account preferences (the `/settings` page); use `memory` only for non-durable local work.
 19. Set `FEEDBACK_STORAGE_DRIVER=postgres` (the example default) for durable member feedback submissions (the `/feedback` page); use `memory` only for non-durable local work.
 20. Set `CURRICULUM_STORAGE_DRIVER=postgres` (the example default) for durable curriculum units (the `/admin/curriculum` console); use `memory` only for non-durable local work.
@@ -26,6 +26,16 @@
 22. Set `VIDEO_STORAGE_DRIVER=postgres` (the example default) for durable video productions (the `/admin/video` studio); use `memory` only for non-durable local work.
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
 24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
+
+### Running with Doppler
+
+`doppler.yaml` pins the `okkhor` project's `dev` config, so `npm run dev:doppler` starts the dev
+server with the shared secrets injected. The launcher (`scripts/dev-doppler.mjs`) makes `.env.local`
+win: it loads the local file, seeds those values into the child environment, and asks Doppler to
+preserve exactly those keys (`--preserve-env`). Without this, `doppler run` injects the shared config
+*before* Next.js boots, and Next.js never overrides an already-set value from `.env.local` — so a
+blank shared secret would silently shadow the local one. `.env.local` therefore overrides Doppler
+key-by-key, and Doppler supplies every key the local file leaves out.
 
 ## Local Supabase stack (PostgreSQL, Auth, API)
 
@@ -105,6 +115,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - required for non-demo environments
 - signs access and refresh tokens
+
+### `ADMIN_TOTP_BYPASS`
+
+- development-only switch that skips the admin authenticator step-up: with a valid password an administrator is signed in directly, so a local session needs no paired device
+- honored only when `NODE_ENV` is not `production` (`isAdminTotpBypassEnabled`); production ignores it entirely, so a leaked local env file can never weaken a deployed instance
+- truthy values: `1`, `true`, `yes`, `on` (case-insensitive); anything else — or unset — keeps the mandatory factor
+- when it fires, the sign-in is audited as `totp_bypass` (after `password_ok`) so the trail records that no code was requested
+- the shared Doppler `dev` config sets it to `true`; `stg`/`prd` leave it blank
 
 ### `AUTH_STORAGE_DRIVER`
 
@@ -308,6 +326,20 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the public/CDN base URL when the bucket is fronted for public delivery
 - when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
+### `MEDIA_CDN_BASE_URL`
+
+- optional: the Cloudflare edge host that fronts the R2 bucket for **paid video** (e.g. `https://media.okkhor.io`)
+- set together with `MEDIA_CDN_TOKEN_SECRET` to have the HLS broker sign each variant/segment URI onto
+  the edge instead of the R2 S3 origin; a trailing slash is trimmed
+- unset (or set without the secret) falls back to direct presigned R2 GETs — the local/CI default
+- the host is added to the CSP `media-src`/`connect-src` allow-list so the player can fetch from it
+- the edge must validate the token before reading R2 — see [media-delivery-hardening.md](security/media-delivery-hardening.md)
+
+### `MEDIA_CDN_TOKEN_SECRET`
+
+- optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
+- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+
 ### `CSP_MODE`
 
 - controls the Content-Security-Policy the edge middleware attaches to every document response:
@@ -316,8 +348,8 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - default: `report-only`; any other value falls back to `report-only`
 - the policy is nonce-based (`script-src 'self' 'nonce-…' 'strict-dynamic'`) and reports violations
   to `POST /api/csp-report`
-- the media origins in the policy come from `R2_PUBLIC_BASE_URL` (plus the QA media host
-  `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
+- the media origins in the policy come from `R2_PUBLIC_BASE_URL` and `MEDIA_CDN_BASE_URL` (plus the QA
+  media host `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
 - promote to `enforce` only after `/api/csp-report` shows a clean report for the full navigation set
 
 ### `MEMBERSHIP_PAYMENT_PROVIDER`

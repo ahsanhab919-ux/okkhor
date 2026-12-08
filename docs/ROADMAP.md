@@ -148,7 +148,15 @@ From PRD §"Phase two and open decisions":
 - Membership price and term
 - Renewal policy
 - Payment provider (currently bKash; `sslcommerz` and `stripe` providers exist in code)
-- Playback hosting
+- **Playback hosting — decided 2026-12-08.** Paid HLS bytes are served from the private R2 bucket
+  through the Cloudflare edge (the `media.okkhor.io` R2 custom domain), never from the app or the raw
+  S3 origin. The app broker keeps the membership gate, the per-rendition authorization, and the
+  admitted-stream check, then signs each variant/segment URI with a short-lived HMAC token
+  (`MEDIA_CDN_BASE_URL` + `MEDIA_CDN_TOKEN_SECRET`); an edge Worker validates the token before reading
+  R2, so the CDN caches segments without ever serving them unauthenticated. With no CDN host
+  configured the broker falls back to direct presigned R2 GETs — the local/CI default, so the seam is
+  inert until the operator opts in. _Remaining operator step: stand up the edge token check and set
+  the two secrets — see `docs/security/media-delivery-hardening.md`._
 - Release cadence
 
 Optional expansions (not committed): audio editions, release emails, team seats, courses. The first

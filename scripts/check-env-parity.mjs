@@ -30,6 +30,9 @@ const optionalBlank = new Set([
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "NEXT_PUBLIC_CDN_BASE_URL",
+  "MEDIA_CDN_BASE_URL",
+  "MEDIA_CDN_TOKEN_SECRET",
+  "ADMIN_TOTP_BYPASS",
 ]);
 // provider → its required credential keys; shared with the GitHub drift check. A selected provider
 // whose credentials are blank passes a presence-only check but fails checkout with

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
-    "dev:doppler": "doppler run -- next dev --turbopack",
+    "dev:doppler": "node scripts/dev-doppler.mjs",
     "dev:webpack": "next dev",
     "build": "next build",
     "start": "node scripts/start-standalone.mjs",
