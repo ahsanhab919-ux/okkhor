@@ -5,6 +5,7 @@
 - Owners: `Engineering Lead`
 - Decision record: [ADR-012](../adr/ADR-012-adopt-locale-in-url-and-two-lane-cache-model.md)
 - Implementation plan (Phase 0): [2026-12-09-cacheable-public-surface-phase-0.md](../plans/2026-12-09-cacheable-public-surface-phase-0.md)
+- Implementation plan (Phase 1): [2026-12-09-locale-in-url-phase-1.md](../plans/2026-12-09-locale-in-url-phase-1.md)
 - Scope: the public read surface (HTML) and media delivery. The PostgreSQL read path is explicitly
   out of scope; a precomputed data layer is named as a possible later addition, not designed here.
 
