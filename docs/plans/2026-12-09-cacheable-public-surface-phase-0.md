@@ -829,13 +829,16 @@ constraints are load-bearing: they are why these are not tasks in this document.
 
 ### Phase 1 — Locale in the URL (still fully dynamic)
 
-- **W1.1 Locale path helpers.** `src/modules/experience/i18n/locale-path.ts`: `parseLocaleFromPath(pathname)`
-  and `localizePath(locale, path)`. Bite-sized and file-disjoint; the only Phase 1 piece that could be a
-  task here.
+- **W1.1 Locale path helpers — SHIPPED 2026-12-09.**
+  `src/modules/experience/i18n/locale-path.ts`: `parseLocaleFromPath(pathname)` and
+  `localizePath(locale, path)`, re-exported from the i18n barrel. Both are strict about case (a
+  non-canonical `/BN/archive` is a misspelling for the edge to canonicalize, not a second
+  representation of the resource), every locale is prefixed including `en` (§4.1), and
+  `localizePath` replaces rather than stacks an existing prefix so the language switch is idempotent.
 - **W1.2 Edge locale rewrite.** A `localeRewrite` filter that rewrites an unprefixed public path to the
-  default locale. **Touches `edge-filters.ts` and the catalog assertion in
-  `tests/unit/gateway/access-log-filter.test.ts`, both of which Task 3 above also edits — sequence this
-  after Task 3 to avoid the overlap.**
+  default locale, using `parseLocaleFromPath` / `localizePath` from W1.1. It touches
+  `edge-filters.ts` and the catalog assertion in `tests/unit/gateway/access-log-filter.test.ts`; Task 3
+  above has landed, so both files are free.
 - **W1.3 Route move.** Public pages move under `app/(site)/[locale]/…`. This is one atomic ~40-file
   change: the build is broken between any two split halves, so it cannot be decomposed file-disjointly.
 - **W1.4 Metadata.** `hreflang`, canonical, and the sitemap; `getLocaleFromParams` in `app/i18n.ts`.

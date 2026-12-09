@@ -10,6 +10,7 @@ export {
   normalizeLocale,
 } from "./locale";
 export type { Locale } from "./locale";
+export { localizePath, parseLocaleFromPath } from "./locale-path";
 export type { MessageKey } from "./messages/en";
 
 /** Optional interpolation values for a message with `{name}` placeholders. */
