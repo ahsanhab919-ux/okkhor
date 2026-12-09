@@ -2,8 +2,8 @@ import { screen } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
 
-import AdminConsoleEpisodesPage from "@/app/(okhor)/admin-console/episodes/page";
-import AdminConsoleLayout from "@/app/(okhor)/admin-console/layout";
+import AdminConsoleEpisodesPage from "@/app/(staff)/admin-console/episodes/page";
+import AdminConsoleLayout from "@/app/(staff)/admin-console/layout";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";

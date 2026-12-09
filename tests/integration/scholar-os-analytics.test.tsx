@@ -2,8 +2,8 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
 
-import AnalyticsScreenPage from "@/app/(okhor)/scholar-os/analytics/page";
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import AnalyticsScreenPage from "@/app/(staff)/scholar-os/analytics/page";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
 import { createContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";

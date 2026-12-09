@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 
-import AdminCommunityThreadPage from "@/app/admin/community/[id]/page";
-import AdminCommunityPage from "@/app/admin/community/page";
+import AdminCommunityThreadPage from "@/app/(staff)/admin/community/[id]/page";
+import AdminCommunityPage from "@/app/(staff)/admin/community/page";
 
 vi.mock("next/navigation", () => ({
   permanentRedirect: (url: string) => {

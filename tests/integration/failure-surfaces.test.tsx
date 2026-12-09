@@ -2,10 +2,10 @@ import React from "react";
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import OkhorLayout from "@/app/(okhor)/layout";
-import OkhorError from "@/app/(okhor)/error";
-import OkhorNotFound from "@/app/(okhor)/not-found";
-import RootNotFound from "@/app/not-found";
+import SiteLayout from "@/app/(site)/[locale]/layout";
+import OkhorError from "@/app/(site)/[locale]/error";
+import OkhorNotFound from "@/app/(site)/[locale]/not-found";
+import StaffNotFound from "@/app/(staff)/not-found";
 import {
   FailureCopyProvider,
   useFailureCopy,
@@ -30,6 +30,14 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+}));
+
+// The shell layout pulls the Stitch typefaces through the Next font loader, which only exists under
+// the Next compiler; stub it so the layout can be rendered in jsdom.
+vi.mock("next/font/google", () => ({
+  Manrope: () => ({ variable: "--font-manrope" }),
+  Inter: () => ({ variable: "--font-inter" }),
+  Hind_Siliguri: () => ({ variable: "--font-bangla-family" }),
 }));
 
 /** The same copy the shell layout resolves server-side — enough to drive the client boundary. */
@@ -108,26 +116,26 @@ describe("failure surfaces", () => {
     expect(screen.queryByRole("heading", { name: t("en", "failure.error.title") })).toBeNull();
   });
 
-  it("renders the root not-found in both locales", async () => {
-    await renderServer(RootNotFound());
+  it("renders the staff not-found with its fixed English copy", async () => {
+    await renderServer(StaffNotFound());
 
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: t("en", "failure.notFound.title") }),
+      screen.getByText("That staff page does not exist. Return to the console to continue."),
     ).toBeInTheDocument();
-
-    cookieState.locale = "bn";
-
-    await renderServer(RootNotFound());
-
-    expect(
-      screen.getByRole("heading", { name: t("bn", "failure.notFound.title") }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the console" })).toHaveAttribute(
+      "href",
+      "/admin-console",
+    );
   });
 
   it("provides localized failure copy and hosts the brand sting on every shell destination (J4)", async () => {
-    cookieState.locale = "bn";
-
-    await renderServer(OkhorLayout({ children: <FailureCopyProbe /> }));
+    await renderServer(
+      SiteLayout({
+        children: <FailureCopyProbe />,
+        params: Promise.resolve({ locale: "bn" }),
+      }),
+    );
 
     // The layout resolves the localized failure copy and hands it to the client boundary.
     expect(screen.getByText(t("bn", "failure.error.title"))).toBeInTheDocument();

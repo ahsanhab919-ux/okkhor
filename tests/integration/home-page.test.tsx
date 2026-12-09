@@ -2,7 +2,7 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import RootArchiveHomePage from "@/app/(okhor)/page";
+import RootArchiveHomePage from "@/app/(site)/[locale]/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
@@ -69,7 +69,7 @@ describe("RootArchiveHomePage (/)", () => {
       updatedAt: draft.updatedAt,
     });
 
-    await renderServer(RootArchiveHomePage());
+    await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getAllByText(/The Quantum Revolution in Bengali Computation/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Sign In/i })).toHaveAttribute("href", "/auth?next=%2Fhome");
@@ -87,6 +87,8 @@ describe("RootArchiveHomePage (/)", () => {
     });
     state.accessToken = member.tokens.accessToken;
 
-    await expect(RootArchiveHomePage()).rejects.toThrow("NEXT_REDIRECT:/home");
+    await expect(
+      RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/en/home");
   });
 });

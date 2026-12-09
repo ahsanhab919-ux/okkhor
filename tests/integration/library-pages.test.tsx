@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import LibraryPage from "@/app/(okhor)/library/page";
+import LibraryPage from "@/app/(site)/[locale]/library/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -107,7 +107,7 @@ describe("library pages", () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
     await saveItem({ id: userId, roles: ["learner"] }, { itemId: "a" });
 
-    await renderServer(LibraryPage());
+    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: /My Library/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/a");
@@ -116,7 +116,7 @@ describe("library pages", () => {
   it("shows an empty state when nothing is saved", async () => {
     await signInAs();
 
-    await renderServer(LibraryPage());
+    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByText(/Nothing saved yet/i)).toBeInTheDocument();
   });

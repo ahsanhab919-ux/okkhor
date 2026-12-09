@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 
 import { LOCALE_COOKIE, isLocale, type Locale } from "@/src/modules/experience/i18n";
@@ -27,6 +26,6 @@ export async function setLocaleAction(locale: Locale): Promise<void> {
     secure: process.env.NODE_ENV === "production",
   });
 
-  // Re-render the whole tree so the new locale's chrome and page copy resolve server-side.
-  revalidatePath("/", "layout");
+  // The locale is in the URL now, so switching language is a navigation, not an invalidation.
+  // The old revalidatePath("/", "layout") purged the whole site for one member's toggle; it is gone.
 }

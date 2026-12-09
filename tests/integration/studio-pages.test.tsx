@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import StudioLayout from "@/app/(okhor)/studio/layout";
-import StudioPage from "@/app/(okhor)/studio/page";
+import StudioLayout from "@/app/(staff)/studio/layout";
+import StudioPage from "@/app/(staff)/studio/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,

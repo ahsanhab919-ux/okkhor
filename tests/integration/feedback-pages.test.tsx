@@ -4,8 +4,8 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import FeedbackLayout from "@/app/(okhor)/feedback/layout";
-import FeedbackPage from "@/app/(okhor)/feedback/page";
+import FeedbackLayout from "@/app/(site)/[locale]/feedback/layout";
+import FeedbackPage from "@/app/(site)/[locale]/feedback/page";
 import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -95,13 +95,20 @@ describe("feedback pages", () => {
   });
 
   it("redirects an anonymous visitor to sign-in", async () => {
-    await expect(FeedbackPage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=/feedback");
+    await expect(FeedbackPage({ params: Promise.resolve({ locale: "en" }) })).rejects.toThrow(
+      "NEXT_REDIRECT:/auth?next=/feedback",
+    );
   });
 
   it("renders the feedback page inside the okhor consumer shell", async () => {
     await signInAs();
 
-    await renderServer(FeedbackLayout({ children: <p>Feedback body</p> }));
+    await renderServer(
+      FeedbackLayout({
+        children: <p>Feedback body</p>,
+        params: Promise.resolve({ locale: "en" }),
+      }),
+    );
 
     expect(await screen.findByText("Feedback body")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
@@ -110,7 +117,7 @@ describe("feedback pages", () => {
   it("renders the share-your-thoughts form with the member's email prefilled", async () => {
     await signInAs();
 
-    await renderServer(FeedbackPage());
+    await renderServer(FeedbackPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Share Your Thoughts" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Feedback category/i)).toHaveValue("general");
@@ -123,7 +130,7 @@ describe("feedback pages", () => {
 
     cookieState.locale = "bn";
 
-    await renderServer(FeedbackPage());
+    await renderServer(FeedbackPage({ params: Promise.resolve({ locale: "bn" }) }));
 
     expect(
       screen.getByRole("heading", { name: t("bn", "settings.feedback.title") }),
@@ -134,7 +141,7 @@ describe("feedback pages", () => {
   it("points the help cards at real routes", async () => {
     await signInAs();
 
-    await renderServer(FeedbackPage());
+    await renderServer(FeedbackPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("link", { name: /Visit the community/i })).toHaveAttribute("href", "/community");
     expect(screen.getByRole("link", { name: /Browse the archive/i })).toHaveAttribute("href", "/archive");

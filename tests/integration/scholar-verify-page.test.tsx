@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import ScholarVerifyPage from "@/app/(okhor)/scholar-verify/page";
+import ScholarVerifyPage from "@/app/(site)/[locale]/scholar-verify/page";
 import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
@@ -104,7 +104,7 @@ describe("ScholarVerifyPage", () => {
   it("renders the credentials form for a signed-in applicant with no application yet", async () => {
     await signInAs(["learner"]);
 
-    await renderServer(ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByText(/Provide verifiable evidence of academic and professional authority/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("ScholarVerifyPage", () => {
 
     cookieState.locale = "bn";
 
-    await renderServer(ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "bn" }) }));
 
     expect(
       await screen.findByRole("heading", { name: t("bn", "identity.scholarVerify.title") }),
@@ -130,7 +130,7 @@ describe("ScholarVerifyPage", () => {
   it("offers the review queue to an admin", async () => {
     await signInAs(["admin"]);
 
-    await renderServer(ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByRole("link", { name: /Open the review queue/i })).toHaveAttribute(
       "href",
@@ -141,7 +141,7 @@ describe("ScholarVerifyPage", () => {
   it("shows the Faculty Privileges card beside the application form", async () => {
     await signInAs(["learner"]);
 
-    await renderServer(ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByRole("heading", { name: /Faculty Privileges/i })).toBeInTheDocument();
     expect(screen.getByText(/Publishing Rights/i)).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("ScholarVerifyPage", () => {
     const created = await createMyApplication(actor, COMPLETE_INPUT);
     await saveMyApplication(actor, { status: "submitted", updatedAt: created.updatedAt });
 
-    await renderServer(ScholarVerifyPage());
+    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByRole("heading", { name: /Application submitted/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Submit for Review/i })).toBeNull();

@@ -93,7 +93,7 @@ from `app/layout.tsx` (`metadata.openGraph` / `metadata.twitter`).
 
 ## 3. Colour variants (`D5`)
 
-Values come from `app/(okhor)/theme.css` — the `--okkhor-*` token set. **No hand-picked hexes.**
+Values come from `app/theme.css` — the `--okkhor-*` token set. **No hand-picked hexes.**
 
 | Variant | File(s) | Fill | Use |
 |---|---|---|---|
@@ -318,7 +318,7 @@ Every cue carries `align:center position:50% line:88%`; the reference VTTs demon
 - Split a sentence at clause boundaries, never mid-word; a cue never spans a cut.
 - No speaker labels inside a cue — attribution is a lower-third (`C4`), not a caption.
 
-**In-app rendering.** The style lives once in [`app/(okhor)/theme.css`](../../app/(okhor)/theme.css)
+**In-app rendering.** The style lives once in [`app/theme.css`](../../app/theme.css)
 via `video::cue`, so the player matches this guide without per-episode CSS, and the picture never
 carries a burned-in line.
 
@@ -360,7 +360,7 @@ export — never trust a preview that hides the platform chrome.
 ## 13. Loading animation (`M8`)
 
 The brand's waiting state is **one ring**, defined once. The canonical source is the CSS in
-[`app/(okhor)/theme.css`](../../app/(okhor)/theme.css) (`.okkhor-buffer-ring` — the S1 buffering
+[`app/theme.css`](../../app/theme.css) (`.okkhor-buffer-ring` — the S1 buffering
 state); the same ring ships as a portable SVG for video and marketing contexts.
 
 | Property | Value |

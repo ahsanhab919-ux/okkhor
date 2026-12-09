@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import CreatorStudioScreenPage from "@/app/(okhor)/scholar-os/creator-studio/page";
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import CreatorStudioScreenPage from "@/app/(staff)/scholar-os/creator-studio/page";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";

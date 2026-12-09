@@ -2,10 +2,10 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AdminConsoleAiPage from "@/app/(okhor)/admin-console/ai/page";
-import AdminConsoleCurriculumPage from "@/app/(okhor)/admin-console/curriculum/page";
-import AdminConsoleMembershipPaymentsPage from "@/app/(okhor)/admin-console/membership-payments/page";
-import AdminConsoleVideoPage from "@/app/(okhor)/admin-console/video/page";
+import AdminConsoleAiPage from "@/app/(staff)/admin-console/ai/page";
+import AdminConsoleCurriculumPage from "@/app/(staff)/admin-console/curriculum/page";
+import AdminConsoleMembershipPaymentsPage from "@/app/(staff)/admin-console/membership-payments/page";
+import AdminConsoleVideoPage from "@/app/(staff)/admin-console/video/page";
 import { createCurriculumUnit } from "@/src/modules/curriculum/application/curriculum-service";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";

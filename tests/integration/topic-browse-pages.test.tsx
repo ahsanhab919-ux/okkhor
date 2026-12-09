@@ -4,11 +4,11 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import CategoryBrowsePage from "@/app/(okhor)/categories/[category]/page";
-import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
-import ContentDetailPage from "@/app/(okhor)/content/[id]/page";
-import TagBrowsePage from "@/app/(okhor)/tags/[tag]/page";
-import TopicsPage from "@/app/(okhor)/topics/page";
+import CategoryBrowsePage from "@/app/(site)/[locale]/categories/[category]/page";
+import CommunityThreadPage from "@/app/(site)/[locale]/community/[id]/page";
+import ContentDetailPage from "@/app/(site)/[locale]/content/[id]/page";
+import TagBrowsePage from "@/app/(site)/[locale]/tags/[tag]/page";
+import TopicsPage from "@/app/(site)/[locale]/topics/page";
 import type { ModerationState } from "@/src/modules/community/domain/community-types";
 import {
   getMemoryCommunityRepository,
@@ -115,7 +115,7 @@ describe("topic browse pages", () => {
     await content.createItem(publishedItem({ id: "b", tags: ["ai"] }));
     await seedThread("t1", "General");
 
-    await renderServer(TopicsPage());
+    await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Topics" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
@@ -135,7 +135,7 @@ describe("topic browse pages", () => {
     await seedThread("t2", "General");
     await seedThread("t3", "History");
 
-    await renderServer(TopicsPage());
+    await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("href", "/categories/General");
     expect(screen.getByText("2 threads")).toBeInTheDocument();
@@ -145,12 +145,12 @@ describe("topic browse pages", () => {
   it("lists published research for a tag and shows an empty state otherwise", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a", tags: ["climate"] }));
 
-    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "climate" }) }));
+    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "climate", locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "climate" })).toBeInTheDocument();
     expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
 
-    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "missing" }) }));
+    await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "missing", locale: "en" }) }));
 
     expect(screen.getByText(/No published research carries the "missing" tag yet/i)).toBeInTheDocument();
   });
@@ -159,13 +159,17 @@ describe("topic browse pages", () => {
     await seedThread("t1", "General", "Visible thread");
     await seedThread("t2", "General", "Hidden thread", "hidden");
 
-    await renderServer(CategoryBrowsePage({ params: Promise.resolve({ category: "General" }) }));
+    await renderServer(
+      CategoryBrowsePage({ params: Promise.resolve({ category: "General", locale: "en" }) }),
+    );
 
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Visible thread" })).toHaveAttribute("href", "/community/t1");
     expect(screen.queryByText("Hidden thread")).not.toBeInTheDocument();
 
-    await renderServer(CategoryBrowsePage({ params: Promise.resolve({ category: "missing" }) }));
+    await renderServer(
+      CategoryBrowsePage({ params: Promise.resolve({ category: "missing", locale: "en" }) }),
+    );
 
     expect(screen.getByText(/No visible discussions in the "missing" category yet/i)).toBeInTheDocument();
   });
@@ -173,14 +177,14 @@ describe("topic browse pages", () => {
   it("links tags on the content detail page and the category on the thread page", async () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a", tags: ["climate", "ai"] }));
 
-    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a" }) }));
+    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a", locale: "en" }) }));
 
     expect(screen.getByRole("link", { name: "climate" })).toHaveAttribute("href", "/tags/climate");
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
 
     await seedThread("t1", "History of Science");
 
-    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1", locale: "en" }) }));
 
     expect(screen.getByRole("link", { name: "History of Science" })).toHaveAttribute(
       "href",

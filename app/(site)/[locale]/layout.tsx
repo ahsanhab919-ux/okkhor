@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
+import type { ReactNode } from "react";
+
+import { t } from "@/src/modules/experience/i18n";
+import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sign-in-sting";
+import { resolveCdnAssetUrl } from "@/src/modules/experience/ui/consumer/cover-art";
+import { FailureCopyProvider } from "@/src/modules/experience/ui/consumer/failure-copy";
+import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
+
+import { getLocaleFromParams } from "../../i18n";
+
+import "../../theme.css";
+
+// Stitch design system typography: Manrope for headlines, Inter for body/label, Hind Siliguri for Bangla.
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali"],
+  weight: ["300", "400", "600"],
+  variable: "--font-bangla-family",
+  display: "swap",
+});
+
+const siteDescription =
+  "Bangla-first research learning platform with scholar onboarding, community discussion, and premium archive discovery.";
+
+// Icons, favicon, and the manifest are wired by the Next.js file conventions (app/icon.svg,
+// app/icon.png, app/apple-icon.png, app/favicon.ico, app/manifest.ts), so only the Open Graph /
+// Twitter card needs an explicit declaration; `metadataBase` resolves its relative image URL.
+const ogImageUrl = resolveCdnAssetUrl("/brand/og-default.png");
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  title: "Okkhor | Learn Create Impact",
+  description: siteDescription,
+  applicationName: "Okkhor",
+  openGraph: {
+    type: "website",
+    siteName: "Okkhor",
+    title: "Okkhor | Learn Create Impact",
+    description: siteDescription,
+    images: [
+      {
+        url: ogImageUrl,
+        width: 1200,
+        height: 630,
+        alt: "Okkhor — Learn Create Impact",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Okkhor | Learn Create Impact",
+    description: siteDescription,
+    images: [ogImageUrl],
+  },
+};
+
+/**
+ * The public root layout (`cacheable-public-surface.md` §7.1). `<html>` is only valid in a root
+ * layout and the root must know the locale, so the locale comes from the path parameter — never a
+ * cookie — which is what makes every public response byte-identical per (path, locale) pair.
+ *
+ * This route group is also the only place Tailwind 4 is loaded: `theme.css` imports `tailwindcss`
+ * (theme + preflight + utilities), so the reset is scoped to the shell subtree.
+ */
+export default async function SiteLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const locale = await getLocaleFromParams(params);
+
+  const failureCopy = {
+    notFoundEyebrow: t(locale, "failure.notFound.eyebrow"),
+    notFoundTitle: t(locale, "failure.notFound.title"),
+    notFoundLead: t(locale, "failure.notFound.lead"),
+    notFoundWatch: t(locale, "failure.notFound.watch"),
+    notFoundHome: t(locale, "failure.notFound.home"),
+    errorEyebrow: t(locale, "failure.error.eyebrow"),
+    errorTitle: t(locale, "failure.error.title"),
+    errorLead: t(locale, "failure.error.lead"),
+    errorRetry: t(locale, "failure.error.retry"),
+    errorWatch: t(locale, "failure.error.watch"),
+  };
+
+  return (
+    <html
+      className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
+      data-scroll-behavior="smooth"
+      lang={locale}
+    >
+      <body>
+        {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font -- next/font has no Material Symbols entry, so the stylesheet is linked directly; that rule only targets a Pages Router _document.js. */}
+        <link
+          rel="stylesheet"
+          precedence="default"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        />
+        <FailureCopyProvider copy={failureCopy}>
+          <div className="okhor-shell-root min-h-screen font-body antialiased">
+            <ServiceWorkerRegistrar />
+            {children}
+            <BrandSignInSting
+              skipLabel={t(locale, "brand.stingSkip")}
+              tagline={t(locale, "brand.tagline")}
+            />
+          </div>
+        </FailureCopyProvider>
+      </body>
+    </html>
+  );
+}

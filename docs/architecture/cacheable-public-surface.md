@@ -436,9 +436,9 @@ load-bearing.
 - [media-ingestion-slice.md](media-ingestion-slice.md) — object storage and asset tagging, the basis
   for the media delivery model
 - [system-overview.md](system-overview.md) — runtime topology and request lifecycle
-- `app/i18n.ts`, `app/layout.tsx`, `app/(okhor)/layout.tsx` — the locale reads that make every route
+- `app/i18n.ts`, `app/layout.tsx`, `app/(site)/[locale]/layout.tsx` — the locale reads that make every route
   dynamic
-- `app/(okhor)/consumer-shell-server.tsx` — the personalized chrome that must be split
+- `app/consumer-shell-server.tsx` — the personalized chrome that must be split
 - `app/locale-actions.ts` — the site-wide `revalidatePath` that this design removes
 - `app/settings-session.ts`, `app/library-session.ts`, `app/viewer-access.ts` — the optional-viewer
   helpers that read the session cookie

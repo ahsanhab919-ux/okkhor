@@ -2,7 +2,7 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AdminConsoleContentDetailPage from "@/app/(okhor)/admin-console/content/[id]/page";
+import AdminConsoleContentDetailPage from "@/app/(staff)/admin-console/content/[id]/page";
 import type { ResearchItem, ResearchItemStatus } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,

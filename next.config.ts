@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
+  // Two root layouts (app/(site)/[locale] and app/(staff)) mean there is no single app/not-found.tsx
+  // above every route; the unmatched-path case is app/global-not-found.tsx (cacheable-public-surface
+  // §7.1). Without this flag the build has no root layout for /_not-found and fails in next-app-loader.
+  experimental: { globalNotFound: true },
   images: {
     // Negotiate AVIF then WebP, and derive the `srcset` widths from the slots the covers render
     // into (the catalog cover is 245×153 CSS px, so 490 is its 2×-DPR need). See

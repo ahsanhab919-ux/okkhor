@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
 import {
   SCHOLAR_OS_SCREENS,
   SCHOLAR_OS_SCREEN_ICONS,

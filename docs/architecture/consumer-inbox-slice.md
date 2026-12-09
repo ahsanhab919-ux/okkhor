@@ -75,9 +75,9 @@ Acceptance criteria:
 **In scope**
 
 - The ported island: `src/modules/experience/ui/consumer/notification-center-screen.tsx`.
-- The composition-root helpers: `app/(okhor)/inbox/inbox-copy.ts` (`toInboxItems` +
+- The composition-root helpers: `app/(site)/[locale]/inbox/inbox-copy.ts` (`toInboxItems` +
   `inboxLabels`).
-- The real server page: `app/(okhor)/inbox/page.tsx`.
+- The real server page: `app/(site)/[locale]/inbox/page.tsx`.
 - The shell change: the consumer shell's bell `href` moves from `/notifications` to `/inbox`.
 - The `library.inbox.*` copy (13 keys) in both catalogs (`messages/en/library.ts`,
   `messages/bn/library.ts`).
@@ -110,7 +110,7 @@ No domain, persistence, or API change. The slice adds **UI vocabulary only**, in
 - `ConsumerInboxLabels` — the serializable copy the composition root hands the island (title,
   status, mark-all, marking, error, unread-dot, the three group headings, and the empty state).
 
-`app/(okhor)/inbox/inbox-copy.ts` maps a stored `Notification` to a `ConsumerInboxItem`: it derives
+`app/(site)/[locale]/inbox/inbox-copy.ts` maps a stored `Notification` to a `ConsumerInboxItem`: it derives
 the `group` from `createdAt`, the `icon`/`accent` from the notification `type` (`TYPE_ART`), and a
 locale-formatted `timestamp` (`Intl.DateTimeFormat` over `en-US`/`bn-BD`).
 
@@ -126,7 +126,7 @@ Both are sent with `credentials: "include"`. The page reads the inbox through th
 
 ## 7. Authorization Model
 
-Unchanged from the consumer port: `app/(okhor)/inbox/page.tsx` resolves the viewer with
+Unchanged from the consumer port: `app/(site)/[locale]/inbox/page.tsx` resolves the viewer with
 `getSettingsViewer()` server-side and redirects an anonymous visitor to `/auth?next=%2Finbox`. The
 inbox read is owner-scoped (`listNotifications(actor)`), and both writes are owner-scoped in the
 `notifications` module — a row belonging to another member is a `NOTIFICATION_NOT_FOUND` (404), so
@@ -137,7 +137,7 @@ the endpoints are not an existence oracle (`notifications-slice.md` §6, §7).
 - **The island** lives in `src/modules/experience/ui/consumer/**` — a `ui` slice of the existing
   `experience` module, respecting `ADR-001`. It imports nothing server-only (no `node:*`, no
   repository, no catalog).
-- **The composition root** stays in `app/(okhor)/inbox/**`: the page resolves the viewer, the inbox,
+- **The composition root** stays in `app/(site)/[locale]/inbox/**`: the page resolves the viewer, the inbox,
   and the locale, and hands the island plain strings (`ADR-002`).
 - It reuses the pre-existing `resolveNotificationCopy` (`app/notification-copy.ts`, relocated from
   the retired `/notifications` route dir in the legacy-Stitch consolidation), so the
@@ -201,8 +201,8 @@ The full gate (the Definition of Done):
 
 1. Add the 13 `library.inbox.*` keys to both catalogs (the English catalog derives `MessageKey`).
 2. Port the island (`notification-center-screen.tsx`) and export it from the consumer barrel.
-3. Add `toInboxItems` + `inboxLabels` in `app/(okhor)/inbox/inbox-copy.ts`.
-4. Add the real server page `app/(okhor)/inbox/page.tsx`.
+3. Add `toInboxItems` + `inboxLabels` in `app/(site)/[locale]/inbox/inbox-copy.ts`.
+4. Add the real server page `app/(site)/[locale]/inbox/page.tsx`.
 5. Repoint the consumer shell's bell to `/inbox`.
 6. Add the integration test.
 7. Update the client-inventory doc and the architecture index.

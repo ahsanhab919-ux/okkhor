@@ -2,10 +2,10 @@ import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import ArchiveEpisodeDetailPage from "@/app/(okhor)/archive/[id]/page";
-import EpisodesPage from "@/app/(okhor)/archive/page";
-import HomeScreenPage from "@/app/(okhor)/home/page";
-import ScholarsDirectoryPage from "@/app/(okhor)/scholars/page";
+import ArchiveEpisodeDetailPage from "@/app/(site)/[locale]/archive/[id]/page";
+import EpisodesPage from "@/app/(site)/[locale]/archive/page";
+import HomeScreenPage from "@/app/(site)/[locale]/home/page";
+import ScholarsDirectoryPage from "@/app/(site)/[locale]/scholars/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import {
@@ -85,14 +85,14 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 1. Public All Episodes
     state.pathname = "/archive";
-    const archiveRender = await renderServer(EpisodesPage({}));
+    const archiveRender = await renderServer(EpisodesPage({ params: Promise.resolve({ locale: "en" }) }));
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     archiveRender.unmount();
 
     // 2. Public title page — video-first, with the bilingual copy behind the tabs
     state.pathname = `/archive/${item.id}`;
     const detailRender = await renderServer(
-      ArchiveEpisodeDetailPage({ params: Promise.resolve({ id: item.id }) }),
+      ArchiveEpisodeDetailPage({ params: Promise.resolve({ id: item.id, locale: "en" }) }),
     );
     expect(screen.getByRole("heading", { name: "Monsoon Sediment Stratigraphy" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Paper" }));
@@ -101,7 +101,9 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 3. Public Scholars Directory
     state.pathname = "/scholars";
-    const scholarsRender = await renderServer(ScholarsDirectoryPage());
+    const scholarsRender = await renderServer(
+      ScholarsDirectoryPage({ params: Promise.resolve({ locale: "en" }) }),
+    );
     expect(screen.getByText("Scholars & Experts Directory")).toBeInTheDocument();
     expect(screen.getByText("Prof. Nabila Chowdhury")).toBeInTheDocument();
     expect(screen.getByText("1 published monographs")).toBeInTheDocument();
@@ -110,7 +112,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     // 4. Authenticated Learner Home
     state.accessToken = admin.tokens.accessToken;
     state.pathname = "/home";
-    await renderServer(HomeScreenPage());
+    await renderServer(HomeScreenPage({ params: Promise.resolve({ locale: "en" }) }));
     expect(screen.getByText("Welcome back, Prof. Nabila Chowdhury")).toBeInTheDocument();
   });
 
@@ -181,7 +183,10 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     // 1. A search query returns only the matching monograph, rendered server-side. The term lives
     // in the abstract (not the title) so the title still renders as one text node.
     const searchRender = await renderServer(
-      EpisodesPage({ searchParams: Promise.resolve({ q: "intercalation" }) }),
+      EpisodesPage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ q: "intercalation" }),
+      }),
     );
     expect(screen.getAllByText("Quantum Battery Chemistry").length).toBeGreaterThan(0);
     expect(screen.queryByText("Monsoon Sediment Stratigraphy")).toBeNull();
@@ -189,7 +194,10 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 2. A tag filter returns only the monograph carrying that tag.
     const tagRender = await renderServer(
-      EpisodesPage({ searchParams: Promise.resolve({ tag: "energy" }) }),
+      EpisodesPage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ tag: "energy" }),
+      }),
     );
     expect(screen.getAllByText("Quantum Battery Chemistry").length).toBeGreaterThan(0);
     expect(screen.queryByText("Monsoon Sediment Stratigraphy")).toBeNull();
@@ -197,7 +205,10 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 3. A discipline filter follows the item's real published episode.
     const disciplineRender = await renderServer(
-      EpisodesPage({ searchParams: Promise.resolve({ discipline: "geology" }) }),
+      EpisodesPage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ discipline: "geology" }),
+      }),
     );
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     expect(screen.queryByText("Quantum Battery Chemistry")).toBeNull();
@@ -205,7 +216,10 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
 
     // 4. A sort change is a fresh server render over the whole (server-returned) page.
     const sortRender = await renderServer(
-      EpisodesPage({ searchParams: Promise.resolve({ sort: "title" }) }),
+      EpisodesPage({
+        params: Promise.resolve({ locale: "en" }),
+        searchParams: Promise.resolve({ sort: "title" }),
+      }),
     );
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Quantum Battery Chemistry").length).toBeGreaterThan(0);

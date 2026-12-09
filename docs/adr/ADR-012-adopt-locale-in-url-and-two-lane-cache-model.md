@@ -19,33 +19,33 @@ Four independent request-time triggers are in play. They are listed in the order
 surface each one covers:
 
 1. **The locale cookie, read in two layouts.** `app/layout.tsx` awaits `getLocale()` to emit
-   `<html lang={locale}>`; `app/(okhor)/layout.tsx` awaits it to build the failure-copy labels; and
+   `<html lang={locale}>`; `app/(site)/[locale]/layout.tsx` awaits it to build the failure-copy labels; and
    `app/i18n.ts`'s `getLocale()` calls `cookies()`. A `cookies()` read anywhere in a layout opts that
    layout's **entire segment** into request-time rendering, and dynamic children propagate dynamic-ness
    upward. One cookie read in the root layout therefore makes every route in the app dynamic by
    construction.
-2. **The personalized consumer chrome.** `app/(okhor)/consumer-shell-server.tsx` calls
+2. **The personalized consumer chrome.** `app/consumer-shell-server.tsx` calls
    `getSettingsViewer()` (which reads the access-token cookie in `app/settings-session.ts`) and
    `getLocale()`, then passes the viewer's name/initials/roles, the unread count, the membership plan
    label, and the theme into `OkkhorConsumerShell`. Every consumer-facing page in the archive renders
    through this wrapper, so the **chrome itself is personalized** and cannot be cached as written.
 3. **Per-page optional viewers.** Individual pages resolve an optional viewer to vary a control:
-   `app/(okhor)/content/[id]/page.tsx` calls `getLibraryViewer()` for the Save/Saved state and the
-   sign-in affordance; `app/(okhor)/archive/[id]/page.tsx` calls `getSettingsViewer()` plus watch
-   progress, playback access, and device allowance; `app/(okhor)/topics/page.tsx` calls
+   `app/(site)/[locale]/content/[id]/page.tsx` calls `getLibraryViewer()` for the Save/Saved state and the
+   sign-in affordance; `app/(site)/[locale]/archive/[id]/page.tsx` calls `getSettingsViewer()` plus watch
+   progress, playback access, and device allowance; `app/(site)/[locale]/topics/page.tsx` calls
    `getCommunityViewer()` to decide whether the members-only category half renders;
-   `app/(okhor)/page.tsx` calls `getSettingsViewer()` and redirects a signed-in visitor to `/home`;
-   `app/(okhor)/u/[id]/page.tsx` calls `getProfileViewer()`.
-4. **`searchParams` in the list pages.** `app/(okhor)/archive/page.tsx` reads `?tag`/`?cursor`;
-   `app/(okhor)/learning/page.tsx` reads `?level`; `app/(okhor)/search/page.tsx` is query-driven by
-   definition; `app/(okhor)/community/page.tsx` reads `?sort`/`?saved`. Reading `searchParams` is an
+   `app/(site)/[locale]/page.tsx` calls `getSettingsViewer()` and redirects a signed-in visitor to `/home`;
+   `app/(site)/[locale]/u/[id]/page.tsx` calls `getProfileViewer()`.
+4. **`searchParams` in the list pages.** `app/(site)/[locale]/archive/page.tsx` reads `?tag`/`?cursor`;
+   `app/(site)/[locale]/learning/page.tsx` reads `?level`; `app/(site)/[locale]/search/page.tsx` is query-driven by
+   definition; `app/(site)/[locale]/community/page.tsx` reads `?sort`/`?saved`. Reading `searchParams` is an
    independent dynamic switch — it forces request-time rendering even when no cookie is involved.
 
 The consequence is that the platform's largest and most anonymous surface — the archive — pays a full
 server render with live database round-trips on every visit, and nothing is cacheable anywhere in the
 stack: not at build time, not at the origin, and not at Cloudflare, because the response varies on
 cookies the edge cannot read. The `export const dynamic = "force-dynamic"` declarations on 71 route
-files (65 of them `(okhor)` routes) are redundant confirmation of this, not the cause.
+files (65 of them `(site)`/`(staff)` routes) are redundant confirmation of this, not the cause.
 
 The locale mechanism itself is not a mistake. `bangla-localization-slice.md` §13.4 (O1) deliberately
 chose a **request-scoped cookie** over a member preference to avoid a migration, and that choice is
@@ -433,9 +433,9 @@ change and is the only phase that should be rolled out behind a toggle if traffi
   survive the static/private split
 - `app/layout.tsx` — root layout; awaits `getLocale()`, forcing dynamic rendering and emitting
   `<html lang>`
-- `app/(okhor)/layout.tsx` — shell layout; the second locale cookie read
+- `app/(site)/[locale]/layout.tsx` — shell layout; the second locale cookie read
 - `app/i18n.ts` — `getLocale()`, the single helper this decision re-points
-- `app/(okhor)/consumer-shell-server.tsx` — the personalized chrome that must be split
+- `app/consumer-shell-server.tsx` — the personalized chrome that must be split
 - `app/settings-session.ts`, `app/library-session.ts`, `app/viewer-access.ts` — the optional-viewer
   helpers that read the session cookie
 - `src/modules/experience/i18n/locale.ts` — `LOCALES`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`

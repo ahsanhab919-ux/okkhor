@@ -2,7 +2,7 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AdminConsoleScholarDetailPage from "@/app/(okhor)/admin-console/scholars/[id]/page";
+import AdminConsoleScholarDetailPage from "@/app/(staff)/admin-console/scholars/[id]/page";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import type {

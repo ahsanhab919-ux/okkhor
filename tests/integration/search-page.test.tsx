@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import SearchPage from "@/app/(okhor)/search/page";
+import SearchPage from "@/app/(site)/[locale]/search/page";
 import { getMemoryCommunityRepository, resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { t } from "@/src/modules/experience/i18n";
@@ -78,7 +78,9 @@ describe("search pages", () => {
   it("renders unified hits linking to research and community detail pages", async () => {
     await seed();
 
-    await renderServer(SearchPage({ searchParams: Promise.resolve({ q: "climate" }) }));
+    await renderServer(
+      SearchPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({ q: "climate" }) }),
+    );
 
     expect(screen.getByRole("link", { name: /Climate adaptation in Bengal/i })).toHaveAttribute("href", "/content/i1");
     expect(screen.getByRole("link", { name: /Policy debate/i })).toHaveAttribute("href", "/community/t1");
@@ -86,14 +88,18 @@ describe("search pages", () => {
   });
 
   it("reflects the current query in the form and shows an empty state", async () => {
-    await renderServer(SearchPage({ searchParams: Promise.resolve({ q: "lothal" }) }));
+    await renderServer(
+      SearchPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({ q: "lothal" }) }),
+    );
 
     expect(screen.getByLabelText(/^Query$/i)).toHaveValue("lothal");
     expect(screen.getByText(/No results matched your search/i)).toBeInTheDocument();
   });
 
   it("prompts for a query before searching", async () => {
-    await renderServer(SearchPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(
+      SearchPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
 
     expect(screen.getByText(/Enter a query to search/i)).toBeInTheDocument();
   });

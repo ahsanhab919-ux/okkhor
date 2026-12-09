@@ -2,9 +2,9 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AccountProfilePage from "@/app/(okhor)/account/profile/page";
-import AccountSecurityPage from "@/app/(okhor)/account/security/page";
-import MemberProfilePage from "@/app/(okhor)/u/[id]/page";
+import AccountProfilePage from "@/app/(site)/[locale]/account/profile/page";
+import AccountSecurityPage from "@/app/(site)/[locale]/account/security/page";
+import MemberProfilePage from "@/app/(site)/[locale]/u/[id]/page";
 import { renderServer } from "@/tests/support/render-server";
 import {
   getMemoryCommunityRepository,
@@ -106,7 +106,9 @@ describe("member profile pages", () => {
   });
 
   it("redirects an anonymous visitor from the owner profile to sign-in", async () => {
-    await expect(AccountProfilePage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=%2Faccount%2Fprofile");
+    await expect(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) })).rejects.toThrow(
+      "NEXT_REDIRECT:/auth?next=%2Faccount%2Fprofile",
+    );
   });
 
   it("shows the owner their hero, stats, editor, items, and threads — but no contact forms", async () => {
@@ -129,7 +131,7 @@ describe("member profile pages", () => {
     });
     await saveItem({ id: memberId, roles: ["learner"] }, { itemId: "published" });
 
-    await renderServer(AccountProfilePage());
+    await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
 
     // Hero: display name, member-since, and the owner-only locale line.
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
@@ -158,20 +160,22 @@ describe("member profile pages", () => {
   it("shows an empty authored state for a member with no items or threads", async () => {
     await signInAs();
 
-    await renderServer(AccountProfilePage());
+    await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByText(/You have not authored any research items/i)).toBeInTheDocument();
     expect(screen.getByText(/You have not started a thread/i)).toBeInTheDocument();
   });
 
   it("redirects an anonymous visitor from security to sign-in", async () => {
-    await expect(AccountSecurityPage()).rejects.toThrow("NEXT_REDIRECT:/auth?next=%2Faccount%2Fsecurity");
+    await expect(AccountSecurityPage({ params: Promise.resolve({ locale: "en" }) })).rejects.toThrow(
+      "NEXT_REDIRECT:/auth?next=%2Faccount%2Fsecurity",
+    );
   });
 
   it("hosts the sign-in & contact forms with the member's email on the security page", async () => {
     await signInAs("member@example.com");
 
-    await renderServer(AccountSecurityPage());
+    await renderServer(AccountSecurityPage({ params: Promise.resolve({ locale: "en" }) }));
 
     // The security workbench still renders above the moved contact section.
     expect(screen.getByText("Active sessions")).toBeInTheDocument();
@@ -204,7 +208,7 @@ describe("member profile pages", () => {
       locked: false,
     });
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/published");
@@ -230,7 +234,7 @@ describe("member profile pages", () => {
       locked: false,
     });
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: viewerId }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: viewerId, locale: "en" }) }));
 
     expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
   });
@@ -245,7 +249,7 @@ describe("member profile pages", () => {
       email: "member@example.com",
     });
 
-    const { container } = await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    const { container } = await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 
     expect(container.querySelector(".public-nav")).toBeNull();
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
@@ -262,16 +266,16 @@ describe("member profile pages", () => {
     });
     cookieState.locale = "bn";
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "bn" }) }));
 
     expect(screen.getByRole("heading", { name: t("bn", "identity.profile.researchItemsTitle") })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: t("en", "identity.profile.researchItemsTitle") })).toBeNull();
   });
 
   it("calls notFound for an unknown member", async () => {
-    await expect(MemberProfilePage({ params: Promise.resolve({ id: "missing" }) })).rejects.toThrow(
-      "NEXT_NOT_FOUND",
-    );
+    await expect(
+      MemberProfilePage({ params: Promise.resolve({ id: "missing", locale: "en" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("never renders a member's email on their public profile", async () => {
@@ -284,7 +288,7 @@ describe("member profile pages", () => {
       email: "member@example.com",
     });
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.queryByText("member@example.com")).not.toBeInTheDocument();
@@ -316,7 +320,7 @@ describe("member profile pages", () => {
     });
     await decideApplication({ id: "u-admin", roles: ["admin"] }, submitted.id, { status: "approved" });
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id }) }));
+    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Dr. Nadia Islam" })).toBeInTheDocument();
     expect(screen.getByText("Verified scholar")).toBeInTheDocument();

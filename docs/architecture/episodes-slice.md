@@ -40,7 +40,7 @@ Everything is a proposal until §2 is accepted; the open questions are resolved 
 | --- | --- |
 | Clear business outcome | Staff link a paper and add a video, captions, and bilingual notes, save a draft, and submit it; an authorized publisher approves it; a signed-out visitor then finds, plays, and reads the episode with a link to the source paper (§3) |
 | Acceptance criteria | Enumerated in §3 |
-| Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/(okhor)/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
+| Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
 | Risk level understood | **Medium** — a public read path over content that must stay hidden until published, and an explicit publishing grant that must not be self-servable; the publish invariant is enforced in three places (§5, §12) |
 | Design/architecture note | This document |
 
@@ -221,11 +221,11 @@ src/modules/episodes/
   api/            episode-http.ts           (the JSON + error envelope helpers)
 app/
   api/episodes/…                            (the eight endpoints + episode-actor.ts)
-  (okhor)/archive/page.tsx                  (the Watch catalog — server component)
-  (okhor)/archive/[id]/page.tsx             (the video-first title page — server component)
-  (okhor)/episodes/page.tsx                 (retired — server redirect to /archive)
-  (okhor)/episodes/[id]/page.tsx            (retired — server redirect to /archive/[id])
-  (okhor)/admin-console/episodes/page.tsx   (the episode studio — admin-only)
+  (site)/[locale]/archive/page.tsx                  (the Watch catalog — server component)
+  (site)/[locale]/archive/[id]/page.tsx             (the video-first title page — server component)
+  (site)/[locale]/episodes/page.tsx                 (retired — server redirect to /archive)
+  (site)/[locale]/episodes/[id]/page.tsx            (retired — server redirect to /archive/[id])
+  (staff)/admin-console/episodes/page.tsx   (the episode studio — admin-only)
 src/modules/experience/ui/consumer/
   watch-screen.tsx                          ("use client" Watch catalog island)
   watch-title-screen.tsx                    ("use client" video-first title island)

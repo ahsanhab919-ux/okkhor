@@ -2,9 +2,9 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AdminConsoleCommunityPage from "@/app/(okhor)/admin-console/community/page";
-import AdminConsoleCommunityReportsPage from "@/app/(okhor)/admin-console/community/reports/page";
-import AdminConsoleCommunityThreadPage from "@/app/(okhor)/admin-console/community/[id]/page";
+import AdminConsoleCommunityPage from "@/app/(staff)/admin-console/community/page";
+import AdminConsoleCommunityReportsPage from "@/app/(staff)/admin-console/community/reports/page";
+import AdminConsoleCommunityThreadPage from "@/app/(staff)/admin-console/community/[id]/page";
 import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
