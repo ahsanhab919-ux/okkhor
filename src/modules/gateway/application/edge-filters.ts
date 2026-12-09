@@ -2,6 +2,7 @@
 import type { EdgeFilter } from "../domain/edge-filter";
 import { accessLogFilter } from "../filters/access-log-filter";
 import { authGateFilter } from "../filters/auth-gate-filter";
+import { cacheStatusFilter } from "../filters/cache-status-filter";
 import { csrfFilter } from "../filters/csrf-filter";
 import { requestContextFilter } from "../filters/request-context-filter";
 import { securityHeadersFilter } from "../filters/security-headers-filter";
@@ -18,5 +19,6 @@ export const EDGE_FILTERS: readonly EdgeFilter[] = [
   csrfFilter,
   authGateFilter,
   securityHeadersFilter,
+  cacheStatusFilter,
   accessLogFilter,
 ];
