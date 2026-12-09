@@ -9,6 +9,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `api-contracts.md` - the HTTP surface, request/response shapes, error envelope, and cookies
 - `data-models.md` - domain types, PostgreSQL schema, in-memory store, and driver selection
 - `server-vs-client-components.md` - server-first rendering rules and the client-island inventory (`ADR-002`)
+- `cacheable-public-surface.md` - the public-surface caching architecture behind `ADR-012`: the cache-key and surrogate-key taxonomy, the outbox-backed invalidation contract, the lane model (precomputed artifact, shell-and-islands, ISR, dynamic, media), the locale-in-URL layout restructure, the cache-hit-ratio SLOs, the rendering gate, and the phased rollout (status: `Proposed` design)
 - `operational-calendar.md` - thirty-first workstream: the `ADR-008` operational-calendar module — a durable calendar of known regional demand events, a readiness view derived from the 24-hour trigger rule, and reversible human-confirmed preparation actions (workstream W2; status: `Implemented`)
 - `authentication-backend-slice.md` - auth domain flow, persistence behavior, migration workflow, and validation notes
 - `content-comprehension-slice.md` - first product slice: research-item read path (status: Implemented; read path only)
