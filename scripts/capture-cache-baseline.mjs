@@ -16,7 +16,12 @@ import {
 
 const baseUrl = process.argv[2] ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-const samples = await collectBaseline(baseUrl, BASELINE_ROUTES, (url) => fetch(url));
+const samples = await collectBaseline(baseUrl, BASELINE_ROUTES, (url) =>
+  // Do not follow redirects: the sample must describe the requested route's own response. Following
+  // a redirect would record the destination's status and lane instead (an auth redirect would make
+  // every gated route look like Lane D).
+  fetch(url, { redirect: "manual" }),
+);
 const capturedAt = new Date().toISOString();
 const report = buildBaselineReport(samples, capturedAt);
 const out = `docs/archive/cache-baseline-${capturedAt.slice(0, 10)}.json`;
