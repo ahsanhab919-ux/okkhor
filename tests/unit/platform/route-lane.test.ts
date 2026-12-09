@@ -23,4 +23,20 @@ describe("classifyLane", () => {
   ])("classifies %s as lane %s", (pathname, lane) => {
     expect(classifyLane(pathname)).toBe(lane);
   });
+
+  it.each([
+    ["/en", "B"],
+    ["/bn", "B"],
+    ["/en/topics", "B"],
+    ["/bn/u/scholar-1", "B"],
+    ["/en/scholars", "A"],
+    ["/bn/tags/lothal", "A"],
+    ["/en/archive", "C"],
+    ["/bn/learning", "C"],
+    ["/en/archive/xyz", "D"],
+    ["/bn/search", "D"],
+    ["/en/admin-console", "D"],
+  ])("classifies the locale-prefixed path %s as lane %s", (pathname, lane) => {
+    expect(classifyLane(pathname)).toBe(lane);
+  });
 });

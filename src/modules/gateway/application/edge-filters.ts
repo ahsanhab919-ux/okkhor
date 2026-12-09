@@ -4,6 +4,7 @@ import { accessLogFilter } from "../filters/access-log-filter";
 import { authGateFilter } from "../filters/auth-gate-filter";
 import { cacheStatusFilter } from "../filters/cache-status-filter";
 import { csrfFilter } from "../filters/csrf-filter";
+import { localeRewriteFilter } from "../filters/locale-rewrite-filter";
 import { requestContextFilter } from "../filters/request-context-filter";
 import { securityHeadersFilter } from "../filters/security-headers-filter";
 import { trustedEdgeFilter } from "../filters/trusted-edge-filter";
@@ -18,6 +19,7 @@ export const EDGE_FILTERS: readonly EdgeFilter[] = [
   trustedEdgeFilter,
   csrfFilter,
   authGateFilter,
+  localeRewriteFilter,
   securityHeadersFilter,
   cacheStatusFilter,
   accessLogFilter,

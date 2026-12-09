@@ -29,7 +29,7 @@ export function toEdgeContext(request: NextRequest): EdgeContext {
     clientIp: edgeClientIp(request),
     forwardedRequestHeaders: {},
     responseHeaders: {},
-    meta: {},
+    meta: { originalPathname: pathname },
     requestId: crypto.randomUUID(),
   };
 }
@@ -56,7 +56,12 @@ export function toNextResponse(ctx: EdgeContext, outcome: EdgeOutcome): NextResp
     for (const [key, value] of Object.entries(ctx.forwardedRequestHeaders)) {
       requestHeaders.set(key, value);
     }
-    response = NextResponse.next({ request: { headers: requestHeaders } });
+    response =
+      ctx.pathname === ctx.meta.originalPathname
+        ? NextResponse.next({ request: { headers: requestHeaders } })
+        : NextResponse.rewrite(new URL(`${ctx.pathname}${ctx.search}`, ctx.origin), {
+            request: { headers: requestHeaders },
+          });
   }
 
   for (const [key, value] of Object.entries(ctx.responseHeaders)) response.headers.set(key, value);
