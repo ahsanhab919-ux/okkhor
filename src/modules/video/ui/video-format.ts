@@ -1,4 +1,4 @@
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import type { VideoFormat, VideoLanguage, VideoStatus } from "@/src/modules/video/domain/video-types";
 
 export const STATUS_LABELS: Record<Locale, Record<VideoStatus, string>> = {

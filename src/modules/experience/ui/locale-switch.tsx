@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import React from "react";
 
 import { setLocaleAction } from "@/app/locale-actions";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**
  * The localized copy the switch needs: the group's accessible label plus the two option names.

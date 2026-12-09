@@ -1,5 +1,5 @@
 import type { ResearchItemStatus } from "@/src/modules/content/domain/content-types";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**
  * The human label for each lifecycle status, per locale. An exhaustive map, so adding a status to

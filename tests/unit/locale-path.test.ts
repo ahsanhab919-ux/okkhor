@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Locale } from "@/src/modules/experience/i18n";
-import { localizePath, parseLocaleFromPath } from "@/src/modules/experience/i18n/locale-path";
+import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 
 describe("parseLocaleFromPath", () => {
   it.each<[string, Locale]>([

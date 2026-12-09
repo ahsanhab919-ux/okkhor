@@ -1,6 +1,6 @@
 import { bnMessages } from "./messages/bn";
 import { enMessages, type MessageKey } from "./messages/en";
-import { DEFAULT_LOCALE, type Locale } from "./locale";
+import { DEFAULT_LOCALE, type Locale } from "@/src/modules/platform/domain/locale";
 
 export {
   DEFAULT_LOCALE,
@@ -8,9 +8,9 @@ export {
   LOCALES,
   isLocale,
   normalizeLocale,
-} from "./locale";
-export type { Locale } from "./locale";
-export { localizePath, parseLocaleFromPath } from "./locale-path";
+} from "@/src/modules/platform/domain/locale";
+export type { Locale } from "@/src/modules/platform/domain/locale";
+export { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 export type { MessageKey } from "./messages/en";
 
 /** Optional interpolation values for a message with `{name}` placeholders. */

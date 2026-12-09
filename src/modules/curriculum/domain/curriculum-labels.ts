@@ -1,5 +1,5 @@
 import type { CurriculumLevel } from "@/src/modules/curriculum/domain/curriculum-types";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**
  * The human label for each class level (`learning-path-slice.md` §5), per locale. It lives in the

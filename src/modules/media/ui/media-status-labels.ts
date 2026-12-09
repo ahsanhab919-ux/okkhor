@@ -1,4 +1,4 @@
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import type { MediaAssetKind, MediaAssetStatus, MediaBatchStatus } from "@/src/modules/media/domain/media-types";
 
 /**

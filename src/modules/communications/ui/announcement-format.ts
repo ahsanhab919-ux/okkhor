@@ -3,7 +3,7 @@ import type {
   AnnouncementSegment,
   AnnouncementStatus,
 } from "@/src/modules/communications/domain/announcement-types";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 export const SEGMENT_LABELS: Record<Locale, Record<AnnouncementSegment, string>> = {
   en: {

@@ -10,7 +10,7 @@ import {
   type CurriculumStatus,
   type CurriculumUnit,
 } from "@/src/modules/curriculum/domain/curriculum-types";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 type StatusTone = "neutral" | "success" | "error";
 
