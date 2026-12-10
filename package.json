@@ -33,9 +33,10 @@
     "db:seed:content": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-content.ts",
     "db:seed:episode": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-episode.ts",
     "db:seed-demo": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-demo.ts",
-    "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run docs:check",
+    "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run render:check && npm run docs:check",
     "docs:check": "node scripts/check-docs.mjs",
-    "env:check": "node scripts/check-env-parity.mjs"
+    "env:check": "node scripts/check-env-parity.mjs",
+    "render:check": "node scripts/check-rendering.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
