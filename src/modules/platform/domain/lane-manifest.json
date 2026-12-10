@@ -1,0 +1,23 @@
+{
+  "defaultLane": "D",
+  "lanes": [
+    { "pattern": "/", "match": "exact", "lane": "B" },
+    { "pattern": "/topics", "match": "exact", "lane": "B" },
+    { "pattern": "/content", "match": "subtree", "lane": "B" },
+    { "pattern": "/u", "match": "subtree", "lane": "B" },
+    { "pattern": "/scholars", "match": "exact", "lane": "A" },
+    { "pattern": "/tags", "match": "subtree", "lane": "A" },
+    { "pattern": "/categories", "match": "subtree", "lane": "A" },
+    { "pattern": "/archive", "match": "exact", "lane": "C" },
+    { "pattern": "/learning", "match": "exact", "lane": "C" }
+  ],
+  "nonLocalizedPrefixes": [
+    "/_next",
+    "/admin",
+    "/admin-console",
+    "/api",
+    "/auth",
+    "/scholar-os",
+    "/studio"
+  ]
+}

@@ -1,38 +1,20 @@
-// src/modules/gateway/filters/locale-rewrite-filter.ts
 import { DEFAULT_LOCALE } from "@/src/modules/platform/domain/locale";
 import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
+import { isNonLocalizedPath } from "@/src/modules/platform/domain/lane-manifest";
 
 import type { EdgeContext } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
-
-/**
- * Paths that are not localized: the API surface, Next's own asset prefix, and every `(staff)` route
- * group subtree. §7.1 splits the app so that only the `(site)` group is locale-prefixed; this list
- * mirrors that boundary from the edge's side. It is a denylist rather than an allowlist because an
- * unknown public path must still be localized (fail toward the prefixed surface), and it collapses
- * into the lane manifest in Phase 2.
- */
-const NON_LOCALIZED_PREFIXES = [
-  "/api",
-  "/_next",
-  "/auth",
-  "/admin",
-  "/admin-console",
-  "/scholar-os",
-  "/studio",
-];
-
-function isNonLocalizedPath(pathname: string): boolean {
-  return NON_LOCALIZED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
 
 /**
  * Normalizes an unprefixed public path to the default locale (`cacheable-public-surface.md` §4.1,
  * §7.1). It **rewrites** rather than redirects, so the browser URL is unchanged and `/archive` and
  * `/en/archive` normalize to one path before the lane classifier, the cache key or the `x-ok-cache`
  * header ever see them — one resource, one cache entry, one render.
+ *
+ * The non-localized set (the API surface, `/_next`, every `(staff)` subtree) comes from the lane
+ * manifest (`platform/domain/lane-manifest.ts`), the same file the lane classifier reads — §10's
+ * "the design and the gate read the same file". It is a denylist rather than an allowlist because an
+ * unknown public path must still be localized (fail toward the prefixed surface).
  *
  * It runs at order 40: after `authGate` (30), so it never changes the path the gate decides on, and
  * before the post filters, so everything downstream keys on the normalized path.
