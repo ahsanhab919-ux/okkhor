@@ -365,6 +365,30 @@ legacy route and its own island are untouched. (The consumer shell itself, and t
 islands that arrived with the Consumer Archive port, are `"use client"` too — see
 `consumer-inbox-slice.md` for the port rule that keeps each new screen on a free URL.)
 
+The locale-in-URL / two-lane-cache Phase 3 slice (`cacheable-public-surface.md` §7.3, ADR-012 2c)
+splits the consumer chrome so a Lane B page is cacheable, and moves every remaining per-visitor byte
+off the page into a client island. `src/modules/experience/ui/consumer/viewer-chrome.tsx` is the
+viewer island: `ViewerChromeProvider` fetches `/api/viewer` **once** on mount and holds the identity,
+the unread badge count, and the membership fact as state (plus the live-events subscription that
+keeps the badge fresh), while `ViewerChrome` renders the header-right cluster — the Scholar OS / Admin
+affordances, the notifications bell (now pointing at the consumer `/inbox`), and the account menu, or
+the Sign In link for a guest — from that shared context via `useViewerChrome()`. The shell
+(`consumer-shell.tsx`) is now **viewer-free**: it takes no `viewer`/`unreadCount`/`theme` props and
+reads the island's context only for the client-side theme toggle, so its rendered bytes are a pure
+function of `(locale, children)`. Three sibling islands isolate the remaining per-page holes:
+`landing-redirect.tsx` (`/`'s signed-in redirect — it asks `/api/viewer` and `router.replace`s to
+`/home`, replacing the former server redirect), `categories-island.tsx` (`/topics`' members-only
+category half — it fetches `/api/community/categories` and renders the sign-in prompt on a 401), and
+`threads-island.tsx` (`/u/[id]`'s members-only thread list — it fetches
+`/api/community/threads?author=` and renders the server-safe `ThreadList`). The library save island
+(`save-item-button.tsx`) became **self-fetching**: instead of receiving `initialSaved`/`authenticated`
+props from the server page, it asks `GET /api/library/items/[id]` on mount and shows the sign-in
+affordance on a 401, so `/content/[id]` resolves no viewer at its own level. The theme is applied
+before first paint by the **static** pre-paint script `theme-script.tsx` (a server component — a
+constant `<script>`, no `"use client"`) reading the cookie through the shared non-component helper
+`theme.ts` (`THEME_COOKIE`/`GUEST_THEME_KEY`, `readThemeCookie`/`writeThemeCookie`/`themeClass`) — a
+client-safe helper module like `session-client.ts` above, not a component.
+
 ## 6. Import Graph Nuance
 
 `src/modules/experience/ui.tsx` has **no** `"use client"` directive and is therefore
@@ -411,6 +435,9 @@ Before approving a change that adds or moves a client boundary:
 - [ ] Nothing server-only (`node:*`, repositories, secrets) is imported into the client island (§6).
 - [ ] Props passed across the boundary are serializable (§7).
 - [ ] No authorization decision relies on the client side (§8).
+- [ ] A Lane B page's per-visitor value sits behind the hole: the shell imports no request-time
+      primitive, and the personalized bytes live in a client island (`cacheable-public-surface.md` §10,
+      enforced by `npm run render:check`).
 - [ ] The client island is justified by a bundle-size sanity check (does pulling it in
       noticeably grow the surface?).
 

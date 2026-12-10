@@ -15,7 +15,7 @@ import {
   listScholarEarnings,
 } from "@/src/modules/payments/application/payment-service";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { walletLabels } from "../scholar-os-copy";

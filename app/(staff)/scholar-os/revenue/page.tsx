@@ -7,7 +7,7 @@ import {
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { revenueLabels } from "../scholar-os-copy";

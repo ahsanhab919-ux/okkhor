@@ -6,7 +6,7 @@ import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigati
 import { AdminSigninPanel, type AdminSigninPanelLabels } from "@/src/modules/identity/ui/admin-signin-panel";
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 
 export const metadata: Metadata = {
   title: "Administrator Sign-In | Okkhor",

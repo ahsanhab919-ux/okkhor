@@ -1,7 +1,7 @@
 import Link from "next/link";
 import React from "react";
 
-import { Icon } from "@/src/modules/experience/ui";
+import { Icon } from "@/src/modules/experience/ui/icon";
 import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
 import {
   MarkReadButton,

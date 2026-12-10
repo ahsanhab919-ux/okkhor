@@ -6,7 +6,7 @@ import { t } from "@/src/modules/experience/i18n";
 import { AuthPageShell } from "@/src/modules/identity/ui/auth-page-shell";
 import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/credential-auth-panel";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../i18n-cookie";
 
 export const metadata: Metadata = {
   title: "Sign In | Okkhor",

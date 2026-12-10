@@ -24,7 +24,7 @@ import {
 } from "@/src/modules/watch-progress/application/watch-progress-service";
 import type { WatchBucketUnit } from "@/src/modules/watch-progress/domain/watch-progress-types";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { analyticsLabels } from "../scholar-os-copy";

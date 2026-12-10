@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../i18n-cookie";
 
 /**
  * The shell not-found boundary (`D7`). It renders inside `app/(site)/[locale]/layout.tsx`, so it

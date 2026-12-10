@@ -9,7 +9,7 @@ import {
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listBatches } from "@/src/modules/media/application/media-service";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { repositoryLabels } from "../scholar-os-copy";

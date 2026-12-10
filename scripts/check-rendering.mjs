@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Advisory rendering gate (`cacheable-public-surface.md` §10).
+// Rendering gate (`cacheable-public-surface.md` §10).
 //
 // Every route the lane manifest declares Lane A or Lane B must render with no per-request input: a
 // route in one of those lanes that reaches cookies(), headers(), searchParams, noStore() or
@@ -7,16 +7,15 @@
 // each public route in the built route table to its lane (reading the same lane-manifest.json the app
 // reads) and scans the route's local import graph for those primitives.
 //
-// It ships ADVISORY (§10: "advisory first, then enforcing, so it cannot block the work that makes it
-// passable"): it prints every hit and exits 0. Flip ENFORCING to true to graduate it — Phase 3, once
-// the shell split has removed the shared chrome's viewer read.
+// It is ENFORCING (§10, graduated in Phase 3 after the shell split removed the shared chrome's
+// viewer read): any hit is a build failure. Flip ENFORCING to false only to diagnose a regression.
 //
 // Usage: npm run render:check        (after `next build`; reads .next/app-path-routes-manifest.json)
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ENFORCING = false;
+const ENFORCING = true;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const MANIFEST = JSON.parse(
   readFileSync(join(ROOT, "src/modules/platform/domain/lane-manifest.json"), "utf8"),

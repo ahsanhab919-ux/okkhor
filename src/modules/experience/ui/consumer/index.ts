@@ -1,5 +1,4 @@
 export { OkkhorConsumerShell } from "./consumer-shell";
-export type { ConsumerShellViewer } from "./consumer-shell";
 export { WatchScreen } from "./watch-screen";
 export { WatchTitleScreen } from "./watch-title-screen";
 export type { WatchTitleView, WatchTitlePaper } from "./watch-title-screen";

@@ -10,7 +10,7 @@ import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content
 import { t } from "@/src/modules/experience/i18n";
 import { StudioGateCard } from "@/src/modules/experience/ui/studio-gate";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getStudioViewer } from "../studio-session";
 
 export const dynamic = "force-dynamic";

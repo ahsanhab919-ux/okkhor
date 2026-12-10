@@ -7,6 +7,8 @@ import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sig
 import { resolveCdnAssetUrl } from "@/src/modules/experience/ui/consumer/cover-art";
 import { FailureCopyProvider } from "@/src/modules/experience/ui/consumer/failure-copy";
 import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
+import { ThemeScript } from "@/src/modules/experience/ui/consumer/theme-script";
+import { LOCALES } from "@/src/modules/platform/domain/locale";
 
 import { getLocaleFromParams } from "../../i18n";
 
@@ -68,6 +70,16 @@ export const metadata: Metadata = {
 };
 
 /**
+ * Prerenders one site shell per supported locale (`cacheable-public-surface.md` §7.1). The locale set
+ * is closed and build-known, so every public route under `[locale]` can be statically generated — and
+ * then ISR-revalidated by the route's own `revalidate` — instead of rendered per request. Without this
+ * the whole `(site)` subtree stays dynamic and no Lane A/B route can be served from the edge.
+ */
+export function generateStaticParams() {
+  return LOCALES.map((locale) => ({ locale }));
+}
+
+/**
  * The public root layout (`cacheable-public-surface.md` §7.1). `<html>` is only valid in a root
  * layout and the root must know the locale, so the locale comes from the path parameter — never a
  * cookie — which is what makes every public response byte-identical per (path, locale) pair.
@@ -104,6 +116,7 @@ export default async function SiteLayout({
       lang={locale}
     >
       <body>
+        <ThemeScript />
         {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- next/font has no Material Symbols entry, so the stylesheet is linked directly; that rule only targets a Pages Router _document.js. */}
         <link

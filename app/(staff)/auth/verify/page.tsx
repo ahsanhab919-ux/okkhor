@@ -13,7 +13,7 @@ import {
 } from "@/src/modules/identity/ui/email-verification-panel";
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 
 export const metadata: Metadata = {
   title: "Verify Email | Okkhor",

@@ -5,7 +5,7 @@ import { listContentItems } from "@/src/modules/content/application/content-serv
 import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../i18n-cookie";
 import { getStudioViewer } from "./studio-session";
 
 export const dynamic = "force-dynamic";

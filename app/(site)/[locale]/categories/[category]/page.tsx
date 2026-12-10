@@ -2,14 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
-import { listThreadsByCategory } from "@/src/modules/community/application/community-service";
+import {
+  listDistinctCategories,
+  listThreadsByCategory,
+} from "@/src/modules/community/application/community-service";
 import { ThreadList, type ThreadListLabels } from "@/src/modules/community/ui/thread-list";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+// Lane A, static/ISR (cacheable-public-surface.md §6, ADR-012 2a).
+export const revalidate = 60;
+
+/**
+ * Prerenders one page per known category. An unknown category renders the empty state (not a 404),
+ * so `dynamicParams` stays default (true): an unseen category renders on demand, then caches.
+ */
+export function generateStaticParams() {
+  return listDistinctCategories().then((categories) =>
+    categories.map((entry) => ({ category: encodeURIComponent(entry.category) })),
+  );
+}
 
 type CategoryBrowsePageProps = {
   params: Promise<{ category: string; locale: string }>;

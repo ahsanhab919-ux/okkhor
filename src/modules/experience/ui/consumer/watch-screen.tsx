@@ -219,6 +219,7 @@ export function WatchScreen({
   } | null>(null);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set(initialSavedIds));
+  const [signedIn, setSignedIn] = useState(isAuthenticated);
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [offlineIds, setOfflineIds] = useState<string[]>([]);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
@@ -255,6 +256,46 @@ export function WatchScreen({
     }
 
     setWatchProgress(progress);
+  }, []);
+
+  // The per-visitor save state is the island's own authorized, uncached read
+  // (`GET /api/library/items`, `cacheable-public-surface.md` §7.3). The page body never reads the
+  // viewer, so the artifact is byte-identical for everyone and only this island varies. A 401 means
+  // anonymous, not an error; a failed read leaves the initial (empty) state in place.
+  useEffect(() => {
+    let cancelled = false;
+
+    void fetch("/api/library/items", { credentials: "include" })
+      .then(async (response) => {
+        if (cancelled) {
+          return;
+        }
+
+        if (response.status === 401) {
+          setSignedIn(false);
+          return;
+        }
+
+        if (!response.ok) {
+          return;
+        }
+
+        const payload = (await response.json()) as { items?: string[] };
+        if (cancelled) {
+          return;
+        }
+
+        setSignedIn(true);
+        setSavedIds(new Set(payload.items ?? []));
+      })
+      .catch(() => {
+        // A failed read leaves the initial state in place; the save action still reports its own
+        // outcome, so an anonymous visitor is unaffected.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const persistQueue = useCallback((ids: string[]) => {
@@ -466,7 +507,7 @@ export function WatchScreen({
   };
 
   async function toggleSaveEpisode(episode: ArchiveEpisode) {
-    if (!isAuthenticated) {
+    if (!signedIn) {
       showToast("Sign in to save research items to your personal library.", "info");
       return;
     }

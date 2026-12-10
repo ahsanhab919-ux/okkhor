@@ -1,5 +1,5 @@
 import React from "react";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import RootArchiveHomePage from "@/app/(site)/[locale]/page";
@@ -14,6 +14,7 @@ import { renderServer } from "@/tests/support/render-server";
 
 const state = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
+  replace: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -26,7 +27,7 @@ vi.mock("next/headers", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: state.replace, refresh: vi.fn() }),
   usePathname: () => "/",
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
@@ -41,6 +42,11 @@ describe("RootArchiveHomePage (/)", () => {
     resetNotificationStoreForTesting();
     resetSettingsStoreForTesting();
     state.accessToken = undefined;
+    state.replace.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("renders the new Consumer Archive experience for unauthenticated visitors", async () => {
@@ -76,7 +82,7 @@ describe("RootArchiveHomePage (/)", () => {
     expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
   });
 
-  it("redirects signed-in members directly to /home", async () => {
+  it("redirects signed-in members to their reading desk from the landing island", async () => {
     const member = await provisionUser({
       email: "member-01799999999@example.com",
       phoneNumber: "01799999999",
@@ -86,9 +92,24 @@ describe("RootArchiveHomePage (/)", () => {
       roles: ["learner"],
     });
     state.accessToken = member.tokens.accessToken;
+    // The signed-in redirect is the LandingRedirect island's own `/api/viewer` read (ADR-012 2c),
+    // not a server redirect: the landing artifact itself is viewer-free.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            viewer: { id: member.user.id, name: "Signed In Reader", initials: "SR", roles: ["learner"] },
+            unread: 0,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
 
-    await expect(
-      RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }),
-    ).rejects.toThrow("NEXT_REDIRECT:/en/home");
+    await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
+
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith("/en/home"));
   });
 });

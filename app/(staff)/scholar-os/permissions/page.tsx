@@ -4,7 +4,7 @@ import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listActiveSessions } from "@/src/modules/identity/application/auth-service";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { permissionsLabels } from "../scholar-os-copy";

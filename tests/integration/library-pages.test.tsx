@@ -121,34 +121,44 @@ describe("library pages", () => {
     expect(screen.getByText(/Nothing saved yet/i)).toBeInTheDocument();
   });
 
-  it("offers sign-in to an anonymous reader", () => {
-    render(<SaveItemButton authenticated={false} initialSaved={false} itemId="a" />);
+  it("offers sign-in to an anonymous reader", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
-    expect(screen.getByRole("link", { name: /Sign in to save/i })).toHaveAttribute(
+    render(<SaveItemButton itemId="a" />);
+
+    expect(await screen.findByRole("link", { name: /Sign in to save/i })).toHaveAttribute(
       "href",
       `/auth?next=${encodeURIComponent("/content/a")}`,
     );
   });
 
-  it("shows the saved state for an item the member already saved", () => {
-    render(<SaveItemButton authenticated initialSaved itemId="a" />);
+  it("shows the saved state for an item the member already saved", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ saved: true }), { status: 200 })),
+    );
 
-    expect(screen.getByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
+    render(<SaveItemButton itemId="a" />);
+
+    expect(await screen.findByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
   });
 
   it("saves an item and reflects the new state", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ item: { itemId: "a", savedAt: "2026-02-10T00:00:00.000Z" } }), {
-          status: 201,
-        }),
-      ),
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ saved: false }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ item: { itemId: "a", savedAt: "2026-02-10T00:00:00.000Z" } }), {
+            status: 201,
+          }),
+        ),
     );
 
-    render(<SaveItemButton authenticated initialSaved={false} itemId="a" />);
+    render(<SaveItemButton itemId="a" />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
   });
@@ -156,17 +166,20 @@ describe("library pages", () => {
   it("surfaces a server error when the save fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({ error: { code: "LIBRARY_ITEM_NOT_FOUND", message: "The research item was not found." } }),
-          { status: 404 },
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ saved: false }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: { code: "LIBRARY_ITEM_NOT_FOUND", message: "The research item was not found." } }),
+            { status: 404 },
+          ),
         ),
-      ),
     );
 
-    render(<SaveItemButton authenticated initialSaved={false} itemId="a" />);
+    render(<SaveItemButton itemId="a" />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The research item was not found.");
   });

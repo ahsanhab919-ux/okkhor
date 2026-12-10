@@ -89,6 +89,20 @@ describe("Consumer inbox (/inbox)", () => {
 
   it("renders the ported Notification Center inside the consumer shell with the member's inbox", async () => {
     const userId = await signInAs();
+    // The shell's chrome (bell, account menu) is the viewer island's; it fetches `/api/viewer`.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            viewer: { id: userId, name: "Ahsan Habib", initials: "AH", roles: ["learner"] },
+            unread: 1,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
 
     await createNotification({
       recipientId: userId,
@@ -107,11 +121,8 @@ describe("Consumer inbox (/inbox)", () => {
     expect(screen.getByText("Your thread was hidden")).toBeInTheDocument();
     expect(screen.getByText("Today")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeEnabled();
-    // The shell's bell now targets the new hub route, not the legacy `/inbox`.
-    expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute(
-      "href",
-      "/account/notifications",
-    );
+    // The shell's bell is the viewer island's; it targets the consumer notification hub (`/inbox`).
+    expect(await screen.findByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/inbox");
   });
 
   it("shows the all-caught-up empty state and disables mark-all when the inbox is empty", async () => {

@@ -8,7 +8,9 @@ import { listVerifiedScholars } from "@/src/modules/identity/application/auth-se
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+// Lane A, static/ISR (cacheable-public-surface.md §6, ADR-012 2a): the page reads no per-request
+// input, so it is prerendered and revalidated rather than rendered per request.
+export const revalidate = 60;
 
 export const metadata = {
   title: "Scholars & Experts Directory · Okkhor",

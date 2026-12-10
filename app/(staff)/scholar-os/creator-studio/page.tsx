@@ -2,7 +2,7 @@ import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ScholarOsCreatorStudioScreen } from "@/src/modules/experience/ui/scholar-os";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { creatorStudioLabels } from "../scholar-os-copy";

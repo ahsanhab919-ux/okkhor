@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
-import { getLocale } from "../i18n";
+import { getLocale } from "../i18n-cookie";
 
 import "../theme.css";
 

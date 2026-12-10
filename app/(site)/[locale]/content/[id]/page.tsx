@@ -13,14 +13,12 @@ import { ContentItemDetail } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-import { isItemSaved } from "@/src/modules/library/application/library-service";
 import { SaveItemButton } from "@/src/modules/library/ui/save-item-button";
 
 import { getLocaleFromParams } from "../../../../i18n";
-import { getLibraryViewer } from "../../../../library-session";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 /**
  * `getPublishedItem` is read by both the page and `generateMetadata` in one request; React's `cache`
@@ -78,11 +76,7 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
 
     throw error;
   });
-  // An optional viewer: anonymous readers still get the page, with a sign-in affordance instead of
-  // a save toggle (`library-slice.md` §8).
-  const viewer = await getLibraryViewer();
-  const [initialSaved, authorProfile, locale] = await Promise.all([
-    viewer ? isItemSaved(viewer.actor, item.id) : Promise.resolve(false),
+  const [authorProfile, locale] = await Promise.all([
     item.authorId ? getPublicProfile(item.authorId) : Promise.resolve(undefined),
     getLocaleFromParams(params),
   ]);
@@ -116,7 +110,17 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
           author={author}
           item={item}
           relatedItems={relatedItems}
-          saveAction={<SaveItemButton authenticated={Boolean(viewer)} initialSaved={initialSaved} itemId={item.id} />}
+          saveAction={
+            <SaveItemButton
+              itemId={item.id}
+              labels={{
+                signIn: t(locale, "library.save.signIn"),
+                save: t(locale, "library.save.save"),
+                saved: t(locale, "library.save.saved"),
+                error: t(locale, "library.save.error"),
+              }}
+            />
+          }
           labels={{
             categoryFallback: t(locale, "content.categoryFallback"),
             unpublished: t(locale, "content.unpublished"),

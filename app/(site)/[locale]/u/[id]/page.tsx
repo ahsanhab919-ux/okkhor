@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { listThreadsByAuthor } from "@/src/modules/community/application/community-service";
-import { ThreadList } from "@/src/modules/community/ui/thread-list";
 import { listPublishedItemsByAuthor } from "@/src/modules/content/application/content-service";
 import { ContentItemList, type ContentItemListLabels } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
+import { ThreadsIsland } from "@/src/modules/experience/ui/consumer/threads-island";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { ProfileHero } from "@/src/modules/identity/ui/profile-hero";
 import { ProfileStats } from "@/src/modules/identity/ui/profile-stats";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { attachPublicScholar } from "../../../../profile-scholar";
-import { getProfileViewer } from "../../../../profile-session";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 /**
  * `getPublicProfile` is read by both the page and `generateMetadata` in one request; React's `cache`
@@ -61,12 +58,8 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
   }
 
   const locale = await getLocaleFromParams(params);
-  const viewer = await getProfileViewer();
   const profile = await attachPublicScholar(baseProfile, { id, roles: baseProfile.roles });
   const items = await listPublishedItemsByAuthor(id, { limit: 20 });
-  // Community is a members-only surface, so a thread list is only shown to a signed-in viewer; an
-  // anonymous visitor gets a sign-in prompt instead (`member-profile-slice.md` §7).
-  const threads = viewer ? await listThreadsByAuthor(id, { limit: 20 }) : [];
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),
@@ -90,8 +83,9 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
           profile={profile}
         />
 
-        {/* Saved is private and the thread count is members-only, so an anonymous visitor sees only
-            the published research-item count (`WP4 §6`). */}
+        {/* Saved is private and the thread count is members-only; the members-only thread island
+            below owns that count, so the server-rendered stats keep only the published-item count
+            (`WP4 §6`; the narrowing is accepted in `member-profile-slice.md` §7). */}
         <ProfileStats
           authored={items.length}
           labels={{
@@ -99,7 +93,7 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
             authored: t(locale, "account.profile.statAuthored"),
             threads: t(locale, "account.profile.statThreads"),
           }}
-          threads={viewer ? threads.length : undefined}
+          threads={undefined}
         />
 
         <div className="section-heading">
@@ -121,19 +115,15 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
             <h2>{t(locale, "identity.profile.threadsTitle")}</h2>
           </div>
         </div>
-        {viewer ? (
-          <ThreadList
-            emptyMessage={t(locale, "identity.memberProfile.emptyThreads", { name: profile.displayName })}
-            threads={threads}
-          />
-        ) : (
-          <p>
-            <Link className="inline-link" href={`/auth?next=${encodeURIComponent(`/u/${id}`)}`}>
-              {t(locale, "identity.memberProfile.signIn")}
-            </Link>{" "}
-            {t(locale, "identity.memberProfile.threadsSignInSuffix", { name: profile.displayName })}
-          </p>
-        )}
+        <ThreadsIsland
+          authorId={id}
+          labels={{
+            empty: t(locale, "identity.memberProfile.emptyThreads", { name: profile.displayName }),
+            signIn: t(locale, "identity.memberProfile.signIn"),
+            signInSuffix: t(locale, "identity.memberProfile.threadsSignInSuffix", { name: profile.displayName }),
+            href: `/auth?next=${encodeURIComponent(`/u/${id}`)}`,
+          }}
+        />
       </section>
     </ConsumerShellServer>
   );

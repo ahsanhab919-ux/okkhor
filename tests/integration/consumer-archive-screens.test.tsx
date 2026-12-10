@@ -4,6 +4,8 @@ import { vi } from "vitest";
 
 import ArchiveEpisodeDetailPage from "@/app/(site)/[locale]/archive/[id]/page";
 import EpisodesPage from "@/app/(site)/[locale]/archive/page";
+import ArchiveDisciplinePage from "@/app/(site)/[locale]/archive/discipline/[discipline]/page";
+import ArchiveTagPage from "@/app/(site)/[locale]/archive/tag/[tag]/page";
 import HomeScreenPage from "@/app/(site)/[locale]/home/page";
 import ScholarsDirectoryPage from "@/app/(site)/[locale]/scholars/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
@@ -192,23 +194,18 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     expect(screen.queryByText("Monsoon Sediment Stratigraphy")).toBeNull();
     searchRender.unmount();
 
-    // 2. A tag filter returns only the monograph carrying that tag.
+    // 2. A tag filter returns only the monograph carrying that tag. The topic is a path facet now
+    // (`/archive/tag/<tag>`), so it is the path page that owns the read (ADR-012 2b).
     const tagRender = await renderServer(
-      EpisodesPage({
-        params: Promise.resolve({ locale: "en" }),
-        searchParams: Promise.resolve({ tag: "energy" }),
-      }),
+      ArchiveTagPage({ params: Promise.resolve({ tag: "energy", locale: "en" }) }),
     );
     expect(screen.getAllByText("Quantum Battery Chemistry").length).toBeGreaterThan(0);
     expect(screen.queryByText("Monsoon Sediment Stratigraphy")).toBeNull();
     tagRender.unmount();
 
-    // 3. A discipline filter follows the item's real published episode.
+    // 3. A discipline filter follows the item's real published episode — likewise a path facet now.
     const disciplineRender = await renderServer(
-      EpisodesPage({
-        params: Promise.resolve({ locale: "en" }),
-        searchParams: Promise.resolve({ discipline: "geology" }),
-      }),
+      ArchiveDisciplinePage({ params: Promise.resolve({ discipline: "geology", locale: "en" }) }),
     );
     expect(screen.getAllByText("Monsoon Sediment Stratigraphy").length).toBeGreaterThan(0);
     expect(screen.queryByText("Quantum Battery Chemistry")).toBeNull();

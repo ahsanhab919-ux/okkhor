@@ -2,14 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
-import { listPublishedItemsByTag } from "@/src/modules/content/application/content-service";
+import {
+  listDistinctPublishedTags,
+  listPublishedItemsByTag,
+} from "@/src/modules/content/application/content-service";
 import { ContentItemList } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+// Lane A, static/ISR (cacheable-public-surface.md §6, ADR-012 2a).
+export const revalidate = 60;
+
+/**
+ * Prerenders one page per published tag. An unlisted tag is not a 404 — the page's contract is the
+ * empty state — so `dynamicParams` stays default (true): an unseen tag renders on demand and is then
+ * cached for `revalidate` seconds.
+ */
+export function generateStaticParams() {
+  return listDistinctPublishedTags().then((tags) =>
+    tags.map((entry) => ({ tag: encodeURIComponent(entry.tag) })),
+  );
+}
 
 type TagBrowsePageProps = {
   params: Promise<{ tag: string; locale: string }>;

@@ -71,17 +71,8 @@ describe("content pages", () => {
 
   it("redirects the consolidated /content catalogue to /archive", async () => {
     await expect(
-      ContentListPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+      ContentListPage({ params: Promise.resolve({ locale: "en" }) }),
     ).rejects.toThrow("NEXT_REDIRECT:/en/archive");
-  });
-
-  it("forwards the old tag and cursor search params to /archive", async () => {
-    await expect(
-      ContentListPage({
-        params: Promise.resolve({ locale: "en" }),
-        searchParams: Promise.resolve({ tag: "climate", cursor: "abc" }),
-      }),
-    ).rejects.toThrow("NEXT_REDIRECT:/en/archive?tag=climate&cursor=abc");
   });
 
   it("renders title, abstract, and Bangla summary on the detail page", async () => {
@@ -92,14 +83,6 @@ describe("content pages", () => {
     expect(screen.getByRole("heading", { name: "Sediment cores reveal rapid shifts" })).toBeInTheDocument();
     expect(screen.getByText("Abstract body")).toBeInTheDocument();
     expect(screen.getByText("বাংলা সারসংক্ষেপ নমুনা")).toBeInTheDocument();
-  });
-
-  it("offers sign-in to save for an anonymous reader on the detail page", async () => {
-    await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
-
-    await renderServer(ContentDetailPage({ params: Promise.resolve({ id: "a", locale: "en" }) }));
-
-    expect(screen.getByRole("link", { name: /Sign in to save/i })).toBeInTheDocument();
   });
 
   it("renders the research item inside the okhor shell, without the legacy public top nav", async () => {

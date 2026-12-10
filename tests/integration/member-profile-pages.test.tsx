@@ -207,13 +207,15 @@ describe("member profile pages", () => {
       moderationState: "visible",
       locked: false,
     });
+    // The members-only thread list is a client island now; an anonymous caller gets a 401.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
     await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/published");
     expect(screen.queryByRole("link", { name: /My thread/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
       "href",
       `/auth?next=${encodeURIComponent(`/u/${user.id}`)}`,
     );
@@ -233,10 +235,36 @@ describe("member profile pages", () => {
       moderationState: "visible",
       locked: false,
     });
+    // The island fetches the member's threads; seed the response the endpoint returns.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            threads: [
+              {
+                id: "t1",
+                authorId: viewerId,
+                title: "My thread",
+                body: "A discussion body",
+                category: "General",
+                createdAt: "2026-03-01T00:00:00.000Z",
+                updatedAt: "2026-03-01T00:00:00.000Z",
+                moderationState: "visible",
+                locked: false,
+                replyCount: 0,
+                score: 0,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
 
     await renderServer(MemberProfilePage({ params: Promise.resolve({ id: viewerId, locale: "en" }) }));
 
-    expect(screen.getByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
+    expect(await screen.findByRole("link", { name: /My thread/i })).toHaveAttribute("href", "/community/t1");
   });
 
   it("renders the public profile inside the okhor shell, without the legacy public top nav", async () => {

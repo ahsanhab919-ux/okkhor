@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
+import LearningLevelPage from "@/app/(site)/[locale]/learning/[level]/page";
 import LearningPathPage from "@/app/(site)/[locale]/learning/page";
 import {
   createCurriculumUnit,
@@ -22,6 +23,9 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/learning",
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
 }));
 
 const admin: CurriculumActor = { id: "u-admin", roles: ["admin"] };
@@ -45,9 +49,7 @@ describe("learning path page", () => {
     // A draft must never reach the learner surface.
     await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
 
-    await renderServer(
-      LearningPathPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
-    );
+    await renderServer(LearningPathPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Learning Path" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Class 9" })).toBeInTheDocument();
@@ -64,13 +66,29 @@ describe("learning path page", () => {
     await publish("Waves", "hsc", "Physics");
     await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
 
-    await renderServer(
-      LearningPathPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
-    );
+    await renderServer(LearningPathPage({ params: Promise.resolve({ locale: "en" }) }));
 
     const hero = screen.getByText("Published units").parentElement;
 
     expect(hero?.querySelector("strong")?.textContent).toBe("2");
+  });
+
+  it("shows an empty state when nothing is published", async () => {
+    await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
+
+    await renderServer(LearningPathPage({ params: Promise.resolve({ locale: "en" }) }));
+
+    expect(screen.getByText(/No published units yet/i)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The class-level facet moved out of `?level=` and into the path so the page can prerender
+ * (`cacheable-public-surface.md` §7.1, ADR-012 2b); the base `/learning` now reads no `searchParams`.
+ */
+describe("learning path level page", () => {
+  beforeEach(() => {
+    resetCurriculumStoreForTesting();
   });
 
   it("narrows the path to one class level", async () => {
@@ -78,10 +96,7 @@ describe("learning path page", () => {
     await publish("Waves", "hsc", "Physics");
 
     await renderServer(
-      LearningPathPage({
-        params: Promise.resolve({ locale: "en" }),
-        searchParams: Promise.resolve({ level: "class-9" }),
-      }),
+      LearningLevelPage({ params: Promise.resolve({ locale: "en", level: "class-9" }) }),
     );
 
     expect(screen.getByText("Algebra")).toBeInTheDocument();
@@ -89,26 +104,11 @@ describe("learning path page", () => {
     expect(screen.queryByRole("heading", { name: "HSC" })).toBeNull();
   });
 
-  it("ignores an unsupported level filter and shows the whole path", async () => {
+  it("not-founds an unknown level, because the level set is closed and build-known", async () => {
     await publish("Algebra", "class-9", "Math");
 
-    await renderServer(
-      LearningPathPage({
-        params: Promise.resolve({ locale: "en" }),
-        searchParams: Promise.resolve({ level: "class-13" }),
-      }),
-    );
-
-    expect(screen.getByText("Algebra")).toBeInTheDocument();
-  });
-
-  it("shows an empty state when nothing is published", async () => {
-    await createCurriculumUnit(admin, { title: "Fractions", level: "class-6", subject: "Math" });
-
-    await renderServer(
-      LearningPathPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
-    );
-
-    expect(screen.getByText(/No published units yet/i)).toBeInTheDocument();
+    await expect(
+      renderServer(LearningLevelPage({ params: Promise.resolve({ locale: "en", level: "class-13" }) })),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

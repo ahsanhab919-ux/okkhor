@@ -1,6 +1,6 @@
 # ADR-012: Adopt Locale-in-URL and a Two-Lane Cache Model for the Public Archive
 
-- Status: `Proposed`
+- Status: `Accepted`
 - Date: `2026-12-09`
 - Owners: `Engineering Lead`
 - Deciders: `Engineering Lead`, `Founding Product Team`
@@ -110,6 +110,10 @@ This decision **does not apply to** the entitlement and identity surfaces listed
 It is **mandatory** for the public archive (that is the point of the ADR) and is **not temporary**:
 it is the platform's rendering and caching posture for anonymous traffic. Only the exact membership of
 each lane is expected to evolve, and Phase 0 pins it.
+
+**Addendum (2026-12-11):** Accepted — the public-surface rollout executed as Phase 3 of
+`cacheable-public-surface.md` §11, covering this ADR's rollout Phases 2a + 2b + 2c; the rendering gate
+now enforces the lane rule.
 
 ### Route classification (verified 2026-12-09)
 

@@ -9,6 +9,14 @@ export type CspMode = "off" | "report-only" | "enforce";
 /** The QA media host already allow-listed in `next.config.ts` (`images.remotePatterns`). */
 const QA_MEDIA_ORIGIN = "https://media-qa.okkhor.io";
 
+/**
+ * The SHA-256 of the static pre-paint theme script (`theme-script.tsx`), base64 per CSP §6.1. It is a
+ * constant computed from the same static string the shell emits, never a per-request nonce, which is
+ * what lets the inline script survive enforcing CSP inside a cached artifact
+ * (`cacheable-public-surface.md` §7.3). A unit test pins it to `createHash("sha256").update(THEME_SCRIPT)`.
+ */
+export const THEME_SCRIPT_HASH = "sha256-czoPvNyBzVJ5dBzWY2QuT3Al3jCQUj9fcAB+csCj9sg=";
+
 /** The CSP posture, defaulting to the non-breaking `report-only`. */
 export function resolveCspMode(): CspMode {
   const value = process.env.CSP_MODE?.trim().toLowerCase();
@@ -59,7 +67,7 @@ export function buildContentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "frame-ancestors 'self'",
     "form-action 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' '${THEME_SCRIPT_HASH}'`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob:${originSuffix}`,
     `media-src 'self' blob:${originSuffix}`,

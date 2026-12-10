@@ -6,7 +6,7 @@ import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigati
 import { StepUpPanel, type StepUpPanelLabels } from "@/src/modules/identity/ui/step-up-panel";
 import { t } from "@/src/modules/experience/i18n";
 
-import { getLocale } from "../../../i18n";
+import { getLocale } from "../../../i18n-cookie";
 
 export const metadata: Metadata = {
   title: "Confirm Sign-In | Okkhor",

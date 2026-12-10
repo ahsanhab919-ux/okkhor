@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 
 import type { ThreadVoteValue } from "@/src/modules/community/domain/community-types";
-import { Icon } from "@/src/modules/experience/ui";
+import { Icon } from "@/src/modules/experience/ui/icon";
 
 /** The localized vote-control copy, resolved server-side and passed in as plain strings. */
 export type ThreadVoteControlsLabels = {

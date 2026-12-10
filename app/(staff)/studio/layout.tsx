@@ -4,7 +4,7 @@ import React from "react";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { StudioGateCard } from "@/src/modules/experience/ui/studio-gate";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../i18n-cookie";
 
 import { ConsumerShellServer } from "../../consumer-shell-server";
 import { getStudioViewer } from "./studio-session";

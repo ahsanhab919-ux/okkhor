@@ -2,15 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 
-import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
+import { CategoriesIsland } from "@/src/modules/experience/ui/consumer/categories-island";
 
-import { getCommunityViewer } from "../../../community-session";
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Topics | Okkhor",
@@ -27,8 +26,6 @@ export const metadata: Metadata = {
 export default async function TopicsPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await getLocaleFromParams(params);
   const tags = await listDistinctPublishedTags();
-  const viewer = await getCommunityViewer();
-  const categories = viewer ? await listDistinctCategories() : [];
 
   return (
     <ConsumerShellServer locale={locale}>
@@ -80,41 +77,16 @@ export default async function TopicsPage({ params }: { params: Promise<{ locale:
             </h2>
           </div>
 
-          {viewer ? (
-            categories.length === 0 ? (
-              <p className="text-sm text-on-surface-variant">{t(locale, "marketing.topics.categoriesEmpty")}</p>
-            ) : (
-              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {categories.map((topic) => (
-                  <li
-                    className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors"
-                    key={topic.category}
-                  >
-                    <Link
-                      className="font-headline font-bold text-on-surface hover:text-primary transition-colors"
-                      href={`/categories/${encodeURIComponent(topic.category)}`}
-                    >
-                      {topic.category}
-                    </Link>
-                    <span className="text-[11px] font-semibold text-on-surface-variant">
-                      {t(
-                        locale,
-                        topic.count === 1 ? "marketing.topics.threadCount" : "marketing.topics.threadsCount",
-                        { count: topic.count },
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )
-          ) : (
-            <p className="text-sm text-on-surface-variant">
-              <Link className="text-primary hover:underline font-bold" href={`/auth?next=${encodeURIComponent("/topics")}`}>
-                {t(locale, "marketing.topics.signIn")}
-              </Link>{" "}
-              {t(locale, "marketing.topics.signInSuffix")}
-            </p>
-          )}
+          <CategoriesIsland
+            labels={{
+              empty: t(locale, "marketing.topics.categoriesEmpty"),
+              signIn: t(locale, "marketing.topics.signIn"),
+              signInSuffix: t(locale, "marketing.topics.signInSuffix"),
+              threadOne: t(locale, "marketing.topics.threadCount"),
+              threadOther: t(locale, "marketing.topics.threadsCount"),
+              href: `/auth?next=${encodeURIComponent("/topics")}`,
+            }}
+          />
         </section>
       </div>
     </ConsumerShellServer>

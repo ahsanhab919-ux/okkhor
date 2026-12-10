@@ -10,11 +10,7 @@ vi.mock("next/navigation", () => ({
 
 function renderShell() {
   return render(
-    <OkkhorConsumerShell
-      viewer={{ id: "u-1", name: "Samira Karim", initials: "SK", roles: ["member"] }}
-      unreadCount={0}
-      theme="dark"
-    >
+    <OkkhorConsumerShell planLabels={{ member: "Member", free: "Free" }}>
       <p>body</p>
     </OkkhorConsumerShell>,
   );
@@ -53,9 +49,7 @@ describe("consumer navigation", () => {
   it("renders localized nav labels when the composition root supplies them", () => {
     render(
       <OkkhorConsumerShell
-        viewer={{ id: "u-1", name: "Samira Karim", initials: "SK", roles: ["member"] }}
-        unreadCount={0}
-        theme="dark"
+        planLabels={{ member: "Member", free: "Free" }}
         labels={{ home: "হোম", watch: "দেখুন" }}
       >
         <p>body</p>

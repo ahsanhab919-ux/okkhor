@@ -114,6 +114,8 @@ describe("topic browse pages", () => {
     await content.createItem(publishedItem({ id: "a", tags: ["ai", "climate"] }));
     await content.createItem(publishedItem({ id: "b", tags: ["ai"] }));
     await seedThread("t1", "General");
+    // The members-only category half is a client island now; an anonymous caller gets a 401.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
     await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
@@ -123,7 +125,7 @@ describe("topic browse pages", () => {
     expect(screen.getByText("1 item")).toBeInTheDocument();
     // The category half is members-only: a sign-in prompt replaces it for an anonymous visitor.
     expect(screen.queryByRole("link", { name: "General" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
       "href",
       `/auth?next=${encodeURIComponent("/topics")}`,
     );
@@ -134,10 +136,28 @@ describe("topic browse pages", () => {
     await seedThread("t1", "General");
     await seedThread("t2", "General");
     await seedThread("t3", "History");
+    // The island fetches the authorized category index; seed the response the endpoint returns.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            categories: [
+              { category: "General", count: 2 },
+              { category: "History", count: 1 },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
 
     await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
-    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("href", "/categories/General");
+    expect(await screen.findByRole("link", { name: "General" })).toHaveAttribute(
+      "href",
+      "/categories/General",
+    );
     expect(screen.getByText("2 threads")).toBeInTheDocument();
     expect(screen.getByText("1 thread")).toBeInTheDocument();
   });

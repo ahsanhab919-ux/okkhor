@@ -17,7 +17,7 @@ import {
 import { countUnreadNotifications } from "@/src/modules/notifications/application/notification-service";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 
-import { getLocale } from "../../i18n";
+import { getLocale } from "../../i18n-cookie";
 import { getSettingsViewer } from "../../settings-session";
 
 import {

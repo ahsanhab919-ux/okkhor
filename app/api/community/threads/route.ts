@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
 
 import { communityErrorResponse, communityJson } from "@/src/modules/community/api/community-http";
-import { createThread, listThreads } from "@/src/modules/community/application/community-service";
+import {
+  createThread,
+  listThreads,
+  listThreadsByAuthor,
+} from "@/src/modules/community/application/community-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 
@@ -12,6 +16,16 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   try {
     await resolveCommunityActor(request);
+
+    // `?author=` is the members-only profile thread list (`member-profile-slice.md` §7): a bounded,
+    // uncached read the `/u/[id]` thread island drives. The bare list endpoint is unchanged.
+    const authorId = request.nextUrl.searchParams.get("author");
+
+    if (authorId) {
+      const authorThreads = await listThreadsByAuthor(authorId, { limit: 20 });
+
+      return Response.json({ threads: authorThreads }, { headers: { "cache-control": "no-store" } });
+    }
 
     const limitParam = request.nextUrl.searchParams.get("limit");
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;

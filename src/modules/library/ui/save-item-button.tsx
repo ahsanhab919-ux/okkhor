@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 type ApiErrorShape = {
   error?: {
@@ -54,24 +54,59 @@ export type RemoveSavedItemButtonLabels = {
 
 type SaveItemButtonProps = {
   itemId: string;
-  initialSaved: boolean;
-  authenticated: boolean;
   /** The localized copy, resolved server-side so the catalog stays off the client boundary. */
   labels?: SaveItemButtonLabels;
 };
 
 /**
- * The detail-page save island. It owns a single boolean and one fetch, posting to
- * `POST /api/library/items` or `DELETE /api/library/items/[id]`, then refreshes the server-rendered
- * page. An anonymous visitor gets a sign-in affordance that returns to the item afterwards.
+ * The detail-page save island. On mount it asks `GET /api/library/items/[id]` whether the member has
+ * already saved the item — a 401 shows the sign-in affordance instead. The toggle owns a single
+ * boolean and one fetch, posting to `POST /api/library/items` or `DELETE /api/library/items/[id]`,
+ * then refreshing the server-rendered page. The saved state lives in this hole rather than on the
+ * cacheable page (`cacheable-public-surface.md` §7.3, ADR-012 2c).
  */
-export function SaveItemButton({ itemId, initialSaved, authenticated, labels = DEFAULT_LABELS }: SaveItemButtonProps) {
+export function SaveItemButton({ itemId, labels = DEFAULT_LABELS }: SaveItemButtonProps) {
   const router = useRouter();
-  const [saved, setSaved] = useState(initialSaved);
+  const [viewer, setViewer] = useState<"loading" | "guest" | "member">("loading");
+  const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  if (!authenticated) {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void (async () => {
+      try {
+        const response = await fetch(`/api/library/items/${itemId}`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+
+        if (response.status === 401 || !response.ok) {
+          setViewer("guest");
+          return;
+        }
+
+        const body = (await response.json()) as { saved: boolean };
+        setSaved(body.saved);
+        setViewer("member");
+      } catch {
+        // Abort on unmount is expected; otherwise stay on the loading affordance.
+      }
+    })();
+
+    return () => controller.abort();
+  }, [itemId]);
+
+  if (viewer === "loading") {
+    return (
+      <button className="button button--primary" disabled type="button">
+        …
+      </button>
+    );
+  }
+
+  if (viewer === "guest") {
     return (
       <Link className="button button--ghost" href={`/auth?next=${encodeURIComponent(`/content/${itemId}`)}`}>
         {labels.signIn}
