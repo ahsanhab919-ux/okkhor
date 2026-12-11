@@ -4,9 +4,12 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 /**
  * One codebase, two deployments (the `media-edge` pattern). The Worker rides the **same zone routes
- * as the site** — it is a route on `okkhor.io/*`, not a separate host — and answers every path it
- * does not cache with a plain `fetch(request)` to origin, so the route can be removed without taking
- * the site down (§6.2, the row's graduation criterion).
+ * as the site** — it is a route on `okkhor.io/*` in production and `qa.okkhor.io/*` in QA, not a
+ * separate host — and answers every path it does not cache with a plain `fetch(request)` to origin,
+ * so the route can be removed without taking the site down (§6.2, the row's graduation criterion).
+ *
+ * The QA route is `qa.okkhor.io/*`, the site's own QA host (release-process.md), so a `--mode qa`
+ * deploy can never bind the production `okkhor.io` routes.
  */
 export default defineConfig(({ mode }) => {
   const isQa = mode === "qa";
@@ -16,10 +19,12 @@ export default defineConfig(({ mode }) => {
       name: isQa ? "okkhor-page-edge-qa" : "okkhor-page-edge",
       compatibilityDate: "2026-12-08",
       entrypoint,
-      triggers: [
-        triggers.fetch({ pattern: "okkhor.io/*", zone: "okkhor.io" }),
-        triggers.fetch({ pattern: "www.okkhor.io/*", zone: "okkhor.io" }),
-      ],
+      triggers: isQa
+        ? [triggers.fetch({ pattern: "qa.okkhor.io/*", zone: "okkhor.io" })]
+        : [
+            triggers.fetch({ pattern: "okkhor.io/*", zone: "okkhor.io" }),
+            triggers.fetch({ pattern: "www.okkhor.io/*", zone: "okkhor.io" }),
+          ],
       env: {
         PAGE_BUCKET: bindings.r2({ name: isQa ? "okkhor-media-qa" : "okkhor-media" }),
         CSP_MODE: bindings.text(isQa ? "report-only" : "report-only"),
