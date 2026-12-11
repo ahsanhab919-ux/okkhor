@@ -3,9 +3,41 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  edgeClientIp,
   toEdgeContext,
   toNextResponse,
 } from "@/src/modules/gateway/infrastructure/next-edge-adapter";
+
+describe("edgeClientIp", () => {
+  it("uses the CF header when the peer is a verified Cloudflare edge", () => {
+    const request = new NextRequest("https://okkhor.io/api/health", {
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
+    });
+
+    expect(edgeClientIp(request)).toBe("203.0.113.7");
+  });
+
+  it("ignores a spoofed cf-connecting-ip when the peer is not a Cloudflare range", () => {
+    const request = new NextRequest("https://okkhor.io/api/health", {
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "198.51.100.9" },
+    });
+
+    expect(edgeClientIp(request)).toBe("198.51.100.9");
+  });
+
+  it("prefers the socket peer (request.ip) over the x-real-ip fallback", () => {
+    const request = new NextRequest("https://okkhor.io/api/health", {
+      headers: { "x-real-ip": "198.51.100.9" },
+    });
+    Object.defineProperty(request, "ip", { value: "203.0.113.50", configurable: true });
+
+    expect(edgeClientIp(request)).toBe("203.0.113.50");
+  });
+
+  it("returns an empty string when neither a peer nor a CF header resolves", () => {
+    expect(edgeClientIp(new NextRequest("https://okkhor.io/api/health"))).toBe("");
+  });
+});
 
 describe("next-edge-adapter", () => {
   it("maps a NextRequest to an EdgeContext with clientIp and requestId", () => {

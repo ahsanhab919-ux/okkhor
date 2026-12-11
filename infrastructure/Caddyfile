@@ -1,10 +1,33 @@
+# Origin reverse proxy for okkhor.io.
+#
+# Trust model: browser -> Cloudflare edge -> Caddy -> Next app. Caddy sits *behind* Cloudflare, so
+# only Cloudflare's published edge ranges (plus loopback) may present proxy/edge headers.
+# `trusted_proxies` makes Caddy accept and derive the real client IP only from those peers, and
+# `client_ip_headers` tells it which inbound header carries that IP. `{http.request.client_ip}`
+# below is therefore the last hop Caddy *verified* and cannot be forged by a direct client; Caddy
+# also overwrites the incoming `X-Real-IP` with it, which is why the app may read `X-Real-IP`.
+# Keep the Cloudflare CIDRs in sync with https://www.cloudflare.com/ips-v4 and /ips-v6 (and with
+# src/modules/gateway/domain/client-ip.ts, which applies the same trust decision in the app).
+#
+# OPERATIONAL REQUIREMENT (not expressible in this file): ports 80/443 must NOT be reachable from
+# the public internet except through Cloudflare. Enforce that at the network layer — a host
+# firewall / cloud security group that allows inbound only from Cloudflare's ranges, and/or
+# Cloudflare Authenticated Origin Pulls (mTLS) so the origin only answers the CF edge. Without it,
+# an attacker who reaches the origin directly still connects, but their forged edge headers are
+# ignored by the app (see src/modules/gateway/domain/client-ip.ts).
 {
 	email admin@okkhor.io
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32 127.0.0.1/8 ::1
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
 }
 
 okkhor.io {
 	encode zstd gzip
-	reverse_proxy app:3000
+	reverse_proxy app:3000 {
+		header_up X-Real-IP {http.request.client_ip}
+	}
 	log {
 		output stdout
 		format json

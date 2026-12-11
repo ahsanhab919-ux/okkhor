@@ -3,12 +3,25 @@
  *
  * Fronts the private R2 media bucket on the media/video host and refuses any request that does not
  * carry a live, broker-issued signature. The application (the HLS broker) stays out of the byte
- * path: it signs each storage key with an HMAC over `<key>\n<expires>` and hands the URL to the
- * player; this Worker recomputes that token and only then reads R2. The response is cached at the
- * edge under a token-free cache key, so every viewer of a segment shares one cached copy.
+ * path: it signs each storage key with an HMAC over `<key>\n<expires>\n<viewer>` and hands the URL
+ * to the player; this Worker recomputes that token and only then reads R2. The response is cached at
+ * the edge under a token-free cache key, so every viewer of a segment shares one cached copy.
+ *
+ * Viewer binding (`M8`): a members-only token is signed with the viewer (`"<userId>:<deviceId>"`)
+ * the signed viewer cookie carries, so a copied playlist URL fails here unless the requester holds
+ * the same cookie. Free delivery keeps the unbound form (`viewer === ""`); an unbound token is
+ * accepted regardless of the cookie, so a signed-in member watching a free sample still plays.
  *
  * Contract: docs/security/media-delivery-hardening.md ("Paid-video CDN delivery").
  */
+
+import {
+  constantTimeEqual,
+  mediaDeliveryToken,
+  MEDIA_VIEWER_COOKIE,
+  readCookie,
+  verifyViewerCookie,
+} from "./media-token";
 
 interface Env {
   /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
@@ -34,40 +47,6 @@ const CACHE_SECONDS = 3600;
 
 type RangeSpec = { offset: number; length?: number } | { suffix: number };
 
-function base64url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** base64url(HMAC-SHA256(secret, `${key}\n${expires}`)) — the token the broker issues. */
-async function tokenFor(key: string, expires: number, secret: string): Promise<string> {
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(`${key}\n${expires}`));
-  return base64url(mac);
-}
-
-/** Constant-time comparison; both operands are base64url of a fixed-length digest. */
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
-
 /** Reflects the request origin back when it is an allowed app origin. */
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("Origin");
@@ -76,6 +55,9 @@ function corsHeaders(request: Request): Record<string, string> {
   }
   return {
     "Access-Control-Allow-Origin": origin,
+    // Viewer binding (`M8`): the player fetches paid segments with credentials so the signed viewer
+    // cookie rides along; a credentialed CORS request is only readable when the response allows it.
+    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Range, If-None-Match",
     "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, ETag",
@@ -149,8 +131,22 @@ export default {
       return deny(403, "Forbidden", request);
     }
 
-    const expected = await tokenFor(rawKey, expires, env.MEDIA_CDN_TOKEN_SECRET);
-    if (!constantTimeEqual(expected, signature)) {
+    const expected = await mediaDeliveryToken(rawKey, expires, "", env.MEDIA_CDN_TOKEN_SECRET);
+
+    // Viewer binding (`M8`): a members-only token is signed with the viewer the signed viewer cookie
+    // carries, so a copied URL validates only for the device holding that cookie. An unbound (free)
+    // token still validates for anyone, and a member watching a free sample is unaffected — the
+    // unbound form is accepted regardless of the cookie. Neither form is forgeable without the
+    // secret, so accepting both never downgrades a bound token.
+    const viewer = await verifyViewerCookie(
+      readCookie(request.headers.get("Cookie"), MEDIA_VIEWER_COOKIE),
+      env.MEDIA_CDN_TOKEN_SECRET,
+      now,
+    );
+    const bound =
+      viewer === null ? expected : await mediaDeliveryToken(rawKey, expires, viewer, env.MEDIA_CDN_TOKEN_SECRET);
+
+    if (!constantTimeEqual(expected, signature) && !constantTimeEqual(bound, signature)) {
       return deny(403, "Forbidden", request);
     }
 

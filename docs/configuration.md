@@ -338,7 +338,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `MEDIA_CDN_TOKEN_SECRET`
 
 - optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
-- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>\n<viewer>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- `viewer` is `""` for unbound (free) delivery and `"<userId>:<deviceId>"` for a members-only title, so a copied segment URL is only valid for the device holding the matching signed viewer cookie (`M8`)
+
+### `MEDIA_VIEWER_COOKIE_DOMAIN`
+
+- optional: the registrable domain the signed `okkhor_media` viewer cookie is scoped to, so the player's credentialed segment fetches to the media host carry it (e.g. `.okkhor.io` when the app is on `okkhor.io` and bytes come from `media.okkhor.io`)
+- only meaningful with `MEDIA_CDN_BASE_URL`/`MEDIA_CDN_TOKEN_SECRET` set; leave blank on a single-host deployment, where the cookie is host-only
+- see [media-delivery-hardening.md](security/media-delivery-hardening.md) for the viewer-binding contract
 
 ### `CLOUDFLARE_ACCOUNT_ID`
 

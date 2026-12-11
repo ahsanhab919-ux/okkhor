@@ -151,6 +151,19 @@ describe("media routes", () => {
     expect(missing.error.code).toBe("MEDIA_BATCH_NOT_FOUND");
   });
 
+  it("caps the batch register at the requested page size", async () => {
+    const token = await accessTokenFor(["admin"]);
+    await createBatch(token, "a.mp4");
+    await createBatch(token, "b.mp4");
+    await createBatch(token, "c.mp4");
+
+    const response = await listBatchesRoute(jsonRequest("GET", undefined, token, `${BASE}?limit=2`));
+    const payload = (await response.json()) as { batches: unknown[] };
+
+    expect(response.status).toBe(200);
+    expect(payload.batches).toHaveLength(2);
+  });
+
   it("verifies an upload, edits its mapping, and re-issues its ticket", async () => {
     const token = await accessTokenFor(["admin"]);
     const created = await createBatch(token);

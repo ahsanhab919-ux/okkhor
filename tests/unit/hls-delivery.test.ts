@@ -15,17 +15,33 @@ const NOW = 1_700_000_000_000; // fixed clock so the token is deterministic
 afterEach(() => vi.unstubAllEnvs());
 
 describe("buildCdnDeliveryUrl", () => {
-  it("signs the key and expiry with an HMAC the edge can recompute", () => {
+  it("signs the key, expiry, and viewer with an HMAC the edge can recompute", () => {
     const url = buildCdnDeliveryUrl(CDN, "media/b/seg_000.ts", 3600, NOW);
 
     const expiresAt = Math.floor(NOW / 1000) + 3600;
+    // Unbound delivery (`M8`): the viewer is the empty string.
     const signature = createHmac("sha256", CDN.tokenSecret)
-      .update(`media/b/seg_000.ts\n${expiresAt}`)
+      .update(`media/b/seg_000.ts\n${expiresAt}\n`)
       .digest("base64url");
 
     expect(url).toBe(
       `https://media.okkhor.io/media/b/seg_000.ts?expires=${expiresAt}&signature=${signature}`,
     );
+  });
+
+  it("binds the token to the viewer when one is supplied", () => {
+    const url = buildCdnDeliveryUrl(CDN, "media/b/seg_000.ts", 3600, NOW, "user-1:device-1");
+    const expiresAt = Math.floor(NOW / 1000) + 3600;
+    const bound = createHmac("sha256", CDN.tokenSecret)
+      .update(`media/b/seg_000.ts\n${expiresAt}\nuser-1:device-1`)
+      .digest("base64url");
+    const unbound = createHmac("sha256", CDN.tokenSecret)
+      .update(`media/b/seg_000.ts\n${expiresAt}\n`)
+      .digest("base64url");
+
+    expect(url).toContain(`signature=${bound}`);
+    // The bound token is not the unbound one, so a copied URL cannot be replayed without the cookie.
+    expect(url).not.toContain(`signature=${unbound}`);
   });
 
   it("is bound to the key — a token for one object does not validate another", () => {
@@ -65,5 +81,20 @@ describe("createHlsDeliverySigner", () => {
     expect(url.startsWith("https://media.okkhor.io/media/b/seg_000.ts?expires=")).toBe(true);
     expect(url).toContain("signature=");
     expect(url).not.toContain("memory://object-store");
+  });
+
+  it("binds every signed URL to the viewer it was given (`M8`)", async () => {
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io");
+    vi.stubEnv("MEDIA_CDN_TOKEN_SECRET", "secret-1");
+
+    const url = await createHlsDeliverySigner(getMemoryObjectStore(), 3600, "user-1:device-1")(
+      "media/b/seg_000.ts",
+    );
+    const expires = Number(new URL(url).searchParams.get("expires"));
+    const bound = createHmac("sha256", "secret-1")
+      .update(`media/b/seg_000.ts\n${expires}\nuser-1:device-1`)
+      .digest("base64url");
+
+    expect(url).toContain(`signature=${bound}`);
   });
 });

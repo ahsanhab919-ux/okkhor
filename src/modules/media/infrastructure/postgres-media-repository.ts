@@ -170,7 +170,7 @@ function createPostgresMediaRepository(pool: Pool): MediaRepository {
 
       return result.rows[0] ? mapBatchRow(result.rows[0]) : undefined;
     },
-    async listBatches() {
+    async listBatches(limit) {
       const result = await pool.query<PostgresMediaBatchRow>(
         `
           SELECT ${BATCH_COLUMNS.split(", ")
@@ -182,7 +182,9 @@ function createPostgresMediaRepository(pool: Pool): MediaRepository {
           LEFT JOIN media_assets a ON a.batch_id = b.id
           GROUP BY b.id
           ORDER BY b.created_at DESC, b.id DESC
+          LIMIT $1
         `,
+        [limit],
       );
 
       return result.rows.map(mapBatchSummaryRow);

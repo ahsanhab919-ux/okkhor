@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import {
+  MAX_MEDIA_BATCH_PAGE_SIZE,
   completeAssetUpload,
   createBatch,
   discardBatch,
@@ -109,6 +110,16 @@ describe("media schemas", () => {
     ).toBe(true);
   });
 
+  it("bounds each file's declared size", () => {
+    const payload = (sizeBytes: number) => ({
+      files: [{ filename: "a.mp4", contentType: "video/mp4", sizeBytes }],
+    });
+
+    expect(createBatchSchema.safeParse(payload(1_099_511_627_776)).success).toBe(true);
+    expect(createBatchSchema.safeParse(payload(1_099_511_627_777)).success).toBe(false);
+    expect(createBatchSchema.safeParse(payload(1_000_000_000_000_000_000)).success).toBe(false);
+  });
+
   it("rejects a batch of more than 200 files", () => {
     const files = Array.from({ length: 201 }, (_, index) => ({
       filename: `f${index}.mp4`,
@@ -203,7 +214,7 @@ describe("media driver selection", () => {
 
     expect(typeof (store as ReturnType<typeof getMemoryObjectStore>).simulateUpload).toBe("function");
     expect(store.publicUrl("media/batch-1/asset-1/clip.mp4")).toBeUndefined();
-    expect(await getMediaRepository().listBatches()).toEqual([]);
+    expect(await getMediaRepository().listBatches(20)).toEqual([]);
   });
 
   it("fails fast when R2 is forced without configuration", () => {
@@ -411,6 +422,18 @@ describe("media service", () => {
 
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({ id: batch.id, assetCount: 1, uploadedCount: 0 });
+  });
+
+  it("caps the batch register at the page size", async () => {
+    for (let index = 0; index < MAX_MEDIA_BATCH_PAGE_SIZE + 3; index += 1) {
+      await createBatch(admin, {
+        files: [{ filename: `clip-${index}.mp4`, contentType: "video/mp4", sizeBytes: 1024 }],
+      });
+    }
+
+    const capped = await listBatches(admin, { limit: 999 });
+
+    expect(capped).toHaveLength(MAX_MEDIA_BATCH_PAGE_SIZE);
   });
 
   it("refuses to publish until every asset is uploaded", async () => {
