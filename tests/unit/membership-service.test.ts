@@ -2,6 +2,7 @@ import { hasActiveAccess } from "@/src/modules/membership/application/access-ser
 import {
   activateFromProviderEvent,
   getMembershipState,
+  refundMembershipPayment,
   startCheckout,
 } from "@/src/modules/membership/application/membership-service";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
@@ -186,6 +187,159 @@ describe("membership service", () => {
     expect(result.status).toBe("updated");
     const state = await getMembershipState("user-1");
     expect(state.status).toBe("none");
+  });
+
+  it("leaves a pending event's payment untouched", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const result = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "pending",
+      amountMinor: 34900,
+      currency: "BDT",
+    });
+    expect(result.status).toBe("ignored");
+    const stored = await getMembershipRepository().getPaymentByReference(
+      "fake",
+      session.providerReference,
+    );
+    expect(stored?.status).toBe("pending");
+  });
+
+  it("rejects a confirmed event whose currency does not match the payment", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    await expect(
+      activateFromProviderEvent("fake", {
+        providerReference: session.providerReference,
+        status: "confirmed",
+        amountMinor: 34900,
+        currency: "USD",
+      }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_CURRENCY_MISMATCH" });
+  });
+});
+
+describe("membership refund service", () => {
+  const ADMIN = { id: "admin-1", roles: ["admin"] };
+
+  const CONFIRMED_PAYMENT: MembershipPayment = {
+    id: "pay-refund-1",
+    userId: "user-r1",
+    provider: "bkash",
+    providerReference: "bkash-r1",
+    planCode: "standard-monthly",
+    amountMinor: 34900,
+    currency: "BDT",
+    accessDays: 30,
+    status: "confirmed",
+    gatewayPaymentId: "GW-1",
+    gatewayTrxId: "TRX-1",
+    confirmedAt: "2026-01-01T00:05:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:05:00.000Z",
+  };
+
+  function fakeRefundProvider(counter: { calls: number }): PaymentProvider {
+    return {
+      name: "bkash",
+      async createCheckout() {
+        throw new Error("createCheckout is not used in this test.");
+      },
+      async parseWebhook() {
+        throw new Error("parseWebhook is not used in this test.");
+      },
+      async refund() {
+        counter.calls += 1;
+        return {
+          providerReference: "bkash-r1",
+          refundReference: "REF-1",
+          amountMinor: 34900,
+          status: "refunded",
+        };
+      },
+    };
+  }
+
+  beforeEach(() => {
+    resetMembershipStoreForTesting();
+  });
+
+  it("refunds once and replays the same idempotency key without a second gateway call", async () => {
+    await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
+    const counter = { calls: 0 };
+    const provider = fakeRefundProvider(counter);
+
+    const first = await refundMembershipPayment(
+      ADMIN,
+      "pay-refund-1",
+      { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-1" },
+      { provider },
+    );
+    expect(first.status).toBe("refunded");
+    expect(first.refundReference).toBe("REF-1");
+    expect(counter.calls).toBe(1);
+
+    const replay = await refundMembershipPayment(
+      ADMIN,
+      "pay-refund-1",
+      { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-1" },
+      { provider },
+    );
+    expect(replay.status).toBe("refunded");
+    expect(counter.calls).toBe(1);
+  });
+
+  it("refuses a different idempotency key on an already-refunded payment", async () => {
+    await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
+    const counter = { calls: 0 };
+    const provider = fakeRefundProvider(counter);
+
+    await refundMembershipPayment(
+      ADMIN,
+      "pay-refund-1",
+      { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-1" },
+      { provider },
+    );
+
+    await expect(
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-2" },
+        { provider },
+      ),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_ALREADY_REFUNDED" });
+    expect(counter.calls).toBe(1);
+  });
+
+  it("calls the gateway exactly once for concurrent duplicate refunds", async () => {
+    await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
+    const counter = { calls: 0 };
+    const provider = fakeRefundProvider(counter);
+
+    const results = await Promise.allSettled([
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-1" },
+        { provider },
+      ),
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-1" },
+        { provider },
+      ),
+    ]);
+
+    expect(counter.calls).toBe(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+
+    const rejected = results.find((result) => result.status === "rejected");
+    expect(
+      rejected && rejected.status === "rejected"
+        ? (rejected.reason as { code?: string }).code
+        : undefined,
+    ).toBe("MEMBERSHIP_REFUND_IN_PROGRESS");
   });
 });
 

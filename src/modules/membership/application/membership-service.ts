@@ -129,6 +129,21 @@ export async function activateFromProviderEvent(
   const repository = getMembershipRepository();
   const payment = await repository.getPaymentByReference(providerName, event.providerReference);
 
+  // Replay guard keyed on the gateway's own event id: a redelivery of an already-processed event
+  // is ignored, so it can never move the payment a second time. bKash and SSLCommerz deliver no
+  // event id, so their behavior is unchanged.
+  if (event.eventId) {
+    const claimed = await repository.claimProviderEvent(
+      providerName,
+      event.eventId,
+      new Date().toISOString(),
+    );
+
+    if (!claimed) {
+      return { status: "ignored" };
+    }
+  }
+
   if (!payment) {
     return { status: "ignored" };
   }
@@ -139,6 +154,12 @@ export async function activateFromProviderEvent(
 
   // A refunded payment is terminal: a late or replayed webhook must not re-grant access.
   if (payment.status === "refunded") {
+    return { status: "ignored" };
+  }
+
+  // A not-yet-paid session (e.g. Stripe's `checkout.session.completed` with `payment_status`
+  // other than `paid`) must not change the payment; it stays `pending` until it is actually paid.
+  if (event.status === "pending") {
     return { status: "ignored" };
   }
 
@@ -156,6 +177,14 @@ export async function activateFromProviderEvent(
     throw new MembershipError(
       "The confirmed amount does not match the recorded payment amount.",
       "MEMBERSHIP_AMOUNT_MISMATCH",
+      409,
+    );
+  }
+
+  if (event.currency && event.currency !== payment.currency) {
+    throw new MembershipError(
+      "The confirmed currency does not match the recorded payment currency.",
+      "MEMBERSHIP_CURRENCY_MISMATCH",
       409,
     );
   }
@@ -288,18 +317,57 @@ export async function listMembershipPayments(
 export async function refundMembershipPayment(
   actor: MembershipActor,
   paymentId: string,
-  options: { reason: string; revokeAccess: boolean },
+  options: { reason: string; revokeAccess: boolean; idempotencyKey?: string },
   deps: { provider?: PaymentProvider } = {},
 ): Promise<MembershipPayment> {
   requireAdmin(actor);
   const repository = getMembershipRepository();
-  const payment = await repository.getPaymentById(paymentId);
+  const at = new Date().toISOString();
+  const key = options.idempotencyKey?.trim() || `refund:${paymentId}`;
 
-  if (!payment) {
-    throw new MembershipError("The payment does not exist.", "MEMBERSHIP_NOT_FOUND", 404);
+  // Claim the refund atomically before touching the gateway: only the caller that stamps the key
+  // proceeds to refund, so two concurrent requests cannot both call the gateway and double-refund.
+  // A replay of the *same* key returns the already-refunded payment; a concurrent request with a
+  // different key is refused.
+  const claimed = await repository.claimRefund(paymentId, key, at);
+
+  if (!claimed) {
+    const existing = await repository.getPaymentById(paymentId);
+
+    if (!existing) {
+      throw new MembershipError("The payment does not exist.", "MEMBERSHIP_NOT_FOUND", 404);
+    }
+
+    if (existing.status === "refunded" && existing.refundIdempotencyKey === key) {
+      return existing;
+    }
+
+    if (existing.status === "refunded") {
+      throw new MembershipError(
+        "This payment has already been refunded.",
+        "MEMBERSHIP_ALREADY_REFUNDED",
+        409,
+      );
+    }
+
+    if (existing.refundIdempotencyKey) {
+      throw new MembershipError(
+        "A refund for this payment is already in progress.",
+        "MEMBERSHIP_REFUND_IN_PROGRESS",
+        409,
+      );
+    }
+
+    throw new MembershipError(
+      "Only a confirmed payment with a gateway id can be refunded.",
+      "MEMBERSHIP_VALIDATION_FAILED",
+      400,
+    );
   }
 
-  if (payment.status !== "confirmed" || !payment.gatewayPaymentId || !payment.providerReference) {
+  const payment = claimed;
+
+  if (!payment.gatewayPaymentId || !payment.providerReference) {
     throw new MembershipError(
       "Only a confirmed payment with a gateway id can be refunded.",
       "MEMBERSHIP_VALIDATION_FAILED",
@@ -333,7 +401,20 @@ export async function refundMembershipPayment(
     reason: options.reason,
   });
 
-  const at = new Date().toISOString();
+  // Settle only against our own claim (`refund_idempotency_key = key`). If the guarded update
+  // matched no row, a concurrent request settled it first: re-read and return that state.
+  const settled = await repository.settleRefund(paymentId, key, {
+    refundedAt: at,
+    refundReference: result.refundReference,
+  });
+
+  if (!settled) {
+    const current = await repository.getPaymentById(paymentId);
+    if (current) {
+      return current;
+    }
+  }
+
   const refunded: MembershipPayment = {
     ...payment,
     status: "refunded",
@@ -341,8 +422,6 @@ export async function refundMembershipPayment(
     refundReference: result.refundReference,
     updatedAt: at,
   };
-
-  await repository.updatePayment(refunded);
 
   if (options.revokeAccess) {
     await repository.setMembershipRevoked(payment.userId, at);

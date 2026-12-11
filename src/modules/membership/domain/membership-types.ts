@@ -34,6 +34,12 @@ export type MembershipPayment = {
   gatewayTrxId?: string;
   refundedAt?: string;
   refundReference?: string;
+  /**
+   * The idempotency key of the refund attempt that claimed this payment. Set atomically when a
+   * refund claims the payment, so a concurrent or replayed refund can detect the in-flight claim
+   * instead of refunding twice.
+   */
+  refundIdempotencyKey?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -65,6 +71,32 @@ export interface MembershipRepository {
     providerReference: string,
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
+  /**
+   * Claims a gateway webhook event id for `provider`, keyed `(provider, event_id)`. Returns `true`
+   * only for the first delivery; a replay of the same event gets `false` so it is ignored and the
+   * payment is never moved twice (`INSERT … ON CONFLICT DO NOTHING`).
+   */
+  claimProviderEvent(provider: string, eventId: string, receivedAt: string): Promise<boolean>;
+  /**
+   * Atomically claims a refund for a `confirmed` payment: stamps `idempotencyKey` and returns the
+   * updated payment, or `undefined` when the payment is not `confirmed` or a key is already set.
+   * Takes a per-payment advisory lock so two concurrent refunds serialize and exactly one claims.
+   */
+  claimRefund(
+    paymentId: string,
+    idempotencyKey: string,
+    claimedAt: string,
+  ): Promise<MembershipPayment | undefined>;
+  /**
+   * Settles a claimed refund — transitions the payment to `refunded` and records the gateway's
+   * refund reference — only for the claim whose `idempotencyKey` matches. Returns `true` only when
+   * that guarded update matched one row.
+   */
+  settleRefund(
+    paymentId: string,
+    idempotencyKey: string,
+    details: { refundedAt: string; refundReference: string },
+  ): Promise<boolean>;
   /**
    * Applies a confirmed provider payment as **one unit of work**: transitions the `pending` payment
    * to `confirmed`, writes the member's access window, and appends the `membership.activated`

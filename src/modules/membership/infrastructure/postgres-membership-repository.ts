@@ -26,6 +26,7 @@ type PaymentRow = {
   gateway_trx_id: string | null;
   refunded_at: Date | string | null;
   refund_reference: string | null;
+  refund_idempotency_key: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -68,6 +69,7 @@ function mapPaymentRow(row: PaymentRow): MembershipPayment {
     gatewayTrxId: row.gateway_trx_id ?? undefined,
     refundedAt: toIso(row.refunded_at),
     refundReference: row.refund_reference ?? undefined,
+    refundIdempotencyKey: row.refund_idempotency_key ?? undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
   };
@@ -175,7 +177,7 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
             SET plan_code = $2, amount_minor = $3, currency = $4, access_days = $5,
                 status = $6, confirmed_at = $7::timestamptz, access_applied_at = $8::timestamptz,
                 gateway_payment_id = $10, gateway_trx_id = $11, refunded_at = $12::timestamptz,
-                refund_reference = $13, updated_at = $9::timestamptz
+                refund_reference = $13, refund_idempotency_key = $14, updated_at = $9::timestamptz
           WHERE id = $1`,
         [
           payment.id,
@@ -191,8 +193,52 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
           payment.gatewayTrxId ?? null,
           payment.refundedAt ?? null,
           payment.refundReference ?? null,
+          payment.refundIdempotencyKey ?? null,
         ],
       );
+    },
+
+    async claimProviderEvent(provider, eventId, receivedAt) {
+      const { rowCount } = await pool.query(
+        `INSERT INTO membership_webhook_events (provider, event_id, received_at)
+         VALUES ($1, $2, $3::timestamptz)
+         ON CONFLICT (provider, event_id) DO NOTHING`,
+        [provider, eventId, receivedAt],
+      );
+      return rowCount === 1;
+    },
+
+    async claimRefund(paymentId, idempotencyKey, claimedAt) {
+      // One transaction, serialized per payment by an advisory lock, so two concurrent refunds of
+      // one payment run one at a time: the first stamps its key and the second sees it and gets no
+      // row. The lock is released automatically at COMMIT/ROLLBACK; the key is namespaced so it
+      // never collides with another module's lock.
+      return withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)", [
+          `refund:${paymentId}`,
+        ]);
+
+        const { rows, rowCount } = await client.query<PaymentRow>(
+          `UPDATE membership_payments
+              SET refund_idempotency_key = $2, updated_at = $3::timestamptz
+            WHERE id = $1 AND status = 'confirmed' AND refund_idempotency_key IS NULL
+            RETURNING *`,
+          [paymentId, idempotencyKey, claimedAt],
+        );
+
+        return rowCount === 1 && rows[0] ? mapPaymentRow(rows[0]) : undefined;
+      });
+    },
+
+    async settleRefund(paymentId, idempotencyKey, details) {
+      const { rowCount } = await pool.query(
+        `UPDATE membership_payments
+            SET status = 'refunded', refunded_at = $3::timestamptz, refund_reference = $4,
+                updated_at = $3::timestamptz
+          WHERE id = $1 AND status = 'confirmed' AND refund_idempotency_key = $2`,
+        [paymentId, idempotencyKey, details.refundedAt, details.refundReference],
+      );
+      return rowCount === 1;
     },
 
     async activatePayment(payment, build) {
