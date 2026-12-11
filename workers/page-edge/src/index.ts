@@ -14,6 +14,13 @@ interface Env {
   SESSION_COOKIE_NAME: string;
   HOME_PATH: string;
   MEMBER_TOPICS_PATH: string;
+  /**
+   * The QA-only fail-open drill flag (§9b). Only the `qa-fault` deployment mode sets it to `"1"`
+   * (`cloudflare.config.ts`), so a production deployment can never carry it. When set, the artifact
+   * read throws and the existing origin fallback serves the request — proving the Worker is an
+   * optimization that can never be the availability bottleneck.
+   */
+  OK_EDGE_FAULT_ARTIFACT?: string;
 }
 
 const CACHEABLE_LANES = new Set(["A", "B", "C"]);
@@ -45,6 +52,12 @@ export default {
     const result = await serveWithOriginFallback(
       fallbackContext,
       async () => {
+        // §9b: the QA-only drill flag. Throwing here exercises the origin fallback below exactly as a
+        // real R2 failure would; production never sets the flag.
+        if (env.OK_EDGE_FAULT_ARTIFACT === "1") {
+          throw new Error("OK_EDGE_FAULT_ARTIFACT drill: forcing the artifact read to fail");
+        }
+
         const cache = caches.default;
         const cacheKey = new Request(`https://${normalized.key}`, { method: "GET" });
         const cached = await cache.match(cacheKey);
@@ -58,13 +71,23 @@ export default {
           const object = await env.PAGE_BUCKET.get(artifactKey(normalized.pathname));
           if (!object) return undefined;
 
-          response = artifactResponse(object, lane, normalized.pathname, request);
+          // The cache entry is always the full GET representation. Building it from the *incoming*
+          // request let a HEAD write a body-less entry that every later GET was served as a HIT.
+          response = artifactResponse(object, lane, normalized.pathname);
           ctx.waitUntil(
             cache.put(cacheKey, response.clone()).catch((error: unknown) => {
               logEdgeFailure(fallbackContext, "Edge cache fill failed; artifact was served.", error);
             }),
           );
           status = "MISS";
+        }
+
+        // A HEAD reply carries the artifact's headers and no body; it is never cached as such.
+        if (request.method === "HEAD") {
+          return {
+            response: new Response(null, { status: response.status, headers: response.headers }),
+            status,
+          };
         }
 
         return { response: await injectNonce(response, request, env), status };

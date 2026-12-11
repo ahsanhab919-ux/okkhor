@@ -34,5 +34,10 @@ export async function injectNonce(response: Response, _request: Request, env: No
 
   return new HTMLRewriter()
     .on("script", { element: (script) => { script.setAttribute("nonce", nonce); } })
+    // Resource hints (`<link rel="preload">`) and any other nonce carrier are baked into the artifact
+    // at build time. Rewriting only `<script>` left that build-time nonce in the body, so it matched
+    // neither the CSP header nor the next request (§7): the resource is blocked under `enforce`, and
+    // the shell is not byte-stable.
+    .on("[nonce]", { element: (element) => { element.setAttribute("nonce", nonce); } })
     .transform(withPolicy);
 }

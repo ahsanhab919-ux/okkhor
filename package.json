@@ -36,7 +36,8 @@
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run render:check && npm run docs:check",
     "docs:check": "node scripts/check-docs.mjs",
     "env:check": "node scripts/check-env-parity.mjs",
-    "render:check": "node scripts/check-rendering.mjs"
+    "render:check": "node scripts/check-rendering.mjs",
+    "qa:edge": "node scripts/qa-edge.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

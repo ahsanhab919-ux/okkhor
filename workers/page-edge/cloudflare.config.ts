@@ -12,7 +12,11 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
  * deploy can never bind the production `okkhor.io` routes.
  */
 export default defineConfig(({ mode }) => {
-  const isQa = mode === "qa";
+  // `qa` is the normal QA deployment; `qa-fault` is the same QA Worker with the §9b drill flag set so
+  // the fail-open path can be exercised on demand. It is still QA-only — the fault flag is never "1"
+  // for the production deployment, whatever the mode.
+  const isFault = mode === "qa-fault";
+  const isQa = mode === "qa" || isFault;
 
   return {
     worker: defineWorker({
@@ -44,6 +48,7 @@ export default defineConfig(({ mode }) => {
         SESSION_COOKIE_NAME: bindings.text("okkhor_access_token"),
         HOME_PATH: bindings.text("/home"),
         MEMBER_TOPICS_PATH: bindings.text("/topics/community"),
+        OK_EDGE_FAULT_ARTIFACT: bindings.text(isFault ? "1" : "0"),
       },
     }),
   };

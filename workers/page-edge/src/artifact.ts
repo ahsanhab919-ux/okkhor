@@ -17,7 +17,6 @@ export function artifactResponse(
   object: R2ObjectBody,
   lane: CacheLane,
   pagePathname: string,
-  request: Request,
 ): Response {
   const headers = new Headers();
   headers.set("Content-Type", "text/html; charset=utf-8");
@@ -28,5 +27,8 @@ export function artifactResponse(
   headers.set("Surrogate-Key", surrogateKeysForPath(pagePathname).join(" "));
   headers.set("X-Content-Type-Options", "nosniff");
 
-  return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+  // The body is always the artifact's bytes, even for a HEAD request: this is the response the edge
+  // caches under the GET key, and a body-less entry would then be served to every later GET. The
+  // caller strips the body for a HEAD reply, *after* the cache write (§6.1).
+  return new Response(object.body, { status: 200, headers });
 }
