@@ -42,7 +42,10 @@ export default {
     const hasSessionCookie = (request.headers.get("Cookie") ?? "")
       .split(";")
       .some((part) => part.trim().startsWith(`${env.SESSION_COOKIE_NAME}=`));
-    const decision = decide(normalized.pathname, hasSessionCookie, env);
+    // `RSC: 1` marks a client-side navigation or prefetch; the artifact is the HTML document, so
+    // those must reach the app (this RSC request is never served from the edge).
+    const isRscRequest = request.headers.get("RSC") === "1";
+    const decision = decide(normalized.pathname, hasSessionCookie, env, isRscRequest);
     if (decision.kind === "redirect") {
       return new Response(null, { status: 307, headers: { Location: decision.to, "Cache-Control": "private, no-store" } });
     }

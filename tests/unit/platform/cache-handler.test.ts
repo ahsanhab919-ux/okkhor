@@ -49,6 +49,27 @@ describe("incremental cache handler", () => {
     expect(entry!.lastModified).toBeGreaterThan(1_600_000_000_000);
   });
 
+  it("round-trips the binary fields Next stores on a cached page", async () => {
+    // The exact shapes a JSON round-trip destroyed: `rscData` (Buffer) became a plain object and
+    // `segmentData` (Map) became `{}`, which made a cached page 500 when served to an RSC request.
+    const value = {
+      kind: "APP_PAGE",
+      html: "<h1>ok</h1>",
+      rscData: Buffer.from([0, 1, 2, 255]),
+      segmentData: new Map([["/segment", Buffer.from([9, 8, 7])]]),
+      headers: {},
+    } as unknown as IncrementalCacheValue;
+
+    await handler.set("page:/en/binary", value);
+
+    const entry = await handler.get("page:/en/binary");
+    const roundTripped = entry?.value as { rscData: unknown; segmentData: unknown };
+
+    expect(entry?.value).toEqual(value);
+    expect(Buffer.isBuffer(roundTripped.rscData)).toBe(true);
+    expect(roundTripped.segmentData).toBeInstanceOf(Map);
+  });
+
   it("misses when nothing was stored", async () => {
     expect(await handler.get("page:/missing")).toBeNull();
   });
