@@ -72,18 +72,20 @@ node scripts/qa-edge.mjs --target https://qa.okkhor.io [--prod-spotcheck https:/
 
 ### 2. Lane matrix
 
-For one representative route per lane, assert the observed lane and status:
+For one representative route per lane, assert the observed lane and status. The lanes are the observed
+values from `src/modules/platform/domain/lane-manifest.json` (A `/scholars` + `/tags` + `/categories`;
+B `/`, `/topics`, `/content/*`, `/u/*`; C `/archive`, `/learning`; D everything else):
 
 | Lane | Representative route | Expected |
 | --- | --- | --- |
-| A | `/en`, `/en/scholars` | artifact served, `A; HIT` once warm |
-| B | `/en/archive` (shell + islands) | artifact served, `B; HIT` once warm |
-| C | `/en/archive?tag=demo` | origin ISR, `C; MISS` then `HIT` |
+| A | `/en/scholars` | artifact served, `A; HIT` once warm |
+| B | `/en`, `/en/topics` | artifact served, `B; HIT` once warm |
+| C | `/en/learning` | origin-served transition lane, lane `C` |
 | D | `/en/topics/community` | `D; BYPASS`, `Cache-Control: private, no-store` |
-| media | a content-addressed `/media/...` asset | R2 served, `media; HIT` |
 
 The matrix fails the pass if any lane reports a lane value other than its declared lane, or a
-cacheable lane never reaches `HIT`.
+cacheable lane never reaches `HIT`. The `media` lane is out of this harness's scope: it is served by a
+separate rule (`cache-rules.json`) and has no delivery artifact.
 
 ### 3. R2 artifact HIT/MISS
 
@@ -95,15 +97,16 @@ records both statuses so the cold/warm transition is evidence, not assertion.
 - A request carrying a tracking tail (`?utm_source=…&utm_campaign=…&fbclid=…&ref=…&_gl=…`) must reach
   the same cached object as the clean request (both `HIT`, or tracking request `HIT` after the clean
   request warmed the key).
-- An allowlisted facet (`/en/archive?tag=demo`) must be part of the key: the tagged request must not
-  share the untagged object.
-- Parameter order (`?tag=demo&cursor=2` vs `?cursor=2&tag=demo`) and case/trailing-slash variants must
-  resolve to one key (one `HIT`).
+- An allowlisted facet (e.g. `/en/learning?level=beginner`) must be part of the key: the faceted
+  request must not share the bare object's `HIT`.
+- Parameter order and case/trailing-slash variants must resolve to one key (one `HIT`).
 
 ### 5. Personalization routing and the cache-safety boundary
 
-- Two anonymous GETs of a Lane B route must return byte-identical HTML (the §10 cache-safety test): no
-  per-visitor value may reach the cached shell.
+- Two anonymous GETs of a Lane B route must return byte-identical HTML **once the per-request CSP
+  nonce is masked** (the §10 cache-safety test): no per-visitor value may reach the cached shell. The
+  nonce is injected per request (§7), so it is the one field that legitimately differs between two
+  otherwise-identical responses.
 - A request with a session cookie must take the dynamic branch, not serve the anonymous artifact.
 - The check asserts the anonymous shell HTML does not contain viewer-specific markers while remaining
   `HIT`.
@@ -174,11 +177,11 @@ reported as a gate failure but triggers no automated remediation.
 
 ## References
 
-- [ADR-012](../adr/ADR-012-adopt-locale-in-url-and-two-lane-cache-model.md) — row 4 graduation
-- [cacheable-public-surface.md](../architecture/cacheable-public-surface.md) — §6 lanes, §9 SLOs, §10
+- [ADR-012](../../adr/ADR-012-adopt-locale-in-url-and-two-lane-cache-model.md) — row 4 graduation
+- [cacheable-public-surface.md](../../architecture/cacheable-public-surface.md) — §6 lanes, §9 SLOs, §10
   guardrails, §11 row 4
 - [2026-12-11-page-edge-qa-1101-design.md](2026-12-11-page-edge-qa-1101-design.md) — prior diagnostics;
   notes the drill was not run
-- [edge-cache-rules.md](../runbooks/edge-cache-rules.md) — the operator verify signals
+- [edge-cache-rules.md](../../runbooks/edge-cache-rules.md) — the operator verify signals
 - `scripts/load-test-edge.mjs`, `scripts/capture-cache-baseline.mjs` — prior harnesses to reuse
 - `src/modules/platform/domain/cache-status.ts` — the `x-ok-cache` grammar

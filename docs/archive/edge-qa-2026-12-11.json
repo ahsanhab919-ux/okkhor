@@ -1,0 +1,424 @@
+{
+  "capturedAt": "2026-12-11T10:19:31.648Z",
+  "target": "https://qa.okkhor.io",
+  "prodSpotcheck": "https://okkhor.io",
+  "drill": true,
+  "checks": [
+    {
+      "name": "lane:A:/en/scholars",
+      "route": "/en/scholars",
+      "lane": "A",
+      "expected": "A; HIT once warm",
+      "observed": "A; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:B:/en",
+      "route": "/en",
+      "lane": "B",
+      "expected": "B; HIT once warm",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:B:/en/topics",
+      "route": "/en/topics",
+      "lane": "B",
+      "expected": "B; HIT once warm",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:C:/en/learning",
+      "route": "/en/learning",
+      "lane": "C",
+      "expected": "C (origin ISR)",
+      "observed": "C; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=60, stale-while-revalidate=300"
+      }
+    },
+    {
+      "name": "lane:D:/en/topics/community",
+      "route": "/en/topics/community",
+      "lane": "D",
+      "expected": "D; BYPASS with private, no-store",
+      "observed": "D; BYPASS",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "private, no-cache, no-store, max-age=0, must-revalidate"
+      }
+    },
+    {
+      "name": "content:non-empty:/en/scholars",
+      "route": "/en/scholars",
+      "lane": "A",
+      "expected": "cacheable lane returns a non-empty 200",
+      "observed": "35055 bytes",
+      "pass": true,
+      "evidence": {
+        "bytes": 35055,
+        "cache": "A; HIT",
+        "age": "479"
+      }
+    },
+    {
+      "name": "content:non-empty:/en",
+      "route": "/en",
+      "lane": "B",
+      "expected": "cacheable lane returns a non-empty 200",
+      "observed": "71314 bytes",
+      "pass": true,
+      "evidence": {
+        "bytes": 71314,
+        "cache": "B; HIT",
+        "age": "479"
+      }
+    },
+    {
+      "name": "content:non-empty:/en/topics",
+      "route": "/en/topics",
+      "lane": "B",
+      "expected": "cacheable lane returns a non-empty 200",
+      "observed": "52921 bytes",
+      "pass": true,
+      "evidence": {
+        "bytes": 52921,
+        "cache": "B; HIT",
+        "age": "479"
+      }
+    },
+    {
+      "name": "content:non-empty:/en/learning",
+      "route": "/en/learning",
+      "lane": "C",
+      "expected": "cacheable lane returns a non-empty 200",
+      "observed": "28517 bytes",
+      "pass": true,
+      "evidence": {
+        "bytes": 28517,
+        "cache": "C; HIT",
+        "age": "0"
+      }
+    },
+    {
+      "name": "safety:head-does-not-poison",
+      "route": "/en/learning?level=__qa_head_probe__",
+      "lane": null,
+      "expected": "a HEAD request never leaves a later GET with an empty body",
+      "observed": "GET 200, 28517 bytes after a HEAD",
+      "pass": true,
+      "evidence": {
+        "bytes": 28517,
+        "cache": "C; HIT"
+      }
+    },
+    {
+      "name": "artifact-hitmiss:/en/scholars",
+      "route": "/en/scholars",
+      "lane": "A",
+      "expected": "second request HIT",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "firstStatus": 200,
+        "secondStatus": 200
+      }
+    },
+    {
+      "name": "artifact-hitmiss:/en",
+      "route": "/en",
+      "lane": "B",
+      "expected": "second request HIT",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "firstStatus": 200,
+        "secondStatus": 200
+      }
+    },
+    {
+      "name": "artifact-hitmiss:/en/topics",
+      "route": "/en/topics",
+      "lane": "B",
+      "expected": "second request HIT",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "firstStatus": 200,
+        "secondStatus": 200
+      }
+    },
+    {
+      "name": "artifact-hitmiss:/en/content/demo",
+      "route": "/en/content/demo",
+      "lane": "B",
+      "expected": "second request HIT",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "firstStatus": 200,
+        "secondStatus": 200
+      }
+    },
+    {
+      "name": "artifact-hitmiss:/en/u/demo",
+      "route": "/en/u/demo",
+      "lane": "B",
+      "expected": "second request HIT",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "firstStatus": 200,
+        "secondStatus": 200
+      }
+    },
+    {
+      "name": "key:tracking-stripped",
+      "route": "/en/scholars?utm_*",
+      "lane": null,
+      "expected": "HIT (same key as the clean request)",
+      "observed": "A; HIT",
+      "pass": true,
+      "evidence": {
+        "cleanStatus": "HIT"
+      }
+    },
+    {
+      "name": "key:facet-allowlisted",
+      "route": "/en/learning?level=__qa_facet_1796984271023",
+      "lane": null,
+      "expected": "bare object is warm (HIT); its allowlisted facet is a distinct key (MISS), not the bare HIT",
+      "observed": "bare HIT / faceted MISS",
+      "pass": true,
+      "evidence": {
+        "warmStatus": "MISS",
+        "bareLane": "C",
+        "facetedLane": "C"
+      }
+    },
+    {
+      "name": "key:case-canonicalized",
+      "route": "/EN/scholars",
+      "lane": null,
+      "expected": "does not create a distinct cacheable object (redirect or same lane)",
+      "observed": "200 A; HIT",
+      "pass": true,
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "safety:anonymous-shell-identical",
+      "route": "/en",
+      "lane": null,
+      "expected": "two anonymous requests return identical, non-empty HTML (nonce masked) while HIT",
+      "observed": "identical=true status=HIT",
+      "pass": true,
+      "evidence": {
+        "bytes": [
+          71314,
+          71314
+        ]
+      }
+    },
+    {
+      "name": "private:/en/topics/community",
+      "route": "/en/topics/community",
+      "lane": null,
+      "expected": "private, no-store",
+      "observed": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "pass": true,
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "private:/en/account/security",
+      "route": "/en/account/security",
+      "lane": null,
+      "expected": "private, no-store",
+      "observed": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "pass": true,
+      "evidence": {
+        "status": 200
+      }
+    },
+    {
+      "name": "safety:no-set-cookie-public-cacheable",
+      "route": null,
+      "lane": null,
+      "expected": "no Set-Cookie response carries a public cacheable Cache-Control",
+      "observed": "none",
+      "pass": true,
+      "evidence": null
+    },
+    {
+      "name": "nonce:fresh-per-request",
+      "route": "/en",
+      "lane": null,
+      "expected": "distinct CSP nonce per request; the body nonce matches the header when present",
+      "observed": "5/5 distinct; bodyCouples=5; bodyMatchesHeader=true",
+      "pass": true,
+      "evidence": {
+        "headerSamples": 5,
+        "bodySamples": 5
+      }
+    },
+    {
+      "name": "locale-root:/en",
+      "route": "/en",
+      "lane": null,
+      "expected": "B; HIT (root artifact, not origin)",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": null
+    },
+    {
+      "name": "locale-root:/bn",
+      "route": "/bn",
+      "lane": null,
+      "expected": "B; HIT (root artifact, not origin)",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": null
+    },
+    {
+      "name": "drill:route-removal",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "detached: 200 served by origin (not a Worker HIT); reattached: Worker HIT returns",
+      "observed": "warm=true detached=true originServed=true (A; MISS) restored=true",
+      "pass": true,
+      "evidence": {
+        "warm": true,
+        "detached": true,
+        "originOk": true,
+        "originHeader": "A; MISS",
+        "restored": true,
+        "routeId": "8e7b599f1c504dd280febe8876942d94"
+      }
+    },
+    {
+      "name": "drill:artifact-fault",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "flag on: 200 proxied from origin (not a Worker HIT); flag off: artifact HIT resumes",
+      "observed": "faultDeployed=true originProxy=true restoredDeployed=true restored=true",
+      "pass": true,
+      "evidence": {
+        "faultDeployed": true,
+        "faultOk": true,
+        "restoredDeployed": true,
+        "restored": true
+      }
+    },
+    {
+      "name": "slo:lane-ab-hit-ratio",
+      "route": null,
+      "lane": null,
+      "expected": "Lane A+B hit ratio ≥ 95%",
+      "observed": "100.0%",
+      "pass": true,
+      "evidence": {
+        "report": "docs/archive/edge-load-test-2026-12-11.json"
+      }
+    },
+    {
+      "name": "lane:A:/en/scholars",
+      "route": "/en/scholars",
+      "lane": "A",
+      "expected": "A; HIT once warm",
+      "observed": "A; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:B:/en",
+      "route": "/en",
+      "lane": "B",
+      "expected": "B; HIT once warm",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:B:/en/topics",
+      "route": "/en/topics",
+      "lane": "B",
+      "expected": "B; HIT once warm",
+      "observed": "B; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
+      "name": "lane:C:/en/learning",
+      "route": "/en/learning",
+      "lane": "C",
+      "expected": "C (origin ISR)",
+      "observed": "C; HIT",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "public, max-age=14400, s-maxage=60, stale-while-revalidate=300"
+      }
+    },
+    {
+      "name": "lane:D:/en/topics/community",
+      "route": "/en/topics/community",
+      "lane": "D",
+      "expected": "D; BYPASS with private, no-store",
+      "observed": "D; BYPASS",
+      "pass": true,
+      "evidence": {
+        "cacheControl": "private, no-cache, no-store, max-age=0, must-revalidate"
+      }
+    },
+    {
+      "name": "nonce:fresh-per-request",
+      "route": "/en",
+      "lane": null,
+      "expected": "distinct CSP nonce per request; the body nonce matches the header when present",
+      "observed": "5/5 distinct; bodyCouples=5; bodyMatchesHeader=true",
+      "pass": true,
+      "evidence": {
+        "headerSamples": 5,
+        "bodySamples": 5
+      }
+    }
+  ],
+  "notes": [
+    {
+      "label": "qa",
+      "note": "lane matrix run"
+    },
+    {
+      "label": "prod",
+      "note": "lane matrix run"
+    }
+  ],
+  "gates": {
+    "total": 34,
+    "passed": 34,
+    "failed": 0,
+    "pass": true
+  },
+  "summary": {
+    "failedNames": []
+  }
+}

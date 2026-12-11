@@ -46,6 +46,18 @@ For `/content/[id]` and `/u/[id]`, export an empty `generateStaticParams()` and 
 - QA deploy of `bc3a7bd` (job `deploy-qa`; production untouched, "Hold Prod"). Both detail routes now return `public, s-maxage=…` at origin and reach edge HIT: `/en/content/demo` MISS→MISS→HIT, `/en/u/demo` MISS×3→HIT.
 - Phase-4 load test (60s, concurrency 8, 10 routes): 6084 served / 608 redirect / 0 failed. Lane A 99.6%, Lane B 99.8%, Lane C 49.8%, Lane D 0.0%. **SLO Lane A and B hit ratio ≥ 95% → 99.8% PASS.** TTFB p50 22ms / p95 288ms; origin request rate 22.4%. Report: `docs/archive/edge-load-test-2026-12-11.json`.
 
+### Follow-up (2026-12-11): the deferred fail-open drill has run
+
+The route-removal drill this change deferred (so the diagnostic stayed QA-only and read-only) has since
+been executed by the edge-surface QA harness,
+[scripts/qa-edge.mjs](../../../scripts/qa-edge.mjs). It warms `/en/scholars`, removes the QA Worker
+route, confirms the origin still serves the probe `200` with the Worker gone
+(`x-ok-cache: A; MISS`), and restores the route in the same run (`drill:route-removal`). A companion
+artifact-fault drill (`drill:artifact-fault`, driven by the `qa-fault` deploy mode) forces the edge
+artifact read to throw and confirms the origin fallback answers the request, then redeploys the healthy
+Worker. Both gates passed in the full pass — **34/34 gates, 0 failed** — recorded in
+[edge-qa-2026-12-11.json](../../archive/edge-qa-2026-12-11.json).
+
 ## Boundaries
 
 This change does not alter the page artifact key format, locale handling beyond removing the trailing slash from locale-only roots, lane classification, the 300-second detail-route revalidation interval, R2 contents directly, or production deployment configuration. The Worker must never override an origin `private` or `no-store` directive.

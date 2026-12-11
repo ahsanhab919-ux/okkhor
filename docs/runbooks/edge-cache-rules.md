@@ -64,6 +64,56 @@ global event then costs one origin fetch rather than one per point of presence.
 - A Lane D route is never cached: `curl -I https://okkhor.io/account` →
   `Cache-Control: private, no-cache, no-store` and `x-ok-cache: D; BYPASS` (same for `/scholar-os/…`,
   `/admin-console/…`, and `/topics/community`).
+- The whole surface is checked in one pass by `scripts/qa-edge.mjs`:
+
+  ```powershell
+  npm run qa:edge -- --target https://qa.okkhor.io --prod-spotcheck https://okkhor.io --drill
+  ```
+
+  It runs the lane matrix, the artifact HIT/MISS transition, the cache-key normalization, the
+  cache-safety and private/no-store assertions, the nonce freshness, the fail-open drill, and the
+  load SLO; it writes `docs/archive/edge-qa-<date>.json` and exits non-zero on any gate failure. It
+  is read-only except the drill, which always restores the route it removes in the same run. The
+  `--drill` flag is required for the fail-open drill: it removes the QA Worker route and then the
+  artifact-fault path, and restores both. The latest green pass is
+  [edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json) — **34/34 gates, 0 failed**.
+
+## Known incident: a `HEAD` request poisons the artifact cache (2026-12-11)
+
+The first full QA pass found cacheable routes (`/en`, `/en/topics`) serving a **zero-length `200`
+with `x-ok-cache: HIT`** — an empty page hidden behind a hit and a TTL, worse than a miss. Root
+cause: the Worker accepts `HEAD`, built the artifact response with a **null body for that method**,
+and then cached it under the **GET** cache key, so one `HEAD` left every later `GET` an empty `HIT`
+until the entry aged out. Reproduce against two fresh, allowlisted keys:
+
+```powershell
+curl.exe -sS -o NUL -w "control %{size_download}`n" "https://qa.okkhor.io/en/learning?level=qaA"
+curl.exe -sS -I -o NUL                                   "https://qa.okkhor.io/en/learning?level=qaB"
+curl.exe -sS -o NUL -w "poisoned %{size_download}`n" "https://qa.okkhor.io/en/learning?level=qaB"
+```
+
+The fix is in the Worker: the artifact response always carries its body (`artifact.ts`), and a `HEAD`
+reply is stripped **after** the cache write (`index.ts`). The harness gate `safety:head-does-not-poison`
+guards the regression.
+
+**Remediation (2026-12-11): deployed and purged.** The fixed Worker is deployed to both deployments
+(`okkhor-page-edge-qa`, `okkhor-page-edge`) and the front-layer copies are purged. The Cloudflare
+credentials live in **Doppler**, not the local env — `okkhor/dev` holds `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` (`okkhor/prd` additionally holds `CLOUDFLARE_ZONE_ID`) — so every Cloudflare
+command runs through `doppler run`, which supplies the `CLOUDFLARE_API_TOKEN` both CLIs read:
+
+```powershell
+cd workers/page-edge
+# deploy the fixed Worker; no --mode is production, --mode qa is the QA deployment
+doppler run --project okkhor --config dev -- npx cf deploy [--mode qa]
+# purge a host's front-layer copies (prefix purge; "-z okkhor.io" resolves the zone)
+doppler run --project okkhor --config dev -- npx cf cache purge -z okkhor.io --force --body '{"prefixes":["qa.okkhor.io/"]}'
+```
+
+`cf whoami` and `wrangler deployments status --name okkhor-page-edge[-qa]` confirm the auth and the
+live version. `caches.default` entries cannot be purged through the API; an entry written before the
+deploy expires after the lane's `s-maxage` (≤ 1 h for Lane B) and is then re-filled from R2 with the
+body.
 
 ## Purge policy
 

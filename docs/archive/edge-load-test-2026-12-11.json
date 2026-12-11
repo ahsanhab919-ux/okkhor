@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-11T07:50:30.285Z",
+  "capturedAt": "2026-12-11T10:19:30.621Z",
   "target": "https://qa.okkhor.io",
   "durationSeconds": 60,
   "concurrency": 8,
@@ -16,25 +16,25 @@
     "/en/account/preferences"
   ],
   "requests": {
-    "served": 5476,
-    "redirects": 608,
+    "served": 5588,
+    "redirects": 620,
     "failed": 0
   },
   "byLane": {
     "A": {
-      "total": 1216,
-      "hit": 1211
+      "total": 1242,
+      "hit": 1242
     },
     "B": {
-      "total": 2434,
-      "hit": 2430
+      "total": 2484,
+      "hit": 2484
     },
     "C": {
-      "total": 1218,
-      "hit": 607
+      "total": 1242,
+      "hit": 618
     },
     "D": {
-      "total": 608,
+      "total": 620,
       "hit": 0
     },
     "media": {
@@ -44,49 +44,49 @@
   },
   "byPrefix": {
     "/content": {
-      "total": 608,
-      "hit": 607
-    },
-    "/": {
-      "total": 609,
-      "hit": 609
+      "total": 621,
+      "hit": 621
     },
     "/u": {
-      "total": 608,
-      "hit": 608
-    },
-    "/learning": {
-      "total": 609,
-      "hit": 607
+      "total": 621,
+      "hit": 621
     },
     "/tags": {
-      "total": 608,
-      "hit": 605
-    },
-    "/topics": {
-      "total": 609,
-      "hit": 606
-    },
-    "/account": {
-      "total": 608,
-      "hit": 0
+      "total": 621,
+      "hit": 621
     },
     "/scholars": {
-      "total": 608,
-      "hit": 606
+      "total": 621,
+      "hit": 621
+    },
+    "/": {
+      "total": 621,
+      "hit": 621
+    },
+    "/topics": {
+      "total": 621,
+      "hit": 621
+    },
+    "/learning": {
+      "total": 621,
+      "hit": 618
+    },
+    "/account": {
+      "total": 620,
+      "hit": 0
     },
     "/archive": {
-      "total": 609,
+      "total": 621,
       "hit": 0
     }
   },
   "ttfb": {
-    "p50": 21.96320000000196,
-    "p95": 287.8912000000055
+    "p50": 23.28179999999702,
+    "p95": 281.6179000000011
   },
-  "originRequestRate": 0.22425127830533237,
+  "originRequestRate": 0.22261989978525412,
   "slo": {
-    "laneABHitRatio": 0.9975342465753425,
+    "laneABHitRatio": 1,
     "target": 0.95,
     "pass": true
   },
