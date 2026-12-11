@@ -2,6 +2,7 @@ import { deliverMembershipExpiryReminders } from "@/app/api/membership/notify-pr
 import { deliverWeeklyRoundups } from "@/app/api/notifications/roundup-producers";
 
 import type { RecurringJob } from "./recurring-job-runner";
+import { createQoeRollupRecurringJob } from "./qoe-rollup-runner";
 import { createTranscodeRecurringJob } from "./transcode-runner";
 
 /**
@@ -39,4 +40,6 @@ export const scheduledJobs: RecurringJob[] = [
   createMembershipExpiryJob(),
   // The self-hosted HLS ladder (`§4.3`): claim one job at a time, on every node.
   createTranscodeRecurringJob(),
+  // The K2 QoE rollup (`§6.5`): drain one bounded batch and materialize it, on every node.
+  createQoeRollupRecurringJob(),
 ];

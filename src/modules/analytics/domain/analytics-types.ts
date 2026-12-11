@@ -16,6 +16,7 @@ export const ANALYTICS_EVENT_NAMES = [
   "brand_intro_shown",
   "brand_endcard_shown",
   "brand_endcard_auto_advance",
+  "qoe_summary",
 ] as const;
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];

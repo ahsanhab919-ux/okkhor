@@ -62,6 +62,7 @@ export function AdminAnalyticsConsoleScreen({
   activationFunnel,
   eventCounts,
   sessionCount,
+  qoe,
 }: {
   contentByStatus: { label: string; count: number }[];
   topTags: { tag: string; count: number }[];
@@ -70,6 +71,18 @@ export function AdminAnalyticsConsoleScreen({
   activationFunnel: { step: string; count: number }[];
   eventCounts: { label: string; count: number }[];
   sessionCount: number;
+  qoe: {
+    lane: string;
+    sessions: number;
+    deliveredMinutes: number;
+    deliveredBytes: number;
+    startupP50Ms: number;
+    startupP95Ms: number;
+    failuresPerSession: number;
+    completionRate: number;
+    mismatches: number;
+    deliveredHourUsd: number;
+  }[];
 }) {
   return (
     <>
@@ -192,6 +205,33 @@ export function AdminAnalyticsConsoleScreen({
                 >
                   {row.label.replace(/_/g, " ")} · <span className="text-primary">{row.count}</span>
                 </span>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 lg:col-span-2">
+          <h2 className="font-headline font-bold text-base text-on-surface mb-4">
+            Playback QoE · Delivered Minutes
+          </h2>
+          {!qoe.some((row) => row.sessions > 0) ? (
+            <p className="text-xs text-on-surface-variant">
+              No QoE telemetry in the last 30 days.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {qoe.map((row) => (
+                <div
+                  key={row.lane}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-3 rounded-xl bg-surface-container-low text-xs font-semibold"
+                >
+                  <span className="uppercase font-extrabold text-primary">{row.lane}</span>
+                  <span>{row.deliveredMinutes.toFixed(1)} min delivered</span>
+                  <span>startup p95 {Math.round(row.startupP95Ms)} ms</span>
+                  <span>{(row.completionRate * 100).toFixed(0)}% completed</span>
+                  <span>{row.failuresPerSession.toFixed(2)} fails/session</span>
+                  <span className="text-tertiary">${row.deliveredHourUsd.toFixed(4)}/delivered-hr</span>
+                </div>
               ))}
             </div>
           )}

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { buildActivationMetrics } from "@/src/modules/analytics/application/analytics-dashboard";
+import { buildActivationMetrics, buildQoeMetrics } from "@/src/modules/analytics/application/analytics-dashboard";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
 import { AdminAnalyticsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
@@ -23,11 +23,12 @@ export default async function AdminConsoleAnalyticsPage() {
   const until = new Date();
   const since = new Date(until.getTime() - ROLLING_WINDOW_DAYS * MS_PER_DAY);
   const window = { since: since.toISOString(), until: until.toISOString() };
-  const [items, categories, applications, metrics] = await Promise.all([
+  const [items, categories, applications, metrics, qoe] = await Promise.all([
     listItemsForReview(actor),
     listDistinctCategories(),
     listApplicationsForReview(actor),
     buildActivationMetrics(window),
+    buildQoeMetrics(window),
   ]);
 
   const statusMap = new Map<string, number>();
@@ -50,6 +51,7 @@ export default async function AdminConsoleAnalyticsPage() {
       activationFunnel={metrics.funnel}
       eventCounts={metrics.events}
       sessionCount={metrics.sessions}
+      qoe={qoe.lanes}
       communityCategories={categories.map((c) => ({ category: c.category, count: c.count }))}
       contentByStatus={Array.from(statusMap.entries()).map(([label, count]) => ({ label, count }))}
       topTags={Array.from(tagMap.entries())
