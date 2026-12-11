@@ -378,6 +378,21 @@ TTL defaults are set on first write and are never extended on later writes, so a
   media host `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
 - promote to `enforce` only after `/api/csp-report` shows a clean report for the full navigation set
 
+### Page-edge Worker (Phase 4)
+
+The `workers/page-edge/` Worker is a separate package with its own bindings
+(`workers/page-edge/cloudflare.config.ts`); the Node app does not read these. It serves the raw
+delivery artifact out of the same R2 bucket Next writes through its cache handler.
+
+- `PAGE_BUCKET` — the R2 binding that holds the `cache/delivery/` artifacts
+- `CSP_MODE` — shared with the origin (above); the Worker emits the same policy string with a fresh
+  per-request nonce
+- `CSP_ORIGINS` — the additional origins the Worker's policy allows, comma-separated
+- `SESSION_COOKIE_NAME` — the session cookie the Worker checks for **presence** only, to route
+  signed-in visitors past the cache (never validated at the edge)
+- `HOME_PATH` — the path `/`'s signed-in landing route redirects to
+- `MEMBER_TOPICS_PATH` — the members-only topics path the Worker gates by cookie presence
+
 ### `MEMBERSHIP_PAYMENT_PROVIDER`
 
 - supported values: `bkash` (default), `sslcommerz`, `stripe`
