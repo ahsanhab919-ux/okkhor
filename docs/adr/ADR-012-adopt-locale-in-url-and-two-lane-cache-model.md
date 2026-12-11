@@ -115,6 +115,15 @@ each lane is expected to evolve, and Phase 0 pins it.
 `cacheable-public-surface.md` §11, covering this ADR's rollout Phases 2a + 2b + 2c; the rendering gate
 now enforces the lane rule.
 
+**Addendum (2026-12-11, Phase 4):** Rollout complete. The edge cache rules (Phase 3) and the Worker
+delivery layer (Phase 4) are both live, so `cacheable-public-surface.md` §11 rows 3 and 4 are closed:
+the anonymous public surface is served from the edge out of an R2 artifact, and the Worker's
+fail-open branch keeps origin as the answer for anything it does not cache. The rendering gate is
+**enforcing** as of this phase, so `npm run render:check` fails a Lane A or B route that reads a
+request-time primitive. The row-4 graduation evidence — the §9 load test and the fail-open drill — is
+produced by [load-test-edge.mjs](../../scripts/load-test-edge.mjs); the metrics it checks are listed
+under [Validation and Success Metrics](#validation-and-success-metrics).
+
 ### Route classification (verified 2026-12-09)
 
 | Route | Verified request-time triggers | Target lane |
@@ -369,15 +378,21 @@ a later phase introduces.
    pinned Next.js version and use it where it is; otherwise use a client island that fetches its own
    state. This is the phase with the most review surface, and the only one where a mistake is a
    correctness bug rather than a missed optimization.
-6. **Phase 3 — Edge cache rules.** Add Cloudflare cache rules for the public prefixes: normalized
-   cache key, `s-maxage` plus `stale-while-revalidate`, `Vary` limited to encoding, and a targeted
-   purge on publish/unpublish. Confirm headers with `curl -I` and confirm that no `/account/**`,
-   `/scholar-os/**`, `/admin-console/**`, or write path matches a rule.
-7. **Phase 4 — Finishing the surface and the documentation.** Promote the statically authored content
-   pages to fully static, and update the living docs this decision changes:
-   `docs/architecture/bangla-localization-slice.md` §13.4 (O1 — record the public/private locale
-   split), `docs/architecture/server-vs-client-components.md` (the lane assignment in the
-   route-placement checklist), and this ADR's own status when it is accepted.
+6. **Phase 3 — Edge cache rules.** ✅ **Complete (2026-12-11).** The rules are checked in as
+   [cache-rules.json](../../infrastructure/cloudflare/cache-rules.json) and runbooked in
+   [edge-cache-rules.md](../runbooks/edge-cache-rules.md). The per-lane TTLs come from the shared
+   `edge-ttl.ts` (`LANE_EDGE_TTL`) that the origin, the custom cache handler, and the edge Worker all
+   read — one source, so the TTL cannot diverge. The normalized cache key (`edge-cache-key.ts`) drops
+   tracking parameters and keeps only the allowlisted facets; no `/account/**`, `/scholar-os/**`,
+   `/admin-console/**`, or write path matches a rule.
+7. **Phase 4 — Finishing the surface and the documentation.** ✅ **Complete (2026-12-11).** The
+   statically authored content pages are fully static, and the living docs are updated:
+   [bangla-localization-slice.md](../architecture/bangla-localization-slice.md) §13.4 (O1 — the
+   public/private locale split, now closed for the public surface) and
+   [server-vs-client-components.md](../architecture/server-vs-client-components.md) §9 (the lane
+   column in the route-placement checklist). The delivery half of this phase — the
+   [workers/page-edge/](../../workers/page-edge/) Worker serving the R2 artifact with a fail-open
+   origin branch — shipped alongside; its graduation evidence is the load test below.
 
 No feature flag is required for Phases 1 and 2: they are structural and land behind the full quality
 gate, and Phase 1 is behaviour-neutral by construction. Phase 3 is a reversible CDN configuration
@@ -404,6 +419,13 @@ change and is the only phase that should be rolled out behind a toggle if traffi
   anonymous catalogue hit fall to zero on a cache hit.
 - `npm run ci` (lint, typecheck, `test:ci`, build, `docs:check`) exits 0, and no existing integration or
   unit suite regresses.
+- **Phase-4 graduation evidence.** `node scripts/load-test-edge.mjs --target <qa-url> --duration 60`
+  drives the locale-prefixed public surface, records the §9 SLIs (edge hit ratio by lane and prefix,
+  TTFB p50/p95, origin request rate) and prints the §9 SLO checks — including *"Lane A and B hit ratio
+  at least 95%"* — compared against the Phase 0 baseline in
+  [cache-baseline-2026-12-09.json](../archive/cache-baseline-2026-12-09.json). The companion
+  **fail-open drill** is §11 row 4's second exit: remove the Worker route, `curl -I` a Lane A route,
+  and confirm origin still serves it 200 — the site stays up with the Worker gone.
 
 ## Rollback or Exit Strategy
 

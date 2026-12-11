@@ -365,9 +365,10 @@ legacy route and its own island are untouched. (The consumer shell itself, and t
 islands that arrived with the Consumer Archive port, are `"use client"` too — see
 `consumer-inbox-slice.md` for the port rule that keeps each new screen on a free URL.)
 
-The locale-in-URL / two-lane-cache Phase 3 slice (`cacheable-public-surface.md` §7.3, ADR-012 2c)
-splits the consumer chrome so a Lane B page is cacheable, and moves every remaining per-visitor byte
-off the page into a client island. `src/modules/experience/ui/consumer/viewer-chrome.tsx` is the
+The locale-in-URL / two-lane-cache Phase 3–4 slice (`cacheable-public-surface.md` §7.2–§7.3, ADR-012 2c)
+splits the consumer chrome so a Lane B page is cacheable and moves every remaining per-visitor byte
+off the page — either into a client island or behind the page-edge Worker's routing decision.
+`src/modules/experience/ui/consumer/viewer-chrome.tsx` is the
 viewer island: `ViewerChromeProvider` fetches `/api/viewer` **once** on mount and holds the identity,
 the unread badge count, and the membership fact as state (plus the live-events subscription that
 keeps the badge fresh), while `ViewerChrome` renders the header-right cluster — the Scholar OS / Admin
@@ -375,12 +376,14 @@ affordances, the notifications bell (now pointing at the consumer `/inbox`), and
 the Sign In link for a guest — from that shared context via `useViewerChrome()`. The shell
 (`consumer-shell.tsx`) is now **viewer-free**: it takes no `viewer`/`unreadCount`/`theme` props and
 reads the island's context only for the client-side theme toggle, so its rendered bytes are a pure
-function of `(locale, children)`. Three sibling islands isolate the remaining per-page holes:
-`landing-redirect.tsx` (`/`'s signed-in redirect — it asks `/api/viewer` and `router.replace`s to
-`/home`, replacing the former server redirect), `categories-island.tsx` (`/topics`' members-only
-category half — it fetches `/api/community/categories` and renders the sign-in prompt on a 401), and
+function of `(locale, children)`. One sibling island still isolates a per-page hole:
 `threads-island.tsx` (`/u/[id]`'s members-only thread list — it fetches
-`/api/community/threads?author=` and renders the server-safe `ThreadList`). The library save island
+`/api/community/threads?author=` and renders the server-safe `ThreadList`). The two holes that were
+islands in Phase 3 — `/`'s signed-in redirect and `/topics`' members-only category half — are now the
+page-edge Worker's job instead: the Worker reads only the *presence* of the session cookie and routes
+a cookie-bearing request to `/home` or `/topics/community` **before** the cache
+(`cacheable-public-surface.md` §7.2), so `/` and `/topics` stay pure cacheable artifacts with no
+cookie read, no island, and no per-visitor byte at all. The library save island
 (`save-item-button.tsx`) became **self-fetching**: instead of receiving `initialSaved`/`authenticated`
 props from the server page, it asks `GET /api/library/items/[id]` on mount and shows the sign-in
 affordance on a 401, so `/content/[id]` resolves no viewer at its own level. The theme is applied
@@ -428,7 +431,18 @@ one. Client code can be read and modified by users. Therefore:
 
 ## 9. Review Checklist
 
-Before approving a change that adds or moves a client boundary:
+Before approving a change that adds or moves a client boundary, place it in a **lane**. A lane is not
+a label applied after the fact — it is the answer to *what may this placement read?*, and it is
+machine-checked: `src/modules/platform/domain/lane-manifest.json` is the declaration,
+`npm run render:check` enforces it, and the design read the same file (§10 of
+[cacheable-public-surface.md](cacheable-public-surface.md)).
+
+| Placement | Lane it implies | What the placement may read |
+| --- | --- | --- |
+| A server page, no per-visitor value, any facet in the path | **A** — static/ISR | no request-time primitive: no `cookies()`, `headers()`, `searchParams`, `noStore`, `connection()` |
+| A server shell plus a per-visitor hole | **B** — static shell + hole | the shell reads none of the above; the per-visitor value lives in a client island **or** behind the page-edge Worker's routing decision (`cacheable-public-surface.md` §7.2) — never in the shell |
+| A page that keeps a query facet at request time | **C** — normalized cache key | the facet must be allowlisted in the edge cache key; the page is not path-prerendered |
+| A page that reads a viewer or an entitlement at its own level | **D** — dynamic | anything; the lane is explicitly excluded from the cache rules and the gate exempts it |
 
 - [ ] The component actually needs browser-only capability (§3).
 - [ ] `"use client"` is on the smallest leaf, not a page or layout (§4).
