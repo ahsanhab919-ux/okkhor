@@ -1,5 +1,7 @@
 import { buildContentSecurityPolicy, contentSecurityPolicyHeaderName } from "@platform/content-security-policy";
 
+import { responseWithHeader } from "./fail-open";
+
 interface NonceEnv {
   CSP_MODE: "off" | "report-only" | "enforce";
   CSP_ORIGINS: string;
@@ -22,11 +24,15 @@ export async function injectNonce(response: Response, _request: Request, env: No
 
   const nonce = freshNonce();
   const origins = env.CSP_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
-  response.headers.set(contentSecurityPolicyHeaderName(env.CSP_MODE), buildContentSecurityPolicy(nonce, origins));
+  const withPolicy = responseWithHeader(
+    response,
+    contentSecurityPolicyHeaderName(env.CSP_MODE),
+    buildContentSecurityPolicy(nonce, origins),
+  );
 
-  if (!response.body) return response;
+  if (!withPolicy.body) return withPolicy;
 
   return new HTMLRewriter()
     .on("script", { element: (script) => { script.setAttribute("nonce", nonce); } })
-    .transform(response);
+    .transform(withPolicy);
 }

@@ -17,6 +17,19 @@ import { ConsumerShellServer } from "../../../../consumer-shell-server";
 export const revalidate = 300;
 
 /**
+ * Lane B, on-demand ISR (`cacheable-public-surface.md` §6, ADR-012 Phase 2a). Member ids are created at
+ * sign-up, so there is no build-known set to enumerate and this returns nothing — the whole point is
+ * to avoid reading the database (or the in-memory store) during the build. Exporting an empty array
+ * (rather than omitting the export) is what makes Next.js 15.5.29 treat the segment as a blocking
+ * static render instead of a fully dynamic one: the first request for an id renders and caches under
+ * `revalidate`, and every later request is a cache hit. `dynamicParams` stays default (`true`), so an
+ * unseen id still renders on demand rather than 404ing.
+ */
+export function generateStaticParams(): { id: string }[] {
+  return [];
+}
+
+/**
  * `getPublicProfile` is read by both the page and `generateMetadata` in one request; React's `cache`
  * dedupes the lookup so the profile page still performs a single identity read.
  */

@@ -62,7 +62,9 @@ function canonicalPath(pathname: string): string {
   const rest = locale === null ? collapsed : collapsed.slice(locale.length + 1);
   const suffix = rest === "" || rest === "/" ? "" : rest;
 
-  return `${locale === null ? "" : `/${locale}`}${suffix === "" ? "/" : suffix}`;
+  if (suffix === "") return locale === null ? "/" : `/${locale}`;
+
+  return `${locale === null ? "" : `/${locale}`}${suffix}`;
 }
 
 /** The longest allowlisted route the (locale-stripped) path sits under, or `undefined`. */

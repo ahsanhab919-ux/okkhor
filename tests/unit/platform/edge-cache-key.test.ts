@@ -45,6 +45,16 @@ describe("normalizeCacheKey", () => {
     expect(normalizeCacheKey("https://okkhor.io/en//archive").key).toBe("okkhor.io/en/archive");
   });
 
+  it("normalizes a locale-only root to the stored delivery path", () => {
+    const root = normalizeCacheKey("https://okkhor.io/en");
+    const trailingSlash = normalizeCacheKey("https://okkhor.io/en/");
+
+    expect(root.key).toBe("okkhor.io/en");
+    expect(root.pathname).toBe("/en");
+    expect(trailingSlash.key).toBe(root.key);
+    expect(trailingSlash.pathname).toBe(root.pathname);
+  });
+
   it("reports the locale the canonical path carries, or null", () => {
     expect(normalizeCacheKey("https://okkhor.io/en/archive").locale).toBe("en");
     expect(normalizeCacheKey("https://okkhor.io/settings").locale).toBeNull();

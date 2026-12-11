@@ -25,6 +25,18 @@ export default defineConfig(({ mode }) => {
             triggers.fetch({ pattern: "okkhor.io/*", zone: "okkhor.io" }),
             triggers.fetch({ pattern: "www.okkhor.io/*", zone: "okkhor.io" }),
           ],
+      observability: isQa
+        ? {
+            enabled: true,
+            headSamplingRate: 1,
+            logs: {
+              enabled: true,
+              headSamplingRate: 1,
+              invocationLogs: true,
+              persist: true,
+            },
+          }
+        : undefined,
       env: {
         PAGE_BUCKET: bindings.r2({ name: isQa ? "okkhor-media-qa" : "okkhor-media" }),
         CSP_MODE: bindings.text(isQa ? "report-only" : "report-only"),
