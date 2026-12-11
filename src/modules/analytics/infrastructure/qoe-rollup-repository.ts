@@ -486,7 +486,7 @@ export function getQoeRollupRepository(): QoeRollupRepository {
     return getPostgresQoeRollupRepository();
   }
 
-  if (process.env.NODE_ENV === "test") {
+  if (process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build") {
     return getMemoryQoeRollupRepository();
   }
 

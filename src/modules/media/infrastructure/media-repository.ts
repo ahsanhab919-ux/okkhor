@@ -19,7 +19,7 @@ export function getMediaRepository(): MediaRepository {
     return getPostgresMediaRepository();
   }
 
-  if (process.env.NODE_ENV === "test") {
+  if (process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build") {
     return getMemoryMediaRepository();
   }
 

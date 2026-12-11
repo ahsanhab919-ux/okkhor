@@ -25,7 +25,7 @@ export function getContentRepository(): ContentRepository {
     return getPostgresContentRepository();
   }
 
-  if (process.env.NODE_ENV === "test") {
+  if (process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build") {
     return getMemoryContentRepository();
   }
 
