@@ -1,5 +1,7 @@
 import type { IncrementalCacheValue } from "next/dist/server/response-cache/types";
 
+import { deliveryObjectKey, pagePathnameFromCacheKey } from "@/src/modules/platform/domain/edge-delivery";
+
 import { createCacheBlobStore } from "./blob-store";
 import { createCacheTagStore } from "./redis-cache-store";
 
@@ -48,6 +50,23 @@ function tagsFromValue(value: IncrementalCacheValue): string[] {
   return typeof raw === "string" && raw.length > 0 ? raw.split(",").map((tag) => tag.trim()).filter(Boolean) : [];
 }
 
+const DELIVERY_CONTENT_TYPE = "text/html; charset=utf-8";
+
+/** Writes the raw HTML artifact the edge streams; a no-op for anything that is not a page body. */
+async function writeDeliveryArtifact(cacheKey: string, data: IncrementalCacheValue): Promise<void> {
+  if (data.kind !== "APP_PAGE" || typeof data.html !== "string") return;
+  if (data.status !== undefined && data.status !== 200) return;
+
+  const pagePathname = pagePathnameFromCacheKey(cacheKey);
+  if (pagePathname === undefined) return;
+
+  await blobStore.putDelivery(
+    deliveryObjectKey(pagePathname),
+    new TextEncoder().encode(data.html),
+    DELIVERY_CONTENT_TYPE,
+  );
+}
+
 export default class IncrementalCacheHandler {
   async get(cacheKey: string): Promise<StoredEntry | null> {
     try {
@@ -81,6 +100,7 @@ export default class IncrementalCacheHandler {
       const tags = tagsFromValue(data);
       await tagStore.setMetadata(cacheKey, { lastModified, tags });
       await tagStore.setTags(cacheKey, tags);
+      await writeDeliveryArtifact(cacheKey, data);
     } catch (error) {
       console.error("[cache-handler] set failed; the entry is simply not cached.", error);
     }
@@ -97,6 +117,8 @@ export default class IncrementalCacheHandler {
       for (const tag of tags) {
         for (const key of await tagStore.keysForTag(tag)) {
           await blobStore.remove(key);
+          const pagePathname = pagePathnameFromCacheKey(key);
+          if (pagePathname !== undefined) await blobStore.removeDelivery(deliveryObjectKey(pagePathname));
           await tagStore.forget(key);
         }
       }
