@@ -14,6 +14,10 @@ const config = [
       "ArtPlayer/**",
       "reference/**",
       "workers/**",
+      // Playwright writes minified bundles here (`playwright-report/trace/uiMode.js`); they are
+      // generated test artifacts (gitignored), never authored source, so they are not lintable.
+      "playwright-report/**",
+      "test-results/**",
     ],
   },
   {

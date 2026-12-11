@@ -18,6 +18,11 @@
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
     "test:postgres": "node --env-file-if-exists=.env.local ./node_modules/vitest/vitest.mjs run tests/postgres --no-file-parallelism",
+    "test:e2e": "playwright test",
+    "test:e2e:public": "playwright test --grep-invert @member",
+    "test:e2e:member": "doppler run --project okkhor --config stg -- node ./scripts/qa/e2e-member.mjs",
+    "test:e2e:report": "playwright show-report",
+    "test:e2e:install": "playwright install chromium",
     "supabase:start": "npx supabase start -x studio,postgres-meta,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor",
     "supabase:stop": "npx supabase stop",
     "db:migrate": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs",
@@ -66,6 +71,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
