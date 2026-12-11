@@ -40,6 +40,12 @@ For `/content/[id]` and `/u/[id]`, export an empty `generateStaticParams()` and 
 - For valid published content and public-profile IDs, verify the origin no longer returns `private, no-store`, the first request can create an artifact, and the next request is an edge HIT. Preserve personalized islands and confirm no user-specific values enter the cached HTML.
 - Re-run the Phase-4 load test after the edge path is healthy. Do not run the fail-open route-removal drill or change production as part of this diagnostic change.
 
+### Result (2026-12-11, QA only)
+
+- `npm run build` succeeds with no database env; the build manifest lists `/content/[id]` and `/u/[id]` as `dynamicRoutes … { fallback: null }` (blocking static), matching `/tags`, `/categories`, and `/learning`, with no pre-generated ids.
+- QA deploy of `bc3a7bd` (job `deploy-qa`; production untouched, "Hold Prod"). Both detail routes now return `public, s-maxage=…` at origin and reach edge HIT: `/en/content/demo` MISS→MISS→HIT, `/en/u/demo` MISS×3→HIT.
+- Phase-4 load test (60s, concurrency 8, 10 routes): 6084 served / 608 redirect / 0 failed. Lane A 99.6%, Lane B 99.8%, Lane C 49.8%, Lane D 0.0%. **SLO Lane A and B hit ratio ≥ 95% → 99.8% PASS.** TTFB p50 22ms / p95 288ms; origin request rate 22.4%. Report: `docs/archive/edge-load-test-2026-12-11.json`.
+
 ## Boundaries
 
 This change does not alter the page artifact key format, locale handling beyond removing the trailing slash from locale-only roots, lane classification, the 300-second detail-route revalidation interval, R2 contents directly, or production deployment configuration. The Worker must never override an origin `private` or `no-store` directive.
