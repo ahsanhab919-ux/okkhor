@@ -4,7 +4,6 @@ import React from "react";
 
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
-import { CategoriesIsland } from "@/src/modules/experience/ui/consumer/categories-island";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
@@ -19,9 +18,11 @@ export const metadata: Metadata = {
 /**
  * The public browse index (`topic-browse-slice.md` §7), in the `okhor-new` consumer shell
  * (`ADR-010`). The research-tag section renders for everyone; the community-category half is a
- * members-only surface, so it only renders for a signed-in viewer and is replaced by a sign-in
- * prompt otherwise. The migration swaps the legacy `marketing-shell`/`PublicTopNav` chrome for the
- * shell and re-renders the grids with okhor utilities; the two catalogue reads are unchanged.
+ * members-only surface that now lives on its own Lane D route (`/topics/community`,
+ * `cacheable-public-surface.md` §7.2), which the page-edge Worker routes a signed-in visitor to. So
+ * this page is a pure Lane B artifact with no cookie read; a visitor with a session never reaches it.
+ * The migration swaps the legacy `marketing-shell`/`PublicTopNav` chrome for the shell and re-renders
+ * the grids with okhor utilities; the catalogue read is unchanged.
  */
 export default async function TopicsPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await getLocaleFromParams(params);
@@ -77,16 +78,15 @@ export default async function TopicsPage({ params }: { params: Promise<{ locale:
             </h2>
           </div>
 
-          <CategoriesIsland
-            labels={{
-              empty: t(locale, "marketing.topics.categoriesEmpty"),
-              signIn: t(locale, "marketing.topics.signIn"),
-              signInSuffix: t(locale, "marketing.topics.signInSuffix"),
-              threadOne: t(locale, "marketing.topics.threadCount"),
-              threadOther: t(locale, "marketing.topics.threadsCount"),
-              href: `/auth?next=${encodeURIComponent("/topics")}`,
-            }}
-          />
+          <p className="text-sm text-on-surface-variant">
+            <Link
+              className="text-primary hover:underline font-bold"
+              href={`/auth?next=${encodeURIComponent("/topics/community")}`}
+            >
+              {t(locale, "marketing.topics.signIn")}
+            </Link>{" "}
+            {t(locale, "marketing.topics.signInSuffix")}
+          </p>
         </section>
       </div>
     </ConsumerShellServer>

@@ -1,5 +1,5 @@
 import React from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import RootArchiveHomePage from "@/app/(site)/[locale]/page";
@@ -82,7 +82,7 @@ describe("RootArchiveHomePage (/)", () => {
     expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
   });
 
-  it("redirects signed-in members to their reading desk from the landing island", async () => {
+  it("renders a viewer-free artifact for a signed-in visitor (the edge Worker owns the redirect)", async () => {
     const member = await provisionUser({
       email: "member-01799999999@example.com",
       phoneNumber: "01799999999",
@@ -92,24 +92,12 @@ describe("RootArchiveHomePage (/)", () => {
       roles: ["learner"],
     });
     state.accessToken = member.tokens.accessToken;
-    // The signed-in redirect is the LandingRedirect island's own `/api/viewer` read (ADR-012 2c),
-    // not a server redirect: the landing artifact itself is viewer-free.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            viewer: { id: member.user.id, name: "Signed In Reader", initials: "SR", roles: ["learner"] },
-            unread: 0,
-            membershipActive: false,
-          }),
-          { status: 200 },
-        ),
-      ),
-    );
-
+    // `/` is a pure Lane B artifact: it reads no session and redirects no one. The page-edge Worker
+    // makes the signed-in decision before the cache (`cacheable-public-surface.md` §7.2), so the
+    // landing page renders identically whether or not a session cookie is present.
     await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
 
-    await waitFor(() => expect(state.replace).toHaveBeenCalledWith("/en/home"));
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
   });
 });

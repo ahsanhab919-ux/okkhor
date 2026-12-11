@@ -3,6 +3,7 @@
   "lanes": [
     { "pattern": "/", "match": "exact", "lane": "B" },
     { "pattern": "/topics", "match": "exact", "lane": "B" },
+    { "pattern": "/topics/community", "match": "exact", "lane": "D" },
     { "pattern": "/content", "match": "subtree", "lane": "B" },
     { "pattern": "/u", "match": "subtree", "lane": "B" },
     { "pattern": "/scholars", "match": "exact", "lane": "A" },

@@ -8,6 +8,7 @@ import CategoryBrowsePage from "@/app/(site)/[locale]/categories/[category]/page
 import CommunityThreadPage from "@/app/(site)/[locale]/community/[id]/page";
 import ContentDetailPage from "@/app/(site)/[locale]/content/[id]/page";
 import TagBrowsePage from "@/app/(site)/[locale]/tags/[tag]/page";
+import TopicsCommunityPage from "@/app/(site)/[locale]/topics/community/page";
 import TopicsPage from "@/app/(site)/[locale]/topics/page";
 import type { ModerationState } from "@/src/modules/community/domain/community-types";
 import {
@@ -114,8 +115,6 @@ describe("topic browse pages", () => {
     await content.createItem(publishedItem({ id: "a", tags: ["ai", "climate"] }));
     await content.createItem(publishedItem({ id: "b", tags: ["ai"] }));
     await seedThread("t1", "General");
-    // The members-only category half is a client island now; an anonymous caller gets a 401.
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
     await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
@@ -123,36 +122,22 @@ describe("topic browse pages", () => {
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
     expect(screen.getByText("2 items")).toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
-    // The category half is members-only: a sign-in prompt replaces it for an anonymous visitor.
+    // The category half is members-only and now lives on its own Lane D route (`/topics/community`,
+    // §7.2); this Lane B artifact renders no cookie read and only links to it.
     expect(screen.queryByRole("link", { name: "General" })).not.toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Sign in$/ })).toHaveAttribute(
       "href",
-      `/auth?next=${encodeURIComponent("/topics")}`,
+      `/auth?next=${encodeURIComponent("/topics/community")}`,
     );
   });
 
-  it("renders community category counts to a signed-in viewer", async () => {
+  it("renders community category counts on the members-only route to a signed-in viewer", async () => {
     await signInAs();
     await seedThread("t1", "General");
     await seedThread("t2", "General");
     await seedThread("t3", "History");
-    // The island fetches the authorized category index; seed the response the endpoint returns.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            categories: [
-              { category: "General", count: 2 },
-              { category: "History", count: 1 },
-            ],
-          }),
-          { status: 200 },
-        ),
-      ),
-    );
 
-    await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
+    await renderServer(TopicsCommunityPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByRole("link", { name: "General" })).toHaveAttribute(
       "href",

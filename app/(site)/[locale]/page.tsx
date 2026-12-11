@@ -2,12 +2,10 @@ import {
   countPublishedItems,
   listPublishedItems,
 } from "@/src/modules/content/application/content-service";
-import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import {
   ArchiveLandingScreen,
   type ArchiveCardItem,
 } from "@/src/modules/experience/ui/consumer";
-import { LandingRedirect } from "@/src/modules/experience/ui/consumer/landing-redirect";
 import {
   countVerifiedScholars,
   getUserProfilesByIds,
@@ -26,9 +24,10 @@ export const metadata = {
 };
 
 /**
- * Root entry point (`/`): signed-in members land directly on their personal reading desk (`/home`),
- * while public visitors get the cinematic Archive landing — a featured-research hero, curated
- * research episodes, the scholarly ecosystem overview, and the institutional inquiry desk.
+ * Root entry point (`/`): the public cinematic Archive landing — a featured-research hero, curated
+ * research episodes, the scholarly ecosystem overview, and the institutional inquiry desk. A signed-in
+ * member is redirected to their reading desk (`/home`) by the page-edge Worker before the cache
+ * (`cacheable-public-surface.md` §7.2), so the page is a pure Lane B artifact with no client hole.
  */
 export default async function RootArchiveHomePage({
   params,
@@ -64,7 +63,6 @@ export default async function RootArchiveHomePage({
 
   return (
     <ConsumerShellServer locale={locale}>
-      <LandingRedirect homeHref={localizePath(locale, "/home")} />
       <ArchiveLandingScreen items={items} stats={{ episodeCount, scholarCount }} />
     </ConsumerShellServer>
   );
