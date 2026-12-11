@@ -1,13 +1,20 @@
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
- * The episode lifecycle, mirroring the research-item lifecycle: staff prepare a `draft` (or an
- * episode sent back with `changes_requested`), submit it (`submitted`), a publisher picks it up
- * (`under_review`) and either publishes it (`published`) or requests changes. `published` is the
- * only state the public catalog exposes. The set matches the `episodes.status` CHECK constraint in
- * `20261130153259_phase_one_database_baseline.cjs`.
+ * The episode lifecycle. `draft` is authored (or `changes_requested` after a review), then
+ * `submitted` when an author whose account holds for review sends it in, `under_review` while an
+ * administrator works it, and `published` once live. `published` is the only state the public
+ * catalog exposes. `removed` is the terminal administrator takedown — an episode in this state is
+ * invisible everywhere and can never be republished. The set matches the `episodes.status` CHECK
+ * constraint widened in `20261211141000_content_takedown_and_audit.sql`.
  */
-export type EpisodeStatus = "draft" | "submitted" | "under_review" | "changes_requested" | "published";
+export type EpisodeStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "changes_requested"
+  | "published"
+  | "removed";
 
 /** Every lifecycle status in workflow order — the single source for iteration and validation. */
 export const EPISODE_STATUSES: readonly EpisodeStatus[] = [
@@ -16,12 +23,13 @@ export const EPISODE_STATUSES: readonly EpisodeStatus[] = [
   "under_review",
   "changes_requested",
   "published",
+  "removed",
 ];
 
 /** The statuses staff may set on an episode they prepare — save a draft or submit for review. */
 export type AuthoringStatus = "draft" | "submitted";
 
-/** The statuses a publisher may set on a submitted episode — claim it, publish it, or send it back. */
+/** The statuses an administrator may set on a submitted episode — claim it, publish it, or send it back. */
 export type ReviewStatus = "under_review" | "published" | "changes_requested";
 
 /** The language an episode's narration is in. The launch requirement is a declared video language. */
@@ -57,13 +65,31 @@ export type Episode = {
   id: string;
   /** The linked research item (`content_items.id`) whose paper this episode explains. */
   researchItemId: string;
+  /**
+   * The staff member who owns the draft — the `episodes.author_id` attribution. An owner (or an
+   * administrator) is required to modify the draft; an episode with no owner is editable by an
+   * administrator only, since it cannot be attributed.
+   */
+  authorId?: string;
   title: string;
   /** A short public lede shown above the notes on the Watch title page; optional. */
   description?: string;
   narrationLanguage: NarrationLanguage;
-  /** The playback provider key (e.g. `mux`, `cloudflare_stream`); required to publish. */
+  /**
+   * The media asset (`media_assets.id`) the episode plays. This is the only video link a client may
+   * set; the composition root verifies the asset belongs to this episode's owner before persisting
+   * it. Required to publish.
+   */
+  videoAssetId?: string;
+  /**
+   * The playback provider key (`hls`); derived by the composition root from the linked asset, never
+   * client-supplied. Required to publish.
+   */
   videoProvider?: string;
-  /** The provider-side reference that resolves the video; required to publish. */
+  /**
+   * The provider-side reference that resolves the video; derived by the composition root from the
+   * linked asset's storage key, never client-supplied. Required to publish.
+   */
   videoReference?: string;
   /** Required to publish. */
   durationSeconds?: number;
@@ -89,19 +115,44 @@ export type Episode = {
   reviewedAt?: string;
   /** The reviewer's note on the latest decision; moderator-authored, never public. */
   reviewNote?: string;
+  /** When an administrator took the episode down; set exactly when the status is `removed`. */
+  removedAt?: string;
+  /** The administrator who took the episode down. */
+  removedBy?: string;
+  /** The administrator's stated reason for the takedown. */
+  removalReason?: string;
   createdAt: string;
   updatedAt: string;
 };
 
 /**
- * The acting user, passed into the episode use cases as plain data. `canPublish` is resolved by the
- * composition root from the `episode_publishers` table — the explicit publishing permission the
- * PRD requires — so authorization stays a pure function of the actor.
+ * The acting user, passed into the episode use cases as plain data. Publishing is no longer a
+ * separate grant: whether an actor may publish a given episode is resolved from the episode's owner
+ * (and the administrator role) inside the service, so authorization stays a pure function of the
+ * actor and the episode.
  */
 export type EpisodeActor = {
   id: string;
   roles: UserRole[];
-  canPublish: boolean;
+};
+
+/** The per-author publishing preference: `true` routes that author's submissions through review. */
+export type PublishingPreference = {
+  authorId: string;
+  holdForReview: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
+};
+
+/**
+ * An ownership-checked video link, produced by the composition root from a media asset the episode's
+ * owner uploaded. The episode module never derives this itself — it only stores the facts it is
+ * handed — so a client can never supply a provider or a free-text reference.
+ */
+export type ResolvedEpisodeVideo = {
+  videoAssetId: string;
+  videoProvider: string;
+  videoReference: string;
 };
 
 export type CreateEpisodeInput = {
@@ -110,7 +161,11 @@ export type CreateEpisodeInput = {
   description?: string;
   narrationLanguage: NarrationLanguage;
   accessLevel?: AccessLevel;
+  /** The owned media asset the episode plays; the client's only video link. */
+  videoAssetId?: string;
+  /** Server-derived from `videoAssetId` by the composition root; ignored when `videoAssetId` is unset. */
   videoProvider?: string;
+  /** Server-derived from `videoAssetId` by the composition root; ignored when `videoAssetId` is unset. */
   videoReference?: string;
   durationSeconds?: number;
   discipline?: string;
@@ -175,13 +230,22 @@ export type EpisodeRepository = {
    * Returns `false` when another writer changed the row first.
    */
   updateEpisodeIfUnchanged(episode: Episode, expectedUpdatedAt: string): Promise<boolean>;
-  /** Whether the user holds an explicit grant in `episode_publishers`. */
-  isPublisher(userId: string): Promise<boolean>;
-  /** Grants explicit publishing permission, recording who granted it. */
-  grantPublisher(userId: string, grantedBy: string): Promise<void>;
+  /**
+   * Whether the author's account holds their submissions for review. Absent row means the default —
+   * self-publish — so this returns `false` for any author with no preference recorded.
+   */
+  getPublishingPreference(authorId: string): Promise<boolean>;
+  /** Sets (or clears) the per-author "hold for review" preference, recording who changed it. */
+  setPublishingPreference(
+    authorId: string,
+    holdForReview: boolean,
+    updatedBy: string,
+  ): Promise<PublishingPreference>;
+  /** The stored preference, or `undefined` when none has been recorded. */
+  getPublishingPreferenceRecord(authorId: string): Promise<PublishingPreference | undefined>;
 };
 
 export type EpisodeStore = {
   episodes: Map<string, Episode>;
-  publishers: Map<string, { grantedBy: string; grantedAt: string }>;
+  publishingPreferences: Map<string, PublishingPreference>;
 };

@@ -13,8 +13,8 @@ export type AdminEpisodeRow = {
   researchItemId: string;
   narrationLanguage: "bn" | "en";
   accessLevel: "free" | "members_only";
-  videoProvider: string;
-  videoReference: string;
+  /** The owned media asset the episode plays — the client's only video link (`ADR-011`). */
+  videoAssetId: string;
   durationSeconds: string;
   discipline: string;
   notesEn: string;
@@ -33,12 +33,13 @@ export type AdminEpisodePaperOption = {
   title: string;
 };
 
-/** A staff member an administrator may grant explicit episode-publishing rights to. */
-export type AdminPublisherCandidate = {
+/** A staff member an administrator may route through manual review. */
+export type AdminStaffPreference = {
   id: string;
   displayName: string;
   roles: string[];
-  canPublish: boolean;
+  /** `true` when that author's submissions are held for administrator review before publishing. */
+  holdForReview: boolean;
 };
 
 type ApiEpisode = {
@@ -49,8 +50,7 @@ type ApiEpisode = {
   researchItemId: string;
   narrationLanguage: "bn" | "en";
   accessLevel: "free" | "members_only";
-  videoProvider?: string;
-  videoReference?: string;
+  videoAssetId?: string;
   durationSeconds?: number;
   discipline?: string;
   notesEn?: string;
@@ -61,7 +61,7 @@ type ApiEpisode = {
   updatedAt: string;
 };
 
-/** The statuses a publisher may decide on; the edit form is open only while an episode is editable. */
+/** The statuses an owner may edit; the review actions are open only while an episode is reviewable. */
 const EDITABLE_STATUSES = new Set(["draft", "changes_requested"]);
 const REVIEWABLE_STATUSES = new Set(["submitted", "under_review"]);
 
@@ -79,8 +79,7 @@ function toRow(episode: ApiEpisode): AdminEpisodeRow {
     researchItemId: episode.researchItemId,
     narrationLanguage: episode.narrationLanguage,
     accessLevel: episode.accessLevel,
-    videoProvider: episode.videoProvider ?? "",
-    videoReference: episode.videoReference ?? "",
+    videoAssetId: episode.videoAssetId ?? "",
     durationSeconds: episode.durationSeconds ? String(episode.durationSeconds) : "",
     discipline: episode.discipline ?? "",
     notesEn: episode.notesEn ?? "",
@@ -112,8 +111,7 @@ function tagsFrom(value: string): string[] {
 /** The publish gate, mirrored from the service so the editor can explain what is still missing. */
 function missingToPublish(row: AdminEpisodeRow): string[] {
   const missing: string[] = [];
-  if (!row.videoProvider.trim()) missing.push("video provider");
-  if (!row.videoReference.trim()) missing.push("video reference");
+  if (!row.videoAssetId.trim()) missing.push("video");
   if (!row.durationSeconds.trim()) missing.push("duration");
   if (!row.discipline.trim()) missing.push("discipline");
   if (!row.notesEn.trim()) missing.push("English notes");
@@ -130,31 +128,34 @@ function captionTracksFrom(row: AdminEpisodeRow) {
 
 /**
  * The Admin Console episode studio (`phase-one-prd.md` "Admin episode editor"). Staff link a source
- * paper, add the video, captions, and bilingual notes, save a draft, and submit it; an authorized
- * publisher then approves it into the public catalog. Every action calls the real `/api/episodes`
- * routes, which enforce the workflow and the publish invariant.
+ * paper, add the owned video asset, captions, and bilingual notes, save a draft, and publish it —
+ * directly when their account self-publishes, or through review when an administrator has held their
+ * account. An administrator may take any episode down. Every action calls the real `/api/episodes`
+ * routes, which enforce the workflow, the ownership boundary, and the publish invariant.
  */
 export function AdminEpisodesConsoleScreen({
   initialEpisodes,
   papers,
-  publishers,
+  staff,
   canPrepare,
-  canPublish,
+  isAdmin,
 }: {
   initialEpisodes: AdminEpisodeRow[];
   papers: AdminEpisodePaperOption[];
-  publishers: AdminPublisherCandidate[];
+  staff: AdminStaffPreference[];
   canPrepare: boolean;
-  canPublish: boolean;
+  isAdmin: boolean;
 }) {
   const { showToast } = useScholarOsChrome();
   const [episodes, setEpisodes] = useState(initialEpisodes);
-  const [publisherList, setPublisherList] = useState(publishers);
-  const [grantingId, setGrantingId] = useState<string | null>(null);
+  const [staffList, setStaffList] = useState(staff);
+  const [savingPreferenceId, setSavingPreferenceId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEpisodes[0]?.id ?? null);
   const [draft, setDraft] = useState<AdminEpisodeRow | null>(initialEpisodes[0] ?? null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [takedownOpen, setTakedownOpen] = useState(false);
+  const [takedownReason, setTakedownReason] = useState("");
   const [newDraft, setNewDraft] = useState({
     researchItemId: papers[0]?.id ?? "",
     title: "",
@@ -169,6 +170,8 @@ export function AdminEpisodesConsoleScreen({
   function select(row: AdminEpisodeRow) {
     setSelectedId(row.id);
     setDraft(row);
+    setTakedownOpen(false);
+    setTakedownReason("");
   }
 
   function upsertRow(row: AdminEpisodeRow) {
@@ -230,8 +233,9 @@ export function AdminEpisodesConsoleScreen({
         captionTracks: captionTracksFrom(draft),
       };
 
-      if (draft.videoProvider.trim()) body.videoProvider = draft.videoProvider.trim();
-      if (draft.videoReference.trim()) body.videoReference = draft.videoReference.trim();
+      // The owned video asset is the client's only video link; the server derives the provider and
+      // delivery reference from it after checking the asset belongs to this episode's owner.
+      if (draft.videoAssetId.trim()) body.videoAssetId = draft.videoAssetId.trim();
       if (draft.durationSeconds.trim()) body.durationSeconds = Number.parseInt(draft.durationSeconds, 10);
       if (draft.discipline.trim()) body.discipline = draft.discipline.trim();
       if (draft.description.trim()) body.description = draft.description.trim();
@@ -258,6 +262,79 @@ export function AdminEpisodesConsoleScreen({
       showToast(nextStatus === "submitted" ? "Episode submitted for review." : "Episode saved.", "success");
     } catch {
       showToast("Network error while saving the episode.", "warning");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function postLifecycleAction(
+    path: "publish" | "unpublish",
+    body?: Record<string, unknown>,
+  ): Promise<void> {
+    if (!draft) {
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/episodes/${encodeURIComponent(draft.id)}/${path}`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body ?? {}),
+        },
+      );
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        showToast(payload?.error?.message ?? "The episode could not be updated.", "warning");
+        return;
+      }
+
+      const payload = (await response.json()) as { episode: ApiEpisode };
+      upsertRow(toRow(payload.episode));
+      showToast(path === "publish" ? "Episode published to the catalog." : "Episode unpublished.", "success");
+    } catch {
+      showToast("Network error while updating the episode.", "warning");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTakedown() {
+    if (!draft) {
+      return;
+    }
+
+    if (!takedownReason.trim()) {
+      showToast("A takedown reason is required.", "warning");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/episodes/${encodeURIComponent(draft.id)}/takedown`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason: takedownReason.trim() }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        showToast(payload?.error?.message ?? "The episode could not be taken down.", "warning");
+        return;
+      }
+
+      const payload = (await response.json()) as { episode: ApiEpisode };
+      upsertRow(toRow(payload.episode));
+      setTakedownOpen(false);
+      setTakedownReason("");
+      showToast("Episode taken down and removed from the catalog.", "success");
+    } catch {
+      showToast("Network error while taking down the episode.", "warning");
     } finally {
       setBusy(false);
     }
@@ -301,35 +378,36 @@ export function AdminEpisodesConsoleScreen({
     }
   }
 
-  async function handleGrant(userId: string) {
-    setGrantingId(userId);
+  async function handlePreferenceToggle(authorId: string, holdForReview: boolean) {
+    setSavingPreferenceId(authorId);
     try {
-      const response = await fetch("/api/episodes/publishers", {
-        method: "POST",
+      const response = await fetch(`/api/episodes/preferences/${encodeURIComponent(authorId)}`, {
+        method: "PUT",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ holdForReview }),
       });
 
       if (!response.ok) {
-        showToast("Could not grant publishing permission.", "warning");
+        showToast("Could not update the review preference.", "warning");
         return;
       }
 
-      setPublisherList((prev) =>
-        prev.map((member) => (member.id === userId ? { ...member, canPublish: true } : member)),
+      setStaffList((prev) =>
+        prev.map((member) => (member.id === authorId ? { ...member, holdForReview } : member)),
       );
-      showToast("Publishing permission granted.", "success");
+      showToast(holdForReview ? "Submissions held for review." : "Self-publishing enabled.", "success");
     } catch {
-      showToast("Network error while granting publishing permission.", "warning");
+      showToast("Network error while updating the review preference.", "warning");
     } finally {
-      setGrantingId(null);
+      setSavingPreferenceId(null);
     }
   }
 
   const editable = draft ? EDITABLE_STATUSES.has(draft.status) : false;
   const reviewable = draft ? REVIEWABLE_STATUSES.has(draft.status) : false;
   const missing = draft ? missingToPublish(draft) : [];
+  const takedownable = isAdmin && draft !== null && draft.status !== "removed";
 
   return (
     <>
@@ -342,8 +420,9 @@ export function AdminEpisodesConsoleScreen({
             Paper-backed episodes
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Link a source paper, add the video and captions, write the bilingual notes, then submit
-            for an authorized publisher to release into the public catalog.
+            Link a source paper, add the owned video asset and captions, write the bilingual notes,
+            then publish it directly — or, when your account is held for review, submit it to an
+            administrator.
           </p>
         </div>
 
@@ -469,10 +548,8 @@ export function AdminEpisodesConsoleScreen({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label="Video provider" value={draft.videoProvider} disabled={!editable}
-                  onChange={(value) => setDraft({ ...draft, videoProvider: value })} placeholder="url" />
-                <Field label="Video URL" value={draft.videoReference} disabled={!editable}
-                  onChange={(value) => setDraft({ ...draft, videoReference: value })} placeholder="https://…/episode.mp4" />
+                <Field label="Video asset ID" value={draft.videoAssetId} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, videoAssetId: value })} placeholder="asset_…" />
                 <Field label="Duration (seconds)" value={draft.durationSeconds} disabled={!editable}
                   onChange={(value) => setDraft({ ...draft, durationSeconds: value })} placeholder="420" />
                 <Field label="Discipline" value={draft.discipline} disabled={!editable}
@@ -484,6 +561,10 @@ export function AdminEpisodesConsoleScreen({
                 <Field label="Captions · বাংলা (VTT URL)" value={draft.captionBn} disabled={!editable}
                   onChange={(value) => setDraft({ ...draft, captionBn: value })} placeholder="/captions/episode.bn.vtt" />
               </div>
+
+              <p className="text-[10px] text-on-surface-variant">
+                The video must be an asset you uploaded; linking another author&apos;s file is refused.
+              </p>
 
               <div className="grid grid-cols-1 gap-3">
                 <TextArea label="Public description" value={draft.description} disabled={!editable}
@@ -509,6 +590,15 @@ export function AdminEpisodesConsoleScreen({
                       className="px-3.5 py-2 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface disabled:opacity-50">
                       Save draft
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy || missing.length > 0}
+                      title={missing.length > 0 ? `Complete: ${missing.join(", ")}` : "Publish directly"}
+                      onClick={() => void postLifecycleAction("publish")}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold disabled:opacity-50"
+                    >
+                      Publish
+                    </button>
                     <button type="button" disabled={busy} onClick={() => void handleSave("submitted")}
                       className="px-3.5 py-2 rounded-xl bg-primary text-on-primary-container text-xs font-bold disabled:opacity-50">
                       Submit for review
@@ -516,7 +606,14 @@ export function AdminEpisodesConsoleScreen({
                   </>
                 )}
 
-                {reviewable && canPublish && (
+                {draft.status === "published" && (
+                  <button type="button" disabled={busy} onClick={() => void postLifecycleAction("unpublish")}
+                    className="px-3.5 py-2 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface disabled:opacity-50">
+                    Unpublish
+                  </button>
+                )}
+
+                {reviewable && isAdmin && (
                   <>
                     {draft.status === "submitted" && (
                       <button type="button" disabled={busy} onClick={() => void handleReview("under_review")}
@@ -526,7 +623,7 @@ export function AdminEpisodesConsoleScreen({
                     )}
                     <button type="button" disabled={busy} onClick={() => void handleReview("published")}
                       className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold disabled:opacity-50">
-                      Publish
+                      Approve &amp; publish
                     </button>
                     <button type="button" disabled={busy} onClick={() => void handleReview("changes_requested")}
                       className="px-3.5 py-2 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold disabled:opacity-50">
@@ -535,30 +632,69 @@ export function AdminEpisodesConsoleScreen({
                   </>
                 )}
 
-                {!editable && !reviewable && (
-                  <span className="text-[11px] text-on-surface-variant">
-                    This episode is published. Its content is frozen.
-                  </span>
+                {takedownable && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-expanded={takedownOpen}
+                    onClick={() => setTakedownOpen((prev) => !prev)}
+                    className="ml-auto px-3.5 py-2 rounded-xl bg-red-500/15 text-red-700 dark:text-red-400 text-xs font-bold disabled:opacity-50"
+                  >
+                    {takedownOpen ? "Cancel takedown" : "Take down"}
+                  </button>
                 )}
               </div>
+
+              {takedownable && takedownOpen && (
+                <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/5 space-y-2">
+                  <label
+                    htmlFor="takedown-reason"
+                    className="block text-[11px] font-bold text-on-surface-variant"
+                  >
+                    Takedown reason (recorded in the audit ledger)
+                  </label>
+                  <textarea
+                    id="takedown-reason"
+                    rows={3}
+                    value={takedownReason}
+                    onChange={(event) => setTakedownReason(event.target.value)}
+                    placeholder="Copyright claim, abusive material, or policy violation…"
+                    className="w-full bg-surface-container-low border border-outline-variant/25 text-on-surface text-xs rounded-xl px-3 py-2"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !takedownReason.trim()}
+                    onClick={() => void handleTakedown()}
+                    className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    Confirm takedown
+                  </button>
+                </div>
+              )}
+
+              {draft.status === "removed" && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">
+                  This episode has been taken down and can never be republished.
+                </p>
+              )}
             </section>
           )}
         </div>
       </div>
 
-      {canPublish && (
+      {isAdmin && (
         <section className="mt-6 p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20">
-          <h2 className="font-headline font-bold text-base text-on-surface">Publishing permissions</h2>
+          <h2 className="font-headline font-bold text-base text-on-surface">Review preferences</h2>
           <p className="text-[11px] text-on-surface-variant mt-1">
-            Administrators can publish any episode. Grant a staff member explicit rights to release
-            episodes into the public catalog.
+            By default a scholar publishes directly once their episode is complete. Hold an account for
+            review to route their submissions through you before publication.
           </p>
 
-          {publisherList.length === 0 ? (
-            <p className="text-xs text-on-surface-variant mt-4">No staff accounts to grant yet.</p>
+          {staffList.length === 0 ? (
+            <p className="text-xs text-on-surface-variant mt-4">No staff accounts yet.</p>
           ) : (
             <ul className="mt-4 space-y-2">
-              {publisherList.map((member) => (
+              {staffList.map((member) => (
                 <li
                   key={member.id}
                   className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-outline-variant/15"
@@ -570,20 +706,16 @@ export function AdminEpisodesConsoleScreen({
                     </span>
                   </div>
 
-                  {member.canPublish ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
-                      Can publish
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={grantingId === member.id}
-                      onClick={() => void handleGrant(member.id)}
-                      className="px-3.5 py-2 rounded-xl bg-primary/15 text-primary text-xs font-bold disabled:opacity-50"
-                    >
-                      Grant publishing
-                    </button>
-                  )}
+                  <label className="flex items-center gap-2 text-[11px] font-bold text-on-surface-variant">
+                    <input
+                      type="checkbox"
+                      checked={member.holdForReview}
+                      disabled={savingPreferenceId === member.id}
+                      onChange={(event) => void handlePreferenceToggle(member.id, event.target.checked)}
+                      className="h-4 w-4 rounded border-outline-variant/40"
+                    />
+                    Hold for review
+                  </label>
                 </li>
               ))}
             </ul>

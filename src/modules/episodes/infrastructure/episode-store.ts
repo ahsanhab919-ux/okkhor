@@ -3,6 +3,7 @@ import type {
   EpisodeCursor,
   EpisodeRepository,
   EpisodeStore,
+  PublishingPreference,
 } from "@/src/modules/episodes/domain/episode-types";
 
 declare global {
@@ -13,7 +14,7 @@ declare global {
 function createStore(): EpisodeStore {
   return {
     episodes: new Map(),
-    publishers: new Map(),
+    publishingPreferences: new Map(),
   };
 }
 
@@ -117,11 +118,23 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
 
       return true;
     },
-    async isPublisher(userId) {
-      return getEpisodeStore().publishers.has(userId);
+    async getPublishingPreference(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId)?.holdForReview ?? false;
     },
-    async grantPublisher(userId, grantedBy) {
-      getEpisodeStore().publishers.set(userId, { grantedBy, grantedAt: new Date().toISOString() });
+    async setPublishingPreference(authorId, holdForReview, updatedBy) {
+      const record: PublishingPreference = {
+        authorId,
+        holdForReview,
+        updatedBy,
+        updatedAt: new Date().toISOString(),
+      };
+
+      getEpisodeStore().publishingPreferences.set(authorId, record);
+
+      return record;
+    },
+    async getPublishingPreferenceRecord(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId);
     },
   };
 }

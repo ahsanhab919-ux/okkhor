@@ -18,7 +18,7 @@ export type {
   AdminCommunityThreadRow,
 } from "./admin-community-screens";
 export { AdminEpisodesConsoleScreen } from "./admin-episodes-screen";
-export type { AdminEpisodeRow, AdminEpisodePaperOption, AdminPublisherCandidate } from "./admin-episodes-screen";
+export type { AdminEpisodeRow, AdminEpisodePaperOption, AdminStaffPreference } from "./admin-episodes-screen";
 export { AdminPaymentsConsoleScreen } from "./admin-payments-screen";
 export { AdminCommunicationsConsoleScreen } from "./admin-communications-screen";
 export type { AdminAnnouncementRow } from "./admin-communications-screen";

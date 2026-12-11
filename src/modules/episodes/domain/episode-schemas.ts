@@ -3,10 +3,17 @@ import { z } from "zod";
 /** The statuses staff may set: save a draft, or submit the episode for review. */
 const authoringStatusSchema = z.enum(["draft", "submitted"]);
 
-/** The statuses a publisher may set: claim, publish, or send back. */
+/** The statuses an administrator may set: claim, publish, or send back. */
 const reviewStatusSchema = z.enum(["under_review", "published", "changes_requested"], {
   message: "A review outcome must be under_review, published, or changes_requested.",
 });
+
+/**
+ * The owned media asset an episode plays. The client supplies only the asset id — never a provider
+ * or a free-text reference — so the composition root can verify the asset belongs to the episode's
+ * owner before the video link is persisted.
+ */
+const videoAssetIdSchema = z.string().trim().min(1, "A video asset id is required.").max(200);
 
 const narrationLanguageSchema = z.enum(["bn", "en"]);
 const accessLevelSchema = z.enum(["free", "members_only"]);
@@ -55,9 +62,11 @@ const descriptionSchema = z.string().trim().min(1).max(4000, "The description is
 
 /**
  * The authoring payload. `researchItemId`, `title`, and `narrationLanguage` are required; the rest
- * may be omitted and filled while the video is in production. `status` defaults to `draft` — staff
- * may only save a draft or submit for review; publishing is a publisher decision
- * (`reviewEpisodeSchema`).
+ * may be omitted and filled while the video is in production. `videoAssetId` is the only video link
+ * a client may set — the provider and delivery reference are derived server-side from that owned
+ * asset, so a free-text reference can never enter the store. `status` defaults to `draft`; an owner
+ * publishes through the publish use case (self-publish or, when their account holds for review, the
+ * administrator review path).
  */
 export const createEpisodeSchema = z.object({
   researchItemId: z.string().trim().min(1, "A source research item is required.").max(200),
@@ -65,8 +74,7 @@ export const createEpisodeSchema = z.object({
   description: descriptionSchema.optional(),
   narrationLanguage: narrationLanguageSchema,
   accessLevel: accessLevelSchema.default("free"),
-  videoProvider: z.string().trim().min(1).max(60).optional(),
-  videoReference: z.string().trim().min(1).max(2048).optional(),
+  videoAssetId: videoAssetIdSchema.optional(),
   durationSeconds: durationSecondsSchema,
   discipline: z.string().trim().min(1).max(80).optional(),
   notesEn: z.string().trim().min(1).max(20_000).optional(),
@@ -88,8 +96,7 @@ export const updateEpisodeSchema = z.object({
   description: descriptionSchema.optional(),
   narrationLanguage: narrationLanguageSchema.optional(),
   accessLevel: accessLevelSchema.optional(),
-  videoProvider: z.string().trim().min(1).max(60).optional(),
-  videoReference: z.string().trim().min(1).max(2048).optional(),
+  videoAssetId: videoAssetIdSchema.optional(),
   durationSeconds: durationSecondsSchema,
   discipline: z.string().trim().min(1).max(80).optional(),
   notesEn: z.string().trim().min(1).max(20_000).optional(),
@@ -109,12 +116,22 @@ export const reviewEpisodeSchema = z.object({
   updatedAt: z.string().trim().min(1).optional(),
 });
 
-/** The publisher-grant payload. Administrators only; the route passes the raw body here. */
-export const grantPublishingPermissionSchema = z.object({
-  userId: z.string().trim().min(1, "A userId is required.").max(200, "The userId is too long."),
+/**
+ * The per-author "hold for review" preference. When `holdForReview` is `true` the author's
+ * submissions route to the administrator review queue instead of publishing directly. An
+ * administrator sets another author's preference; an author may read their own.
+ */
+export const publishingPreferenceSchema = z.object({
+  holdForReview: z.boolean(),
+});
+
+/** The administrator takedown payload: a stated reason is required for the audit trail. */
+export const removeEpisodeSchema = z.object({
+  reason: z.string().trim().min(1, "A takedown reason is required.").max(2000, "The reason is too long."),
 });
 
 export type CreateEpisodePayload = z.infer<typeof createEpisodeSchema>;
 export type UpdateEpisodePayload = z.infer<typeof updateEpisodeSchema>;
 export type ReviewEpisodePayload = z.infer<typeof reviewEpisodeSchema>;
-export type GrantPublishingPermissionPayload = z.infer<typeof grantPublishingPermissionSchema>;
+export type PublishingPreferencePayload = z.infer<typeof publishingPreferenceSchema>;
+export type RemoveEpisodePayload = z.infer<typeof removeEpisodeSchema>;

@@ -7,15 +7,18 @@ import type {
   NarrationLanguage,
   AccessLevel,
   EpisodeStatus,
+  PublishingPreference,
 } from "@/src/modules/episodes/domain/episode-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 type PostgresEpisodeRow = {
   id: string;
   research_item_id: string;
+  author_id: string | null;
   title: string;
   description: string | null;
   narration_language: string;
+  video_asset_id: string | null;
   video_provider: string | null;
   video_reference: string | null;
   duration_seconds: number | null;
@@ -31,8 +34,18 @@ type PostgresEpisodeRow = {
   published_at: Date | string | null;
   reviewed_at: Date | string | null;
   review_note: string | null;
+  removed_at: Date | string | null;
+  removed_by: string | null;
+  removal_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string;
+};
+
+type PostgresPreferenceRow = {
+  author_id: string;
+  hold_for_review: boolean;
+  updated_at: Date | string;
+  updated_by: string | null;
 };
 
 type PostgresCaptionRow = {
@@ -71,9 +84,11 @@ function mapEpisodeRow(row: PostgresEpisodeRow, captionTracks: EpisodeCaptionTra
   return {
     id: row.id,
     researchItemId: row.research_item_id,
+    authorId: row.author_id ?? undefined,
     title: row.title,
     description: row.description ?? undefined,
     narrationLanguage: (row.narration_language === "bn" ? "bn" : "en") as NarrationLanguage,
+    videoAssetId: row.video_asset_id ?? undefined,
     videoProvider: row.video_provider ?? undefined,
     videoReference: row.video_reference ?? undefined,
     durationSeconds: row.duration_seconds ?? undefined,
@@ -90,8 +105,20 @@ function mapEpisodeRow(row: PostgresEpisodeRow, captionTracks: EpisodeCaptionTra
     publishedAt: toIso(row.published_at),
     reviewedAt: toIso(row.reviewed_at),
     reviewNote: row.review_note ?? undefined,
+    removedAt: toIso(row.removed_at),
+    removedBy: row.removed_by ?? undefined,
+    removalReason: row.removal_reason ?? undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
+  };
+}
+
+function mapPreferenceRow(row: PostgresPreferenceRow): PublishingPreference {
+  return {
+    authorId: row.author_id,
+    holdForReview: row.hold_for_review,
+    updatedBy: row.updated_by ?? undefined,
+    updatedAt: toIso(row.updated_at),
   };
 }
 
@@ -239,18 +266,20 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
         await client.query(
           `
             INSERT INTO episodes (
-              id, research_item_id, title, description, narration_language, video_provider, video_reference,
-              duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
-              cover_asset_id, tags, approved_by, published_at, reviewed_at, review_note, created_at, updated_at
+              id, research_item_id, title, description, narration_language, video_asset_id,
+              video_provider, video_reference, duration_seconds, access_level, status, discipline,
+              notes_en, notes_bn, editorial_brief, cover_asset_id, tags, approved_by, published_at,
+              reviewed_at, review_note, removed_at, removed_by, removal_reason, created_at, updated_at, author_id
             ) VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-              $18::timestamptz, $19::timestamptz, $20, $21::timestamptz, $22::timestamptz
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+              $19::timestamptz, $20::timestamptz, $21, $22::timestamptz, $23, $24, $25::timestamptz, $26::timestamptz, $27
             )
             ON CONFLICT (id) DO UPDATE SET
               research_item_id = EXCLUDED.research_item_id,
               title = EXCLUDED.title,
               description = EXCLUDED.description,
               narration_language = EXCLUDED.narration_language,
+              video_asset_id = EXCLUDED.video_asset_id,
               video_provider = EXCLUDED.video_provider,
               video_reference = EXCLUDED.video_reference,
               duration_seconds = EXCLUDED.duration_seconds,
@@ -266,7 +295,11 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
               published_at = EXCLUDED.published_at,
               reviewed_at = EXCLUDED.reviewed_at,
               review_note = EXCLUDED.review_note,
-              updated_at = EXCLUDED.updated_at
+              removed_at = EXCLUDED.removed_at,
+              removed_by = EXCLUDED.removed_by,
+              removal_reason = EXCLUDED.removal_reason,
+              updated_at = EXCLUDED.updated_at,
+              author_id = EXCLUDED.author_id
           `,
           [
             episode.id,
@@ -274,6 +307,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.title,
             episode.description ?? null,
             episode.narrationLanguage,
+            episode.videoAssetId ?? null,
             episode.videoProvider ?? null,
             episode.videoReference ?? null,
             episode.durationSeconds ?? null,
@@ -289,8 +323,12 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.publishedAt ?? null,
             episode.reviewedAt ?? null,
             episode.reviewNote ?? null,
+            episode.removedAt ?? null,
+            episode.removedBy ?? null,
+            episode.removalReason ?? null,
             episode.createdAt,
             episode.updatedAt,
+            episode.authorId ?? null,
           ],
         );
 
@@ -306,23 +344,28 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
                 title = $3,
                 description = $4,
                 narration_language = $5,
-                video_provider = $6,
-                video_reference = $7,
-                duration_seconds = $8,
-                access_level = $9,
-                status = $10,
-                discipline = $11,
-                notes_en = $12,
-                notes_bn = $13,
-                editorial_brief = $14,
-                cover_asset_id = $15,
-                tags = $16,
-                approved_by = $17,
-                published_at = $18::timestamptz,
-                reviewed_at = $19::timestamptz,
-                review_note = $20,
-                updated_at = $21::timestamptz
-            WHERE id = $1 AND updated_at = $22::timestamptz
+                video_asset_id = $6,
+                video_provider = $7,
+                video_reference = $8,
+                duration_seconds = $9,
+                access_level = $10,
+                status = $11,
+                discipline = $12,
+                notes_en = $13,
+                notes_bn = $14,
+                editorial_brief = $15,
+                cover_asset_id = $16,
+                tags = $17,
+                approved_by = $18,
+                published_at = $19::timestamptz,
+                reviewed_at = $20::timestamptz,
+                review_note = $21,
+                removed_at = $22::timestamptz,
+                removed_by = $23,
+                removal_reason = $24,
+                updated_at = $25::timestamptz,
+                author_id = $26
+            WHERE id = $1 AND updated_at = $27::timestamptz
           `,
           [
             episode.id,
@@ -330,6 +373,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.title,
             episode.description ?? null,
             episode.narrationLanguage,
+            episode.videoAssetId ?? null,
             episode.videoProvider ?? null,
             episode.videoReference ?? null,
             episode.durationSeconds ?? null,
@@ -345,7 +389,11 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
             episode.publishedAt ?? null,
             episode.reviewedAt ?? null,
             episode.reviewNote ?? null,
+            episode.removedAt ?? null,
+            episode.removedBy ?? null,
+            episode.removalReason ?? null,
             episode.updatedAt,
+            episode.authorId ?? null,
             expectedUpdatedAt,
           ],
         );
@@ -359,20 +407,37 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
         return true;
       });
     },
-    async isPublisher(userId) {
-      const result = await pool.query("SELECT 1 FROM episode_publishers WHERE user_id = $1 LIMIT 1", [userId]);
-
-      return (result.rowCount ?? 0) > 0;
-    },
-    async grantPublisher(userId, grantedBy) {
-      await pool.query(
-        `
-          INSERT INTO episode_publishers (user_id, granted_by, granted_at)
-          VALUES ($1, $2, now())
-          ON CONFLICT (user_id) DO UPDATE SET granted_by = EXCLUDED.granted_by, granted_at = EXCLUDED.granted_at
-        `,
-        [userId, grantedBy],
+    async getPublishingPreference(authorId) {
+      const result = await pool.query<PostgresPreferenceRow>(
+        "SELECT author_id, hold_for_review, updated_at, updated_by FROM episode_publishing_preferences WHERE author_id = $1 LIMIT 1",
+        [authorId],
       );
+
+      return result.rows[0]?.hold_for_review ?? false;
+    },
+    async setPublishingPreference(authorId, holdForReview, updatedBy) {
+      const result = await pool.query<PostgresPreferenceRow>(
+        `
+          INSERT INTO episode_publishing_preferences (author_id, hold_for_review, updated_by, updated_at)
+          VALUES ($1, $2, $3, now())
+          ON CONFLICT (author_id) DO UPDATE SET
+            hold_for_review = EXCLUDED.hold_for_review,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = EXCLUDED.updated_at
+          RETURNING author_id, hold_for_review, updated_at, updated_by
+        `,
+        [authorId, holdForReview, updatedBy],
+      );
+
+      return mapPreferenceRow(result.rows[0]);
+    },
+    async getPublishingPreferenceRecord(authorId) {
+      const result = await pool.query<PostgresPreferenceRow>(
+        "SELECT author_id, hold_for_review, updated_at, updated_by FROM episode_publishing_preferences WHERE author_id = $1 LIMIT 1",
+        [authorId],
+      );
+
+      return result.rows[0] ? mapPreferenceRow(result.rows[0]) : undefined;
     },
   };
 }
