@@ -1,4 +1,11 @@
-export const ACCESS_TOKEN_COOKIE = "okkhor_access";
+import { SESSION_COOKIE_NAME } from "@/src/modules/platform/domain/session-cookie";
+
+/**
+ * The access token cookie. Its name is the shared `SESSION_COOKIE_NAME` the page edge also detects, so
+ * the Worker routes a signed-in request to origin rather than serving the cached anonymous artifact
+ * (`cacheable-public-surface.md` §7.2) — the two sides read one constant and cannot drift apart.
+ */
+export const ACCESS_TOKEN_COOKIE = SESSION_COOKIE_NAME;
 export const REFRESH_TOKEN_COOKIE = "okkhor_refresh";
 
 export const ACCESS_TOKEN_MAX_AGE_SECONDS = 60 * 15;
