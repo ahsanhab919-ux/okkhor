@@ -506,10 +506,11 @@ request that merely *fails to match* the public rule would still *read* a cached
 passes **31/31 gates, 0 failed**. Deployed to QA (Worker `eda897ee-d92e-425d-ba93-2d16dc76c270`); the
 live zone was reconciled to **4 rules (version 6)**.
 
-> **Production still runs the older Worker.** A probe of `https://okkhor.io/en/scholars` serves the
-> artifact to *every* variant (`x-ok-cache: A; HIT`) — safe (it never leaks a personalized response)
-> but it does **not** honour §7.2. The corrected Worker must reach production through the release
-> process. Recorded in
+> **Promoted to production (2026-12-11).** This fix was promoted to `main` via PR #222 (merge
+> `fb56444`); the corrected Worker (`83ccffbc-2fd2-4d7b-88df-85f14e72271e`) was deployed to production,
+> the `okkhor.io` zone prefix purged, and the same harness re-run against `https://okkhor.io` → **31/31
+> gates, 0 failed** (cookie/RSC → `private, no-store`; RSC → `200 text/x-component`, no longer a 500).
+> Production now honours §7.2. Recorded in
 > [edge-cache-rules.md](file:///c:/Users/USER/New%20folder/docs/runbooks/edge-cache-rules.md) as the
 > "cache variants contaminate one shared store" incident.
 
@@ -623,10 +624,11 @@ the fixed-id rows (verified: second run inserted only the time-bucketed `qoe_rol
 The quality-tooling fixes (§5.1–§5.3) were committed in `23a71e4`, as was the P0 edge-media fix
 (`8a66005`, merged `ed5d074`). The two High-severity edge fixes of the first pass (§5.4 locale rewrite,
 §5.5 RSC 500) landed in `b661688` and `9ea1770`; the JWKS fix (§5.6) in `616ce51` and the
-session-cookie drift fix (§5.7) in `df99040`. The cache-variant isolation fix (§5.8) is deployed to QA
-(Worker `eda897ee`) and pinned by the harness, but production still runs the pre-§5.7/§5.8 Worker until
-it is promoted through the release process. The chain is **pushed to `development`** and deployed to QA
-(§6).
+session-cookie drift fix (§5.7) in `df99040`. The cache-variant isolation fix (§5.8) landed in
+`09e3c65` and the whole chain was **promoted to `main` via PR #222** (merge `fb56444`), which deployed
+the application to production. The corrected `page-edge` Worker (not in CI) was deployed separately
+(`83ccffbc-…`) and the production surface re-validated → **31/31 gates, 0 failed** on
+`https://okkhor.io`.
 
 ---
 
