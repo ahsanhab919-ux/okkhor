@@ -22,7 +22,7 @@
     "supabase:stop": "npx supabase stop",
     "db:migrate": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs",
     "db:migrate:doppler": "doppler run -- node ./scripts/db-migrate.mjs",
-    "db:migrate:dry": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs --dry-run",
+    "db:migrate:dry": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs push --dry-run",
     "db:migrate:list": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs list",
     "db:migrate:create": "supabase migration new",
     "db:role:local": "node --env-file-if-exists=.env.local ./scripts/setup-local-app-role.mjs",

@@ -13,7 +13,9 @@ const APP_ROLE = "okkhor_app";
  * Every business table that carries the `okkhor_app` RLS backstop: RLS enabled, a permissive
  * `"<table>_app_all"` policy `TO okkhor_app`, and `SELECT` granted to it. The admin audit/TOTP
  * tables (`auth_admin_audit`, `auth_totp_credentials`, `auth_recovery_codes`) and the playback
- * ledger (`playback_streams`) are included — the RBAC audit found them missing from this guard.
+ * ledger (`playback_streams`) are included — the RBAC audit found them missing from this guard. The
+ * outbox (`outbox_events`) and payout ledger (`payout_requests`) were added by the 2026-12-11
+ * full-system validation, which found the same omission.
  * `auth_password_resets` is absent because an earlier identity migration replaced it with
  * `auth_verification_codes`. `maintenance_reports` (owner-only `pg_cron` reporting) is excluded for
  * the same reason the runbook documents: it carries no `okkhor_app` grant, so it needs no policy.
@@ -53,6 +55,8 @@ const BUSINESS_TABLES = [
   "notifications",
   "operational_calendar_actions",
   "operational_calendar_events",
+  "outbox_events",
+  "payout_requests",
   "playback_streams",
   "qoe_rollup_hour",
   "qoe_rollup_minute",

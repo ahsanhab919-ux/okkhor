@@ -111,13 +111,17 @@ for (const config of configs) {
     console.log(`✓ ${config}: all ${required.size} .env.example keys present`);
 }
 
+// Keys that legitimately live in a subset of configs and must not count as drift. `CLOUDFLARE_ZONE_ID`
+// is held only by `prd` by design (docs/runbooks/edge-cache-rules.md); `qa:edge` resolves the zone
+// id at runtime when the env var is absent, so dev/stg never need it.
+const driftExempt = new Set([
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "CLOUDFLARE_ZONE_ID",
+]);
 const all = new Set(Object.values(keysByConfig).flatMap((s) => [...s]));
 for (const [config, keys] of Object.entries(keysByConfig)) {
-  const drift = [...all].filter(
-    (k) =>
-      !keys.has(k) &&
-      !["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"].includes(k),
-  );
+  const drift = [...all].filter((k) => !keys.has(k) && !driftExempt.has(k));
   if (drift.length) {
     failed = true;
     console.error(`✗ ${config}: drifted, lacks ${drift.join(", ")}`);
