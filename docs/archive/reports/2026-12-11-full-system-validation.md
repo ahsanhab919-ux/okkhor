@@ -30,22 +30,26 @@ Severity legend: **H**igh / **M**edium / **L**ow · **Info** (by-design, no acti
 | 1 | `env:check` failed: `dev`/`stg` "drifted, lacks `CLOUDFLARE_ZONE_ID`" — a **false positive** (the zone id is `prd`-only by design) | **M** | ✅ **Fixed** | §5.1 |
 | 2 | RLS guard test (`rls-access-control.test.ts`) omitted **`outbox_events`** + **`payout_requests`** from its business-table sweep → new tables could ship unpinned | **M** | ✅ **Fixed** | §5.2 |
 | 3 | `db:migrate:dry` npm script passed `--dry-run` as a *mode* → "Unknown mode" error (dry-run unusable) | **M** | ✅ **Fixed** | §5.3 |
-| 4 | **No Cloudflare Managed/OWASP WAF ruleset deployed** — only custom rules + security level handle L7 | **M** | ⚠ open | §3.4 |
-| 5 | `supabase_admin` default-ACL still grants `ALL` on `public`/`graphql` to `anon`/`authenticated`/`service_role` — the baseline revoked only `postgres`-owned defaults | **M** | ⚠ open | §1.3 |
-| 6 | **`service_role` holds broad `ALL` grants** on all 46 `public` tables (46× each privilege) — over-broad if the service key ever reaches the app | **M** | ⚠ open | §1.3 |
-| 7 | **31 tables carry no FK / 40 tables are not referenced by any FK** — integrity is app-enforced, not DB-enforced | **M** | ⚠ open | §1.4 |
-| 8 | **Authenticated Origin Pulls disabled** + origin reachable directly → bypass of the Cloudflare WAF/cache path if the origin IP is known | **M** | ⚠ open | §3.2 |
-| 9 | CSP served as **`Content-Security-Policy-Report-Only`** at runtime (not enforcing) | **L/M** | ⚠ open | §3.6 |
-| 10 | **No CAA DNS record** — no constraint on which CAs may issue for `okkhor.io` | **L** | ⚠ open | §3.1 |
-| 11 | Cloudflare **rate-limit ruleset has only the leaked-credential rule** — no general per-IP API rate-limit rule (app-layer `enforceApiRateLimit` exists but is **unwired by design**) | **L** | ⚠ open | §3.4 / §2.2 |
-| 12 | **HTTP/3 (`http3`) and 0-RTT off** — perf headroom left on the table | **L** | ⚠ open | §3.2 |
-| 13 | id-type inconsistency (31 `text` / 2 `uuid` / 1 `bigint`) across the 46 tables | **L** | ⚠ open | §1.5 |
+| 4 | **Locale rewrite 404'd the canonical non-page paths** — `/sitemap.xml`, `/manifest.webmanifest`, `/.well-known/jwks.json` all gained a locale prefix that has no route | **H** | ✅ **Fixed** | §5.4 |
+| 5 | **An unprefixed `<Link>` prefetch/navigation 500'd** — a cached ISR page was served to an RSC request, whose flight payload a `JSON` round-trip had already destroyed | **H** | ✅ **Fixed** | §5.5 |
+| 6 | **No Cloudflare Managed/OWASP WAF ruleset deployed** — only custom rules + security level handle L7 | **M** | ⚠ open | §3.4 |
+| 7 | `supabase_admin` default-ACL still grants `ALL` on `public`/`graphql` to `anon`/`authenticated`/`service_role` — the baseline revoked only `postgres`-owned defaults | **M** | ⚠ open | §1.3 |
+| 8 | **`service_role` holds broad `ALL` grants** on all 46 `public` tables (46× each privilege) — over-broad if the service key ever reaches the app | **M** | ⚠ open | §1.3 |
+| 9 | **31 tables carry no FK / 40 tables are not referenced by any FK** — integrity is app-enforced, not DB-enforced | **M** | ⚠ open | §1.4 |
+| 10 | **Authenticated Origin Pulls disabled** + origin reachable directly → bypass of the Cloudflare WAF/cache path if the origin IP is known | **M** | ⚠ open | §3.2 |
+| 11 | CSP served as **`Content-Security-Policy-Report-Only`** at runtime (not enforcing) | **L/M** | ⚠ open | §3.6 |
+| 12 | **No CAA DNS record** — no constraint on which CAs may issue for `okkhor.io` | **L** | ⚠ open | §3.1 |
+| 13 | Cloudflare **rate-limit ruleset has only the leaked-credential rule** — no general per-IP API rate-limit rule (app-layer `enforceApiRateLimit` exists but is **unwired by design**) | **L** | ⚠ open | §3.4 / §2.2 |
+| 14 | **HTTP/3 (`http3`) and 0-RTT off** — perf headroom left on the table | **L** | ⚠ open | §3.2 |
+| 15 | id-type inconsistency (31 `text` / 2 `uuid` / 1 `bigint`) across the 46 tables | **L** | ⚠ open | §1.5 |
 
-**No authorization bypass, no privilege escalation, no cross-tenant leak, no 5xx, and no schema drift**
-were found. Production schema is **byte-for-byte in sync** with the 5 repo migrations (§1.6). All 46
+**No authorization bypass, no privilege escalation, no cross-tenant leak, and no schema drift** were
+found. The two High-severity defects that *were* found — a 404 on the canonical non-page paths and a
+5xx on an RSC (prefetch/navigation) request — were both at the caching/locale edge and are **fixed**
+(§5.4, §5.5). Production schema is **byte-for-byte in sync** with the 5 repo migrations (§1.6). All 46
 tables are RLS-enabled with grants locked to the runtime role; `anon`/`authenticated` hold **zero**
 public grants. Every automated gate (`lint`, `typecheck`, `test`, `test:postgres`, `npm audit`) passes
-after the three fixes.
+after this pass's fixes.
 
 ---
 
@@ -361,7 +365,9 @@ edge-cached 1 year per §3.3.
 
 ## 5. Issues resolved in this pass
 
-Three defects were found and **fixed in the repository** (not committed):
+Five defects were found and **fixed in the repository** (all committed and pushed on `development`):
+three quality-tooling defects (§5.1–§5.3) and two High-severity edge defects in the locale/cache
+pipeline (§5.4–§5.5).
 
 ### 5.1 `env:check` false-positive drift — **FIXED**
 
@@ -390,6 +396,52 @@ The npm script ran `db-migrate.mjs --dry-run`, but `db-migrate.mjs` treats the f
 
 > A fourth candidate finding — `enforceApiRateLimit` being unwired — was **investigated and dismissed**:
 > the plan doc records it as **intentional** (a primitive, not yet adopted), so it is not a defect.
+
+### 5.4 Locale rewrite 404'd the canonical non-page paths — **FIXED** (High)
+
+The `localeRewrite` edge filter (stage 40) prefixes an unprefixed request path with its locale so the
+app can route it under `/en`/`/bn`. That is correct for page routes, but it was applied to **every**
+path — so the canonical locations for three non-page resources were rewritten to a locale-prefixed path
+that has no route and returned **404**:
+
+- `/sitemap.xml`
+- `/manifest.webmanifest`
+- `/.well-known/jwks.json` (the RFC 8615 location clients expect, and the address published for token
+  verification)
+
+**Fix:** in [lane-manifest.json](file:///c:/Users/USER/New%20folder/src/modules/platform/domain/lane-manifest.json)
+added `/.well-known`, `/manifest.webmanifest`, `/sitemap.xml` and `/well-known` to `nonLocalizedPrefixes`,
+so the filter leaves those paths untouched. Because Next does not route dot-prefixed folders
+(`app/well-known/jwks.json/route.ts`), the route lives at `/well-known/jwks.json` and a rewrite in
+[next.config.ts](file:///c:/Users/USER/New%20folder/next.config.ts) exposes it at the canonical
+`/.well-known/jwks.json`. **Verified:** `lane-manifest.test.ts` + `locale-rewrite-filter.test.ts` pin the
+four prefixes and the rewrite; full suite green.
+
+### 5.5 An unprefixed `<Link>` prefetch/navigation returned 500 — **FIXED** (High)
+
+A client-side navigation (or `<Link>` prefetch) to an unprefixed path — Next issues it as an **RSC**
+request (`RSC: 1`, `Accept: text/x-component`) — returned **500** (`x-nextjs-cache: HIT`). The
+document request for the same path was fine. Two independent defects combined:
+
+1. **Cache-handler binary corruption.** The incremental cache handler
+   ([incremental-cache-handler.ts](file:///c:/Users/USER/New%20folder/src/modules/platform/infrastructure/cache-handler/incremental-cache-handler.ts))
+   stored each entry as `JSON`. Next's `IncrementalCacheValue` for a cached page carries **binary** —
+   `rscData` (a `Buffer`) and `segmentData` (a `Map<string, Buffer>`) — and `JSON.stringify` turns a
+   `Buffer` into a plain object and a `Map` into `{}`. Serving that cached page to an RSC request then
+   threw `TypeError: a.pipeTo is not a function` inside `pipeToNodeResponse` → 500. **Fix:** store the
+   entry with `node:v8` `serialize`/`deserialize`, which round-trips those fields exactly; a decode
+   failure still reports a miss (fail-open), so the format change is safe across a rolling deploy.
+2. **Edge served HTML to an RSC request.** The `page-edge` Worker had no RSC awareness — an anonymous
+   `RSC: 1` request on lanes A/B/C was answered with the cached **HTML** artifact, which the router's
+   flight decode cannot use. **Fix:** `decide()` in
+   [routing.ts](file:///c:/Users/USER/New%20folder/workers/page-edge/src/routing.ts) now sends any RSC
+   request to origin; [index.ts](file:///c:/Users/USER/New%20folder/workers/page-edge/src/index.ts)
+   reads the `RSC: 1` header and passes it through.
+
+**Verified by experiment, not inference:** reproducing locally gave RSC cold **200**, document **200**,
+RSC warm **500**; patching only the built handler to `v8` flipped RSC warm to **200 with a byte-identical
+payload (11734 B)**; the same is now pinned by `cache-handler.test.ts` (binary round-trip) and
+`page-edge-routing.test.ts` (RSC → origin). Full suite, typecheck, lint and `edge:typecheck` all green.
 
 ---
 
@@ -498,8 +550,10 @@ the fixed-id rows (verified: second run inserted only the time-bucketed `qoe_rol
 | P3 | Add a CAA record; enable HTTP/3 + 0-RTT | §3.1 / §3.2-2 |
 | P3 | Add a general per-IP edge rate-limit rule; wire `enforceApiRateLimit` when scheduled | §3.4-2 / §2.2 |
 
-The three repository fixes in §5 are **committed** (`23a71e4`), as is the §5.4 P0 edge-media fix
-(`8a66005`, merged `ed5d074`) — pushed to `development` and deployed to QA (§6).
+The quality-tooling fixes (§5.1–§5.3) were committed in `23a71e4`, as was the P0 edge-media fix
+(`8a66005`, merged `ed5d074`). The two High-severity edge fixes (§5.4 locale rewrite, §5.5 RSC 500)
+landed in `b661688` and `9ea1770`; the whole chain is **pushed to `development`** (`ed5d074..9ea1770`)
+and deployed to QA (§6).
 
 ---
 
