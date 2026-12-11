@@ -51,6 +51,9 @@ describe("lane manifest", () => {
       "/scholar-os/a",
       "/studio/new",
       "/_next/static/x",
+      "/media/first-episode.mp4",
+      "/captions/first-episode.en.vtt",
+      "/audio/okkhor-sonic-logo.m4a",
     ]) {
       expect(isNonLocalizedPath(pathname)).toBe(true);
     }
