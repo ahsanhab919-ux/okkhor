@@ -13,6 +13,7 @@
     { "pattern": "/learning", "match": "exact", "lane": "C" }
   ],
   "nonLocalizedPrefixes": [
+    "/.well-known",
     "/_next",
     "/admin",
     "/admin-console",
@@ -20,8 +21,11 @@
     "/audio",
     "/auth",
     "/captions",
+    "/manifest.webmanifest",
     "/media",
     "/scholar-os",
-    "/studio"
+    "/sitemap.xml",
+    "/studio",
+    "/well-known"
   ]
 }

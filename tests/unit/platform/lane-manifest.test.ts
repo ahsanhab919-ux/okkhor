@@ -54,6 +54,10 @@ describe("lane manifest", () => {
       "/media/first-episode.mp4",
       "/captions/first-episode.en.vtt",
       "/audio/okkhor-sonic-logo.m4a",
+      "/sitemap.xml",
+      "/manifest.webmanifest",
+      "/well-known/jwks.json",
+      "/.well-known/jwks.json",
     ]) {
       expect(isNonLocalizedPath(pathname)).toBe(true);
     }
