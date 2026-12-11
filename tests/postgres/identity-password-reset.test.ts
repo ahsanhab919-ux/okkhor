@@ -128,4 +128,43 @@ describe.skipIf(!HAS_POSTGRES)("atomic password reset", () => {
     expect((await repo.listSessionsByUserId(userId))[0].revokedAt).toBeUndefined();
     expect(await repo.listDevicesByUserId(userId)).toHaveLength(1);
   });
+
+  it("admits only one new device across concurrent inserts at the cap", async () => {
+    const repo = getPostgresAuthRepository();
+    // The seed leaves one remembered device, so a cap of two leaves exactly one free slot.
+    const { userId } = await seed();
+    const now = new Date().toISOString();
+
+    // Each call opens its own transaction; the per-user advisory lock in `createDeviceWithinLimit`
+    // is the only thing serializing them, so this is a genuine race, not a batched one.
+    const outcomes = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        repo.createDeviceWithinLimit(
+          { id: randomUUID(), userId, deviceHash: `race-${randomUUID()}`, createdAt: now, lastSeenAt: now },
+          2,
+        ),
+      ),
+    );
+
+    expect(outcomes.filter(Boolean)).toHaveLength(1);
+    expect(await repo.listDevicesByUserId(userId)).toHaveLength(2);
+  });
+
+  it("refuses a second active reset code so only one can exist per account", async () => {
+    const repo = getPostgresAuthRepository();
+    // The seeded reset code is unused, so a second unused one violates the partial unique index.
+    const { userId } = await seed();
+
+    await expect(
+      repo.createVerificationCode({
+        id: randomUUID(),
+        userId,
+        purpose: "password_reset",
+        destination: "member@example.com",
+        codeHash: `reset-hash-${randomUUID()}`,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+      }),
+    ).rejects.toThrow();
+  });
 });

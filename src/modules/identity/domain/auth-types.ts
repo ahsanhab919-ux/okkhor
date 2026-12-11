@@ -324,6 +324,18 @@ export type AuthRepository = {
    * (`transactional-outbox-design.md` §5, §8).
    */
   createDevice(record: AuthDeviceRecord, event?: OutboxEventInput): Promise<void>;
+  /**
+   * Atomically stores a newly-remembered device **only when** the account's device count is below
+   * `limit` (or `limit` is `undefined`, meaning no cap), returning whether the row was stored.
+   * Concurrent new-device sign-ins for one account are serialized behind a per-account lock, so two
+   * simultaneous requests cannot both pass the cap check and push the account past its plan limit
+   * (the device-limit race). When `event` is supplied it commits with the insert.
+   */
+  createDeviceWithinLimit(
+    record: AuthDeviceRecord,
+    limit: number | undefined,
+    event?: OutboxEventInput,
+  ): Promise<boolean>;
   setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;

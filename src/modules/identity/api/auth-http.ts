@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { resolveTrustedClientIp } from "@/src/modules/gateway/domain/client-ip";
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
@@ -133,23 +134,24 @@ export function authJson(data: unknown, init?: ResponseInit) {
 }
 
 /**
- * Derives a stable identifier for abuse controls from the request. Reads only the edge-injected
- * headers (`cf-connecting-ip`, then `x-real-ip`); it never trusts the client-controllable
- * `x-forwarded-for` (SP4 §6.4, D-6). Returns the `"unknown"` sentinel in dev/test, where the
- * middleware has not already rejected the edge-less case.
+ * Derives a stable identifier for abuse controls from the request, following the trust model in
+ * `gateway/domain/client-ip.ts` (SP4 §6.4, D-6). The connection peer — `request.ip` where the
+ * platform exposes it, otherwise the Caddy-overwritten `x-real-ip` — is the default, and the
+ * edge-injected `cf-connecting-ip` is honoured only when that peer is a verified Cloudflare range.
+ * A `cf-connecting-ip` spoofed by a direct-to-origin request (non-CF peer) is therefore ignored, and
+ * the client-controllable `x-forwarded-for` is never read. Returns the `"unknown"` sentinel in
+ * dev/test, where the middleware has not already rejected the edge-less case.
  */
 export function getClientIdentifier(request: NextRequest) {
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp;
-  }
+  const socketIp = (request as unknown as { ip?: string }).ip;
+  const peerIp = socketIp || request.headers.get("x-real-ip") || undefined;
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
-  }
-
-  return "unknown";
+  return (
+    resolveTrustedClientIp({
+      peerIp,
+      cfConnectingIp: request.headers.get("cf-connecting-ip") ?? undefined,
+    }) || "unknown"
+  );
 }
 
 /**

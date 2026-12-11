@@ -49,7 +49,9 @@ function createMemoryAuthRepository(): AuthRepository {
     },
     async getUserByEmail(email) {
       const store = getAuthStore();
-      const userId = store.usersByEmail.get(email);
+      // Case-insensitive lookup: emails are stored lowercased, and the lookup normalizes too, so a
+      // case variation resolves to the same account.
+      const userId = store.usersByEmail.get(email.toLowerCase());
 
       return userId ? store.usersById.get(userId) : undefined;
     },
@@ -86,7 +88,7 @@ function createMemoryAuthRepository(): AuthRepository {
     async createUser(user) {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
-      store.usersByEmail.set(user.email, user.id);
+      store.usersByEmail.set(user.email.toLowerCase(), user.id);
 
       if (user.phoneNumber) {
         store.usersByPhone.set(user.phoneNumber, user.id);
@@ -96,7 +98,7 @@ function createMemoryAuthRepository(): AuthRepository {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
       clearUserIndexes(store, user.id);
-      store.usersByEmail.set(user.email, user.id);
+      store.usersByEmail.set(user.email.toLowerCase(), user.id);
 
       if (user.phoneNumber) {
         store.usersByPhone.set(user.phoneNumber, user.id);
@@ -145,6 +147,22 @@ function createMemoryAuthRepository(): AuthRepository {
         .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)),
     createDevice: async (record) => {
       store.devicesById.set(record.id, { ...record });
+    },
+    createDeviceWithinLimit: async (record, limit) => {
+      // No `await` between the count and the insert, so the check-and-store is atomic the way the
+      // postgres transaction is — two concurrent sign-ins cannot both pass the cap (device-limit race).
+      if (limit !== undefined) {
+        const count = Array.from(store.devicesById.values()).filter(
+          (device) => device.userId === record.userId,
+        ).length;
+
+        if (count >= limit) {
+          return false;
+        }
+      }
+
+      store.devicesById.set(record.id, { ...record });
+      return true;
     },
     setDeviceName: async (id, name) => {
       const device = store.devicesById.get(id);

@@ -12,6 +12,17 @@ export const ACCESS_TOKEN_MAX_AGE_SECONDS = 60 * 15;
 export const REFRESH_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 export const PASSWORD_RESET_MAX_AGE_SECONDS = 60 * 15;
 export const PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60;
+/**
+ * How many failed `password_reset` confirms an account may submit before its active reset code is
+ * burned and a fresh request is required. The coarse per-client `passwordResetConfirm` rate limit is
+ * the outer floor; this per-account burn-down is the inner one, so an attacker cannot keep grinding
+ * the 6-digit space against a single account inside the code's validity. Configurable because the
+ * tolerance is a policy choice (`auth-rate-limit.recordPasswordResetFailure`).
+ */
+export const PASSWORD_RESET_MAX_FAILED_ATTEMPTS = readPositiveInt(
+  "AUTH_PASSWORD_RESET_MAX_FAILED_ATTEMPTS",
+  5,
+);
 export const EMAIL_VERIFICATION_MAX_AGE_SECONDS = 60 * 15;
 export const EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 export const PHONE_VERIFICATION_MAX_AGE_SECONDS = 60 * 15;

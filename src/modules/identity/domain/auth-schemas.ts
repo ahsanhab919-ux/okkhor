@@ -14,11 +14,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * The required account identifier email (2b §6.1). It is the key every login, reset, and uniqueness
- * check now uses, so it is required wherever the old phone number was.
+ * check now uses, so it is required wherever the old phone number was. Every address is lowercased
+ * at this boundary so `Rahim@Gmail.com` and `rahim@gmail.com` name the same account across
+ * registration, sign-in, and password reset.
  */
 const emailSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .min(1, "Enter your email address.")
   .max(160, "Email must be 160 characters or fewer.")
   .regex(EMAIL_PATTERN, "Enter a valid email address.");
@@ -40,11 +43,13 @@ const optionalPhoneSchema = z
 /**
  * An optional email used only by the profile-edit schemas. An empty string is treated as "no value",
  * so a PATCH can clear a soft field. It is validated only when present
- * (`password-reset-delivery-slice.md` §5, §6).
+ * (`password-reset-delivery-slice.md` §5, §6). Lowercased, like the required `emailSchema`, so an
+ * email change can never store a case-variant key.
  */
 const optionalEmailSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .max(160, "Email must be 160 characters or fewer.")
   .refine((value) => value.length === 0 || EMAIL_PATTERN.test(value), "Enter a valid email address.")
   .transform((value) => (value.length === 0 ? undefined : value));
@@ -74,7 +79,15 @@ export const passwordResetRequestSchema = z.object({
   email: emailSchema,
 });
 
+/**
+ * The reset confirm behind `POST /api/auth/password-reset/confirm`. The account is named by the
+ * `email` the member submitted, so the code is only ever matched against *that* account's own
+ * active reset code — the confirm is session-less, so without the address a submitted code would be
+ * matchable against any account's code (the cross-account collision this closes). The address is
+ * validated with the same `emailSchema` the request uses, so the two ends agree on the account key.
+ */
 export const passwordResetConfirmSchema = z.object({
+  email: emailSchema,
   token: z
     .string()
     .trim()
