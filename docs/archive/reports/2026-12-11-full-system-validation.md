@@ -393,7 +393,63 @@ The npm script ran `db-migrate.mjs --dry-run`, but `db-migrate.mjs` treats the f
 
 ---
 
-## 6. Validation verdict & recommendation
+## 6. QA seeded-environment verification — 2026-12-11
+
+After the P0 media fix shipped to QA (`deploy-qa`, run `48774451363`), the QA environment
+(`qa.okkhor.io` = Supabase Postgres + Cloudflare R2) was **seeded with real data** and the auth +
+gated-media chains were then verified **live, end-to-end**.
+
+### 6.1 Data seeded onto QA
+
+| Item | Command (via `doppler run --project okkhor --config stg`) | Result |
+|------|-----------------------------------------------------------|--------|
+| Bootstrap admin | `npm run db:bootstrap-admin` | `admin@okkhor.io` (`a35baa1a-…`), roles learner/scholar/admin/super_admin |
+| Demo dataset | `npm run db:seed-demo` | 4 users (3 scholars + 1 learner `@demo.okkhor.io`), 14 monographs (12 published + 2 review), 1 members-only episode, 4 sessions, 5 discussions |
+| Memberships | `qa-grant-membership.cjs` | premium→admin, standard→3 demo scholars, mobile→demo learner |
+| HLS ladder → R2 | (inside `db:seed-demo`) | `public/media/first-episode.mp4` transcoded to 240p/360p/480p/720p and uploaded to R2 at `media/demo/2b3c4d5e-…0719/hls/` |
+
+The members-only episode `2b3c4d5e-6f70-4a81-9b02-c3d4e5f60719` is stored with
+`video_provider='hls'`, `access_level='members_only'`, reference `media/demo/…/hls/master.m3u8`
+(matching the player's `MASTER_REFERENCE`), and caption tracks EN/BN.
+
+### 6.2 Auth + gated-media flow verification — 14/14 PASS
+
+| Check | Result |
+|-------|--------|
+| `/api/health/ready` | 200 `ready` / `database: connected` |
+| Gated HLS without a session | **403** "An active membership is required…" |
+| Login with a wrong password | **401** `AUTH_INVALID_CREDENTIALS` |
+| Member login, unrecognised device | 200 `step_up_required` (e-mail/SMS gate issued) |
+| Admin login | 200 `totp_enroll_required` |
+| Admin TOTP enrol + confirm | 200 `authenticated` (+10 recovery codes) |
+| `/api/auth/session` (admin) | 200, user = `admin@okkhor.io` |
+| `POST /api/playback/stream` (gated) | **201** `streamId` issued |
+| Gated master playlist (admin + stream) | **200** `application/vnd.apple.mpegurl` — real 4-rung ladder from R2 |
+| Variant playlist `…/0/index.m3u8` | **200** |
+| Member login (pre-trusted device) | 200 `authenticated` |
+| `/api/auth/session` (member) | 200 |
+| Member stream + gated HLS | **201 / 200** |
+
+**Conclusion:** the app-owned auth stack (password → device trust / step-up → admin TOTP → session),
+the membership gate, the playback-stream concurrency gate, and the R2-backed HLS broker all work
+**live on QA** with real seeded data. The ladder is genuinely in R2 — served as
+`application/vnd.apple.mpegurl` and rewritten into the app's signed-variant routes
+(`/api/media/hls/{episodeId}/{rendition}/index.m3u8`).
+
+### 6.3 Not auto-verifiable
+
+- **Member e-mail step-up confirmation** needs the emailed one-time code; the scripted check verifies
+  code *issuance* (`step_up_required`) only. Full confirmation is a manual/browser step.
+- **Browser walk-through of all user flows** is pending re-authorisation of the Chrome DevTools MCP
+  plugin (not connected during this session); the HTTP-level checks above cover the auth + media spines
+  without it.
+
+> All seeding/verification writes targeted **QA only** (Doppler `stg`) — no production mutation.
+> Scratch tooling lives outside the repo in `c:\Users\USER\.cf-audit-scratch`.
+
+---
+
+## 7. Validation verdict & recommendation
 
 **The system operates reliably, securely, and in compliance with its operational requirements.**
 
@@ -418,10 +474,10 @@ The npm script ran `db-migrate.mjs --dry-run`, but `db-migrate.mjs` treats the f
 | P3 | Add a CAA record; enable HTTP/3 + 0-RTT | §3.1 / §3.2-2 |
 | P3 | Add a general per-IP edge rate-limit rule; wire `enforceApiRateLimit` when scheduled | §3.4-2 / §2.2 |
 
-The three repository fixes in §5 are **staged in the working tree and not committed** (per the standing
-constraint to commit only when asked).
+The three repository fixes in §5 are **committed** (`23a71e4`), as is the §5.4 P0 edge-media fix
+(`8a66005`, merged `ed5d074`) — pushed to `development` and deployed to QA (§6).
 
 ---
 
 *Generated 2026-12-11 · read-only live audit (Cloudflare zone + production DB) · local test suites ·
-branch `development`.*
+branch `development`. §6 added after QA seeding + live auth/gated-media flow verification (QA-only).*
