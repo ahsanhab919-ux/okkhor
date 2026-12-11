@@ -3,7 +3,7 @@
 **Date:** 2026-12-11
 **Status:** Proposed (design) — pending review
 **Author:** brainstorming session (user-directed)
-**Related:** [2026-12-11-cloudflare-stream-hybrid-video-hosting-design.md](./2026-12-11-cloudflare-stream-hybrid-video-hosting-design.md) (the lane split this measures), [2026-12-11-cloudflare-stream-hybrid-video-hosting.md](../plans/2026-12-11-cloudflare-stream-hybrid-video-hosting.md) (the plan that landed the lanes), [media-delivery-hardening.md](../../security/media-delivery-hardening.md), [regional-readiness.md](../../runbooks/regional-readiness.md) (Eid/Friday spike windows), [ROADMAP.md](../../ROADMAP.md) §5–§6
+**Related:** [2026-12-11-cloudflare-stream-hybrid-video-hosting-design.md](./2026-12-11-cloudflare-stream-hybrid-video-hosting-design.md) (the lane split this measures), [2026-12-11-cloudflare-stream-hybrid-video-hosting.md](../../plans/2026-12-11-cloudflare-stream-hybrid-video-hosting.md) (the plan that landed the lanes), [media-delivery-hardening.md](../../security/media-delivery-hardening.md), [regional-readiness.md](../../runbooks/regional-readiness.md) (Eid/Friday spike windows), [ROADMAP.md](../../ROADMAP.md) §5–§6
 **Scope:** Add **playback QoE and delivered-minutes telemetry** to the existing `analytics` module, measured per delivery lane (R2 self-hosted vs. Cloudflare Stream). Introduce a **Cloudflare K2 stream** as the durable ingest buffer for the high-volume QoE records, and an **in-app recurring consumer** that materializes queryable Postgres rollups the admin dashboard reads. This is **sub-project TQ**, the first of the re-sequenced "Posture 3 (pre-invest)" work (`Order A — Measure-first`): TQ → CMAF segment format → Stream ingestion readiness → *(gated)* per-title encoding.
 
 ---
@@ -92,7 +92,7 @@ watch-player (hls.js)
             ├─ zod-validate the QoE payload
             ├─ stamp expectedLane (episode.videoProvider) + laneMismatch
             └─ produce record → K2 stream                    [new: server-side HTTP produce]
-K2 stream "okkhor-qoe"   (durable buffer; retention 7d)
+K2 stream "okkhor_qoe"   (durable buffer; retention 7d)
   └─ subscription "rollup"
        └─ createQoeRollupRecurringJob (app/scheduler, leader-locked)
             └─ drains a bounded batch → ack/nack the lease
@@ -122,7 +122,7 @@ The **route** stamps two server-authoritative fields onto the record before prod
 
 ### 6.3 K2 stream
 
-- `name: okkhor-qoe`
+- `name: okkhor_qoe`
 - `retention_seconds: 604800` (7 days — raw is transient; the rollups are durable)
 - HTTP input **enabled + `authentication: true`** — produced **only** by our server (no browser direct produce, no CORS origin, no public endpoint)
 - `worker_binding: disabled`
