@@ -97,6 +97,7 @@ export function analyticsLabels(locale: Locale): ScholarOsAnalyticsLabels {
         under_review: t(locale, "shell.scholarOs.analytics.videos.status.under_review"),
         published: t(locale, "shell.scholarOs.analytics.videos.status.published"),
         changes_requested: t(locale, "shell.scholarOs.analytics.videos.status.changes_requested"),
+        removed: t(locale, "shell.scholarOs.analytics.videos.status.removed"),
       },
     },
     cohort: {
@@ -258,6 +259,7 @@ export function repositoryLabels(locale: Locale): ScholarOsRepositoryLabels {
       under_review: t(locale, "shell.scholarOs.repository.status.under_review"),
       published: t(locale, "shell.scholarOs.repository.status.published"),
       changes_requested: t(locale, "shell.scholarOs.repository.status.changes_requested"),
+      removed: t(locale, "shell.scholarOs.repository.status.removed"),
     },
   };
 }
