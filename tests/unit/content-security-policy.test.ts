@@ -5,6 +5,7 @@ import {
   contentSecurityPolicyHeaderName,
   resolveCspMode,
   resolveCspOrigins,
+  resolveStreamCspOrigins,
 } from "@/src/modules/platform/domain/content-security-policy";
 
 describe("content security policy", () => {
@@ -82,5 +83,23 @@ describe("content security policy", () => {
     vi.stubEnv("MEDIA_CDN_BASE_URL", "");
 
     expect(resolveCspOrigins()).toEqual(["https://media-qa.okkhor.io"]);
+  });
+
+  it("adds the Stream origins only when the Stream lane is configured", () => {
+    vi.stubEnv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "");
+
+    expect(resolveStreamCspOrigins()).toEqual([]);
+    expect(buildContentSecurityPolicy("n")).not.toContain("cloudflarestream.com");
+
+    vi.stubEnv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "code99");
+
+    const origins = resolveStreamCspOrigins();
+    const policy = buildContentSecurityPolicy("n");
+
+    expect(origins).toContain("https://*.cloudflarestream.com");
+    expect(origins).toContain("https://*.videodelivery.net");
+    expect(origins).toContain("https://customer-code99.cloudflarestream.com");
+    expect(policy).toContain("https://*.cloudflarestream.com");
+    expect(policy).toContain("frame-src 'self' https://*.cloudflarestream.com");
   });
 });

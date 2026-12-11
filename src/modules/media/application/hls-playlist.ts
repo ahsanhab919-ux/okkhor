@@ -124,3 +124,53 @@ export async function rewriteHlsPlaylist({
 
   return { playlist: rewritten.join("\n"), dropped, kept };
 }
+
+/** The highest variant a free sample exposes (hybrid spec D4): the paid 1080p rung is withheld. */
+export const FREE_SAMPLE_MAX_HEIGHT = 720;
+
+const STREAM_INF = /^#EXT-X-STREAM-INF:/i;
+const RESOLUTION = /RESOLUTION=(\d+)x(\d+)/i;
+
+export type FilterHlsVariantsResult = {
+  playlist: string;
+  /** The variant URIs withheld because their resolution exceeded the cap. */
+  removed: string[];
+};
+
+/**
+ * Withholds every `#EXT-X-STREAM-INF` variant taller than `maxHeight` from a master playlist (hybrid
+ * spec D4, `§6.5`): a free sample on the R2 lane never advertises the paid 1080p rung. The variant's
+ * URI line — the line after the tag — is removed with the tag. A tag whose `RESOLUTION` is absent is
+ * kept, so the filter only ever removes a variant it can measure; it is a text transform, so the
+ * caller runs it **before** `rewriteHlsPlaylist` and the signer's "URIs only" contract is untouched.
+ */
+export function filterHlsVariants(playlist: string, maxHeight: number): FilterHlsVariantsResult {
+  const lines = playlist.split("\n");
+  const kept: string[] = [];
+  const removed: string[] = [];
+  let skipNextUri = false;
+
+  for (const line of lines) {
+    if (skipNextUri) {
+      skipNextUri = false;
+
+      if (isUriLine(line)) {
+        removed.push(line.trim());
+        continue;
+      }
+    }
+
+    if (STREAM_INF.test(line)) {
+      const match = RESOLUTION.exec(line);
+
+      if (match && Number.parseInt(match[2], 10) > maxHeight) {
+        skipNextUri = true;
+        continue;
+      }
+    }
+
+    kept.push(line);
+  }
+
+  return { playlist: kept.join("\n"), removed };
+}

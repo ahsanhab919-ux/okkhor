@@ -32,13 +32,15 @@ export const DEFAULT_EPISODE_PAGE_SIZE = 20;
 export const MAX_EPISODE_PAGE_SIZE = 50;
 
 /**
- * The one provider that delivers gated media: a `members_only` episode must be served through the
- * brokered HLS pipeline (`§4.3`), never a directly-fetchable file URL. A plain `url` reference is
- * embedded in the served page and can be fetched by anyone who knows it, so it must never back a
- * paid title. Mirrors `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`)
- * without importing media code into this module.
+ * The providers that deliver gated media: a `members_only` episode must be served through one of
+ * these brokered lanes (hybrid spec D3), never a directly-fetchable file URL. A plain `url`
+ * reference is embedded in the served page and can be fetched by anyone who knows it, so it must
+ * never back a paid title. `"hls"` is the R2 self-hosted lane; `"stream"` is the Cloudflare Stream
+ * lane. Mirrors `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`) and
+ * `STREAM_VIDEO_PROVIDER` (`src/modules/media/application/stream-token.ts`) without importing media
+ * code into this module.
  */
-const GATED_VIDEO_PROVIDER = "hls";
+const GATED_VIDEO_PROVIDERS: readonly string[] = ["hls", "stream"];
 
 function parseEpisodeSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -75,7 +77,7 @@ function assertCanApprove(actor: EpisodeActor) {
  * approval stamps. This mirrors the two database CHECK constraints — `episodes_status_check` in the
  * baseline and `episodes_published_editorial_check` in the complete migration — so a bad direct
  * caller fails here with a readable message rather than at the database. It additionally enforces
- * gated delivery (`GATED_VIDEO_PROVIDER`): a `members_only` episode must not carry a directly
+ * gated delivery (`GATED_VIDEO_PROVIDERS`): a `members_only` episode must not carry a directly
  * fetchable file URL.
  */
 function assertPublishableEpisode(episode: Episode) {
@@ -103,11 +105,11 @@ function assertPublishableEpisode(episode: Episode) {
     );
   }
 
-  // Gated delivery: a paid title must go through the brokered HLS pipeline, so its asset is never a
+  // Gated delivery: a paid title must go through a brokered lane, so its asset is never a
   // directly-fetchable URL. Without this, a `members_only` + `url` episode leaks its file to anyone.
-  if (episode.accessLevel === "members_only" && episode.videoProvider !== GATED_VIDEO_PROVIDER) {
+  if (episode.accessLevel === "members_only" && !GATED_VIDEO_PROVIDERS.includes(episode.videoProvider as string)) {
     throw new EpisodeError(
-      `A members-only episode must be delivered through the gated HLS pipeline (video provider "${GATED_VIDEO_PROVIDER}"), not a directly-fetchable file URL.`,
+      `A members-only episode must be delivered through a gated video pipeline (${GATED_VIDEO_PROVIDERS.join(", ")}), not a directly-fetchable file URL.`,
       "EPISODE_VALIDATION_FAILED",
       400,
     );

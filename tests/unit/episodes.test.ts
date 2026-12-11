@@ -205,6 +205,25 @@ describe("episode service", () => {
     expect(published.accessLevel).toBe("members_only");
   });
 
+  it("publishes a members-only episode delivered through the Stream lane", async () => {
+    await getMemoryEpisodeRepository().saveEpisode(
+      submitReadyEpisode({
+        accessLevel: "members_only",
+        videoProvider: "stream",
+        videoReference: "stream-uid-1",
+      }),
+    );
+
+    const published = await reviewEpisode(PUBLISHER, "ep-1", {
+      status: "published",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+
+    expect(published.status).toBe("published");
+    expect(published.accessLevel).toBe("members_only");
+    expect(published.videoProvider).toBe("stream");
+  });
+
   it("publishes a prepared episode, stamps the approval, and surfaces it in the catalog", async () => {
     await getMemoryEpisodeRepository().saveEpisode(submitReadyEpisode());
 

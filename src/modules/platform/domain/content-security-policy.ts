@@ -56,10 +56,31 @@ export function resolveCspOrigins(): string[] {
   return [...origins];
 }
 
+/**
+ * The Cloudflare Stream origins the policy must allow when the Stream lane is configured (hybrid spec
+ * §7). The customer code names the account's player host; the wildcards cover the delivery and player
+ * subdomains Stream serves from. Empty when the lane is not configured, so a dark lane widens nothing.
+ */
+export function resolveStreamCspOrigins(): string[] {
+  const customerCode = process.env.CLOUDFLARE_STREAM_CUSTOMER_CODE?.trim();
+
+  if (!customerCode) {
+    return [];
+  }
+
+  return [
+    "https://*.cloudflarestream.com",
+    "https://*.videodelivery.net",
+    `https://customer-${customerCode}.cloudflarestream.com`,
+  ];
+}
+
 /** The full policy literal for one request, single-spaced and nonce-bound (SP4 §6.2). */
 export function buildContentSecurityPolicy(nonce: string): string {
   const origins = resolveCspOrigins();
+  const streamOrigins = resolveStreamCspOrigins();
   const originSuffix = origins.length > 0 ? ` ${origins.join(" ")}` : "";
+  const streamSuffix = streamOrigins.length > 0 ? ` ${streamOrigins.join(" ")}` : "";
 
   return [
     "default-src 'self'",
@@ -69,12 +90,12 @@ export function buildContentSecurityPolicy(nonce: string): string {
     "form-action 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' '${THEME_SCRIPT_HASH}'`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${originSuffix}`,
-    `media-src 'self' blob:${originSuffix}`,
+    `img-src 'self' data: blob:${originSuffix}${streamSuffix}`,
+    `media-src 'self' blob:${originSuffix}${streamSuffix}`,
     "worker-src 'self' blob:",
     "font-src 'self' data:",
-    `connect-src 'self'${originSuffix}`,
-    "frame-src 'self'",
+    `connect-src 'self'${originSuffix}${streamSuffix}`,
+    `frame-src 'self'${streamSuffix}`,
     "report-uri /api/csp-report",
   ].join("; ");
 }

@@ -95,3 +95,35 @@ export function resolveMediaDeliveryConfig(): MediaDeliveryConfig {
 
   return { mode: "cdn", baseUrl: baseUrl.replace(/\/+$/, ""), tokenSecret };
 }
+
+/**
+ * The Cloudflare Stream credentials, or `undefined` when the environment does not configure a complete
+ * set (hybrid spec §7). The Stream lane is only available when this resolves, so an unconfigured
+ * environment leaves the lane dark rather than failing at request time. `signingKey` is the PKCS#8 RSA
+ * private key (PEM) minted from `POST /accounts/{account_id}/stream/keys` and `signingKeyId` is the
+ * `kid` returned alongside it.
+ */
+export type StreamConfig = {
+  accountId: string;
+  apiToken: string;
+  signingKeyId: string;
+  signingKey: string;
+  /** The Stream customer code, i.e. the `customer-<code>.cloudflarestream.com` player host. */
+  customerCode: string;
+  webhookSecret: string;
+};
+
+export function resolveStreamConfig(): StreamConfig | undefined {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_STREAM_API_TOKEN?.trim();
+  const signingKeyId = process.env.CLOUDFLARE_STREAM_SIGNING_KEY_ID?.trim();
+  const signingKey = process.env.CLOUDFLARE_STREAM_SIGNING_KEY?.trim();
+  const customerCode = process.env.CLOUDFLARE_STREAM_CUSTOMER_CODE?.trim();
+  const webhookSecret = process.env.CLOUDFLARE_STREAM_WEBHOOK_SECRET?.trim();
+
+  if (!accountId || !apiToken || !signingKeyId || !signingKey || !customerCode || !webhookSecret) {
+    return undefined;
+  }
+
+  return { accountId, apiToken, signingKeyId, signingKey, customerCode, webhookSecret };
+}

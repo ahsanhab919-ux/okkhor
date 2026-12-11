@@ -1,13 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { resolveViewerAccess } from "@/app/viewer-access";
-import { resolvePlaybackAccess } from "@/src/modules/episodes/application/playback-access";
+import {
+  authorizePlayback,
+  playbackDenialResponse,
+} from "@/app/api/media/playback-authorization";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
-import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import { HLS_VIDEO_PROVIDER } from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
-import { hasActiveStreamForEpisode } from "@/src/modules/playback-streams/application/playback-stream-service";
+
+/** The one provider this lane serves. */
+const HLS_PROVIDERS: readonly string[] = [HLS_VIDEO_PROVIDER];
 
 /** Long enough to watch one episode; short enough that a copied playlist expires quickly. */
 export const SIGNED_SEGMENT_TTL_SECONDS = 4 * 60 * 60;
@@ -65,50 +68,30 @@ export async function withDeliveryFaultBoundary(
   }
 }
 
+/**
+ * The HLS lane's gate: the shared `authorizePlayback` verdict, mapped to the lane's responses and
+ * events. The member/concurrency rule lives once, in `authorizePlayback`; this only adds the HLS
+ * presentation (a 404 for a non-HLS episode, `hls_*` logging) and the storage prefix the broker
+ * needs.
+ */
 export async function authorizeHlsEpisode(
   request: NextRequest,
   episodeId: string,
 ): Promise<AuthorizedHlsContext> {
-  const episode = await getEpisodeRepository().getPublishedEpisodeById(episodeId);
+  const auth = await authorizePlayback(request, episodeId, HLS_PROVIDERS);
 
-  if (!episode || episode.videoProvider !== HLS_VIDEO_PROVIDER || !episode.videoReference) {
-    logMediaEvent("hls_missing", { episodeId, level: "warn" });
-    return { ok: false, response: hlsNotFound() };
-  }
-
-  const viewer = await resolveViewerAccess(request);
-
-  if (!resolvePlaybackAccess(episode, viewer).allowed) {
-    logMediaEvent("hls_denied", { episodeId, level: "warn" });
-    return {
-      ok: false,
-      response: new NextResponse("An active membership is required to watch this episode.", {
-        status: 403,
-      }),
-    };
-  }
-
-  // Paid delivery is bound to an admitted stream (`§4.5-2`, D5): a members-only playlist is served
-  // only while the member holds an open, non-stale stream for this episode, so the tier's
-  // concurrency cap cannot be bypassed by fetching a playlist directly. A free title is unaffected.
-  if (episode.accessLevel === "members_only") {
-    const admitted =
-      viewer.userId !== undefined &&
-      (await hasActiveStreamForEpisode(viewer.userId, episode.id));
-
-    if (!admitted) {
-      logMediaEvent("hls_denied", { episodeId, level: "warn" });
-      return {
-        ok: false,
-        response: new NextResponse(
-          "Open a playback stream before requesting this episode's playlist.",
-          { status: 403 },
-        ),
-      };
+  if (!auth.ok) {
+    if (auth.reason === "missing") {
+      logMediaEvent("hls_missing", { episodeId, level: "warn" });
+      return { ok: false, response: hlsNotFound() };
     }
+
+    logMediaEvent("hls_denied", { episodeId, level: "warn" });
+    return { ok: false, response: playbackDenialResponse(auth.reason) };
   }
 
-  const basePrefix = episode.videoReference.slice(0, episode.videoReference.lastIndexOf("/"));
+  const reference = auth.episode.videoReference as string;
+  const basePrefix = reference.slice(0, reference.lastIndexOf("/"));
 
-  return { ok: true, episode, basePrefix };
+  return { ok: true, episode: auth.episode, basePrefix };
 }

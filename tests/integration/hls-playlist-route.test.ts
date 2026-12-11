@@ -25,6 +25,15 @@ const MASTER = [
   "",
 ].join("\n");
 
+const MASTER_WITH_1080 = [
+  "#EXTM3U",
+  "#EXT-X-STREAM-INF:BANDWIDTH=700000,RESOLUTION=640x360",
+  "360p/index.m3u8",
+  "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080",
+  "1080p/index.m3u8",
+  "",
+].join("\n");
+
 const VARIANT = [
   "#EXTM3U",
   "#EXT-X-VERSION:3",
@@ -279,5 +288,58 @@ describe("HLS master and variant playlist routes", () => {
     } finally {
       store.presignGet = original;
     }
+  });
+
+  it("withholds the 1080p variant from a free sample's master playlist", async () => {
+    const episode = hlsEpisode("ep-free-hd", "free");
+    await getEpisodeRepository().saveEpisode(episode);
+
+    const prefix = (episode.videoReference as string).replace(/\/master\.m3u8$/, "");
+    await getMemoryObjectStore().putObject(
+      `${prefix}/master.m3u8`,
+      new TextEncoder().encode(MASTER_WITH_1080),
+      "application/vnd.apple.mpegurl",
+    );
+
+    const response = await masterPlaylist(request(), context("ep-free-hd"));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("/api/media/hls/ep-free-hd/360p/index.m3u8");
+    expect(body).not.toContain("1080p");
+  });
+
+  it("keeps the 1080p variant for a members-only title with an admitted stream", async () => {
+    const episode = hlsEpisode("ep-member-hd", "members_only");
+    await getEpisodeRepository().saveEpisode(episode);
+
+    const prefix = (episode.videoReference as string).replace(/\/master\.m3u8$/, "");
+    await getMemoryObjectStore().putObject(
+      `${prefix}/master.m3u8`,
+      new TextEncoder().encode(MASTER_WITH_1080),
+      "application/vnd.apple.mpegurl",
+    );
+
+    const session = await provisionUser({
+      email: "member-01710000061@example.com",
+      phoneNumber: "01710000061",
+      displayName: "Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    await getMembershipRepository().upsertMembership({
+      userId: session.user.id,
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await openStream({ id: session.user.id, roles: ["learner"] }, { episodeId: "ep-member-hd" });
+
+    const response = await masterPlaylist(request(session.tokens.accessToken), context("ep-member-hd"));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain("/api/media/hls/ep-member-hd/1080p/index.m3u8");
   });
 });

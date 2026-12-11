@@ -76,6 +76,9 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "media.okkhor.io", pathname: "/**" },
       { protocol: "https", hostname: "media-qa.okkhor.io", pathname: "/**" },
+      // Stream thumbnails (a paid title's poster frame) optimize through next/image (hybrid spec §7).
+      { protocol: "https", hostname: "*.cloudflarestream.com", pathname: "/**" },
+      { protocol: "https", hostname: "*.videodelivery.net", pathname: "/**" },
     ],
   },
   async headers() {

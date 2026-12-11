@@ -340,6 +340,32 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
 - the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
 
+### `CLOUDFLARE_ACCOUNT_ID`
+
+- the Cloudflare account id that scopes the Stream API
+
+### `CLOUDFLARE_STREAM_API_TOKEN`
+
+- the server-side Stream API token (upload + read); never shipped to the browser
+
+### `CLOUDFLARE_STREAM_SIGNING_KEY_ID`
+
+- the `kid` of the Stream signing key
+
+### `CLOUDFLARE_STREAM_SIGNING_KEY`
+
+- the PKCS#8 RSA private key (PEM) the playback tokens are signed with
+
+### `CLOUDFLARE_STREAM_CUSTOMER_CODE`
+
+- the Stream customer code (`customer-<code>.cloudflarestream.com`)
+
+### `CLOUDFLARE_STREAM_WEBHOOK_SECRET`
+
+- the shared secret the `video.ready` webhook signature is verified with
+- the Stream lane is dark unless the whole set resolves (`resolveStreamConfig`); the signing key and key
+  id come from `POST /accounts/{account_id}/stream/keys`
+
 ### `CSP_MODE`
 
 - controls the Content-Security-Policy the edge middleware attaches to every document response:
