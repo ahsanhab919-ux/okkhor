@@ -1,7 +1,7 @@
 # Admin console slice — one surviving console
 
 Okkhor shipped **two parallel admin consoles**: the legacy tree `app/admin/**` (≈21 pages) and the
-okhor-new tree `app/(okhor)/admin-console/**`. Both were gated, both rendered overlapping consoles,
+okhor-new tree `app/(staff)/admin-console/**`. Both were gated, both rendered overlapping consoles,
 and both were reachable at once. This slice consolidates them onto **one survivor — `/admin-console`**
 — without breaking a single existing `/admin` URL or losing an admin capability.
 
@@ -21,12 +21,12 @@ Status: `Implemented` (workstream WP-E; audit item A8).
 | `/admin/**` | a second, parallel admin console (≈21 leaves) | every leaf is **`permanentRedirect`** into its console counterpart |
 | `app/admin/**` layouts | five per-area admin gates + a root gate | **deleted** — the console layout is the single gate |
 
-The survivor sits under the `(okhor)` route group, so it renders inside `OkkhorConsumerShell`'s admin
+The survivor sits under the `(staff)` route group, so it renders inside `OkkhorConsumerShell`'s admin
 chrome. It is gated **twice**, deliberately:
 
 - `middleware.ts` `isAdminArea` matches `/admin`, `/admin/`, `/admin-console`, `/admin-console/`
   (the edge gate — **not weakened by this slice**), and
-- `app/(okhor)/admin-console/layout.tsx` re-asserts the `admin` role server-side (defense-in-depth).
+- `app/(staff)/admin-console/layout.tsx` re-asserts the `admin` role server-side (defense-in-depth).
 
 Retiring the legacy tree does **not** touch that gate: `/admin/:path*` stays in the middleware matcher
 (`isAdminArea` already covers `/admin`), so a signed-out visitor to a retired leaf is still stopped at
@@ -114,10 +114,10 @@ the console no longer advertises the retired tree.
 The legacy `/admin/upload` list was retired, but its **Bulk Upload workbench** is a reused island, not
 a console to rebuild. It was ported into the survivor:
 
-- `app/(okhor)/admin-console/upload/page.tsx` now renders the batches console **plus** the
+- `app/(staff)/admin-console/upload/page.tsx` now renders the batches console **plus** the
   `BulkUploadWorkbench` island (`locale="en"`), so the ingest-from-here flow is available from the
   console list.
-- `app/(okhor)/admin-console/upload/[id]/page.tsx` is the new detail route: it resolves the admin
+- `app/(staff)/admin-console/upload/[id]/page.tsx` is the new detail route: it resolves the admin
   viewer, calls `getBatchDetail(actor, id)` (mapping `MEDIA_BATCH_NOT_FOUND` to `notFound()`), and
   renders `<BulkUploadWorkbench assets={detail.assets} batch={detail.batch} locale="en" />`.
 

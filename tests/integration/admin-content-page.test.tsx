@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import AdminContentPage from "@/app/admin/content/page";
+import AdminContentPage from "@/app/(staff)/admin/content/page";
 
 vi.mock("next/navigation", () => ({
   permanentRedirect: (url: string) => {

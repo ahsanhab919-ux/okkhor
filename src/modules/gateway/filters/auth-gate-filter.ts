@@ -1,6 +1,7 @@
 // src/modules/gateway/filters/auth-gate-filter.ts
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
+import { parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 import type { EdgeContext, EdgeOutcome } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
 
@@ -27,13 +28,24 @@ const PROTECTED_PATH_PREFIXES = [
   "/scholar-os",
 ];
 
+/** Drops a leading locale segment, so `/en/home` and `/home` gate identically. */
+function stripLocale(pathname: string): string {
+  const existing = parseLocaleFromPath(pathname);
+  if (existing === null) return pathname;
+  const rest = pathname.slice(existing.length + 1);
+
+  return rest === "" ? "/" : rest;
+}
+
 function isProtectedPath(pathname: string): boolean {
-  if (pathname === "/auth/verify" || pathname.startsWith("/auth/verify/")) {
+  const path = stripLocale(pathname);
+
+  if (path === "/auth/verify" || path.startsWith("/auth/verify/")) {
     return true;
   }
 
   return PROTECTED_PATH_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
 }
 
@@ -114,11 +126,12 @@ export const authGateFilter: EdgeFilter = {
 
       // The edge sees the JWT only — no revocation check. A token minted before a role grant lacks
       // `admin` for up to the 15-minute access-token TTL; the server-side gate stays authoritative.
+      const path = stripLocale(ctx.pathname);
       const isAdminArea =
-        ctx.pathname === "/admin" ||
-        ctx.pathname.startsWith("/admin/") ||
-        ctx.pathname === "/admin-console" ||
-        ctx.pathname.startsWith("/admin-console/");
+        path === "/admin" ||
+        path.startsWith("/admin/") ||
+        path === "/admin-console" ||
+        path.startsWith("/admin-console/");
 
       if (isAdminArea && !claims.roles.includes("admin")) {
         return redirectToAuth(ctx);

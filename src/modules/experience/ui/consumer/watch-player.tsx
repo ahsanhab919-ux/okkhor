@@ -18,6 +18,7 @@ import { BrandIntro } from "./brand-intro";
 import { BrandWatermark } from "./brand-watermark";
 import { PlayerMenu } from "./player-menus";
 import { createPlaybackSessionId, emitPlaybackEvent } from "./playback-events";
+import { createQoeAccumulator } from "./qoe-accumulator";
 import type { PlaybackSource } from "./playback-source";
 import {
   COMPLETION_RATIO,
@@ -278,6 +279,7 @@ export function WatchPlayer({
   const qualityCapRef = useRef(-1);
   const dataSaverRef = useRef(false);
   const [sessionId] = useState(() => createPlaybackSessionId());
+  const [qoe] = useState(() => createQoeAccumulator());
 
   // Captions open on the Bengali track (falling back to the first) when the episode has any, exactly
   // as the server resolved them; an episode with no tracks opens on "Off".
@@ -454,6 +456,13 @@ export function WatchPlayer({
 
       hls.loadSource(src);
       hls.attachMedia(video);
+
+      hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+        qoe.bytes(data.frag.stats.loaded);
+      });
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+        qoe.rendition(hls.levels?.[data.level]?.height ?? 0);
+      });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) {
           return;
@@ -481,6 +490,7 @@ export function WatchPlayer({
           episodeId,
           properties: { engine: "hls.js", type: data.type },
         });
+        qoe.failure();
         setFailed(true);
       });
 
@@ -501,7 +511,7 @@ export function WatchPlayer({
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [source, failed, episodeId, sessionId, maxVideoHeight, streamEpisodeId, streamReady]);
+  }, [source, failed, episodeId, sessionId, maxVideoHeight, streamEpisodeId, streamReady, qoe]);
 
   // "Data saver" caps playback to the lowest rendition (level 0) of the ladder (`§4.4`); without it
   // the tier quality cap (or no cap) is the ceiling. The two compose — the saver always wins (§4.5-4).
@@ -634,6 +644,7 @@ export function WatchPlayer({
 
     const total = video.duration || 0;
     latestRef.current = { position: video.currentTime, duration: total };
+    qoe.timeUpdate(video.currentTime);
     setBufferedRatio(readBufferedRatio(video, total));
 
     const now = Date.now();
@@ -650,7 +661,7 @@ export function WatchPlayer({
     if (nextUp && video.duration > 0) {
       setShowNextUp(video.duration - video.currentTime <= NEXT_UP_WINDOW_SECONDS);
     }
-  }, [nextUp, persist, episodeId, writeServerProgress]);
+  }, [nextUp, persist, episodeId, writeServerProgress, qoe]);
 
   /** The share of the episode the browser has buffered, for the seek bar's progress track. */
   const handleProgress = useCallback(() => {
@@ -676,6 +687,39 @@ export function WatchPlayer({
       }
     };
   }, [episodeId, writeServerProgress]);
+
+  // Flush one lane-tagged QoE summary when the player goes away (§6.2). `pagehide` covers a tab close
+  // or a navigation that never unmounts the island; the cleanup covers an in-app route change. The
+  // guard makes the two mutually exclusive, so the session is reported exactly once.
+  useEffect(() => {
+    const lane = source.kind === "hls" ? "hls" : source.kind === "stream" ? "stream" : null;
+
+    if (!lane) {
+      return;
+    }
+
+    let flushed = false;
+    const flush = () => {
+      if (flushed) {
+        return;
+      }
+
+      flushed = true;
+      emitPlaybackEvent({
+        name: "qoe_summary",
+        sessionId,
+        episodeId,
+        properties: { ...qoe.snapshot(lane) },
+      });
+    };
+
+    window.addEventListener("pagehide", flush);
+
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [source.kind, qoe, sessionId, episodeId]);
 
   // Bind paid delivery to an admitted stream (`§4.5-2`, `D5`): for a members-only title, open a
   // stream, keep it alive with a heartbeat, and release it on unmount (or navigation, via
@@ -1256,6 +1300,7 @@ export function WatchPlayer({
         onClick={togglePlay}
         onDoubleClick={() => void toggleFullscreen()}
         onPlay={() => {
+          qoe.intent(Date.now());
           setPlaying(true);
 
           if (startedRef.current) {
@@ -1274,14 +1319,20 @@ export function WatchPlayer({
           }
         }}
         onPlaying={() => {
+          qoe.playing(Date.now());
           setPlaying(true);
           hideBuffer();
         }}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          qoe.paused();
+          setPlaying(false);
+        }}
         onTimeUpdate={handleTimeUpdate}
         onProgress={handleProgress}
         onLoadedMetadata={handleTimeUpdate}
         onWaiting={() => {
+          qoe.waiting(Date.now());
+
           const now = Date.now();
           if (now - lastRebufferRef.current >= REBUFFER_REPORT_INTERVAL_MS) {
             lastRebufferRef.current = now;
@@ -1305,6 +1356,7 @@ export function WatchPlayer({
         }}
         onError={() => {
           hideBuffer();
+          qoe.failure();
           emitPlaybackEvent({
             name: "playback_start_failure",
             sessionId,
@@ -1314,6 +1366,7 @@ export function WatchPlayer({
           setFailed(true);
         }}
         onEnded={() => {
+          qoe.ended();
           hideBuffer();
           persist(duration, duration);
           writeServerProgress(duration, true);

@@ -33,6 +33,10 @@ response:
           "narrationLanguage": "bn",
           "accessLevel": "members_only",
           "status": "submitted",
+          "tags": [
+            "string",
+            "string"
+          ],
           "captionTracks": [
             {
               "language": {
@@ -59,6 +63,7 @@ response:
           ],
           "createdAt": "2005-03-14T19:01:28.040Z",
           "updatedAt": "1964-12-22T19:08:04.354Z",
+          "description": "string",
           "videoProvider": "string",
           "videoReference": "string",
           "durationSeconds": 552,

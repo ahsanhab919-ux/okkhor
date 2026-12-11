@@ -1483,45 +1483,11 @@ manifest, or reduce jobs. The migration creates one brand-new table and rewrites
 
 ### 3.25 Migration Operations
 
-Managed by `node-pg-migrate` (config keys kebab-case, `single-transaction: true`). See
-`docs/configuration.md` for commands. The auth migration's `down` drops the three tables in
-dependent order (`auth_password_resets`, then the index, then `auth_sessions`, then
-`auth_users`); the content migration's `down` drops the index, then `content_items`; the
-authorship migration's `down` drops `author_id` and `updated_by`; the verification migration's
-`down` drops both indexes, then `scholar_verifications`; the community migration's `down` drops
-both indexes, then `community_replies`, then `community_threads`; the library migration's
-`down` drops the index, then `saved_items`; the member-profile migration's `down` drops the two
-author indexes (`community_threads_author_id_created_at_idx` then
-`content_items_author_id_published_at_idx`) and touches no table; the community-moderation
-migration's `down` drops the reply moderation columns before the thread moderation columns;
-the topic-browse migration's `down` drops both browse indexes
-(`community_threads_category_created_at_idx` then `content_items_tags_gin_idx`) and touches no
-table; the email migration's `down` drops the `email` column from `auth_users` and touches no
-other column; the community-reports migration's `down` drops `community_reports` (and with
-it both of its indexes) and touches no other table; and the notifications migration's `down`
-drops `notifications` (and with it both of its indexes) and touches no other table; and the
-journal-club-sessions migration's `down` drops all three indexes
-(`session_rsvps_session_status_idx`, then `session_rsvps_session_member_uidx`, then
-`journal_club_sessions_scheduled_at_idx`), then `session_rsvps`, then `journal_club_sessions`;
-and the content-review migration's `down` drops `review_note`, `reviewed_by`, `submitted_at`,
-and `reviewed_at` from `content_items` and touches no other column; and the media-ingestion
-migration's `down` drops all three indexes (`media_assets_object_key_uidx`, then
-`media_assets_batch_id_idx`, then `media_batches_created_at_idx`), then `media_assets`, then
-`media_batches`; and the member-preferences migration's `down` drops
-`member_preferences` (a single table, no indexes) and touches no other table; and the
-feedback-submissions migration's `down` drops `feedback_submissions` (a single table, no indexes)
-and touches no other table; and the curriculum-units migration's `down` drops `curriculum_units`
-(a single table, no indexes) and touches no other table; and the revenue-entries migration's `down`
-drops `revenue_entries` (a single table, no indexes) and touches no other table; and the
-video-productions migration's `down` drops `video_productions` (a single table, no indexes) and
-touches no other table; and the announcements migration's `down` drops `announcements` (a single
-table, no indexes) and touches no other table; and the community-thread-votes migration's `down`
-drops `community_thread_votes` (and with it its single index) and touches no other table; and the
-community-thread-saves migration's `down` drops the index
-(`community_thread_saves_user_id_saved_at_thread_id_idx`) then `community_thread_saves`, and
-touches no other table; and the operational-calendar migration's `down` drops both indexes
-(`operational_calendar_actions_event_id_idx` then `operational_calendar_events_window_start_idx`),
-then `operational_calendar_actions`, then `operational_calendar_events`, and touches no other table.
+Managed by the Supabase CLI: the schema lives in `supabase/migrations` and is applied with
+`npm run db:migrate` (which wraps `supabase db push --remote=<url>`). See `docs/configuration.md`
+for commands. Migrations are **forward-only** — there is no `down` — and applied versions are
+tracked in `supabase_migrations.schema_migrations`. The historical per-slice migrations have been
+folded into the single baseline under `supabase/migrations`.
 
 ## 4. In-Memory Store
 
@@ -2224,8 +2190,8 @@ Automatic retention jobs are future work, not a current behaviour.
 
 ## 8. Adding a New Table
 
-1. Add a migration under `migrations/` (kebab-case config, `single-transaction: true`),
-   including a matching `down`.
+1. Add a migration under `supabase/migrations` (`npm run db:migrate:create -- migration-name`),
+   forward-only — see `docs/configuration.md`.
 2. Add or extend the domain types in the owning module's `domain/`.
 3. Extend the `AuthRepository`-style interface and **both** implementations (memory +
    postgres).
@@ -2234,73 +2200,73 @@ Automatic retention jobs are future work, not a current behaviour.
 
 ## 9. References
 
-- `migrations/20260718222000_create_auth_identity_tables.cjs` — schema of record
+- `supabase/migrations` (baseline) — identity schema of record
 - `src/modules/identity/domain/auth-types.ts` — domain types
 - `src/modules/identity/infrastructure/auth-store.ts` — in-memory store
 - `src/modules/identity/infrastructure/postgres-auth-repository.ts` — SQL implementation
-- `migrations/20261128090000_create_content_items.cjs` — `content_items` schema of record
-- `migrations/20261128100000_add_content_item_authorship.cjs` — authorship columns
-- `migrations/20261129090000_add_content_item_review.cjs` — the review columns (`review_note`, `reviewed_by`, `submitted_at`, `reviewed_at`) on `content_items`
+- `supabase/migrations` (baseline) — `content_items` schema of record
+- `supabase/migrations` (baseline) — authorship columns
+- `supabase/migrations` (baseline) — the review columns (`review_note`, `reviewed_by`, `submitted_at`, `reviewed_at`) on `content_items`
 - `src/modules/content/domain/content-types.ts` — content domain types
 - `src/modules/content/infrastructure/content-store.ts` — in-memory content store
 - `src/modules/content/infrastructure/postgres-content-repository.ts` — content SQL implementation
-- `migrations/20261128110000_create_scholar_verifications.cjs` — `scholar_verifications` schema of record
+- `supabase/migrations` (baseline) — `scholar_verifications` schema of record
 - `src/modules/verification/domain/verification-types.ts` — verification domain types
 - `src/modules/verification/infrastructure/verification-store.ts` — in-memory verification store
 - `src/modules/verification/infrastructure/postgres-verification-repository.ts` — verification SQL implementation
-- `migrations/20261128120000_create_community_tables.cjs` — `community_threads`/`community_replies` schema of record
-- `migrations/20261128160000_add_community_moderation.cjs` — moderation columns on `community_threads`/`community_replies`
+- `supabase/migrations` (baseline) — `community_threads`/`community_replies` schema of record
+- `supabase/migrations` (baseline) — moderation columns on `community_threads`/`community_replies`
 - `src/modules/community/domain/community-types.ts` — community domain types
 - `src/modules/community/infrastructure/community-store.ts` — in-memory community store
 - `src/modules/community/infrastructure/postgres-community-repository.ts` — community SQL implementation
-- `migrations/20261129200000_create_community_thread_votes.cjs` — `community_thread_votes` schema of record (thread up/down votes)
-- `migrations/20261129210000_create_community_thread_saves.cjs` — `community_thread_saves` schema of record (member thread bookmarks)
-- `migrations/20261128130000_create_saved_items.cjs` — `saved_items` schema of record
-- `migrations/20261128140000_add_member_author_indexes.cjs` — member-author indexes for the profile reads
-- `migrations/20261128170000_add_topic_browse_indexes.cjs` — GIN tag index on `content_items` and category index on `community_threads` for the browse reads
-- `migrations/20261128180000_add_user_email.cjs` — nullable `email` column on `auth_users`
+- `supabase/migrations` (baseline) — `community_thread_votes` schema of record (thread up/down votes)
+- `supabase/migrations` (baseline) — `community_thread_saves` schema of record (member thread bookmarks)
+- `supabase/migrations` (baseline) — `saved_items` schema of record
+- `supabase/migrations` (baseline) — member-author indexes for the profile reads
+- `supabase/migrations` (baseline) — GIN tag index on `content_items` and category index on `community_threads` for the browse reads
+- `supabase/migrations` (baseline) — nullable `email` column on `auth_users`
 - `src/modules/platform/domain/notification-types.ts` — the notification port types
 - `src/modules/platform/infrastructure/notification-channel.ts` — the notification-channel driver selector
 - `src/modules/library/domain/library-types.ts` — library domain types
 - `src/modules/library/infrastructure/library-store.ts` — in-memory library store
 - `src/modules/library/infrastructure/postgres-library-repository.ts` — library SQL implementation
-- `migrations/20261128190000_create_community_reports.cjs` — `community_reports` schema of record
-- `migrations/20261128200000_create_notifications.cjs` — `notifications` schema of record
+- `supabase/migrations` (baseline) — `community_reports` schema of record
+- `supabase/migrations` (baseline) — `notifications` schema of record
 - `src/modules/notifications/domain/notification-types.ts` — notifications domain types
 - `src/modules/notifications/infrastructure/notification-store.ts` — in-memory notifications store
 - `src/modules/notifications/infrastructure/postgres-notification-repository.ts` — notifications SQL implementation
-- `migrations/20261129100000_create_media_tables.cjs` — `media_batches`/`media_assets` schema of record
+- `supabase/migrations` (baseline) — `media_batches`/`media_assets` schema of record
 - `src/modules/media/domain/media-types.ts` — media domain types (including the `ObjectStore` port)
 - `src/modules/media/infrastructure/media-store.ts` — in-memory media metadata store
 - `src/modules/media/infrastructure/postgres-media-repository.ts` — media metadata SQL implementation
 - `src/modules/media/infrastructure/memory-object-store.ts` — in-memory object store (dev/test)
 - `src/modules/media/infrastructure/r2-object-store.ts` — R2 object-storage driver (`ADR-003`)
-- `migrations/20261129120000_create_member_preferences.cjs` — `member_preferences` schema of record
+- `supabase/migrations` (baseline) — `member_preferences` schema of record
 - `src/modules/settings/domain/settings-types.ts` — settings domain types
 - `src/modules/settings/domain/settings-config.ts` — preference defaults and the driver resolver
 - `src/modules/settings/infrastructure/settings-store.ts` — in-memory settings store
 - `src/modules/settings/infrastructure/postgres-settings-repository.ts` — settings SQL implementation
-- `migrations/20261129140000_create_feedback_submissions.cjs` — `feedback_submissions` schema of record
+- `supabase/migrations` (baseline) — `feedback_submissions` schema of record
 - `src/modules/feedback/domain/feedback-types.ts` — feedback domain types
 - `src/modules/feedback/domain/feedback-config.ts` — the default category and the driver resolver
 - `src/modules/feedback/infrastructure/feedback-store.ts` — in-memory feedback store
 - `src/modules/feedback/infrastructure/postgres-feedback-repository.ts` — feedback SQL implementation
-- `migrations/20261129160000_create_curriculum_units.cjs` — `curriculum_units` schema of record
+- `supabase/migrations` (baseline) — `curriculum_units` schema of record
 - `src/modules/curriculum/domain/curriculum-types.ts` — curriculum domain types
 - `src/modules/curriculum/domain/curriculum-config.ts` — the default status and the driver resolver
 - `src/modules/curriculum/infrastructure/curriculum-store.ts` — in-memory curriculum store
 - `src/modules/curriculum/infrastructure/postgres-curriculum-repository.ts` — curriculum SQL implementation
-- `migrations/20261129170000_create_revenue_entries.cjs` — `revenue_entries` schema of record
+- `supabase/migrations` (baseline) — `revenue_entries` schema of record
 - `src/modules/payments/domain/payment-types.ts` — payments domain types
 - `src/modules/payments/domain/payment-config.ts` — the default status and the driver resolver
 - `src/modules/payments/infrastructure/payment-store.ts` — in-memory revenue store
 - `src/modules/payments/infrastructure/postgres-payment-repository.ts` — revenue SQL implementation
-- `migrations/20261129180000_create_video_productions.cjs` — `video_productions` schema of record
+- `supabase/migrations` (baseline) — `video_productions` schema of record
 - `src/modules/video/domain/video-types.ts` — video domain types
 - `src/modules/video/domain/video-config.ts` — the default status and the driver resolver
 - `src/modules/video/infrastructure/video-store.ts` — in-memory video store
 - `src/modules/video/infrastructure/postgres-video-repository.ts` — video SQL implementation
-- `migrations/20261129190000_create_announcements.cjs` — `announcements` schema of record
+- `supabase/migrations` (baseline) — `announcements` schema of record
 - `src/modules/communications/domain/announcement-types.ts` — communications domain types
 - `src/modules/communications/domain/announcement-config.ts` — the default status and the driver resolver
 - `src/modules/communications/infrastructure/announcement-store.ts` — in-memory announcement store

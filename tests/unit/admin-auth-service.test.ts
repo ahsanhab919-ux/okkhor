@@ -9,6 +9,7 @@ import {
   loginUser,
   provisionUser,
 } from "@/src/modules/identity/application/auth-service";
+import { isAdminTotpBypassEnabled } from "@/src/modules/identity/domain/auth-config";
 import { generateTotpCode } from "@/src/modules/identity/domain/totp";
 import {
   getAuthStore,
@@ -118,6 +119,37 @@ describe("admin auth service", () => {
     if (result.status === "totp_required") {
       expect(result.adminToken).toBeTruthy();
     }
+  });
+
+  it("honors the admin TOTP bypass only outside production", () => {
+    vi.stubEnv("ADMIN_TOTP_BYPASS", "true");
+
+    vi.stubEnv("NODE_ENV", "development");
+    expect(isAdminTotpBypassEnabled()).toBe(true);
+
+    vi.stubEnv("NODE_ENV", "test");
+    expect(isAdminTotpBypassEnabled()).toBe(true);
+
+    // Production ignores the flag entirely, so a leaked local env file cannot weaken a deployment.
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isAdminTotpBypassEnabled()).toBe(false);
+
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("ADMIN_TOTP_BYPASS", "");
+    expect(isAdminTotpBypassEnabled()).toBe(false);
+  });
+
+  it("signs an admin in without the authenticator when the dev bypass is enabled", async () => {
+    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    // NODE_ENV stays "test" here (non-production); the gate is `NODE_ENV !== "production"`.
+    vi.stubEnv("ADMIN_TOTP_BYPASS", "true");
+
+    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+
+    expect(result.status).toBe("authenticated");
+    const events = getAuthStore().adminAudit.map((entry) => entry.event);
+    expect(events).toContain("totp_bypass");
+    expect(events).not.toContain("totp_enroll_started");
   });
 
   it("confirms a valid authenticator code and mints a session", async () => {

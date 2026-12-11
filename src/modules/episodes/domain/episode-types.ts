@@ -58,6 +58,8 @@ export type Episode = {
   /** The linked research item (`content_items.id`) whose paper this episode explains. */
   researchItemId: string;
   title: string;
+  /** A short public lede shown above the notes on the Watch title page; optional. */
+  description?: string;
   narrationLanguage: NarrationLanguage;
   /** The playback provider key (e.g. `mux`, `cloudflare_stream`); required to publish. */
   videoProvider?: string;
@@ -77,6 +79,8 @@ export type Episode = {
   editorialBrief?: string;
   /** The cover image asset; optional. */
   coverAssetId?: string;
+  /** Browse keywords the catalog can surface; may be empty. */
+  tags: string[];
   captionTracks: EpisodeCaptionTrack[];
   /** The publisher who approved the episode; required to publish. */
   approvedBy?: string;
@@ -103,6 +107,7 @@ export type EpisodeActor = {
 export type CreateEpisodeInput = {
   researchItemId: string;
   title: string;
+  description?: string;
   narrationLanguage: NarrationLanguage;
   accessLevel?: AccessLevel;
   videoProvider?: string;
@@ -113,6 +118,7 @@ export type CreateEpisodeInput = {
   notesBn?: string;
   editorialBrief?: string;
   coverAssetId?: string;
+  tags?: string[];
   captionTracks?: EpisodeCaptionTrack[];
   status?: AuthoringStatus;
 };
@@ -152,6 +158,12 @@ export type EpisodeRepository = {
   listPublishedEpisodes(options: ListPublishedEpisodesOptions): Promise<ListPublishedEpisodesResult>;
   /** Every episode regardless of status, newest-edited first. The editorial workspace read. */
   listEpisodes(): Promise<Episode[]>;
+  /**
+   * Episodes whose linked research item is one of `researchItemIds`, newest-published first. Lets a
+   * scholar's Analytics resolve the episodes for the titles they published. An empty array matches
+   * nothing.
+   */
+  listEpisodesByResearchItemIds(researchItemIds: string[]): Promise<Episode[]>;
   /** Any episode regardless of status. The editorial path. */
   getEpisodeById(id: string): Promise<Episode | undefined>;
   /** A published episode only. The public detail path. */

@@ -1,5 +1,12 @@
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join, relative, sep } from "node:path";
+
 import { hash } from "bcryptjs";
 
+import { buildHlsTranscodeArgs } from "../src/modules/media/application/ffmpeg-ladder";
+import { getObjectStore } from "../src/modules/media/infrastructure/object-store";
 import {
   closeSharedPostgresPool,
   getSharedPostgresPool,
@@ -299,12 +306,88 @@ function isoOffsetDays(days: number): string {
  * A published `members_only` episode (audit F1). The demo set otherwise ships only `free` episodes,
  * so the paid content-lock path could not be exercised in dev: a free/anonymous viewer sees the
  * lock on `/archive/{researchItemId}` while an active member can watch it end to end.
+ *
+ * It is delivered through the gated HLS broker — a `members_only` episode may not carry a directly
+ * fetchable file URL (`assertPublishableEpisode`). The seed therefore transcodes the bundled launch
+ * clip into an HLS ladder in object storage and points the episode at its master playlist. Override
+ * the source clip with `SEED_GATED_VIDEO_PATH`; the ladder needs `ffmpeg` and a reachable store.
  */
 const DEMO_GATED_EPISODE_ID = "2b3c4d5e-6f70-4a81-9b02-c3d4e5f60719";
-const DEMO_GATED_VIDEO_URL =
-  process.env.SEED_EPISODE_VIDEO_URL?.trim() || "/media/first-episode.mp4";
+const DEMO_GATED_SOURCE_PATH =
+  process.env.SEED_GATED_VIDEO_PATH?.trim() ||
+  join(process.cwd(), "public", "media", "first-episode.mp4");
+const DEMO_GATED_OUTPUT_PREFIX = `media/demo/${DEMO_GATED_EPISODE_ID}/hls`;
 const DEMO_GATED_CAPTIONS_EN = "/captions/first-episode.en.vtt";
 const DEMO_GATED_CAPTIONS_BN = "/captions/first-episode.bn.vtt";
+
+/** Content types for the ladder's outputs; anything else is an opaque binary. */
+const LADDER_CONTENT_TYPES: Record<string, string> = {
+  ".m3u8": "application/vnd.apple.mpegurl",
+  ".ts": "video/mp2t",
+  ".m4s": "video/iso.segment",
+};
+
+function runFfmpeg(args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("ffmpeg", args, { stdio: "ignore" });
+
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}.`)),
+    );
+  });
+}
+
+/** Recursively lists every file beneath `dir`, as POSIX keys relative to `dir`. */
+async function walkFiles(dir: string, base = dir): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const path = join(dir, entry.name);
+
+      return entry.isDirectory()
+        ? walkFiles(path, base)
+        : Promise.resolve([relative(base, path).split(sep).join("/")]);
+    }),
+  );
+
+  return nested.flat();
+}
+
+/**
+ * Transcodes the bundled launch clip into an HLS ladder and writes it to object storage, using the
+ * same `buildHlsTranscodeArgs` ladder and content types as the production transcode pipeline, so
+ * the gated broker serves the demo identically to a real title. Returns the master playlist key.
+ */
+async function materializeGatedEpisodeLadder(sourcePath: string): Promise<string> {
+  const store = getObjectStore();
+  const sourceBytes = await readFile(sourcePath);
+  const workDir = await mkdtemp(join(tmpdir(), "okkhor-seed-hls-"));
+
+  try {
+    const inputPath = join(workDir, `source${extname(sourcePath) || ".mp4"}`);
+    await writeFile(inputPath, sourceBytes);
+
+    const outputDir = join(workDir, "hls");
+    await mkdir(outputDir, { recursive: true });
+    await runFfmpeg(buildHlsTranscodeArgs({ inputPath, outputDir }));
+
+    for (const file of await walkFiles(outputDir)) {
+      const contentType =
+        LADDER_CONTENT_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+
+      await store.putObject(
+        `${DEMO_GATED_OUTPUT_PREFIX}/${file}`,
+        await readFile(join(outputDir, file)),
+        contentType,
+      );
+    }
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+
+  return `${DEMO_GATED_OUTPUT_PREFIX}/master.m3u8`;
+}
 
 export async function seedDemo(): Promise<{
   users: number;
@@ -432,13 +515,18 @@ export async function seedDemo(): Promise<{
   const gatedItemId = DEMO_MONOGRAPHS[0].id;
   const episodeTs = isoOffsetDays(-3);
 
+  // A `members_only` episode may not carry a directly fetchable file URL
+  // (`assertPublishableEpisode`), so transcode the launch clip into a gated HLS ladder and point
+  // the episode at its master playlist served through the broker.
+  const gatedMasterKey = await materializeGatedEpisodeLadder(DEMO_GATED_SOURCE_PATH);
+
   await pool.query(
     `INSERT INTO episodes (
        id, research_item_id, title, narration_language, video_provider, video_reference,
        duration_seconds, access_level, status, discipline, notes_en, notes_bn, editorial_brief,
        approved_by, published_at, reviewed_at, created_at, updated_at
      ) VALUES (
-       $1, $2, $3, 'en', 'url', $4,
+       $1, $2, $3, 'en', 'hls', $4,
        15, 'members_only', 'published', $5, $6, $7, $8,
        $9, $10::timestamptz, $10::timestamptz, $10::timestamptz, $10::timestamptz
      )
@@ -462,7 +550,7 @@ export async function seedDemo(): Promise<{
       DEMO_GATED_EPISODE_ID,
       gatedItemId,
       "Members' Deep Dive: Reading the Vellum Under Multispectral Light",
-      DEMO_GATED_VIDEO_URL,
+      gatedMasterKey,
       "Manuscript Studies",
       "A members-only walkthrough of the multispectral imaging pipeline behind the monograph: raking-light capture, folio flattening, and the vowel-ligature reconstructions the paper's claims rest on.",
       "দশম-একাদশ শতাব্দীর তালপাতার পুঁথিতে মাল্টিস্পেকট্রাল ইমেজিং প্রয়োগের ধাপে ধাপে বিশ্লেষণ — আলো-ছায়া ক্যাপচার, পুঁথি সমতলকরণ থেকে গবেষণাপত্রে বর্ণিত স্বরবর্ণের যুক্তাক্ষর পুনর্গঠন পর্যন্ত সদস্যদের জন্য বিশেষ আলোচনা।",

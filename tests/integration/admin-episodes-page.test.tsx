@@ -2,8 +2,8 @@ import { screen } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
 
-import AdminConsoleEpisodesPage from "@/app/(okhor)/admin-console/episodes/page";
-import AdminConsoleLayout from "@/app/(okhor)/admin-console/layout";
+import AdminConsoleEpisodesPage from "@/app/(staff)/admin-console/episodes/page";
+import AdminConsoleLayout from "@/app/(staff)/admin-console/layout";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";
@@ -90,12 +90,10 @@ describe("admin episode studio page", () => {
     state.accessToken = undefined;
   });
 
-  it("renders nothing for a non-administrator", async () => {
+  it("redirects a non-administrator to the auth page", async () => {
     await signInAsLearner();
 
-    const view = await renderServer(AdminConsoleEpisodesPage());
-
-    expect(view.container).toBeEmptyDOMElement();
+    await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 
   it("lists the editorial workspace and offers the paper for a new draft", async () => {

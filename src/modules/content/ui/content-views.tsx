@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
-import { Icon } from "@/src/modules/experience/ui";
+import type { Locale } from "@/src/modules/platform/domain/locale";
+import { Icon } from "@/src/modules/experience/ui/icon";
 
 /** The author label the detail page resolves from identity before handing it to the view. */
 export type ContentDetailAuthor = {

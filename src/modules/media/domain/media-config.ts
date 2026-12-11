@@ -74,3 +74,56 @@ export function resolveR2Config(): R2Config | undefined {
     publicBaseUrl: publicBaseUrl && publicBaseUrl.length > 0 ? publicBaseUrl.replace(/\/+$/, "") : undefined,
   };
 }
+
+/**
+ * Where paid HLS bytes are delivered from (`§4.2`; ROADMAP §6 "Playback hosting"). With a CDN host
+ * and token secret configured, the broker signs segment URLs onto the Cloudflare edge in front of the
+ * R2 bucket; without them it falls back to a direct presigned R2 GET, so local, CI, and any CDN-less
+ * environment behave exactly as before. `presign` is the default so a missing CDN config is inert.
+ */
+export type MediaDeliveryConfig =
+  | { mode: "presign" }
+  | { mode: "cdn"; baseUrl: string; tokenSecret: string };
+
+export function resolveMediaDeliveryConfig(): MediaDeliveryConfig {
+  const baseUrl = process.env.MEDIA_CDN_BASE_URL?.trim();
+  const tokenSecret = process.env.MEDIA_CDN_TOKEN_SECRET?.trim();
+
+  if (!baseUrl || !tokenSecret) {
+    return { mode: "presign" };
+  }
+
+  return { mode: "cdn", baseUrl: baseUrl.replace(/\/+$/, ""), tokenSecret };
+}
+
+/**
+ * The Cloudflare Stream credentials, or `undefined` when the environment does not configure a complete
+ * set (hybrid spec §7). The Stream lane is only available when this resolves, so an unconfigured
+ * environment leaves the lane dark rather than failing at request time. `signingKey` is the PKCS#8 RSA
+ * private key (PEM) minted from `POST /accounts/{account_id}/stream/keys` and `signingKeyId` is the
+ * `kid` returned alongside it.
+ */
+export type StreamConfig = {
+  accountId: string;
+  apiToken: string;
+  signingKeyId: string;
+  signingKey: string;
+  /** The Stream customer code, i.e. the `customer-<code>.cloudflarestream.com` player host. */
+  customerCode: string;
+  webhookSecret: string;
+};
+
+export function resolveStreamConfig(): StreamConfig | undefined {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_STREAM_API_TOKEN?.trim();
+  const signingKeyId = process.env.CLOUDFLARE_STREAM_SIGNING_KEY_ID?.trim();
+  const signingKey = process.env.CLOUDFLARE_STREAM_SIGNING_KEY?.trim();
+  const customerCode = process.env.CLOUDFLARE_STREAM_CUSTOMER_CODE?.trim();
+  const webhookSecret = process.env.CLOUDFLARE_STREAM_WEBHOOK_SECRET?.trim();
+
+  if (!accountId || !apiToken || !signingKeyId || !signingKey || !customerCode || !webhookSecret) {
+    return undefined;
+  }
+
+  return { accountId, apiToken, signingKeyId, signingKey, customerCode, webhookSecret };
+}

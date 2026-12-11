@@ -174,8 +174,8 @@ src/modules/watch-progress/
 app/
   api/watch/progress/route.ts                  (the write endpoint)
   api/watch/watch-progress-actor.ts            (the composition-root session join)
-  (okhor)/archive/[id]/page.tsx                (resolves the viewer's resume position)
-  (okhor)/scholar-os/analytics/page.tsx        (the range + cohort rollups)
+  (site)/[locale]/archive/[id]/page.tsx                (resolves the viewer's resume position)
+  (staff)/scholar-os/analytics/page.tsx        (the range + cohort rollups)
 src/modules/experience/ui/consumer/
   watch-player.tsx                             (account sync on top of the device writes)
   watch-title-screen.tsx                       (pass-through of episodeId + initialResumeSeconds)

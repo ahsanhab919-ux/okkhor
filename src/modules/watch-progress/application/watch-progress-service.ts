@@ -105,11 +105,12 @@ export async function summarizeWatchRange(
   return getWatchProgressRepository().summarizeRange(options);
 }
 
-/** Platform-wide weekly return-rate cohorts for the Analytics retention table. */
+/** Weekly return-rate cohorts for the Analytics retention table; optionally scoped to episodes. */
 export async function listWatchRetentionCohorts(
-  limit = DEFAULT_RETENTION_COHORTS,
+  input: { limit?: number; episodeIds?: string[] } = {},
 ): Promise<WatchRetentionCohort[]> {
   return getWatchProgressRepository().listRetentionCohorts({
-    limit: normalizeLimit(limit, DEFAULT_RETENTION_COHORTS),
+    limit: normalizeLimit(input.limit, DEFAULT_RETENTION_COHORTS),
+    episodeIds: input.episodeIds,
   });
 }

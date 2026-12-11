@@ -38,9 +38,10 @@ npm run db:migrate
 npm run db:verify:postgres
 npm run db:bootstrap-admin
 
-# Option B — inside the built Docker image
-docker run --rm --env-file .env.production okkhor:v0.1.0 \
-  node ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up --config-file node-pg-migrate.config.cjs
+# Option B — run the image's dedicated `migrate` stage (entrypoint: scripts/db-migrate.mjs,
+# which applies `supabase/migrations` with `supabase db push --remote=$MIGRATION_DATABASE_URL`)
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production build migrate
+docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production run --rm migrate
 ```
 
 Then sync the CDN assets (`public/images` + `public/brand`) into the R2 bucket that fronts
@@ -100,5 +101,5 @@ git checkout v0.1.0
 docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 
-Migrations are forward-only. If the rollback crosses a migration boundary, restore the pre-deploy
-dump first (see `backup-restore.md`) rather than running `node-pg-migrate down` in production.
+Migrations are forward-only, with no `down`. If the rollback crosses a migration boundary, restore
+the pre-deploy dump first (see `backup-restore.md`).

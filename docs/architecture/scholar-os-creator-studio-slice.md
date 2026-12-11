@@ -14,7 +14,7 @@ screens real `/scholar-os/*` routes. `scholar-os-analytics-slice.md` replaced th
 `ADR-010` rollout step 5 says the screens migrate "one by one".
 
 This slice ports the **second** screen — the content creator studio (okhor-new
-`ContentCreatorStudioScreen`) — into `app/(okhor)/scholar-os/creator-studio`, re-split per `ADR-002`
+`ContentCreatorStudioScreen`) — into `app/(staff)/scholar-os/creator-studio`, re-split per `ADR-002`
 into a server page and a client island. The goal is **visual parity**: the class strings, the seeded
 manuscript, the seed attachments, and the pricing maths are carried over verbatim from the
 prototype, so the screen renders identically to okhor-new. What changes is the plumbing, because the
@@ -75,7 +75,7 @@ Acceptance criteria:
 **In scope**
 
 - The ported screen: `src/modules/experience/ui/scholar-os/creator-studio-screen.tsx`.
-- The composition root change: `app/(okhor)/scholar-os/creator-studio/page.tsx` becomes a real server
+- The composition root change: `app/(staff)/scholar-os/creator-studio/page.tsx` becomes a real server
   page, and `scholar-os-copy.ts` gains the `creatorStudioLabels(locale)` builder.
 - The `shell.scholarOs.creatorStudio.*` copy in both catalogs (`messages/en/core.ts`,
   `messages/bn/core.ts`).
@@ -136,7 +136,7 @@ request the screen makes is the browser fetching the preview cover from
 ## 8. Authorization Model
 
 Unchanged from the shell slice: the `/scholar-os/:path*` edge gate in `middleware.ts` and the server
-gate in `app/(okhor)/scholar-os/layout.tsx` (which redirects an anonymous visitor to
+gate in `app/(staff)/scholar-os/layout.tsx` (which redirects an anonymous visitor to
 `/auth?next=%2Fscholar-os`). The Creator Studio page additionally resolves the member's display name
 via the composition-root helper `app/settings-session.ts` (`getSettingsViewer()`), which reads the
 access-token cookie server-side; the page is never reached without a viewer, so the name is always
@@ -146,7 +146,7 @@ available.
 
 - **The screen** lives in `src/modules/experience/ui/scholar-os/**` — a `ui` slice of the existing
   `experience` module, respecting `ADR-001`.
-- **The composition root** stays in `app/(okhor)/scholar-os/**`: the page resolves the locale (and
+- **The composition root** stays in `app/(staff)/scholar-os/**`: the page resolves the locale (and
   the viewer's display name) and builds `ScholarOsCreatorStudioLabels` via
   `creatorStudioLabels(locale)` in `scholar-os-copy.ts`, then hands the island plain strings
   (`ADR-002`).

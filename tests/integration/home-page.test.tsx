@@ -2,7 +2,7 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import RootArchiveHomePage from "@/app/(okhor)/page";
+import RootArchiveHomePage from "@/app/(site)/[locale]/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
@@ -14,6 +14,7 @@ import { renderServer } from "@/tests/support/render-server";
 
 const state = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
+  replace: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -26,7 +27,7 @@ vi.mock("next/headers", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: state.replace, refresh: vi.fn() }),
   usePathname: () => "/",
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
@@ -41,6 +42,11 @@ describe("RootArchiveHomePage (/)", () => {
     resetNotificationStoreForTesting();
     resetSettingsStoreForTesting();
     state.accessToken = undefined;
+    state.replace.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("renders the new Consumer Archive experience for unauthenticated visitors", async () => {
@@ -69,14 +75,14 @@ describe("RootArchiveHomePage (/)", () => {
       updatedAt: draft.updatedAt,
     });
 
-    await renderServer(RootArchiveHomePage());
+    await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getAllByText(/The Quantum Revolution in Bengali Computation/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Sign In/i })).toHaveAttribute("href", "/auth?next=%2Fhome");
     expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
   });
 
-  it("redirects signed-in members directly to /home", async () => {
+  it("renders a viewer-free artifact for a signed-in visitor (the edge Worker owns the redirect)", async () => {
     const member = await provisionUser({
       email: "member-01799999999@example.com",
       phoneNumber: "01799999999",
@@ -86,7 +92,12 @@ describe("RootArchiveHomePage (/)", () => {
       roles: ["learner"],
     });
     state.accessToken = member.tokens.accessToken;
+    // `/` is a pure Lane B artifact: it reads no session and redirects no one. The page-edge Worker
+    // makes the signed-in decision before the cache (`cacheable-public-surface.md` §7.2), so the
+    // landing page renders identically whether or not a session cookie is present.
+    await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
 
-    await expect(RootArchiveHomePage()).rejects.toThrow("NEXT_REDIRECT:/home");
+    expect(state.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
   });
 });

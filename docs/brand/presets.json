@@ -10,7 +10,7 @@
     "captionStyle": "docs/brand/BRAND_GUIDE.md#11-caption--subtitle-style-c3",
     "thumbnailSet": "docs/brand/BRAND_GUIDE.md#10-thumbnail--poster-set-c2",
     "exportPresetsDoc": "docs/brand/EXPORT_PRESETS.md",
-    "themeTokens": "app/(okhor)/theme.css"
+    "themeTokens": "app/theme.css"
   },
   "masters": {
     "mark": "public/brand/okkhor-mark.svg",

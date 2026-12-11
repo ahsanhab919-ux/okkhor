@@ -53,7 +53,10 @@ describe("accessLogFilter", () => {
       { name: "trustedEdge", phase: "pre", order: 10 },
       { name: "csrf", phase: "pre", order: 20 },
       { name: "authGate", phase: "pre", order: 30 },
+      { name: "legacyFacet", phase: "pre", order: 45 },
+      { name: "localeRewrite", phase: "pre", order: 40 },
       { name: "securityHeaders", phase: "post", order: 100 },
+      { name: "cacheStatus", phase: "post", order: 150 },
       { name: "accessLog", phase: "post", order: 200 },
     ]);
   });

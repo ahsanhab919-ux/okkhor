@@ -1,4 +1,4 @@
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import type { RevenueSource } from "@/src/modules/payments/domain/payment-types";
 
 const TAKA_FORMATTERS: Record<Locale, Intl.NumberFormat> = {

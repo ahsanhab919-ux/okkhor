@@ -1,0 +1,102 @@
+{
+  "capturedAt": "2026-12-11T07:50:30.285Z",
+  "target": "https://qa.okkhor.io",
+  "durationSeconds": 60,
+  "concurrency": 8,
+  "routes": [
+    "/en",
+    "/en/archive",
+    "/en/learning",
+    "/en/topics",
+    "/en/scholars",
+    "/en/content/demo",
+    "/en/u/demo",
+    "/en/tags/demo",
+    "/en/categories/demo",
+    "/en/account/preferences"
+  ],
+  "requests": {
+    "served": 5476,
+    "redirects": 608,
+    "failed": 0
+  },
+  "byLane": {
+    "A": {
+      "total": 1216,
+      "hit": 1211
+    },
+    "B": {
+      "total": 2434,
+      "hit": 2430
+    },
+    "C": {
+      "total": 1218,
+      "hit": 607
+    },
+    "D": {
+      "total": 608,
+      "hit": 0
+    },
+    "media": {
+      "total": 0,
+      "hit": 0
+    }
+  },
+  "byPrefix": {
+    "/content": {
+      "total": 608,
+      "hit": 607
+    },
+    "/": {
+      "total": 609,
+      "hit": 609
+    },
+    "/u": {
+      "total": 608,
+      "hit": 608
+    },
+    "/learning": {
+      "total": 609,
+      "hit": 607
+    },
+    "/tags": {
+      "total": 608,
+      "hit": 605
+    },
+    "/topics": {
+      "total": 609,
+      "hit": 606
+    },
+    "/account": {
+      "total": 608,
+      "hit": 0
+    },
+    "/scholars": {
+      "total": 608,
+      "hit": 606
+    },
+    "/archive": {
+      "total": 609,
+      "hit": 0
+    }
+  },
+  "ttfb": {
+    "p50": 21.96320000000196,
+    "p95": 287.8912000000055
+  },
+  "originRequestRate": 0.22425127830533237,
+  "slo": {
+    "laneABHitRatio": 0.9975342465753425,
+    "target": 0.95,
+    "pass": true
+  },
+  "baseline": {
+    "capturedAt": "2026-12-09T02:21:48.735Z",
+    "byLane": {
+      "B": 4,
+      "C": 2,
+      "A": 3,
+      "D": 1
+    }
+  }
+}

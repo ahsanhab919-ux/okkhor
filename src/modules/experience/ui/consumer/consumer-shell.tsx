@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ScholarAvatar } from "../scholar-os/scholar-avatar";
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
   ScholarOsToastContainer,
@@ -12,18 +11,16 @@ import {
   type ScholarOsToastTone,
 } from "../scholar-os/toast-container";
 
-import { AccountMenu } from "./account/account-menu";
 import type { AccountMenuLabels } from "./account/account-labels";
 import { GlobalSearchOverlay } from "./global-search-overlay";
 import { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
-import { useLiveEvents } from "./use-live-events";
-
-export type ConsumerShellViewer = {
-  id: string;
-  name: string;
-  initials: string;
-  roles: readonly string[];
-};
+import { writeThemeCookie, type ShellTheme } from "./theme";
+import {
+  type PlanLabels,
+  useViewerChrome,
+  ViewerChrome,
+  ViewerChromeProvider,
+} from "./viewer-chrome";
 
 export type ConsumerShellLabels = {
   home: string;
@@ -57,7 +54,6 @@ const NAV_LINKS: readonly {
   { href: "/library", labelKey: "library", icon: "bookmark", requiresAuth: true },
 ];
 
-const GUEST_THEME_KEY = "okkhor_guest_theme";
 const TOAST_DURATION_MS = 4000;
 
 /*
@@ -98,33 +94,55 @@ function OkkhorBrandMark({ className }: { className?: string }) {
 }
 
 /**
- * Unified `okhor-new` Consumer Archive shell for `/`, `/home`, `/archive`, `/archive/[id]`, and
- * `/scholars`. Supplies Cmd+K global search, `?` shortcuts, persisted dark/light toggle, and
- * contextual entry points into Scholar OS and Admin Console. The retired `/episodes` routes redirect
- * here.
+ * The cached consumer chrome (`cacheable-public-surface.md` §7.3, `ADR-012` 2c). It renders only
+ * locale-derived copy and the `<ViewerChrome/>` island — never a per-request read — so every page
+ * through it is byte-identical per (path, locale) pair. The island owns every viewer-dependent value
+ * (identity, unread badge, plan label, scholar/admin affordances, the Sign In switch) and the theme
+ * is applied by the pre-paint script, so this body no longer varies by a session cookie.
+ *
+ * The provider wraps the body so the header cluster and the theme toggle share exactly one
+ * `/api/viewer` read.
  */
 export function OkkhorConsumerShell({
-  viewer,
-  unreadCount,
-  theme: initialTheme,
-  labels: labelOverrides,
-  planLabel,
+  labels,
+  planLabels,
   accountMenuLabels,
   children,
 }: {
-  viewer?: ConsumerShellViewer;
-  unreadCount: number;
-  theme: "dark" | "light";
   labels?: Partial<ConsumerShellLabels>;
-  planLabel?: string;
+  planLabels: PlanLabels;
+  accountMenuLabels?: AccountMenuLabels;
+  children: ReactNode;
+}) {
+  return (
+    <ViewerChromeProvider>
+      <ConsumerShellBody
+        labels={labels}
+        planLabels={planLabels}
+        accountMenuLabels={accountMenuLabels}
+      >
+        {children}
+      </ConsumerShellBody>
+    </ViewerChromeProvider>
+  );
+}
+
+function ConsumerShellBody({
+  labels: labelOverrides,
+  planLabels,
+  accountMenuLabels,
+  children,
+}: {
+  labels?: Partial<ConsumerShellLabels>;
+  planLabels: PlanLabels;
   accountMenuLabels?: AccountMenuLabels;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const labels: ConsumerShellLabels = { ...DEFAULT_SHELL_LABELS, ...labelOverrides };
-  const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
-  const [unread, setUnread] = useState(unreadCount);
+  const { viewer } = useViewerChrome();
+  const [theme, setTheme] = useState<ShellTheme>("dark");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -132,39 +150,10 @@ export function OkkhorConsumerShell({
   const toastId = useRef(0);
   const gPrefixRef = useRef(false);
 
-  useLiveEvents({
-    enabled: Boolean(viewer),
-    onEvent: (event) => {
-      if (event.type !== "unread-count") {
-        return;
-      }
-
-      const payload = event.payload as { unread?: number } | undefined;
-
-      if (typeof payload?.unread === "number") {
-        setUnread(payload.unread);
-      }
-    },
-  });
-
-  const isScholar =
-    viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
-  const isAdmin = viewer?.roles.includes("admin") || false;
-
+  // The pre-paint script already set the class on `<html>`; sync the toggle to it after mount.
   useEffect(() => {
-    if (viewer) {
-      return;
-    }
-
-    try {
-      const stored = window.localStorage.getItem(GUEST_THEME_KEY);
-      if (stored === "light" || stored === "dark") {
-        setTheme(stored);
-      }
-    } catch {
-      // Ignore storage access errors in restricted browsing contexts.
-    }
-  }, [viewer]);
+    setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+  }, []);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -225,19 +214,21 @@ export function OkkhorConsumerShell({
         gPrefixRef.current = false;
         const key = event.key.toLowerCase();
         if (key === "a") router.push("/archive");
-        else if (key === "h") router.push(viewer ? "/home" : "/");
+        else if (key === "h") router.push("/");
         else if (key === "s") router.push("/scholars");
-        else if (key === "c" && viewer) router.push("/community");
+        else if (key === "c") router.push("/community");
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router, viewer]);
+  }, [router]);
 
   function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
+    const next: ShellTheme = theme === "dark" ? "light" : "dark";
     setTheme(next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    writeThemeCookie(next);
 
     if (viewer) {
       void fetch("/api/settings", {
@@ -246,19 +237,11 @@ export function OkkhorConsumerShell({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ theme: next }),
       }).catch(() => {});
-    } else {
-      try {
-        window.localStorage.setItem(GUEST_THEME_KEY, next);
-      } catch {
-        // Ignore storage errors in private browsing mode.
-      }
     }
   }
 
   return (
-    <div
-      className={`${theme === "dark" ? "dark " : ""}okhor-shell min-h-screen bg-surface text-on-surface flex flex-col`}
-    >
+    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col">
       {/* Top Glassmorphic Bar */}
       <header className="sticky top-0 z-40 h-16 bg-surface/90 backdrop-blur-md border-b border-outline-variant/20 px-4 lg:px-8 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
@@ -271,16 +254,12 @@ export function OkkhorConsumerShell({
             <span className="material-symbols-outlined">menu</span>
           </button>
 
-          <Link
-            href={viewer ? "/home" : "/"}
-            className="flex items-center shrink-0"
-            aria-label="Okkhor — home"
-          >
+          <Link href="/" className="flex items-center shrink-0" aria-label="Okkhor — home">
             <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1 ml-2">
-            {NAV_LINKS.filter((item) => !item.requiresAuth || Boolean(viewer)).map((item) => {
+            {NAV_LINKS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
@@ -313,26 +292,6 @@ export function OkkhorConsumerShell({
             </kbd>
           </button>
 
-          {isScholar && (
-            <Link
-              href="/scholar-os"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 text-primary text-xs font-bold hover:bg-primary/25 transition-colors"
-            >
-              <span className="material-symbols-outlined text-base">terminal</span>
-              <span>Scholar OS</span>
-            </Link>
-          )}
-
-          {isAdmin && (
-            <Link
-              href="/admin-console"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold hover:bg-tertiary/25 transition-colors"
-            >
-              <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-              <span>Admin</span>
-            </Link>
-          )}
-
           <button
             type="button"
             onClick={() => setShortcutsOpen(true)}
@@ -353,44 +312,7 @@ export function OkkhorConsumerShell({
             </span>
           </button>
 
-          {viewer ? (
-            <>
-              <Link
-                href="/account/notifications"
-                aria-label="Notifications"
-                className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
-              >
-                <span className="material-symbols-outlined text-xl">notifications</span>
-                {unread > 0 && (
-                  <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-tertiary text-on-tertiary text-[10px] font-bold flex items-center justify-center">
-                    {unread > 9 ? "9+" : unread}
-                  </span>
-                )}
-              </Link>
-              {accountMenuLabels ? (
-                <AccountMenu
-                  name={viewer.name}
-                  initials={viewer.initials}
-                  planLabel={planLabel ?? ""}
-                  labels={accountMenuLabels}
-                />
-              ) : (
-                <Link
-                  href="/profile"
-                  className="flex items-center gap-2 pl-2 border-l border-outline-variant/25"
-                >
-                  <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
-                </Link>
-              )}
-            </>
-          ) : (
-            <Link
-              href="/auth?next=%2Fhome"
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-            >
-              Sign In
-            </Link>
-          )}
+          <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} />
         </div>
       </header>
 
@@ -415,7 +337,7 @@ export function OkkhorConsumerShell({
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            {NAV_LINKS.filter((item) => !item.requiresAuth || Boolean(viewer)).map((item) => (
+            {NAV_LINKS.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -426,26 +348,6 @@ export function OkkhorConsumerShell({
                 <span>{labels[item.labelKey]}</span>
               </Link>
             ))}
-            {isScholar && (
-              <Link
-                href="/scholar-os"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-primary bg-primary/10 mt-2"
-              >
-                <span className="material-symbols-outlined text-lg">terminal</span>
-                <span>Scholar OS</span>
-              </Link>
-            )}
-            {isAdmin && (
-              <Link
-                href="/admin-console"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-tertiary bg-tertiary/10"
-              >
-                <span className="material-symbols-outlined text-lg">admin_panel_settings</span>
-                <span>Admin Console</span>
-              </Link>
-            )}
           </div>
         </div>
       )}
@@ -455,11 +357,7 @@ export function OkkhorConsumerShell({
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 
-      <GlobalSearchOverlay
-        isAuthenticated={Boolean(viewer)}
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-      />
+      <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
       <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ScholarOsToastContainer
         toasts={toasts}

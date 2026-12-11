@@ -1,6 +1,6 @@
 /**
  * Tailwind 4 is consumed through its PostCSS plugin — the `@tailwindcss/vite` plugin used by
- * okhor-new is Vite-only. Only `app/(okhor)/theme.css` contains Tailwind directives; every other
+ * okhor-new is Vite-only. Only `app/theme.css` contains Tailwind directives; every other
  * stylesheet (`app/globals.css` included) is passed through untouched.
  *
  * Next.js applies its own default PostCSS plugins **only when no config file exists**

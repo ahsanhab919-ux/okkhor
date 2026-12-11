@@ -16,6 +16,7 @@ export const ANALYTICS_EVENT_NAMES = [
   "brand_intro_shown",
   "brand_endcard_shown",
   "brand_endcard_auto_advance",
+  "qoe_summary",
 ] as const;
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];
@@ -51,6 +52,13 @@ export type RecordEventInput = {
 export type AnalyticsWindow = {
   since: string;
   until: string;
+  /**
+   * Narrows the window to these episodes. Absent — every event in the window, the platform-wide
+   * rollup the admin console reads. Present — only events attributed to one of these episodes, the
+   * creator-scoped rollup a scholar sees for the titles they published; an empty array matches
+   * nothing and events with no `episodeId` never match a scoped window.
+   */
+  episodeIds?: string[];
 };
 
 /** A per-name tally inside a window. */

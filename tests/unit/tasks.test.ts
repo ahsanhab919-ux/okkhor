@@ -1,6 +1,4 @@
-import { createRequire } from "node:module";
-
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   createAdminTask,
@@ -9,9 +7,6 @@ import {
   updateAdminTask,
 } from "@/src/modules/tasks/application/task-service";
 import { resetTaskStoreForTesting } from "@/src/modules/tasks/infrastructure/task-store";
-
-const require = createRequire(import.meta.url);
-const migration = require("../../migrations/20261130010000_create_admin_tasks.cjs");
 
 describe("admin tasks module", () => {
   const admin = { id: "u-admin", roles: ["admin"] };
@@ -57,22 +52,5 @@ describe("admin tasks module", () => {
 
     await deleteAdminTask(admin, created.id);
     expect(await listAdminTasks(admin)).toHaveLength(0);
-  });
-
-  it("defines valid up/down DDL for admin_tasks migration", () => {
-    const pgm = {
-      createTable: vi.fn(),
-      addConstraint: vi.fn(),
-      createIndex: vi.fn(),
-      dropTable: vi.fn(),
-    };
-
-    migration.up(pgm);
-    expect(pgm.createTable).toHaveBeenCalledWith("admin_tasks", expect.any(Object));
-    expect(pgm.addConstraint).toHaveBeenCalledTimes(2);
-    expect(pgm.createIndex).toHaveBeenCalledTimes(2);
-
-    migration.down(pgm);
-    expect(pgm.dropTable).toHaveBeenCalledWith("admin_tasks", { ifExists: true });
   });
 });

@@ -17,7 +17,7 @@ sign-in audit trail — a superset that only the `admin` role ever sees.
 ## 2. Definition of Ready (`§7.2`)
 
 - The two-role model is in place (`DATABASE_URL` runtime `okkhor_app`; `MIGRATION_DATABASE_URL`
-  owner), and the migration engine is `node-pg-migrate`.
+  owner), and the migration engine is the Supabase CLI (`supabase/migrations`).
 - `UserRole = "learner" | "scholar" | "admin"` already rides on the `auth_users.roles` `jsonb` column.
 - `AUTH_JWT_SECRET` already exists for JWT signing (`auth-config.ts`).
 - The member step-up path (`issueLoginStepUp`, `confirmLoginStepUp`, `/api/auth/login/step-up`) is
@@ -137,8 +137,8 @@ composition root and the `experience` i18n catalog. `identity` depends only on `
 
 ## 9. Persistence and Migration
 
-`migrations/20261205200000_admin_totp_and_audit.cjs` adds three tables, each following the runbook
-checklist (grant to `okkhor_app`, enable RLS, revoke `PUBLIC`/`anon`/`authenticated`, one app policy):
+The baseline at `supabase/migrations` adds three tables, each following the runbook checklist
+(grant to `okkhor_app`, enable RLS, revoke `PUBLIC`/`anon`/`authenticated`, one app policy):
 
 - `auth_totp_credentials` — one row per account (`user_id` PK → `auth_users`); `secret_ciphertext`,
   `confirmed_at` (NULL while pending), `last_used_step`.

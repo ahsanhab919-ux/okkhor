@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import SessionPage from "@/app/(okhor)/sessions/[id]/page";
-import SessionsPage from "@/app/(okhor)/sessions/page";
+import SessionPage from "@/app/(site)/[locale]/sessions/[id]/page";
+import SessionsPage from "@/app/(site)/[locale]/sessions/page";
 import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
 import { AppSidebar, Icon } from "@/src/modules/experience/ui";
@@ -116,7 +116,7 @@ describe("sessions pages", () => {
   });
 
   it("shows the restricted screen to an anonymous visitor", async () => {
-    await renderServer(SessionsPage());
+    await renderServer(SessionsPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: /Sign in to view sessions/i })).toBeInTheDocument();
   });
@@ -126,7 +126,7 @@ describe("sessions pages", () => {
     await publishItem("item-1");
     await seedSession("s1");
 
-    await renderServer(SessionsPage());
+    await renderServer(SessionsPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: /Reading the Lothal record/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View session/i })).toHaveAttribute("href", "/sessions/s1");
@@ -147,7 +147,7 @@ describe("sessions pages", () => {
       ),
     );
 
-    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1" }) }));
+    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1", locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: /Reading the Lothal record/i })).toBeInTheDocument();
 
@@ -164,7 +164,9 @@ describe("sessions pages", () => {
     await signInAs();
     await publishItem("item-1");
 
-    await expect(SessionPage({ params: Promise.resolve({ id: "missing" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(
+      SessionPage({ params: Promise.resolve({ id: "missing", locale: "en" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("never renders a not-going member's identity, only the going count", async () => {
@@ -189,7 +191,7 @@ describe("sessions pages", () => {
       updatedAt: "2026-02-10T00:00:00.000Z",
     });
 
-    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1" }) }));
+    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1", locale: "en" }) }));
 
     expect(screen.getByText(/1 member/i)).toBeInTheDocument();
     expect(screen.queryByText(/u-going/)).not.toBeInTheDocument();

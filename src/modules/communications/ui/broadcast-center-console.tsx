@@ -10,7 +10,7 @@ import {
   type AnnouncementChannel,
   type AnnouncementSegment,
 } from "@/src/modules/communications/domain/announcement-types";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import {
   announcementStatusLabel,
   channelLabel,

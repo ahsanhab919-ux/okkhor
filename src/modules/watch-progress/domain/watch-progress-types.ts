@@ -60,6 +60,12 @@ export type SummarizeWatchRangeOptions = {
   /** The inclusive lower bound of the window, as an ISO-8601 instant. */
   since: string;
   bucket: WatchBucketUnit;
+  /**
+   * Narrows the rollup to these episodes. Absent — the platform-wide rollup used by the admin
+   * console; present — the creator-scoped rollup a scholar sees for the titles they published.
+   * An empty array matches nothing.
+   */
+  episodeIds?: string[];
 };
 
 /** A weekly return-rate cohort: the members whose first watch fell in `weekStart`. */
@@ -72,6 +78,8 @@ export type WatchRetentionCohort = {
 
 export type ListRetentionCohortsOptions = {
   limit: number;
+  /** Narrows the cohorts to these episodes; absent — every episode (platform-wide). */
+  episodeIds?: string[];
 };
 
 export type WatchProgressRepository = {

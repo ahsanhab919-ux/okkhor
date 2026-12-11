@@ -40,7 +40,7 @@ Everything is a proposal until §2 is accepted; the open questions are resolved 
 | --- | --- |
 | Clear business outcome | Staff link a paper and add a video, captions, and bilingual notes, save a draft, and submit it; an authorized publisher approves it; a signed-out visitor then finds, plays, and reads the episode with a link to the source paper (§3) |
 | Acceptance criteria | Enumerated in §3 |
-| Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/(okhor)/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
+| Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
 | Risk level understood | **Medium** — a public read path over content that must stay hidden until published, and an explicit publishing grant that must not be self-servable; the publish invariant is enforced in three places (§5, §12) |
 | Design/architecture note | This document |
 
@@ -129,7 +129,7 @@ The module is `src/modules/episodes/`, mirroring the `content` module's layering
 | `NarrationLanguage` / `CaptionLanguage` | `"bn" \| "en"` |
 | `AccessLevel` | `"free" \| "members_only"` |
 | `EpisodeCaptionTrack` | `language`; exactly one of `assetId` or `providerReference` |
-| `Episode` | `id`, `researchItemId`, `title`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
+| `Episode` | `id`, `researchItemId`, `title`, `description?`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `tags`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
 | `EpisodeActor` | `{ id, roles, canPublish }` — `canPublish` is the explicit grant, resolved by the composition root |
 
 The paper's citation details (DOI, authors, venue, year) live on the linked **research item**, not
@@ -221,11 +221,11 @@ src/modules/episodes/
   api/            episode-http.ts           (the JSON + error envelope helpers)
 app/
   api/episodes/…                            (the eight endpoints + episode-actor.ts)
-  (okhor)/archive/page.tsx                  (the Watch catalog — server component)
-  (okhor)/archive/[id]/page.tsx             (the video-first title page — server component)
-  (okhor)/episodes/page.tsx                 (retired — server redirect to /archive)
-  (okhor)/episodes/[id]/page.tsx            (retired — server redirect to /archive/[id])
-  (okhor)/admin-console/episodes/page.tsx   (the episode studio — admin-only)
+  (site)/[locale]/archive/page.tsx                  (the Watch catalog — server component)
+  (site)/[locale]/archive/[id]/page.tsx             (the video-first title page — server component)
+  (site)/[locale]/episodes/page.tsx                 (retired — server redirect to /archive)
+  (site)/[locale]/episodes/[id]/page.tsx            (retired — server redirect to /archive/[id])
+  (staff)/admin-console/episodes/page.tsx   (the episode studio — admin-only)
 src/modules/experience/ui/consumer/
   watch-screen.tsx                          ("use client" Watch catalog island)
   watch-title-screen.tsx                    ("use client" video-first title island)
@@ -276,6 +276,12 @@ All four tables enable RLS and revoke `PUBLIC`/`anon`/`authenticated`.
 - adds the catalog and lookup indexes, including the partial
   `episodes_published_catalog_idx (published_at DESC, id DESC) WHERE status = 'published'` the
   catalog read uses; and enables RLS on the new tables.
+
+### 9.3 `20261207010000_add_episode_description_tags.cjs`
+
+An additive follow-up that adds the episode's public browse metadata: `description` (nullable `text`)
+and `tags` (`text[]`, not null, defaulting to `'{}'::text[]`). Both are additive — no backfill and no
+existing row is rewritten — and `down` drops both columns.
 
 Driver selection: `EPISODE_STORAGE_DRIVER=auto|memory|postgres`. In `auto`, tests read the in-memory
 store and a configured `DATABASE_URL` reads PostgreSQL.
@@ -385,3 +391,35 @@ repository) → HTTP helpers and the `/api/episodes/**` routes → the consumer 
 with their islands → the admin studio page and its island → the seed script and caption tracks →
 tests → docs. Follow the order used by the content and content-review slices
 ([content-review-slice.md](content-review-slice.md) §15).
+
+## 16. Follow-up Backlog
+
+The Phase-1 acceptance walkthrough names surface area this slice never modelled. Each item below is
+an explicit, honest omission (in the spirit of §4) rather than a defect against §3, which this slice
+passes as written. The first two are now closed by the `description`/`tags` follow-up (migration
+§9.3); the rest are recorded here to be picked up by a follow-up slice:
+
+- **Episode `description`** — *implemented.* The episode carries an optional public `description`
+  (nullable `text`) alongside the internal `editorialBrief` and the bilingual `notesEn`/`notesBn`;
+  it renders as the lede above the abstract on the Watch title page (§5, §6, §9.3).
+- **Episode `tags`** — *implemented.* The episode carries its own `tags: string[]` (browse keywords,
+  not null, defaulting to `[]`), authored as a comma-separated field in the studio and merged with the
+  linked item's tags on the Watch page (§5, §6, §9.3).
+- **Episode-level research PDF** — the paper PDF is `content_items.paperPdfAssetId`; episodes link a
+  paper via `researchItemId` and never attach a PDF themselves. Extends the deferred
+  **PDF redistribution** item in §4.
+- **Admin preview of a draft/transcoded video** — the studio is a form only; `authorizeHlsEpisode`
+  serves a playlist only for a `published` episode, so there is no admin path to preview a draft's
+  video before release (§6, §13 decision 2).
+- **Explicit HLS-exists validation before publish** — `assertPublishableEpisode` checks provider,
+  reference, and duration, but nothing verifies that the HLS master/variants actually exist. The
+  HLS ladder is produced by the media transcode queue (`video-studio-slice.md`), which is not
+  consulted at publish time.
+- **Post-publish metadata correction** — a `published` episode is frozen (`canEditEpisode` → `409`
+  "An episode that is in review or published cannot be edited."); there is no correction path (§5).
+- **Replace video / replace PDF** — no dedicated replace operation exists for either artefact, and
+  a published episode cannot be changed.
+- **Unpublish** — the lifecycle is forward-only
+  (`draft → submitted → under_review → published | changes_requested`); there is no transition out of
+  `published` (§5). Note the delivery guarantee already holds regardless: the HLS broker reads via
+  `getPublishedEpisodeById`, so a non-published episode stops issuing playback access.

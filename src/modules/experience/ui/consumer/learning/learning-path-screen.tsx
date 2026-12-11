@@ -91,7 +91,7 @@ export function LearningPathScreen({
           <Link
             aria-current={activeLevel === option.value ? "page" : undefined}
             className={pillClass(activeLevel === option.value)}
-            href={`/learning?level=${option.value}`}
+            href={`/learning/${option.value}`}
             key={option.value}
           >
             {option.label}

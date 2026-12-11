@@ -1,9 +1,13 @@
+import { fireEvent, screen, within } from "@testing-library/react";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AnalyticsScreenPage from "@/app/(okhor)/scholar-os/analytics/page";
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import AnalyticsScreenPage from "@/app/(staff)/scholar-os/analytics/page";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
+import { createContentItem } from "@/src/modules/content/application/content-service";
+import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import { createEpisode } from "@/src/modules/episodes/application/episode-service";
+import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
@@ -36,8 +40,17 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-async function signInAs(): Promise<string> {
-  const result = await provisionUser({
+/**
+ * Provisions the scholar, then seeds a research item they authored, the episode linked to it, and
+ * two watch-progress records on that episode. Analytics is creator-scoped, so the telemetry only
+ * counts when it lands on an episode the scholar published — a platform-wide seed would be ignored.
+ *
+ * The two records are aged so each range preset aggregates a distinct total: a 5-hour watch today
+ * (7d+), and a completed 2-hour watch 20 days back (30d and quarter only). At the 30d default the
+ * two aggregate to 7 hours with one of the two completed (50.0%); at 7d only the 5 hours remain.
+ */
+async function signInScholar(): Promise<void> {
+  const scholar = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
@@ -46,45 +59,48 @@ async function signInAs(): Promise<string> {
     roles: ["scholar"],
   });
 
-  state.accessToken = result.tokens.accessToken;
+  state.accessToken = scholar.tokens.accessToken;
 
-  return result.user.id;
-}
+  const actor = { id: scholar.user.id, roles: scholar.user.roles };
+  const item = await createContentItem(actor, {
+    title: "Quantum Entanglement in Monsoon Telemetry",
+    abstract: "A study of entangled photon pairs across the Padma delta sensor grid.",
+    summaryBn: "পদ্মা ডেল্টা সেন্সর গ্রিডে এনট্যাঙ্গলড ফোটন জোড়ার একটি গবেষণা।",
+    tags: ["quantum"],
+    status: "submitted",
+  });
 
-/**
- * Seeds three watch-progress records at different ages so each range preset aggregates a distinct
- * total: a 5-hour watch today (7d+), a completed 2-hour watch 20 days back (30d+), and a 10-hour
- * watch 60 days back (quarter only).
- */
-async function seedWatchTelemetry() {
+  const episode = await createEpisode(
+    { id: scholar.user.id, roles: scholar.user.roles, canPublish: false },
+    {
+      researchItemId: item.id,
+      title: "How monsoon sensors exploit quantum entanglement",
+      narrationLanguage: "en",
+      status: "draft",
+    },
+  );
+
   const repository = getMemoryWatchProgressRepository();
   const now = Date.now();
 
   await repository.saveProgress({
     userId: "u-recent",
-    episodeId: "ep-recent",
+    episodeId: episode.id,
     positionSeconds: 18_000,
     updatedAt: new Date(now - 1 * DAY_MS).toISOString(),
   });
   await repository.saveProgress({
     userId: "u-month",
-    episodeId: "ep-month",
+    episodeId: episode.id,
     positionSeconds: 7_200,
     completedAt: new Date(now - 20 * DAY_MS).toISOString(),
     updatedAt: new Date(now - 20 * DAY_MS).toISOString(),
-  });
-  await repository.saveProgress({
-    userId: "u-quarter",
-    episodeId: "ep-quarter",
-    positionSeconds: 36_000,
-    updatedAt: new Date(now - 60 * DAY_MS).toISOString(),
   });
 }
 
 /** Renders the Analytics page inside the real shell, the way the route group composes it. */
 async function renderAnalytics() {
-  await signInAs();
-  await seedWatchTelemetry();
+  await signInScholar();
 
   return renderServer(ScholarOsLayout({ children: <AnalyticsScreenPage /> }));
 }
@@ -92,6 +108,8 @@ async function renderAnalytics() {
 describe("Scholar OS Analytics screen", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetEpisodeStoreForTesting();
     resetSettingsStoreForTesting();
     resetNotificationStoreForTesting();
     resetWatchProgressStoreForTesting();
@@ -105,20 +123,30 @@ describe("Scholar OS Analytics screen", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the screen copy, live telemetry strip, and default range preset", async () => {
+  it("renders the creator-scoped copy, telemetry strip, and default range aggregation", async () => {
     await renderAnalytics();
 
-    expect(screen.getByText("Dashboard Overview")).toBeInTheDocument();
-    expect(screen.getByTestId("scholar-os-live-telemetry")).toBeInTheDocument();
-    expect(screen.getByText("Total Watch Time")).toBeInTheDocument();
-    // The default range is 30d: the 5-hour record plus the completed 2-hour record aggregate to
-    // 7 hours, and one of the two completed gives a 50.0% completion rate.
+    expect(screen.getByText("Channel Analytics")).toBeInTheDocument();
+    expect(screen.getByText("Creator Scope")).toBeInTheDocument();
+    expect(screen.getByText("Watch Time")).toBeInTheDocument();
+
+    // The counts strip reflects the scholar's own research items and videos.
+    const strip = screen.getByTestId("scholar-os-live-telemetry");
+    expect(within(strip).getByText("Videos")).toBeInTheDocument();
+    expect(within(strip).getByText("In Review")).toBeInTheDocument();
+
+    // The 30d default aggregates the two watches on the scholar's own episode: 5h + 2h = 7 hrs,
+    // with one of the two completed -> 50.0%.
     expect(screen.getByText("7 hrs")).toBeInTheDocument();
     expect(screen.getByText("50.0%")).toBeInTheDocument();
-    expect(screen.getAllByText("Live")).toHaveLength(3);
+
+    expect(screen.getByText("Your Videos")).toBeInTheDocument();
+    expect(
+      screen.getByText("How monsoon sensors exploit quantum entanglement"),
+    ).toBeInTheDocument();
   });
 
-  it("swaps the live figures when a different range preset is chosen", async () => {
+  it("rescopes the live figures when a different range preset is chosen", async () => {
     await renderAnalytics();
 
     fireEvent.click(screen.getByRole("button", { name: "Last 7 Days" }));
@@ -139,15 +167,16 @@ describe("Scholar OS Analytics screen", () => {
 
     expect(createObjectURL).toHaveBeenCalled();
     expect(
-      screen.getByText("Downloaded Scholar Analytics report (Last 30 Days) as CSV."),
+      screen.getByText("Downloaded Creator Analytics report (Last 30 Days) as CSV."),
     ).toBeInTheDocument();
   });
 
-  it("routes the selected topic into the archive search", async () => {
+  it("shows the channel-income empty state when no revenue is attributed to the creator", async () => {
     await renderAnalytics();
 
-    fireEvent.click(screen.getByRole("button", { name: /Explore Selected Topic in Archive/ }));
-
-    expect(state.push).toHaveBeenCalledWith("/archive?q=Quantum");
+    expect(screen.getByText("Channel Income")).toBeInTheDocument();
+    expect(
+      screen.getByText("No revenue has been attributed to your channel yet."),
+    ).toBeInTheDocument();
   });
 });

@@ -199,6 +199,7 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
       notesEn: "Three North Atlantic sediment cores record an abrupt AMOC slowdown.",
       notesBn: "উত্তর আটলান্টিকের তিনটি পলির স্তর আমোক-এর আকস্মিক দুর্বলতা দেখায়।",
       editorialBrief: "Links deep-circulation reorganisation to the delayed CO2 decline.",
+      tags: ["oceanography", "climate"],
       captionTracks: [
         { language: "en", providerReference: "/captions/first-episode.en.vtt" },
         { language: "bn", providerReference: "/captions/first-episode.bn.vtt" },

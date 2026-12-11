@@ -4,7 +4,7 @@ import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
 
-import LibraryPage from "@/app/(okhor)/library/page";
+import LibraryPage from "@/app/(site)/[locale]/library/page";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -107,7 +107,7 @@ describe("library pages", () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
     await saveItem({ id: userId, roles: ["learner"] }, { itemId: "a" });
 
-    await renderServer(LibraryPage());
+    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: /My Library/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/a");
@@ -116,39 +116,49 @@ describe("library pages", () => {
   it("shows an empty state when nothing is saved", async () => {
     await signInAs();
 
-    await renderServer(LibraryPage());
+    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByText(/Nothing saved yet/i)).toBeInTheDocument();
   });
 
-  it("offers sign-in to an anonymous reader", () => {
-    render(<SaveItemButton authenticated={false} initialSaved={false} itemId="a" />);
+  it("offers sign-in to an anonymous reader", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
-    expect(screen.getByRole("link", { name: /Sign in to save/i })).toHaveAttribute(
+    render(<SaveItemButton itemId="a" />);
+
+    expect(await screen.findByRole("link", { name: /Sign in to save/i })).toHaveAttribute(
       "href",
       `/auth?next=${encodeURIComponent("/content/a")}`,
     );
   });
 
-  it("shows the saved state for an item the member already saved", () => {
-    render(<SaveItemButton authenticated initialSaved itemId="a" />);
+  it("shows the saved state for an item the member already saved", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ saved: true }), { status: 200 })),
+    );
 
-    expect(screen.getByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
+    render(<SaveItemButton itemId="a" />);
+
+    expect(await screen.findByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
   });
 
   it("saves an item and reflects the new state", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ item: { itemId: "a", savedAt: "2026-02-10T00:00:00.000Z" } }), {
-          status: 201,
-        }),
-      ),
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ saved: false }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ item: { itemId: "a", savedAt: "2026-02-10T00:00:00.000Z" } }), {
+            status: 201,
+          }),
+        ),
     );
 
-    render(<SaveItemButton authenticated initialSaved={false} itemId="a" />);
+    render(<SaveItemButton itemId="a" />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByRole("button", { name: /^Saved$/i })).toBeInTheDocument();
   });
@@ -156,17 +166,20 @@ describe("library pages", () => {
   it("surfaces a server error when the save fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({ error: { code: "LIBRARY_ITEM_NOT_FOUND", message: "The research item was not found." } }),
-          { status: 404 },
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ saved: false }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: { code: "LIBRARY_ITEM_NOT_FOUND", message: "The research item was not found." } }),
+            { status: 404 },
+          ),
         ),
-      ),
     );
 
-    render(<SaveItemButton authenticated initialSaved={false} itemId="a" />);
+    render(<SaveItemButton itemId="a" />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The research item was not found.");
   });

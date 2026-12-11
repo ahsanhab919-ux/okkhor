@@ -2,11 +2,11 @@ import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
-import PermissionsScreenPage from "@/app/(okhor)/scholar-os/permissions/page";
-import RepositoryScreenPage from "@/app/(okhor)/scholar-os/repository/page";
-import RevenueScreenPage from "@/app/(okhor)/scholar-os/revenue/page";
-import WalletScreenPage from "@/app/(okhor)/scholar-os/wallet/page";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
+import PermissionsScreenPage from "@/app/(staff)/scholar-os/permissions/page";
+import RepositoryScreenPage from "@/app/(staff)/scholar-os/repository/page";
+import RevenueScreenPage from "@/app/(staff)/scholar-os/revenue/page";
+import WalletScreenPage from "@/app/(staff)/scholar-os/wallet/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";

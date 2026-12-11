@@ -1,0 +1,11 @@
+{
+  "tieredCache": "smart",
+  "rules": [
+    {
+      "description": "Cache the public localized surface under the §4.1 normalized key",
+      "expression": "(http.request.method eq \"GET\" or http.request.method eq \"HEAD\") and not (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\"))",
+      "cacheKey": { "query": { "include": ["tag", "discipline", "cursor", "level"] } },
+      "vary": ["Accept-Encoding"]
+    }
+  ]
+}

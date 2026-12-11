@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
-import InboxPage from "@/app/(okhor)/inbox/page";
-import { inboxLabels, toInboxItems } from "@/app/(okhor)/inbox/inbox-copy";
+import InboxPage from "@/app/(site)/[locale]/inbox/page";
+import { inboxLabels, toInboxItems } from "@/app/(site)/[locale]/inbox/inbox-copy";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { createNotification } from "@/src/modules/notifications/application/notification-service";
@@ -89,6 +89,20 @@ describe("Consumer inbox (/inbox)", () => {
 
   it("renders the ported Notification Center inside the consumer shell with the member's inbox", async () => {
     const userId = await signInAs();
+    // The shell's chrome (bell, account menu) is the viewer island's; it fetches `/api/viewer`.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            viewer: { id: userId, name: "Ahsan Habib", initials: "AH", roles: ["learner"] },
+            unread: 1,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
 
     await createNotification({
       recipientId: userId,
@@ -99,7 +113,7 @@ describe("Consumer inbox (/inbox)", () => {
       dedupeKey: "content_hidden:t1",
     });
 
-    await renderServer(InboxPage());
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Notification Center" })).toBeInTheDocument();
     expect(screen.getByText("1 Unread Alerts")).toBeInTheDocument();
@@ -107,17 +121,14 @@ describe("Consumer inbox (/inbox)", () => {
     expect(screen.getByText("Your thread was hidden")).toBeInTheDocument();
     expect(screen.getByText("Today")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeEnabled();
-    // The shell's bell now targets the new hub route, not the legacy `/inbox`.
-    expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute(
-      "href",
-      "/account/notifications",
-    );
+    // The shell's bell is the viewer island's; it targets the consumer notification hub (`/inbox`).
+    expect(await screen.findByRole("link", { name: "Notifications" })).toHaveAttribute("href", "/inbox");
   });
 
   it("shows the all-caught-up empty state and disables mark-all when the inbox is empty", async () => {
     await signInAs();
 
-    await renderServer(InboxPage());
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByText("All Caught Up")).toBeInTheDocument();
     expect(screen.getByText("You are all caught up")).toBeInTheDocument();
@@ -139,7 +150,7 @@ describe("Consumer inbox (/inbox)", () => {
       dedupeKey: "content_approved:i1",
     });
 
-    await renderServer(InboxPage());
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
 
@@ -167,7 +178,7 @@ describe("Consumer inbox (/inbox)", () => {
       dedupeKey: "reply_posted:reply-1",
     });
 
-    await renderServer(InboxPage());
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     fireEvent.click(screen.getByRole("button", { name: /New reply in a discussion/ }));
 
@@ -229,7 +240,7 @@ describe("Consumer inbox (/inbox)", () => {
       new Date().toISOString(),
     );
 
-    await renderServer(InboxPage());
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     // The stored copy is resolved to the active (default English) locale catalog at render time.
     expect(screen.getByText("Your submission was published")).toBeInTheDocument();

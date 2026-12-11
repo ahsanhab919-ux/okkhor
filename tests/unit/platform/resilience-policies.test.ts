@@ -42,7 +42,7 @@ describe("DEPENDENCY_POLICIES", () => {
 
     const policies = Object.values(DEPENDENCY_POLICIES);
 
-    expect(policies).toHaveLength(7);
+    expect(policies).toHaveLength(8);
 
     for (const policy of policies) {
       expect(policy.timeoutMs).toBeGreaterThan(0);

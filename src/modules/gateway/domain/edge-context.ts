@@ -3,7 +3,13 @@
 /** The framework-free view of one inbound request at the edge. */
 export interface EdgeContext {
   readonly method: string;
-  readonly pathname: string;
+  /**
+   * The request path. Mutable because the locale rewrite (`localeRewrite`, order 40) normalizes an
+   * unprefixed public path to its locale-prefixed form before anything keys on it. Every filter
+   * after it — the lane classifier, the cache status header, the access log — sees the normalized
+   * value; the pre filters ordered before it see the requested value.
+   */
+  pathname: string;
   readonly search: string;
   readonly host: string;
   /** The request origin (scheme + host), e.g. `https://okkhor.io`; used to build absolute redirects. */

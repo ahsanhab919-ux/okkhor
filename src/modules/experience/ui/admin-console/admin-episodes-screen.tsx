@@ -8,6 +8,7 @@ import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 export type AdminEpisodeRow = {
   id: string;
   title: string;
+  description: string;
   status: string;
   researchItemId: string;
   narrationLanguage: "bn" | "en";
@@ -19,6 +20,8 @@ export type AdminEpisodeRow = {
   notesEn: string;
   notesBn: string;
   editorialBrief: string;
+  /** Browse keywords as a comma-separated string, for a single text input. */
+  tags: string;
   captionEn: string;
   captionBn: string;
   updatedAt: string;
@@ -41,6 +44,7 @@ export type AdminPublisherCandidate = {
 type ApiEpisode = {
   id: string;
   title: string;
+  description?: string;
   status: string;
   researchItemId: string;
   narrationLanguage: "bn" | "en";
@@ -52,6 +56,7 @@ type ApiEpisode = {
   notesEn?: string;
   notesBn?: string;
   editorialBrief?: string;
+  tags?: string[];
   captionTracks?: { language: "bn" | "en"; assetId?: string; providerReference?: string }[];
   updatedAt: string;
 };
@@ -69,6 +74,7 @@ function toRow(episode: ApiEpisode): AdminEpisodeRow {
   return {
     id: episode.id,
     title: episode.title,
+    description: episode.description ?? "",
     status: episode.status,
     researchItemId: episode.researchItemId,
     narrationLanguage: episode.narrationLanguage,
@@ -80,10 +86,27 @@ function toRow(episode: ApiEpisode): AdminEpisodeRow {
     notesEn: episode.notesEn ?? "",
     notesBn: episode.notesBn ?? "",
     editorialBrief: episode.editorialBrief ?? "",
+    tags: (episode.tags ?? []).join(", "),
     captionEn: captionReference(episode.captionTracks, "en"),
     captionBn: captionReference(episode.captionTracks, "bn"),
     updatedAt: episode.updatedAt,
   };
+}
+
+/** Splits the comma-separated tag input into a trimmed, de-duplicated keyword list. */
+function tagsFrom(value: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+
+  for (const raw of value.split(",")) {
+    const tag = raw.trim();
+    if (tag && !seen.has(tag)) {
+      seen.add(tag);
+      tags.push(tag);
+    }
+  }
+
+  return tags;
 }
 
 /** The publish gate, mirrored from the service so the editor can explain what is still missing. */
@@ -211,9 +234,11 @@ export function AdminEpisodesConsoleScreen({
       if (draft.videoReference.trim()) body.videoReference = draft.videoReference.trim();
       if (draft.durationSeconds.trim()) body.durationSeconds = Number.parseInt(draft.durationSeconds, 10);
       if (draft.discipline.trim()) body.discipline = draft.discipline.trim();
+      if (draft.description.trim()) body.description = draft.description.trim();
       if (draft.notesEn.trim()) body.notesEn = draft.notesEn.trim();
       if (draft.notesBn.trim()) body.notesBn = draft.notesBn.trim();
       if (draft.editorialBrief.trim()) body.editorialBrief = draft.editorialBrief.trim();
+      body.tags = tagsFrom(draft.tags);
       if (nextStatus) body.status = nextStatus;
 
       const response = await fetch(`/api/episodes/${encodeURIComponent(draft.id)}`, {
@@ -452,6 +477,8 @@ export function AdminEpisodesConsoleScreen({
                   onChange={(value) => setDraft({ ...draft, durationSeconds: value })} placeholder="420" />
                 <Field label="Discipline" value={draft.discipline} disabled={!editable}
                   onChange={(value) => setDraft({ ...draft, discipline: value })} placeholder="oceanography" />
+                <Field label="Tags (comma-separated)" value={draft.tags} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, tags: value })} placeholder="climate, oceans" />
                 <Field label="Captions · English (VTT URL)" value={draft.captionEn} disabled={!editable}
                   onChange={(value) => setDraft({ ...draft, captionEn: value })} placeholder="/captions/episode.en.vtt" />
                 <Field label="Captions · বাংলা (VTT URL)" value={draft.captionBn} disabled={!editable}
@@ -459,6 +486,8 @@ export function AdminEpisodesConsoleScreen({
               </div>
 
               <div className="grid grid-cols-1 gap-3">
+                <TextArea label="Public description" value={draft.description} disabled={!editable}
+                  onChange={(value) => setDraft({ ...draft, description: value })} />
                 <TextArea label="English notes" value={draft.notesEn} disabled={!editable}
                   onChange={(value) => setDraft({ ...draft, notesEn: value })} />
                 <TextArea label="বাংলা নোট" value={draft.notesBn} disabled={!editable}

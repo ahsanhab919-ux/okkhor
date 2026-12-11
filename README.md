@@ -41,7 +41,7 @@ Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/
 - Backend credential path: `phone + password`
 - Session model: `JWT access cookie + JWT refresh cookie`
 - Persistence drivers: `PostgreSQL` by default, `memory` only for tests and non-durable local work
-- Schema management: `node-pg-migrate` versioned migrations with rollback support
+- Schema management: Supabase CLI migrations in `supabase/migrations` (forward-only; `npm run db:migrate`)
 - Frontend session behavior: `session lookup -> refresh retry -> protected workspace restore`
 - Auth gateway behavior: `safe next-path validation -> auth-page refresh recovery -> redirect to requested protected route`
 - Password reset: `request` and `confirm` endpoints included

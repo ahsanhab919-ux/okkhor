@@ -2,7 +2,7 @@ import Link from "next/link";
 import React from "react";
 
 import type { CommunityThreadSummary, ThreadVoteValue } from "@/src/modules/community/domain/community-types";
-import { Icon } from "@/src/modules/experience/ui";
+import { Icon } from "@/src/modules/experience/ui/icon";
 
 import { ThreadSaveControls, type ThreadSaveControlsLabels } from "./thread-save-controls";
 import { ThreadVoteControls, type ThreadVoteControlsLabels } from "./thread-vote-controls";

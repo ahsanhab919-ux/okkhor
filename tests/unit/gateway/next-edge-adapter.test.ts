@@ -60,4 +60,15 @@ describe("next-edge-adapter", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://okkhor.io/auth");
   });
+
+  it("rewrites the downstream path when a filter normalized it", async () => {
+    const request = new NextRequest("https://okkhor.io/archive?tag=lothal");
+    const ctx = toEdgeContext(request);
+    ctx.pathname = "/en/archive";
+
+    const response = toNextResponse(ctx, { kind: "continue" });
+
+    expect(response.headers.get("x-middleware-rewrite")).toBe("https://okkhor.io/en/archive?tag=lothal");
+    expect(response.headers.get("x-middleware-next")).toBeNull();
+  });
 });

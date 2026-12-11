@@ -2,9 +2,9 @@ import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import CommunityThreadPage from "@/app/(okhor)/community/[id]/page";
-import CommunityNewThreadPage from "@/app/(okhor)/community/new/page";
-import CommunityPage from "@/app/(okhor)/community/page";
+import CommunityThreadPage from "@/app/(site)/[locale]/community/[id]/page";
+import CommunityNewThreadPage from "@/app/(site)/[locale]/community/new/page";
+import CommunityPage from "@/app/(site)/[locale]/community/page";
 import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
@@ -86,7 +86,9 @@ describe("community pages", () => {
     await signInAs();
     await seedThread("t1");
 
-    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(
+      CommunityPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
 
     expect(screen.getByRole("heading", { name: "Community Hub" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Start a Thread/i })).toHaveAttribute(
@@ -100,7 +102,9 @@ describe("community pages", () => {
   it("lists persisted threads with a link to open one", async () => {
     await seedThread("t1");
 
-    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(
+      CommunityPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
 
     expect(screen.getByRole("link", { name: /Indus Valley thread/i })).toHaveAttribute(
       "href",
@@ -115,7 +119,9 @@ describe("community pages", () => {
   it("builds the hub rail from live categories and the contributor prompt", async () => {
     await seedThread("t1");
 
-    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(
+      CommunityPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
 
     expect(screen.getByText("Knowledge Domains")).toBeInTheDocument();
     const categoryLinks = screen.getAllByRole("link", { name: /History of Science/ });
@@ -130,7 +136,9 @@ describe("community pages", () => {
     const userId = await signInAs();
     await seedThread("t1", "Indus Valley thread", userId);
 
-    await renderServer(CommunityPage({ searchParams: Promise.resolve({}) }));
+    await renderServer(
+      CommunityPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
 
     expect(screen.getByText("Posted by")).toBeInTheDocument();
     expect(screen.getByText("Ahsan Habib")).toBeInTheDocument();
@@ -147,7 +155,9 @@ describe("community pages", () => {
       moderationState: "visible",
     });
 
-    await renderServer(CommunityThreadPage({ params: Promise.resolve({ id: "t1" }) }));
+    await renderServer(
+      CommunityThreadPage({ params: Promise.resolve({ id: "t1", locale: "en" }) }),
+    );
 
     expect(screen.getByRole("heading", { name: "Indus Valley thread" })).toBeInTheDocument();
     expect(screen.getByText("First reply body")).toBeInTheDocument();
@@ -155,15 +165,15 @@ describe("community pages", () => {
   });
 
   it("calls notFound for an unknown thread", async () => {
-    await expect(CommunityThreadPage({ params: Promise.resolve({ id: "missing" }) })).rejects.toThrow(
-      "NEXT_NOT_FOUND",
-    );
+    await expect(
+      CommunityThreadPage({ params: Promise.resolve({ id: "missing", locale: "en" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("renders the create-thread composer with the live category suggestions", async () => {
     await seedThread("t1");
 
-    await renderServer(CommunityNewThreadPage());
+    await renderServer(CommunityNewThreadPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByLabelText(/^Title$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Body$/i)).toBeInTheDocument();
@@ -184,7 +194,7 @@ describe("community pages", () => {
       ),
     );
 
-    await renderServer(CommunityNewThreadPage());
+    await renderServer(CommunityNewThreadPage({ params: Promise.resolve({ locale: "en" }) }));
 
     fireEvent.change(screen.getByLabelText(/^Title$/i), { target: { value: "New title" } });
     fireEvent.change(screen.getByLabelText(/^Body$/i), { target: { value: "Body text" } });

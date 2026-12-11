@@ -14,7 +14,7 @@ export function getSettingsRepository(): SettingsRepository {
     return getPostgresSettingsRepository();
   }
 
-  if (process.env.NODE_ENV === "test") {
+  if (process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build") {
     return getMemorySettingsRepository();
   }
 

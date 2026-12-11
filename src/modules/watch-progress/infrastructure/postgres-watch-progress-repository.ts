@@ -119,19 +119,26 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
 
       return result.rows.map(mapProgressRow);
     },
-    async summarizeRange({ since, bucket }) {
+    async summarizeRange({ since, bucket, episodeIds }) {
+      const scoped = episodeIds !== undefined;
+      const seriesParams: unknown[] = scoped ? [bucket, since, episodeIds] : [bucket, since];
+      const totalsParams: unknown[] = scoped ? [since, episodeIds] : [since];
+      const episodeFilter = scoped ? " AND episode_id = ANY($3::uuid[])" : "";
+
       const series = await pool.query<PostgresSeriesRow>(
         `
           SELECT date_trunc($1, updated_at) AS bucket,
                  COUNT(*)::int AS records,
                  COUNT(completed_at)::int AS completions
           FROM watch_progress
-          WHERE updated_at >= $2::timestamptz
+          WHERE updated_at >= $2::timestamptz${episodeFilter}
           GROUP BY 1
           ORDER BY 1
         `,
-        [bucket, since],
+        seriesParams,
       );
+
+      const totalsEpisodeFilter = scoped ? " AND episode_id = ANY($2::uuid[])" : "";
 
       const totals = await pool.query<PostgresSummaryRow>(
         `
@@ -140,9 +147,9 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
                  COUNT(completed_at)::int AS completed_records,
                  COUNT(DISTINCT user_id)::int AS active_users
           FROM watch_progress
-          WHERE updated_at >= $1::timestamptz
+          WHERE updated_at >= $1::timestamptz${totalsEpisodeFilter}
         `,
-        [since],
+        totalsParams,
       );
 
       const row = totals.rows[0];
@@ -159,17 +166,21 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
         })),
       };
     },
-    async listRetentionCohorts({ limit }) {
+    async listRetentionCohorts({ limit, episodeIds }) {
+      const scoped = episodeIds !== undefined;
+      const episodeFilter = scoped ? " WHERE episode_id = ANY($2::uuid[])" : "";
+      const params: unknown[] = scoped ? [limit, episodeIds] : [limit];
+
       const result = await pool.query<PostgresRetentionRow>(
         `
           WITH first_watch AS (
             SELECT user_id, date_trunc('week', MIN(updated_at)) AS cohort_week
-            FROM watch_progress
+            FROM watch_progress${episodeFilter}
             GROUP BY user_id
           ),
           activity AS (
             SELECT DISTINCT user_id, date_trunc('week', updated_at) AS active_week
-            FROM watch_progress
+            FROM watch_progress${episodeFilter}
           )
           SELECT
             f.cohort_week AS week_start,
@@ -184,7 +195,7 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
           ORDER BY f.cohort_week DESC
           LIMIT $1
         `,
-        [limit],
+        params,
       );
 
       return result.rows.map((row) => ({

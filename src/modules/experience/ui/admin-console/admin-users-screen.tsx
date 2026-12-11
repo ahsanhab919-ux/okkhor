@@ -13,11 +13,20 @@ export type AdminUserRow = {
   lastLoginAt?: string;
 };
 
-export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminUserRow[] }) {
+export function AdminUsersConsoleScreen({
+  initialUsers,
+  canManageAdmins,
+}: {
+  initialUsers: AdminUserRow[];
+  /** True when the viewing account holds `super_admin`; gates the staff/owner role controls. */
+  canManageAdmins: boolean;
+}) {
   const { showToast } = useScholarOsChrome();
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "learner" | "scholar" | "admin">("ALL");
+  const [roleFilter, setRoleFilter] = useState<
+    "ALL" | "learner" | "scholar" | "admin" | "super_admin"
+  >("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -37,7 +46,7 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
     });
   }, [users, searchQuery, roleFilter]);
 
-  async function grantRole(userId: string, role: "scholar" | "admin") {
+  async function grantRole(userId: string, role: "scholar" | "admin" | "super_admin") {
     setBusyId(userId);
     try {
       const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/roles`, {
@@ -94,7 +103,9 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
         <select
           value={roleFilter}
           onChange={(event) =>
-            setRoleFilter(event.target.value as "ALL" | "learner" | "scholar" | "admin")
+            setRoleFilter(
+              event.target.value as "ALL" | "learner" | "scholar" | "admin" | "super_admin",
+            )
           }
           aria-label="Filter by role"
           className="bg-surface-container border border-outline-variant/25 text-on-surface text-xs font-semibold rounded-xl px-3.5 py-2.5"
@@ -103,6 +114,7 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
           <option value="learner">Learners</option>
           <option value="scholar">Scholars</option>
           <option value="admin">Admins</option>
+          <option value="super_admin">Super Admins</option>
         </select>
       </div>
 
@@ -134,7 +146,13 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
                       {user.roles.map((role) => (
                         <span
                           key={role}
-                          className="px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase"
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            role === "super_admin"
+                              ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                              : role === "admin"
+                                ? "bg-tertiary/15 text-tertiary"
+                                : "bg-primary/15 text-primary"
+                          }`}
                         >
                           {role}
                         </span>
@@ -156,7 +174,7 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
                           Grant Scholar
                         </button>
                       )}
-                      {!user.roles.includes("admin") && (
+                      {canManageAdmins && !user.roles.includes("admin") && (
                         <button
                           type="button"
                           disabled={busyId === user.id}
@@ -166,6 +184,18 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
                           Grant Admin
                         </button>
                       )}
+                      {canManageAdmins &&
+                        user.roles.includes("admin") &&
+                        !user.roles.includes("super_admin") && (
+                          <button
+                            type="button"
+                            disabled={busyId === user.id}
+                            onClick={() => void grantRole(user.id, "super_admin")}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold hover:bg-amber-500/30 disabled:opacity-50"
+                          >
+                            Grant Super Admin
+                          </button>
+                        )}
                     </div>
                   </td>
                 </tr>

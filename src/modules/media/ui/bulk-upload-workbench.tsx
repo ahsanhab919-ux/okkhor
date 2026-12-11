@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import { MEDIA_ASSET_KINDS } from "@/src/modules/media/domain/media-types";
 import type { MediaAsset, MediaAssetKind, MediaBatch, MediaUploadTicket } from "@/src/modules/media/domain/media-types";
 import {

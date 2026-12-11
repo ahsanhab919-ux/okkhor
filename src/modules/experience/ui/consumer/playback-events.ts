@@ -15,6 +15,7 @@ export const PLAYBACK_EVENT_NAMES = [
   "brand_intro_shown",
   "brand_endcard_shown",
   "brand_endcard_auto_advance",
+  "qoe_summary",
 ] as const;
 
 export type PlaybackEventName = (typeof PLAYBACK_EVENT_NAMES)[number];

@@ -21,7 +21,7 @@ Three previously overlapping surfaces were consolidated into one:
 | `/library` | saved items | unchanged — the member's saved list, not a browse surface |
 
 `/content/[id]` (item detail) and the `/admin*/content` routes are **not** catalogue surfaces and were
-left in place. The A9 redirect lives in [app/content/page.tsx](../../app/content/page.tsx); every
+left in place. The A9 redirect lives in [app/(site)/[locale]/content/page.tsx](../../app/(site)/[locale]/content/page.tsx); every
 internal link that pointed at the old list now points at `/archive`.
 
 ## 2. The real-data adapter (A6)
@@ -56,7 +56,7 @@ sees no fabricated progress.
 ## 3. The facet source of truth
 
 The page composes three real reads in
-[`app/(okhor)/archive/page.tsx`](../../app/(okhor)/archive/page.tsx):
+[`app/(site)/[locale]/archive/page.tsx`](../../app/(site)/[locale]/archive/page.tsx):
 
 - **`listPublishedItems({ limit, cursor, query, discipline, sort })`** — the filtered keyset read
   (default path). Cursor is base64url of `publishedAt|id`, ordered `publishedAt` desc then `id` desc.

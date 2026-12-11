@@ -79,10 +79,12 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
         .sort((a, b) => (a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1))
         .slice(0, limit);
     },
-    async summarizeRange({ since, bucket }) {
+    async summarizeRange({ since, bucket, episodeIds }) {
       const sinceMs = Date.parse(since);
+      const scope = episodeIds ? new Set(episodeIds) : undefined;
       const rows = Array.from(getWatchProgressStore().progress.values()).filter(
-        (record) => Date.parse(record.updatedAt) >= sinceMs,
+        (record) =>
+          Date.parse(record.updatedAt) >= sinceMs && (!scope || scope.has(record.episodeId)),
       );
 
       let watchSeconds = 0;
@@ -121,8 +123,11 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
         series,
       };
     },
-    async listRetentionCohorts({ limit }) {
-      const rows = Array.from(getWatchProgressStore().progress.values());
+    async listRetentionCohorts({ limit, episodeIds }) {
+      const scope = episodeIds ? new Set(episodeIds) : undefined;
+      const rows = Array.from(getWatchProgressStore().progress.values()).filter(
+        (record) => !scope || scope.has(record.episodeId),
+      );
       const firstWeek = new Map<string, string>();
       const activity = new Set<string>();
 

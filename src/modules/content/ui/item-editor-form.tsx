@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import type { AuthoringStatus, ResearchItem } from "@/src/modules/content/domain/content-types";
 import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
-import type { Locale } from "@/src/modules/experience/i18n/locale";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 type ItemEditorFormProps = {
   item?: ResearchItem;

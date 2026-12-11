@@ -80,8 +80,9 @@
     },
 
     "seed": {
-      // If enabled, seeds the database after migrations during a db reset.
-      "enabled": true,
+      // Disabled: Okkhor is migration-tooling-only on Supabase (no Auth/Storage/Edge Functions) and
+      // ships no seed data. Re-enable and add the referenced file(s) if demo/fixture rows are needed.
+      "enabled": false,
       // Specifies an ordered list of seed files to load during db reset.
       // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
       "sql_paths": ["./seed.sql"]

@@ -14,6 +14,8 @@ export const recordRevenueEntrySchema = z.object({
     .int("The amount must be a whole number of taka.")
     .positive("The amount must be greater than zero.")
     .max(100000000, "The amount is implausibly large."),
+  /** Optionally attributes the entry to a scholar's channel for their creator-scoped earnings. */
+  attributedScholarId: z.string().trim().min(1, "A scholar id must be non-empty.").max(160, "The scholar id is too long.").optional(),
 });
 
 export type RecordRevenueEntryPayload = z.infer<typeof recordRevenueEntrySchema>;

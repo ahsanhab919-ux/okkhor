@@ -60,6 +60,19 @@ export async function listRevenueEntries(actor: PaymentActor): Promise<RevenueEn
 }
 
 /**
+ * A scholar's channel income: the ledger entries attributed to them. Allowed for the scholar
+ * themselves or any administrator, so a scholar's Wallet and creator-scoped Analytics can show
+ * their own earnings without opening the wider ledger.
+ */
+export async function listScholarEarnings(actor: PaymentActor, scholarId: string): Promise<RevenueEntry[]> {
+  if (actor.id !== scholarId && !canManagePayments(actor.roles)) {
+    throw new PaymentError("You can only view your own earnings.", "PAYMENT_FORBIDDEN", 403);
+  }
+
+  return getRevenueRepository().listEntriesByScholar(scholarId);
+}
+
+/**
  * Records a new revenue entry. It is stamped with its recorder, a fresh id, the pending status, and
  * the record/update time, then persisted (`payments-slice.md` §6).
  */
@@ -77,6 +90,7 @@ export async function recordRevenueEntry(actor: PaymentActor, input: RecordReven
     recordedBy: actor.id,
     recordedAt: timestamp,
     updatedAt: timestamp,
+    attributedScholarId: parsed.attributedScholarId,
   };
 
   return getRevenueRepository().createEntry(entry);

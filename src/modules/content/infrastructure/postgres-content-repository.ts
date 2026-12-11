@@ -174,6 +174,13 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           sort !== "title" && rows.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
+    async countPublishedItems() {
+      const result = await pool.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM content_items WHERE status = 'published'",
+      );
+
+      return Number(result.rows[0]?.count ?? 0);
+    },
     async listItems(scope) {
       if (scope.kind === "author") {
         const result = await pool.query<PostgresContentItemRow>(

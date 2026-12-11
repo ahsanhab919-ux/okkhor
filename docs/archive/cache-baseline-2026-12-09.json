@@ -1,0 +1,112 @@
+{
+  "capturedAt": "2026-12-09T02:21:48.735Z",
+  "samples": [
+    {
+      "path": "/",
+      "status": 200,
+      "ttfbMs": 301,
+      "cache": {
+        "lane": "B",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/archive",
+      "status": 200,
+      "ttfbMs": 384,
+      "cache": {
+        "lane": "C",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/learning",
+      "status": 200,
+      "ttfbMs": 634,
+      "cache": {
+        "lane": "C",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/topics",
+      "status": 200,
+      "ttfbMs": 298,
+      "cache": {
+        "lane": "B",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/scholars",
+      "status": 200,
+      "ttfbMs": 486,
+      "cache": {
+        "lane": "A",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/content/demo",
+      "status": 200,
+      "ttfbMs": 250,
+      "cache": {
+        "lane": "B",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/u/demo",
+      "status": 200,
+      "ttfbMs": 277,
+      "cache": {
+        "lane": "B",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/tags/demo",
+      "status": 200,
+      "ttfbMs": 294,
+      "cache": {
+        "lane": "A",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/categories/demo",
+      "status": 307,
+      "ttfbMs": 13,
+      "cache": {
+        "lane": "A",
+        "status": "MISS",
+        "surrogateKeys": []
+      }
+    },
+    {
+      "path": "/account/preferences",
+      "status": 200,
+      "ttfbMs": 316,
+      "cache": {
+        "lane": "D",
+        "status": "BYPASS",
+        "surrogateKeys": [],
+        "bypassReason": "uncacheable-lane"
+      }
+    }
+  ],
+  "byLane": {
+    "B": 4,
+    "C": 2,
+    "A": 3,
+    "D": 1
+  }
+}

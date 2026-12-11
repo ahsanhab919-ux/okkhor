@@ -41,4 +41,16 @@ describe("resolvePlaybackSource", () => {
   it("returns unavailable for an hls provider with no reference", () => {
     expect(resolvePlaybackSource({ videoProvider: "hls" })).toEqual({ kind: "unavailable" });
   });
+
+  it("resolves a stream provider to the token-backed Stream source", () => {
+    expect(
+      resolvePlaybackSource({ episodeId: "ep-9", videoProvider: "stream", videoReference: "uid-9" }),
+    ).toEqual({ kind: "stream", episodeId: "ep-9" });
+  });
+
+  it("returns unavailable for a stream provider with no episode id", () => {
+    expect(resolvePlaybackSource({ videoProvider: "stream", videoReference: "uid-9" })).toEqual({
+      kind: "unavailable",
+    });
+  });
 });

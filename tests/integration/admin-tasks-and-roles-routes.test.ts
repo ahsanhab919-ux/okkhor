@@ -121,4 +121,56 @@ describe("admin tasks & role grant API routes", () => {
     const body = (await ok.json()) as { user: { roles: string[] } };
     expect(body.user.roles).toContain("scholar");
   });
+
+  it("reserves administrator grants for super admins", async () => {
+    const learner = await provisionUser({
+      email: "member-01710000555@example.com",
+      phoneNumber: "01710000555",
+      displayName: "Role Target",
+      password: "Password1",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    const staffAdmin = await provisionUser({
+      email: "member-01710000666@example.com",
+      phoneNumber: "01710000666",
+      displayName: "Staff Admin",
+      password: "Password1",
+      locale: "bn-BD",
+      roles: ["admin"],
+    });
+    const superAdmin = await provisionUser({
+      email: "member-01710000777@example.com",
+      phoneNumber: "01710000777",
+      displayName: "Super Admin",
+      password: "Password1",
+      locale: "bn-BD",
+      roles: ["admin", "super_admin"],
+    });
+
+    const forbidden = await grantRoleRoute(
+      authedRequest(
+        `http://localhost/api/admin/users/${learner.user.id}/roles`,
+        "POST",
+        staffAdmin.tokens.accessToken,
+        { role: "admin" },
+      ),
+      { params: Promise.resolve({ id: learner.user.id }) },
+    );
+    expect(forbidden.status).toBe(403);
+
+    const ok = await grantRoleRoute(
+      authedRequest(
+        `http://localhost/api/admin/users/${learner.user.id}/roles`,
+        "POST",
+        superAdmin.tokens.accessToken,
+        { role: "super_admin" },
+      ),
+      { params: Promise.resolve({ id: learner.user.id }) },
+    );
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { user: { roles: string[] } };
+    expect(body.user.roles).toContain("super_admin");
+    expect(body.user.roles).toContain("admin");
+  });
 });

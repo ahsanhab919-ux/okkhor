@@ -128,7 +128,7 @@ function createPostgresTranscodeJobsRepository(pool: Pool): TranscodeJobsReposit
           SET attempts = attempts + 1,
               status = CASE WHEN attempts + 1 >= $3 THEN 'failed' ELSE 'queued' END,
               error = $2,
-              completed_at = CASE WHEN attempts + 1 >= $3 THEN $4 ELSE NULL END,
+              completed_at = CASE WHEN attempts + 1 >= $3 THEN $4::timestamptz ELSE NULL END,
               updated_at = $4
           WHERE id = $1
         `,
@@ -145,7 +145,7 @@ function createPostgresTranscodeJobsRepository(pool: Pool): TranscodeJobsReposit
               status = CASE WHEN attempts + 1 >= $3 THEN 'failed' ELSE 'queued' END,
               error = 'Transcode worker lease expired.',
               started_at = CASE WHEN attempts + 1 >= $3 THEN started_at ELSE NULL END,
-              completed_at = CASE WHEN attempts + 1 >= $3 THEN $1 ELSE NULL END,
+              completed_at = CASE WHEN attempts + 1 >= $3 THEN $1::timestamptz ELSE NULL END,
               updated_at = $1
           WHERE status = 'running' AND started_at IS NOT NULL AND started_at < $2
         `,

@@ -370,10 +370,14 @@ becomes the better fit.
 
 ### 13.4 Open questions (flagged, not asserted)
 
-- **O1 — where the locale choice lives.** A **cookie/header** (no migration, simplest) versus a
-  **member preference** (a new `member_preferences` column through the settings surface, persisting
-  the choice across devices) is **undecided**. The recommendation leans cookie-plus-optional-
-  preference, but this is to confirm; either way no new endpoint is added (§6, §9).
+- **O1 — where the locale choice lives.** **Closed for the public surface; open only for `(staff)`.**
+  The public archive resolves the locale from the **URL path** (`/en/…`, `/bn/…`), not from a cookie
+  or header: `ADR-012` moved it into the path so the locale is part of the HTTP cache key and each
+  language gets a crawlable, canonical URL with `hreflang` alternates. The cookie form of `getLocale()`
+  survives only for the private, signed-in `(staff)` surfaces, where a request-scoped value never
+  costs a cache. The original question — a cookie/header versus a persisted `member_preferences`
+  column — therefore stays open **only** for the `(staff)` surfaces; no new endpoint is added either
+  way (§6, §9).
 - **O2 — catalog placement.** Co-locating the catalog with `experience/site-content.ts` versus a
   dedicated `localization` module is **undecided**; §8 documents the recommendation and the
   alternative.

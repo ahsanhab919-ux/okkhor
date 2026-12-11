@@ -92,7 +92,7 @@ Use when both Supabase media are unavailable (full disaster). This also proves t
 ## Validation block (run after every restore)
 
 - Procedure C: `pg_restore` completes with **exit 0**.
-- `SELECT count(*) FROM schema_migrations;` equals the source ledger count.
+- `SELECT count(*) FROM supabase_migrations.schema_migrations;` equals the source ledger count.
 - **Row-count + md5 checksum parity per table.** For each table, the source and the restored target
   must return the same row count and checksum:
 
@@ -142,4 +142,4 @@ Redis holds cache and ephemeral state only (ADR-005) and is intentionally not ba
 ### Rehearsal
 
 Quarterly, restore the newest dump into a scratch database (`okkhor_restore_test`) and run
-`SELECT count(*) FROM schema_migrations;` to confirm the migration ledger is populated.
+`SELECT count(*) FROM supabase_migrations.schema_migrations;` to confirm the migration ledger is populated.

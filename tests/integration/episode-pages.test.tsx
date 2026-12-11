@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 
-import EpisodePlayerPage from "@/app/(okhor)/episodes/[id]/page";
-import EpisodesPage from "@/app/(okhor)/episodes/page";
+import EpisodePlayerPage from "@/app/(site)/[locale]/episodes/[id]/page";
+import EpisodesPage from "@/app/(site)/[locale]/episodes/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import {
@@ -72,6 +72,7 @@ async function seedPublishedEpisode() {
     discipline: "oceanography",
     notesEn: "The reshuffled deep circulation helps explain the delayed CO2 drop.",
     notesBn: "গভীর স্রোতের পুনর্বিন্যাস কার্বন ডাই-অক্সাইড পতনের সময়সীমা ব্যাখ্যা করে।",
+    tags: ["oceanography", "climate"],
     captionTracks: [
       { language: "en", providerReference: "/captions/first-episode.en.vtt" },
       { language: "bn", providerReference: "/captions/first-episode.bn.vtt" },
@@ -96,20 +97,24 @@ describe("retired episode routes", () => {
   });
 
   it("redirects the retired catalog to Watch", async () => {
-    await expect(EpisodesPage()).rejects.toThrow("NEXT_REDIRECT:/archive");
+    await expect(EpisodesPage({ params: Promise.resolve({ locale: "en" }) })).rejects.toThrow(
+      "NEXT_REDIRECT:/en/archive",
+    );
   });
 
   it("redirects a retired episode deep link to its archive title page", async () => {
     const { paperId } = await seedPublishedEpisode();
 
     await expect(
-      EpisodePlayerPage({ params: Promise.resolve({ id: EPISODE_ID }) }),
-    ).rejects.toThrow(`NEXT_REDIRECT:/archive/${paperId}`);
+      EpisodePlayerPage({ params: Promise.resolve({ id: EPISODE_ID, locale: "en" }) }),
+    ).rejects.toThrow(`NEXT_REDIRECT:/en/archive/${paperId}`);
   });
 
   it("redirects an unknown episode deep link to Watch", async () => {
     await expect(
-      EpisodePlayerPage({ params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000" }) }),
-    ).rejects.toThrow("NEXT_REDIRECT:/archive");
+      EpisodePlayerPage({
+        params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000", locale: "en" }),
+      }),
+    ).rejects.toThrow("NEXT_REDIRECT:/en/archive");
   });
 });

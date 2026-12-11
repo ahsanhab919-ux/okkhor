@@ -5,7 +5,11 @@ export type MediaLogEvent =
   | "hls_playlist_partial"
   | "hls_served"
   | "r2_retry"
-  | "r2_timeout";
+  | "r2_timeout"
+  | "stream_denied"
+  | "stream_missing"
+  | "stream_upstream_error"
+  | "stream_served";
 
 /**
  * One `[media]`-prefixed line per delivery decision (`D3`), mirroring `payment-log.ts`. Callers

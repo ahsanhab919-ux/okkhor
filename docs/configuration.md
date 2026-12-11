@@ -13,12 +13,12 @@
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
 11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
-12. Set `DATABASE_URL` to your local PostgreSQL instance.
-13. Run `npm run db:migrate` before `npm run dev`.
+12. Set `DATABASE_URL` to your local PostgreSQL instance — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
+13. Run `npm run db:migrate`, then `npm run db:role:local` (once, to set the local app-role password), before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
 16. Notification delivery (your password-reset code, and moderation/report/session outcomes to the inbox) is optional locally. Leave `NOTIFICATION_CHANNEL_DRIVER=auto`: outside production with no gateway configured it resolves to the `log` channel, which prints the message to the server log so you can complete a reset without SMS/email. Set `sms`/`email` (or `sms+email`) plus the matching `NOTIFICATION_*_WEBHOOK_URL` to exercise a real gateway (see the notification variables below).
-17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2.
+17. Media ingestion (the `/admin/upload` surface) is optional locally. Set `MEDIA_STORAGE_DRIVER=postgres` (the example default) for durable batch metadata and leave `MEDIA_OBJECT_DRIVER=auto`: outside tests, with no R2 configuration, `auto` resolves to the in-memory object store, whose objects are not storable, so the upload workbench reports that object storage is unconfigured rather than faking an upload. Set the `R2_*` variables (see below) to exercise real direct-to-storage uploads against Cloudflare R2. `npm run dev:doppler` reaches R2 with no extra flags: the shared Doppler `dev` config carries QA-scoped R2 values (`MEDIA_OBJECT_DRIVER=r2`, bucket `okkhor-media-qa`, never the production `okkhor-media`).
 18. Set `SETTINGS_STORAGE_DRIVER=postgres` (the example default) for durable member account preferences (the `/settings` page); use `memory` only for non-durable local work.
 19. Set `FEEDBACK_STORAGE_DRIVER=postgres` (the example default) for durable member feedback submissions (the `/feedback` page); use `memory` only for non-durable local work.
 20. Set `CURRICULUM_STORAGE_DRIVER=postgres` (the example default) for durable curriculum units (the `/admin/curriculum` console); use `memory` only for non-durable local work.
@@ -26,6 +26,16 @@
 22. Set `VIDEO_STORAGE_DRIVER=postgres` (the example default) for durable video productions (the `/admin/video` studio); use `memory` only for non-durable local work.
 23. Set `COMMUNICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable announcements (the `/admin/communications` Broadcast Center); use `memory` only for non-durable local work. Publishing really fans out notifications, so the notification channel (step 16) governs delivery.
 24. Set `OPERATIONAL_CALENDAR_STORAGE_DRIVER=postgres` (the example default) for durable operational-calendar events and recorded preparation actions (the `/api/operational-calendar/**` API); use `memory` only for non-durable local work.
+
+### Running with Doppler
+
+`doppler.yaml` pins the `okkhor` project's `dev` config, so `npm run dev:doppler` starts the dev
+server with the shared secrets injected. The launcher (`scripts/dev-doppler.mjs`) makes `.env.local`
+win: it loads the local file, seeds those values into the child environment, and asks Doppler to
+preserve exactly those keys (`--preserve-env`). Without this, `doppler run` injects the shared config
+*before* Next.js boots, and Next.js never overrides an already-set value from `.env.local` — so a
+blank shared secret would silently shadow the local one. `.env.local` therefore overrides Doppler
+key-by-key, and Doppler supplies every key the local file leaves out.
 
 ## Local Supabase stack (PostgreSQL, Auth, API)
 
@@ -36,15 +46,24 @@ remapped to `643xx` so they never clash with another local Supabase project.
 - start: `npm run supabase:start`
 - stop: `npm run supabase:stop`
 
-The database listens on `127.0.0.1:64322` (database `postgres`, user `postgres`, password
-`postgres`), matching the `DATABASE_URL` example below. The other remapped ports are API `64321`,
-Studio `64323`, and Mailpit / local SMTP `64324`.
+The database listens on `127.0.0.1:64322` (database `postgres`; owner user `postgres`, password
+`postgres`). The other remapped ports are API `64321`, Studio `64323`, and Mailpit / local SMTP
+`64324`.
 
-Supabase's own migration mechanism (`supabase db reset` / `supabase migration`) is **not** used:
-the schema is applied with `node-pg-migrate` (`npm run db:migrate`) against this database. A new
-`public` table therefore requires an explicit `GRANT`; `auto_expose_new_tables` is set to `false`
-locally (`supabase/config.jsonc`) so the Supabase default-privileges trap cannot recur in dev
-(it is enforced in `stg`/`prd` by `migrations/20261204150000_*`).
+The app follows the deployed two-role model (`ADR-011`): the `DATABASE_URL` example authenticates as
+the least-privilege, `NOBYPASSRLS` `okkhor_app` role — created by the migrations — while
+`MIGRATION_DATABASE_URL` is the owner (`postgres`) used by DDL and privileged test fixtures. Run
+`npm run db:role:local` once after `npm run db:migrate` to set the local `okkhor_app` password, so
+local dev exercises the same RLS path as `stg`/`prd`.
+
+The schema lives in `supabase/migrations` and is applied with the Supabase CLI — `npm run db:migrate`
+wraps `supabase db push --remote=<url>`, which works against any Postgres URL (this database, CI's
+vanilla `postgres:17-alpine`, the self-hosted stack, and the hosted projects alike) and records what
+it ran in `supabase_migrations.schema_migrations`. The legacy `node-pg-migrate` tool and its
+`public.schema_migrations` ledger are retired. A new `public` table therefore requires an explicit
+`GRANT`; `auto_expose_new_tables` is set to `false` locally (`supabase/config.jsonc`) so the Supabase
+default-privileges trap cannot recur in dev (and it is not relied on in `stg`/`prd`, where the
+baseline migration already revokes the API-role default privileges).
 
 ### Supabase is used as PostgreSQL only
 
@@ -96,6 +115,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - required for non-demo environments
 - signs access and refresh tokens
+
+### `ADMIN_TOTP_BYPASS`
+
+- development-only switch that skips the admin authenticator step-up: with a valid password an administrator is signed in directly, so a local session needs no paired device
+- honored only when `NODE_ENV` is not `production` (`isAdminTotpBypassEnabled`); production ignores it entirely, so a leaked local env file can never weaken a deployed instance
+- truthy values: `1`, `true`, `yes`, `on` (case-insensitive); anything else — or unset — keeps the mandatory factor
+- when it fires, the sign-in is audited as `totp_bypass` (after `password_ok`) so the trail records that no code was requested
+- the shared Doppler `dev` config sets it to `true`; `stg`/`prd` leave it blank
 
 ### `AUTH_STORAGE_DRIVER`
 
@@ -299,6 +326,46 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - optional: the public/CDN base URL when the bucket is fronted for public delivery
 - when set, a trailing slash is trimmed; when unset, the object store reports no public URL (delivery remains deferred — see [media-ingestion-slice.md](architecture/media-ingestion-slice.md) §4)
 
+### `MEDIA_CDN_BASE_URL`
+
+- optional: the Cloudflare edge host that fronts the R2 bucket for **paid video** (e.g. `https://media.okkhor.io`)
+- set together with `MEDIA_CDN_TOKEN_SECRET` to have the HLS broker sign each variant/segment URI onto
+  the edge instead of the R2 S3 origin; a trailing slash is trimmed
+- unset (or set without the secret) falls back to direct presigned R2 GETs — the local/CI default
+- the host is added to the CSP `media-src`/`connect-src` allow-list so the player can fetch from it
+- the edge must validate the token before reading R2 — see [media-delivery-hardening.md](security/media-delivery-hardening.md)
+
+### `MEDIA_CDN_TOKEN_SECRET`
+
+- optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
+- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+
+### `CLOUDFLARE_ACCOUNT_ID`
+
+- the Cloudflare account id that scopes the Stream API
+
+### `CLOUDFLARE_STREAM_API_TOKEN`
+
+- the server-side Stream API token (upload + read); never shipped to the browser
+
+### `CLOUDFLARE_STREAM_SIGNING_KEY_ID`
+
+- the `kid` of the Stream signing key
+
+### `CLOUDFLARE_STREAM_SIGNING_KEY`
+
+- the PKCS#8 RSA private key (PEM) the playback tokens are signed with
+
+### `CLOUDFLARE_STREAM_CUSTOMER_CODE`
+
+- the Stream customer code (`customer-<code>.cloudflarestream.com`)
+
+### `CLOUDFLARE_STREAM_WEBHOOK_SECRET`
+
+- the shared secret the `video.ready` webhook signature is verified with
+- the Stream lane is dark unless the whole set resolves (`resolveStreamConfig`); the signing key and key
+  id come from `POST /accounts/{account_id}/stream/keys`
+
 ### `CSP_MODE`
 
 - controls the Content-Security-Policy the edge middleware attaches to every document response:
@@ -307,9 +374,24 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - default: `report-only`; any other value falls back to `report-only`
 - the policy is nonce-based (`script-src 'self' 'nonce-…' 'strict-dynamic'`) and reports violations
   to `POST /api/csp-report`
-- the media origins in the policy come from `R2_PUBLIC_BASE_URL` (plus the QA media host
-  `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
+- the media origins in the policy come from `R2_PUBLIC_BASE_URL` and `MEDIA_CDN_BASE_URL` (plus the QA
+  media host `https://media-qa.okkhor.io`) and the R2 S3 endpoint from `R2_ACCOUNT_ID`
 - promote to `enforce` only after `/api/csp-report` shows a clean report for the full navigation set
+
+### Page-edge Worker (Phase 4)
+
+The `workers/page-edge/` Worker is a separate package with its own bindings
+(`workers/page-edge/cloudflare.config.ts`); the Node app does not read these. It serves the raw
+delivery artifact out of the same R2 bucket Next writes through its cache handler.
+
+- `PAGE_BUCKET` — the R2 binding that holds the `cache/delivery/` artifacts
+- `CSP_MODE` — shared with the origin (above); the Worker emits the same policy string with a fresh
+  per-request nonce
+- `CSP_ORIGINS` — the additional origins the Worker's policy allows, comma-separated
+- `SESSION_COOKIE_NAME` — the session cookie the Worker checks for **presence** only, to route
+  signed-in visitors past the cache (never validated at the edge)
+- `HOME_PATH` — the path `/`'s signed-in landing route redirects to
+- `MEMBER_TOPICS_PATH` — the members-only topics path the Worker gates by cookie presence
 
 ### `MEMBERSHIP_PAYMENT_PROVIDER`
 
@@ -320,7 +402,8 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `BKASH_BASE_URL`
 
 - default (blank): sandbox `https://tokenized.sandbox.bka.sh/v1.2.0-beta`
-- production: `https://tokenized.pay.bka.sh/v1.2.0-beta` with live merchant credentials; never use sandbox credentials in `prd`
+- production: `https://tokenized.pay.bka.sh/v1.2.0-beta` with live merchant credentials
+- `prd` currently uses the **sandbox** base URL and the public **sandbox** bKash credentials as a temporary placeholder (so the Doppler drift check passes and the app can boot). At go-live, set `BKASH_BASE_URL` to the production URL and replace `BKASH_USERNAME`/`BKASH_PASSWORD`/`BKASH_APP_KEY`/`BKASH_APP_SECRET` with the live merchant credentials from bKash PGW onboarding before accepting real payments.
 
 ### `AI_SUMMARY_DRIVER`
 
@@ -526,9 +609,12 @@ VPS** (`infrastructure/install-backup-timer.sh`) — see `docs/runbooks/backup-r
 
 ## Migration Operations
 
-- apply migrations: `npm run db:migrate`
-- roll back one migration: `npm run db:migrate:down`
-- roll back and re-apply the latest migration: `npm run db:migrate:redo`
+Migrations are **forward-only** — `supabase/migrations` is applied with the Supabase CLI
+(`npm run db:migrate` wraps `supabase db push --remote=<url>`), and there is no `down`/`redo`.
+
+- apply pending migrations: `npm run db:migrate`
+- preview what would be applied (no writes): `npm run db:migrate:dry`
+- list local vs remote migration history: `npm run db:migrate:list`
 - create a new migration: `npm run db:migrate:create -- migration-name`
 - seed illustrative content items: `npm run db:seed:content` (upserts the `content` module's sample rows; re-runnable)
 

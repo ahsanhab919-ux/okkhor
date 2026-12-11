@@ -30,6 +30,14 @@ const optionalBlank = new Set([
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "NEXT_PUBLIC_CDN_BASE_URL",
+  "MEDIA_CDN_BASE_URL",
+  "MEDIA_CDN_TOKEN_SECRET",
+  "ADMIN_TOTP_BYPASS",
+  // The QoE ingest path is dark unless all three K2 keys are set (qoe-config.ts), so they may
+  // legitimately be blank in an environment that has not provisioned a K2 stream yet.
+  "QOE_K2_STREAM_ID",
+  "QOE_K2_SUBSCRIPTION_ID",
+  "QOE_K2_API_TOKEN",
 ]);
 // provider → its required credential keys; shared with the GitHub drift check. A selected provider
 // whose credentials are blank passes a presence-only check but fails checkout with

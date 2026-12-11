@@ -183,7 +183,7 @@ describe("watch-progress service", () => {
       updatedAt: "2026-01-13T09:00:00.000Z",
     });
 
-    const cohorts = await listWatchRetentionCohorts(5);
+    const cohorts = await listWatchRetentionCohorts({ limit: 5 });
 
     expect(cohorts).toHaveLength(1);
     expect(cohorts[0].weekStart).toBe("2026-01-05T00:00:00.000Z");

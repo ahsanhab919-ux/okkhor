@@ -6,10 +6,14 @@
  * - `hls` → the gated master-playlist route (`§4.3`). The episode's reference is a storage key
  *   ending in `/hls/master.m3u8` (e.g. `media/{batchId}/{assetId}/hls/master.m3u8`); it routes by
  *   `episodeId` to `/api/media/hls/{episodeId}/master.m3u8`.
+ * - `stream` → the Cloudflare Stream lane (hybrid spec D10). The player fetches
+ *   `/api/media/stream/{episodeId}/token` and loads the Stream player with the returned token, so the
+ *   source carries only the episode id — never a uid or a secret.
  */
 export type PlaybackSource =
   | { kind: "file"; src: string }
   | { kind: "hls"; src: string }
+  | { kind: "stream"; episodeId: string }
   | { kind: "unavailable" };
 
 /**
@@ -17,6 +21,12 @@ export type PlaybackSource =
  * server code into the client bundle.
  */
 const HLS_PROVIDER = "hls";
+
+/**
+ * Mirrors `STREAM_VIDEO_PROVIDER` (`src/modules/media/application/stream-token.ts`) without importing
+ * server code into the client bundle.
+ */
+const STREAM_PROVIDER = "stream";
 
 /** `media/.../hls/master.m3u8` → the prefix segment(s) before `/hls/master.m3u8`. */
 const MASTER_REFERENCE = /^media\/(.+)\/hls\/master\.m3u8$/;
@@ -40,6 +50,14 @@ export function resolvePlaybackSource(episode: {
 
   if (episode.videoProvider === "url" && episode.videoReference) {
     return { kind: "file", src: episode.videoReference };
+  }
+
+  if (episode.videoProvider === STREAM_PROVIDER) {
+    const episodeId = episode.episodeId?.trim();
+
+    if (episodeId) {
+      return { kind: "stream", episodeId };
+    }
   }
 
   return { kind: "unavailable" };

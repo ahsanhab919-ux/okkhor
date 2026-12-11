@@ -32,6 +32,12 @@ export type RevenueEntry = {
   recordedBy: string;
   recordedAt: string;
   updatedAt: string;
+  /**
+   * The scholar whose channel earned this entry, when the administrator attributes it. Absent for
+   * unattributed platform revenue. This is how a scholar's "channel income" is resolved for their
+   * creator-scoped Analytics and Wallet.
+   */
+  attributedScholarId?: string;
 };
 
 /**
@@ -48,6 +54,8 @@ export type RecordRevenueInput = {
   label: string;
   source: RevenueSource;
   amount: number;
+  /** Optionally attributes the entry to a scholar's channel. */
+  attributedScholarId?: string;
 };
 
 /** The settlement payload as received, naming the entry to advance. */
@@ -61,6 +69,8 @@ export type RevenueRepository = {
   createEntry(entry: RevenueEntry): Promise<RevenueEntry>;
   /** Lists every entry, newest first. */
   listEntries(): Promise<RevenueEntry[]>;
+  /** Lists the entries attributed to one scholar, newest first. The creator-scoped earnings read. */
+  listEntriesByScholar(scholarId: string): Promise<RevenueEntry[]>;
   /** Advances an entry's status. Returns the stored record, or `undefined` when no such entry exists. */
   updateEntryStatus(id: string, status: RevenueStatus, updatedAt: string): Promise<RevenueEntry | undefined>;
 };

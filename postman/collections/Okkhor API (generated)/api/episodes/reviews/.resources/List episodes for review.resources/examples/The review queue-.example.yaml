@@ -31,6 +31,10 @@ response:
             "narrationLanguage": "bn",
             "accessLevel": "free",
             "status": "draft",
+            "tags": [
+              "string",
+              "string"
+            ],
             "captionTracks": [
               {
                 "value": "<Error: Too many levels of nesting to fake this schema>"
@@ -41,6 +45,7 @@ response:
             ],
             "createdAt": "1999-11-20T02:42:35.190Z",
             "updatedAt": "2020-08-10T18:08:35.674Z",
+            "description": "string",
             "videoProvider": "string",
             "videoReference": "string",
             "durationSeconds": 8183,
@@ -61,6 +66,10 @@ response:
             "narrationLanguage": "bn",
             "accessLevel": "free",
             "status": "published",
+            "tags": [
+              "string",
+              "string"
+            ],
             "captionTracks": [
               {
                 "value": "<Error: Too many levels of nesting to fake this schema>"
@@ -71,6 +80,7 @@ response:
             ],
             "createdAt": "1954-10-21T16:52:07.136Z",
             "updatedAt": "1984-11-19T09:36:23.822Z",
+            "description": "string",
             "videoProvider": "string",
             "videoReference": "string",
             "durationSeconds": 5487,

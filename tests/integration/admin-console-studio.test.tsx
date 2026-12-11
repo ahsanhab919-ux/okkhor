@@ -2,10 +2,10 @@ import React from "react";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import AdminConsoleAiPage from "@/app/(okhor)/admin-console/ai/page";
-import AdminConsoleCurriculumPage from "@/app/(okhor)/admin-console/curriculum/page";
-import AdminConsoleMembershipPaymentsPage from "@/app/(okhor)/admin-console/membership-payments/page";
-import AdminConsoleVideoPage from "@/app/(okhor)/admin-console/video/page";
+import AdminConsoleAiPage from "@/app/(staff)/admin-console/ai/page";
+import AdminConsoleCurriculumPage from "@/app/(staff)/admin-console/curriculum/page";
+import AdminConsoleMembershipPaymentsPage from "@/app/(staff)/admin-console/membership-payments/page";
+import AdminConsoleVideoPage from "@/app/(staff)/admin-console/video/page";
 import { createCurriculumUnit } from "@/src/modules/curriculum/application/curriculum-service";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
@@ -33,6 +33,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin-console/curriculum",
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
   },
 }));
 
@@ -137,7 +140,7 @@ describe("admin console studio surfaces", () => {
     expect(screen.getByText("Total items")).toBeInTheDocument();
   });
 
-  it("hides the studio surfaces from a non-administrator", async () => {
+  it("redirects a non-administrator to the auth page", async () => {
     const result = await provisionUser({
       email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
@@ -149,8 +152,6 @@ describe("admin console studio surfaces", () => {
 
     cookieState.accessToken = result.tokens.accessToken;
 
-    await renderServer(AdminConsoleCurriculumPage());
-
-    expect(screen.queryByRole("button", { name: /Add unit/i })).toBeNull();
+    await expect(renderServer(AdminConsoleCurriculumPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 });

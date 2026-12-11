@@ -181,8 +181,8 @@ src/modules/identity/
   ui/profile-details-form.tsx                   (client: display name + bio -> PATCH)
 app/
   profile-scholar.ts                            (attachPublicScholar: composition-root scholar attach)
-  (okhor)/account/profile/page.tsx              (rebuilt: hero + stats + editor + activity lists)
-  (okhor)/account/security/page.tsx             (hosts the moved email/phone "Sign-in & contact")
+  (site)/[locale]/account/profile/page.tsx              (rebuilt: hero + stats + editor + activity lists)
+  (site)/[locale]/account/security/page.tsx             (hosts the moved email/phone "Sign-in & contact")
   u/[id]/page.tsx                               (restyled read-only public profile)
   api/auth/profile/route.ts                     (PATCH body gains bio)
 ```

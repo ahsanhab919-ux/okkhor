@@ -31,6 +31,17 @@ import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/epis
 export const DEFAULT_EPISODE_PAGE_SIZE = 20;
 export const MAX_EPISODE_PAGE_SIZE = 50;
 
+/**
+ * The providers that deliver gated media: a `members_only` episode must be served through one of
+ * these brokered lanes (hybrid spec D3), never a directly-fetchable file URL. A plain `url`
+ * reference is embedded in the served page and can be fetched by anyone who knows it, so it must
+ * never back a paid title. `"hls"` is the R2 self-hosted lane; `"stream"` is the Cloudflare Stream
+ * lane. Mirrors `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`) and
+ * `STREAM_VIDEO_PROVIDER` (`src/modules/media/application/stream-token.ts`) without importing media
+ * code into this module.
+ */
+const GATED_VIDEO_PROVIDERS: readonly string[] = ["hls", "stream"];
+
 function parseEpisodeSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
     return schema.parse(value);
@@ -65,7 +76,9 @@ function assertCanApprove(actor: EpisodeActor) {
  * duration), and the editorial framing (discipline and both research-note languages), plus the
  * approval stamps. This mirrors the two database CHECK constraints — `episodes_status_check` in the
  * baseline and `episodes_published_editorial_check` in the complete migration — so a bad direct
- * caller fails here with a readable message rather than at the database.
+ * caller fails here with a readable message rather than at the database. It additionally enforces
+ * gated delivery (`GATED_VIDEO_PROVIDERS`): a `members_only` episode must not carry a directly
+ * fetchable file URL.
  */
 function assertPublishableEpisode(episode: Episode) {
   if (episode.status !== "published") {
@@ -87,6 +100,16 @@ function assertPublishableEpisode(episode: Episode) {
   if (missing.length > 0) {
     throw new EpisodeError(
       `An episode cannot be published without: ${missing.join(", ")}.`,
+      "EPISODE_VALIDATION_FAILED",
+      400,
+    );
+  }
+
+  // Gated delivery: a paid title must go through a brokered lane, so its asset is never a
+  // directly-fetchable URL. Without this, a `members_only` + `url` episode leaks its file to anyone.
+  if (episode.accessLevel === "members_only" && !GATED_VIDEO_PROVIDERS.includes(episode.videoProvider as string)) {
+    throw new EpisodeError(
+      `A members-only episode must be delivered through a gated video pipeline (${GATED_VIDEO_PROVIDERS.join(", ")}), not a directly-fetchable file URL.`,
       "EPISODE_VALIDATION_FAILED",
       400,
     );
@@ -217,6 +240,22 @@ export async function listEpisodes(actor: EpisodeActor): Promise<Episode[]> {
 }
 
 /**
+ * The episodes linked to a set of research items — the creator-scoped read a scholar's Analytics
+ * uses to resolve the episodes for the titles they published. Staff only; an empty input matches
+ * nothing.
+ */
+export async function listEpisodesByResearchItemIds(
+  actor: EpisodeActor,
+  researchItemIds: string[],
+): Promise<Episode[]> {
+  if (!canPrepareEpisodes(actor.roles) && !canApproveEpisodes(actor)) {
+    throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
+  }
+
+  return getEpisodeRepository().listEpisodesByResearchItemIds(researchItemIds);
+}
+
+/**
  * The review queue: every episode regardless of status, newest-edited first, optionally narrowed to
  * a single status. Publishers only.
  */
@@ -254,6 +293,7 @@ export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInp
     id: randomUUID(),
     researchItemId: parsed.researchItemId,
     title: parsed.title,
+    description: parsed.description,
     narrationLanguage: parsed.narrationLanguage,
     accessLevel: parsed.accessLevel,
     videoProvider: parsed.videoProvider,
@@ -264,6 +304,7 @@ export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInp
     notesBn: parsed.notesBn,
     editorialBrief: parsed.editorialBrief,
     coverAssetId: parsed.coverAssetId,
+    tags: parsed.tags ?? [],
     captionTracks: parsed.captionTracks ?? [],
     status: parsed.status,
     approvedBy: undefined,
@@ -314,6 +355,7 @@ export async function updateEpisode(
     ...existing,
     researchItemId: parsed.researchItemId ?? existing.researchItemId,
     title: parsed.title ?? existing.title,
+    description: parsed.description ?? existing.description,
     narrationLanguage: parsed.narrationLanguage ?? existing.narrationLanguage,
     accessLevel: parsed.accessLevel ?? existing.accessLevel,
     videoProvider: parsed.videoProvider ?? existing.videoProvider,
@@ -324,6 +366,7 @@ export async function updateEpisode(
     notesBn: parsed.notesBn ?? existing.notesBn,
     editorialBrief: parsed.editorialBrief ?? existing.editorialBrief,
     coverAssetId: parsed.coverAssetId ?? existing.coverAssetId,
+    tags: parsed.tags ?? existing.tags,
     captionTracks: parsed.captionTracks ?? existing.captionTracks,
     status: nextStatus,
     // A submission clears the previous review; a plain save keeps whatever was recorded.

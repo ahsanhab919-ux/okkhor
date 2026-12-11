@@ -1,4 +1,10 @@
-import { HLS_LADDER, buildHlsTranscodeArgs } from "@/src/modules/media/application/ffmpeg-ladder";
+import {
+  HLS_ENCODE_PRESET,
+  HLS_ENCODE_PROFILE,
+  HLS_KEYFRAME_EXPRESSION,
+  HLS_LADDER,
+  buildHlsTranscodeArgs,
+} from "@/src/modules/media/application/ffmpeg-ladder";
 
 describe("ffmpeg HLS ladder builder", () => {
   const args = buildHlsTranscodeArgs({ inputPath: "/tmp/in.mp4", outputDir: "/tmp/out" });
@@ -10,11 +16,24 @@ describe("ffmpeg HLS ladder builder", () => {
     expect(heights).toEqual([...heights].sort((left, right) => left - right));
   });
 
+  it("tops out at 1080p so the tier cap binds to a real rung", () => {
+    expect(HLS_LADDER[HLS_LADDER.length - 1].height).toBe(1080);
+  });
+
   it("emits one x264 output per rendition with its bitrate cap", () => {
     HLS_LADDER.forEach((rendition, index) => {
       expect(args).toContain(`-b:v:${index}`);
       expect(args).toContain(`${rendition.videoBitrateKbps}k`);
       expect(args).toContain(`-maxrate:v:${index}`);
+    });
+  });
+
+  it("applies encode tuning and keyframe alignment to every rendition", () => {
+    HLS_LADDER.forEach((_, index) => {
+      expect(args[args.indexOf(`-preset:v:${index}`) + 1]).toBe(HLS_ENCODE_PRESET);
+      expect(args[args.indexOf(`-profile:v:${index}`) + 1]).toBe(HLS_ENCODE_PROFILE);
+      expect(args[args.indexOf(`-sc_threshold:v:${index}`) + 1]).toBe("0");
+      expect(args[args.indexOf(`-force_key_frames:v:${index}`) + 1]).toBe(HLS_KEYFRAME_EXPRESSION);
     });
   });
 

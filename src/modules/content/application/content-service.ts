@@ -153,6 +153,14 @@ export async function listPublishedItems(input: ListPublishedItemsInput = {}): P
   };
 }
 
+/**
+ * The number of published items — the public landing's live "Archival Episodes" count. Reads the
+ * repository's `COUNT(*)` directly rather than paging the whole catalogue.
+ */
+export async function countPublishedItems(): Promise<number> {
+  return getContentRepository().countPublishedItems();
+}
+
 export async function getPublishedItem(id: string): Promise<ResearchItem> {
   const item = await getContentRepository().getPublishedItemById(id);
 

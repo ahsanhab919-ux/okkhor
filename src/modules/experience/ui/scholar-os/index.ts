@@ -19,15 +19,17 @@ export {
   isScholarOsScreen,
 } from "./types";
 export type {
+  ScholarOsAnalyticsIncome,
   ScholarOsAnalyticsLabels,
   ScholarOsAnalyticsLiveMetrics,
   ScholarOsAnalyticsRange,
-  ScholarOsAnalyticsTopicId,
+  ScholarOsAnalyticsVideoRow,
   ScholarOsCreatorStudioLabels,
   ScholarOsCreatorStudioVisibility,
   ScholarOsLedgerRow,
   ScholarOsMediaBatchRow,
   ScholarOsNavItem,
+  ScholarOsPayoutRow,
   ScholarOsPermissionsLabels,
   ScholarOsRepositoryItem,
   ScholarOsRepositoryLabels,

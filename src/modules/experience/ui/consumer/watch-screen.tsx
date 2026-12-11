@@ -219,6 +219,7 @@ export function WatchScreen({
   } | null>(null);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set(initialSavedIds));
+  const [signedIn, setSignedIn] = useState(isAuthenticated);
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [offlineIds, setOfflineIds] = useState<string[]>([]);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
@@ -255,6 +256,46 @@ export function WatchScreen({
     }
 
     setWatchProgress(progress);
+  }, []);
+
+  // The per-visitor save state is the island's own authorized, uncached read
+  // (`GET /api/library/items`, `cacheable-public-surface.md` §7.3). The page body never reads the
+  // viewer, so the artifact is byte-identical for everyone and only this island varies. A 401 means
+  // anonymous, not an error; a failed read leaves the initial (empty) state in place.
+  useEffect(() => {
+    let cancelled = false;
+
+    void fetch("/api/library/items", { credentials: "include" })
+      .then(async (response) => {
+        if (cancelled) {
+          return;
+        }
+
+        if (response.status === 401) {
+          setSignedIn(false);
+          return;
+        }
+
+        if (!response.ok) {
+          return;
+        }
+
+        const payload = (await response.json()) as { items?: string[] };
+        if (cancelled) {
+          return;
+        }
+
+        setSignedIn(true);
+        setSavedIds(new Set(payload.items ?? []));
+      })
+      .catch(() => {
+        // A failed read leaves the initial state in place; the save action still reports its own
+        // outcome, so an anonymous visitor is unaffected.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const persistQueue = useCallback((ids: string[]) => {
@@ -466,7 +507,7 @@ export function WatchScreen({
   };
 
   async function toggleSaveEpisode(episode: ArchiveEpisode) {
-    if (!isAuthenticated) {
+    if (!signedIn) {
       showToast("Sign in to save research items to your personal library.", "info");
       return;
     }
@@ -1431,20 +1472,35 @@ export function WatchScreen({
                     </div>
 
                     <div className="lg:col-span-5 h-56 lg:h-auto relative min-h-[240px] bg-black">
-                      <WatchPlayer
-                        key={activeHero.id}
-                        id={activeHero.id}
-                        title={activeHero.title}
-                        posterSrc={activeHero.image}
-                        source={resolvePlaybackSource({
-                          episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
-                          videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
-                          videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
-                        })}
-                        captions={[]}
-                        autoplayMuted
-                        compact
-                      />
+                      {activeHero.isFree ? (
+                        <WatchPlayer
+                          key={activeHero.id}
+                          id={activeHero.id}
+                          title={activeHero.title}
+                          posterSrc={activeHero.image}
+                          source={resolvePlaybackSource({
+                            episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
+                            videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
+                            videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
+                          })}
+                          captions={[]}
+                          autoplayMuted
+                          compact
+                        />
+                      ) : (
+                        // A members-only episode is delivered only through the gated broker, which
+                        // refuses a preview with no admitted stream (`§4.5-2`, D5). The catalogue
+                        // hero shows the cover instead of firing a doomed gated request; the detail
+                        // page still enforces the real access decision and admits the stream.
+                        <Image
+                          src={activeHero.image}
+                          alt={activeHero.title}
+                          fill
+                          priority
+                          sizes="(max-width: 1024px) 100vw, 42vw"
+                          className="object-cover"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
                       <ThumbnailProgressOverlay

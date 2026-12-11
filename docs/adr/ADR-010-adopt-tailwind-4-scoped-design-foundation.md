@@ -22,19 +22,19 @@ The team needs a decision that adopts the new design language without regressing
 
 ## Decision
 
-Adopt **Tailwind 4 as a scoped design foundation**, loaded only inside a new `app/(okhor)` route group, with the legacy stylesheet wrapped in a single named cascade layer so the two systems can coexist deterministically.
+Adopt **Tailwind 4 as a scoped design foundation**, loaded only inside a new `app/(site)/[locale]` route group, with the legacy stylesheet wrapped in a single named cascade layer so the two systems can coexist deterministically.
 
 This means:
 
 - Tailwind 4 is consumed through `@tailwindcss/postcss` via a new root `postcss.config.mjs`, alongside re-declared copies of Next.js's own defaults (`postcss-flexbugs-fixes`, `postcss-preset-env` with autoprefixer) pinned to the exact browser target Next.js uses when no `browserslist` config is present.
-- The ported token set lives in `app/(okhor)/theme.css` as `@theme inline` mappings of the `--okkhor-*` variables, and is imported **only** by `app/(okhor)/layout.tsx`.
+- The ported token set lives in `app/theme.css` as `@theme inline` mappings of the `--okkhor-*` variables, and is imported **only** by `app/(site)/[locale]/layout.tsx`.
 - All 46 existing routes continue to load `app/globals.css` alone and are byte-for-byte unchanged.
 - The legacy sheet is wrapped in one `@layer okkhor-legacy` block so Tailwind's layers win inside the shell while a single-layer document still cascades exactly as before for legacy routes.
 - Screens are ported from `okhor-new` into the shell **one at a time**, and each is re-split per `ADR-002` (server-first rendering) rather than carried over as a client-rendered SPA screen.
 
 This decision applies to:
 
-- the `app/(okhor)` route group and every screen migrated into it
+- the `app/(site)/[locale]` route group and every screen migrated into it
 - shared design assets (tokens, typography, icon font, motion keyframes) used by that shell
 
 This decision does not apply to:
@@ -73,7 +73,7 @@ This decision is expected to be **temporary in one respect only**: the `@layer o
 
 ### Option B
 
-- Description: Adopt Tailwind 4 scoped to a new `app/(okhor)` route group, wrap the legacy sheet in `@layer okkhor-legacy`, and re-declare Next.js's PostCSS defaults with its exact browser target
+- Description: Adopt Tailwind 4 scoped to a new `app/(site)/[locale]` route group, wrap the legacy sheet in `@layer okkhor-legacy`, and re-declare Next.js's PostCSS defaults with its exact browser target
 - Pros:
   - the 46 existing routes stay byte-for-byte identical (verified by diffing the emitted legacy CSS chunk)
   - preflight is contained to the shell subtree
@@ -110,7 +110,7 @@ Option B's cost is bounded and explicit: one named CSS layer, two re-declared Po
 ### Positive
 
 - The 46 existing routes are provably unchanged: identical selector set (671/671), identical property counts, identical autoprefixer output (`grid-gap` 93/93, `font-feature-settings` 2/2, `-webkit-` 13/13, `-moz-` 1/1).
-- Tailwind 4 preflight and utilities are contained to `app/(okhor)`, so the new design cannot leak into legacy pages.
+- Tailwind 4 preflight and utilities are contained to `app/(site)/[locale]`, so the new design cannot leak into legacy pages.
 - The `--okkhor-*` token set has a single source of truth (`theme.css`), so design changes are one edit.
 - Screens can be ported and shipped one at a time, each behind its own review.
 - The legacy stylesheet is not edited structurally — only wrapped — so its maintenance continues unchanged during migration.
@@ -129,7 +129,7 @@ Option B's cost is bounded and explicit: one named CSS layer, two re-declared Po
 - **Observability:** No change. The Material Symbols stylesheet is a shell-only head request; it does not affect legacy routes.
 - **Maintenance:** Two files now encode build-pipeline assumptions and carry explanatory comments: `postcss.config.mjs` and the top of `app/globals.css`. Both must be updated in lockstep with Next.js upgrades.
 - **Incident response:** A legacy-route visual regression now has one additional suspect (the PostCSS config). The baseline CSS chunk hash and the parity diff procedure are recorded in this ADR's validation section so the cause can be isolated quickly.
-- **Team workflows:** Design work targets `app/(okhor)/theme.css` and Tailwind utilities; legacy maintenance continues in `app/globals.css`. Contributors must not import `tailwindcss` outside `app/(okhor)/theme.css`.
+- **Team workflows:** Design work targets `app/theme.css` and Tailwind utilities; legacy maintenance continues in `app/globals.css`. Contributors must not import `tailwindcss` outside `app/theme.css`.
 
 ## Security and Compliance Impact
 
@@ -140,11 +140,11 @@ Option B's cost is bounded and explicit: one named CSS layer, two re-declared Po
 
 ## Rollout Plan
 
-1. Land the design foundation on a feature branch: `postcss.config.mjs`, the `vitest.config.ts` override, `app/(okhor)/theme.css`, `app/(okhor)/layout.tsx`, the `@layer okkhor-legacy` wrapper in `app/globals.css`, and the Tailwind `devDependencies`.
+1. Land the design foundation on a feature branch: `postcss.config.mjs`, the `vitest.config.ts` override, `app/theme.css`, `app/(site)/[locale]/layout.tsx`, the `@layer okkhor-legacy` wrapper in `app/globals.css`, and the Tailwind `devDependencies`.
 2. Verify the full gate locally (`typecheck`, `lint`, `test`, `build`) and confirm the legacy CSS chunk matches the pristine baseline selector-for-selector.
 3. Open the PR into `development`, let all five CI jobs pass, and merge with squash.
 4. Reconcile `origin/main` into `development`, then promote `development → main` so both branches stay content-identical.
-5. Port the shell (`ScholarOsShell` navigation equivalent) into `app/(okhor)`, then port screens one by one.
+5. Port the shell (`ScholarOsShell` navigation equivalent) into `app/(site)/[locale]`, then port screens one by one.
 6. When the last legacy route is retired, remove the `@layer okkhor-legacy` wrapper and move the PostCSS defaults discussion into a follow-up ADR.
 
 No feature flag is used. The boundary is structural (route group + cascade layer) rather than behavioral, so the blast radius is defined by file location rather than a runtime toggle.
@@ -154,14 +154,14 @@ No feature flag is used. The boundary is structural (route group + cascade layer
 - **Legacy parity (hard gate):** the emitted legacy CSS chunk must match the pristine baseline in selector count, property counts, and vendor-prefix counts. Measured result: 671/671 selectors, 0 diffs, +22 bytes (the layer wrapper only).
 - **Route count:** `npm run build` must continue to emit all existing routes; only the new shell route is added.
 - **Quality gate:** `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` all exit 0.
-- **Isolation:** no legacy route may load Tailwind preflight. Verified by confirming `app/(okhor)/theme.css` is the only stylesheet that imports `tailwindcss`.
+- **Isolation:** no legacy route may load Tailwind preflight. Verified by confirming `app/theme.css` is the only stylesheet that imports `tailwindcss`.
 - **Adoption:** each ported screen renders in the shell with tokens from `theme.css` and no local color literals.
 
 ## Rollback or Exit Strategy
 
 - Revert the feature branch. Because the foundation is additive and scoped to a new route group, reverting removes the shell with no effect on legacy routes.
 - If parity ever regresses, the legacy cause is isolated by diffing the emitted legacy chunk against the recorded baseline; the two known causes are the `browsers` value in `postcss.config.mjs` and accidental import of `tailwindcss` outside the shell.
-- If the design is abandoned, delete `app/(okhor)`, `postcss.config.mjs`, the `vitest.config.ts` override, remove the `@layer okkhor-legacy` wrapper, and drop the Tailwind `devDependencies`.
+- If the design is abandoned, delete `app/(site)/[locale]`, `postcss.config.mjs`, the `vitest.config.ts` override, remove the `@layer okkhor-legacy` wrapper, and drop the Tailwind `devDependencies`.
 
 ## References
 
@@ -169,6 +169,6 @@ No feature flag is used. The boundary is structural (route group + cascade layer
 - `docs/adr/ADR-001-adopt-modular-monolith.md` — module boundaries, which the shell must respect
 - `docs/adr/ADR-009-adopt-phone-first-identity-and-icon-driven-nbu-ux.md` — the NBU UX baseline the new design serves
 - `postcss.config.mjs` — the Tailwind plugin and the re-declared Next.js defaults
-- `app/(okhor)/theme.css` — the ported `--okkhor-*` token set
-- `app/(okhor)/layout.tsx` — the only importer of the Tailwind foundation
+- `app/theme.css` — the ported `--okkhor-*` token set
+- `app/(site)/[locale]/layout.tsx` — the only importer of the Tailwind foundation
 - `app/globals.css` — the `@layer okkhor-legacy` wrapper

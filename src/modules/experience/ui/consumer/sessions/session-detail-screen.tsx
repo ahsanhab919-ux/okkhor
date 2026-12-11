@@ -43,6 +43,7 @@ export type SessionDetailLabels = {
   location: string;
   host: string;
   hostFallback: string;
+  goingLabel: string;
   going: string;
   on: string;
   signInToRsvp: string;
@@ -208,7 +209,7 @@ export function SessionDetailScreen({
           </DetailRow>
           <DetailRow label={labels.location}>{session.location}</DetailRow>
           <DetailRow label={labels.host}>{hostName ?? labels.hostFallback}</DetailRow>
-          <DetailRow label={labels.going}>
+          <DetailRow label={labels.goingLabel}>
             {labels.going.replace("{count}", String(session.goingCount))}
           </DetailRow>
           {item ? (

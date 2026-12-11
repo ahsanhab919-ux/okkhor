@@ -79,6 +79,7 @@ reference/
 # Agent / editor tool state (not part of the project)
 .superpowers/
 .trae-html-share-packages/
+.orchestrator/
 
 # Local design references (source mockups; not part of the shipped app)
 design-screens/

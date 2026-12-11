@@ -50,6 +50,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      target: migrate
     restart: "no"
     depends_on:
       postgres:
@@ -58,8 +59,9 @@ services:
       NODE_ENV: production
       # Migrations are DDL and must run as the schema owner. Prefer `MIGRATION_DATABASE_URL` so this
       # keeps working after the app runtime is re-pointed at the least-privilege `okkhor_app` role.
-      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}}
-    command: ["node", "./node_modules/node-pg-migrate/bin/node-pg-migrate.js", "up", "--config-file", "node-pg-migrate.config.cjs"]
+      # The image entrypoint (scripts/db-migrate.mjs) applies `supabase/migrations` with
+      # `supabase db push --remote=$MIGRATION_DATABASE_URL`.
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL:-postgres://okkhor:${POSTGRES_PASSWORD}@postgres:5432/okkhor}}
     logging:
       driver: json-file
       options:

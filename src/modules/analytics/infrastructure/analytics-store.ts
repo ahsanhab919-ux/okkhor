@@ -16,8 +16,21 @@ function createStore(): AnalyticsStore {
   return { events: new Map() };
 }
 
-function isWithinWindow(event: AnalyticsEvent, window: AnalyticsWindow): boolean {
-  return event.occurredAt >= window.since && event.occurredAt < window.until;
+/**
+ * True when the event's instant falls in the window and it belongs to the window's episode scope.
+ * An unscoped window (no `episodeIds`) matches every event; a scoped window matches only events
+ * attributed to a listed episode.
+ */
+function matchesWindow(event: AnalyticsEvent, window: AnalyticsWindow): boolean {
+  if (event.occurredAt < window.since || event.occurredAt >= window.until) {
+    return false;
+  }
+
+  if (!window.episodeIds) {
+    return true;
+  }
+
+  return event.episodeId !== null && window.episodeIds.includes(event.episodeId);
 }
 
 /** Orders tallies by `count` descending, then `name` ascending — a stable dashboard order. */
@@ -43,7 +56,7 @@ function createMemoryAnalyticsRepository(): AnalyticsRepository {
       const tallies = new Map<string, number>();
 
       for (const event of getAnalyticsStore().events.values()) {
-        if (isWithinWindow(event, window)) {
+        if (matchesWindow(event, window)) {
           tallies.set(event.name, (tallies.get(event.name) ?? 0) + 1);
         }
       }
@@ -56,7 +69,7 @@ function createMemoryAnalyticsRepository(): AnalyticsRepository {
       const sessions = new Set<string>();
 
       for (const event of getAnalyticsStore().events.values()) {
-        if (isWithinWindow(event, window)) {
+        if (matchesWindow(event, window)) {
           sessions.add(event.sessionId);
         }
       }

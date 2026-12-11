@@ -5,6 +5,7 @@ import {
   contentSecurityPolicyHeaderName,
   resolveCspMode,
   resolveCspOrigins,
+  resolveStreamCspOrigins,
 } from "@/src/modules/platform/domain/content-security-policy";
 
 describe("content security policy", () => {
@@ -48,6 +49,7 @@ describe("content security policy", () => {
 
   it("adds the media and R2 origins, de-duplicated, and only when configured", () => {
     vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.okkhor.io/");
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io/");
     vi.stubEnv("R2_ACCOUNT_ID", "acct123");
 
     const origins = resolveCspOrigins();
@@ -62,10 +64,42 @@ describe("content security policy", () => {
     expect(policy).toContain("https://acct123.r2.cloudflarestorage.com");
   });
 
+  it("allow-lists the paid-video delivery host for media-src and connect-src", () => {
+    vi.stubEnv("R2_PUBLIC_BASE_URL", "");
+    vi.stubEnv("R2_ACCOUNT_ID", "");
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io/");
+
+    const origins = resolveCspOrigins();
+    const policy = buildContentSecurityPolicy("n");
+
+    expect(origins).toContain("https://media.okkhor.io");
+    expect(policy).toContain("media-src 'self' blob:");
+    expect(policy).toContain("https://media.okkhor.io");
+  });
+
   it("returns only the QA media host when the R2 environment is unset", () => {
     vi.stubEnv("R2_PUBLIC_BASE_URL", "");
     vi.stubEnv("R2_ACCOUNT_ID", "");
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "");
 
     expect(resolveCspOrigins()).toEqual(["https://media-qa.okkhor.io"]);
+  });
+
+  it("adds the Stream origins only when the Stream lane is configured", () => {
+    vi.stubEnv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "");
+
+    expect(resolveStreamCspOrigins()).toEqual([]);
+    expect(buildContentSecurityPolicy("n")).not.toContain("cloudflarestream.com");
+
+    vi.stubEnv("CLOUDFLARE_STREAM_CUSTOMER_CODE", "code99");
+
+    const origins = resolveStreamCspOrigins();
+    const policy = buildContentSecurityPolicy("n");
+
+    expect(origins).toContain("https://*.cloudflarestream.com");
+    expect(origins).toContain("https://*.videodelivery.net");
+    expect(origins).toContain("https://customer-code99.cloudflarestream.com");
+    expect(policy).toContain("https://*.cloudflarestream.com");
+    expect(policy).toContain("frame-src 'self' https://*.cloudflarestream.com");
   });
 });

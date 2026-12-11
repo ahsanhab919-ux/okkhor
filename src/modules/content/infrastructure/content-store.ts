@@ -87,6 +87,10 @@ function createMemoryContentRepository(): ContentRepository {
         nextCursor: paginable && remaining.length > limit && last ? getItemCursor(last) : undefined,
       };
     },
+    async countPublishedItems() {
+      return Array.from(getContentStore().items.values()).filter((item) => item.status === "published")
+        .length;
+    },
     async listItems(scope) {
       return Array.from(getContentStore().items.values())
         .filter((item) => isWithinScope(scope, item))

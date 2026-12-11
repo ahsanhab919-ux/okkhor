@@ -147,12 +147,19 @@ export type ObjectStore = {
   presignGet(key: string, expiresInSeconds: number): Promise<PresignedUrl>;
   /** Reads an object's bytes and content type, or `undefined` when it is absent — the playlist-broker read. */
   getObject(key: string): Promise<ObjectBody | undefined>;
+  /**
+   * Streams an object's bytes straight to a local file, returning `false` when it is absent. The
+   * transcode executor uses this so a large mezzanine never lands in the Node heap.
+   */
+  downloadToFile(key: string, destPath: string): Promise<boolean>;
   /** Writes an object's bytes directly (server-side). Used by the transcode pipeline to store artifacts. */
   putObject(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** Reads an object's metadata, or `undefined` when it is absent — the upload-verification read. */
   head(key: string): Promise<ObjectMetadata | undefined>;
   /** Removes an object. Best-effort; a missing object is not an error. */
   remove(key: string): Promise<void>;
+  /** Removes every object whose key begins with `prefix` — the HLS cascade-delete on discard. */
+  removePrefix(prefix: string): Promise<void>;
   /** The public delivery URL for a key, when the driver fronts a public bucket; else `undefined`. */
   publicUrl(key: string): string | undefined;
 };

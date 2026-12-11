@@ -2,8 +2,8 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-import CreatorStudioScreenPage from "@/app/(okhor)/scholar-os/creator-studio/page";
-import ScholarOsLayout from "@/app/(okhor)/scholar-os/layout";
+import CreatorStudioScreenPage from "@/app/(staff)/scholar-os/creator-studio/page";
+import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
@@ -77,14 +77,15 @@ describe("Scholar OS Creator Studio screen", () => {
     expect(screen.getAllByText("Ahsan Habib").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("toggles between YouTube stream URL and native upload note", async () => {
+  it("toggles between the YouTube stream URL and the native upload zone", async () => {
     await renderCreatorStudio();
 
     expect(screen.getByText("Unlisted YouTube or Institutional Stream URL")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Native Upload" }));
 
-    expect(screen.getByText("Native upload opens after editorial review")).toBeInTheDocument();
+    expect(screen.getByText("Upload a source file")).toBeInTheDocument();
+    expect(screen.getByText("Choose file")).toBeInTheDocument();
   });
 
   it("discards the draft and routes back to the repository", async () => {

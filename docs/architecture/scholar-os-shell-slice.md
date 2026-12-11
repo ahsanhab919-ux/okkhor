@@ -10,15 +10,15 @@
 ## 1. Purpose
 
 `ADR-010` adopted Tailwind 4 as a **scoped** design foundation: the ported `--okkhor-*` token set
-lives in `app/(okhor)/theme.css`, loaded only by `app/(okhor)/layout.tsx`, and the 46 legacy routes
+lives in `app/theme.css`, loaded only by `app/(site)/[locale]/layout.tsx`, and the 46 legacy routes
 keep `app/globals.css` untouched. That foundation shipped with a throwaway proof route
-(`app/(okhor)/foundation/page.tsx`) and no real chrome.
+(`app/(site)/[locale]/foundation/page.tsx`) and no real chrome.
 
 `ADR-010` rollout step 5 is the mandate for this slice: *"Port the shell (`ScholarOsShell`
-navigation equivalent) into `app/(okhor)`, then port screens one by one."*
+navigation equivalent) into `app/(staff)`, then port screens one by one."*
 
 This slice ports the okhor-new workspace chrome — `ScholarOsShell`, plus its `ScholarAvatar` and
-`ToastContainer` leaves — and composites it at `app/(okhor)/scholar-os/**` over six real routes.
+`ToastContainer` leaves — and composites it at `app/(staff)/scholar-os/**` over six real routes.
 The goal is **visual parity**: every Tailwind class string is carried over verbatim from the
 prototype, so the shell renders identically to okhor-new. What changes is the plumbing, because the
 prototype is a client-state SPA and this app is server-first (`ADR-002`):
@@ -41,7 +41,7 @@ Everything in this document is `Implemented` as of the merge that carries it.
 | Outcome is measurable | `/scholar-os` renders the okhor-new chrome; the six screens resolve to real routes; the gate is green. |
 | Design is decided | `ADR-010` (scoped foundation) + `ADR-002` (server-first re-split) are `Accepted`; the visual source is the in-repo okhor-new reference. |
 | Dependencies exist | `theme.css` (tokens), `getSettingsViewer` / `getPreferences` / `countUnreadNotifications` (seams the layout reads). |
-| Rollback is understood | The change is additive and scoped to `app/(okhor)`; reverting the branch removes the shell with no effect on legacy routes. |
+| Rollback is understood | The change is additive and scoped to `app/(staff)`; reverting the branch removes the shell with no effect on legacy routes. |
 
 ## 3. Business Outcome and Acceptance Criteria
 
@@ -68,7 +68,7 @@ Acceptance criteria:
 
 - The ported chrome: `ScholarOsShell`, `ScholarAvatar`, `ScholarOsToastContainer`, and the shared
   screen/label vocabulary (`src/modules/experience/ui/scholar-os/**`).
-- The composition root: `app/(okhor)/scholar-os/layout.tsx` (session + preferences + unread count +
+- The composition root: `app/(staff)/scholar-os/layout.tsx` (session + preferences + unread count +
   copy) and `scholar-os-copy.ts` (the screen → key/href mapping declared once).
 - Six routes plus an interim screen placeholder, and a `/scholar-os` → analytics redirect.
 - The `shell.scholarOs.*` copy in both catalogs (`messages/en/core.ts`, `messages/bn/core.ts`).
@@ -81,7 +81,7 @@ Acceptance criteria:
   `ScholarOsScreenPlaceholder`, which states the screen is queued for porting. The real screens land
   one slice at a time (a later slice starts with `LandingScreen`).
 - **A live light theme is still deferred.** The settings slice records light rendering as deferred
-  (settings-slice.md §4). Concretely, `app/(okhor)/layout.tsx` hardcodes `dark` on its wrapper and
+  (settings-slice.md §4). Concretely, `app/(site)/[locale]/layout.tsx` hardcodes `dark` on its wrapper and
   `theme.css` pins `html:has(.okhor-shell)` to a dark canvas, so the shell's theme toggle
   **persists** the member's choice (`PATCH /api/settings`) but the page does not visibly lighten
   yet. The shell resolves `ArchiveTheme`'s `"system"` to `"dark"` at the composition root.
@@ -117,7 +117,7 @@ Two layers, both existing patterns:
 
 - **Edge gate.** `middleware.ts` gains `/scholar-os/:path*`, so an unauthenticated request is
   redirected to `/auth?next=<path>` before the route renders.
-- **Server gate.** `app/(okhor)/scholar-os/layout.tsx` resolves the viewer via `getSettingsViewer()`
+- **Server gate.** `app/(staff)/scholar-os/layout.tsx` resolves the viewer via `getSettingsViewer()`
   and redirects to `/auth?next=%2Fscholar-os` when there is none. This is defence in depth and the
   source of the member scope; it is not a security boundary (§8 of
   [server-vs-client-components.md](server-vs-client-components.md)).
@@ -126,7 +126,7 @@ Two layers, both existing patterns:
 
 - **Chrome** lives in `src/modules/experience/ui/scholar-os/**` — a `ui` slice inside the existing
   `experience` module (which already owns the legacy chrome in `ui.tsx`), respecting `ADR-001`.
-- **Composition root** lives in `app/(okhor)/scholar-os/**` — `app/**` is the only composition root,
+- **Composition root** lives in `app/(staff)/scholar-os/**` — `app/**` is the only composition root,
   so the session, preferences, unread count, and locale are resolved there and only plain values
   reach the island (`ADR-002`).
 - The layout imports across module *application* seams only: `identity` (via `app/settings-session`),
@@ -170,7 +170,7 @@ The full gate (the Definition of Done):
 
 ## 12. Risks and Mitigations
 
-- **The dark theme is forced at two levels.** `app/(okhor)/layout.tsx` sets `dark` on its wrapper and
+- **The dark theme is forced at two levels.** `app/(site)/[locale]/layout.tsx` sets `dark` on its wrapper and
   the shell sets it on its own root; `theme.css` pins the html canvas dark. The toggle therefore
   cannot visibly lighten the page yet. Mitigation: it is an explicit, documented deferral
   (§4.1), consistent with `settings-slice.md` §4. Enabling light rendering is a follow-up that must
@@ -208,7 +208,7 @@ The full gate (the Definition of Done):
 ### 13.2 Open questions (flagged, not asserted)
 
 - **When does light rendering land?** Enabling it requires removing the hardcoded `dark` from
-  `app/(okhor)/layout.tsx` and revisiting the `html:has(.okhor-shell)` rule in `theme.css` together.
+  `app/(site)/[locale]/layout.tsx` and revisiting the `html:has(.okhor-shell)` rule in `theme.css` together.
   Deferred, as `settings-slice.md` §4 already records.
 - **`design-screens/`.** A `design-screens/` directory sits untracked and is not gitignored; whether
   to commit or ignore it is undecided and unrelated to this slice.
@@ -221,14 +221,14 @@ The full gate (the Definition of Done):
       architecture index).
 - [x] Observability is adequate (no new runtime path beyond the existing `PATCH /api/settings`;
       the shell logs a failed theme write).
-- [x] Rollout and rollback are understood (additive, scoped to `app/(okhor)`; revert removes it).
+- [x] Rollout and rollback are understood (additive, scoped to `app/(staff)`; revert removes it).
 - [x] No critical open review concerns remain.
 
 ## 15. Recommended Implementation Order
 
 1. Port the chrome into `src/modules/experience/ui/scholar-os/**` with verbatim class strings.
 2. Add the 39 `shell.scholarOs.*` keys to both catalogs (the English catalog derives `MessageKey`).
-3. Composite the shell in `app/(okhor)/scholar-os/layout.tsx`; declare the screen map once in
+3. Composite the shell in `app/(staff)/scholar-os/layout.tsx`; declare the screen map once in
    `scholar-os-copy.ts`.
 4. Add the six routes, the interim placeholder, and the `/scholar-os` → analytics redirect.
 5. Gate `/scholar-os/:path*` in `middleware.ts`; delete the throwaway `/foundation` route.

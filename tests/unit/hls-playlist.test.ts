@@ -1,4 +1,4 @@
-import { rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
+import { filterHlsVariants, rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
 
 const sign = async (key: string) => `https://cdn.test/${key}?sig=abc`;
 
@@ -85,5 +85,34 @@ describe("rewriteHlsPlaylist", () => {
 
     expect(dropped).toHaveLength(2);
     expect(kept).toBe(0);
+  });
+});
+
+const MASTER_FULL = [
+  "#EXTM3U",
+  "#EXT-X-STREAM-INF:BANDWIDTH=700000,RESOLUTION=640x360",
+  "360p/index.m3u8",
+  "#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720",
+  "720p/index.m3u8",
+  "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080",
+  "1080p/index.m3u8",
+  "",
+].join("\n");
+
+describe("filterHlsVariants", () => {
+  it("withholds the variants taller than the cap and keeps the rest", () => {
+    const { playlist, removed } = filterHlsVariants(MASTER_FULL, 720);
+
+    expect(playlist).toContain("RESOLUTION=640x360");
+    expect(playlist).toContain("RESOLUTION=1280x720");
+    expect(playlist).not.toContain("RESOLUTION=1920x1080");
+    expect(playlist).not.toContain("1080p/index.m3u8");
+    expect(removed).toEqual(["1080p/index.m3u8"]);
+  });
+
+  it("keeps a variant whose resolution cannot be read", () => {
+    const playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\n1080p/index.m3u8\n";
+
+    expect(filterHlsVariants(playlist, 720).removed).toEqual([]);
   });
 });
