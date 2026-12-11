@@ -71,8 +71,8 @@ describe("failure surfaces", () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   });
 
-  it("renders the shell not-found in English by default", async () => {
-    await renderServer(OkhorNotFound());
+  it("renders the shell not-found in English through the boundary fallback", () => {
+    render(<OkhorNotFound />);
 
     expect(
       screen.getByRole("heading", { name: t("en", "failure.notFound.title") }),
@@ -83,10 +83,12 @@ describe("failure surfaces", () => {
     );
   });
 
-  it("renders the shell not-found in Bangla for the bn locale", async () => {
-    cookieState.locale = "bn";
-
-    await renderServer(OkhorNotFound());
+  it("renders the shell not-found in Bangla when the layout provides the copy", () => {
+    render(
+      <FailureCopyProvider copy={copyFor("bn")}>
+        <OkhorNotFound />
+      </FailureCopyProvider>,
+    );
 
     expect(
       screen.getByRole("heading", { name: t("bn", "failure.notFound.title") }),
