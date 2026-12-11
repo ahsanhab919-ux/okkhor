@@ -444,6 +444,30 @@ the membership gate, the playback-stream concurrency gate, and the R2-backed HLS
   plugin (not connected during this session); the HTTP-level checks above cover the auth + media spines
   without it.
 
+### 6.4 Full-surface QA seeding — every public table now carries data
+
+The demo/admin seeders covered the content + auth + membership spines, but **15 of the 46 `public`
+tables were still empty** (surfaced by `qa-table-counts.cjs`). An idempotent scratch seeder
+(`qa-seed-extra.cjs`, run via `doppler run --project okkhor --config stg`) populated all of them so
+the remaining admin/member surfaces are exercisable:
+
+| Table | Rows added | Notes |
+|-------|-----------|-------|
+| `media_batches` / `media_assets` / `media_transcode_jobs` | 2 / 4 / 2 | includes the `media_assets_batch_id_fkey` chain |
+| `community_reports` | 3 | open + resolved, targeting existing threads/replies |
+| `community_thread_saves` | 4 | across demo learner + admin |
+| `curriculum_units` | 3 | published / in_review / draft |
+| `feedback_submissions` | 3 | accessibility / content / billing |
+| `payout_requests` | 3 | pending / approved / rejected (scholar → admin decision) |
+| `operational_calendar_events` / `_actions` | 3 / 2 | event + confirmation trail |
+| `qoe_sessions` / `qoe_rollup_minute` / `qoe_rollup_hour` | 5 / 6 / 3 | both `hls` and `stream` lanes (incl. a lane_mismatch) |
+| `scholar_waitlist` | 3 | waitlist queue |
+| `video_productions` | 3 | published / in_production / draft |
+
+**Result: `EMPTY (0)` — all 46 `public` tables are non-empty.** Re-running the seeder is a no-op for
+the fixed-id rows (verified: second run inserted only the time-bucketed `qoe_rollup_*` rows, whose
+`bucket_start` is wall-clock relative).
+
 > All seeding/verification writes targeted **QA only** (Doppler `stg`) — no production mutation.
 > Scratch tooling lives outside the repo in `c:\Users\USER\.cf-audit-scratch`.
 
