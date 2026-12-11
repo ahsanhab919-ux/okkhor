@@ -103,12 +103,24 @@ credentials live in **Doppler**, not the local env — `okkhor/dev` holds `CLOUD
 command runs through `doppler run`, which supplies the `CLOUDFLARE_API_TOKEN` both CLIs read:
 
 ```powershell
+# From the repo root — the cf commands run inside workers/page-edge via `npm --prefix`.
+npm run edge:dev              # cf dev (local Worker)
+npm run edge:build            # cf build
+npm run edge:typecheck        # tsc --noEmit for the Worker
+npm run edge:deploy:qa        # doppler dev -> cf deploy --mode qa   (QA routes only)
+npm run edge:deploy:prod      # doppler dev -> cf deploy            (production routes)
+npm run edge:status           # wrangler deployments status --name okkhor-page-edge
+
+# Equivalent raw form (what the aliases expand to):
 cd workers/page-edge
-# deploy the fixed Worker; no --mode is production, --mode qa is the QA deployment
 doppler run --project okkhor --config dev -- npx cf deploy [--mode qa]
 # purge a host's front-layer copies (prefix purge; "-z okkhor.io" resolves the zone)
 doppler run --project okkhor --config dev -- npx cf cache purge -z okkhor.io --force --body '{"prefixes":["qa.okkhor.io/"]}'
 ```
+
+The `cf` CLI (`workers/page-edge` devDependency) needs a one-time login before a local `cf dev` or
+`cf deploy` outside Doppler: `doppler run --project okkhor --config dev -- npx cf login` (or
+`wrangler login`), since the token lives in Doppler rather than the local env.
 
 `cf whoami` and `wrangler deployments status --name okkhor-page-edge[-qa]` confirm the auth and the
 live version. `caches.default` entries cannot be purged through the API; an entry written before the
