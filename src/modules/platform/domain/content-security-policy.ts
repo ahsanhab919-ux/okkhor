@@ -75,9 +75,17 @@ export function resolveStreamCspOrigins(): string[] {
   ];
 }
 
-/** The full policy literal for one request, single-spaced and nonce-bound (SP4 §6.2). */
-export function buildContentSecurityPolicy(nonce: string): string {
-  const origins = resolveCspOrigins();
+/**
+ * The full policy literal for one request, single-spaced and nonce-bound (SP4 §6.2).
+ *
+ * `origins` is a parameter because the edge Worker has no `process.env`: it supplies the origins from
+ * its bindings while the origin takes the default, so both emit the same literal from this one
+ * function (`cacheable-public-surface.md` §7.3). The default keeps every existing caller unchanged.
+ */
+export function buildContentSecurityPolicy(
+  nonce: string,
+  origins: readonly string[] = resolveCspOrigins(),
+): string {
   const streamOrigins = resolveStreamCspOrigins();
   const originSuffix = origins.length > 0 ? ` ${origins.join(" ")}` : "";
   const streamSuffix = streamOrigins.length > 0 ? ` ${streamOrigins.join(" ")}` : "";

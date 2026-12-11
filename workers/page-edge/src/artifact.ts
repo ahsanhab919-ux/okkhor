@@ -1,0 +1,32 @@
+import type { CacheLane } from "@platform/cache-status";
+import { deliveryObjectKey } from "@platform/edge-delivery";
+import { edgeCacheControl } from "@platform/edge-ttl";
+import { surrogateKeysForPath } from "@platform/surrogate-keys-for-path";
+
+/**
+ * The R2 delivery read (`cacheable-public-surface.md` §6.1). The bytes are Next's own ISR output,
+ * relocated, so the Worker streams them rather than rendering. `Cache-Control` is the §6 per-lane
+ * TTL; `Vary` is limited to encoding (§4.1); the surrogate keys are stamped for §9 observability and
+ * for Phase 5's reverse index.
+ */
+export function artifactKey(pagePathname: string): string {
+  return deliveryObjectKey(pagePathname);
+}
+
+export function artifactResponse(
+  object: R2ObjectBody,
+  lane: CacheLane,
+  pagePathname: string,
+  request: Request,
+): Response {
+  const headers = new Headers();
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  const cacheControl = edgeCacheControl(lane);
+  if (cacheControl) headers.set("Cache-Control", cacheControl);
+  headers.set("Vary", "Accept-Encoding");
+  headers.set("ETag", object.httpEtag);
+  headers.set("Surrogate-Key", surrogateKeysForPath(pagePathname).join(" "));
+  headers.set("X-Content-Type-Options", "nosniff");
+
+  return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+}
