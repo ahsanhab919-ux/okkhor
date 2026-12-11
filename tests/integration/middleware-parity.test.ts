@@ -25,7 +25,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
   };
 });
 
-import { middleware } from "@/middleware";
+import { config, middleware } from "@/middleware";
 
 function authed(url: string, headers: Record<string, string> = {}): NextRequest {
   const request = new NextRequest(url, { headers });
@@ -127,5 +127,25 @@ describe("edge pipeline parity matrix", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: { code: "CSRF_FORBIDDEN" } });
+  });
+});
+
+// The bundled launch media (the seed episode's MP4 and its VTT captions, plus the sign-in sonic
+// sting audio) ships under `public/`, so it must bypass the edge pipeline entirely — otherwise
+// `localeRewriteFilter` rewrites `/media/x.mp4` to `/en/media/x.mp4` and the asset 404s.
+describe("static asset passthrough", () => {
+  const matcher = new RegExp(config.matcher[0]);
+
+  it.each([".mp4", ".vtt", ".srt", ".wav", ".m4a"])(
+    "excludes %s assets from the edge pipeline",
+    (extension) => {
+      expect(matcher.test(`/media/clip${extension}`)).toBe(false);
+      expect(matcher.test(`/captions/track${extension}`)).toBe(false);
+    },
+  );
+
+  it("still matches a localizable public page", () => {
+    expect(matcher.test("/en/archive")).toBe(true);
+    expect(matcher.test("/archive")).toBe(true);
   });
 });

@@ -1018,6 +1018,12 @@ cache key, `s-maxage` plus `stale-while-revalidate`, `Vary` limited to encoding,
 on publish/unpublish — with an explicit confirmation that no private prefix matches a rule. Per the
 scoping decision, the rules live in the repo as a document **and** as a runbook procedure.
 
+**Delivered scope (2026-12-11):** the Cloudflare-layer *custom cache key* shown in Step 1 is
+Enterprise-only — a Pro/Free zone rejects it with `400` *"not entitled to use the custom cache key
+override"*. The normalized key is therefore enforced by the page-edge Worker (`normalizeCacheKey` →
+`caches.default`), and the applied zone rules are the host-scoped subset (private-prefix `cache: false`
+bypass + parameter-order normalization). See ADR-012's Phase 4 cache-key-scope addendum.
+
 ### Files
 
 - Create `infrastructure/cloudflare/cache-rules.json`
@@ -1048,6 +1054,11 @@ path is ever cacheable. Tiered Cache is a zone-level switch recorded here as a d
   ]
 }
 ```
+
+> **As-delivered:** `cacheKey.query.include` is Enterprise-only, so it is **not** set on the live zone
+> (the Worker computes the normalized key instead). The live document holds two host-scoped rules: the
+> private-prefix `cache: false` bypass and a `cache: true` public rule whose only cache-key setting is
+> `ignore_query_strings_order`. See [`cache-rules.json`](../../infrastructure/cloudflare/cache-rules.json).
 
 ### Step 2: the runbook procedure
 

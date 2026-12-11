@@ -69,6 +69,11 @@ becomes an edit to one map, not an edit at every call site.
 - Tracking noise (`utm_*`, `fbclid`, `gclid`, `ref`, `_gl`) is stripped in the edge Worker *before*
   keying, so a shared link carrying a tracking tail is a hit rather than a miss.
 - Case, trailing slash, and parameter order are canonicalized so one resource has one key.
+- The key is enforced by the **page-edge Worker** (`normalizeCacheKey` → `caches.default`), not by a
+  Cloudflare cache rule: a zone-level *custom cache key* is Enterprise-only. On a Pro/Free zone the
+  Cloudflare-layer rules are limited to a private-prefix bypass and parameter-order normalization; the
+  Worker supplies the allowlist and tracking-noise stripping (ADR-012, Phase 4 cache-key-scope
+  addendum).
 
 ### 4.2 Surrogate keys
 

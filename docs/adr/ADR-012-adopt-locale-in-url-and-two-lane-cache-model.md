@@ -120,9 +120,20 @@ delivery layer (Phase 4) are both live, so `cacheable-public-surface.md` §11 ro
 the anonymous public surface is served from the edge out of an R2 artifact, and the Worker's
 fail-open branch keeps origin as the answer for anything it does not cache. The rendering gate is
 **enforcing** as of this phase, so `npm run render:check` fails a Lane A or B route that reads a
-request-time primitive. The row-4 graduation evidence — the §9 load test and the fail-open drill — is
-produced by [load-test-edge.mjs](../../scripts/load-test-edge.mjs); the metrics it checks are listed
-under [Validation and Success Metrics](#validation-and-success-metrics).
+request-time primitive. The row-4 graduation evidence is the §9 load test (delegated to
+[load-test-edge.mjs](../../scripts/load-test-edge.mjs)) plus the fail-open drill, both run in one pass
+by [scripts/qa-edge.mjs](../../scripts/qa-edge.mjs) and recorded green (34/34 gates) in
+[edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json); the metrics it checks are listed under
+[Validation and Success Metrics](#validation-and-success-metrics).
+
+**Addendum (2026-12-11, Phase 4 — cache-key scope):** The §4.1 normalized cache key exists **only in
+the Worker**, not as a Cloudflare-layer rule. A Cloudflare custom cache key (the query-string
+allowlist) is Enterprise-only — a Pro/Free zone rejects it with `400` *"not entitled to use the custom
+cache key override"* — so the loader computes the key itself in `edge-cache-key.ts` and caches under
+`caches.default`. The zone's Cloudflare-layer rules are therefore a host-scoped subset (a private-prefix
+`cache: false` bypass plus parameter-order normalization); live verification shows the Worker runs on
+every request (a fresh CSP nonce each time) and serves Lane A/B from its own cache, with `/account` and
+`/topics/community` never cached. No Enterprise plan is required to operate this surface.
 
 ### Route classification (verified 2026-12-09)
 
@@ -384,7 +395,10 @@ a later phase introduces.
    `edge-ttl.ts` (`LANE_EDGE_TTL`) that the origin, the custom cache handler, and the edge Worker all
    read — one source, so the TTL cannot diverge. The normalized cache key (`edge-cache-key.ts`) drops
    tracking parameters and keeps only the allowlisted facets; no `/account/**`, `/scholar-os/**`,
-   `/admin-console/**`, or write path matches a rule.
+   `/admin-console/**`, or write path matches a rule. **Scope:** the Cloudflare-layer custom cache key
+   is Enterprise-only, so the normalized key is enforced by the Worker (`caches.default`), not a zone
+   rule; the applied zone rules are the host-scoped private-prefix bypass and parameter-order
+   normalization (see the Phase 4 cache-key-scope addendum above).
 7. **Phase 4 — Finishing the surface and the documentation.** ✅ **Complete (2026-12-11).** The
    statically authored content pages are fully static, and the living docs are updated:
    [bangla-localization-slice.md](../architecture/bangla-localization-slice.md) §13.4 (O1 — the
@@ -392,7 +406,11 @@ a later phase introduces.
    [server-vs-client-components.md](../architecture/server-vs-client-components.md) §9 (the lane
    column in the route-placement checklist). The delivery half of this phase — the
    [workers/page-edge/](../../workers/page-edge/) Worker serving the R2 artifact with a fail-open
-   origin branch — shipped alongside; its graduation evidence is the load test below.
+   origin branch — shipped alongside; its **row-4 graduation evidence is met** (2026-12-11) by the §9
+   load test *and* the fail-open drill, both run in one pass by
+   [scripts/qa-edge.mjs](../../scripts/qa-edge.mjs) and recorded in
+   [edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json) (see
+   [Validation and Success Metrics](#validation-and-success-metrics)).
 
 No feature flag is required for Phases 1 and 2: they are structural and land behind the full quality
 gate, and Phase 1 is behaviour-neutral by construction. Phase 3 is a reversible CDN configuration
@@ -419,13 +437,18 @@ change and is the only phase that should be rolled out behind a toggle if traffi
   anonymous catalogue hit fall to zero on a cache hit.
 - `npm run ci` (lint, typecheck, `test:ci`, build, `docs:check`) exits 0, and no existing integration or
   unit suite regresses.
-- **Phase-4 graduation evidence.** `node scripts/load-test-edge.mjs --target <qa-url> --duration 60`
-  drives the locale-prefixed public surface, records the §9 SLIs (edge hit ratio by lane and prefix,
-  TTFB p50/p95, origin request rate) and prints the §9 SLO checks — including *"Lane A and B hit ratio
-  at least 95%"* — compared against the Phase 0 baseline in
+- **Phase-4 graduation evidence.** ✅ **Met (2026-12-11).** `node scripts/load-test-edge.mjs --target
+  <qa-url> --duration 60` drives the locale-prefixed public surface, records the §9 SLIs (edge hit
+  ratio by lane and prefix, TTFB p50/p95, origin request rate) and prints the §9 SLO checks — including
+  *"Lane A and B hit ratio at least 95%"* — compared against the Phase 0 baseline in
   [cache-baseline-2026-12-09.json](../archive/cache-baseline-2026-12-09.json). The companion
   **fail-open drill** is §11 row 4's second exit: remove the Worker route, `curl -I` a Lane A route,
-  and confirm origin still serves it 200 — the site stays up with the Worker gone.
+  and confirm origin still serves it 200 — the site stays up with the Worker gone. Both exits run in
+  one pass by [scripts/qa-edge.mjs](../../scripts/qa-edge.mjs); the green run is recorded in
+  [edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json) — Lane A/B load SLO **100.0%**
+  (`slo:lane-ab-hit-ratio`), the route-removal drill served by origin (`x-ok-cache: A; MISS`) with the
+  Worker route detached and then restored (`drill:route-removal`), and the artifact-fault drill falling
+  open to origin and restored (`drill:artifact-fault`) — **34/34 gates passed, 0 failed**.
 
 ## Rollback or Exit Strategy
 

@@ -98,6 +98,14 @@ const nextConfig: NextConfig = {
       { source: "/notifications", destination: "/account/notifications", permanent: true },
     ];
   },
+  // The JWKS route lives at `/well-known/jwks.json` because Next does not route dot-prefixed
+  // folders (`app/well-known/jwks.json/route.ts`). The canonical RFC 8615 path is
+  // `/.well-known/jwks.json`, so expose the route there with a rewrite. Both prefixes are marked
+  // non-localized in the lane manifest, so the edge's locale filter leaves the request path alone and
+  // this rewrite is what the origin sees.
+  async rewrites() {
+    return [{ source: "/.well-known/jwks.json", destination: "/well-known/jwks.json" }];
+  },
 };
 
 export default nextConfig;

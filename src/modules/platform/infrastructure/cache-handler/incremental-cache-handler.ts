@@ -1,3 +1,5 @@
+import { deserialize, serialize } from "node:v8";
+
 import type { IncrementalCacheValue } from "next/dist/server/response-cache/types";
 
 import { deliveryObjectKey, pagePathnameFromCacheKey } from "@/src/modules/platform/domain/edge-delivery";
@@ -26,6 +28,12 @@ import { createCacheTagStore } from "./redis-cache-store";
  *   values carry `tags` on the value.
  * - `revalidateTag(tags)` is forwarded an **array** of tags, and the request-scoped lifecycle hook
  *   is `resetRequestCache()`, not `reset()`.
+ * - The stored entry is `v8.serialize`d, not JSON. Next's `IncrementalCacheValue` carries binary —
+ *   `rscData`/`body`/`buffer` Buffers and a `segmentData` `Map` — which `JSON.stringify` destroys
+ *   (a `Buffer` becomes a plain object, a `Map` becomes `{}`). Losing `rscData` made a cached page
+ *   500 when served to an RSC request (`TypeError: a.pipeTo is not a function`). `v8` round-trips
+ *   both exactly, and a decode failure reports a miss (fail-open), so the format change is safe
+ *   across a rolling deploy.
  */
 const NEXT_CACHE_TAGS_HEADER = "x-next-cache-tags";
 
@@ -75,7 +83,9 @@ export default class IncrementalCacheHandler {
         return null;
       }
 
-      const entry = JSON.parse(new TextDecoder().decode(blob.bytes)) as StoredEntry;
+      // `v8.deserialize` restores the binary fields (`rscData`/`segmentData`/`body`/`buffer`) a JSON
+      // round-trip would corrupt; foreign or legacy bytes throw, and the catch reports a miss.
+      const entry = deserialize(blob.bytes) as StoredEntry;
       if (!entry || typeof entry.lastModified !== "number") {
         return null;
       }
@@ -94,8 +104,8 @@ export default class IncrementalCacheHandler {
 
     try {
       const lastModified = Date.now();
-      const bytes = new TextEncoder().encode(JSON.stringify({ value: data, lastModified } satisfies StoredEntry));
-      await blobStore.put(cacheKey, bytes, "application/json");
+      const bytes = serialize({ value: data, lastModified } satisfies StoredEntry);
+      await blobStore.put(cacheKey, bytes, "application/octet-stream");
 
       const tags = tagsFromValue(data);
       await tagStore.setMetadata(cacheKey, { lastModified, tags });

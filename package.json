@@ -22,7 +22,7 @@
     "supabase:stop": "npx supabase stop",
     "db:migrate": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs",
     "db:migrate:doppler": "doppler run -- node ./scripts/db-migrate.mjs",
-    "db:migrate:dry": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs --dry-run",
+    "db:migrate:dry": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs push --dry-run",
     "db:migrate:list": "node --env-file-if-exists=.env.local ./scripts/db-migrate.mjs list",
     "db:migrate:create": "supabase migration new",
     "db:role:local": "node --env-file-if-exists=.env.local ./scripts/setup-local-app-role.mjs",
@@ -36,7 +36,23 @@
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run render:check && npm run docs:check",
     "docs:check": "node scripts/check-docs.mjs",
     "env:check": "node scripts/check-env-parity.mjs",
-    "render:check": "node scripts/check-rendering.mjs"
+    "render:check": "node scripts/check-rendering.mjs",
+    "qa:edge": "node scripts/qa-edge.mjs",
+    "qa:bootstrap": "npm run qa:seed:admin && npm run qa:seed:demo && npm run qa:seed:extra && npm run qa:memberships",
+    "qa:seed:admin": "doppler run --project okkhor --config stg -- node --import tsx ./scripts/bootstrap-admin.ts",
+    "qa:seed:demo": "doppler run --project okkhor --config stg -- node --import tsx ./scripts/seed-demo.ts",
+    "qa:seed:extra": "doppler run --project okkhor --config stg -- node ./scripts/qa/seed-extra.mjs",
+    "qa:memberships": "doppler run --project okkhor --config stg -- node ./scripts/qa/grant-memberships.mjs",
+    "qa:trust-device": "doppler run --project okkhor --config stg -- node ./scripts/qa/trust-device.mjs",
+    "qa:reset-totp": "doppler run --project okkhor --config stg -- node ./scripts/qa/reset-admin-totp.mjs",
+    "qa:counts": "doppler run --project okkhor --config stg -- node ./scripts/qa/table-counts.mjs",
+    "qa:verify": "doppler run --project okkhor --config stg -- node ./scripts/qa/verify-flows.mjs",
+    "edge:dev": "npm --prefix workers/page-edge run dev",
+    "edge:build": "npm --prefix workers/page-edge run build",
+    "edge:typecheck": "npm --prefix workers/page-edge run typecheck",
+    "edge:deploy:qa": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy -- --mode qa",
+    "edge:deploy:prod": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy",
+    "edge:status": "wrangler deployments status --name okkhor-page-edge"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -72,5 +88,6 @@
     "postcss": "^8.5.34",
     "brace-expansion": "^5.1.0",
     "tinypool": "^2.2.0"
-  }
+  },
+  "allowScripts": {}
 }

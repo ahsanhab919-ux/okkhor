@@ -344,6 +344,11 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - the Cloudflare account id that scopes the Stream API
 
+### `CLOUDFLARE_ZONE_ID`
+
+- the Cloudflare zone id for `okkhor.io`; the `cf` CLI and the Rulesets API read it to scope the
+  zone-level Cache Rules commands; distinct from `CLOUDFLARE_ACCOUNT_ID`, which scopes the Stream API
+
 ### `CLOUDFLARE_STREAM_API_TOKEN`
 
 - the server-side Stream API token (upload + read); never shipped to the browser

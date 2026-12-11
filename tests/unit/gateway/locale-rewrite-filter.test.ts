@@ -58,6 +58,10 @@ describe("localeRewriteFilter", () => {
     ["/scholar-os/analytics"],
     ["/studio/new"],
     ["/admin/content"],
+    ["/sitemap.xml"],
+    ["/manifest.webmanifest"],
+    ["/well-known/jwks.json"],
+    ["/.well-known/jwks.json"],
   ])("leaves the non-localized path %s untouched", async (pathname) => {
     const ctx = makeContext(pathname);
     await runEdgePipeline(ctx, [localeRewriteFilter]);

@@ -1,11 +1,21 @@
 {
+  "_comment": "Reconciled 2026-12-11 to match the live zone. The §4.1 normalized cache key — a query-string allowlist of tag/discipline/cursor/level — requires a Cloudflare custom cache key, which is Enterprise-only: a Pro/Free zone rejects it with 400 'not entitled to use the custom cache key override'. The normalized key is therefore NOT configured here; the page-edge Worker computes it itself (edge-cache-key.ts: strips utm_*, allowlists facets, canonicalizes case/slash/order) and caches under caches.default. CRITICAL: caches.default and the zone cache are ONE URL-keyed store, and a fetch() subrequest is cached under the URL it was made with. §7.2 routes a session-cookie or RSC request to the application, so such a request must never fill — or read back — the shared cache: without the personalized bypass below, a cached anonymous artifact is served to a cookie/RSC request (and an origin response is read back as an artifact HIT). Hence three page rules: a cache:false bypass for private prefixes (including the Worker's reserved /__edge-artifact artifact namespace), a cache:false bypass for every personalized request (Cookie / RSC / Accept: text/x-component), and a cache:true public rule with parameter-order normalization. The pre-existing media rule is separate and unchanged. See docs/runbooks/edge-cache-rules.md.",
   "tieredCache": "smart",
   "rules": [
     {
-      "description": "Cache the public localized surface under the §4.1 normalized key",
-      "expression": "(http.request.method eq \"GET\" or http.request.method eq \"HEAD\") and not (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\"))",
-      "cacheKey": { "query": { "include": ["tag", "discipline", "cursor", "level"] } },
-      "vary": ["Accept-Encoding"]
+      "description": "Never cache private paths on the page surface",
+      "expression": "(http.host in {\"okkhor.io\" \"www.okkhor.io\" \"qa.okkhor.io\"}) and (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\") or starts_with(http.request.uri.path, \"/__edge-artifact/\"))",
+      "action_parameters": { "cache": false }
+    },
+    {
+      "description": "Never cache a personalized request (§7.2): a session-cookie or RSC request is answered by the application. Filling or reading the shared, URL-keyed edge cache with it would serve one variant to another.",
+      "expression": "(http.host in {\"okkhor.io\" \"www.okkhor.io\" \"qa.okkhor.io\"}) and (http.request.headers[\"cookie\"][0] ne \"\" or http.request.headers[\"rsc\"][0] eq \"1\" or http.request.headers[\"accept\"][0] contains \"text/x-component\")",
+      "action_parameters": { "cache": false }
+    },
+    {
+      "description": "Cache the public localized surface (Pro subset of §4.1: sorted query string) — the normalized key needs Enterprise. Excludes the reserved artifact namespace, the member topics route, and the non-anonymous variants (§7.2).",
+      "expression": "(http.host in {\"okkhor.io\" \"www.okkhor.io\" \"qa.okkhor.io\"}) and (http.request.method eq \"GET\" or http.request.method eq \"HEAD\") and not (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\") or starts_with(http.request.uri.path, \"/__edge-artifact/\")) and not (http.request.uri.path eq \"/topics/community\") and not (http.request.headers[\"rsc\"][0] eq \"1\") and not (http.request.headers[\"accept\"][0] contains \"text/x-component\") and http.request.headers[\"cookie\"][0] eq \"\"",
+      "action_parameters": { "cache": true, "cache_key": { "ignore_query_strings_order": true } }
     }
   ]
 }

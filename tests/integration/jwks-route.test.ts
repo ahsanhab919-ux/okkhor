@@ -34,3 +34,23 @@ describe("GET /well-known/jwks.json", () => {
     expect(body.keys[0]).not.toHaveProperty("d");
   });
 });
+
+describe("GET /well-known/jwks.json (symmetric HS256 deployment)", () => {
+  beforeEach(() => {
+    // The default deployment signs with the symmetric HS256 secret, so there is no EdDSA public key —
+    // and the route must not 500 on its absence (it published an empty set instead).
+    vi.stubEnv("AUTH_JWT_ALG", "");
+    vi.stubEnv("AUTH_JWT_PUBLIC_KEY", "");
+  });
+
+  it("serves an empty key set rather than failing when no asymmetric key is configured", async () => {
+    const { GET } = await import("@/app/well-known/jwks.json/route");
+
+    const response = await GET();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("max-age");
+    expect(body.keys).toEqual([]);
+  });
+});
