@@ -3,10 +3,10 @@
 //
 // One re-runnable pass over the cacheable public surface: the lane matrix, the R2 artifact HIT/MISS
 // transition, cache-key normalization, personalization routing and the cache-safety boundary, the
-// private/no-store and leak assertions, the HEAD-poisoning regression, per-request nonce freshness,
-// the locale-root and on-demand ISR registry, the fail-open drill (QA only), the delegated Phase-4
-// load test and its SLO, and a read-only production spot-check. It writes a JSON report under
-// docs/archive/ and exits non-zero if any gate failed.
+// cache-variant isolation gate (§7.2), the private/no-store and leak assertions, the HEAD-poisoning
+// regression, per-request nonce freshness, the locale-root and on-demand ISR registry, the fail-open
+// drill (QA only), the delegated Phase-4 load test and its SLO, and a read-only production
+// spot-check. It writes a JSON report under docs/archive/ and exits non-zero if any gate failed.
 //
 // Usage:
 //   node scripts/qa-edge.mjs --target https://qa.okkhor.io [--prod-spotcheck https://okkhor.io]
@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { CACHE_STATUS_HEADER, parseCacheStatus } from "../src/modules/platform/domain/cache-status.ts";
+import { SESSION_COOKIE_NAME } from "../src/modules/platform/domain/session-cookie.ts";
 
 const SLO_LANE_AB_HIT_RATIO = 0.95;
 
@@ -339,6 +340,66 @@ async function runNonceFreshness(base) {
   });
 }
 
+// --- §7.2 cache-variant isolation -------------------------------------------
+// The Cache API (`caches.default`) and the zone cache are one URL-keyed store, and the `cache:true`
+// zone rule fills it from any cacheable `fetch()`. Before the Worker namespaced its artifact under
+// the reserved `/__edge-artifact` segment, a session-cookie or RSC request `decide()` routed to
+// origin was served the anonymous artifact from its own `fetch()`, and an origin response could be
+// read back as an artifact HIT (`docs/runbooks/edge-cache-rules.md`). §7.2 is explicit: those
+// variants are answered by the application and must never enter — or be served from — the shared
+// cache. The artifact is the only branch that emits a cacheable `s-maxage` (`edge-ttl.ts`); a routed
+// variant must instead be `private, no-store`. (The `x-ok-cache` header is stamped by the app's own
+// `cache-status-filter` too, so it is not a discriminator here — `Cache-Control` alone is.)
+async function runCacheVariantIsolation(base) {
+  const route = "/en/scholars"; // lane A: an artifact route warm on every pass by this point
+  const anon = await get(base, route);
+  const anonIsArtifact = /s-maxage/.test(anon.cacheControl) && publicCacheable(anon.cacheControl);
+  // A §7.2 variant is answered by the app: `private, no-store` — never a public, s-maxage object.
+  const routedToApp = (res) => /no-store/.test(res.cacheControl) && !publicCacheable(res.cacheControl);
+
+  const cookie = await get(base, route, {
+    headers: { "user-agent": "okkhor-qa-edge", cookie: `${SESSION_COOKIE_NAME}=qa-variant-probe` },
+  });
+  const rsc = await get(base, route, {
+    headers: { "user-agent": "okkhor-qa-edge", rsc: "1", accept: "text/x-component" },
+  });
+
+  check("variants:cookie-routed-not-artifact", {
+    route,
+    expected: "a session-cookie request is answered by the app (private, no-store), never the cached artifact",
+    observed: `${cookie.status}, ${cookie.cacheControl || "(no cache-control)"}`,
+    pass: anonIsArtifact && routedToApp(cookie),
+    evidence: { anonCacheControl: anon.cacheControl, cookieCacheControl: cookie.cacheControl },
+  });
+
+  check("variants:rsc-routed-not-artifact", {
+    route,
+    expected: "an RSC request is answered by the app (private, no-store), never the cached artifact",
+    observed: `${rsc.status}, ${rsc.cacheControl || "(no cache-control)"}`,
+    pass: anonIsArtifact && routedToApp(rsc),
+    evidence: { rscCacheControl: rsc.cacheControl },
+  });
+
+  // A document GET must never be answered with an RSC flight payload, whatever cookie it carries.
+  check("variants:document-never-flight-payload", {
+    route,
+    expected: "a document GET (even with a session cookie) never returns text/x-component",
+    observed: `${cookie.status}, content-type ${cookie.response?.headers.get("content-type") ?? "(none)"}`,
+    pass: !/text\/x-component/.test(cookie.response?.headers.get("content-type") ?? ""),
+  });
+
+  // The routed variants must not evict or overwrite the anonymous artifact in the shared store: a
+  // fresh anonymous request still lands on the artifact HIT (the store is partitioned, not shared).
+  const reanon = await get(base, route);
+  check("variants:anonymous-slot-intact", {
+    route,
+    expected: "cookie/RSC requests do not evict the anonymous artifact (still a HIT afterwards)",
+    observed: `${anon.cache?.status ?? anon.status} → ${reanon.cache?.status ?? reanon.status}`,
+    pass: anonIsArtifact && reanon.cache?.status === "HIT",
+    evidence: { anonCacheControl: anon.cacheControl, reanonCacheControl: reanon.cacheControl },
+  });
+}
+
 // --- §8 locale-root + on-demand ISR -----------------------------------------
 async function runLocaleRootAndIsr(base) {
   for (const path of ["/en", "/bn"]) {
@@ -581,6 +642,7 @@ await runArtifactHitMiss(args.target);
 await runNormalization(args.target);
 await runCacheSafety(args.target);
 await runPrivateAndLeak(args.target);
+await runCacheVariantIsolation(args.target);
 await runNonceFreshness(args.target);
 await runLocaleRootAndIsr(args.target);
 await runDrill(args.target);

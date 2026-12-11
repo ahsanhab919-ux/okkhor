@@ -1,8 +1,8 @@
 {
-  "capturedAt": "2026-12-11T10:19:31.648Z",
+  "capturedAt": "2026-12-11T13:44:32.987Z",
   "target": "https://qa.okkhor.io",
-  "prodSpotcheck": "https://okkhor.io",
-  "drill": true,
+  "prodSpotcheck": null,
+  "drill": false,
   "checks": [
     {
       "name": "lane:A:/en/scholars",
@@ -64,12 +64,12 @@
       "route": "/en/scholars",
       "lane": "A",
       "expected": "cacheable lane returns a non-empty 200",
-      "observed": "35055 bytes",
+      "observed": "45462 bytes",
       "pass": true,
       "evidence": {
-        "bytes": 35055,
+        "bytes": 45462,
         "cache": "A; HIT",
-        "age": "479"
+        "age": "63"
       }
     },
     {
@@ -77,12 +77,12 @@
       "route": "/en",
       "lane": "B",
       "expected": "cacheable lane returns a non-empty 200",
-      "observed": "71314 bytes",
+      "observed": "70346 bytes",
       "pass": true,
       "evidence": {
-        "bytes": 71314,
+        "bytes": 70346,
         "cache": "B; HIT",
-        "age": "479"
+        "age": "0"
       }
     },
     {
@@ -95,7 +95,7 @@
       "evidence": {
         "bytes": 52921,
         "cache": "B; HIT",
-        "age": "479"
+        "age": "0"
       }
     },
     {
@@ -103,10 +103,10 @@
       "route": "/en/learning",
       "lane": "C",
       "expected": "cacheable lane returns a non-empty 200",
-      "observed": "28517 bytes",
+      "observed": "28667 bytes",
       "pass": true,
       "evidence": {
-        "bytes": 28517,
+        "bytes": 28667,
         "cache": "C; HIT",
         "age": "0"
       }
@@ -116,10 +116,10 @@
       "route": "/en/learning?level=__qa_head_probe__",
       "lane": null,
       "expected": "a HEAD request never leaves a later GET with an empty body",
-      "observed": "GET 200, 28517 bytes after a HEAD",
+      "observed": "GET 200, 28667 bytes after a HEAD",
       "pass": true,
       "evidence": {
-        "bytes": 28517,
+        "bytes": 28667,
         "cache": "C; HIT"
       }
     },
@@ -164,7 +164,7 @@
       "route": "/en/content/demo",
       "lane": "B",
       "expected": "second request HIT",
-      "observed": "HIT → HIT",
+      "observed": "MISS → HIT",
       "pass": true,
       "evidence": {
         "firstStatus": 200,
@@ -176,7 +176,7 @@
       "route": "/en/u/demo",
       "lane": "B",
       "expected": "second request HIT",
-      "observed": "HIT → HIT",
+      "observed": "MISS → HIT",
       "pass": true,
       "evidence": {
         "firstStatus": 200,
@@ -196,13 +196,13 @@
     },
     {
       "name": "key:facet-allowlisted",
-      "route": "/en/learning?level=__qa_facet_1796984271023",
+      "route": "/en/learning?level=__qa_facet_1796996650676",
       "lane": null,
       "expected": "bare object is warm (HIT); its allowlisted facet is a distinct key (MISS), not the bare HIT",
       "observed": "bare HIT / faceted MISS",
       "pass": true,
       "evidence": {
-        "warmStatus": "MISS",
+        "warmStatus": "HIT",
         "bareLane": "C",
         "facetedLane": "C"
       }
@@ -227,8 +227,8 @@
       "pass": true,
       "evidence": {
         "bytes": [
-          71314,
-          71314
+          70346,
+          70346
         ]
       }
     },
@@ -264,6 +264,50 @@
       "evidence": null
     },
     {
+      "name": "variants:cookie-routed-not-artifact",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "a session-cookie request is answered by the app (private, no-store), never the cached artifact",
+      "observed": "200, private, no-store",
+      "pass": true,
+      "evidence": {
+        "anonCacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400",
+        "cookieCacheControl": "private, no-store"
+      }
+    },
+    {
+      "name": "variants:rsc-routed-not-artifact",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "an RSC request is answered by the app (private, no-store), never the cached artifact",
+      "observed": "200, private, no-store",
+      "pass": true,
+      "evidence": {
+        "rscCacheControl": "private, no-store"
+      }
+    },
+    {
+      "name": "variants:document-never-flight-payload",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "a document GET (even with a session cookie) never returns text/x-component",
+      "observed": "200, content-type text/html; charset=utf-8",
+      "pass": true,
+      "evidence": null
+    },
+    {
+      "name": "variants:anonymous-slot-intact",
+      "route": "/en/scholars",
+      "lane": null,
+      "expected": "cookie/RSC requests do not evict the anonymous artifact (still a HIT afterwards)",
+      "observed": "HIT → HIT",
+      "pass": true,
+      "evidence": {
+        "anonCacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400",
+        "reanonCacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
+      }
+    },
+    {
       "name": "nonce:fresh-per-request",
       "route": "/en",
       "lane": null,
@@ -294,33 +338,14 @@
       "evidence": null
     },
     {
-      "name": "drill:route-removal",
-      "route": "/en/scholars",
+      "name": "drill:fail-open",
+      "route": null,
       "lane": null,
-      "expected": "detached: 200 served by origin (not a Worker HIT); reattached: Worker HIT returns",
-      "observed": "warm=true detached=true originServed=true (A; MISS) restored=true",
+      "expected": "route-removal (9a) + artifact-fault (9b)",
+      "observed": "not requested",
       "pass": true,
       "evidence": {
-        "warm": true,
-        "detached": true,
-        "originOk": true,
-        "originHeader": "A; MISS",
-        "restored": true,
-        "routeId": "8e7b599f1c504dd280febe8876942d94"
-      }
-    },
-    {
-      "name": "drill:artifact-fault",
-      "route": "/en/scholars",
-      "lane": null,
-      "expected": "flag on: 200 proxied from origin (not a Worker HIT); flag off: artifact HIT resumes",
-      "observed": "faultDeployed=true originProxy=true restoredDeployed=true restored=true",
-      "pass": true,
-      "evidence": {
-        "faultDeployed": true,
-        "faultOk": true,
-        "restoredDeployed": true,
-        "restored": true
+        "skipped": true
       }
     },
     {
@@ -328,77 +353,10 @@
       "route": null,
       "lane": null,
       "expected": "Lane A+B hit ratio ≥ 95%",
-      "observed": "100.0%",
+      "observed": "99.2%",
       "pass": true,
       "evidence": {
         "report": "docs/archive/edge-load-test-2026-12-11.json"
-      }
-    },
-    {
-      "name": "lane:A:/en/scholars",
-      "route": "/en/scholars",
-      "lane": "A",
-      "expected": "A; HIT once warm",
-      "observed": "A; HIT",
-      "pass": true,
-      "evidence": {
-        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
-      }
-    },
-    {
-      "name": "lane:B:/en",
-      "route": "/en",
-      "lane": "B",
-      "expected": "B; HIT once warm",
-      "observed": "B; HIT",
-      "pass": true,
-      "evidence": {
-        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
-      }
-    },
-    {
-      "name": "lane:B:/en/topics",
-      "route": "/en/topics",
-      "lane": "B",
-      "expected": "B; HIT once warm",
-      "observed": "B; HIT",
-      "pass": true,
-      "evidence": {
-        "cacheControl": "public, max-age=14400, s-maxage=3600, stale-while-revalidate=86400"
-      }
-    },
-    {
-      "name": "lane:C:/en/learning",
-      "route": "/en/learning",
-      "lane": "C",
-      "expected": "C (origin ISR)",
-      "observed": "C; HIT",
-      "pass": true,
-      "evidence": {
-        "cacheControl": "public, max-age=14400, s-maxage=60, stale-while-revalidate=300"
-      }
-    },
-    {
-      "name": "lane:D:/en/topics/community",
-      "route": "/en/topics/community",
-      "lane": "D",
-      "expected": "D; BYPASS with private, no-store",
-      "observed": "D; BYPASS",
-      "pass": true,
-      "evidence": {
-        "cacheControl": "private, no-cache, no-store, max-age=0, must-revalidate"
-      }
-    },
-    {
-      "name": "nonce:fresh-per-request",
-      "route": "/en",
-      "lane": null,
-      "expected": "distinct CSP nonce per request; the body nonce matches the header when present",
-      "observed": "5/5 distinct; bodyCouples=5; bodyMatchesHeader=true",
-      "pass": true,
-      "evidence": {
-        "headerSamples": 5,
-        "bodySamples": 5
       }
     }
   ],
@@ -406,15 +364,11 @@
     {
       "label": "qa",
       "note": "lane matrix run"
-    },
-    {
-      "label": "prod",
-      "note": "lane matrix run"
     }
   ],
   "gates": {
-    "total": 34,
-    "passed": 34,
+    "total": 31,
+    "passed": 31,
     "failed": 0,
     "pass": true
   },

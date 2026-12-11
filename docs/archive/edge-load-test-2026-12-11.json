@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-11T10:19:30.621Z",
+  "capturedAt": "2026-12-11T13:44:32.964Z",
   "target": "https://qa.okkhor.io",
-  "durationSeconds": 60,
+  "durationSeconds": 20,
   "concurrency": 8,
   "routes": [
     "/en",
@@ -16,25 +16,25 @@
     "/en/account/preferences"
   ],
   "requests": {
-    "served": 5588,
-    "redirects": 620,
+    "served": 1831,
+    "redirects": 203,
     "failed": 0
   },
   "byLane": {
     "A": {
-      "total": 1242,
-      "hit": 1242
+      "total": 406,
+      "hit": 403
     },
     "B": {
-      "total": 2484,
-      "hit": 2484
+      "total": 814,
+      "hit": 807
     },
     "C": {
-      "total": 1242,
-      "hit": 618
+      "total": 408,
+      "hit": 203
     },
     "D": {
-      "total": 620,
+      "total": 203,
       "hit": 0
     },
     "media": {
@@ -43,50 +43,50 @@
     }
   },
   "byPrefix": {
-    "/content": {
-      "total": 621,
-      "hit": 621
-    },
     "/u": {
-      "total": 621,
-      "hit": 621
-    },
-    "/tags": {
-      "total": 621,
-      "hit": 621
-    },
-    "/scholars": {
-      "total": 621,
-      "hit": 621
-    },
-    "/": {
-      "total": 621,
-      "hit": 621
+      "total": 203,
+      "hit": 202
     },
     "/topics": {
-      "total": 621,
-      "hit": 621
+      "total": 204,
+      "hit": 202
+    },
+    "/scholars": {
+      "total": 203,
+      "hit": 202
+    },
+    "/content": {
+      "total": 203,
+      "hit": 201
+    },
+    "/": {
+      "total": 204,
+      "hit": 202
     },
     "/learning": {
-      "total": 621,
-      "hit": 618
+      "total": 204,
+      "hit": 203
     },
     "/account": {
-      "total": 620,
+      "total": 203,
       "hit": 0
     },
+    "/tags": {
+      "total": 203,
+      "hit": 201
+    },
     "/archive": {
-      "total": 621,
+      "total": 204,
       "hit": 0
     }
   },
   "ttfb": {
-    "p50": 23.28179999999702,
-    "p95": 281.6179000000011
+    "p50": 23.236299999999574,
+    "p95": 287.0650999999998
   },
-  "originRequestRate": 0.22261989978525412,
+  "originRequestRate": 0.22829055161114145,
   "slo": {
-    "laneABHitRatio": 1,
+    "laneABHitRatio": 0.9918032786885246,
     "target": 0.95,
     "pass": true
   },

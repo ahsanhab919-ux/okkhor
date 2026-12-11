@@ -17,9 +17,9 @@ change is reviewable in a diff; this runbook applies it.
 
 ## The rule set
 
-The design carries four requirements. Only #4 (and the host scoping) is applied at the Cloudflare
-layer; #1–#3 are satisfied by the Worker, because the Cloudflare-layer equivalents are Enterprise-only
-or redundant:
+The design carries five requirements. Only #4 and #5 (and the host scoping) are applied at the
+Cloudflare layer; #1–#3 are satisfied by the Worker, because the Cloudflare-layer equivalents are
+Enterprise-only or redundant:
 
 1. **Cache key** — host + path + the allowlisted facets (`tag`, `discipline`, `cursor`, `level`).
    **Enterprise-only** as a Cloudflare custom cache key. Implemented instead by the Worker's
@@ -31,8 +31,14 @@ or redundant:
 3. **`Vary: Accept-Encoding`** only — set by the Worker, never `Vary: Cookie`, so one cached object
    serves every cookieless visitor.
 4. **A negative match for every private prefix** — `/_next`, `/admin`, `/admin-console`, `/api`,
-   `/auth`, `/account`, `/scholar-os`, `/studio` — so no private path is ever cacheable. Applied as a
-   single `cache: false` bypass rule, host-scoped to `okkhor.io`, `www.okkhor.io`, `qa.okkhor.io`.
+   `/auth`, `/account`, `/scholar-os`, `/studio`, and the Worker's reserved `/__edge-artifact`
+   namespace — so no private path is ever cacheable. Applied as a `cache: false` bypass rule,
+   host-scoped to `okkhor.io`, `www.okkhor.io`, `qa.okkhor.io`.
+5. **A negative match for every personalized request** (§7.2) — any `Cookie`, `RSC: 1`, or
+   `Accept: text/x-component` — applied as a second `cache: false` bypass rule. `caches.default` and
+   the zone cache are **one URL-keyed store**, so a request that merely *fails* to match the public
+   rule would still *read* a cached anonymous object: the explicit bypass is what stops a cookie/RSC
+   request being served the artifact (or an origin response being read back as an artifact HIT).
 
 The host scoping is deliberate: it keeps the page rules from overlapping the pre-existing media rule.
 
@@ -71,12 +77,13 @@ global event then costs one origin fetch rather than one per point of presence.
   ```
 
   It runs the lane matrix, the artifact HIT/MISS transition, the cache-key normalization, the
-  cache-safety and private/no-store assertions, the nonce freshness, the fail-open drill, and the
-  load SLO; it writes `docs/archive/edge-qa-<date>.json` and exits non-zero on any gate failure. It
-  is read-only except the drill, which always restores the route it removes in the same run. The
-  `--drill` flag is required for the fail-open drill: it removes the QA Worker route and then the
-  artifact-fault path, and restores both. The latest green pass is
-  [edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json) — **34/34 gates, 0 failed**.
+  cache-safety and private/no-store assertions, the **§7.2 cache-variant isolation** gate, the nonce
+  freshness, the fail-open drill, and the load SLO; it writes `docs/archive/edge-qa-<date>.json` and
+  exits non-zero on any gate failure. It is read-only except the drill, which always restores the
+  route it removes in the same run. The `--drill` flag is required for the fail-open drill: it removes
+  the QA Worker route and then the artifact-fault path, and restores both. The latest green pass is
+  [edge-qa-2026-12-11.json](../archive/edge-qa-2026-12-11.json) — **31/31 gates, 0 failed** (run
+  without `--drill`).
 
 ## Known incident: a `HEAD` request poisons the artifact cache (2026-12-11)
 
@@ -126,6 +133,42 @@ The `cf` CLI (`workers/page-edge` devDependency) needs a one-time login before a
 live version. `caches.default` entries cannot be purged through the API; an entry written before the
 deploy expires after the lane's `s-maxage` (≤ 1 h for Lane B) and is then re-filled from R2 with the
 body.
+
+## Known incident: cache variants contaminate one shared store (2026-12-11)
+
+The second full QA pass proved that a session-cookie or RSC request to a warm cacheable route was
+answered with the **anonymous artifact** — and that an origin response could be read back as an
+artifact HIT. Root cause: `caches.default` (the Worker's Cache API) and Cloudflare's zone cache are
+**one URL-keyed store**, and the zone's `cache:true` rule fills it from any cacheable `fetch()`
+subrequest. The Worker keyed its artifact by the request URL, so the artifact it *wrote* and the
+origin response it *fetched* landed in the same slot, and each variant was served the other's bytes —
+defeating §7.2 (personalization by routing). The `HEAD`-poisoning incident above is the same class of
+defect.
+
+The fix has two halves:
+
+- **Worker** (`workers/page-edge/src/index.ts`): the artifact is stored under the reserved
+  `/__edge-artifact/<path>` namespace (no route serves it; the zone bypass excludes it), so it can
+  never collide with an origin passthrough; and the origin passthrough for a cookie/RSC request is
+  forced to `Cache-Control: private, no-store`, so it can never enter the shared cache.
+- **Zone** (`cache-rules.json`): a `cache:false` bypass for every personalized request (Cookie / RSC /
+  `Accept: text/x-component`), plus the reserved namespace added to the private-prefix bypass and
+  excluded from the `cache:true` rule.
+
+Reproduce on a warm lane-A route (`cookie` and `rsc` must read `private, no-store` and never the
+artifact's `s-maxage`):
+
+```powershell
+curl.exe -sS -D - -o NUL                                   "https://qa.okkhor.io/en/scholars" # anon: x-ok-cache … HIT
+curl.exe -sS -D - -o NUL -H "Cookie: okkhor_access=x"      "https://qa.okkhor.io/en/scholars" # private, no-store
+curl.exe -sS -D - -o NUL -H "RSC: 1" -H "Accept: text/x-component" "https://qa.okkhor.io/en/scholars" # text/x-component
+```
+
+The harness gates `variants:cookie-routed-not-artifact`, `variants:rsc-routed-not-artifact`,
+`variants:document-never-flight-payload`, and `variants:anonymous-slot-intact` guard the regression.
+**Production still runs the older Worker** — it serves the artifact to every variant (`text/html` even
+for RSC), safe but ignoring §7.2; the narrowed zone rules are already live there and benign. The
+corrected Worker must reach production through the release process.
 
 ## Purge policy
 

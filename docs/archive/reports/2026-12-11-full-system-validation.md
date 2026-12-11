@@ -32,24 +32,29 @@ Severity legend: **H**igh / **M**edium / **L**ow · **Info** (by-design, no acti
 | 3 | `db:migrate:dry` npm script passed `--dry-run` as a *mode* → "Unknown mode" error (dry-run unusable) | **M** | ✅ **Fixed** | §5.3 |
 | 4 | **Locale rewrite 404'd the canonical non-page paths** — `/sitemap.xml`, `/manifest.webmanifest`, `/.well-known/jwks.json` all gained a locale prefix that has no route | **H** | ✅ **Fixed** | §5.4 |
 | 5 | **An unprefixed `<Link>` prefetch/navigation 500'd** — a cached ISR page was served to an RSC request, whose flight payload a `JSON` round-trip had already destroyed | **H** | ✅ **Fixed** | §5.5 |
-| 6 | **No Cloudflare Managed/OWASP WAF ruleset deployed** — only custom rules + security level handle L7 | **M** | ⚠ open | §3.4 |
-| 7 | `supabase_admin` default-ACL still grants `ALL` on `public`/`graphql` to `anon`/`authenticated`/`service_role` — the baseline revoked only `postgres`-owned defaults | **M** | ⚠ open | §1.3 |
-| 8 | **`service_role` holds broad `ALL` grants** on all 46 `public` tables (46× each privilege) — over-broad if the service key ever reaches the app | **M** | ⚠ open | §1.3 |
-| 9 | **31 tables carry no FK / 40 tables are not referenced by any FK** — integrity is app-enforced, not DB-enforced | **M** | ⚠ open | §1.4 |
-| 10 | **Authenticated Origin Pulls disabled** + origin reachable directly → bypass of the Cloudflare WAF/cache path if the origin IP is known | **M** | ⚠ open | §3.2 |
-| 11 | CSP served as **`Content-Security-Policy-Report-Only`** at runtime (not enforcing) | **L/M** | ⚠ open | §3.6 |
-| 12 | **No CAA DNS record** — no constraint on which CAs may issue for `okkhor.io` | **L** | ⚠ open | §3.1 |
-| 13 | Cloudflare **rate-limit ruleset has only the leaked-credential rule** — no general per-IP API rate-limit rule (app-layer `enforceApiRateLimit` exists but is **unwired by design**) | **L** | ⚠ open | §3.4 / §2.2 |
-| 14 | **HTTP/3 (`http3`) and 0-RTT off** — perf headroom left on the table | **L** | ⚠ open | §3.2 |
-| 15 | id-type inconsistency (31 `text` / 2 `uuid` / 1 `bigint`) across the 46 tables | **L** | ⚠ open | §1.5 |
+| 6 | **Public JWKS 500'd** — the route built an EdDSA key set unconditionally, so a deployment signing with the default HS256 threw on the absent public key | **H** | ✅ **Fixed** | §5.6 |
+| 7 | **The edge looked for the wrong session cookie** (`okkhor_access_token` vs the `okkhor_access` the app sets) → personalization-by-routing (§7.2) was silently disabled | **H** | ✅ **Fixed** | §5.7 |
+| 8 | **Cache variants share one URL-keyed store** — a cookie/RSC request and this Worker's own origin subrequest contaminated the anonymous artifact, defeating §7.2 | **H** | ✅ **Fixed** | §5.8 |
+| 9 | **No Cloudflare Managed/OWASP WAF ruleset deployed** — only custom rules + security level handle L7 | **M** | ⚠ open | §3.4 |
+| 10 | `supabase_admin` default-ACL still grants `ALL` on `public`/`graphql` to `anon`/`authenticated`/`service_role` — the baseline revoked only `postgres`-owned defaults | **M** | ⚠ open | §1.3 |
+| 11 | **`service_role` holds broad `ALL` grants** on all 46 `public` tables (46× each privilege) — over-broad if the service key ever reaches the app | **M** | ⚠ open | §1.3 |
+| 12 | **31 tables carry no FK / 40 tables are not referenced by any FK** — integrity is app-enforced, not DB-enforced | **M** | ⚠ open | §1.4 |
+| 13 | **Authenticated Origin Pulls disabled** + origin reachable directly → bypass of the Cloudflare WAF/cache path if the origin IP is known | **M** | ⚠ open | §3.2 |
+| 14 | CSP served as **`Content-Security-Policy-Report-Only`** at runtime (not enforcing) | **L/M** | ⚠ open | §3.6 |
+| 15 | **No CAA DNS record** — no constraint on which CAs may issue for `okkhor.io` | **L** | ⚠ open | §3.1 |
+| 16 | Cloudflare **rate-limit ruleset has only the leaked-credential rule** — no general per-IP API rate-limit rule (app-layer `enforceApiRateLimit` exists but is **unwired by design**) | **L** | ⚠ open | §3.4 / §2.2 |
+| 17 | **HTTP/3 (`http3`) and 0-RTT off** — perf headroom left on the table | **L** | ⚠ open | §3.2 |
+| 18 | id-type inconsistency (31 `text` / 2 `uuid` / 1 `bigint`) across the 46 tables | **L** | ⚠ open | §1.5 |
 
 **No authorization bypass, no privilege escalation, no cross-tenant leak, and no schema drift** were
-found. The two High-severity defects that *were* found — a 404 on the canonical non-page paths and a
-5xx on an RSC (prefetch/navigation) request — were both at the caching/locale edge and are **fixed**
-(§5.4, §5.5). Production schema is **byte-for-byte in sync** with the 5 repo migrations (§1.6). All 46
-tables are RLS-enabled with grants locked to the runtime role; `anon`/`authenticated` hold **zero**
-public grants. Every automated gate (`lint`, `typecheck`, `test`, `test:postgres`, `npm audit`) passes
-after this pass's fixes.
+found. The five High-severity defects that *were* found all sit at the locale / cache / auth edge and
+are **fixed**: a 404 on the canonical non-page paths (§5.4), a 5xx on an RSC prefetch/navigation
+request (§5.5), a 500 on the public JWKS under the default HS256 (§5.6), a session-cookie name drift
+that silently disabled personalization-by-routing (§5.7), and cache variants contaminating one shared
+URL-keyed store (§5.8). Production schema is **byte-for-byte in sync** with the 5 repo migrations
+(§1.6). All 46 tables are RLS-enabled with grants locked to the runtime role; `anon`/`authenticated`
+hold **zero** public grants. Every automated gate (`lint`, `typecheck`, `test`, `test:postgres`,
+`npm audit`) passes after this pass's fixes.
 
 ---
 
@@ -336,7 +341,7 @@ edge-cached 1 year per §3.3.
 | Dependency audit | `npm audit --audit-level=high` | ✅ no high/critical |
 | Env parity | `npm run env:check` | ✅ exit 0 (**was the only failure — fixed, §5.1**) |
 | Docs drift | `npm run docs:check` | ✅ exit 0 |
-| Edge QA harness (`qa:edge`, 34 gates) | `npm run qa:edge` | ✅ writes `docs/archive/edge-qa-2026-12-11.json` |
+| Edge QA harness (`qa:edge`, 31 gates without `--drill`) | `npm run qa:edge` | ✅ **31/31 gates, 0 failed** (incl. the four §7.2 cache-variant gates); writes `docs/archive/edge-qa-2026-12-11.json` |
 
 ### 4.2 Functional verification
 
@@ -365,9 +370,9 @@ edge-cached 1 year per §3.3.
 
 ## 5. Issues resolved in this pass
 
-Five defects were found and **fixed in the repository** (all committed and pushed on `development`):
-three quality-tooling defects (§5.1–§5.3) and two High-severity edge defects in the locale/cache
-pipeline (§5.4–§5.5).
+Eight defects were found and **fixed in the repository** (all committed and pushed on `development`):
+three quality-tooling defects (§5.1–§5.3) and five High-severity defects in the locale / cache / auth
+pipeline (§5.4–§5.8).
 
 ### 5.1 `env:check` false-positive drift — **FIXED**
 
@@ -442,6 +447,71 @@ document request for the same path was fine. Two independent defects combined:
 RSC warm **500**; patching only the built handler to `v8` flipped RSC warm to **200 with a byte-identical
 payload (11734 B)**; the same is now pinned by `cache-handler.test.ts` (binary round-trip) and
 `page-edge-routing.test.ts` (RSC → origin). Full suite, typecheck, lint and `edge:typecheck` all green.
+
+### 5.6 Public JWKS returned 500 under the default HS256 — **FIXED** (High)
+
+The public JWKS route (`/.well-known/jwks.json`, exposed from
+[route.ts](file:///c:/Users/USER/New%20folder/app/well-known/jwks.json/route.ts)) built an **EdDSA**
+key set unconditionally, so any deployment signing with the default symmetric **HS256** threw on the
+absent `AUTH_JWT_PUBLIC_KEY` and the endpoint returned **500** — live on QA and latent on production.
+Only the asymmetric path has a public key to disclose, so the route now answers with an **empty key
+set** (`{"keys":[]}`, which RFC 7517 permits) when EdDSA is not the configured algorithm. **Fix:**
+`616ce51`; pinned by `tests/integration/jwks-route.test.ts`.
+
+### 5.7 The edge looked for the wrong session cookie — **FIXED** (High)
+
+The `page-edge` Worker detected a session cookie named **`okkhor_access_token`**, but the application
+writes **`okkhor_access`** — so a signed-in request *looked* anonymous to the Worker and was served
+the cached anonymous artifact, **silently disabling** personalization-by-routing
+([cacheable-public-surface.md](file:///c:/Users/USER/New%20folder/docs/architecture/cacheable-public-surface.md)
+§7.2). The two names were hand-written in two places and had drifted. **Fix** (`df99040`): both sides
+now read one shared constant,
+[SESSION_COOKIE_NAME](file:///c:/Users/USER/New%20folder/src/modules/platform/domain/session-cookie.ts)
+(= `"okkhor_access"`); a contract test (`session-cookie-contract.test.ts`) pins the agreement and
+blocks a hardcoded literal from returning to the worker config.
+
+### 5.8 Cache variants contaminated one shared store — **FIXED** (High)
+
+Root-caused with a purge experiment. **The Cloudflare zone cache and the Worker's `caches.default` are
+one URL-keyed store**, and the `cache: true` zone rule fills it from *any* cacheable `fetch()`
+subrequest. The Worker cached the anonymous artifact under the **request URL** — the same key the zone
+rule used for the origin passthrough — so an anonymous artifact and an origin (cookie/RSC) response
+**contaminated each other**: a cookie request could be served the artifact, and the Worker's own
+passthrough could read an artifact back as the origin response, defeating §7.2 even after §5.7.
+
+**Fix (two halves):**
+
+1. **Namespace the artifact.** The Worker now caches the artifact under a reserved path segment,
+   `https://<host>/__edge-artifact<path>`
+   ([index.ts](file:///c:/Users/USER/New%20folder/workers/page-edge/src/index.ts), `ARTIFACT_CACHE_PREFIX`
+   / `artifactCacheKey`), so it is a *distinct* key from the origin passthrough — the two can no longer
+   collide within the shared store.
+2. **Keep the origin response out of the cache.** A session-cookie or RSC request is answered by the
+   application, and its response is forced to **`private, no-store`** — so the shared store never holds
+   it, and no later visitor can read it back as an artifact.
+
+The Cloudflare layer gained a third page rule
+([cache-rules.json](file:///c:/Users/USER/New%20folder/infrastructure/cloudflare/cache-rules.json)) —
+a `cache: false` **bypass for any personalized request** (`Cookie`, `RSC: 1`, or
+`Accept: text/x-component`) — plus the reserved prefix added to the private-path bypass, because a
+request that merely *fails to match* the public rule would still *read* a cached anonymous object.
+
+**Verified end-to-end on QA** (`/en/scholars`): anonymous warmed → `x-ok-cache: A; MISS`,
+`s-maxage=3600`; anonymous again → `cf-cache-status: HIT`; **cookie → `DYNAMIC`, `private, no-store`,
+`text/html`**; **RSC → `DYNAMIC`, `private, no-store`, `text/x-component`**; anonymous after → **HIT**
+(the anonymous slot is intact). A new **§7.2 cache-variant isolation** gate
+([qa-edge.mjs](file:///c:/Users/USER/New%20folder/scripts/qa-edge.mjs)) pins the four invariants —
+`variants:cookie-routed-not-artifact`, `variants:rsc-routed-not-artifact`,
+`variants:document-never-flight-payload`, `variants:anonymous-slot-intact` — and the full harness
+passes **31/31 gates, 0 failed**. Deployed to QA (Worker `eda897ee-d92e-425d-ba93-2d16dc76c270`); the
+live zone was reconciled to **4 rules (version 6)**.
+
+> **Production still runs the older Worker.** A probe of `https://okkhor.io/en/scholars` serves the
+> artifact to *every* variant (`x-ok-cache: A; HIT`) — safe (it never leaks a personalized response)
+> but it does **not** honour §7.2. The corrected Worker must reach production through the release
+> process. Recorded in
+> [edge-cache-rules.md](file:///c:/Users/USER/New%20folder/docs/runbooks/edge-cache-rules.md) as the
+> "cache variants contaminate one shared store" incident.
 
 ---
 
@@ -551,9 +621,12 @@ the fixed-id rows (verified: second run inserted only the time-bucketed `qoe_rol
 | P3 | Add a general per-IP edge rate-limit rule; wire `enforceApiRateLimit` when scheduled | §3.4-2 / §2.2 |
 
 The quality-tooling fixes (§5.1–§5.3) were committed in `23a71e4`, as was the P0 edge-media fix
-(`8a66005`, merged `ed5d074`). The two High-severity edge fixes (§5.4 locale rewrite, §5.5 RSC 500)
-landed in `b661688` and `9ea1770`; the whole chain is **pushed to `development`** (`ed5d074..9ea1770`)
-and deployed to QA (§6).
+(`8a66005`, merged `ed5d074`). The two High-severity edge fixes of the first pass (§5.4 locale rewrite,
+§5.5 RSC 500) landed in `b661688` and `9ea1770`; the JWKS fix (§5.6) in `616ce51` and the
+session-cookie drift fix (§5.7) in `df99040`. The cache-variant isolation fix (§5.8) is deployed to QA
+(Worker `eda897ee`) and pinned by the harness, but production still runs the pre-§5.7/§5.8 Worker until
+it is promoted through the release process. The chain is **pushed to `development`** and deployed to QA
+(§6).
 
 ---
 
