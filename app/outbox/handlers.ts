@@ -261,8 +261,9 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   /**
    * A member confirmed their own RSVP (`transactional-outbox-design.md` §8). The recipient **is**
    * the acting member, so the notice is delivered directly and is never self-suppressed — it is a
-   * self-confirmation, not a host messaging themselves. The `session_confirmed:<sessionId>` dedupe
-   * key keeps it to at most one row per session, so a re-RSVP going is a no-op.
+   * self-confirmation, not a host messaging themselves. The `session_confirmed:<sessionId>:<memberId>`
+   * dedupe key keeps it to at most one row per member per session, so every member who RSVPs going
+   * is notified while a re-RSVP from the same member stays a no-op.
    */
   "session.confirmed": async (payload) => {
     const { sessionId, memberId } = z
@@ -275,7 +276,7 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
       title: "You're registered",
       body: "Your RSVP is confirmed. Open the session to see the time and join details.",
       href: `/sessions/${sessionId}`,
-      dedupeKey: `session_confirmed:${sessionId}`,
+      dedupeKey: `session_confirmed:${sessionId}:${memberId}`,
     });
   },
 

@@ -205,6 +205,38 @@ describe("sessions service", () => {
     });
   });
 
+  it("enqueues a confirmation whose dedupe key names the member, so each member is confirmed once", async () => {
+    const session = await createSession(host, scheduleInput());
+    const repository = getMemorySessionRepository();
+    const upsertSpy = vi.spyOn(repository, "upsertRsvp");
+
+    await setRsvp(learner, session.id, { status: "going" });
+    await setRsvp(other, session.id, { status: "going" });
+
+    const firstEvent = upsertSpy.mock.calls[0][1];
+    const secondEvent = upsertSpy.mock.calls[1][1];
+
+    expect(firstEvent).toMatchObject({
+      type: "session.confirmed",
+      payload: { sessionId: session.id, memberId: "u-learner" },
+      dedupeKey: `session_confirmed:${session.id}:u-learner`,
+    });
+    expect(secondEvent).toMatchObject({
+      type: "session.confirmed",
+      payload: { sessionId: session.id, memberId: "u-other" },
+      dedupeKey: `session_confirmed:${session.id}:u-other`,
+    });
+    // Distinct members therefore produce distinct keys; the second member is never suppressed.
+    expect(firstEvent?.dedupeKey).not.toBe(secondEvent?.dedupeKey);
+
+    // A `not_going` RSVP never enqueues a confirmation.
+    upsertSpy.mockClear();
+
+    await setRsvp(learner, session.id, { status: "not_going" });
+
+    expect(upsertSpy.mock.calls[0][1]).toBeUndefined();
+  });
+
   it("derives the going count and the caller's own RSVP, never another member's identity", async () => {
     const session = await createSession(host, scheduleInput());
 

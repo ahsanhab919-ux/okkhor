@@ -1,13 +1,17 @@
 import type { NextRequest } from "next/server";
 
+import { AnalyticsError } from "@/src/modules/analytics/domain/analytics-errors";
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 
 /**
- * Resolves the acting member from the access-token cookie, or `null` when the request is anonymous.
- * Analytics emission is public, so a missing or invalid token degrades to anonymous rather than 401.
+ * Resolves the acting member from the access-token cookie. Emission stays open to signed-out viewers
+ * — a free sample's telemetry must land — so an **absent** token is anonymous (`null`), not a
+ * failure. A token that is present but fails verification, however, is a forged or stale credential:
+ * it is rejected with a 401 rather than silently degraded, so a tampered cookie cannot earn
+ * attribution (`M12`).
  */
-export async function resolveOptionalAnalyticsActor(request: NextRequest): Promise<{ id: string } | null> {
+export async function resolveAnalyticsActor(request: NextRequest): Promise<{ id: string } | null> {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!accessToken) {
@@ -18,6 +22,10 @@ export async function resolveOptionalAnalyticsActor(request: NextRequest): Promi
     const session = await getSessionFromAccessToken(accessToken);
     return { id: session.user.id };
   } catch {
-    return null;
+    throw new AnalyticsError(
+      "Your session is no longer valid. Sign in again to continue.",
+      "ANALYTICS_UNAUTHORIZED",
+      401,
+    );
   }
 }

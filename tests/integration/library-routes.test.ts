@@ -156,8 +156,25 @@ describe("library routes", () => {
     const list = await listLibraryRoute(jsonRequest("GET", undefined, member.token));
     const payload = (await list.json()) as { items: unknown[]; total: number };
 
-    expect(payload.total).toBe(0);
+    // The hydrated list drops the now-unpublished item; `total` is the saved-row count.
     expect(payload.items).toEqual([]);
+    expect(payload.total).toBe(1);
+  });
+
+  it("reports the full saved count in total, independent of the page", async () => {
+    const member = await persona("01712345678");
+    const repository = getMemoryContentRepository();
+
+    for (const id of ["item-a", "item-b", "item-c"]) {
+      await repository.createItem(researchItem({ id }));
+      await saveItemRoute(jsonRequest("POST", { itemId: id }, member.token));
+    }
+
+    const list = await listLibraryRoute(jsonRequest("GET", undefined, member.token, `${LIBRARY_URL}?limit=2`));
+    const payload = (await list.json()) as { items: unknown[]; total: number };
+
+    expect(payload.items).toHaveLength(2);
+    expect(payload.total).toBe(3);
   });
 
   it("returns hydrated items newest-saved first and keeps members isolated", async () => {

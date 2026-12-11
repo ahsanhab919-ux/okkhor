@@ -74,7 +74,7 @@ function createPostgresLibraryRepository(pool: Pool): LibraryRepository {
       );
 
       if (inserted.rows[0]) {
-        return mapSavedItemRow(inserted.rows[0]);
+        return { item: mapSavedItemRow(inserted.rows[0]), created: true };
       }
 
       const existing = await pool.query<PostgresSavedItemRow>(
@@ -82,7 +82,10 @@ function createPostgresLibraryRepository(pool: Pool): LibraryRepository {
         [item.userId, item.itemId],
       );
 
-      return existing.rows[0] ? mapSavedItemRow(existing.rows[0]) : item;
+      return {
+        item: existing.rows[0] ? mapSavedItemRow(existing.rows[0]) : item,
+        created: false,
+      };
     },
     async removeSavedItem(userId, itemId) {
       const result = await pool.query("DELETE FROM saved_items WHERE user_id = $1 AND item_id = $2", [

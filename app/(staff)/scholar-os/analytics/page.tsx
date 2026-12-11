@@ -3,7 +3,6 @@ import type { AnalyticsEventName } from "@/src/modules/analytics/domain/analytic
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { listEpisodesByResearchItemIds } from "@/src/modules/episodes/application/episode-service";
-import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import { ScholarOsAnalyticsScreen } from "@/src/modules/experience/ui/scholar-os";
 import type {
   ScholarOsAnalyticsCohort,
@@ -109,8 +108,7 @@ export default async function AnalyticsScreenPage() {
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles };
-  const canPublish = await getEpisodeRepository().isPublisher(viewer.user.id);
-  const episodeActor = { id: viewer.user.id, roles: viewer.user.roles, canPublish };
+  const episodeActor = { id: viewer.user.id, roles: viewer.user.roles };
 
   const scopedItems = await listContentItems(actor);
   const researchItemIds = scopedItems.map((item) => item.id);

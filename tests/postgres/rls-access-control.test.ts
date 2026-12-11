@@ -41,7 +41,7 @@ const BUSINESS_TABLES = [
   "content_items",
   "curriculum_units",
   "episode_caption_tracks",
-  "episode_publishers",
+  "episode_publishing_preferences",
   "episodes",
   "feedback_submissions",
   "institutional_inquiries",

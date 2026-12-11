@@ -60,13 +60,18 @@ export type DecidePayoutInput = {
   note?: string;
 };
 
+/** The payout-queue read: an optional page size, clamped by the service. */
+export type ListPayoutRequestsInput = {
+  limit?: number;
+};
+
 export type PayoutRepository = {
   /** Persists a new request. Returns the stored record. */
   createRequest(request: PayoutRequest): Promise<PayoutRequest>;
-  /** Lists every request, newest first. */
-  listRequests(): Promise<PayoutRequest[]>;
-  /** Lists one scholar's requests, newest first. */
-  listRequestsByScholar(scholarId: string): Promise<PayoutRequest[]>;
+  /** Up to `limit` requests across the whole queue, newest first. */
+  listRequests(limit: number): Promise<PayoutRequest[]>;
+  /** Up to `limit` of one scholar's requests, newest first. */
+  listRequestsByScholar(scholarId: string, limit: number): Promise<PayoutRequest[]>;
   /**
    * Applies a decision: the new status, the deciding administrator, the decision time, and an
    * optional note. Returns the stored record, or `undefined` when no such request exists.

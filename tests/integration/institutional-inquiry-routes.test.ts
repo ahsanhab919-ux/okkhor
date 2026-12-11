@@ -5,6 +5,7 @@ import {
   getInstitutionalInquiryStore,
   resetInstitutionalInquiryStoreForTesting,
 } from "@/src/modules/institutional-inquiry/infrastructure/institutional-inquiry-store";
+import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
 const INQUIRY_URL = "http://localhost/api/institutional-inquiries";
 
@@ -23,6 +24,7 @@ function jsonRequest(body?: unknown) {
 describe("institutional inquiry route", () => {
   beforeEach(() => {
     resetInstitutionalInquiryStoreForTesting();
+    resetEphemeralStoreForTesting();
   });
 
   it("records a public inquiry and returns its id with 201", async () => {
@@ -52,5 +54,22 @@ describe("institutional inquiry route", () => {
 
     expect(response.status).toBe(400);
     expect(getInstitutionalInquiryStore().inquiries).toHaveLength(0);
+  });
+
+  it("throttles repeated submissions from the same client with 429", async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const accepted = await postInstitutionalInquiryRoute(
+        jsonRequest({ email: `lead${attempt}@university.edu` }),
+      );
+      expect(accepted.status).toBe(201);
+    }
+
+    const throttled = await postInstitutionalInquiryRoute(
+      jsonRequest({ email: "extra@university.edu" }),
+    );
+
+    expect(throttled.status).toBe(429);
+    expect(((await throttled.json()) as ErrorPayload).error.code).toBe("RATE_LIMITED");
+    expect(getInstitutionalInquiryStore().inquiries).toHaveLength(10);
   });
 });

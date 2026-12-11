@@ -7,6 +7,11 @@ import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastru
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  API_RATE_LIMITS,
+  enforceApiRateLimit,
+} from "@/src/modules/platform/application/api-rate-limit";
+import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
 const THREADS_URL = "http://localhost/api/community/threads";
 
@@ -49,6 +54,7 @@ describe("community routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetCommunityStoreForTesting();
+    resetEphemeralStoreForTesting();
   });
 
   it("rejects unauthenticated listing with 401", async () => {
@@ -152,5 +158,20 @@ describe("community routes", () => {
 
     expect(response.status).toBe(400);
     expect(((await response.json()) as ErrorPayload).error.code).toBe("COMMUNITY_INVALID_CURSOR");
+  });
+
+  it("throttles a member who has spent the write budget with 429", async () => {
+    const member = await persona("01799900000");
+
+    for (let attempt = 0; attempt < API_RATE_LIMITS.write.limit; attempt += 1) {
+      await enforceApiRateLimit("write", member.userId);
+    }
+
+    const response = await createThreadRoute(
+      jsonRequest("POST", { title: "Throttled", body: "b" }, member.token),
+    );
+
+    expect(response.status).toBe(429);
+    expect(((await response.json()) as ErrorPayload).error.code).toBe("RATE_LIMITED");
   });
 });

@@ -64,7 +64,8 @@ function mapThreadRow(row: PostgresThreadRow): SearchDocument {
   };
 }
 
-async function searchResearch(pool: Pool, query: SearchQuery): Promise<SearchDocument[]> {
+/** The `WHERE` conditions and bound values for a research query (published items only). */
+function buildResearchFilter(query: SearchQuery): { conditions: string[]; values: unknown[] } {
   const values: unknown[] = [];
   const conditions: string[] = ["status = 'published'"];
 
@@ -87,23 +88,11 @@ async function searchResearch(pool: Pool, query: SearchQuery): Promise<SearchDoc
     conditions.push(`author_id = $${values.length}`);
   }
 
-  values.push(query.limit);
-
-  const result = await pool.query<PostgresResearchRow>(
-    `
-      SELECT id, title, abstract, summary_bn, tags, author_id, created_at
-      FROM content_items
-      WHERE ${conditions.join(" AND ")}
-      ORDER BY created_at DESC, id DESC
-      LIMIT $${values.length}
-    `,
-    values,
-  );
-
-  return result.rows.map(mapResearchRow);
+  return { conditions, values };
 }
 
-async function searchThreads(pool: Pool, query: SearchQuery): Promise<SearchDocument[]> {
+/** The `WHERE` conditions and bound values for a thread query (visible threads only). */
+function buildThreadFilter(query: SearchQuery): { conditions: string[]; values: unknown[] } {
   const values: unknown[] = [];
   // Hidden threads are a moderator action: they are never searchable, matching the community
   // read path (`community-moderation-slice.md` §5).
@@ -126,15 +115,53 @@ async function searchThreads(pool: Pool, query: SearchQuery): Promise<SearchDocu
     conditions.push(`author_id = $${values.length}`);
   }
 
+  return { conditions, values };
+}
+
+async function searchResearch(pool: Pool, query: SearchQuery): Promise<SearchDocument[]> {
+  const { conditions, values } = buildResearchFilter(query);
+
   values.push(query.limit);
 
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const result = await pool.query<PostgresResearchRow>(
+    `
+      SELECT id, title, abstract, summary_bn, tags, author_id, created_at
+      FROM content_items
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length}
+    `,
+    values,
+  );
+
+  return result.rows.map(mapResearchRow);
+}
+
+async function countResearch(pool: Pool, query: SearchQuery): Promise<number> {
+  const { conditions, values } = buildResearchFilter(query);
+
+  const result = await pool.query<{ count: string }>(
+    `
+      SELECT COUNT(*) AS count
+      FROM content_items
+      WHERE ${conditions.join(" AND ")}
+    `,
+    values,
+  );
+
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+async function searchThreads(pool: Pool, query: SearchQuery): Promise<SearchDocument[]> {
+  const { conditions, values } = buildThreadFilter(query);
+
+  values.push(query.limit);
 
   const result = await pool.query<PostgresThreadRow>(
     `
       SELECT id, title, body, category, author_id, created_at
       FROM community_threads
-      ${whereClause}
+      WHERE ${conditions.join(" AND ")}
       ORDER BY created_at DESC, id DESC
       LIMIT $${values.length}
     `,
@@ -144,15 +171,35 @@ async function searchThreads(pool: Pool, query: SearchQuery): Promise<SearchDocu
   return result.rows.map(mapThreadRow);
 }
 
+async function countThreads(pool: Pool, query: SearchQuery): Promise<number> {
+  const { conditions, values } = buildThreadFilter(query);
+
+  const result = await pool.query<{ count: string }>(
+    `
+      SELECT COUNT(*) AS count
+      FROM community_threads
+      WHERE ${conditions.join(" AND ")}
+    `,
+    values,
+  );
+
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+function includesResearch(query: SearchQuery): boolean {
+  return query.kind !== "thread" && !query.category;
+}
+
+function includesThreads(query: SearchQuery): boolean {
+  return query.kind !== "research" && !(query.tags && query.tags.length > 0);
+}
+
 function createPostgresSearchRepository(pool: Pool): SearchRepository {
   return {
     async searchDocuments(query) {
-      const includesResearch = query.kind !== "thread" && !query.category;
-      const includesThreads = query.kind !== "research" && !(query.tags && query.tags.length > 0);
-
       const [research, threads] = await Promise.all([
-        includesResearch ? searchResearch(pool, query) : Promise.resolve<SearchDocument[]>([]),
-        includesThreads ? searchThreads(pool, query) : Promise.resolve<SearchDocument[]>([]),
+        includesResearch(query) ? searchResearch(pool, query) : Promise.resolve<SearchDocument[]>([]),
+        includesThreads(query) ? searchThreads(pool, query) : Promise.resolve<SearchDocument[]>([]),
       ]);
 
       return [...research, ...threads]
@@ -161,6 +208,14 @@ function createPostgresSearchRepository(pool: Pool): SearchRepository {
           return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
         })
         .slice(0, query.limit);
+    },
+    async countDocuments(query) {
+      const [research, threads] = await Promise.all([
+        includesResearch(query) ? countResearch(pool, query) : Promise.resolve(0),
+        includesThreads(query) ? countThreads(pool, query) : Promise.resolve(0),
+      ]);
+
+      return research + threads;
     },
   };
 }

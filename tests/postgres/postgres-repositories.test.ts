@@ -30,18 +30,22 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     }
 
     const pool = getSharedPostgresPool();
-    // episodes.approved_by, episode_publishers.granted_by and membership_payments.user_id reference
-    // auth_users, and episodes.research_item_id references content_items, all without ON DELETE, so
-    // the dependents must be removed before the rows they point at.
-    await pool.query("DELETE FROM episode_publishers");
-    await pool.query("DELETE FROM episodes");
-    await pool.query("DELETE FROM content_items");
-    await pool.query("DELETE FROM membership_payments");
-    await pool.query("DELETE FROM memberships");
-    await pool.query("DELETE FROM auth_verification_codes");
-    await pool.query("DELETE FROM auth_devices");
-    await pool.query("DELETE FROM auth_sessions");
-    await pool.query("DELETE FROM auth_users");
+    // Scope every delete to the rows this suite created so the cleanup never touches seeded or
+    // concurrently-written data. episodes.approved_by, episode_publishing_preferences.author_id and
+    // membership_payments.user_id reference auth_users, and episodes.research_item_id references
+    // content_items, all without ON DELETE, so the dependents must be removed before the rows they
+    // point at.
+    const userIds = [scholarId, adminId, "pg-user-1"];
+
+    await pool.query("DELETE FROM episode_publishing_preferences WHERE author_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM episodes WHERE id = $1::uuid", [episodeId]);
+    await pool.query("DELETE FROM content_items WHERE id = $1::text", [contentId]);
+    await pool.query("DELETE FROM membership_payments WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM memberships WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_verification_codes WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_devices WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_sessions WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [userIds]);
   });
 
   it("persists users and filters scholars via GIN-indexed JSONB roles query", async () => {
@@ -221,8 +225,9 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     const catalog = await episodeRepo.listPublishedEpisodes({ limit: 50 });
     expect(catalog.episodes.some((episode) => episode.id === episodeId)).toBe(true);
 
-    await episodeRepo.grantPublisher(adminId, adminId);
-    expect(await episodeRepo.isPublisher(adminId)).toBe(true);
+    await episodeRepo.setPublishingPreference(adminId, true, adminId);
+    expect(await episodeRepo.getPublishingPreference(adminId)).toBe(true);
+    expect((await episodeRepo.getPublishingPreferenceRecord(adminId))?.holdForReview).toBe(true);
   });
 
   it("round-trips a session family and a bound device", async () => {
