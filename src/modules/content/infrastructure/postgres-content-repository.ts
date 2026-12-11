@@ -36,6 +36,9 @@ type PostgresContentItemRow = {
   reviewed_by: string | null;
   submitted_at: Date | string | null;
   reviewed_at: Date | string | null;
+  removed_at: Date | string | null;
+  removed_by: string | null;
+  removal_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -94,6 +97,9 @@ function mapContentItemRow(row: PostgresContentItemRow): ResearchItem {
     reviewedBy: row.reviewed_by || undefined,
     submittedAt: toIso(row.submitted_at),
     reviewedAt: toIso(row.reviewed_at),
+    removedAt: toIso(row.removed_at),
+    removedBy: row.removed_by || undefined,
+    removalReason: row.removal_reason || undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
   };
@@ -281,9 +287,10 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             published_at, author_id, updated_by, review_note, reviewed_by, submitted_at,
             reviewed_at, created_at, updated_at,
             notes_en, notes_bn, paper_doi, paper_authors, paper_venue, paper_year,
-            paper_pdf_asset_id, paper_pdf_redistribution_allowed
+            paper_pdf_asset_id, paper_pdf_redistribution_allowed,
+            removed_at, removed_by, removal_reason
           ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                    $18, $19, $20, $21, $22, $23, $24, $25)
+                    $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             abstract = EXCLUDED.abstract,
@@ -308,7 +315,10 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             paper_venue = EXCLUDED.paper_venue,
             paper_year = EXCLUDED.paper_year,
             paper_pdf_asset_id = EXCLUDED.paper_pdf_asset_id,
-            paper_pdf_redistribution_allowed = EXCLUDED.paper_pdf_redistribution_allowed
+            paper_pdf_redistribution_allowed = EXCLUDED.paper_pdf_redistribution_allowed,
+            removed_at = EXCLUDED.removed_at,
+            removed_by = EXCLUDED.removed_by,
+            removal_reason = EXCLUDED.removal_reason
         `,
         [
           item.id,
@@ -336,6 +346,9 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           item.paperYear ?? null,
           item.paperPdfAssetId ?? null,
           item.paperPdfRedistributionAllowed ?? false,
+          item.removedAt ?? null,
+          item.removedBy ?? null,
+          item.removalReason ?? null,
         ],
       );
     },
@@ -367,8 +380,11 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
                 paper_venue = $22,
                 paper_year = $23,
                 paper_pdf_asset_id = $24,
-                paper_pdf_redistribution_allowed = $25
-            WHERE id = $1 AND updated_at = $26
+                paper_pdf_redistribution_allowed = $25,
+                removed_at = $26,
+                removed_by = $27,
+                removal_reason = $28
+            WHERE id = $1 AND updated_at = $29
           `,
           [
             item.id,
@@ -396,6 +412,9 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
             item.paperYear ?? null,
             item.paperPdfAssetId ?? null,
             item.paperPdfRedistributionAllowed ?? false,
+            item.removedAt ?? null,
+            item.removedBy ?? null,
+            item.removalReason ?? null,
             expectedUpdatedAt,
           ],
         );

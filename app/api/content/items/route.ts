@@ -4,6 +4,8 @@ import { contentErrorResponse, contentJson } from "@/src/modules/content/api/con
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { mediaErrorResponse } from "@/src/modules/media/api/media-http";
+import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { summarizationErrorResponse } from "@/src/modules/summarization/api/summarization-http";
 import { SummarizationError } from "@/src/modules/summarization/domain/summarization-errors";
 
@@ -35,6 +37,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof AuthError) {
       return authErrorResponse(error, request);
+    }
+
+    if (error instanceof MediaError) {
+      return mediaErrorResponse(error, request);
     }
 
     if (error instanceof SummarizationError) {
