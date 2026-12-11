@@ -124,6 +124,15 @@ request-time primitive. The row-4 graduation evidence — the §9 load test and 
 produced by [load-test-edge.mjs](../../scripts/load-test-edge.mjs); the metrics it checks are listed
 under [Validation and Success Metrics](#validation-and-success-metrics).
 
+**Addendum (2026-12-11, Phase 4 — cache-key scope):** The §4.1 normalized cache key exists **only in
+the Worker**, not as a Cloudflare-layer rule. A Cloudflare custom cache key (the query-string
+allowlist) is Enterprise-only — a Pro/Free zone rejects it with `400` *"not entitled to use the custom
+cache key override"* — so the loader computes the key itself in `edge-cache-key.ts` and caches under
+`caches.default`. The zone's Cloudflare-layer rules are therefore a host-scoped subset (a private-prefix
+`cache: false` bypass plus parameter-order normalization); live verification shows the Worker runs on
+every request (a fresh CSP nonce each time) and serves Lane A/B from its own cache, with `/account` and
+`/topics/community` never cached. No Enterprise plan is required to operate this surface.
+
 ### Route classification (verified 2026-12-09)
 
 | Route | Verified request-time triggers | Target lane |
@@ -384,7 +393,10 @@ a later phase introduces.
    `edge-ttl.ts` (`LANE_EDGE_TTL`) that the origin, the custom cache handler, and the edge Worker all
    read — one source, so the TTL cannot diverge. The normalized cache key (`edge-cache-key.ts`) drops
    tracking parameters and keeps only the allowlisted facets; no `/account/**`, `/scholar-os/**`,
-   `/admin-console/**`, or write path matches a rule.
+   `/admin-console/**`, or write path matches a rule. **Scope:** the Cloudflare-layer custom cache key
+   is Enterprise-only, so the normalized key is enforced by the Worker (`caches.default`), not a zone
+   rule; the applied zone rules are the host-scoped private-prefix bypass and parameter-order
+   normalization (see the Phase 4 cache-key-scope addendum above).
 7. **Phase 4 — Finishing the surface and the documentation.** ✅ **Complete (2026-12-11).** The
    statically authored content pages are fully static, and the living docs are updated:
    [bangla-localization-slice.md](../architecture/bangla-localization-slice.md) §13.4 (O1 — the

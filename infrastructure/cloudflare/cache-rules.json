@@ -1,11 +1,16 @@
 {
+  "_comment": "Reconciled 2026-12-11 to match the live zone. The §4.1 normalized cache key — a query-string allowlist of tag/discipline/cursor/level — requires a Cloudflare custom cache key, which is Enterprise-only: a Pro/Free zone rejects it with 400 'not entitled to use the custom cache key override'. The normalized key is therefore NOT configured here; the page-edge Worker computes it itself (edge-cache-key.ts: strips utm_*, allowlists facets, canonicalizes case/slash/order) and caches under caches.default, which is what actually serves the surface on Pro. The rules below are the host-scoped subset applied to the http_request_cache_settings entrypoint: a cache:false bypass for the private prefixes, and a cache:true public rule that only normalizes parameter order (ignore_query_strings_order). The pre-existing media rule is separate and unchanged. See docs/runbooks/edge-cache-rules.md.",
   "tieredCache": "smart",
   "rules": [
     {
-      "description": "Cache the public localized surface under the §4.1 normalized key",
-      "expression": "(http.request.method eq \"GET\" or http.request.method eq \"HEAD\") and not (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\"))",
-      "cacheKey": { "query": { "include": ["tag", "discipline", "cursor", "level"] } },
-      "vary": ["Accept-Encoding"]
+      "description": "Never cache private paths on the page surface",
+      "expression": "(http.host in {\"okkhor.io\" \"www.okkhor.io\" \"qa.okkhor.io\"}) and (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\"))",
+      "action_parameters": { "cache": false }
+    },
+    {
+      "description": "Cache the public localized surface (Pro subset of §4.1: sorted query string) — the normalized key needs Enterprise",
+      "expression": "(http.host in {\"okkhor.io\" \"www.okkhor.io\" \"qa.okkhor.io\"}) and (http.request.method eq \"GET\" or http.request.method eq \"HEAD\") and not (starts_with(http.request.uri.path, \"/_next\") or starts_with(http.request.uri.path, \"/admin\") or starts_with(http.request.uri.path, \"/admin-console\") or starts_with(http.request.uri.path, \"/api\") or starts_with(http.request.uri.path, \"/auth\") or starts_with(http.request.uri.path, \"/account\") or starts_with(http.request.uri.path, \"/scholar-os\") or starts_with(http.request.uri.path, \"/studio\")) and not (http.request.uri.path eq \"/topics/community\")",
+      "action_parameters": { "cache": true, "cache_key": { "ignore_query_strings_order": true } }
     }
   ]
 }
