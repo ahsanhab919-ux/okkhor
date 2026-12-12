@@ -12,6 +12,7 @@ import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
+import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,16 @@ export async function POST(request: NextRequest) {
     const payload = await verifyRefreshToken(refreshToken).catch(() => {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
     });
+
+    // The session the token points at carries the audience (Task 6). This route mints only the
+    // member cookie class, so a staff session presented here is refused — the audience match is
+    // what keeps a leaked owner refresh token from being redeemed into a member session.
+    const session = await getAuthRepository().getSessionById(payload.sessionId);
+
+    if (!session || session.audience !== "member") {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+
     await enforceAuthRateLimit("refresh", payload.sessionId);
 
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;

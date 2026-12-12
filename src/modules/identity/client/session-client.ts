@@ -97,16 +97,21 @@ export type CredentialLoginResult =
  * Signs a user in. A known member device returns `authenticated`; an unrecognised device returns
  * `step_up_required` with the masked destinations (`2d` §6.5, D-14); an admin is routed to the
  * authenticator second factor (WP-C, C3) — every branch is a 200 from the route, never an error.
- * Only a confirmed factor mints a session.
+ * Only a confirmed factor mints a session. `portal` tells the shared `/api/auth/login` route which
+ * portal the credential belongs to (spec §4.1); the member screen keeps the `member` default.
  */
-export async function login(email: string, password: string): Promise<CredentialLoginResult> {
+export async function login(
+  email: string,
+  password: string,
+  portal: "member" | "admin" = "member",
+): Promise<CredentialLoginResult> {
   const payload = await postAuthJson<{
     status?: string;
     user?: UserProfile;
     destinations?: { email: string; phoneNumber?: string };
     secret?: string;
     otpAuthUri?: string;
-  }>("/api/auth/login", { email, password });
+  }>("/api/auth/login", { email, password, portal });
 
   if (payload.status === "step_up_required" && payload.destinations) {
     return { status: "step_up_required", destinations: payload.destinations };

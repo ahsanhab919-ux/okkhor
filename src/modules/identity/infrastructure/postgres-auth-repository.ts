@@ -28,6 +28,8 @@ type PostgresUserRow = {
   roles: UserRole[];
   account_kind: string | null;
   staff_tier: string | null;
+  must_change_password: boolean | null;
+  deactivated_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
   last_login_at: Date | string | null;
@@ -133,6 +135,8 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     roles: row.roles,
     accountKind: row.account_kind === "staff" ? "staff" : "member",
     staffTier: row.staff_tier === "owner" ? "owner" : row.staff_tier === "admin" ? "admin" : undefined,
+    mustChangePassword: row.must_change_password ?? undefined,
+    deactivatedAt: toIso(row.deactivated_at),
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
     lastLoginAt: toIso(row.last_login_at),
@@ -299,6 +303,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             roles,
             account_kind,
             staff_tier,
+            must_change_password,
+            deactivated_at,
             created_at,
             updated_at,
             last_login_at,
@@ -306,7 +312,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             password_hash,
             email_verified_at,
             phone_verified_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         `,
         [
           user.id,
@@ -318,6 +324,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           JSON.stringify(user.roles),
           user.accountKind,
           user.staffTier ?? null,
+          user.mustChangePassword ?? false,
+          user.deactivatedAt ?? null,
           user.createdAt,
           user.updatedAt,
           user.lastLoginAt ?? null,
@@ -339,13 +347,15 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
               roles = $7::jsonb,
               account_kind = $8,
               staff_tier = $9,
-              created_at = $10,
-              updated_at = $11,
-              last_login_at = $12,
-              password_updated_at = $13,
-              password_hash = $14,
-              email_verified_at = $15,
-              phone_verified_at = $16
+              must_change_password = $10,
+              deactivated_at = $11,
+              created_at = $12,
+              updated_at = $13,
+              last_login_at = $14,
+              password_updated_at = $15,
+              password_hash = $16,
+              email_verified_at = $17,
+              phone_verified_at = $18
           WHERE id = $1
         `;
       const params = [
@@ -358,6 +368,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         JSON.stringify(user.roles),
         user.accountKind,
         user.staffTier ?? null,
+        user.mustChangePassword ?? false,
+        user.deactivatedAt ?? null,
         user.createdAt,
         user.updatedAt,
         user.lastLoginAt ?? null,

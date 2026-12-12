@@ -59,6 +59,12 @@ export async function POST(request: NextRequest) {
         },
       );
 
+      if (result.user.staffTier === "owner") {
+        // The owner never signs in through the admin portal (§4.4); refusing here keeps the two
+        // portals disjoint even if an owner's handle is presented at the admin cookie name.
+        throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
+      }
+
       const response = authJson({
         status: "authenticated",
         user: result.user,

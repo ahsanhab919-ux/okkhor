@@ -150,7 +150,7 @@ describe("session client", () => {
       "/api/auth/login",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026" }),
+        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026", portal: "member" }),
       }),
     );
   });

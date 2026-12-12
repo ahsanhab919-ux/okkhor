@@ -121,6 +121,9 @@ export const accessClaimsSchema = z
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),
+  // The portal the credential is being presented to (spec §4.1). Absent on every member request, so
+  // `undefined` stays legal and means `member`; the route maps anything but `admin` to `member`.
+  portal: z.enum(["member", "admin"]).optional(),
 });
 
 export const passwordResetRequestSchema = z.object({

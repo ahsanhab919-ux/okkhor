@@ -59,6 +59,7 @@ async function beginEnrolment() {
     jsonRequest("http://localhost/api/auth/login", {
       email: ADMIN_EMAIL,
       password: ADMIN_PASSWORD,
+      portal: "admin",
     }),
   );
   const payload = (await loginResponse.json()) as { status: string; secret: string };
@@ -80,7 +81,9 @@ describe("admin auth routes", () => {
       displayName: "Root Admin",
       password: ADMIN_PASSWORD,
       locale: "en",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
   });
 

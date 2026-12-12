@@ -149,13 +149,15 @@ describe("login step-up routes", () => {
       displayName: "Admin",
       password: MEMBER_PASSWORD,
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
 
     const adminLogin = await login(
       jsonRequest(
         "http://localhost/api/auth/login",
-        { email: "admin@example.com", password: MEMBER_PASSWORD },
+        { email: "admin@example.com", password: MEMBER_PASSWORD, portal: "admin" },
         { [DEVICE_TOKEN_COOKIE]: String(admin.deviceToken) },
       ),
     );

@@ -23,10 +23,16 @@ export async function POST(request: NextRequest) {
   try {
     await enforceAuthRateLimit("login", getClientIdentifier(request));
 
-    const body = (await request.json()) as { email?: unknown };
+    const body = (await request.json()) as { email?: unknown; portal?: unknown };
     if (typeof body?.email === "string" && body.email.trim()) {
       await enforceAuthRateLimit("loginAccount", body.email.trim());
     }
+
+    // The portal the credential is being presented to (spec §4.1). `member` is the default so the
+    // existing member screen needs no change; `/auth/admin` sends `admin`. A wrong-portal credential
+    // answers the same generic failure as a wrong password, so neither portal is an oracle for the
+    // other — `assertPortal` is where that guarantee lives.
+    const portal = body.portal === "admin" ? "admin" : "member";
 
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
     const result = await loginUser(body as Parameters<typeof loginUser>[0], {
@@ -36,7 +42,7 @@ export async function POST(request: NextRequest) {
         lastIp: getClientIdentifier(request),
       },
       resolveDeviceLimit: resolveDeviceLimitForUser,
-    });
+    }, portal);
 
     if (result.status === "step_up_required") {
       // 2d §6.5, D-14: an unrecognised device gets a 200 body plus the short-lived `okkhor_stepup`

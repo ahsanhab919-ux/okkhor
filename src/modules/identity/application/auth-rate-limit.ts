@@ -119,6 +119,27 @@ export const AUTH_RATE_LIMITS = {
     windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
+  // The owner portal's own scopes (spec §4.4). The owner's TOTP is always required, so its first
+  // factor and the two confirms each get a coarse per-client floor; the confirms share the admin
+  // handle lifetime, mirroring the admin scopes above. A store outage must not lift the throttle.
+  ownerLogin: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-login",
+    limit: 10,
+    windowSeconds: 300,
+    onStoreFailure: "fail-closed",
+  },
+  ownerTotpConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-totp-confirm",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  ownerTotpEnroll: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-totp-enroll",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
 } as const;
 
 export type AuthRateLimitScope = keyof typeof AUTH_RATE_LIMITS;

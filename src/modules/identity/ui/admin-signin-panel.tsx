@@ -126,7 +126,7 @@ export function AdminSigninPanel({
     resetStatus();
 
     try {
-      const result = await login(email, password);
+      const result = await login(email, password, "admin");
 
       if (result.status === "totp_required") {
         setCode("");
