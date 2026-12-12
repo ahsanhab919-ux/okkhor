@@ -32,21 +32,26 @@ export const ADMIN_CONSOLE_NAV = [
   { href: "/admin-console/settings", label: "System Settings", icon: "settings", exact: false },
 ] as const;
 
+/** One console nav entry. The shell renders whichever ones the session's scopes permit (spec §6.5). */
+export type ConsoleNavItem = (typeof ADMIN_CONSOLE_NAV)[number];
+
 const TOAST_DURATION_MS = 4000;
 
 /**
- * Ported `okhor-new` `AdminPanelShell` in Tailwind 4 (`app/(okhor)`), strictly gated to platform
- * administrators by `app/(okhor)/admin-console/layout.tsx`.
+ * Ported `okhor-new` `AdminPanelShell` in Tailwind 4 (`app/(okhor)`), gated on the staff audience
+ * by `app/(staff)/admin-console/layout.tsx`, which also filters `nav` to the session's scopes.
  */
 export function AdminConsoleShell({
   viewerName,
   viewerInitials,
   theme: initialTheme,
+  nav = ADMIN_CONSOLE_NAV,
   children,
 }: {
   viewerName: string;
   viewerInitials: string;
   theme: "dark" | "light";
+  nav?: readonly ConsoleNavItem[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -111,7 +116,7 @@ export function AdminConsoleShell({
         </Link>
 
         <nav className="flex flex-col gap-1 flex-1 overflow-y-auto custom-scrollbar">
-          {ADMIN_CONSOLE_NAV.map((item) => {
+          {nav.map((item) => {
             const active = isActive(item.href, item.exact);
             return (
               <Link
@@ -175,7 +180,7 @@ export function AdminConsoleShell({
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            {ADMIN_CONSOLE_NAV.map((item) => (
+            {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}

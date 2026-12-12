@@ -14,6 +14,7 @@ import {
   type ScholarOsShellLabels,
   type ScholarOsTab,
 } from "@/src/modules/experience/ui/scholar-os";
+import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { countUnreadNotifications } from "@/src/modules/notifications/application/notification-service";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 
@@ -33,17 +34,11 @@ export const metadata: Metadata = {
   title: "Scholar OS | Okkhor",
 };
 
-/** The badge under the member's name: their highest granted role, in the shell's voice. */
-function resolveTierKey(roles: readonly string[]): MessageKey {
-  if (roles.includes("admin")) {
-    return "shell.scholarOs.tier.admin";
-  }
-
-  if (roles.includes("scholar")) {
-    return "shell.scholarOs.tier.scholar";
-  }
-
-  return "shell.scholarOs.tier.learner";
+/** The badge under the member's name. Staff never reach this shell, so it is scholar vs learner. */
+function resolveTierKey(roles: readonly UserRole[]): MessageKey {
+  return roles.includes("scholar")
+    ? "shell.scholarOs.tier.scholar"
+    : "shell.scholarOs.tier.learner";
 }
 
 /** The avatar mark for a display name — the first letters of its first two words. */
@@ -67,6 +62,12 @@ export default async function ScholarOsLayout({ children }: { children: ReactNod
 
   if (!viewer) {
     redirect("/auth?next=%2Fscholar-os");
+  }
+
+  // Members only: the owner and admins are not creators (spec §5). The edge already sends a staff
+  // session to its own area; this names the same destination so the two cannot disagree.
+  if (viewer.claims.aud === "staff") {
+    redirect(viewer.claims.staffTier === "owner" ? "/owner" : "/admin-console");
   }
 
   const locale = await getLocale();

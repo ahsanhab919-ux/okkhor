@@ -1494,6 +1494,12 @@ export async function getSessionFromAccessToken(
   return {
     user: sanitizeUser(user),
     sessionId: payload.sessionId,
+    /**
+     * The verified claims, so a composition root can read the audience and the granted scopes
+     * without a second verification (spec §3.7, §6.5). Additive: every existing caller consumes
+     * `user` or `sessionId` only.
+     */
+    claims: payload,
   };
 }
 

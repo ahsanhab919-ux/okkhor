@@ -2,12 +2,14 @@ import { cookies } from "next/headers";
 
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
-import type { UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserProfile } from "@/src/modules/identity/domain/auth-types";
 import type { SettingsActor } from "@/src/modules/settings/domain/settings-types";
 
 export type SettingsViewer = {
   user: UserProfile;
   sessionId: string;
+  /** The verified access claims: the audience, and for staff the tier and the granted scopes. */
+  claims: AccessClaims;
   actor: SettingsActor;
 };
 
