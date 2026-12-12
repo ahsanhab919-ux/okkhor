@@ -24,19 +24,18 @@ ALTER TABLE public.auth_users
 CREATE UNIQUE INDEX auth_users_single_owner
   ON public.auth_users ("staff_tier") WHERE "staff_tier" = 'owner';
 
--- §7 step 2 — backfill. Every row becomes a member; the row(s) carrying the retired `super_admin`
--- role become the owner, and any other row carrying `admin` becomes a staff admin. `roles` is then
--- stripped of both retired values so the column only ever holds member-side vocabulary.
+-- §7 step 2 — backfill. Every other row keeps its `member` default; the row(s) carrying the retired
+-- `super_admin` role become the owner, and any other row carrying `admin` becomes a staff admin. A
+-- staff account is structurally not a member (D6, D3), so its member-side `roles` are cleared rather
+-- than filtered — leaving `learner`/`scholar` behind would make the account a member/staff hybrid.
 UPDATE public.auth_users
 SET "account_kind" = 'staff',
     "staff_tier"   = CASE WHEN "roles" @> '["super_admin"]'::jsonb THEN 'owner' ELSE 'admin' END,
-    "roles"        = COALESCE(
-                       (SELECT jsonb_agg(elem)
-                          FROM jsonb_array_elements("roles") AS elem
-                         WHERE elem = '"learner"'::jsonb OR elem = '"scholar"'::jsonb),
-                       '[]'::jsonb)
+    "roles"        = '[]'::jsonb
 WHERE "roles" @> '["admin"]'::jsonb OR "roles" @> '["super_admin"]'::jsonb;
 
+-- A `member` row never keeps a retired value. The statement above already converted every such row,
+-- so this is a safety net; it filters to the member-side vocabulary so a member keeps its own roles.
 UPDATE public.auth_users
 SET "roles" = COALESCE(
                 (SELECT jsonb_agg(elem)
