@@ -1,5 +1,6 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
+import type { ConsumerShellLabels } from "@/src/modules/experience/ui/consumer/consumer-shell";
 import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
 import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
@@ -286,6 +287,22 @@ export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
     security: t(locale, "account.nav.security"),
     notifications: t(locale, "account.nav.notifications"),
     preferences: t(locale, "account.nav.preferences"),
+  };
+}
+
+/**
+ * The consumer shell nav copy for a locale. Called by the shell server wrapper so the header nav is
+ * resolved in the active locale rather than the shell's built-in English defaults
+ * (`frontend-audit` F12, alongside F5).
+ */
+export function buildShellLabels(locale: Locale): ConsumerShellLabels {
+  return {
+    home: t(locale, "nav.home"),
+    watch: t(locale, "nav.watch"),
+    scholars: t(locale, "nav.scholars"),
+    community: t(locale, "nav.community"),
+    sessions: t(locale, "nav.sessions"),
+    library: t(locale, "nav.library"),
   };
 }
 

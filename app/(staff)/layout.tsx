@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { localeDirection } from "@/src/modules/platform/domain/locale";
+
 import { getLocale } from "../i18n-cookie";
 
 import "../theme.css";
@@ -45,6 +47,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
       data-scroll-behavior="smooth"
       lang={locale}
+      dir={localeDirection(locale)}
     >
       <body>{children}</body>
     </html>

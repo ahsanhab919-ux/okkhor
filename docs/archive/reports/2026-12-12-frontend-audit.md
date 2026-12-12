@@ -68,6 +68,7 @@ Core Web Vitals are good at the baseline measured (LCP 994 ms unthrottled-cold, 
 | F10 | P3 | No skip-to-content link on any surface | A11Y | all |
 | F11 | P3 | No `dir` attribute on either root `<html>` | A11Y / I18N | both roots |
 | F12 | P3 | Hard-coded English strings across staff/admin/consumer surfaces | I18N / CODE | various |
+| F13 | P2 | Consumer shell header nav renders English on every locale | I18N | all consumer-shell routes |
 
 ---
 
@@ -516,18 +517,31 @@ disproved against source or runtime.
    likely explanation for the external QA localization signal; done together as one
    mechanism. F12 scope: the consumer islands (`home-screen`, `watch-title-screen`) and the
    `/` and `/home` `generateMetadata`; the staff/admin F12 sites are deferred.
-4. **F1** — resolve the `<html>` hydration mismatch (`suppressHydrationWarning` or a
-   server-readable theme). Removes a false error from every page load.
+4. **F1** ✅ **applied** — `suppressHydrationWarning` on the `(site)` root `<html>`, the
+   documented escape hatch for the pre-paint theme script. The staff root carries no theme
+   script, so no mismatch exists there and it is left unwarned.
 5. **F6** — carry the locale through the auth-gate bounce.
 6. **F4** — demote the nested `<main>`/`<header>`, name the `<nav>`.
 7. **F7**, **F8** — LCP `priority` and the Google Fonts payload.
-8. **F9**, **F10**, **F11** — beacon gating, skip link, `dir`.
+8. **F11** ✅ **applied** — `dir` is now derived from the locale (`localeDirection`) and
+   emitted alongside `lang` on **both** root `<html>` elements. F9 (beacon gating) and F10
+   (skip link) are not started.
+9. **F13** ✅ **applied** (found while verifying the items above, so not in the original
+   sweep) — the consumer shell header nav rendered English on every locale because
+   [consumer-shell-server.tsx](file:///c:/Users/USER/New%20folder/app/consumer-shell-server.tsx)
+   rendered `<OkkhorConsumerShell>` without a `labels` prop, so the shell's built-in English
+   defaults applied. Added `buildShellLabels(locale)` beside `buildAccountMenuLabels` and
+   passed it in; the already-present `nav.*` catalogue keys now drive the nav.
 
-**Status.** Items 1–3 are applied and verified: `typecheck`, `lint`, `render:check`, `npm
-test` (281 files / 1969 tests) and the public E2E suite (8/8) all pass, and a re-sweep of
-`/`, `/bn`, `/archive`, `/bn/archive`, `/archive/[id]` and both unmatched 404 paths returns
-**zero** axe violations (the `target-size` ×5 and `document-title` findings are gone; `/bn`
-renders Bengali). Items 4–8 are not started.
+**Status.** Items 1–4, 8 and 9 are applied and verified: `typecheck`, `lint`, `render:check`,
+`npm test` (281 files / 1969 tests) and the public E2E suite (8/8) all pass, and a re-sweep
+of `/`, `/bn`, `/archive`, `/bn/archive`, `/archive/[id]` and both unmatched 404 paths
+returns **zero** axe violations (the `target-size` ×5 and `document-title` findings are
+gone; `/bn` renders Bengali). The F5/F12/F1/F11/F13 fixes were re-verified live through
+Chrome DevTools MCP: `/bn` now reports `lang="bn"`, `dir="ltr"` and a Bengali shell nav
+(`হোম · দেখুন · পণ্ডিতবৃন্দ · সম্প্রদায় · সেশনসমূহ · আমার লাইব্রেরি`) with **no** hydration
+error in the console; `/` keeps its English nav and `dir="ltr"`. Items 5–7 and F9/F10 are
+not started.
 
 ---
 

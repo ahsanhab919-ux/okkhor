@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { t } from "@/src/modules/experience/i18n";
-import { buildAccountMenuLabels } from "@/src/modules/experience/localize";
+import { buildAccountMenuLabels, buildShellLabels } from "@/src/modules/experience/localize";
 import { OkkhorConsumerShell } from "@/src/modules/experience/ui/consumer";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 
@@ -22,6 +22,7 @@ export function ConsumerShellServer({
 }) {
   return (
     <OkkhorConsumerShell
+      labels={buildShellLabels(locale)}
       accountMenuLabels={buildAccountMenuLabels(locale)}
       planLabels={{
         member: t(locale, "account.menu.planMember"),

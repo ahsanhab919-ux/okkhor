@@ -7,7 +7,7 @@ import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sig
 import { FailureCopyProvider } from "@/src/modules/experience/ui/consumer/failure-copy";
 import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
 import { ThemeScript } from "@/src/modules/experience/ui/consumer/theme-script";
-import { LOCALES } from "@/src/modules/platform/domain/locale";
+import { LOCALES, localeDirection } from "@/src/modules/platform/domain/locale";
 import {
   DEFAULT_OG_IMAGE,
   SITE_DESCRIPTION,
@@ -109,11 +109,16 @@ export default async function SiteLayout({
     errorWatch: t(locale, "failure.error.watch"),
   };
 
+  // The pre-paint theme script adds `dark` to <html> before React hydrates, so the server and client
+  // class lists legitimately differ there (`frontend-audit` F1); `suppressHydrationWarning` is the
+  // documented escape hatch for exactly that pattern. `dir` is declared from the locale (`F11`).
   return (
     <html
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
       data-scroll-behavior="smooth"
       lang={locale}
+      dir={localeDirection(locale)}
+      suppressHydrationWarning
     >
       <body>
         <ThemeScript />
