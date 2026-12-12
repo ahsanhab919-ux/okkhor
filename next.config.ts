@@ -4,6 +4,8 @@ import path from "node:path";
 import { buildSync } from "esbuild";
 import type { NextConfig } from "next";
 
+import { CONTEXT7_ASK_LINK_HEADER } from "@/src/modules/platform/domain/context7-ask";
+
 /**
  * Next imports a custom incremental cache handler with a native `import()`
  * (`next/dist/server/next-server.js`), which resolves neither this project's `@/*` path aliases nor
@@ -48,6 +50,13 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
+/**
+ * Context7 Ask (`context7-ask.ts`): the `Link: rel="search"` relation every page response carries, so
+ * an agent can discover the site's search endpoint from the headers alone. The edge Worker sets the
+ * same value on its artifact replies, which are rebuilt with fresh headers.
+ */
+const context7AskHeaders = [{ key: "Link", value: CONTEXT7_ASK_LINK_HEADER }];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
@@ -85,7 +94,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
-        headers: securityHeaders,
+        headers: [...securityHeaders, ...context7AskHeaders],
       },
     ];
   },

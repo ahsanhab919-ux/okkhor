@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import { Hind_Siliguri, Inter, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import {
+  CONTEXT7_ASK_META_NAME,
+  CONTEXT7_ASK_SITE_KEY,
+} from "@/src/modules/platform/domain/context7-ask";
 import { localeDirection } from "@/src/modules/platform/domain/locale";
+import { Context7AskNote } from "@/src/shared/context7-ask-note";
 
 import { getLocale } from "../i18n-cookie";
 
@@ -32,6 +37,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Okkhor Staff",
   robots: { index: false, follow: false },
+  // Context7 Ask verification (`context7-ask.ts`): the tag in the shared <head> of every staff page.
+  other: { [CONTEXT7_ASK_META_NAME]: CONTEXT7_ASK_SITE_KEY },
 };
 
 /**
@@ -49,7 +56,11 @@ export default async function StaffLayout({ children }: { children: ReactNode })
       lang={locale}
       dir={localeDirection(locale)}
     >
-      <body>{children}</body>
+      <body>
+        {/* Context7 Ask: the hidden, server-rendered note at the top of <body> (`context7-ask.ts`). */}
+        <Context7AskNote className="sr-only" />
+        {children}
+      </body>
     </html>
   );
 }
