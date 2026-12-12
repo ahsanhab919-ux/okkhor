@@ -9,6 +9,7 @@
 //   QA_BASE           override the target (default https://qa.okkhor.io)
 //   ADMIN_EMAIL       default: BOOTSTRAP_ADMIN_EMAIL or admin@okkhor.io
 //   ADMIN_PASSWORD    required (falls back to BOOTSTRAP_ADMIN_PASSWORD)
+//   MEMBER_PASSWORD   the demo-member password (falls back to DEMO_SEED_PASSWORD, then OkkhorDemo2026)
 //   MEMBER_DEVICE_TOKEN  optional — from `npm run qa:trust-device`, to exercise the member flow
 import { createHmac } from "node:crypto";
 
@@ -17,7 +18,8 @@ const ORIGIN = BASE;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@okkhor.io";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || process.env.BOOTSTRAP_ADMIN_PASSWORD;
 const MEMBER_EMAIL = "nadia.rahman@demo.okkhor.io";
-const MEMBER_PASSWORD = "OkkhorDemo2026";
+const MEMBER_PASSWORD =
+  process.env.MEMBER_PASSWORD || process.env.DEMO_SEED_PASSWORD || "OkkhorDemo2026";
 const TRUSTED_MEMBER_EMAIL = process.env.MEMBER_EMAIL || "miriam.gault@demo.okkhor.io";
 const GATED_EPISODE = "2b3c4d5e-6f70-4a81-9b02-c3d4e5f60719";
 

@@ -23,7 +23,8 @@ import { test as base, expect } from "@playwright/test";
 export const BASE_URL = process.env.OKKHOR_BASE_URL ?? "https://qa.okkhor.io";
 
 export const MEMBER_EMAIL = process.env.MEMBER_EMAIL ?? "miriam.gault@demo.okkhor.io";
-export const MEMBER_PASSWORD = process.env.MEMBER_PASSWORD ?? "OkkhorDemo2026";
+export const MEMBER_PASSWORD =
+  process.env.MEMBER_PASSWORD ?? process.env.DEMO_SEED_PASSWORD ?? "OkkhorDemo2026";
 
 /** The Playwright tag that marks a member spec, so the public run can exclude it. */
 export const MEMBER_TAG = "@member";

@@ -413,6 +413,8 @@ export async function seedDemo(): Promise<{
          display_name = EXCLUDED.display_name,
          locale = EXCLUDED.locale,
          roles = EXCLUDED.roles,
+         password_hash = EXCLUDED.password_hash,
+         password_updated_at = EXCLUDED.password_updated_at,
          updated_at = EXCLUDED.updated_at
        RETURNING id`,
       [
