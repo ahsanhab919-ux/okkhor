@@ -1,7 +1,7 @@
 # Supabase and Cloudflare development clients
 
 **Date:** 2026-12-12
-**Status:** Approved design — pending spec review
+**Status:** Approved
 **Author:** brainstorming session (user-directed)
 **Related:** ADR-011 (application-layer authorization), [configuration.md](../../configuration.md), [database-roles-and-rls.md](../../runbooks/database-roles-and-rls.md)
 **Scope:** Add the official Supabase and Cloudflare client libraries, server-only helpers, and one local start command. Sign-in stays Okkhor's own auth. Database queries stay on `pg` and the `okkhor_app` role.
@@ -29,7 +29,8 @@ The chosen change adds those libraries and a shorter local start path. It does n
 - Rewriting repositories from `pg` to `supabase-js`.
 - Exposing tables to the browser through the anon or publishable key.
 - Replacing the R2 object store, the Stream signing code, or the Worker packages. Those keep their current clients. The `cloudflare` package is the server helper for Cloudflare API calls.
-- Requiring `CLOUDFLARE_API_TOKEN` for `npm run dev` or `npm run dev:local`. Local playback and uploads keep working when that token is unset.
+- Requiring a Cloudflare API token for `npm run dev` or `npm run dev:local`. Local playback and uploads keep working when the app token is unset.
+- Reusing `CLOUDFLARE_API_TOKEN` for the app client. That name is the Doppler credential for Worker deploy, cache purge, and `qa-edge.mjs`. The app client reads `CLOUDFLARE_APP_API_TOKEN` instead.
 - Changing QA or production deploy, Doppler project layout, or the release process.
 
 ## 4. Design
@@ -47,7 +48,7 @@ Both are imported only from server modules. The Worker packages keep `cf` and `@
 
 `src/modules/platform/infrastructure/supabase-client.ts` creates one Supabase client when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are both set. The client disables session persistence. If either variable is missing, the helper reports that the client is unconfigured and returns no client. It does not fall back to a publishable key.
 
-`src/modules/platform/infrastructure/cloudflare-client.ts` creates one Cloudflare client when `CLOUDFLARE_API_TOKEN` is set. The token defaults from that environment variable, matching the library. If the token is missing, the helper reports that the client is unconfigured.
+`src/modules/platform/infrastructure/cloudflare-client.ts` creates one Cloudflare client when `CLOUDFLARE_APP_API_TOKEN` is set. The helper passes that token explicitly. It does not read `CLOUDFLARE_API_TOKEN`, so a Doppler-injected edge-admin token does not configure the app client. If the app token is missing, the helper reports that the client is unconfigured.
 
 Neither helper is imported by a client component, a repository, or the auth service.
 
@@ -69,7 +70,7 @@ Neither helper is imported by a client component, a repository, or the auth serv
 
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY`
-- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_APP_API_TOKEN`
 
 `docs/configuration.md` and the README getting-started block describe `npm run dev:local` as the short local path. The existing note that repositories use `pg` stays accurate. The docs add that the Supabase JS client is a server helper and is not the query path.
 
@@ -79,7 +80,7 @@ Unit tests cover the helpers:
 
 - Supabase helper returns no client when either required variable is absent.
 - Supabase helper creates a client when both are present, and the created client is not given a publishable key.
-- Cloudflare helper returns no client when the API token is absent, and creates a client when the token is present.
+- Cloudflare helper returns no client when `CLOUDFLARE_APP_API_TOKEN` is absent, including when `CLOUDFLARE_API_TOKEN` is set, and creates a client when the app token is present.
 - A source check confirms the new helpers are not imported from a `"use client"` module.
 
 `npm run typecheck`, `npm run lint`, and the new unit tests must pass.

@@ -15,13 +15,15 @@ Okkhor powers Journal Club Asia, a knowledge platform focused on research compre
 ```bash
 cp .env.example .env.local          # set AUTH_JWT_SECRET (>=32 chars)
 npm install
-npm run supabase:start              # local Supabase Postgres 17 on 127.0.0.1:64322
-npm run db:migrate                  # apply supabase/migrations
-npm run db:role:local               # once: set the local okkhor_app password
+npm run dev:local                   # start local Supabase, migrate, and run Next.js
+# The longer path below is still valid when Supabase is already running:
+# npm run supabase:start            # local Supabase Postgres 17 on 127.0.0.1:64322
+# npm run db:migrate                # apply supabase/migrations
+# npm run db:role:local             # once: set the local okkhor_app password
 docker compose up -d redis          # optional: local Redis on 6380
 npm run db:bootstrap-admin          # optional: create initial admin account
 npm run db:seed-demo                # optional: load 12 sample monographs, 3 scholars & sessions
-npm run dev                         # starts Next.js with --turbopack
+npm run dev                         # starts Next.js with --turbopack, after the stack is up
 ```
 
 Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/health/ready`.
