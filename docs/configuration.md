@@ -81,7 +81,9 @@ as the `okkhor_app` role while migrations use the owner role.
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are both set. It does not use a publishable key, and it
 does not change login or repository queries. `npm run dev:local` is the short local path: it starts
 the local stack, applies migrations, sets the local app-role password, writes the local Supabase
-URL and server key into `.env.local` when those keys are absent, and starts Next.js.
+URL and server key into `.env.local` when those keys are absent, and starts Next.js. It stops before
+migrations unless `MIGRATION_DATABASE_URL`, or `DATABASE_URL` when that is unset, points at a
+loopback host. A shared database is migrated with `npm run db:migrate`.
 
 The official `cloudflare` client is the matching server helper in
 `src/modules/platform/infrastructure/cloudflare-client.ts`. It reads `CLOUDFLARE_APP_API_TOKEN`.

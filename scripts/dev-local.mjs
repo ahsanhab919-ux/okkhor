@@ -8,7 +8,13 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { commandShell, missingLocalSupabaseEnv, parseStatusEnv } from "./dev-local-env.mjs";
+import {
+  commandShell,
+  effectiveMigrationUrl,
+  localMigrationHost,
+  missingLocalSupabaseEnv,
+  parseStatusEnv,
+} from "./dev-local-env.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envFile = resolve(root, ".env.local");
@@ -126,6 +132,21 @@ if (missingKeys.length > 0) {
   const prefix = current.endsWith("\n") || current.length === 0 ? "" : "\n";
   writeFileSync(envFile, `${current}${prefix}${addition}\n`);
   console.log(`Wrote ${missingKeys.join(" and ")} to .env.local.`);
+}
+
+const migrationUrl = effectiveMigrationUrl(process.env, readEnvFile(envFile));
+const migrationHost = localMigrationHost(migrationUrl);
+if (!migrationHost) {
+  let host = "unset";
+  try {
+    host = migrationUrl ? new URL(migrationUrl).hostname : "unset";
+  } catch {
+    host = "invalid";
+  }
+  console.error(
+    `Refusing to migrate host "${host}". npm run dev:local only migrates a loopback database.`,
+  );
+  process.exit(1);
 }
 
 run("npm", ["run", "db:migrate"]);

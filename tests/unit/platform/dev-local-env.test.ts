@@ -1,10 +1,60 @@
-import { commandShell, missingLocalSupabaseEnv, parseStatusEnv } from "../../../scripts/dev-local-env.mjs";
+import {
+  commandShell,
+  effectiveMigrationUrl,
+  localMigrationHost,
+  missingLocalSupabaseEnv,
+  parseStatusEnv,
+} from "../../../scripts/dev-local-env.mjs";
 
 describe("local command launch", () => {
   it("uses the shell on Windows so npx and npm resolve to their command shims", () => {
     expect(commandShell("win32")).toBe(true);
     expect(commandShell("linux")).toBe(false);
     expect(commandShell("darwin")).toBe(false);
+  });
+});
+
+describe("local migration target", () => {
+  it("accepts loopback hosts and rejects a shared database host", () => {
+    expect(localMigrationHost("postgresql://postgres:secret@127.0.0.1:64322/postgres")).toBe(
+      "127.0.0.1",
+    );
+    expect(localMigrationHost("postgresql://postgres:secret@localhost:64322/postgres")).toBe(
+      "localhost",
+    );
+    expect(localMigrationHost("postgresql://postgres:secret@[::1]:64322/postgres")).toBe("[::1]");
+    expect(localMigrationHost("postgresql://postgres:secret@db.example.com:5432/postgres")).toBeNull();
+    expect(localMigrationHost("not-a-url")).toBeNull();
+    expect(localMigrationHost("")).toBeNull();
+  });
+
+  it("matches db:migrate precedence, including an empty process migration URL", () => {
+    expect(
+      effectiveMigrationUrl(
+        {},
+        {
+          MIGRATION_DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:64322/postgres",
+          DATABASE_URL: "postgresql://okkhor_app:secret@127.0.0.1:64322/postgres",
+        },
+      ),
+    ).toBe("postgresql://postgres:secret@127.0.0.1:64322/postgres");
+
+    expect(
+      effectiveMigrationUrl(
+        { MIGRATION_DATABASE_URL: "postgresql://postgres:secret@db.example.com:5432/postgres" },
+        { MIGRATION_DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:64322/postgres" },
+      ),
+    ).toBe("postgresql://postgres:secret@db.example.com:5432/postgres");
+
+    expect(
+      effectiveMigrationUrl(
+        { MIGRATION_DATABASE_URL: "" },
+        {
+          MIGRATION_DATABASE_URL: "postgresql://postgres:secret@db.example.com:5432/postgres",
+          DATABASE_URL: "postgresql://okkhor_app:secret@127.0.0.1:64322/postgres",
+        },
+      ),
+    ).toBe("postgresql://okkhor_app:secret@127.0.0.1:64322/postgres");
   });
 });
 

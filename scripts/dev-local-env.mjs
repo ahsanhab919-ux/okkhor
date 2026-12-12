@@ -42,6 +42,40 @@ export function commandShell(platform = process.platform) {
   return platform === "win32";
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+function definedValue(name, processEnv, fileEnv) {
+  if (Object.hasOwn(processEnv, name)) {
+    return String(processEnv[name] ?? "").trim();
+  }
+
+  return String(fileEnv[name] ?? "").trim();
+}
+
+/**
+ * `db:migrate` loads `.env.local` without overriding variables already in the process.
+ * An empty process value stays empty, and the script then falls back to `DATABASE_URL`.
+ */
+export function effectiveMigrationUrl(processEnv, fileEnv) {
+  return (
+    definedValue("MIGRATION_DATABASE_URL", processEnv, fileEnv) ||
+    definedValue("DATABASE_URL", processEnv, fileEnv)
+  );
+}
+
+export function localMigrationHost(url) {
+  if (!url) {
+    return null;
+  }
+
+  try {
+    const host = new URL(url).hostname;
+    return LOOPBACK_HOSTS.has(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
 export function missingLocalSupabaseEnv(existing, status) {
   const missing = {};
   const secret = status.SECRET_KEY || status.SERVICE_ROLE_KEY;
