@@ -123,12 +123,10 @@ describe("auth middleware", () => {
     vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
       sub: "u-admin",
       sessionId: "sess-admin",
-      phoneNumber: "+8801712345678",
       emailVerified: true,
       aud: "staff" as const,
       staffTier: "admin" as const,
       scopes: [],
-      roles: [],
       type: "access" as const,
     });
     const request = new NextRequest("http://localhost/admin");
