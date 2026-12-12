@@ -7,7 +7,12 @@ import { BrandSignInSting } from "@/src/modules/experience/ui/consumer/brand-sig
 import { FailureCopyProvider } from "@/src/modules/experience/ui/consumer/failure-copy";
 import { ServiceWorkerRegistrar } from "@/src/modules/experience/ui/consumer/service-worker-registrar";
 import { ThemeScript } from "@/src/modules/experience/ui/consumer/theme-script";
+import {
+  CONTEXT7_ASK_META_NAME,
+  CONTEXT7_ASK_SITE_KEY,
+} from "@/src/modules/platform/domain/context7-ask";
 import { LOCALES, localeDirection } from "@/src/modules/platform/domain/locale";
+import { Context7AskNote } from "@/src/shared/context7-ask-note";
 import {
   DEFAULT_OG_IMAGE,
   SITE_DESCRIPTION,
@@ -47,6 +52,9 @@ export const metadata: Metadata = {
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  // Context7 Ask verification (`context7-ask.ts`). Next deep-merges `other` from this layout into
+  // every descendant route's metadata, so the tag reaches the shared <head> of every page.
+  other: { [CONTEXT7_ASK_META_NAME]: CONTEXT7_ASK_SITE_KEY },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
@@ -121,6 +129,8 @@ export default async function SiteLayout({
       suppressHydrationWarning
     >
       <body>
+        {/* Context7 Ask: the hidden, server-rendered note at the top of <body> (`context7-ask.ts`). */}
+        <Context7AskNote className="sr-only" />
         <ThemeScript />
         {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- next/font has no Material Symbols entry, so the stylesheet is linked directly; that rule only targets a Pages Router _document.js. */}
