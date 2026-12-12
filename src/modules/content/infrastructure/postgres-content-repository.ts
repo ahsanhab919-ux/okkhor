@@ -127,6 +127,13 @@ function orderByClause(sort: "newest" | "oldest" | "title"): string {
   return "published_at DESC, id DESC";
 }
 
+/**
+ * Ceiling for the author's own item list. The admin (`scope.kind === "all"`) path is deliberately
+ * left unbounded — it backs the review console and the per-status coverage counts, where a limit
+ * would silently understate the figures.
+ */
+const AUTHOR_ITEM_LIST_LIMIT = 200;
+
 function createPostgresContentRepository(pool: Pool): ContentRepository {
   return {
     async listPublishedItems({ limit, cursor, query, discipline, sort = "newest" }) {
@@ -190,8 +197,8 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
     async listItems(scope) {
       if (scope.kind === "author") {
         const result = await pool.query<PostgresContentItemRow>(
-          "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC",
-          [scope.authorId],
+          "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2",
+          [scope.authorId, AUTHOR_ITEM_LIST_LIMIT],
         );
 
         return result.rows.map(mapContentItemRow);

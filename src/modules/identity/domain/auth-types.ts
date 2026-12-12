@@ -273,8 +273,13 @@ export type AuthRepository = {
   getUserByPhone(phoneNumber: string): Promise<UserRecord | undefined>;
   /** Display labels for the given ids; unknown ids are omitted. */
   listProfilesByIds(ids: string[]): Promise<UserProfileLabel[]>;
-  /** Every member, newest first. The administrator roster reads this; it never returns credentials. */
-  listUsers(): Promise<UserRecord[]>;
+  /**
+   * One page of members, newest first. Never returns credentials. Every "all members" read (the
+   * administrator roster, the broadcast fan-out, the announcement broadcast) walks this page by page
+   * until a short page proves the end — the previous `listUsers()` carried a hidden `LIMIT 500`, so a
+   * broadcast silently reached only the 500 newest members.
+   */
+  listUsersPage(options: { limit: number; offset: number }): Promise<UserRecord[]>;
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   /** The number of accounts holding `role` — the public landing's live verified-scholar count. */

@@ -1157,6 +1157,31 @@ export async function getPublicProfile(id: string): Promise<PublicProfile | unde
   };
 }
 
+/** The page width the whole-roster walk reads. */
+const MEMBER_PAGE_SIZE = 200;
+
+/**
+ * Every member, newest first, read one bounded page at a time.
+ *
+ * The three "all members" reads (the administrator roster, and the two broadcast recipient
+ * projections) genuinely need the whole audience, but the repository only ever returns one page — so
+ * this walks it, and stops when a short page proves the end. Before this, the walk did not exist and
+ * the repository's hidden `LIMIT 500` silently made a broadcast reach only the 500 newest members.
+ */
+async function listEveryMember(): Promise<UserRecord[]> {
+  const repository = getAuthRepository();
+  const members: UserRecord[] = [];
+
+  for (let offset = 0; ; offset += MEMBER_PAGE_SIZE) {
+    const page = await repository.listUsersPage({ limit: MEMBER_PAGE_SIZE, offset });
+    members.push(...page);
+
+    if (page.length < MEMBER_PAGE_SIZE) {
+      return members;
+    }
+  }
+}
+
 /**
  * The administrator roster: every member, newest first, projected to the fields an administrator
  * needs (`MemberRosterEntry`) — never the phone number, email, or password metadata. Only an
@@ -1168,7 +1193,7 @@ export async function listMembers(actor: { id: string; roles: UserRole[] }): Pro
     throw new AuthError("Only administrators can list members.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map((user) => ({
     id: user.id,
@@ -1718,7 +1743,7 @@ export async function listMemberRecipients(actor: { id: string; roles: UserRole[
     throw new AuthError("Only administrators can list member recipients.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map(toBroadcastRecipient);
 }
@@ -1732,7 +1757,7 @@ export async function listScholarRecipients(actor: { id: string; roles: UserRole
     throw new AuthError("Only administrators can list scholar recipients.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.filter((user) => user.roles.includes("scholar")).map(toBroadcastRecipient);
 }

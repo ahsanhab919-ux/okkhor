@@ -254,9 +254,11 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     },
-    async listUsers() {
+    async listUsersPage({ limit, offset }) {
+      // `id` is a tiebreaker so a page boundary cannot repeat or skip a row when `created_at` ties.
       const result = await pool.query<PostgresUserRow>(
-        "SELECT * FROM auth_users ORDER BY created_at DESC LIMIT 500",
+        "SELECT * FROM auth_users ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2",
+        [limit, offset],
       );
 
       return result.rows.map(mapUserRow);

@@ -6,9 +6,16 @@ import { getCommunityRepository } from "@/src/modules/community/infrastructure/c
 import { getContentRepository } from "@/src/modules/content/infrastructure/content-repository";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import { getSessionRepository } from "@/src/modules/sessions/infrastructure/session-repository";
+import {
+  NOTIFICATION_FANOUT_CONCURRENCY,
+  mapWithConcurrency,
+} from "@/src/modules/platform/resilience/application/concurrency";
 import { getVerificationRepository } from "@/src/modules/verification/infrastructure/verification-repository";
 
 import type { OutboxHandler } from "./relay";
+
+/** The page width the announcement broadcast reads the member roster in. */
+const ANNOUNCEMENT_PAGE_SIZE = 200;
 
 /**
  * The outbox handler registry — the `type → handler` map the relay dispatches through.
@@ -131,18 +138,16 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
     const recipientIds = new Set<string>([thread.authorId, ...replies.map((reply) => reply.authorId)]);
     recipientIds.delete(actorId);
 
-    await Promise.all(
-      [...recipientIds].map((recipientId) =>
-        notifyMember({
-          actorId,
-          recipientId,
-          type: "reply_posted",
-          title: "New reply in a discussion you're part of",
-          body: "Someone replied to a community thread you're part of. Open it to catch up.",
-          href: `/community/${threadId}`,
-          dedupeKey: `reply_posted:${replyId}`,
-        }),
-      ),
+    await mapWithConcurrency([...recipientIds], NOTIFICATION_FANOUT_CONCURRENCY, (recipientId) =>
+      notifyMember({
+        actorId,
+        recipientId,
+        type: "reply_posted",
+        title: "New reply in a discussion you're part of",
+        body: "Someone replied to a community thread you're part of. Open it to catch up.",
+        href: `/community/${threadId}`,
+        dedupeKey: `reply_posted:${replyId}`,
+      }),
     );
   },
 
@@ -306,19 +311,17 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
     const recipientIds = new Set(rsvps.filter((rsvp) => rsvp.status === "going").map((rsvp) => rsvp.memberId));
     recipientIds.delete(actorId);
 
-    await Promise.all(
-      [...recipientIds].map((recipientId) =>
-        notifyMember({
-          actorId,
-          recipientId,
-          type: "session_updated",
-          title: "A journal-club session was rescheduled",
-          body: `The session "${session.title}" is now scheduled for ${scheduledAt}.`,
-          href: `/sessions/${sessionId}`,
-          dedupeKey: `session_updated:${sessionId}:${scheduledAt}`,
-          params: { title: session.title, scheduledAt },
-        }),
-      ),
+    await mapWithConcurrency([...recipientIds], NOTIFICATION_FANOUT_CONCURRENCY, (recipientId) =>
+      notifyMember({
+        actorId,
+        recipientId,
+        type: "session_updated",
+        title: "A journal-club session was rescheduled",
+        body: `The session "${session.title}" is now scheduled for ${scheduledAt}.`,
+        href: `/sessions/${sessionId}`,
+        dedupeKey: `session_updated:${sessionId}:${scheduledAt}`,
+        params: { title: session.title, scheduledAt },
+      }),
     );
   },
 
@@ -343,19 +346,17 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
     const recipientIds = new Set(rsvps.filter((rsvp) => rsvp.status === "going").map((rsvp) => rsvp.memberId));
     recipientIds.delete(actorId);
 
-    await Promise.all(
-      [...recipientIds].map((recipientId) =>
-        notifyMember({
-          actorId,
-          recipientId,
-          type: "session_cancelled",
-          title: "A journal-club session was cancelled",
-          body: `The session "${session.title}" was cancelled by its host.`,
-          href: `/sessions/${sessionId}`,
-          dedupeKey: `session_cancelled:${sessionId}`,
-          params: { title: session.title },
-        }),
-      ),
+    await mapWithConcurrency([...recipientIds], NOTIFICATION_FANOUT_CONCURRENCY, (recipientId) =>
+      notifyMember({
+        actorId,
+        recipientId,
+        type: "session_cancelled",
+        title: "A journal-club session was cancelled",
+        body: `The session "${session.title}" was cancelled by its host.`,
+        href: `/sessions/${sessionId}`,
+        dedupeKey: `session_cancelled:${sessionId}`,
+        params: { title: session.title },
+      }),
     );
   },
 
@@ -378,14 +379,22 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
       return;
     }
 
-    const users = await getAuthRepository().listUsers();
-    const recipients =
-      announcement.segment === "scholars"
-        ? users.filter((user) => user.roles.includes("scholar"))
-        : users;
+    // The audience is every member (`all`) or every member holding `scholar`. It is read one bounded
+    // page at a time, so a large member base neither truncates the broadcast (the repository's old
+    // `LIMIT 500` silently stopped at the 500 newest members) nor materialises the whole roster at
+    // once; each page then fans out with bounded concurrency, so the handler cannot open one write
+    // per recipient and exhaust the pool.
+    for (let offset = 0; ; offset += ANNOUNCEMENT_PAGE_SIZE) {
+      const page = await getAuthRepository().listUsersPage({
+        limit: ANNOUNCEMENT_PAGE_SIZE,
+        offset,
+      });
+      const recipients =
+        announcement.segment === "scholars"
+          ? page.filter((user) => user.roles.includes("scholar"))
+          : page;
 
-    await Promise.all(
-      recipients.map((recipient) =>
+      await mapWithConcurrency(recipients, NOTIFICATION_FANOUT_CONCURRENCY, (recipient) =>
         notifyMember({
           recipientId: recipient.id,
           type: "announcement",
@@ -394,8 +403,12 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
           href: "/notifications",
           dedupeKey: `announcement:${announcement.id}`,
         }),
-      ),
-    );
+      );
+
+      if (page.length < ANNOUNCEMENT_PAGE_SIZE) {
+        return;
+      }
+    }
   },
 
   /**

@@ -672,6 +672,29 @@ describe("listMembers", () => {
     expect((newest as Record<string, unknown>).phoneNumber).toBeUndefined();
     expect((newest as Record<string, unknown>).email).toBeUndefined();
   });
+
+  it("walks beyond the first page, so a roster larger than one page is not truncated", async () => {
+    // The repository returns one bounded page per call; the roster must page through rather than
+    // stop at the boundary. `MEMBER_PAGE_SIZE` is 200, so 205 members forces a second read — the
+    // shape that the removed `LIMIT 500` silently flattened into a truncated roster.
+    const total = 205;
+
+    for (let index = 0; index < total; index += 1) {
+      const createdAt = new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+      await seedMember(
+        `m-page-${String(index).padStart(3, "0")}`,
+        `Paged Member ${index}`,
+        createdAt,
+      );
+    }
+
+    const roster = await listMembers({ id: "u-admin", roles: ["admin"] });
+
+    expect(roster).toHaveLength(total);
+    // Newest first, continuing across the page boundary.
+    expect(roster[0]?.id).toBe("m-page-204");
+    expect(roster[total - 1]?.id).toBe("m-page-000");
+  });
 });
 
 describe("login step-up", () => {
