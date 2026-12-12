@@ -28,6 +28,9 @@ declare global {
   var __okkhorPostgresAnnouncementRepository: AnnouncementRepository | undefined;
 }
 
+/** Ceiling for the admin announcements list, a display-only read no public surface depends on. */
+const ANNOUNCEMENT_LIST_LIMIT = 200;
+
 /** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
 function toIsoRequired(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : value;
@@ -81,7 +84,9 @@ function createPostgresAnnouncementRepository(pool: Pool): AnnouncementRepositor
           SELECT ${ANNOUNCEMENT_COLUMNS}
           FROM announcements
           ORDER BY created_at DESC, id DESC
+          LIMIT $1
         `,
+        [ANNOUNCEMENT_LIST_LIMIT],
       );
 
       return result.rows.map(mapAnnouncementRow);

@@ -69,10 +69,12 @@ function createMemoryAuthRepository(): AuthRepository {
         .filter((user): user is UserRecord => user !== undefined)
         .map((user) => ({ id: user.id, displayName: user.displayName }));
     },
-    async listUsers() {
-      return Array.from(getAuthStore().usersById.values()).sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      );
+    async listUsersPage({ limit, offset }) {
+      // The same ordering the Postgres repository uses, including the `id` tiebreaker, so a paged
+      // reader behaves identically in memory mode.
+      return Array.from(getAuthStore().usersById.values())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .slice(offset, offset + limit);
     },
     async listUsersByRole(role, options) {
       const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);

@@ -60,6 +60,12 @@ declare global {
   var __okkhorPostgresEpisodeRepository: EpisodeRepository | undefined;
 }
 
+/**
+ * Ceiling for the editorial episode list. It feeds only the admin episodes console (a display
+ * list), so a bound is safe; counts read from their own methods.
+ */
+const EPISODE_LIST_LIMIT = 200;
+
 /** Renders a `timestamptz` (a `Date` from `pg`) or a stored string as an ISO-8601 instant. */
 function toIso(value: Date | string | null): string | undefined {
   if (value === null || value === undefined) {
@@ -218,7 +224,8 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
     },
     async listEpisodes() {
       const result = await pool.query<PostgresEpisodeRow>(
-        "SELECT * FROM episodes ORDER BY updated_at DESC, id DESC",
+        "SELECT * FROM episodes ORDER BY updated_at DESC, id DESC LIMIT $1",
+        [EPISODE_LIST_LIMIT],
       );
       const captions = await loadCaptions(result.rows.map((row) => row.id));
 

@@ -76,6 +76,18 @@ the already-paged `listPublishedItems`), default the limit (e.g. 50) and reject
 over-large values at the route boundary. No behavioral change for small datasets;
 bounded reads thereafter.
 
+**Status (2026-12-12) — partially resolved, deliberately narrowed.** A blanket cap
+would have introduced a correctness regression: `listItems` (admin branch) and
+`listByStatus` back count views, `listEntries` backs the wallet/revenue BDT sums,
+`listProductions` and `listUnits` back the video/curriculum console counts, `listEvents`
+must return every event for the readiness view, and `listWeeklyRoundupRecipients` drives
+the roundup fan-out — each would silently understate a total or drop a recipient, which
+is exactly the truncation class F-2 fixes. Only the three genuinely display-only reads
+were bounded at `LIMIT 200`: `listAnnouncements`, `listEpisodes`, and the **author**
+branch of `listItems` (the admin branch stays unbounded). Covered by
+`tests/postgres/postgres-repositories.test.ts`. The remaining seven are tracked as **D7**
+in `ROADMAP.md` §4 and need exact SQL aggregates before they can be bounded.
+
 ### F-2 — Outbox notification fan-out is unbounded and capped at 500 (Medium)
 
 **Evidence.** `app/outbox/handlers.ts`:
@@ -101,6 +113,18 @@ fan-out, and either raise the broadcast cap deliberately or page `listUsers()` s
 broadcast reaches the whole audience. Tie this to the existing bulkhead utility
 (`src/modules/platform/resilience/application/bulkhead.ts`) rather than a new
 mechanism.
+
+**Status (2026-12-12) — resolved.** Both problems are closed. `listUsers()` became
+`listUsersPage({ limit, offset })` and `auth-service.ts` gained `listEveryMember()`,
+which pages until exhaustion, so the broadcast reaches the whole roster instead of the
+500 newest users. The four fan-outs (`communications.announcement_published`,
+`community.reply_posted`, `session.updated`, `session.cancelled`) now go through
+`mapWithConcurrency(…, NOTIFICATION_FANOUT_CONCURRENCY /* 20 */, …)` in the same
+resilience module. Note the deliberate deviation: the existing `Bulkhead` **refuses**
+admission (`tryAcquire()` returns `null`), which would silently drop member
+notifications, so a *waiting* bounded-concurrency helper was added beside it instead.
+Covered by `tests/unit/platform/resilience-concurrency.test.ts` and the paged
+`listEveryMember()` case in `tests/unit/auth-service.test.ts`.
 
 ### F-3 — CI privilege verifier covers 35 of 45 granted tables (Medium)
 
