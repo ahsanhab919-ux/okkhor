@@ -177,6 +177,65 @@ describe("membership service", () => {
     expect(result.status).toBe("ignored");
   });
 
+  it("does not let a late failure overwrite a confirmed payment", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const confirmed = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "confirmed",
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId: "evt_paid",
+    });
+    expect(confirmed.status).toBe("activated");
+
+    const lateFailure = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "failed",
+      amountMinor: 0,
+      currency: "BDT",
+      eventId: "evt_failed_late",
+    });
+
+    expect(lateFailure.status).toBe("already_confirmed");
+    const stored = await getMembershipRepository().getPaymentByReference(
+      "fake",
+      session.providerReference,
+    );
+    expect(stored?.status).toBe("confirmed");
+    expect((await getMembershipState("user-1")).status).toBe("active");
+  });
+
+  it("still reports a fresh activation when recording the event id fails", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const repository = getMembershipRepository();
+    const claim = vi.spyOn(repository, "claimProviderEvent").mockRejectedValue(
+      new Error("event ledger unavailable"),
+    );
+
+    try {
+      const result = await activateFromProviderEvent("fake", {
+        providerReference: session.providerReference,
+        status: "confirmed",
+        amountMinor: 34900,
+        currency: "BDT",
+        eventId: "evt_claim_failed",
+      });
+      expect(result.status).toBe("activated");
+      expect((await getMembershipState("user-1")).status).toBe("active");
+    } finally {
+      claim.mockRestore();
+    }
+
+    const retry = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "confirmed",
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId: "evt_claim_failed",
+    });
+    expect(retry.status).toBe("already_confirmed");
+  });
+
   it("records a failed payment without granting access", async () => {
     const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const result = await activateFromProviderEvent("fake", {

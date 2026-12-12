@@ -137,6 +137,27 @@ describe("payment webhook route", () => {
     expect(payment?.status).toBe("pending");
   });
 
+  it("keeps a confirmed payment confirmed when a later failure event arrives", async () => {
+    const paid = await webhookRoute(
+      signedRequest(completedBody({ payment_status: "paid" }), "whsec_test_1"),
+      webhookContext("stripe"),
+    );
+    expect(((await paid.json()) as { outcome: string }).outcome).toBe("activated");
+
+    const expired = JSON.stringify({
+      id: "evt_expired_after_paid",
+      type: "checkout.session.expired",
+      data: { object: { metadata: { providerReference: "ref-9" } } },
+    });
+    const response = await webhookRoute(signedRequest(expired, "whsec_test_1"), webhookContext("stripe"));
+    const payload = (await response.json()) as { outcome: string };
+
+    expect(response.status).toBe(200);
+    expect(payload.outcome).toBe("already_confirmed");
+    const payment = await getMembershipRepository().getPaymentByReference("stripe", "ref-9");
+    expect(payment?.status).toBe("confirmed");
+  });
+
   it("cancels the payment for a checkout.session.expired event", async () => {
     const body = JSON.stringify({
       id: "evt_expired",

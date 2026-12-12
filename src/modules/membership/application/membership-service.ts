@@ -145,7 +145,22 @@ export async function activateFromProviderEvent(
 
   async function handled(status: ActivationOutcome["status"]): Promise<ActivationOutcome> {
     if (event.eventId) {
-      await repository.claimProviderEvent(providerName, event.eventId, new Date().toISOString());
+      try {
+        await repository.claimProviderEvent(providerName, event.eventId, new Date().toISOString());
+      } catch (error) {
+        // The payment and entitlement are already committed. Failing here would hide the fresh
+        // activation from the webhook, and the retry would only see `already_confirmed`, so the
+        // checkout success record and the activation notice would never be written.
+        if (status !== "activated") {
+          throw error;
+        }
+        logPaymentEvent("activation", {
+          provider: providerName,
+          providerReference: event.providerReference,
+          outcome: "event_claim_failed",
+          level: "error",
+        });
+      }
     }
     return { status };
   }
@@ -180,11 +195,22 @@ export async function activateFromProviderEvent(
   }
 
   if (event.status !== "confirmed") {
-    await repository.updatePayment({
-      ...payment,
-      status: event.status === "cancelled" ? "cancelled" : "failed",
-      updatedAt: new Date().toISOString(),
-    });
+    const unpaid = event.status === "cancelled" ? "cancelled" : "failed";
+    const changed = await repository.markPaymentUnpaidIfPending(
+      payment.id,
+      unpaid,
+      new Date().toISOString(),
+    );
+
+    if (!changed) {
+      const current = await repository.getPaymentById(payment.id);
+      if (current?.status === "confirmed") {
+        return handled("already_confirmed");
+      }
+      if (current?.status === "refunded") {
+        return handled("ignored");
+      }
+    }
 
     return handled("updated");
   }

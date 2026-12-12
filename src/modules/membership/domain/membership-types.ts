@@ -72,6 +72,16 @@ export interface MembershipRepository {
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
   /**
+   * Marks a payment `failed` or `cancelled` only while it is still `pending`. Returns `true` when
+   * that row changed. A payment that is already `confirmed` or `refunded` is left untouched, so a
+   * late failure webhook cannot overwrite a paid confirmation.
+   */
+  markPaymentUnpaidIfPending(
+    paymentId: string,
+    status: "failed" | "cancelled",
+    updatedAt: string,
+  ): Promise<boolean>;
+  /**
    * Whether this gateway event id was recorded after handling succeeded. A failed attempt does not
    * record the id, so a provider retry can still be applied.
    */

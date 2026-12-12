@@ -198,6 +198,16 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       );
     },
 
+    async markPaymentUnpaidIfPending(paymentId, status, updatedAt) {
+      const result = await pool.query(
+        `UPDATE membership_payments
+            SET status = $2, updated_at = $3::timestamptz
+          WHERE id = $1 AND status = 'pending'`,
+        [paymentId, status, updatedAt],
+      );
+      return (result.rowCount ?? 0) === 1;
+    },
+
     async isProviderEventProcessed(provider, eventId) {
       const { rows } = await pool.query(
         `SELECT 1 FROM membership_webhook_events WHERE provider = $1 AND event_id = $2 LIMIT 1`,

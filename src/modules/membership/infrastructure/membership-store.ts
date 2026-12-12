@@ -24,8 +24,14 @@ function store(payment: MembershipPayment): void {
   }
 }
 
+let memoryRepository: MembershipRepository | undefined;
+
 export function getMemoryMembershipRepository(): MembershipRepository {
-  return {
+  if (memoryRepository) {
+    return memoryRepository;
+  }
+
+  memoryRepository = {
     async createPayment(payment) {
       store(payment);
     },
@@ -37,6 +43,14 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     },
     async updatePayment(payment) {
       store(payment);
+    },
+    async markPaymentUnpaidIfPending(paymentId, status, updatedAt) {
+      const payment = paymentsById.get(paymentId);
+      if (!payment || payment.status !== "pending") {
+        return false;
+      }
+      store({ ...payment, status, updatedAt });
+      return true;
     },
     async isProviderEventProcessed(provider, eventId) {
       return claimedWebhookEvents.has(webhookEventKey(provider, eventId));
@@ -141,6 +155,8 @@ export function getMemoryMembershipRepository(): MembershipRepository {
         .map((record) => ({ userId: record.userId, accessEndsAt: record.accessEndsAt }));
     },
   };
+
+  return memoryRepository;
 }
 
 export function resetMembershipStoreForTesting(): void {
