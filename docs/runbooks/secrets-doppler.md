@@ -7,7 +7,7 @@ All runtime configuration lives in the Doppler project **`okkhor`**. Nothing sec
 
 | Doppler config | Used by                                         | Data plane                                                                 | Who can read   |
 | -------------- | ----------------------------------------------- | -------------------------------------------------------------------------- | -------------- |
-| `dev`          | Local development (`localhost:3000`)            | `infrastructure/docker-compose.yml` Postgres + Redis                       | All developers |
+| `dev`          | Local development (`localhost:3000`)            | local Supabase CLI stack + optional Redis                                  | All developers |
 | `dev_personal` | One developer's overrides (branch of `dev`)     | Same as `dev` unless overridden                                            | That developer |
 | `stg`          | QA, https://qa.okkhor.io (`development` branch) | Supabase `okkhor-qa`, Upstash QA, R2 `okkhor-media-qa`, bKash sandbox      | Maintainers    |
 | `prd`          | Production, https://okkhor.io (`main` branch)   | Supabase `okkhor-prod`, Upstash prod, R2 `okkhor-media`, bKash live         | Owners only    |
@@ -20,8 +20,11 @@ Every config holds the **same set of keys**; only values differ. `npm run env:ch
 brew install dopplerhq/cli/doppler   # or see https://docs.doppler.com/docs/install-cli
 doppler login
 doppler setup                         # reads doppler.yaml → project okkhor, config dev
-docker compose up -d                  # local Postgres + Redis
+npm install
+npm run supabase:start                # local Supabase Postgres on 127.0.0.1:64322
+docker compose up -d redis            # optional local Redis
 npm run db:migrate:doppler
+doppler run -- npm run db:role:local  # once: set the local okkhor_app password
 npm run dev:doppler
 ```
 
