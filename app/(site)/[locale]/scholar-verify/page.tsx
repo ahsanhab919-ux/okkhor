@@ -331,7 +331,6 @@ export default async function ScholarVerifyPage({
   const status = application?.status;
   const reviewable =
     application !== null && (application.status === "submitted" || application.status === "approved");
-  const isAdmin = viewer.user.roles.includes("admin");
 
   return (
     <ConsumerShellServer locale={locale}>
@@ -344,18 +343,6 @@ export default async function ScholarVerifyPage({
             {t(locale, "identity.scholarVerify.title")}
           </h1>
         </header>
-
-        {isAdmin ? (
-          <div className="flex justify-end">
-            <Link
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
-              href="/admin-console/scholars"
-            >
-              {t(locale, "identity.scholarVerify.openReviewQueue")}
-              <span className="material-symbols-outlined text-base">arrow_forward</span>
-            </Link>
-          </div>
-        ) : null}
 
         <div className="grid gap-8 items-start lg:grid-cols-[260px_minmax(0,1fr)_300px]">
           <VerificationRail steps={buildSteps(status, locale)} locale={locale} />

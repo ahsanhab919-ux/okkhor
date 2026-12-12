@@ -128,7 +128,7 @@ async function seedDraftEpisode(): Promise<void> {
     },
   );
 
-  const reviewer = await registerStaff("01718880012", ["admin"]);
+  const reviewer = await registerStaff("01718880012");
   state.accessToken = reviewer.tokens.accessToken;
 
   await reviewContentItem(

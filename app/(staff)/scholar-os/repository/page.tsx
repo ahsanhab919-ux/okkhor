@@ -44,11 +44,6 @@ export default async function RepositoryScreenPage() {
   }));
 
   return (
-    <ScholarOsRepositoryScreen
-      initialItems={initialItems}
-      isAdmin={false}
-      labels={repositoryLabels(locale)}
-      mediaBatches={[]}
-    />
+    <ScholarOsRepositoryScreen initialItems={initialItems} labels={repositoryLabels(locale)} />
   );
 }

@@ -45,7 +45,7 @@ function item(authorId?: string): ResearchItem {
 }
 
 const scholar: ContentAuthor = { id: "u-scholar", roles: ["scholar"], claims: memberClaims("u-scholar") };
-const admin: ContentAuthor = { id: "u-admin", roles: ["admin"], claims: reviewerClaims("u-admin") };
+const admin: ContentAuthor = { id: "u-admin", roles: [], claims: reviewerClaims("u-admin") };
 
 describe("resolveContentScope", () => {
   it("gives an administrator the all-items scope", () => {

@@ -49,7 +49,7 @@ const learner: ContentAuthor = {
 };
 const admin: ContentAuthor = {
   id: "user-admin",
-  roles: ["admin"],
+  roles: [],
   claims: staffClaims("user-admin", ["content-review"]),
 };
 

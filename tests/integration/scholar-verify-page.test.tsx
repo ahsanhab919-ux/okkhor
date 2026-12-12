@@ -139,17 +139,6 @@ describe("ScholarVerifyPage", () => {
     ).toBeNull();
   });
 
-  it("offers the review queue to an admin", async () => {
-    await signInAs(["admin"]);
-
-    await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
-
-    expect(await screen.findByRole("link", { name: /Open the review queue/i })).toHaveAttribute(
-      "href",
-      "/admin-console/scholars",
-    );
-  });
-
   it("shows the Faculty Privileges card beside the application form", async () => {
     await signInAs(["learner"]);
 

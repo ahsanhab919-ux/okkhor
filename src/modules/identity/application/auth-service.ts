@@ -1506,12 +1506,12 @@ export async function getSessionFromAccessToken(
 /**
  * Grants a member role to a user through identity's public surface (see
  * `scholar-verification-slice.md` §5.1). Staff management is now scopes, not roles (spec §6.1), so
- * the grant is gated on the staff audience — the faithful translation of `roles.includes("admin")`
- * once `admin` is an audience rather than a role. The `admin`/`super_admin` role values are retired
- * (spec §3.6), so granting either is reserved to the owner, translating the old
- * `roles.includes("super_admin")` reservation to `isOwner`. The check is re-applied here so the
- * privilege decision never rests solely on the caller. Idempotent — adding a role the user already
- * holds is a no-op.
+ * the grant is gated on the staff audience — the faithful translation of the retired
+ * administrator-role check once `admin` is an audience rather than a role. Only the two member roles
+ * are grantable: the `admin`/`super_admin` values are retired (spec §3.6), so a staff principal's
+ * authority is its granted scopes, never a member role. The check is re-applied here so the privilege
+ * decision never rests solely on the caller. Idempotent — adding a role the user already holds is a
+ * no-op.
  */
 export async function grantUserRole(
   actor: { id: string; roles: UserRole[]; claims: AccessClaims },
@@ -1522,14 +1522,6 @@ export async function grantUserRole(
     throw new AuthError("Only staff can grant roles.", "AUTH_FORBIDDEN", 403);
   }
 
-  if ((role === "admin" || role === "super_admin") && !isOwner(actor.claims)) {
-    throw new AuthError(
-      "Only the owner can grant administrator roles.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
-  }
-
   const repository = getAuthRepository();
   const user = await repository.getUserById(userId);
 
@@ -1537,8 +1529,7 @@ export async function grantUserRole(
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
   }
 
-  const desiredRoles: UserRole[] =
-    role === "super_admin" ? ["admin", "super_admin"] : [role];
+  const desiredRoles: UserRole[] = [role];
   const added = desiredRoles.filter((item) => !user.roles.includes(item));
 
   if (added.length > 0) {
@@ -1546,8 +1537,8 @@ export async function grantUserRole(
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
     // Record the privilege change (best-effort, matching every other audit write). The acting admin
-    // is the trail's `userId`; the affected account and the role go in metadata so a grant — including
-    // a grant of `admin` or `super_admin` — is always attributable after the fact.
+    // is the trail's `userId`; the affected account and the role go in metadata so a grant of a
+    // member role is always attributable after the fact.
     await recordAdminAudit("role_granted", {
       userId: actor.id,
       metadata: { targetUserId: userId, role },
@@ -1559,10 +1550,9 @@ export async function grantUserRole(
 
 /**
  * Revokes a member role from a user. Staff management is now scopes, not roles (spec §6.1), so the
- * revoke is gated on the staff audience. The `admin`/`super_admin` role values are retired
- * (spec §3.6), so revoking either is reserved to the owner (`isOwner`). `learner` cannot be revoked,
- * and an administrator cannot revoke their own administrator role to prevent accidental lockout.
- * Revoking `admin` also drops `super_admin`, since the owner role cannot stand alone.
+ * revoke is gated on the staff audience. Only the two member roles are revocable: the
+ * `admin`/`super_admin` values are retired (spec §3.6). `learner` cannot be revoked — it is the base
+ * role — and a revoke that would empty the set falls back to `learner`.
  */
 export async function revokeUserRole(
   actor: { id: string; roles: UserRole[]; claims: AccessClaims },
@@ -1577,22 +1567,6 @@ export async function revokeUserRole(
     throw new AuthError("The base learner role cannot be revoked.", "AUTH_VALIDATION_FAILED", 400);
   }
 
-  if ((role === "admin" || role === "super_admin") && !isOwner(actor.claims)) {
-    throw new AuthError(
-      "Only the owner can revoke administrator roles.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
-  }
-
-  if (actor.id === userId && (role === "admin" || role === "super_admin")) {
-    throw new AuthError(
-      "Administrators cannot revoke their own administrator role.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
-  }
-
   const repository = getAuthRepository();
   const user = await repository.getUserById(userId);
 
@@ -1601,7 +1575,7 @@ export async function revokeUserRole(
   }
 
   if (user.roles.includes(role)) {
-    const removed: UserRole[] = role === "admin" ? ["admin", "super_admin"] : [role];
+    const removed: UserRole[] = [role];
     const remaining = user.roles.filter((item) => !removed.includes(item));
     user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();

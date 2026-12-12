@@ -60,7 +60,7 @@ const OTHER_SCHOLAR: ContentAuthor = {
 };
 const ADMIN: ContentAuthor = {
   id: "admin-1",
-  roles: ["admin"],
+  roles: [],
   claims: adminClaims("admin-1"),
 };
 

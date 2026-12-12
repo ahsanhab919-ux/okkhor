@@ -142,7 +142,7 @@ describe("admin tasks & role grant API routes", () => {
     expect(body.user.roles).toContain("scholar");
   });
 
-  it("reserves administrator grants for super admins", async () => {
+  it("refuses the retired administrator role values at the grant boundary", async () => {
     const learner = await provisionUser({
       email: "member-01710000555@example.com",
       phoneNumber: "01710000555",
@@ -161,18 +161,10 @@ describe("admin tasks & role grant API routes", () => {
       accountKind: "staff",
       staffTier: "admin",
     });
-    const superAdmin = await provisionUser({
-      email: "member-01710000777@example.com",
-      phoneNumber: "01710000777",
-      displayName: "Super Admin",
-      password: "Password1",
-      locale: "bn-BD",
-      roles: [],
-      accountKind: "staff",
-      staffTier: "owner",
-    });
 
-    const forbidden = await grantRoleRoute(
+    // `admin`/`super_admin` are retired role values (spec §3.6), so the request schema refuses them
+    // before the grant reaches identity: a staff principal's authority is its scopes, not a role.
+    const retiredAdmin = await grantRoleRoute(
       authedRequest(
         `http://localhost/api/admin/users/${learner.user.id}/roles`,
         "POST",
@@ -181,20 +173,17 @@ describe("admin tasks & role grant API routes", () => {
       ),
       { params: Promise.resolve({ id: learner.user.id }) },
     );
-    expect(forbidden.status).toBe(403);
+    expect(retiredAdmin.status).toBe(400);
 
-    const ok = await grantRoleRoute(
+    const retiredRoot = await grantRoleRoute(
       authedRequest(
         `http://localhost/api/admin/users/${learner.user.id}/roles`,
         "POST",
-        superAdmin.tokens.accessToken,
+        staffAdmin.tokens.accessToken,
         { role: "super_admin" },
       ),
       { params: Promise.resolve({ id: learner.user.id }) },
     );
-    expect(ok.status).toBe(200);
-    const body = (await ok.json()) as { user: { roles: string[] } };
-    expect(body.user.roles).toContain("super_admin");
-    expect(body.user.roles).toContain("admin");
+    expect(retiredRoot.status).toBe(400);
   });
 });

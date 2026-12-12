@@ -2,7 +2,7 @@ import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { STAFF_SCOPES, type StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
 /**
- * The three predicates that replace `roles.includes("admin")` (spec §6.5, ADR-011 service layer).
+ * The three predicates that replace the retired administrator-role check (spec §6.5, ADR-011 service layer).
  * They take the *claims* rather than a role list, because the account kind and the granted scopes are
  * what the token now carries. A member claim is never staff, whatever its roles say.
  */

@@ -98,8 +98,10 @@ single-use (`usedAt`) and time-boxed (`PASSWORD_RESET_MAX_AGE_SECONDS`).
 
 ### 2.5 Token claim types
 
-`AccessTokenClaims` (`sub`, `sessionId`, `phoneNumber`, `roles`, `type: "access"`) and
-`RefreshTokenClaims` (`sub`, `sessionId`, `type: "refresh"`) describe the JWT payloads. The
+`AccessClaims` (`sub`, `sessionId`, `aud`, `type: "access"`, plus member `roles` — `MemberRole[]` —
+or staff `staffTier`/`scopes`) and `RefreshTokenClaims` (`sub`, `sessionId`,
+`type: "refresh"`) describe the JWT payloads. `aud` is the security boundary: a member token is never
+accepted at a staff route and vice versa. The
 raw token values are only ever held in memory or in httpOnly cookies — persisted state keeps
 the SHA-256 *hash* of the refresh token, and reset tokens are likewise only stored hashed.
 

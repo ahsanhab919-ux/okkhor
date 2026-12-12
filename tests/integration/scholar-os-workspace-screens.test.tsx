@@ -82,8 +82,7 @@ function staffClaims(
 /**
  * Provisions a real *staff* principal (D5: a staff account can never author, and reviews through the
  * `content-review` scope). The scope is seeded after the first mint, so `refreshUserSession` reissues
- * the token with the claim. The `roles` argument lets a console page that still gates on the member
- * `admin` role keep working.
+ * the token with the claim. A staff account carries no member role: `roles` defaults to empty.
  */
 async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
   const grant = await provisionUser({
@@ -203,7 +202,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     );
 
     // D5: the scholar authors the monograph; a separate staff reviewer publishes it.
-    const reviewer = await registerStaff("01711111112", ["admin"]);
+    const reviewer = await registerStaff("01711111112");
     await reviewContentItem(
       { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
       created.id,

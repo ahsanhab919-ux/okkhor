@@ -138,7 +138,7 @@ describe("Phase 0 security & DB hardening regressions", () => {
   it("blocks active XSS MIME types, dot-segment keys, and oversized R2 uploads on completion", async () => {
     const admin = {
       id: "admin-1",
-      roles: ["admin" as const],
+      roles: [],
       claims: {
         sub: "admin-1",
         sessionId: "session-admin-1",

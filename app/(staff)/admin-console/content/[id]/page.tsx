@@ -6,6 +6,7 @@ import React, { cache } from "react";
 import { getItemForReview } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ContentReviewDecisionForm, ContentTakedownForm } from "@/src/modules/content/ui/content-review";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../../settings-session";
 
@@ -29,7 +30,7 @@ export async function generateMetadata({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "content-review")) {
     return { title: "Admin Console · Okkhor" };
   }
 
@@ -59,8 +60,12 @@ export default async function AdminConsoleContentDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "content-review")) {
+    redirect("/admin-console");
   }
 
   const item = await loadItemForReview(

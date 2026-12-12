@@ -37,6 +37,7 @@ import {
 } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import { STAFF_SCOPES } from "@/src/modules/identity/domain/staff-scopes";
 import { getStaffScopeRepository } from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import {
@@ -181,10 +182,10 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
     paid: undefined,
     admin: undefined,
   };
-  /** The `staffAdmin` rows' `admin` column: a staff executive holding `content-review` (spec §5.4). */
+  /** The `staffAdmin` rows' token: a staff executive holding `content-review` (spec §5.4). */
   let staffAdminToken: string | undefined;
 
-  async function provision(roles: ("learner" | "scholar" | "admin")[]) {
+  async function provision(roles: ("learner" | "scholar")[]) {
     const result = await provisionUser({
       email: `gate-${randomUUID()}@pg.example.com`,
       displayName: "Gate Matrix",
@@ -206,11 +207,9 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
 
     const free = await provision(["learner"]);
     const paid = await provision(["learner", "scholar"]);
-    const admin = await provision(["learner", "scholar", "admin"]);
 
     tokens.free = free.token;
     tokens.paid = paid.token;
-    tokens.admin = admin.token;
 
     // The staff executive behind the `staffAdmin` rows. A staff account carries no member role; its
     // review power is the `content-review` scope. `provisionUser` mints the token before any grant
@@ -236,6 +235,38 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
     staffAdminToken = (
       await refreshUserSession(staff.tokens.refreshToken, {
         deviceHash: hashDeviceId(staff.deviceToken!),
+      })
+    ).tokens.accessToken;
+
+    // The `admin` column's authority: the retired member `admin` role no longer exists (spec §3.1),
+    // so the matrix's administrator is a staff principal. It is an `admin`-tier account granted all
+    // thirteen scopes — the breadth the retired role gave every `adminOnly` and `publisher` gate, which
+    // a single-scope staff executive could not satisfy. It is deliberately *not* provisioned at the
+    // owner tier: `auth_users_single_owner` admits exactly one owner row and the bootstrapped owner
+    // already holds it, so a second owner would abort this suite in `beforeAll`.
+    const administrator = await provisionUser({
+      email: `gate-admin-${randomUUID()}@pg.example.com`,
+      displayName: "Gate Matrix Administrator",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    userIds.push(administrator.user.id);
+
+    await getStaffScopeRepository().replaceScopes(
+      administrator.user.id,
+      [...STAFF_SCOPES],
+      administrator.user.id,
+    );
+
+    // Re-mint so the access token carries the granted scopes: `provisionUser` signed the token before
+    // any grant row existed, and `scopesForStaff` reads the grants at mint time (spec §6.3).
+    tokens.admin = (
+      await refreshUserSession(administrator.tokens.refreshToken, {
+        deviceHash: hashDeviceId(administrator.deviceToken!),
       })
     ).tokens.accessToken;
 

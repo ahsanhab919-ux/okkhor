@@ -63,8 +63,8 @@ function itemContext(id: string) {
  * staff-scope repository (Task 7), then re-minted: `provisionUser` mints the token before any grant
  * exists, so `refreshUserSession` is how the claim picks the scope up.
  */
-async function register(roles: UserRole[], phoneNumber: string) {
-  if (roles.includes("admin")) {
+async function register(roles: UserRole[], phoneNumber: string, staff = false) {
+  if (staff) {
     const grant = await provisionUser({
       email: "staff-" + phoneNumber + "@example.com",
       phoneNumber,
@@ -97,8 +97,8 @@ async function register(roles: UserRole[], phoneNumber: string) {
   });
 }
 
-async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
-  return (await register(roles, phoneNumber)).tokens.accessToken;
+async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678", staff = false) {
+  return (await register(roles, phoneNumber, staff)).tokens.accessToken;
 }
 
 describe("content authoring routes", () => {
@@ -164,7 +164,7 @@ describe("content authoring routes", () => {
 
     expect(created.item.status).toBe("submitted");
 
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
     const publishResponse = await reviewItemRoute(
       jsonRequest(
         "PATCH",
@@ -270,7 +270,7 @@ describe("content review routes", () => {
 
   it("lists submitted items for an administrator and returns one by id", async () => {
     const { itemId } = await submitItem("Awaiting review");
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
 
     const queueResponse = await reviewQueueRoute(jsonRequest("GET", undefined, adminToken));
     const queue = (await queueResponse.json()) as { items: { id: string }[] };
@@ -287,7 +287,7 @@ describe("content review routes", () => {
   });
 
   it("returns 404 for an unknown item", async () => {
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
     const response = await getReviewRoute(
       jsonRequest("GET", undefined, adminToken, `${REVIEWS}/missing`),
       itemContext("missing"),
@@ -300,7 +300,7 @@ describe("content review routes", () => {
 
   it("publishes a submission and notifies its author", async () => {
     const { authorId, itemId, updatedAt } = await submitItem("To publish");
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
 
     const response = await reviewItemRoute(
       jsonRequest("PATCH", { status: "published", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),
@@ -319,7 +319,7 @@ describe("content review routes", () => {
 
   it("requests changes and notifies the author with the outcome", async () => {
     const { authorId, itemId, updatedAt } = await submitItem("Needs work");
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
 
     const response = await reviewItemRoute(
       jsonRequest(
@@ -343,7 +343,7 @@ describe("content review routes", () => {
 
   it("does not notify the author when they turned system push off", async () => {
     const { authorId, itemId, updatedAt } = await submitItem("Muted author");
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
 
     await getMemorySettingsRepository().upsertPreferences({
       userId: authorId,
@@ -374,7 +374,7 @@ describe("content review routes", () => {
 
   it("rejects a decision on an item that is no longer in review with 409", async () => {
     const { itemId, updatedAt } = await submitItem("Already decided");
-    const adminToken = await accessTokenFor(["admin"], "01712345679");
+    const adminToken = await accessTokenFor([], "01712345679", true);
 
     await reviewItemRoute(
       jsonRequest("PATCH", { status: "published", updatedAt }, adminToken, `${REVIEWS}/${itemId}`),

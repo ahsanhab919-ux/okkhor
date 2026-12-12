@@ -9,14 +9,17 @@ export type AccountKind = "member" | "staff";
 export type StaffTier = "owner" | "admin";
 
 /**
- * The member-side role vocabulary (spec §3.6). `roles` is now member-only: staff-ness is
- * `accountKind`/`staffTier`. `MemberRole` is the target type; `UserRole` keeps the two retired
- * values until Task 17 removes them, so no consumer breaks before its own task converts it.
+ * The member role vocabulary (spec §3.6). A role is a **member** concept: staff-ness is the
+ * `accountKind`/`staffTier` pair on the account, never a role value.
  */
 export type MemberRole = "learner" | "scholar";
 
-/** The full role vocabulary. `super_admin` always co-occurs with `admin` (it is a superset marker). */
-export type UserRole = MemberRole | "admin" | "super_admin";
+/**
+ * @deprecated Use `MemberRole`; the two names are the same union. The alias survives this step only
+ * so the call sites that already say `UserRole` keep compiling — retiring the name is a mechanical
+ * follow-up, not part of the narrowing.
+ */
+export type UserRole = MemberRole;
 
 export type UserProfile = {
   id: string;
@@ -279,9 +282,8 @@ export type AuthSuccess = {
 
 /**
  * The access-token claim set (spec §3.7). The audience is the security boundary: a member token can
- * never be presented to a staff route and vice versa. During the Task 2–17 window the member
- * variant still accepts `UserRole[]` so untouched fixtures keep typechecking; Task 17 narrows it to
- * `MemberRole[]`.
+ * never be presented to a staff route and vice versa. A member token carries the member roles; a
+ * staff token carries `staffTier` and `scopes` and no roles at all (see `StaffAccessClaims`).
  */
 export type MemberAccessClaims = {
   sub: string;
@@ -289,7 +291,8 @@ export type MemberAccessClaims = {
   phoneNumber?: string;
   emailVerified: boolean;
   aud: "member";
-  roles: UserRole[];
+  /** Member roles only. A staff principal carries none: its authority is `staffTier` + `scopes`. */
+  roles: MemberRole[];
   type: "access";
 };
 
@@ -305,9 +308,6 @@ export type StaffAccessClaims = {
 };
 
 export type AccessClaims = MemberAccessClaims | StaffAccessClaims;
-
-/** @deprecated use `AccessClaims`; removed in Task 17. */
-export type AccessTokenClaims = AccessClaims;
 
 export type RefreshTokenClaims = {
   sub: string;

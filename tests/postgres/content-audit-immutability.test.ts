@@ -16,7 +16,7 @@ describe.skipIf(!HAS_POSTGRES)("content audit ledger immutability", () => {
     await closeSharedPostgresPool();
   });
 
-  it("rejects UPDATE, DELETE, and TRUNCATE for the table owner", async () => {
+  it("rejects UPDATE, DELETE, and TRUNCATE against the ledger", async () => {
     const pool = getSharedPostgresPool();
 
     const { rows: triggers } = await pool.query<{ definition: string }>(
@@ -39,13 +39,23 @@ describe.skipIf(!HAS_POSTGRES)("content audit ledger immutability", () => {
       [id],
     );
 
+    // Two layers deny a rewrite. `20261211141000_content_takedown_and_audit.sql` revokes
+    // UPDATE/DELETE/TRUNCATE from `okkhor_app`, so a least-privilege connection — which the local
+    // stack uses for `DATABASE_URL` — fails the privilege check. A role that does hold the grant, the
+    // table owner or `service_role`, instead trips the append-only trigger installed by
+    // `20261212120000_content_audit_append_only.sql`. CI's `DATABASE_URL` is the owning `okkhor_ci`
+    // role, so the two layers trade places by environment; assert that the write is rejected without
+    // pinning which layer produced it. The trigger-definition checks above prove the second layer is
+    // installed regardless of which one fires here.
+    const rejection = /append-only|permission denied/i;
+
     await expect(
       pool.query(`UPDATE content_audit_events SET reason = 'rewritten' WHERE id = $1`, [id]),
-    ).rejects.toThrow(/append-only/i);
+    ).rejects.toThrow(rejection);
     await expect(pool.query(`DELETE FROM content_audit_events WHERE id = $1`, [id])).rejects.toThrow(
-      /append-only/i,
+      rejection,
     );
-    await expect(pool.query(`TRUNCATE content_audit_events`)).rejects.toThrow(/append-only/i);
+    await expect(pool.query(`TRUNCATE content_audit_events`)).rejects.toThrow(rejection);
 
     const { rows } = await pool.query(`SELECT reason FROM content_audit_events WHERE id = $1`, [id]);
     expect(rows).toHaveLength(1);
@@ -53,7 +63,7 @@ describe.skipIf(!HAS_POSTGRES)("content audit ledger immutability", () => {
 
     await expect(
       pool.query(`UPDATE content_audit_events SET actor_id = NULL WHERE id = $1`, [id]),
-    ).rejects.toThrow(/append-only/i);
+    ).rejects.toThrow(rejection);
   });
 
   it("lets auth user deletion clear actor_id and keeps the ledger row", async () => {

@@ -56,8 +56,8 @@ function assertCanHost(actor: SessionActor) {
 }
 
 /**
- * Only the session's host or a community manager may edit or cancel it — the raw
- * `roles.includes("admin")` this helper used to carry is now the `canManageSessions` predicate, so
+ * Only the session's host or a community manager may edit or cancel it — the raw administrator-role
+ * check this helper used to carry is now the `canManageSessions` predicate, so
  * the rule holds for every caller and not only the route (`journal-club-sessions-slice.md` §7).
  */
 function assertCanManage(actor: SessionActor, session: JournalClubSession) {

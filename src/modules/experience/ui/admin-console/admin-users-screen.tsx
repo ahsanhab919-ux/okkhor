@@ -13,20 +13,11 @@ export type AdminUserRow = {
   lastLoginAt?: string;
 };
 
-export function AdminUsersConsoleScreen({
-  initialUsers,
-  canManageAdmins,
-}: {
-  initialUsers: AdminUserRow[];
-  /** True when the viewing account holds `super_admin`; gates the staff/owner role controls. */
-  canManageAdmins: boolean;
-}) {
+export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminUserRow[] }) {
   const { showToast } = useScholarOsChrome();
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<
-    "ALL" | "learner" | "scholar" | "admin" | "super_admin"
-  >("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | "learner" | "scholar">("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -46,7 +37,7 @@ export function AdminUsersConsoleScreen({
     });
   }, [users, searchQuery, roleFilter]);
 
-  async function grantRole(userId: string, role: "scholar" | "admin" | "super_admin") {
+  async function grantRole(userId: string, role: "scholar") {
     setBusyId(userId);
     try {
       const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/roles`, {
@@ -87,8 +78,8 @@ export function AdminUsersConsoleScreen({
           User Management
         </h1>
         <p className="text-sm text-on-surface-variant mt-1">
-          Inspect registered accounts (projected without phone/email PII) and grant scholar or
-          administrator privileges.
+          Inspect registered accounts (projected without phone/email PII) and grant scholar
+          privileges.
         </p>
       </div>
 
@@ -102,19 +93,13 @@ export function AdminUsersConsoleScreen({
         />
         <select
           value={roleFilter}
-          onChange={(event) =>
-            setRoleFilter(
-              event.target.value as "ALL" | "learner" | "scholar" | "admin" | "super_admin",
-            )
-          }
+          onChange={(event) => setRoleFilter(event.target.value as "ALL" | "learner" | "scholar")}
           aria-label="Filter by role"
           className="bg-surface-container border border-outline-variant/25 text-on-surface text-xs font-semibold rounded-xl px-3.5 py-2.5"
         >
           <option value="ALL">All Roles ({users.length})</option>
           <option value="learner">Learners</option>
           <option value="scholar">Scholars</option>
-          <option value="admin">Admins</option>
-          <option value="super_admin">Super Admins</option>
         </select>
       </div>
 
@@ -146,13 +131,7 @@ export function AdminUsersConsoleScreen({
                       {user.roles.map((role) => (
                         <span
                           key={role}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            role === "super_admin"
-                              ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
-                              : role === "admin"
-                                ? "bg-tertiary/15 text-tertiary"
-                                : "bg-primary/15 text-primary"
-                          }`}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-primary/15 text-primary"
                         >
                           {role}
                         </span>
@@ -174,28 +153,6 @@ export function AdminUsersConsoleScreen({
                           Grant Scholar
                         </button>
                       )}
-                      {canManageAdmins && !user.roles.includes("admin") && (
-                        <button
-                          type="button"
-                          disabled={busyId === user.id}
-                          onClick={() => void grantRole(user.id, "admin")}
-                          className="px-2.5 py-1 rounded-lg bg-tertiary/15 text-tertiary text-xs font-bold hover:bg-tertiary/25 disabled:opacity-50"
-                        >
-                          Grant Admin
-                        </button>
-                      )}
-                      {canManageAdmins &&
-                        user.roles.includes("admin") &&
-                        !user.roles.includes("super_admin") && (
-                          <button
-                            type="button"
-                            disabled={busyId === user.id}
-                            onClick={() => void grantRole(user.id, "super_admin")}
-                            className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold hover:bg-amber-500/30 disabled:opacity-50"
-                          >
-                            Grant Super Admin
-                          </button>
-                        )}
                     </div>
                   </td>
                 </tr>

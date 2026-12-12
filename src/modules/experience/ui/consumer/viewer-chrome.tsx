@@ -91,8 +91,7 @@ export function ViewerChrome({
 }) {
   const state = useViewerChrome();
   const viewer = state.viewer;
-  const isScholar = viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
-  const isAdmin = viewer?.roles.includes("admin") || false;
+  const isScholar = viewer?.roles.includes("scholar") ?? false;
 
   return (
     <div className="flex items-center gap-2 shrink-0">
@@ -103,16 +102,6 @@ export function ViewerChrome({
         >
           <span className="material-symbols-outlined text-base">terminal</span>
           <span>Scholar OS</span>
-        </Link>
-      )}
-
-      {isAdmin && (
-        <Link
-          href="/admin-console"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold hover:bg-tertiary/25 transition-colors"
-        >
-          <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-          <span>Admin</span>
         </Link>
       )}
 

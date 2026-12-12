@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { AccessClaims, MemberRole, UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, MemberRole } from "@/src/modules/identity/domain/auth-types";
 import {
   MAX_MEDIA_BATCH_PAGE_SIZE,
   completeAssetUpload,
@@ -37,17 +37,18 @@ import {
   resetTranscodeJobsStoreForTesting,
 } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
-function claimsFor(sub: string, roles: UserRole[], scopes: string[] = []): AccessClaims {
-  const memberRoles = roles.filter((role) => role !== "admin" && role !== "super_admin") as MemberRole[];
-  const staffTier = roles.includes("super_admin") ? "owner" : "admin";
-
-  return roles.includes("admin") || roles.includes("super_admin")
-    ? { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" }
-    : { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles: memberRoles, type: "access" };
+/** A member principal: `roles` from the member vocabulary, the audience is `member`. */
+function memberClaims(sub: string, roles: MemberRole[] = []): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
 }
 
-const admin: MediaActor = { id: "user-admin", roles: ["admin"], claims: claimsFor("user-admin", ["admin"], ["media-manager"]) };
-const learner: MediaActor = { id: "user-learner", roles: ["learner"], claims: claimsFor("user-learner", ["learner"]) };
+/** A staff principal: authority rides on the granted scopes, never a member role (D5). */
+function staffClaims(sub: string, scopes: string[] = []): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier: "admin", scopes, type: "access" };
+}
+
+const admin: MediaActor = { id: "user-admin", roles: [], claims: staffClaims("user-admin", ["media-manager"]) };
+const learner: MediaActor = { id: "user-learner", roles: ["learner"], claims: memberClaims("user-learner", ["learner"]) };
 
 function asset(overrides: Partial<MediaAsset>): MediaAsset {
   return {

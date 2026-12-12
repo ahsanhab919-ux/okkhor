@@ -408,7 +408,10 @@ export async function seedDemo(): Promise<{
          id, email, email_verified_at, phone_number, display_name, locale, roles,
          created_at, updated_at, password_updated_at, password_hash
        ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $8, $8, $9)
-       ON CONFLICT (email) DO UPDATE SET
+       -- Uniqueness is kind-scoped since the staff migration (spec §3.4): a staff address may
+       -- co-exist with a member one, so the arbiter is (lower(email), account_kind) and every demo
+       -- user is a member.
+       ON CONFLICT (lower(email), account_kind) DO UPDATE SET
          phone_number = EXCLUDED.phone_number,
          display_name = EXCLUDED.display_name,
          locale = EXCLUDED.locale,

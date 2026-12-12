@@ -64,12 +64,8 @@ export async function generateMetadata({
   }
 }
 
-/** The most senior role the author holds, shown as the expert-card subtitle. */
+/** The author's role, shown as the expert-card subtitle. */
 function roleLabel(roles: UserRole[], labels: Record<UserRole, string>) {
-  if (roles.includes("admin")) {
-    return labels.admin;
-  }
-
   if (roles.includes("scholar")) {
     return labels.scholar;
   }
@@ -104,8 +100,6 @@ export default async function ContentDetailPage({ params }: ContentDetailPagePro
   const roleLabels: Record<UserRole, string> = {
     learner: t(locale, "content.role.member"),
     scholar: t(locale, "content.role.scholar"),
-    admin: t(locale, "content.role.admin"),
-    super_admin: t(locale, "content.role.super_admin"),
   };
 
   // The rail mirrors Stitch's "Expand Your Horizons": the item's own tag first, topped up by the

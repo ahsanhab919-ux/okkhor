@@ -36,12 +36,11 @@ const CONFIRMED_PAYMENT: MembershipPayment = {
 };
 
 async function tokenFor(roles: UserRole[]): Promise<string> {
-  const isAdmin = roles.includes("admin");
   return (
     await provisionUser({
-      email: isAdmin ? "refund-admin@example.com" : "refund-member@example.com",
-      phoneNumber: isAdmin ? "01710000099" : "01710000098",
-      displayName: isAdmin ? "Operator" : "Member",
+      email: "refund-member@example.com",
+      phoneNumber: "01710000098",
+      displayName: "Member",
       password: "Okkhor2026",
       locale: "bn-BD",
       roles,

@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
-  ScholarOsMediaBatchRow,
   ScholarOsRepositoryItem,
   ScholarOsRepositoryLabels,
 } from "./types";
@@ -36,18 +35,14 @@ function fillTemplate(template: string, values: Record<string, string | number>)
 
 /**
  * The okhor-new `ResearchAssetRepositoryScreen`, ported into Scholar OS and wired to real
- * `okkhor` content manuscripts and (for administrators) R2 media ingestion batches.
+ * `okkhor` content manuscripts.
  */
 export function ScholarOsRepositoryScreen({
   labels,
   initialItems,
-  mediaBatches,
-  isAdmin,
 }: {
   labels: ScholarOsRepositoryLabels;
   initialItems: ScholarOsRepositoryItem[];
-  mediaBatches: ScholarOsMediaBatchRow[];
-  isAdmin: boolean;
 }) {
   const { showToast } = useScholarOsChrome();
   const [items, setItems] = useState<ScholarOsRepositoryItem[]>(initialItems);
@@ -153,15 +148,6 @@ export function ScholarOsRepositoryScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isAdmin && (
-            <Link
-              href="/admin-console/upload"
-              className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-base">cloud_upload</span>
-              <span>{labels.bulkUpload}</span>
-            </Link>
-          )}
           <Link
             href="/scholar-os/creator-studio"
             className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-1.5"
@@ -342,45 +328,6 @@ export function ScholarOsRepositoryScreen({
               ))}
             </div>
           </section>
-
-          {isAdmin && (
-            <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
-                  <span className="material-symbols-outlined text-tertiary text-lg">cloud_done</span>
-                  {labels.mediaBatchesTitle}
-                </h2>
-                <Link href="/admin-console/upload" className="text-xs font-bold text-primary hover:underline">
-                  {labels.bulkUpload}
-                </Link>
-              </div>
-              {mediaBatches.length === 0 ? (
-                <p className="text-xs text-on-surface-variant">{labels.mediaBatchesEmpty}</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {mediaBatches.slice(0, 5).map((batch) => (
-                    <Link
-                      key={batch.id}
-                      href={`/admin-console/upload/${batch.id}`}
-                      className="block p-3 rounded-xl bg-surface-container-low border border-outline-variant/15 hover:border-primary/40 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-on-surface truncate">
-                          {batch.label}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase text-primary shrink-0">
-                          {batch.status}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-on-surface-variant mt-1">
-                        {batch.uploadedCount}/{batch.assetCount} uploaded · {batch.updatedAt.slice(0, 10)}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
         </div>
       </div>
     </>

@@ -129,7 +129,7 @@ async function seedPublishedEpisode() {
   );
 
   // D5: the scholar authors the paper; a separate staff reviewer publishes it.
-  const reviewer = await registerStaff("01712345679", ["admin"]);
+  const reviewer = await registerStaff("01712345679");
   await reviewContentItem(
     { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
     paper.id,

@@ -70,7 +70,7 @@ export const registrationSchema = z.object({
  */
 export const provisionUserSchema = registrationSchema
   .extend({
-    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
+    roles: z.array(z.enum(["learner", "scholar"])).default(["learner"]),
     accountKind: z.enum(["member", "staff"]).default("member"),
     staffTier: z.enum(["owner", "admin"]).nullable().default(null),
   })
@@ -84,7 +84,7 @@ export const staffAccountSchema = z
   .object({
     accountKind: z.enum(["member", "staff"]),
     staffTier: z.enum(["owner", "admin"]).nullable(),
-    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])),
+    roles: z.array(z.enum(["learner", "scholar"])),
   })
   .refine((value) => (value.accountKind === "staff") === (value.staffTier !== null), {
     message: "A staff account must carry a staff tier, and a member account must not.",
@@ -104,7 +104,7 @@ export const accessClaimsSchema = z
     aud: z.enum(["member", "staff"]).default("member"),
     staffTier: z.enum(["owner", "admin"]).optional(),
     scopes: z.array(z.string()).optional(),
-    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).optional(),
+    roles: z.array(z.enum(["learner", "scholar"])).optional(),
     type: z.literal("access"),
   })
   .transform((value) =>

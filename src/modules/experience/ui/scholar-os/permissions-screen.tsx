@@ -41,8 +41,6 @@ export function ScholarOsPermissionsScreen({
   activeSessionCount: number;
   verificationStatus?: string;
 }) {
-  const isAdmin = roles.includes("admin");
-
   return (
     <>
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
@@ -64,15 +62,6 @@ export function ScholarOsPermissionsScreen({
             <span className="material-symbols-outlined text-base">shield</span>
             <span>{labels.manageSecurity}</span>
           </Link>
-          {isAdmin && (
-            <Link
-              href="/admin-console"
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-              <span>{labels.openAdmin}</span>
-            </Link>
-          )}
         </div>
       </div>
 

@@ -298,7 +298,7 @@ describe("verification review service", () => {
   });
 });
 
-async function registeredUser(roles: ("learner" | "scholar" | "admin" | "super_admin")[]) {
+async function registeredUser(roles: MemberRole[]) {
   const result = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
@@ -366,31 +366,6 @@ describe("grantUserRole", () => {
 
     expect(getAuthStore().adminAudit.filter((entry) => entry.event === "role_granted")).toHaveLength(0);
   });
-
-  it("forbids a staff admin from granting the administrator role", async () => {
-    const user = await registeredUser(["learner"]);
-
-    await expect(grantUserRole(admin, user.id, "admin")).rejects.toMatchObject({
-      code: "AUTH_FORBIDDEN",
-      status: 403,
-    });
-  });
-
-  it("lets a super admin grant admin, and grants admin alongside super_admin", async () => {
-    const user = await registeredUser(["learner"]);
-    const superAdmin: VerificationActor = {
-      id: "u-root",
-      roles: [],
-      claims: staffClaims("u-root", "owner", []),
-    };
-
-    const grantedAdmin = await grantUserRole(superAdmin, user.id, "admin");
-    expect(grantedAdmin.roles).toContain("admin");
-
-    const grantedRoot = await grantUserRole(superAdmin, user.id, "super_admin");
-    expect(grantedRoot.roles).toContain("super_admin");
-    expect(grantedRoot.roles).toContain("admin");
-  });
 });
 
 describe("revokeUserRole", () => {
@@ -409,28 +384,13 @@ describe("revokeUserRole", () => {
     expect(revokes[0].metadata).toMatchObject({ targetUserId: user.id, role: "scholar" });
   });
 
-  it("forbids a staff admin from revoking the administrator role", async () => {
-    const user = await registeredUser(["learner", "admin"]);
+  it("rejects revoking the base learner role", async () => {
+    const user = await registeredUser(["learner", "scholar"]);
 
-    await expect(revokeUserRole(admin, user.id, "admin")).rejects.toMatchObject({
-      code: "AUTH_FORBIDDEN",
-      status: 403,
+    await expect(revokeUserRole(admin, user.id, "learner")).rejects.toMatchObject({
+      code: "AUTH_VALIDATION_FAILED",
+      status: 400,
     });
-  });
-
-  it("drops super_admin when a super admin revokes admin", async () => {
-    const user = await registeredUser(["learner", "admin", "super_admin"]);
-    const superAdmin: VerificationActor = {
-      id: "u-root",
-      roles: [],
-      claims: staffClaims("u-root", "owner", []),
-    };
-
-    const revoked = await revokeUserRole(superAdmin, user.id, "admin");
-
-    expect(revoked.roles).not.toContain("admin");
-    expect(revoked.roles).not.toContain("super_admin");
-    expect(revoked.roles).toContain("learner");
   });
 });
 

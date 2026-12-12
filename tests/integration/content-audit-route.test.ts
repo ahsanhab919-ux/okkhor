@@ -81,9 +81,8 @@ async function registerScholar(phoneNumber = "01712345681") {
 
 /**
  * A staff administrator. D5: only staff hold the `content-review` scope, so only staff may publish;
- * the audit reader is this same principal (the `actorId` assertion is its id). `roles` still carries
- * `admin` because `listContentAudit` reads the role. The scope is seeded after the first mint and
- * the session re-minted so the claim carries it.
+ * the audit reader is this same principal (the `actorId` assertion is its id). The scope is seeded
+ * after the first mint and the session re-minted so the claim carries it.
  */
 async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
   const grant = await provisionUser({
@@ -140,7 +139,7 @@ describe("administrator content-audit route", () => {
   });
 
   it("returns the journal of publishing actions to an administrator", async () => {
-    const reviewer = await registerStaff("01712345682", ["admin"]);
+    const reviewer = await registerStaff("01712345682");
     const author = await registerScholar("01712345684");
     const item = await createContentItem(
       {
@@ -172,7 +171,7 @@ describe("administrator content-audit route", () => {
   });
 
   it("narrows the read to a single entity with the query filter", async () => {
-    const reviewer = await registerStaff("01712345683", ["admin"]);
+    const reviewer = await registerStaff("01712345683");
     const author = await registerScholar("01712345685");
     const item = await createContentItem(
       {

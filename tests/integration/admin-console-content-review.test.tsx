@@ -36,8 +36,8 @@ vi.mock("next/navigation", () => ({
 
 /**
  * D5: the review read (`getItemForReview`) asserts `canReviewContent`, which reads the staff
- * `content-review` scope, not the member `admin` role. The account is therefore provisioned as
- * *staff* (still carrying the `admin` role the page gate checks), granted the scope, and re-minted.
+ * `content-review` scope, not a member role. The account is therefore provisioned as *staff*,
+ * granted the scope, and re-minted.
  */
 async function signInAsAdmin(): Promise<void> {
   const grant = await provisionUser({
@@ -46,7 +46,7 @@ async function signInAsAdmin(): Promise<void> {
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: [],
     accountKind: "staff",
     staffTier: "admin",
   });

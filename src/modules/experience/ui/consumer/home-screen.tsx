@@ -73,8 +73,7 @@ export function ConsumerHomeScreen({
   threads: HomeThreadItem[];
   labels: HomeLabels;
 }) {
-  const isScholar = roles.includes("scholar") || roles.includes("admin");
-  const isAdmin = roles.includes("admin");
+  const isScholar = roles.includes("scholar");
 
   return (
     <>
@@ -107,14 +106,6 @@ export function ConsumerHomeScreen({
                 className="px-4 py-2.5 rounded-xl bg-primary/15 text-primary text-xs font-bold"
               >
                 {labels.openScholarOs}
-              </Link>
-            )}
-            {isAdmin && (
-              <Link
-                href="/admin-console"
-                className="px-4 py-2.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold"
-              >
-                {labels.adminConsole}
               </Link>
             )}
           </div>

@@ -33,7 +33,7 @@ function reviewerClaims(sub: string): AccessClaims {
 }
 
 const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"], claims: memberClaims("user-scholar") };
-const admin: ContentAuthor = { id: "user-admin", roles: ["admin"], claims: reviewerClaims("user-admin") };
+const admin: ContentAuthor = { id: "user-admin", roles: [], claims: reviewerClaims("user-admin") };
 
 /** Take an item all the way to `published`, with the given citation fields. */
 async function publishedItem(citation: { paperDoi?: string; sourceUrl?: string } = {}) {
