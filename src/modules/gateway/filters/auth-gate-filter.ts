@@ -1,6 +1,7 @@
 // src/modules/gateway/filters/auth-gate-filter.ts
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
+import { LOCALE_COOKIE } from "@/src/modules/platform/domain/locale";
 import { parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 import type { EdgeContext, EdgeOutcome } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
@@ -71,8 +72,26 @@ function isCrossSiteNavigation(ctx: EdgeContext): boolean {
   return ctx.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site";
 }
 
+/**
+ * Carries the requested locale across the auth redirect (`frontend-audit` Q3). The `(staff)` tree —
+ * and its `/auth` sign-in surface — carries no locale in its path, so it renders from the
+ * `okkhor_locale` cookie (`app/i18n-cookie.ts`); a locale-prefixed gated path (`/bn/community`)
+ * therefore has to write its locale into that cookie, or the sign-in chrome falls back to the
+ * default `en` and `lang="en"`. Returns `undefined` for an unprefixed path, so the visitor's
+ * existing language choice is left untouched. The attributes mirror `setLocaleAction`.
+ */
+function localeCookieHeader(pathname: string): string | undefined {
+  const locale = parseLocaleFromPath(pathname);
+  if (locale === null) return undefined;
+
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+
+  return `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax${secure}`;
+}
+
 function redirectToAuth(ctx: EdgeContext): EdgeOutcome {
   const next = `${ctx.pathname}${ctx.search}`;
+  const localeCookie = localeCookieHeader(ctx.pathname);
 
   // With `SameSite=Strict` on every auth cookie, a top-level cross-site deep link arrives without
   // them. Route it through the same-site bounce hop so the follow-up navigation presents the cookie;
@@ -81,24 +100,31 @@ function redirectToAuth(ctx: EdgeContext): EdgeOutcome {
   if (isCrossSiteNavigation(ctx)) {
     const bounceUrl = new URL("/auth/bounce", ctx.origin);
     bounceUrl.searchParams.set("next", next);
-    return respondWithRedirect(bounceUrl);
+    return respondWithRedirect(bounceUrl, localeCookie);
   }
 
   const authUrl = new URL("/auth", ctx.origin);
   authUrl.searchParams.set("next", next);
 
-  return respondWithRedirect(authUrl);
+  return respondWithRedirect(authUrl, localeCookie);
 }
 
 function redirectToVerify(ctx: EdgeContext): EdgeOutcome {
   const verifyUrl = new URL("/auth/verify", ctx.origin);
   verifyUrl.searchParams.set("next", `${ctx.pathname}${ctx.search}`);
 
-  return respondWithRedirect(verifyUrl);
+  return respondWithRedirect(verifyUrl, localeCookieHeader(ctx.pathname));
 }
 
-function respondWithRedirect(url: URL): EdgeOutcome {
-  return { kind: "respond", response: { status: 307, redirectTo: url.toString() } };
+function respondWithRedirect(url: URL, setCookie?: string): EdgeOutcome {
+  return {
+    kind: "respond",
+    response: {
+      status: 307,
+      redirectTo: url.toString(),
+      ...(setCookie ? { headers: { "Set-Cookie": setCookie } } : {}),
+    },
+  };
 }
 
 /** The access-token → email-verified → admin gate for document routes (middleware.ts L178–232). */

@@ -14,6 +14,7 @@ import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { SaveItemButton } from "@/src/modules/library/ui/save-item-button";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
@@ -42,16 +43,22 @@ const loadPublishedItem = cache(getPublishedItem);
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string; locale: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  const locale = await getLocaleFromParams(params);
 
   try {
     const item = await loadPublishedItem(id);
-    return {
+    // F4: `/content/{id}` and `/archive/{id}` render the same monograph, so the canonical points at
+    // the `/archive` Watch surface (the one the catalogue links and the sitemap lists). The document
+    // stays reachable; its `rel=canonical` and `og:url` consolidate the duplicate onto `/archive`.
+    return buildPageMetadata({
+      locale,
+      path: `/archive/${id}`,
       title: `${item.title} · Okkhor`,
       description: item.abstract.slice(0, 160),
-    };
+    });
   } catch {
     return { title: "Research Monograph · Okkhor" };
   }

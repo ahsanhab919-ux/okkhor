@@ -47,6 +47,55 @@ export type WatchTitlePaper = {
 
 type Tab = "overview" | "notes" | "paper";
 
+/**
+ * The title-page copy, resolved to plain strings by the server page (`ADR-002`). `publishedByline`
+ * keeps its `{author}`/`{date}` placeholders — the island interpolates them, as the other consumer
+ * islands do. The Bangla section headings (`বাংলা নোট`, `সারসংক্ষেপ`) stay as written: they name the
+ * Bangla source text itself and are part of the bilingual design.
+ */
+export type WatchTitleLabels = {
+  backToWatch: string;
+  toastSignInToSave: string;
+  toastSaved: string;
+  toastRemoved: string;
+  toastSaveFailed: string;
+  toastNoteSaved: string;
+  toastNoteDeleted: string;
+  toastExportedNotes: string;
+  toastBibtex: string;
+  toastMonograph: string;
+  toastCitationCopied: string;
+  lockedTitle: string;
+  upgradeToWatch: string;
+  signInToWatch: string;
+  badgeFree: string;
+  badgeMembers: string;
+  publishedByline: string;
+  savedInLibrary: string;
+  save: string;
+  detailsAria: string;
+  tabOverview: string;
+  tabNotes: string;
+  tabPaper: string;
+  synopsis: string;
+  sourcePaper: string;
+  openOriginalPaper: string;
+  paperLinkPending: string;
+  studyNotes: string;
+  exportMd: string;
+  addNoteAria: string;
+  notePlaceholder: string;
+  addNote: string;
+  notesEmpty: string;
+  deleteNoteAria: string;
+  englishAbstract: string;
+  citeAndExport: string;
+  exportBibtex: string;
+  exportHtml: string;
+  copyCite: string;
+  moreLikeThis: string;
+};
+
 function formatRuntime(seconds?: number): string {
   if (!seconds || seconds <= 0) {
     return "—";
@@ -75,6 +124,7 @@ export function WatchTitleScreen({
   streamEpisodeId,
   initialResumeSeconds,
   maxVideoHeight,
+  labels,
 }: {
   title: WatchTitleView;
   paper: WatchTitlePaper;
@@ -96,6 +146,7 @@ export function WatchTitleScreen({
   initialResumeSeconds?: number;
   /** The tier's maximum video height in pixels, resolved server-side (§4.5-4); absent means no cap. */
   maxVideoHeight?: number;
+  labels: WatchTitleLabels;
 }) {
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<Tab>("overview");
@@ -132,7 +183,7 @@ export function WatchTitleScreen({
     }
 
     if (!isAuthenticated) {
-      showToast("Sign in to save this to your library.", "info");
+      showToast(labels.toastSignInToSave, "info");
 
       return;
     }
@@ -176,18 +227,18 @@ export function WatchTitleScreen({
 
     setNotes(addStudyNote(title.id, noteDraft));
     setNoteDraft("");
-    showToast("Study note saved on this device.", "success");
+    showToast(labels.toastNoteSaved, "success");
   }
 
   function handleRemoveNote(noteId: string) {
     setNotes(removeStudyNote(title.id, noteId));
-    showToast("Study note deleted.", "info");
+    showToast(labels.toastNoteDeleted, "info");
   }
 
   const tabs: readonly [Tab, string][] = [
-    ["overview", "Overview"],
-    ["notes", "Notes"],
-    ["paper", "Paper"],
+    ["overview", labels.tabOverview],
+    ["notes", labels.tabNotes],
+    ["paper", labels.tabPaper],
   ];
 
   return (
@@ -198,7 +249,7 @@ export function WatchTitleScreen({
           className="inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
-          <span>Back to Watch</span>
+          <span>{labels.backToWatch}</span>
         </Link>
       </div>
 
@@ -217,7 +268,7 @@ export function WatchTitleScreen({
                 lock
               </span>
               <p className="mt-2 font-headline font-bold text-on-surface">
-                This video is for members
+                {labels.lockedTitle}
               </p>
               <Link
                 href={
@@ -227,7 +278,7 @@ export function WatchTitleScreen({
                 }
                 className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary-container"
               >
-                {isAuthenticated ? "Upgrade to watch" : "Sign in to watch"}
+                {isAuthenticated ? labels.upgradeToWatch : labels.signInToWatch}
               </Link>
             </div>
           </div>
@@ -240,6 +291,7 @@ export function WatchTitleScreen({
             captions={title.captions}
             nextUp={nextUp}
             episodeId={episodeId}
+            isAuthenticated={isAuthenticated}
             streamEpisodeId={streamEpisodeId}
             initialResumeSeconds={initialResumeSeconds}
             maxVideoHeight={maxVideoHeight}
@@ -261,7 +313,7 @@ export function WatchTitleScreen({
                   : "bg-surface-container-high text-on-surface"
               }`}
             >
-              {title.accessLevel === "free" ? "Free" : "Members"}
+              {title.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers}
             </span>
           </div>
 
@@ -271,7 +323,9 @@ export function WatchTitleScreen({
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-on-surface-variant">
-              {title.authorName} · Published {title.publishedAt.slice(0, 10)}
+              {labels.publishedByline
+                .replace("{author}", title.authorName)
+                .replace("{date}", title.publishedAt.slice(0, 10))}
             </p>
             <button
               type="button"
@@ -287,7 +341,7 @@ export function WatchTitleScreen({
               <span className="material-symbols-outlined text-base">
                 {saved ? "bookmark_added" : "bookmark_add"}
               </span>
-              <span>{saved ? "Saved in Library" : "Save"}</span>
+              <span>{saved ? labels.savedInLibrary : labels.save}</span>
             </button>
           </div>
 
@@ -306,7 +360,7 @@ export function WatchTitleScreen({
         </div>
       </section>
 
-      <div role="tablist" aria-label="Title details" className="mb-6 inline-flex gap-1 rounded-xl bg-surface-container-low p-1">
+      <div role="tablist" aria-label={labels.detailsAria} className="mb-6 inline-flex gap-1 rounded-xl bg-surface-container-low p-1">
         {tabs.map(([value, label]) => (
           <button
             key={value}
@@ -330,7 +384,7 @@ export function WatchTitleScreen({
           <section className="space-y-6 xl:col-span-8">
             <div className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
               <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
-                Synopsis
+                {labels.synopsis}
               </h2>
               {title.description && (
                 <p className="mb-4 whitespace-pre-line text-lg font-medium leading-relaxed text-on-surface">
@@ -351,7 +405,7 @@ export function WatchTitleScreen({
             <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
               <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                 <span className="material-symbols-outlined text-lg text-primary">menu_book</span>
-                Source paper
+                {labels.sourcePaper}
               </h2>
               <p className="text-sm font-bold text-on-surface">{paper.title}</p>
               <p className="mt-2 whitespace-pre-line text-xs text-on-surface-variant">
@@ -365,11 +419,11 @@ export function WatchTitleScreen({
                   className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-outline-variant/25 bg-surface-container-high px-4 py-2.5 text-xs font-bold text-primary transition-colors hover:border-primary"
                 >
                   <span className="material-symbols-outlined text-base">open_in_new</span>
-                  <span>Open the original paper</span>
+                  <span>{labels.openOriginalPaper}</span>
                 </a>
               ) : (
                 <p className="mt-3 text-[11px] text-on-surface-variant">
-                  The official paper link is being verified.
+                  {labels.paperLinkPending}
                 </p>
               )}
             </section>
@@ -408,43 +462,41 @@ export function WatchTitleScreen({
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                   <span className="material-symbols-outlined text-lg text-primary">edit_note</span>
-                  Study Notes
+                  {labels.studyNotes}
                 </h2>
                 <button
                   type="button"
                   onClick={() => {
                     downloadResearchNotesMarkdown(exportable, notes);
-                    showToast("Exported study notes as Markdown.", "success");
+                    showToast(labels.toastExportedNotes, "success");
                   }}
                   className="text-xs font-bold text-primary hover:underline"
                 >
-                  Export .md
+                  {labels.exportMd}
                 </button>
               </div>
 
               <form onSubmit={handleAddNote} className="mb-4 space-y-2">
                 <textarea
-                  aria-label="Add a study note"
+                  aria-label={labels.addNoteAria}
                   id="study-note"
                   name="study-note"
                   rows={3}
                   value={noteDraft}
                   onChange={(event) => setNoteDraft(event.target.value)}
-                  placeholder="Capture a key takeaway, question, or citation note…"
+                  placeholder={labels.notePlaceholder}
                   className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
                 />
                 <button
                   type="submit"
                   className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-high py-2 text-xs font-bold text-on-surface transition-colors hover:border-primary"
                 >
-                  Add Note
+                  {labels.addNote}
                 </button>
               </form>
 
               {notes.length === 0 ? (
-                <p className="text-xs text-on-surface-variant">
-                  Notes are saved on this device and can be exported anytime as Markdown.
-                </p>
+                <p className="text-xs text-on-surface-variant">{labels.notesEmpty}</p>
               ) : (
                 <ul className="space-y-2">
                   {notes.map((note) => (
@@ -457,7 +509,7 @@ export function WatchTitleScreen({
                         <button
                           type="button"
                           onClick={() => handleRemoveNote(note.id)}
-                          aria-label="Delete study note"
+                          aria-label={labels.deleteNoteAria}
                           className="shrink-0 text-on-surface-variant transition-colors hover:text-error"
                         >
                           <span className="material-symbols-outlined text-base">delete</span>
@@ -480,7 +532,7 @@ export function WatchTitleScreen({
           <div className="space-y-5 xl:col-span-8">
             <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
               <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
-                English abstract
+                {labels.englishAbstract}
               </h2>
               <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
                 {paper.abstract}
@@ -503,38 +555,38 @@ export function WatchTitleScreen({
             <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
               <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                 <span className="material-symbols-outlined text-lg text-tertiary">download</span>
-                Cite and export
+                {labels.citeAndExport}
               </h2>
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     downloadResearchBibtex(exportable);
-                    showToast("Downloaded BibTeX citation.", "success");
+                    showToast(labels.toastBibtex, "success");
                   }}
                   className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
                 >
-                  BibTeX
+                  {labels.exportBibtex}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     downloadResearchMonographHtml(exportable);
-                    showToast("Downloaded printable monograph.", "success");
+                    showToast(labels.toastMonograph, "success");
                   }}
                   className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
                 >
-                  Export HTML
+                  {labels.exportHtml}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     void navigator.clipboard?.writeText(buildResearchBibtex(exportable));
-                    showToast("Citation copied to clipboard.", "info");
+                    showToast(labels.toastCitationCopied, "info");
                   }}
                   className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
                 >
-                  Copy Cite
+                  {labels.copyCite}
                 </button>
               </div>
             </section>
@@ -544,7 +596,7 @@ export function WatchTitleScreen({
 
       {related.length > 0 && (
         <section className="mt-8">
-          <h2 className="mb-3 font-headline text-sm font-bold text-on-surface">More like this</h2>
+          <h2 className="mb-3 font-headline text-sm font-bold text-on-surface">{labels.moreLikeThis}</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {related.map((entry) => (
               <Link

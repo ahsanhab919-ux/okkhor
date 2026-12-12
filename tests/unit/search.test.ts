@@ -1,6 +1,7 @@
 import {
   MAX_SEARCH_CANDIDATES,
   normalizeSearchLimit,
+  resolveSearchCandidateLimit,
   scoreDocument,
   search,
 } from "@/src/modules/search/application/search-service";
@@ -114,6 +115,30 @@ describe("limit clamp", () => {
   });
 });
 
+describe("candidate budget", () => {
+  afterEach(() => {
+    delete process.env.SEARCH_MAX_CANDIDATES;
+  });
+
+  it("defaults to MAX_SEARCH_CANDIDATES and honors a positive integer override", () => {
+    expect(resolveSearchCandidateLimit()).toBe(MAX_SEARCH_CANDIDATES);
+
+    process.env.SEARCH_MAX_CANDIDATES = "12";
+    expect(resolveSearchCandidateLimit()).toBe(12);
+  });
+
+  it("ignores a non-numeric or non-positive override", () => {
+    process.env.SEARCH_MAX_CANDIDATES = "nope";
+    expect(resolveSearchCandidateLimit()).toBe(MAX_SEARCH_CANDIDATES);
+
+    process.env.SEARCH_MAX_CANDIDATES = "0";
+    expect(resolveSearchCandidateLimit()).toBe(MAX_SEARCH_CANDIDATES);
+
+    process.env.SEARCH_MAX_CANDIDATES = "-5";
+    expect(resolveSearchCandidateLimit()).toBe(MAX_SEARCH_CANDIDATES);
+  });
+});
+
 describe("scoring", () => {
   const document: SearchDocument = {
     kind: "research",
@@ -183,6 +208,28 @@ describe("search service", () => {
 
   it("throws SEARCH_VALIDATION_FAILED for an empty query", async () => {
     await expect(search({ q: "" })).rejects.toMatchObject({ code: "SEARCH_VALIDATION_FAILED", status: 400 });
+  });
+
+  it("counts every match in the total while ranking only the candidate budget", async () => {
+    for (let index = 0; index < 5; index += 1) {
+      await seedItem({
+        id: `i${index}`,
+        title: `Climate report ${index}`,
+        createdAt: `2026-01-0${index + 1}T00:00:00.000Z`,
+      });
+    }
+
+    process.env.SEARCH_MAX_CANDIDATES = "2";
+
+    try {
+      const result = await search({ q: "climate" });
+
+      // The exact total counts every match, even though only two candidates were ranked.
+      expect(result.total).toBe(5);
+      expect(result.hits).toHaveLength(2);
+    } finally {
+      delete process.env.SEARCH_MAX_CANDIDATES;
+    }
   });
 });
 
@@ -257,5 +304,18 @@ describe("memory search repository", () => {
 
     expect(research?.body).toBe("alpha beta");
     expect(thread?.tags).toEqual(["History"]);
+  });
+
+  it("counts every match regardless of the retrieval limit", async () => {
+    await seedItem({ id: "i1", title: "Climate one" });
+    await seedItem({ id: "i2", title: "Climate two" });
+
+    const repository = getMemorySearchRepository();
+
+    const documents = await repository.searchDocuments(baseQuery({ tokens: ["climate"], limit: 1 }));
+    const count = await repository.countDocuments(baseQuery({ tokens: ["climate"], limit: 1 }));
+
+    expect(documents).toHaveLength(1);
+    expect(count).toBe(2);
   });
 });

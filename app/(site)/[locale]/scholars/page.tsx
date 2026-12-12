@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
+
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
 import {
   ScholarsDirectoryScreen,
   type ScholarDirectoryCard,
 } from "@/src/modules/experience/ui/consumer";
 import { listVerifiedScholars } from "@/src/modules/identity/application/auth-service";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
@@ -12,10 +16,20 @@ import { ConsumerShellServer } from "../../../consumer-shell-server";
 // input, so it is prerendered and revalidated rather than rendered per request.
 export const revalidate = 60;
 
-export const metadata = {
-  title: "Scholars & Experts Directory · Okkhor",
-  description: "Explore verified researchers and editorial fellows publishing on Okkhor.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/scholars",
+    title: t(locale, "marketing.scholars.metaTitle"),
+    description: t(locale, "marketing.scholars.metaDescription"),
+  });
+}
 
 function initialsOf(name: string): string {
   return (

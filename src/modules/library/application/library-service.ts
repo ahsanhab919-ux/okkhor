@@ -64,20 +64,19 @@ export async function countSavedItems(actor: LibraryActor): Promise<number> {
 }
 
 /**
- * Saves a research item for the acting member. The write is idempotent on `(userId, itemId)`, so a
- * second save succeeds without a duplicate and returns the save that is already stored.
+ * Saves a research item for the acting member. The write is an atomic, idempotent upsert on
+ * `(userId, itemId)`, so a second save succeeds without a duplicate, and the `created` flag comes
+ * from the write itself — never a preceding read that could race a concurrent save.
  */
 export async function saveItem(actor: LibraryActor, input: SaveItemInput): Promise<SaveItemResult> {
   const parsed = parseSaveItemInput(input);
-  const repository = getLibraryRepository();
-  const alreadySaved = await repository.isItemSaved(actor.id, parsed.itemId);
-  const stored = await repository.saveItem({
+  const outcome = await getLibraryRepository().saveItem({
     userId: actor.id,
     itemId: parsed.itemId,
     savedAt: new Date().toISOString(),
   });
 
-  return { item: stored, created: !alreadySaved };
+  return { item: outcome.item, created: outcome.created };
 }
 
 /** Removes a saved item. Removing a save that does not exist is a no-op that returns `false`. */

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { listThreads } from "@/src/modules/community/application/community-service";
@@ -5,6 +6,8 @@ import {
   getPublishedItemsByIds,
   listPublishedItems,
 } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
+import { buildHomeLabels } from "@/src/modules/experience/localize";
 import {
   ConsumerHomeScreen,
   type ArchiveCardItem,
@@ -14,6 +17,7 @@ import {
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { listSavedItems } from "@/src/modules/library/application/library-service";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { getSettingsViewer } from "../../../settings-session";
@@ -22,10 +26,20 @@ import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Home · Okkhor",
-  description: "Your personalized Okkhor research comprehension desk.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/home",
+    title: t(locale, "marketing.desk.metaTitle"),
+    description: t(locale, "marketing.desk.metaDescription"),
+  });
+}
 
 export default async function HomeScreenPage({
   params,
@@ -97,6 +111,7 @@ export default async function HomeScreenPage({
   return (
     <ConsumerShellServer locale={locale}>
       <ConsumerHomeScreen
+        labels={buildHomeLabels(locale)}
         latestItems={latestItems}
         roles={viewer.user.roles}
         savedItems={savedItems}

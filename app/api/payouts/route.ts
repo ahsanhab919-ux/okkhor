@@ -10,13 +10,15 @@ import { resolvePayoutActor } from "./payout-actor";
 export const runtime = "nodejs";
 
 /**
- * Lists the payout requests visible to the caller: an administrator sees the whole queue, a scholar
- * sees only their own.
+ * Lists the payout requests visible to the caller, newest-first and capped at a page size: an
+ * administrator sees the whole queue, a scholar sees only their own.
  */
 export async function GET(request: NextRequest) {
   try {
     const actor = await resolvePayoutActor(request);
-    const requests = await listPayoutRequests(actor);
+    const limitParam = request.nextUrl.searchParams.get("limit");
+    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
+    const requests = await listPayoutRequests(actor, { limit });
 
     return payoutJson({ requests });
   } catch (error) {

@@ -9,6 +9,7 @@ import { ThreadsIsland } from "@/src/modules/experience/ui/consumer/threads-isla
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { ProfileHero } from "@/src/modules/identity/ui/profile-hero";
 import { ProfileStats } from "@/src/modules/identity/ui/profile-stats";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { attachPublicScholar } from "../../../../profile-scholar";
@@ -43,16 +44,19 @@ export async function generateMetadata({
   params,
 }: MemberProfilePageProps): Promise<Metadata> {
   const { id } = await params;
+  const locale = await getLocaleFromParams(params);
   const profile = await loadPublicProfile(id);
 
   if (!profile) {
     return { title: "Member Profile · Okkhor" };
   }
 
-  return {
+  return buildPageMetadata({
+    locale,
+    path: `/u/${id}`,
     title: `${profile.displayName} · Okkhor`,
     description: profile.bio,
-  };
+  });
 }
 
 /**

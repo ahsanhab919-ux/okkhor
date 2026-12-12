@@ -23,6 +23,14 @@ describe("page-edge routing", () => {
     expect(decide("/en/", true, env)).toEqual({ kind: "redirect", to: "/en/library" });
   });
 
+  it("redirects a cookie-bearing site root to the member home", () => {
+    expect(decide("/", true, env)).toEqual({ kind: "redirect", to: "/library" });
+  });
+
+  it("redirects a cookie-bearing Bangla root to the Bangla member home", () => {
+    expect(decide("/bn", true, env)).toEqual({ kind: "redirect", to: "/bn/library" });
+  });
+
   it("redirects a cookie-bearing topics request to the member topics page", () => {
     expect(decide("/en/topics", true, env)).toEqual({
       kind: "redirect",
@@ -32,5 +40,18 @@ describe("page-edge routing", () => {
 
   it("sends a cookie-bearing non-root request to origin", () => {
     expect(decide("/en/scholars", true, env)).toEqual({ kind: "origin" });
+  });
+
+  it("does not mistake an unprefixed route for a locale root", () => {
+    // Regression: `decide` used to read the first path segment as a locale, so a signed-in
+    // `/archive` (a Lane C route, not a locale) was redirected to `/archive/home`, which matched
+    // the archive detail route and rendered the not-found page.
+    expect(decide("/archive", true, env)).toEqual({ kind: "origin" });
+    expect(decide("/search", true, env)).toEqual({ kind: "origin" });
+    expect(decide("/en/archive", true, env)).toEqual({ kind: "origin" });
+  });
+
+  it("still serves the artifact to an anonymous unprefixed route", () => {
+    expect(decide("/archive", false, env)).toEqual({ kind: "serve-artifact" });
   });
 });

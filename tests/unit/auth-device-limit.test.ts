@@ -1,8 +1,17 @@
 // @vitest-environment node
-import { loginUser, provisionUser, registerUser } from "@/src/modules/identity/application/auth-service";
+import {
+  confirmLoginStepUp,
+  loginUser,
+  provisionUser,
+  registerUser,
+} from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getLastNotificationMessageForTesting,
+  resetLogNotificationChannelForTesting,
+} from "@/src/modules/platform/infrastructure/log-notification-channel";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -14,8 +23,21 @@ const CREDENTIALS = {
   locale: "en" as const,
 };
 
+/** The 6-digit code from the most recent delivery, for the step-up confirm. */
+function lastDeliveredCode(): string {
+  const body = getLastNotificationMessageForTesting()?.body ?? "";
+  const match = body.match(/\b\d{6}\b/);
+
+  if (!match) {
+    throw new Error("No verification code was delivered.");
+  }
+
+  return match[0];
+}
+
 beforeEach(() => {
   resetAuthStoreForTesting();
+  resetLogNotificationChannelForTesting();
 });
 
 describe("sign-in device rules", () => {
@@ -70,5 +92,51 @@ describe("sign-in device rules", () => {
     );
 
     expect(result.status).toBe("step_up_required");
+  });
+
+  it("captures the UA and IP of a device trusted through the step-up confirm", async () => {
+    const provisioned = await provisionUser(CREDENTIALS, { deviceHash: hashDeviceId("seed") });
+    const challenge = await loginUser({ email: CREDENTIALS.email, password: CREDENTIALS.password });
+    if (challenge.status !== "step_up_required") throw new Error("expected step-up");
+
+    await confirmLoginStepUp(
+      challenge.stepUpToken,
+      { code: lastDeliveredCode() },
+      {
+        deviceHash: hashDeviceId("fresh"),
+        deviceContext: { userAgent: IPHONE, lastIp: "103.230.45.67" },
+        resolveDeviceLimit: async () => 5,
+      },
+    );
+
+    const devices = await getAuthRepository().listDevicesByUserId(provisioned.user.id);
+    const fresh = devices.find((device) => device.deviceHash === hashDeviceId("fresh"));
+
+    expect(fresh).toMatchObject({ userAgent: IPHONE, lastIp: "103.230.45.67", deviceType: "phone" });
+  });
+
+  it("never exceeds the plan's device cap when many new devices confirm sign-in at once", async () => {
+    const provisioned = await provisionUser(CREDENTIALS, { deviceHash: hashDeviceId("seed") });
+    const challenge = await loginUser({ email: CREDENTIALS.email, password: CREDENTIALS.password });
+    if (challenge.status !== "step_up_required") throw new Error("expected step-up");
+    const code = lastDeliveredCode();
+
+    // Six concurrent confirms each present a distinct new device against a cap of two; the seed
+    // device already holds one slot, so whatever the interleaving the stored count must not pass two.
+    const outcomes = await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        confirmLoginStepUp(
+          challenge.stepUpToken,
+          { code },
+          { deviceHash: hashDeviceId(`racing-${index}`), resolveDeviceLimit: async () => 2 },
+        )
+          .then(() => "admitted" as const)
+          .catch(() => "refused" as const),
+      ),
+    );
+
+    const devices = await getAuthRepository().listDevicesByUserId(provisioned.user.id);
+    expect(devices.length).toBeLessThanOrEqual(2);
+    expect(outcomes).toContain("refused");
   });
 });

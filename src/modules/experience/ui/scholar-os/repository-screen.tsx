@@ -16,6 +16,7 @@ const STATUS_STYLES: Record<ScholarOsRepositoryItem["status"], string> = {
   under_review: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30",
   changes_requested: "bg-tertiary/15 text-tertiary border-tertiary/30",
   draft: "bg-surface-container-high text-on-surface-variant border-outline-variant/30",
+  removed: "bg-error/15 text-error border-error/30",
 };
 
 const ALL_STATUSES: readonly ScholarOsRepositoryItem["status"][] = [
@@ -24,6 +25,7 @@ const ALL_STATUSES: readonly ScholarOsRepositoryItem["status"][] = [
   "under_review",
   "changes_requested",
   "draft",
+  "removed",
 ];
 
 function fillTemplate(template: string, values: Record<string, string | number>): string {
@@ -80,6 +82,7 @@ export function ScholarOsRepositoryScreen({
       under_review: 0,
       changes_requested: 0,
       draft: 0,
+      removed: 0,
     };
 
     for (const item of items) {

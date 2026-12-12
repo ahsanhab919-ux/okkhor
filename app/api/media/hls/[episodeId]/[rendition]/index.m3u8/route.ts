@@ -1,12 +1,17 @@
 import type { NextRequest } from "next/server";
 
 import { createHlsDeliverySigner } from "@/src/modules/media/application/hls-delivery";
-import { rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
+import {
+  inferRenditionHeight,
+  parseHlsVariantHeights,
+  rewriteHlsPlaylist,
+} from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
 import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
 
 import {
+  applyViewerBinding,
   authorizeHlsEpisode,
   hlsNotFound,
   hlsPlaylistResponse,
@@ -39,8 +44,25 @@ export async function GET(
       return auth.response;
     }
 
-    const renditionPrefix = `${auth.basePrefix}/${rendition}`;
     const store = getObjectStore();
+
+    // Server-side quality gate (`M6`/`M7`): the master withholds any rendition taller than the
+    // viewer's ceiling, but a client can still request a withheld rendition directly. Re-derive the
+    // requested rendition's height from the master and refuse it here, so a direct request cannot
+    // bypass the master's filter. An unmeasurable rendition fails open, mirroring `filterHlsVariants`.
+    const master = await store.getObject(auth.episode.videoReference as string);
+
+    if (master) {
+      const heights = parseHlsVariantHeights(new TextDecoder().decode(master.bytes));
+      const requestedHeight = heights.get(rendition) ?? inferRenditionHeight(rendition);
+
+      if (requestedHeight !== undefined && requestedHeight > auth.maxHeight) {
+        logMediaEvent("hls_denied", { episodeId, rendition, level: "warn" });
+        return hlsNotFound();
+      }
+    }
+
+    const renditionPrefix = `${auth.basePrefix}/${rendition}`;
     const variant = await store.getObject(`${renditionPrefix}/index.m3u8`);
 
     if (!variant) {
@@ -50,7 +72,7 @@ export async function GET(
     const { playlist, dropped, kept } = await rewriteHlsPlaylist({
       playlist: new TextDecoder().decode(variant.bytes),
       basePrefix: renditionPrefix,
-      sign: createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS),
+      sign: createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS, auth.viewerBinding),
     });
 
     if (dropped.length > 0) {
@@ -72,6 +94,6 @@ export async function GET(
 
     logMediaEvent("hls_served", { episodeId, rendition, dropped: dropped.length });
 
-    return hlsPlaylistResponse(playlist);
+    return applyViewerBinding(hlsPlaylistResponse(playlist), auth.viewerBinding);
   });
 }

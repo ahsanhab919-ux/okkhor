@@ -25,13 +25,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const session = await getSessionFromAccessToken(token);
     const { id } = await context.params;
-    const body = (await request.json()) as { reason?: string; revokeAccess?: boolean };
+    const body = (await request.json()) as {
+      reason?: string;
+      revokeAccess?: boolean;
+      idempotencyKey?: string;
+    };
+    // A retried request carries the same key (header or body) so the second attempt replays the
+    // first instead of issuing a second refund.
+    const idempotencyKey =
+      request.headers.get("idempotency-key")?.trim() || body.idempotencyKey?.trim() || undefined;
     const payment = await refundMembershipPayment(
       { id: session.user.id, roles: session.user.roles },
       id,
       {
         reason: body.reason?.trim() || "admin_initiated",
         revokeAccess: Boolean(body.revokeAccess),
+        idempotencyKey,
       },
     );
 

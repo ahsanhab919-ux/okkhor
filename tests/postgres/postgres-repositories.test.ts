@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { getPostgresAnnouncementRepository } from "@/src/modules/communications/infrastructure/postgres-announcement-repository";
 import { getPostgresContentRepository } from "@/src/modules/content/infrastructure/postgres-content-repository";
 import { getPostgresEpisodeRepository } from "@/src/modules/episodes/infrastructure/postgres-episode-repository";
 import { getPostgresAuthRepository } from "@/src/modules/identity/infrastructure/postgres-auth-repository";
@@ -23,6 +24,12 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const adminEmail = `admin-${suffix}@pg.example.com`;
   const scholarPhone = `+8801712${suffix}`;
   const adminPhone = `+8801812${suffix}`;
+  // Rows for the list-cap test. Each seeded list gets one row more than the 200-row ceiling, so the
+  // last (oldest) row is the one the cap must drop, and a `LIKE` prefix keeps cleanup scoped.
+  const capRun = randomUUID();
+  const capAuthorId = `pg-cap-author-${capRun}`;
+  const capIdPrefix = `pg-cap-${capRun}-`;
+  const CAP_ROWS = 201;
 
   afterAll(async () => {
     if (!HAS_POSTGRES) {
@@ -30,18 +37,25 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     }
 
     const pool = getSharedPostgresPool();
-    // episodes.approved_by, episode_publishers.granted_by and membership_payments.user_id reference
-    // auth_users, and episodes.research_item_id references content_items, all without ON DELETE, so
-    // the dependents must be removed before the rows they point at.
-    await pool.query("DELETE FROM episode_publishers");
-    await pool.query("DELETE FROM episodes");
-    await pool.query("DELETE FROM content_items");
-    await pool.query("DELETE FROM membership_payments");
-    await pool.query("DELETE FROM memberships");
-    await pool.query("DELETE FROM auth_verification_codes");
-    await pool.query("DELETE FROM auth_devices");
-    await pool.query("DELETE FROM auth_sessions");
-    await pool.query("DELETE FROM auth_users");
+    // Scope every delete to the rows this suite created so the cleanup never touches seeded or
+    // concurrently-written data. episodes.approved_by, episode_publishing_preferences.author_id and
+    // membership_payments.user_id reference auth_users, and episodes.research_item_id references
+    // content_items, all without ON DELETE, so the dependents must be removed before the rows they
+    // point at.
+    const userIds = [scholarId, adminId, "pg-user-1"];
+
+    await pool.query("DELETE FROM episode_publishing_preferences WHERE author_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM episodes WHERE id = $1::uuid", [episodeId]);
+    await pool.query("DELETE FROM content_items WHERE id = $1::text", [contentId]);
+    await pool.query("DELETE FROM episodes WHERE research_item_id LIKE $1", [`${capIdPrefix}%`]);
+    await pool.query("DELETE FROM content_items WHERE id LIKE $1", [`${capIdPrefix}%`]);
+    await pool.query("DELETE FROM announcements WHERE id LIKE $1", [`${capIdPrefix}%`]);
+    await pool.query("DELETE FROM membership_payments WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM memberships WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_verification_codes WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_devices WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_sessions WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [userIds]);
   });
 
   it("persists users and filters scholars via GIN-indexed JSONB roles query", async () => {
@@ -221,8 +235,9 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     const catalog = await episodeRepo.listPublishedEpisodes({ limit: 50 });
     expect(catalog.episodes.some((episode) => episode.id === episodeId)).toBe(true);
 
-    await episodeRepo.grantPublisher(adminId, adminId);
-    expect(await episodeRepo.isPublisher(adminId)).toBe(true);
+    await episodeRepo.setPublishingPreference(adminId, true, adminId);
+    expect(await episodeRepo.getPublishingPreference(adminId)).toBe(true);
+    expect((await episodeRepo.getPublishingPreferenceRecord(adminId))?.holdForReview).toBe(true);
   });
 
   it("round-trips a session family and a bound device", async () => {
@@ -285,5 +300,63 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(await repository.getDeviceByUserAndHash("pg-user-1", "pg-hash-1")).toBeDefined();
     await repository.deleteDevice("pg-device-1");
     expect(await repository.getDeviceById("pg-device-1")).toBeUndefined();
+  });
+
+  it("caps the display-only author, episode, and announcement lists at 200", async () => {
+    const contentRepo = getPostgresContentRepository();
+    const episodeRepo = getPostgresEpisodeRepository();
+    const announcementRepo = getPostgresAnnouncementRepository();
+    const pool = getSharedPostgresPool();
+
+    // One row per minute, newest first: row 1 is the newest and row 201 the oldest, so the cap keeps
+    // rows 1..200 and row 201 is the row that must drop out of the bounded reads.
+    await pool.query(
+      `
+        INSERT INTO content_items (id, title, abstract, summary_bn, status, author_id, created_at, updated_at)
+        SELECT $1 || 'item-' || g, 'Capped item ' || g, 'Abstract ' || g, 'সারসংক্ষেপ ' || g,
+               'draft', $2, now() - (g || ' minutes')::interval, now() - (g || ' minutes')::interval
+        FROM generate_series(1, $3::int) AS g
+      `,
+      [capIdPrefix, capAuthorId, CAP_ROWS],
+    );
+
+    const newestContentId = `${capIdPrefix}item-1`;
+    const oldestContentId = `${capIdPrefix}item-${CAP_ROWS}`;
+
+    await pool.query(
+      `
+        INSERT INTO episodes (id, research_item_id, title, narration_language, status, created_at, updated_at)
+        SELECT gen_random_uuid(), $1, 'Capped episode ' || g, 'en', 'draft',
+               now() - (g || ' minutes')::interval, now() - (g || ' minutes')::interval
+        FROM generate_series(1, $2::int) AS g
+      `,
+      [newestContentId, CAP_ROWS],
+    );
+
+    await pool.query(
+      `
+        INSERT INTO announcements (id, title, body, segment, channel, status, created_by, created_at, updated_at)
+        SELECT $1 || 'ann-' || g, 'Capped announcement ' || g, 'Body ' || g, 'all', 'in_app', 'sent', $2,
+               now() - (g || ' minutes')::interval, now() - (g || ' minutes')::interval
+        FROM generate_series(1, $3::int) AS g
+      `,
+      [capIdPrefix, capAuthorId, CAP_ROWS],
+    );
+
+    const authorItems = await contentRepo.listItems({ kind: "author", authorId: capAuthorId });
+    expect(authorItems).toHaveLength(200);
+    expect(authorItems[0]?.id).toBe(newestContentId);
+    expect(authorItems[authorItems.length - 1]?.id).toBe(`${capIdPrefix}item-200`);
+    expect(authorItems.some((item) => item.id === oldestContentId)).toBe(false);
+
+    // The admin branch stays unbounded because the AI coverage and analytics views count over it.
+    const adminItems = await contentRepo.listItems({ kind: "all" });
+    expect(adminItems.some((item) => item.id === oldestContentId)).toBe(true);
+
+    // The suite's other episode is also in the table, so exactly 200 is only reachable when bounded.
+    expect(await episodeRepo.listEpisodes()).toHaveLength(200);
+
+    // Likewise for announcements: anything at or above 201 rows proves no bound is in force.
+    expect(await announcementRepo.listAnnouncements()).toHaveLength(200);
   });
 });

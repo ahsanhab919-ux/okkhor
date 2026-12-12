@@ -321,12 +321,14 @@ createdAt, href, score }`. `excerpt` is the body trimmed to 180 chars with a `�
 `href` is `/content/[id]` for research and `/community/[id]` for threads.
 
 `SearchResult` = `{ hits: SearchHit[]; total: number }` — `hits` is the paginated slice,
-`total` is the count before slicing.
+`total` is the exact match count (independent of the ranking candidate budget).
 
-`SearchRepository` = `{ searchDocuments(query: SearchQuery): Promise<SearchDocument[]> }`. The
-in-memory implementation composes the content and community memory stores; the PostgreSQL
-implementation runs an `ILIKE`-per-token query over `content_items` (`status = 'published'`)
-and `community_threads`.
+`SearchRepository` = `{ searchDocuments(query: SearchQuery): Promise<SearchDocument[]>;
+countDocuments(query: SearchQuery): Promise<number> }`. The in-memory implementation composes
+the content and community memory stores; the PostgreSQL implementation runs an `ILIKE`-per-token
+query over `content_items` (`status = 'published'`) and `community_threads`. `searchDocuments`
+returns the ranking candidate page (bounded by `query.limit`); `countDocuments` counts every
+match and ignores `limit`.
 
 ### 2.10 Summarization types (summarization)
 
@@ -1859,12 +1861,14 @@ SEARCH_STORAGE_DRIVER = auto | memory | postgres   (default: auto)
              else                       → throw (misconfiguration)
 ```
 
-Both implementations satisfy the `SearchRepository` interface (a single `searchDocuments`
-method). Application code calls `getSearchRepository()`; the driver is independent of the other
+Both implementations satisfy the `SearchRepository` interface (`searchDocuments` and
+`countDocuments` methods). Application code calls `getSearchRepository()`; the driver is
+independent of the other
 modules' drivers. Because `search` is read-only, the postgres implementation issues only
 `SELECT`s — an `ILIKE`-per-token predicate ANDed together over `content_items`
 (`status = 'published'`) and `community_threads`, with `tags @> $n::jsonb` for the research tag
-filter and `category = $n` for the thread category filter.
+filter and `category = $n` for the thread category filter. `countDocuments` issues the same
+predicate as a `COUNT(*)`.
 
 ### 5.8 Summarization provider selection
 

@@ -43,8 +43,10 @@ async function processProviderEvent(providerName: string, rawBody: string, heade
 
 /**
  * The provider callback (SSLCommerz IPN / Stripe webhook). The raw body is read untouched so the
- * provider adapter can verify its signature over the exact bytes; an unknown reference answers 200
- * with `outcome: "ignored"` so the provider stops retrying.
+ * provider adapter can verify its signature over the exact bytes. An unknown reference with no
+ * event id answers 200 with `outcome: "ignored"` so that provider stops retrying. A Stripe event
+ * whose payment row is not recorded yet answers 503, and the event id is not consumed, so Stripe
+ * retries once the row exists.
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ provider: string }> }) {
   try {

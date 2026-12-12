@@ -8,6 +8,7 @@ import {
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
+  PASSWORD_RESET_MAX_FAILED_ATTEMPTS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
@@ -192,4 +193,21 @@ export async function recordAdminTotpFailure(adminToken: string): Promise<boolea
   );
 
   return count >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS;
+}
+
+/**
+ * Counts a failed `password_reset` confirm against one *account* (the reset-collision fix). Once
+ * `PASSWORD_RESET_MAX_FAILED_ATTEMPTS` misses accumulate, the account's active reset code is burned
+ * and the caller must request a fresh one — so the 6-digit space cannot be ground against a single
+ * account inside the code's validity. Keyed by the account id (hashed like every other identifier),
+ * and windowed to the code lifetime, mirroring `recordLoginStepUpFailure`. Returns `true` when the
+ * caller should invalidate the current code.
+ */
+export async function recordPasswordResetFailure(userId: string): Promise<boolean> {
+  const count = await getEphemeralStore().increment(
+    buildKey("okkhor:auth:password-reset-fail", userId),
+    PASSWORD_RESET_MAX_AGE_SECONDS,
+  );
+
+  return count >= PASSWORD_RESET_MAX_FAILED_ATTEMPTS;
 }

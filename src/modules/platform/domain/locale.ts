@@ -26,6 +26,28 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
+/**
+ * The request header the edge forwards so a locale-less surface can render in the requested
+ * language (`frontend-audit` Q2). The public surface reads its locale from the path, but the global
+ * not-found boundary (`app/global-not-found.tsx`) sits outside `[locale]` and cannot; the edge
+ * (`requestContextFilter`) sets this from the path it already parsed, and the boundary reads it.
+ */
+export const LOCALE_REQUEST_HEADER = "x-ok-locale";
+
+/**
+ * The text direction per locale (`frontend-audit` F11). Both supported locales are LTR, but the
+ * direction is declared explicitly on the root `<html>` rather than left to the user-agent default,
+ * so a future RTL locale — or embedded RTL content — becomes a data change here, not a markup change.
+ */
+const LOCALE_DIRECTIONS: Record<Locale, "ltr" | "rtl"> = {
+  en: "ltr",
+  bn: "ltr",
+};
+
+export function localeDirection(locale: Locale): "ltr" | "rtl" {
+  return LOCALE_DIRECTIONS[locale];
+}
+
 /** Coerces an arbitrary cookie value to a supported locale, falling back to the default. */
 export function normalizeLocale(value: unknown): Locale {
   return isLocale(value) ? value : DEFAULT_LOCALE;

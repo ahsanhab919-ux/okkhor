@@ -84,3 +84,5 @@ reference/
 # Local design references (source mockups; not part of the shipped app)
 design-screens/
 STITCH_ADOPTION_REPORT.md
+testsprite_tests/tmp/
+testsprite_tests/tmp/config.json

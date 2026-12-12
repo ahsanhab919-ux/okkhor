@@ -9,7 +9,7 @@ import { resolveEpisodeActor } from "../episode-actor";
 
 export const runtime = "nodejs";
 
-/** The review queue: publishers only. */
+/** The review queue: administrators only. */
 export async function GET(request: NextRequest) {
   try {
     const actor = await resolveEpisodeActor(request);

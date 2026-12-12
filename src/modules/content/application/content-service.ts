@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { appendContentAudit } from "@/src/modules/audit/application/audit-service";
 import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
 import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import {
   correctNotesSchema,
   createItemSchema,
+  removeItemSchema,
   reviewItemSchema,
   updateItemSchema,
 } from "@/src/modules/content/domain/content-schemas";
@@ -19,6 +21,7 @@ import {
   type CorrectNotesInput,
   type CreateItemInput,
   type PublishedItemsSort,
+  type RemoveItemInput,
   type ResearchItem,
   type ResearchItemStatus,
   type ReviewItemInput,
@@ -55,6 +58,31 @@ function assertCanReview(actor: ContentAuthor) {
   if (!canReviewContent(actor.roles)) {
     throw new ContentError("Only administrators can review research items.", "CONTENT_FORBIDDEN", 403);
   }
+}
+
+/**
+ * Appends one immutable ledger entry for a publish, unpublish, or takedown of a research item. The
+ * ledger is the accountability record that survives the removal of manual review, so every state
+ * transition that changes public availability is journalled here.
+ */
+async function auditContentItemAction(
+  action: "content_item.published" | "content_item.unpublished" | "content_item.removed",
+  actor: ContentAuthor,
+  item: ResearchItem,
+  reason?: string,
+): Promise<void> {
+  await appendContentAudit({
+    entityType: "content_item",
+    entityId: item.id,
+    action,
+    actorId: actor.id,
+    reason,
+    details: {
+      title: item.title,
+      status: item.status,
+      authorId: item.authorId,
+    },
+  });
 }
 
 /**
@@ -489,6 +517,87 @@ export async function reviewContentItem(
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
+
+  if (updated.status === "published") {
+    await auditContentItemAction("content_item.published", actor, updated);
+  }
+
+  return updated;
+}
+
+/**
+ * Retract a published item. Administrators only: the item returns to `draft`, so its `publishedAt`
+ * clears and it leaves the public catalogue immediately. Journalled to the immutable audit ledger.
+ */
+export async function unpublishContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status !== "published") {
+    throw conflict("Only a published item can be unpublished.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  await auditContentItemAction("content_item.unpublished", actor, updated);
+
+  return updated;
+}
+
+/**
+ * The administrator takedown: an immediate, permanent removal of any item regardless of its status,
+ * for copyright, abuse, or any other policy violation. Only an administrator may take an item down,
+ * the terminal `removed` state is never republishable, and the stated reason is recorded in the
+ * immutable audit ledger.
+ */
+export async function removeContentItem(
+  actor: ContentAuthor,
+  id: string,
+  input: unknown,
+): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const parsed = parseContentSchema(removeItemSchema, input);
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status === "removed") {
+    throw conflict("This item has already been taken down.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: parsed.reason,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  await auditContentItemAction("content_item.removed", actor, updated, parsed.reason);
 
   return updated;
 }

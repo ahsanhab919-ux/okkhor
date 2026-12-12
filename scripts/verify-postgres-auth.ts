@@ -36,6 +36,7 @@ const EXPECTED_TABLES = [
   "auth_sessions",
   "auth_verification_codes",
   "content_items",
+  "content_audit_events",
   "scholar_verifications",
   "community_threads",
   "community_replies",
@@ -60,13 +61,19 @@ const EXPECTED_TABLES = [
   "admin_tasks",
   "episodes",
   "episode_caption_tracks",
-  "episode_publishers",
+  "episode_publishing_preferences",
   "memberships",
   "membership_payments",
   "watch_progress",
   "scholar_waitlist",
   "outbox_events",
 ] as const;
+
+/**
+ * Append-only ledgers: the application role may `INSERT`/`SELECT` but never `UPDATE`/`DELETE`
+ * (the migration explicitly revokes those). Presence is required, full CRUD is not.
+ */
+const APPEND_ONLY_TABLES = ["content_audit_events"] as const;
 
 async function verifySchemaPresence(pool: Pool) {
   const result = await pool.query<{ table_name: string }>(
@@ -106,9 +113,15 @@ async function verifyPrivileges(pool: Pool) {
     [[...EXPECTED_TABLES]],
   );
 
-  const insufficient = result.rows.filter(
-    (row) => !row.can_select || !row.can_insert || !row.can_update || !row.can_delete,
-  );
+  const insufficient = result.rows.filter((row) => {
+    if (!row.can_select || !row.can_insert) {
+      return true;
+    }
+
+    return !APPEND_ONLY_TABLES.includes(row.table_name as (typeof APPEND_ONLY_TABLES)[number])
+      ? !row.can_update || !row.can_delete
+      : false;
+  });
 
   if (insufficient.length > 0) {
     throw new Error(`Insufficient table privileges detected for: ${insufficient.map((row) => row.table_name).join(", ")}`);

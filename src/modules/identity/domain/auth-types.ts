@@ -273,8 +273,13 @@ export type AuthRepository = {
   getUserByPhone(phoneNumber: string): Promise<UserRecord | undefined>;
   /** Display labels for the given ids; unknown ids are omitted. */
   listProfilesByIds(ids: string[]): Promise<UserProfileLabel[]>;
-  /** Every member, newest first. The administrator roster reads this; it never returns credentials. */
-  listUsers(): Promise<UserRecord[]>;
+  /**
+   * One page of members, newest first. Never returns credentials. Every "all members" read (the
+   * administrator roster, the broadcast fan-out, the announcement broadcast) walks this page by page
+   * until a short page proves the end — the previous `listUsers()` carried a hidden `LIMIT 500`, so a
+   * broadcast silently reached only the 500 newest members.
+   */
+  listUsersPage(options: { limit: number; offset: number }): Promise<UserRecord[]>;
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   /** The number of accounts holding `role` — the public landing's live verified-scholar count. */
@@ -324,6 +329,18 @@ export type AuthRepository = {
    * (`transactional-outbox-design.md` §5, §8).
    */
   createDevice(record: AuthDeviceRecord, event?: OutboxEventInput): Promise<void>;
+  /**
+   * Atomically stores a newly-remembered device **only when** the account's device count is below
+   * `limit` (or `limit` is `undefined`, meaning no cap), returning whether the row was stored.
+   * Concurrent new-device sign-ins for one account are serialized behind a per-account lock, so two
+   * simultaneous requests cannot both pass the cap check and push the account past its plan limit
+   * (the device-limit race). When `event` is supplied it commits with the insert.
+   */
+  createDeviceWithinLimit(
+    record: AuthDeviceRecord,
+    limit: number | undefined,
+    event?: OutboxEventInput,
+  ): Promise<boolean>;
   setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;

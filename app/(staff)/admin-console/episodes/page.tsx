@@ -1,15 +1,18 @@
 import { redirect } from "next/navigation";
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
-import { listEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {
-  canApproveEpisodes,
+  getPublishingPreference,
+  listEpisodes,
+} from "@/src/modules/episodes/application/episode-service";
+import {
   canPrepareEpisodes,
+  canReviewEpisodes,
 } from "@/src/modules/episodes/domain/episode-authorization";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
-import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
 import {
   AdminEpisodesConsoleScreen,
   type AdminEpisodeRow,
+  type AdminStaffPreference,
 } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 
@@ -32,8 +35,7 @@ function toRow(episode: Episode): AdminEpisodeRow {
     researchItemId: episode.researchItemId,
     narrationLanguage: episode.narrationLanguage,
     accessLevel: episode.accessLevel,
-    videoProvider: episode.videoProvider ?? "",
-    videoReference: episode.videoReference ?? "",
+    videoAssetId: episode.videoAssetId ?? "",
     durationSeconds: episode.durationSeconds ? String(episode.durationSeconds) : "",
     discipline: episode.discipline ?? "",
     notesEn: episode.notesEn ?? "",
@@ -53,9 +55,7 @@ export default async function AdminConsoleEpisodesPage() {
     redirect("/auth");
   }
 
-  const repository = getEpisodeRepository();
-  const granted = await repository.isPublisher(viewer.user.id);
-  const actor = { id: viewer.user.id, roles: viewer.user.roles, canPublish: granted };
+  const actor = { id: viewer.user.id, roles: viewer.user.roles };
 
   const [episodes, papers, members] = await Promise.all([
     listEpisodes(actor),
@@ -66,12 +66,12 @@ export default async function AdminConsoleEpisodesPage() {
   const staff = members
     .filter((member) => member.roles.includes("scholar") || member.roles.includes("admin"))
     .slice(0, 100);
-  const publishers = await Promise.all(
+  const preferences: AdminStaffPreference[] = await Promise.all(
     staff.map(async (member) => ({
       id: member.id,
       displayName: member.displayName,
       roles: member.roles,
-      canPublish: await repository.isPublisher(member.id),
+      holdForReview: (await getPublishingPreference(actor, member.id)).holdForReview,
     })),
   );
 
@@ -79,9 +79,9 @@ export default async function AdminConsoleEpisodesPage() {
     <AdminEpisodesConsoleScreen
       initialEpisodes={episodes.map(toRow)}
       papers={papers.items.map((paper) => ({ id: paper.id, title: paper.title }))}
-      publishers={publishers}
+      staff={preferences}
       canPrepare={canPrepareEpisodes(actor.roles)}
-      canPublish={canApproveEpisodes(actor)}
+      isAdmin={canReviewEpisodes(actor)}
     />
   );
 }

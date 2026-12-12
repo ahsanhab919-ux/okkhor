@@ -59,7 +59,7 @@ async function seedDraftEpisode(): Promise<void> {
   });
 
   await createEpisode(
-    { id: admin.user.id, roles: admin.user.roles, canPublish: true },
+    { id: admin.user.id, roles: admin.user.roles },
     {
       researchItemId: paper.id,
       title: "Why did the deep Atlantic circulation weaken 115,000 years ago?",
@@ -112,12 +112,12 @@ describe("admin episode studio page", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers an administrator the publishing-permissions control", async () => {
+  it("offers an administrator the per-scholar hold-for-review control", async () => {
     await seedDraftEpisode();
 
     await renderServer(AdminConsoleLayout({ children: <AdminConsoleEpisodesPage /> }));
 
-    expect(await screen.findByText("Publishing permissions")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Grant publishing/i })).toBeInTheDocument();
+    expect(await screen.findByText("Review preferences")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Hold for review/i })).not.toBeChecked();
   });
 });

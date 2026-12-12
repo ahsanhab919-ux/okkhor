@@ -4,16 +4,27 @@ import React from "react";
 
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Topics | Okkhor",
-  description: "Browse research by tag and community discussions by category.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/topics",
+    title: t(locale, "marketing.topics.metaTitle"),
+    description: t(locale, "marketing.topics.metaDescription"),
+  });
+}
 
 /**
  * The public browse index (`topic-browse-slice.md` §7), in the `okhor-new` consumer shell

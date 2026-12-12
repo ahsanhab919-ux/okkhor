@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 import { getPublishedEpisode } from "@/src/modules/episodes/application/episode-service";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
@@ -12,6 +12,10 @@ export const dynamic = "force-dynamic";
  * monograph id the catalog links. This shim resolves the episode and forwards to that title page so
  * an old deep link still lands on a playable page instead of a 404. Both the success and the
  * fallback target are localized to the visitor's language.
+ *
+ * It is a permanent (308) redirect because the retirement is final, and it needs no `loading.tsx`
+ * fallback above it: the segment has none, so the redirect commits as a real 3xx instead of a
+ * streamed `200` that swaps the URL client-side.
  */
 export default async function EpisodePlayerPage({
   params,
@@ -30,5 +34,5 @@ export default async function EpisodePlayerPage({
     target = localizePath(locale, "/archive");
   }
 
-  redirect(target);
+  permanentRedirect(target);
 }

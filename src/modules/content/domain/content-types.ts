@@ -7,9 +7,16 @@ import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-even
  * an author edits a `draft` (or an item sent back with `changes_requested`), submits it
  * (`submitted`), an administrator picks it up (`under_review`) and either publishes it
  * (`published`) or sends it back (`changes_requested`). `published` is the only state the
- * public read path exposes.
+ * public read path exposes. `removed` is the terminal administrator takedown — a copyright,
+ * abuse, or policy removal that is never republishable.
  */
-export type ResearchItemStatus = "draft" | "submitted" | "under_review" | "published" | "changes_requested";
+export type ResearchItemStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "published"
+  | "changes_requested"
+  | "removed";
 
 /** Every lifecycle status in workflow order — the single source for iteration and validation. */
 export const RESEARCH_ITEM_STATUSES: readonly ResearchItemStatus[] = [
@@ -18,6 +25,7 @@ export const RESEARCH_ITEM_STATUSES: readonly ResearchItemStatus[] = [
   "under_review",
   "published",
   "changes_requested",
+  "removed",
 ];
 
 /** The statuses an author may set on an item they own — save a draft or submit it for review. */
@@ -61,6 +69,12 @@ export type ResearchItem = {
   submittedAt?: string;
   /** When the latest review decision was recorded. */
   reviewedAt?: string;
+  /** When an administrator took the item down; set exactly when the status is `removed`. */
+  removedAt?: string;
+  /** The administrator who took the item down. */
+  removedBy?: string;
+  /** The administrator's stated reason for the takedown. */
+  removalReason?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -118,6 +132,11 @@ export type ReviewItemInput = {
   status: ReviewStatus;
   reviewNote?: string;
   updatedAt?: string;
+};
+
+/** An administrator's takedown of any item. A stated reason is recorded in the audit ledger. */
+export type RemoveItemInput = {
+  reason: string;
 };
 
 /**

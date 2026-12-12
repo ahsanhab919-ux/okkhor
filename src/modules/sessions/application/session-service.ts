@@ -277,8 +277,9 @@ export async function setRsvp(actor: SessionActor, sessionId: string, input: Set
   const now = new Date().toISOString();
 
   // The confirmation fires only when the member lands on `going`; the event commits with the RSVP
-  // so a duplicate enqueue is suppressed by the `session_confirmed:<sessionId>` dedupe key
-  // (`transactional-outbox-design.md` §8).
+  // so a duplicate enqueue is suppressed by the `session_confirmed:<sessionId>:<memberId>` dedupe
+  // key (`transactional-outbox-design.md` §8). The member id is part of the key so each member who
+  // RSVPs `going` gets exactly one confirmation, while a re-RSVP from the same member stays a no-op.
   return repository.upsertRsvp(
     {
       id: randomUUID(),
@@ -292,7 +293,7 @@ export async function setRsvp(actor: SessionActor, sessionId: string, input: Set
       ? {
           type: "session.confirmed",
           payload: { sessionId, memberId: actor.id },
-          dedupeKey: `session_confirmed:${sessionId}`,
+          dedupeKey: `session_confirmed:${sessionId}:${actor.id}`,
         }
       : undefined,
   );

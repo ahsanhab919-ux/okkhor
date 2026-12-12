@@ -8,9 +8,14 @@ import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/creden
 
 import { getLocale } from "../../i18n-cookie";
 
-export const metadata: Metadata = {
-  title: "Sign In | Okkhor",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // The sign-in surface sits outside `[locale]`, so its document title comes from the
+  // `okkhor_locale` cookie the edge writes when a locale-prefixed gated path redirects here
+  // (`frontend-audit` Q3).
+  const locale = await getLocale();
+
+  return { title: t(locale, "identity.auth.metaTitle") };
+}
 
 /**
  * The sign-in surface, ported from `okhor-new`'s `SignInScreen` (top bar / split auth card /

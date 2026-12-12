@@ -258,14 +258,14 @@ function ConsumerShellBody({
             <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1 ml-2">
+          <nav className="hidden lg:flex items-center gap-2 ml-2">
             {NAV_LINKS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center min-h-6 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
                     active
                       ? "bg-primary/15 text-primary"
                       : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"

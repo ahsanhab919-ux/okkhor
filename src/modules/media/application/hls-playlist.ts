@@ -174,3 +174,62 @@ export function filterHlsVariants(playlist: string, maxHeight: number): FilterHl
 
   return { playlist: kept.join("\n"), removed };
 }
+
+const VARIANT_URI = /^([a-zA-Z0-9_-]+)\/index\.m3u8$/;
+
+/**
+ * Maps each master-playlist variant's rendition token to its declared height, read from the
+ * `RESOLUTION=WxH` on its `#EXT-X-STREAM-INF` tag. The token is the first path segment of the
+ * variant URI (the same token the master broker rewrites into `/api/media/hls/<id>/<token>/index.m3u8`).
+ * A tag with no `RESOLUTION`, or one whose URI is not a `<token>/index.m3u8` entry, contributes
+ * nothing — the map only ever carries variants the filter can measure.
+ */
+export function parseHlsVariantHeights(playlist: string): Map<string, number> {
+  const heights = new Map<string, number>();
+  const lines = playlist.split("\n");
+
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!STREAM_INF.test(lines[index])) {
+      continue;
+    }
+
+    const resolution = RESOLUTION.exec(lines[index]);
+
+    if (!resolution) {
+      continue;
+    }
+
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const uri = lines[next].trim();
+
+      if (uri.length === 0) {
+        continue;
+      }
+
+      if (uri.startsWith("#")) {
+        break;
+      }
+
+      const match = VARIANT_URI.exec(uri);
+
+      if (match) {
+        heights.set(match[1], Number.parseInt(resolution[2], 10));
+      }
+
+      break;
+    }
+  }
+
+  return heights;
+}
+
+/**
+ * The height a rendition token names (e.g. `1080p` → 1080), or `undefined` when the token does not
+ * encode one. A defensive fallback for a rendition a caller requests directly that the master does
+ * not list: a ladder source that names its rungs by height can still be capped without the master.
+ */
+export function inferRenditionHeight(rendition: string): number | undefined {
+  const match = /^(\d{3,4})p$/i.exec(rendition);
+
+  return match ? Number.parseInt(match[1], 10) : undefined;
+}

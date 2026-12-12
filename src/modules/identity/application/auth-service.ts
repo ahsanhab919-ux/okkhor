@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
+import { recordPasswordResetFailure } from "@/src/modules/identity/application/auth-rate-limit";
 import {
   decryptTotpSecret,
   encryptTotpSecret,
@@ -252,7 +253,12 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   };
 }
 
-/** Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. */
+/**
+ * Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. This is the
+ * friendly *pre-check*, evaluated before a step-up code is sent so a member at their cap learns
+ * immediately; it is advisory only — the authoritative check is the atomic
+ * `createDeviceWithinLimit`, which serializes concurrent sign-ins (device-limit race fix).
+ */
 async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOptions) {
   const limit = await options?.resolveDeviceLimit?.(user.id);
 
@@ -263,12 +269,17 @@ async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOpti
   const devices = await getAuthRepository().listDevicesByUserId(user.id);
 
   if (devices.length >= limit) {
-    throw new AuthError(
-      "You have reached your plan's device limit. Remove a device to continue.",
-      "AUTH_DEVICE_LIMIT_REACHED",
-      409,
-    );
+    throw deviceLimitExceeded();
   }
+}
+
+/** The single refusal for a cap-exceeded new device, shared by the pre-check and the atomic store. */
+function deviceLimitExceeded(): AuthError {
+  return new AuthError(
+    "You have reached your plan's device limit. Remove a device to continue.",
+    "AUTH_DEVICE_LIMIT_REACHED",
+    409,
+  );
 }
 
 /**
@@ -288,7 +299,8 @@ function newDeviceEvent(record: AuthDeviceRecord): OutboxEventInput {
  * Resolves the device for a family birth: a presented hash that is already known is reused (and
  * touched); otherwise a fresh opaque id is generated, hashed, classified, stored, and returned raw
  * so the route can set `okkhor_device` (2d §6.5, D-9). A *new* device is gated by the plan's cap
- * first; an already-remembered device always signs in (OD4 grandfathering).
+ * **atomically** at insert time (`createDeviceWithinLimit`), so two concurrent sign-ins cannot both
+ * pass the check; an already-remembered device always signs in (OD4 grandfathering).
  */
 async function resolveDevice(
   user: UserRecord,
@@ -297,6 +309,7 @@ async function resolveDevice(
   const repository = getAuthRepository();
   const now = new Date().toISOString();
   const classification = classifyDevice(options?.deviceContext?.userAgent);
+  const limit = await options?.resolveDeviceLimit?.(user.id);
 
   if (options?.deviceHash) {
     const known = await repository.getDeviceByUserAndHash(user.id, options.deviceHash);
@@ -306,7 +319,6 @@ async function resolveDevice(
       return { id: known.id, created: false };
     }
 
-    await assertDeviceCapacity(user, options);
     const record: AuthDeviceRecord = {
       id: randomUUID(),
       userId: user.id,
@@ -319,11 +331,14 @@ async function resolveDevice(
       userAgent: options.deviceContext?.userAgent ?? undefined,
       lastIp: options.deviceContext?.lastIp,
     };
-    await repository.createDevice(record, newDeviceEvent(record));
+
+    if (!(await repository.createDeviceWithinLimit(record, limit, newDeviceEvent(record)))) {
+      throw deviceLimitExceeded();
+    }
+
     return { id: record.id, created: true };
   }
 
-  await assertDeviceCapacity(user, options);
   const raw = generateDeviceId();
   const record: AuthDeviceRecord = {
     id: randomUUID(),
@@ -337,7 +352,11 @@ async function resolveDevice(
     userAgent: options?.deviceContext?.userAgent ?? undefined,
     lastIp: options?.deviceContext?.lastIp,
   };
-  await repository.createDevice(record, newDeviceEvent(record));
+
+  if (!(await repository.createDeviceWithinLimit(record, limit, newDeviceEvent(record)))) {
+    throw deviceLimitExceeded();
+  }
+
   return { id: record.id, token: raw, created: true };
 }
 
@@ -604,11 +623,25 @@ async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions)
 /**
  * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
  * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
+ *
+ * The target address is checked for a cross-account conflict *before* the write: without it the
+ * `auth_users_email_key` unique constraint would surface the duplicate as an unmapped 500. Because
+ * lookups are case-insensitive, a case-variant of another account's address is caught here too.
  */
 async function applyEmailChange(user: UserRecord, email: string) {
   const changed = email !== user.email;
 
   if (changed) {
+    const existing = await getUserByEmail(email);
+
+    if (existing && existing.id !== user.id) {
+      throw new AuthError(
+        "That email address is already registered to another account.",
+        "AUTH_USER_EXISTS",
+        409,
+      );
+    }
+
     user.email = email;
     user.emailVerifiedAt = undefined;
   }
@@ -767,7 +800,10 @@ export async function confirmLoginStepUp(
   record.usedAt = new Date().toISOString();
   await repository.updateVerificationCode(record);
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  // The full options are forwarded, not just `deviceHash`: `resolveDeviceLimit` must reach
+  // `createDeviceWithinLimit` or the atomic cap is a no-op on this — the primary new-device sign-in
+  // path — and `deviceContext` is what captures the UA/IP for the stored device (device-limit race).
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant };
 }
@@ -829,7 +865,7 @@ export async function confirmAdminTotp(
   await repository.upsertTotpCredential({ ...credential, lastUsedStep: result.step, updatedAt: now });
   await recordAdminAudit("totp_success", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant };
 }
@@ -885,7 +921,7 @@ export async function confirmTotpEnrollment(
   await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
   await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant, recoveryCodes };
 }
@@ -932,7 +968,7 @@ export async function confirmAdminRecovery(
 
   await recordAdminAudit("recovery_success", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant };
 }
@@ -1121,6 +1157,31 @@ export async function getPublicProfile(id: string): Promise<PublicProfile | unde
   };
 }
 
+/** The page width the whole-roster walk reads. */
+const MEMBER_PAGE_SIZE = 200;
+
+/**
+ * Every member, newest first, read one bounded page at a time.
+ *
+ * The three "all members" reads (the administrator roster, and the two broadcast recipient
+ * projections) genuinely need the whole audience, but the repository only ever returns one page — so
+ * this walks it, and stops when a short page proves the end. Before this, the walk did not exist and
+ * the repository's hidden `LIMIT 500` silently made a broadcast reach only the 500 newest members.
+ */
+async function listEveryMember(): Promise<UserRecord[]> {
+  const repository = getAuthRepository();
+  const members: UserRecord[] = [];
+
+  for (let offset = 0; ; offset += MEMBER_PAGE_SIZE) {
+    const page = await repository.listUsersPage({ limit: MEMBER_PAGE_SIZE, offset });
+    members.push(...page);
+
+    if (page.length < MEMBER_PAGE_SIZE) {
+      return members;
+    }
+  }
+}
+
 /**
  * The administrator roster: every member, newest first, projected to the fields an administrator
  * needs (`MemberRosterEntry`) — never the phone number, email, or password metadata. Only an
@@ -1132,7 +1193,7 @@ export async function listMembers(actor: { id: string; roles: UserRole[] }): Pro
     throw new AuthError("Only administrators can list members.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map((user) => ({
     id: user.id,
@@ -1471,6 +1532,14 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   const user = await getUserByEmail(parsed.email);
 
   if (!user) {
+    // Uniform-timing equaliser (reset-request timing). The login flow burns a real bcrypt compare
+    // against `DUMMY_PASSWORD_HASH` for an unknown account so both outcomes cost the same; the reset
+    // request has no password to verify, so the comparable cost here is the code the known branch
+    // generates and hashes before it writes. We run exactly that work and throw the result away — no
+    // code is persisted and no message is sent for an account that does not exist — so the response
+    // time no longer separates a known address from an unknown one.
+    void hashOpaqueToken(generateVerificationCode());
+
     return {
       accepted: true,
       message: PASSWORD_RESET_NEUTRAL_MESSAGE,
@@ -1514,20 +1583,44 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   };
 }
 
+/**
+ * Confirms a reset code for the account the member names by email, then applies the reset as one
+ * unit of work (`WP-C`).
+ *
+ * The confirm is session-less, so the account is resolved from the submitted `email` first and the
+ * code is matched only against *that* account's newest `password_reset` code. Before this, the code
+ * was looked up by hash alone (`getVerificationCodeByHash`), so a submitted code could match any
+ * account's code — the cross-account collision this closes. Repeated misses against one account burn
+ * its active code (`recordPasswordResetFailure`), so the 6-digit space cannot be ground inside the
+ * code's validity, and only one code is ever active per account (enforced by a partial unique index,
+ * `20261211130000_auth_verification_code_invariant.sql`).
+ */
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
   await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
-  const record = await repository.getVerificationCodeByHash(hashOpaqueToken(parsed.token), "password_reset");
+  const user = await repository.getUserByEmail(parsed.email);
+  // Scoped to the named account's latest code; the compare is still constant-time, and an unknown
+  // account yields no record so it can never match (the two failures are one response).
+  const record = user ? await repository.getLatestVerificationCode(user.id, "password_reset") : undefined;
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.token));
 
-  if (!record || record.usedAt || new Date(record.expiresAt).getTime() <= Date.now()) {
+  if (
+    !user ||
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    // Per-account burn-down: once enough misses accumulate, spend the active code so the member must
+    // request a fresh one. Keyed by the account, so it cannot be evaded by rotating the client IP.
+    if (user && record && !record.usedAt && (await recordPasswordResetFailure(user.id))) {
+      record.usedAt = new Date().toISOString();
+      await repository.updateVerificationCode(record);
+    }
+
     throw new AuthError("Password reset code is invalid or expired.", "AUTH_RESET_INVALID", 400);
-  }
-
-  const user = await repository.getUserById(record.userId);
-
-  if (!user) {
-    throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
   const now = new Date().toISOString();
@@ -1650,7 +1743,7 @@ export async function listMemberRecipients(actor: { id: string; roles: UserRole[
     throw new AuthError("Only administrators can list member recipients.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map(toBroadcastRecipient);
 }
@@ -1664,7 +1757,7 @@ export async function listScholarRecipients(actor: { id: string; roles: UserRole
     throw new AuthError("Only administrators can list scholar recipients.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.filter((user) => user.roles.includes("scholar")).map(toBroadcastRecipient);
 }

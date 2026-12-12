@@ -166,9 +166,11 @@ curl.exe -sS -D - -o NUL -H "RSC: 1" -H "Accept: text/x-component" "https://qa.o
 
 The harness gates `variants:cookie-routed-not-artifact`, `variants:rsc-routed-not-artifact`,
 `variants:document-never-flight-payload`, and `variants:anonymous-slot-intact` guard the regression.
-**Production still runs the older Worker** — it serves the artifact to every variant (`text/html` even
-for RSC), safe but ignoring §7.2; the narrowed zone rules are already live there and benign. The
-corrected Worker must reach production through the release process.
+**Resolved on production (2026-12-11).** The corrected Worker (version `83ccffbc-2fd2-4d7b-88df-85f14e72271e`)
+was deployed to production, the `okkhor.io` zone prefix was purged, and the same harness passed
+**31/31 gates, 0 failed** against `https://okkhor.io` (cookie/RSC both answer `private, no-store`; RSC
+returns `text/x-component` at **200**, not a 500). Production now honours §7.2; the narrowed zone rules
+were already live there and benign.
 
 ## Purge policy
 

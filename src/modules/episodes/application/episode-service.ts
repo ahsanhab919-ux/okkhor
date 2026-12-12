@@ -2,20 +2,36 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { createContentAuditRecord } from "@/src/modules/audit/application/audit-service";
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import {
   resolvePlaybackAccess,
   type PlaybackAccessDecision,
   type ViewerAccess,
 } from "@/src/modules/episodes/application/playback-access";
-import { canApproveEpisodes, canPrepareEpisodes } from "@/src/modules/episodes/domain/episode-authorization";
+import {
+  canPrepareEpisodes,
+  canPublishEpisode,
+  canRemoveEpisode,
+  canReviewEpisodes,
+  canUnpublishEpisode,
+  isWithinEpisodeScope,
+  resolveEpisodeScope,
+} from "@/src/modules/episodes/domain/episode-authorization";
 import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
 import {
   createEpisodeSchema,
-  grantPublishingPermissionSchema,
+  publishingPreferenceSchema,
+  removeEpisodeSchema,
   reviewEpisodeSchema,
   updateEpisodeSchema,
 } from "@/src/modules/episodes/domain/episode-schemas";
-import { canEditEpisode, canReviewEpisode } from "@/src/modules/episodes/domain/episode-state";
+import {
+  canEditEpisode,
+  canPublishFromStatus,
+  canReviewEpisode,
+  missingPublishRequirements,
+} from "@/src/modules/episodes/domain/episode-state";
 import {
   EPISODE_STATUSES,
   type CreateEpisodeInput,
@@ -23,6 +39,8 @@ import {
   type EpisodeActor,
   type EpisodeCursor,
   type EpisodeStatus,
+  type PublishingPreference,
+  type ResolvedEpisodeVideo,
   type ReviewEpisodeInput,
   type UpdateEpisodeInput,
 } from "@/src/modules/episodes/domain/episode-types";
@@ -32,15 +50,14 @@ export const DEFAULT_EPISODE_PAGE_SIZE = 20;
 export const MAX_EPISODE_PAGE_SIZE = 50;
 
 /**
- * The providers that deliver gated media: a `members_only` episode must be served through one of
- * these brokered lanes (hybrid spec D3), never a directly-fetchable file URL. A plain `url`
- * reference is embedded in the served page and can be fetched by anyone who knows it, so it must
- * never back a paid title. `"hls"` is the R2 self-hosted lane; `"stream"` is the Cloudflare Stream
- * lane. Mirrors `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`) and
- * `STREAM_VIDEO_PROVIDER` (`src/modules/media/application/stream-token.ts`) without importing media
+ * The one provider that may back a members-only episode. The Cloudflare Stream lane mints a playback
+ * token with no server-enforceable quality cap, so a paid title must be delivered through the
+ * self-hosted HLS lane, whose broker caps every variant to the viewer's plan (`M6`/`M7`) and binds
+ * the delivery to the member's device (`M8`). A `free` episode is unrestricted. Mirrors
+ * `HLS_VIDEO_PROVIDER` (`src/modules/media/application/hls-playlist.ts`) without importing media
  * code into this module.
  */
-const GATED_VIDEO_PROVIDERS: readonly string[] = ["hls", "stream"];
+const PAID_VIDEO_PROVIDER = "hls";
 
 function parseEpisodeSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -61,10 +78,10 @@ function assertCanPrepare(actor: EpisodeActor) {
   }
 }
 
-function assertCanApprove(actor: EpisodeActor) {
-  if (!canApproveEpisodes(actor)) {
+function assertCanReview(actor: EpisodeActor) {
+  if (!canReviewEpisodes(actor)) {
     throw new EpisodeError(
-      "Publishing an episode requires explicit publishing permission.",
+      "Reviewing an episode requires the administrator role.",
       "EPISODE_FORBIDDEN",
       403,
     );
@@ -72,30 +89,19 @@ function assertCanApprove(actor: EpisodeActor) {
 }
 
 /**
- * The publish invariant: a published episode must carry a playable video (provider, reference, and
- * duration), and the editorial framing (discipline and both research-note languages), plus the
- * approval stamps. This mirrors the two database CHECK constraints — `episodes_status_check` in the
- * baseline and `episodes_published_editorial_check` in the complete migration — so a bad direct
- * caller fails here with a readable message rather than at the database. It additionally enforces
- * gated delivery (`GATED_VIDEO_PROVIDERS`): a `members_only` episode must not carry a directly
- * fetchable file URL.
+ * The publish invariant: a published episode must carry a resolved, ownership-checked video link and
+ * the editorial framing (discipline and both research-note languages), and a `members_only` episode
+ * must be delivered through the capped HLS lane. This mirrors the database CHECK constraints —
+ * `episodes_check`, `episodes_published_editorial_check` — so a bad direct caller fails here with a
+ * readable message rather than at the database, and it closes the quality-leak vector where a paid
+ * title was served through a lane that cannot enforce the viewer's plan cap.
  */
-function assertPublishableEpisode(episode: Episode) {
+function assertPublishInvariant(episode: Episode) {
   if (episode.status !== "published") {
     return;
   }
 
-  const missing: string[] = [];
-
-  if (!episode.videoProvider) missing.push("video provider");
-  if (!episode.videoReference) missing.push("video reference");
-  if (episode.durationSeconds === undefined) missing.push("duration");
-  if (!episode.discipline) missing.push("discipline");
-  if (!episode.notesEn) missing.push("English notes");
-  if (!episode.notesBn) missing.push("Bangla notes");
-  if (!episode.approvedBy) missing.push("approver");
-  if (!episode.publishedAt) missing.push("publish time");
-  if (!episode.reviewedAt) missing.push("review time");
+  const missing = missingPublishRequirements(episode);
 
   if (missing.length > 0) {
     throw new EpisodeError(
@@ -105,15 +111,80 @@ function assertPublishableEpisode(episode: Episode) {
     );
   }
 
-  // Gated delivery: a paid title must go through a brokered lane, so its asset is never a
-  // directly-fetchable URL. Without this, a `members_only` + `url` episode leaks its file to anyone.
-  if (episode.accessLevel === "members_only" && !GATED_VIDEO_PROVIDERS.includes(episode.videoProvider as string)) {
+  if (!episode.videoProvider || !episode.videoReference) {
     throw new EpisodeError(
-      `A members-only episode must be delivered through a gated video pipeline (${GATED_VIDEO_PROVIDERS.join(", ")}), not a directly-fetchable file URL.`,
+      "An episode cannot be published without a resolved video link.",
       "EPISODE_VALIDATION_FAILED",
       400,
     );
   }
+
+  // Gated, capped delivery: a paid title must go through the HLS lane, where the broker enforces the
+  // viewer's plan ceiling. A lanes that cannot cap quality (Cloudflare Stream today) would leak the
+  // top rung to a lower-tier member, so it is refused outright.
+  if (episode.accessLevel === "members_only" && episode.videoProvider !== PAID_VIDEO_PROVIDER) {
+    throw new EpisodeError(
+      `A members-only episode must be delivered through the ${PAID_VIDEO_PROVIDER} pipeline.`,
+      "EPISODE_VALIDATION_FAILED",
+      400,
+    );
+  }
+}
+
+/**
+ * Guards the video link handed in by the composition root: a payload that names a `videoAssetId`
+ * must arrive with a matching, ownership-checked resolved link. This keeps the only video a client
+ * can set one the episode's owner actually uploaded — a bare asset id can never enter the store.
+ */
+function assertVideoLinkConsistent(
+  videoAssetId: string | undefined,
+  video: ResolvedEpisodeVideo | undefined,
+) {
+  if (videoAssetId && (!video || video.videoAssetId !== videoAssetId)) {
+    throw new EpisodeError(
+      "The linked video could not be resolved to an asset you own.",
+      "EPISODE_VALIDATION_FAILED",
+      400,
+    );
+  }
+}
+
+/**
+ * Applies a resolved video link to an episode. The provider and delivery reference are always the
+ * server-derived values from the ownership-checked asset, never anything a client supplied.
+ */
+function applyVideoLink(episode: Episode, video: ResolvedEpisodeVideo | undefined): Episode {
+  if (!video) {
+    return episode;
+  }
+
+  return {
+    ...episode,
+    videoAssetId: video.videoAssetId,
+    videoProvider: video.videoProvider,
+    videoReference: video.videoReference,
+  };
+}
+
+/** The ledger row for a publish, unpublish, or takedown, written with the state change. */
+function episodeAuditRecord(
+  action: "episode.published" | "episode.unpublished" | "episode.removed",
+  actor: EpisodeActor,
+  episode: Episode,
+  reason?: string,
+): ContentAuditRecord {
+  return createContentAuditRecord({
+    entityType: "episode",
+    entityId: episode.id,
+    action,
+    actorId: actor.id,
+    reason,
+    details: {
+      title: episode.title,
+      status: episode.status,
+      accessLevel: episode.accessLevel,
+    },
+  });
 }
 
 function conflict(message: string) {
@@ -225,42 +296,58 @@ export async function getPublishedEpisodeForViewer(
   return {
     episode: playback.allowed
       ? projected
-      : { ...projected, videoProvider: undefined, videoReference: undefined },
+      : {
+          ...projected,
+          videoAssetId: undefined,
+          videoProvider: undefined,
+          videoReference: undefined,
+        },
     playback,
   };
 }
 
-/** The editorial workspace list: every episode regardless of status, newest-edited first. */
+/**
+ * The editorial workspace list, newest-edited first. An administrator sees every episode; a scholar
+ * sees only the episodes they own, so another scholar's unpublished draft is never visible to them.
+ */
 export async function listEpisodes(actor: EpisodeActor): Promise<Episode[]> {
-  if (!canPrepareEpisodes(actor.roles) && !canApproveEpisodes(actor)) {
+  if (!canPrepareEpisodes(actor.roles) && !canReviewEpisodes(actor)) {
     throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
   }
 
-  return getEpisodeRepository().listEpisodes();
+  const episodes = await getEpisodeRepository().listEpisodes();
+
+  return actor.roles.includes("admin")
+    ? episodes
+    : episodes.filter((episode) => episode.authorId === actor.id);
 }
 
 /**
  * The episodes linked to a set of research items — the creator-scoped read a scholar's Analytics
- * uses to resolve the episodes for the titles they published. Staff only; an empty input matches
- * nothing.
+ * uses to resolve the episodes for the titles they published. An administrator sees every match; a
+ * scholar only their own. Staff only; an empty input matches nothing.
  */
 export async function listEpisodesByResearchItemIds(
   actor: EpisodeActor,
   researchItemIds: string[],
 ): Promise<Episode[]> {
-  if (!canPrepareEpisodes(actor.roles) && !canApproveEpisodes(actor)) {
+  if (!canPrepareEpisodes(actor.roles) && !canReviewEpisodes(actor)) {
     throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
   }
 
-  return getEpisodeRepository().listEpisodesByResearchItemIds(researchItemIds);
+  const episodes = await getEpisodeRepository().listEpisodesByResearchItemIds(researchItemIds);
+
+  return actor.roles.includes("admin")
+    ? episodes
+    : episodes.filter((episode) => episode.authorId === actor.id);
 }
 
 /**
  * The review queue: every episode regardless of status, newest-edited first, optionally narrowed to
- * a single status. Publishers only.
+ * a single status. Administrators only.
  */
 export async function listEpisodesForReview(actor: EpisodeActor, status?: string): Promise<Episode[]> {
-  assertCanApprove(actor);
+  assertCanReview(actor);
 
   if (status && !EPISODE_STATUSES.includes(status as EpisodeStatus)) {
     throw new EpisodeError("Unknown episode status filter.", "EPISODE_VALIDATION_FAILED", 400);
@@ -271,9 +358,9 @@ export async function listEpisodesForReview(actor: EpisodeActor, status?: string
   return status ? episodes.filter((episode) => episode.status === status) : episodes;
 }
 
-/** One episode for review, regardless of status. Publishers only. */
+/** One episode for review, regardless of status. Administrators only. */
 export async function getEpisodeForReview(actor: EpisodeActor, id: string): Promise<Episode> {
-  assertCanApprove(actor);
+  assertCanReview(actor);
 
   const episode = await getEpisodeRepository().getEpisodeById(id);
 
@@ -284,36 +371,55 @@ export async function getEpisodeForReview(actor: EpisodeActor, id: string): Prom
   return episode;
 }
 
-export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInput): Promise<Episode> {
+/**
+ * Create a draft (or submit for review). The optional `video` is the ownership-checked link the
+ * composition root resolved from the client's `videoAssetId`; the service never trusts a
+ * client-supplied provider or reference.
+ */
+export async function createEpisode(
+  actor: EpisodeActor,
+  input: CreateEpisodeInput,
+  video?: ResolvedEpisodeVideo,
+): Promise<Episode> {
   assertCanPrepare(actor);
 
   const parsed = parseEpisodeSchema(createEpisodeSchema, input);
+  assertVideoLinkConsistent(parsed.videoAssetId, video);
+
   const now = new Date().toISOString();
-  const episode: Episode = {
-    id: randomUUID(),
-    researchItemId: parsed.researchItemId,
-    title: parsed.title,
-    description: parsed.description,
-    narrationLanguage: parsed.narrationLanguage,
-    accessLevel: parsed.accessLevel,
-    videoProvider: parsed.videoProvider,
-    videoReference: parsed.videoReference,
-    durationSeconds: parsed.durationSeconds,
-    discipline: parsed.discipline,
-    notesEn: parsed.notesEn,
-    notesBn: parsed.notesBn,
-    editorialBrief: parsed.editorialBrief,
-    coverAssetId: parsed.coverAssetId,
-    tags: parsed.tags ?? [],
-    captionTracks: parsed.captionTracks ?? [],
-    status: parsed.status,
-    approvedBy: undefined,
-    publishedAt: undefined,
-    reviewedAt: undefined,
-    reviewNote: undefined,
-    createdAt: now,
-    updatedAt: now,
-  };
+  const episode = applyVideoLink(
+    {
+      id: randomUUID(),
+      researchItemId: parsed.researchItemId,
+      authorId: actor.id,
+      title: parsed.title,
+      description: parsed.description,
+      narrationLanguage: parsed.narrationLanguage,
+      accessLevel: parsed.accessLevel,
+      videoAssetId: undefined,
+      videoProvider: undefined,
+      videoReference: undefined,
+      durationSeconds: parsed.durationSeconds,
+      discipline: parsed.discipline,
+      notesEn: parsed.notesEn,
+      notesBn: parsed.notesBn,
+      editorialBrief: parsed.editorialBrief,
+      coverAssetId: parsed.coverAssetId,
+      tags: parsed.tags ?? [],
+      captionTracks: parsed.captionTracks ?? [],
+      status: parsed.status,
+      approvedBy: undefined,
+      publishedAt: undefined,
+      reviewedAt: undefined,
+      reviewNote: undefined,
+      removedAt: undefined,
+      removedBy: undefined,
+      removalReason: undefined,
+      createdAt: now,
+      updatedAt: now,
+    },
+    video,
+  );
 
   await getEpisodeRepository().saveEpisode(episode);
 
@@ -321,14 +427,16 @@ export async function createEpisode(actor: EpisodeActor, input: CreateEpisodeInp
 }
 
 /**
- * A staff edit of a draft (or an episode sent back for changes). Publishing is a separate
- * publisher action (`reviewEpisode`); the payload may only move the status to `draft` or
- * `submitted`. Submitting clears the previous review so a resubmission reads as fresh.
+ * A staff edit of a draft (or an episode sent back for changes). The payload may only move the
+ * status to `draft` or `submitted`; an owner publishes through `publishEpisode`. Submitting clears
+ * the previous review so a resubmission reads as fresh. The optional `video` is the
+ * ownership-checked link the composition root resolved from the client's `videoAssetId`.
  */
 export async function updateEpisode(
   actor: EpisodeActor,
   id: string,
   input: UpdateEpisodeInput,
+  video?: ResolvedEpisodeVideo,
 ): Promise<Episode> {
   assertCanPrepare(actor);
 
@@ -340,41 +448,50 @@ export async function updateEpisode(
     throw notFound();
   }
 
+  // Per-draft ownership: only the owner or an administrator may edit. Missing and out-of-scope
+  // both resolve to the same not-found error so a non-owner cannot probe for a draft's existence.
+  if (!isWithinEpisodeScope(resolveEpisodeScope(actor), existing)) {
+    throw notFound();
+  }
+
   if (!canEditEpisode(existing.status)) {
-    throw conflict("An episode that is in review or published cannot be edited.");
+    throw conflict("An episode that is in review, published, or removed cannot be edited.");
   }
 
   if (parsed.updatedAt && parsed.updatedAt !== existing.updatedAt) {
     throw conflict("The episode was changed by another editor. Reload it and try again.");
   }
 
+  assertVideoLinkConsistent(parsed.videoAssetId, video);
+
   const now = new Date().toISOString();
   const nextStatus = parsed.status ?? existing.status;
   const isSubmitTransition = nextStatus === "submitted";
-  const updated: Episode = {
-    ...existing,
-    researchItemId: parsed.researchItemId ?? existing.researchItemId,
-    title: parsed.title ?? existing.title,
-    description: parsed.description ?? existing.description,
-    narrationLanguage: parsed.narrationLanguage ?? existing.narrationLanguage,
-    accessLevel: parsed.accessLevel ?? existing.accessLevel,
-    videoProvider: parsed.videoProvider ?? existing.videoProvider,
-    videoReference: parsed.videoReference ?? existing.videoReference,
-    durationSeconds: parsed.durationSeconds ?? existing.durationSeconds,
-    discipline: parsed.discipline ?? existing.discipline,
-    notesEn: parsed.notesEn ?? existing.notesEn,
-    notesBn: parsed.notesBn ?? existing.notesBn,
-    editorialBrief: parsed.editorialBrief ?? existing.editorialBrief,
-    coverAssetId: parsed.coverAssetId ?? existing.coverAssetId,
-    tags: parsed.tags ?? existing.tags,
-    captionTracks: parsed.captionTracks ?? existing.captionTracks,
-    status: nextStatus,
-    // A submission clears the previous review; a plain save keeps whatever was recorded.
-    reviewNote: isSubmitTransition ? undefined : existing.reviewNote,
-    reviewedAt: isSubmitTransition ? undefined : existing.reviewedAt,
-    approvedBy: isSubmitTransition ? undefined : existing.approvedBy,
-    updatedAt: now,
-  };
+  const updated = applyVideoLink(
+    {
+      ...existing,
+      researchItemId: parsed.researchItemId ?? existing.researchItemId,
+      title: parsed.title ?? existing.title,
+      description: parsed.description ?? existing.description,
+      narrationLanguage: parsed.narrationLanguage ?? existing.narrationLanguage,
+      accessLevel: parsed.accessLevel ?? existing.accessLevel,
+      durationSeconds: parsed.durationSeconds ?? existing.durationSeconds,
+      discipline: parsed.discipline ?? existing.discipline,
+      notesEn: parsed.notesEn ?? existing.notesEn,
+      notesBn: parsed.notesBn ?? existing.notesBn,
+      editorialBrief: parsed.editorialBrief ?? existing.editorialBrief,
+      coverAssetId: parsed.coverAssetId ?? existing.coverAssetId,
+      tags: parsed.tags ?? existing.tags,
+      captionTracks: parsed.captionTracks ?? existing.captionTracks,
+      status: nextStatus,
+      // A submission clears the previous review; a plain save keeps whatever was recorded.
+      reviewNote: isSubmitTransition ? undefined : existing.reviewNote,
+      reviewedAt: isSubmitTransition ? undefined : existing.reviewedAt,
+      approvedBy: isSubmitTransition ? undefined : existing.approvedBy,
+      updatedAt: now,
+    },
+    video,
+  );
 
   const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
 
@@ -386,16 +503,177 @@ export async function updateEpisode(
 }
 
 /**
- * The publisher review decision: claim (`under_review`), publish (`published`), or send back
- * (`changes_requested`). Publishing stamps `approvedBy`, `publishedAt`, and `reviewedAt`, and
- * enforces the publish invariant.
+ * The owner's direct publish. An owner (or an administrator) publishes an episode once every
+ * required field is present and the video link is resolved. When the author's account holds for
+ * review, this is refused — their submission must clear the administrator review queue instead. The
+ * transition is journalled to the immutable content-audit ledger.
+ */
+export async function publishEpisode(actor: EpisodeActor, id: string): Promise<Episode> {
+  const repository = getEpisodeRepository();
+  const existing = await repository.getEpisodeById(id);
+
+  if (!existing) {
+    throw notFound();
+  }
+
+  if (!canPublishEpisode(actor, existing)) {
+    throw new EpisodeError(
+      "You can only publish an episode you own.",
+      "EPISODE_FORBIDDEN",
+      403,
+    );
+  }
+
+  if (!canPublishFromStatus(existing.status)) {
+    throw conflict(
+      existing.status === "removed"
+        ? "A taken-down episode can never be republished."
+        : "This episode is already published.",
+    );
+  }
+
+  // The "hold for review" gate: an owner whose account holds must clear administrator review rather
+  // than publish directly. An administrator's own publish is never gated.
+  if (!actor.roles.includes("admin") && (await repository.getPublishingPreference(actor.id))) {
+    throw new EpisodeError(
+      "This account's submissions require administrator review before publishing.",
+      "EPISODE_FORBIDDEN",
+      403,
+    );
+  }
+
+  const now = new Date().toISOString();
+  const updated: Episode = {
+    ...existing,
+    status: "published",
+    approvedBy: actor.id,
+    publishedAt: existing.publishedAt ?? now,
+    // A published row requires a review stamp at the database (`episodes_published_editorial_check`);
+    // for a self-publish the publish instant is that stamp.
+    reviewedAt: now,
+    updatedAt: now,
+  };
+
+  assertPublishInvariant(updated);
+
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.published", actor, updated),
+  );
+
+  if (!written) {
+    throw conflict("The episode was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * Retract a published episode. The owner (or an administrator) may unpublish; the episode returns to
+ * `draft` so it can be corrected and published again. Journalled to the audit ledger.
+ */
+export async function unpublishEpisode(actor: EpisodeActor, id: string): Promise<Episode> {
+  const repository = getEpisodeRepository();
+  const existing = await repository.getEpisodeById(id);
+
+  if (!existing) {
+    throw notFound();
+  }
+
+  if (!canUnpublishEpisode(actor, existing)) {
+    throw new EpisodeError("You can only unpublish an episode you own.", "EPISODE_FORBIDDEN", 403);
+  }
+
+  if (existing.status !== "published") {
+    throw conflict("Only a published episode can be unpublished.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: Episode = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.unpublished", actor, updated),
+  );
+
+  if (!written) {
+    throw conflict("The episode was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The administrator takedown: an immediate, permanent removal for copyright, abuse, or any other
+ * policy violation. Only an administrator may take an episode down, the terminal `removed` state is
+ * never republishable, and the reason is recorded in the audit ledger.
+ */
+export async function removeEpisode(
+  actor: EpisodeActor,
+  id: string,
+  input: unknown,
+): Promise<Episode> {
+  if (!canRemoveEpisode(actor)) {
+    throw new EpisodeError(
+      "Only an administrator can take down an episode.",
+      "EPISODE_FORBIDDEN",
+      403,
+    );
+  }
+
+  const parsed = parseEpisodeSchema(removeEpisodeSchema, input);
+  const repository = getEpisodeRepository();
+  const existing = await repository.getEpisodeById(id);
+
+  if (!existing) {
+    throw notFound();
+  }
+
+  if (existing.status === "removed") {
+    throw conflict("This episode has already been taken down.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: Episode = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: parsed.reason,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.removed", actor, updated, parsed.reason),
+  );
+
+  if (!written) {
+    throw conflict("The episode was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The administrator review decision: claim (`under_review`), publish (`published`), or send back
+ * (`changes_requested`). Publishing stamps the approval and enforces the publish invariant, and the
+ * publish transition is journalled to the audit ledger.
  */
 export async function reviewEpisode(
   actor: EpisodeActor,
   id: string,
   input: ReviewEpisodeInput,
 ): Promise<Episode> {
-  assertCanApprove(actor);
+  assertCanReview(actor);
 
   const parsed = parseEpisodeSchema(reviewEpisodeSchema, input);
   const repository = getEpisodeRepository();
@@ -425,9 +703,13 @@ export async function reviewEpisode(
     updatedAt: now,
   };
 
-  assertPublishableEpisode(updated);
+  assertPublishInvariant(updated);
 
-  const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    isPublishing ? episodeAuditRecord("episode.published", actor, updated) : undefined,
+  );
 
   if (!written) {
     throw conflict("The episode was changed elsewhere. Reload it and try again.");
@@ -437,23 +719,44 @@ export async function reviewEpisode(
 }
 
 /**
- * Grants explicit publishing permission to a user, recording who granted it. Only an `admin` may
- * grant — this is how the platform owner bootstraps the first publisher. The raw body is validated
- * here, uniformly with the other episode routes (SP4 §6.6, L8).
+ * Reads an author's "hold for review" preference. An author reads their own; an administrator reads
+ * any. An author with no recorded preference self-publishes (`holdForReview: false`).
  */
-export async function grantPublishingPermission(
+export async function getPublishingPreference(
   actor: EpisodeActor,
-  input: unknown,
-): Promise<void> {
-  const parsed = parseEpisodeSchema(grantPublishingPermissionSchema, input);
-
-  if (!actor.roles.includes("admin")) {
+  authorId: string,
+): Promise<PublishingPreference> {
+  if (!actor.roles.includes("admin") && actor.id !== authorId) {
     throw new EpisodeError(
-      "Only an administrator can grant publishing permission.",
+      "You can only read your own publishing preference.",
       "EPISODE_FORBIDDEN",
       403,
     );
   }
 
-  await getEpisodeRepository().grantPublisher(parsed.userId, actor.id);
+  const record = await getEpisodeRepository().getPublishingPreferenceRecord(authorId);
+
+  return record ?? { authorId, holdForReview: false };
+}
+
+/**
+ * Sets an author's "hold for review" preference. Administrators only; this is the control that
+ * routes a specific scholar's submissions through manual review. The change is journalled.
+ */
+export async function setPublishingPreference(
+  actor: EpisodeActor,
+  authorId: string,
+  input: unknown,
+): Promise<PublishingPreference> {
+  if (!actor.roles.includes("admin")) {
+    throw new EpisodeError(
+      "Only an administrator can change a publishing preference.",
+      "EPISODE_FORBIDDEN",
+      403,
+    );
+  }
+
+  const parsed = parseEpisodeSchema(publishingPreferenceSchema, input);
+
+  return getEpisodeRepository().setPublishingPreference(authorId, parsed.holdForReview, actor.id);
 }

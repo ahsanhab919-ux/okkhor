@@ -57,6 +57,13 @@ export type WatchPlayerProps = {
    */
   episodeId?: string;
   /**
+   * Whether the viewer holds a session. The account progress write is members-only, so an anonymous
+   * viewer must not fire the doomed request — it would 401 and log a console error on the public
+   * Watch page. Defaults to `true` so the island's other call sites and its own tests keep their
+   * behaviour; the Watch title page always passes the server-resolved value.
+   */
+  isAuthenticated?: boolean;
+  /**
    * The published episode id of a **members-only** title. When set, the island opens an admitted
    * playback stream for it (`POST /api/playback/stream`), heartbeats it and releases it on unmount,
    * so HLS delivery is bound to a stream admitted against the tier's concurrency cap (`§4.5-2`,
@@ -255,6 +262,7 @@ export function WatchPlayer({
   compact = false,
   initialResumeSeconds,
   episodeId,
+  isAuthenticated = true,
   streamEpisodeId,
   labels: labelOverrides,
   isSample = false,
@@ -412,7 +420,15 @@ export function WatchPlayer({
         return;
       }
 
-      const hls = new Hls({ enableWorker: true });
+      const hls = new Hls({
+        enableWorker: true,
+        // Paid segments are fetched cross-origin from the media host, which verifies the signed
+        // `okkhor_media` viewer cookie (`M8`); send credentials so a members-only delivery token
+        // validates only for this member and device. Harmless on the same-origin playlist requests.
+        xhrSetup: (xhr) => {
+          xhr.withCredentials = true;
+        },
+      });
       hlsRef.current = hls;
 
       video.addEventListener("canplay", resetRecovery);
@@ -443,7 +459,8 @@ export function WatchPlayer({
         });
 
         if (kind === "forbidden") {
-          // The 4h segment TTL expired: re-broker the playlist for freshly-signed segments (`D7`).
+          // The signed segment TTL expired: re-broker the playlist for freshly-signed segments
+          // (and a refreshed viewer cookie) (`D7`, `M8`).
           hls.loadSource(src);
         } else if (kind === "media") {
           hls.recoverMediaError();
@@ -548,7 +565,9 @@ export function WatchPlayer({
   /** Best-effort account write: a failed request must never interrupt playback. */
   const writeServerProgress = useCallback(
     (positionSeconds: number, completed: boolean) => {
-      if (!episodeId) {
+      // Nothing to write for a title with no episode, and nothing the server would accept for an
+      // anonymous viewer — the members-only endpoint would answer 401 (F5).
+      if (!episodeId || !isAuthenticated) {
         return;
       }
 
@@ -564,7 +583,7 @@ export function WatchPlayer({
         }),
       }).catch(() => undefined);
     },
-    [episodeId],
+    [episodeId, isAuthenticated],
   );
 
   /**
@@ -1288,10 +1307,13 @@ export function WatchPlayer({
           : "group relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       }
     >
+      {/* HLS segment fetches go cross-origin to the media host, which verifies the signed viewer
+          cookie (`M8`), so the native-HLS (Safari) path must send credentials. A plain `file` source
+          keeps `anonymous` — it carries no viewer binding and its host may not echo credentials. */}
       <video
         ref={videoRef}
         className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
-        crossOrigin="anonymous"
+        crossOrigin={source.kind === "hls" ? "use-credentials" : "anonymous"}
         poster={posterSrc}
         preload="metadata"
         playsInline

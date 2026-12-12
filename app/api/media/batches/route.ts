@@ -9,11 +9,13 @@ import { resolveMediaActor } from "../media-actor";
 
 export const runtime = "nodejs";
 
-/** The batch register: every batch with its asset counts. Administrators only. */
+/** The batch register: the newest batches with their asset counts, capped at a page size. Administrators only. */
 export async function GET(request: NextRequest) {
   try {
     const actor = await resolveMediaActor(request);
-    const batches = await listBatches(actor);
+    const limitParam = request.nextUrl.searchParams.get("limit");
+    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
+    const batches = await listBatches(actor, { limit });
 
     return mediaJson({ batches });
   } catch (error) {

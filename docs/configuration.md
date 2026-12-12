@@ -2,6 +2,8 @@
 
 ## Local Environment Bootstrap
 
+Start the local database with `npm run supabase:start` before the migrate step below. That stack is the local Supabase Postgres described in *Local Supabase stack*. Redis is optional and is started separately.
+
 1. Copy `.env.example` to `.env.local`.
 2. Set a real `AUTH_JWT_SECRET`.
 3. Set `AUTH_STORAGE_DRIVER=postgres` (the example default) for durable work; use `memory` only for non-durable local work.
@@ -13,7 +15,7 @@
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
 11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
-12. Set `DATABASE_URL` to your local PostgreSQL instance — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
+12. Set `DATABASE_URL` to the local Supabase stack — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
 13. Run `npm run db:migrate`, then `npm run db:role:local` (once, to set the local app-role password), before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
@@ -338,7 +340,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `MEDIA_CDN_TOKEN_SECRET`
 
 - optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
-- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>\n<viewer>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- `viewer` is `""` for unbound (free) delivery and `"<userId>:<deviceId>"` for a members-only title, so a copied segment URL is only valid for the device holding the matching signed viewer cookie (`M8`)
+
+### `MEDIA_VIEWER_COOKIE_DOMAIN`
+
+- optional: the registrable domain the signed `okkhor_media` viewer cookie is scoped to, so the player's credentialed segment fetches to the media host carry it (e.g. `.okkhor.io` when the app is on `okkhor.io` and bytes come from `media.okkhor.io`)
+- only meaningful with `MEDIA_CDN_BASE_URL`/`MEDIA_CDN_TOKEN_SECRET` set; leave blank on a single-host deployment, where the cookie is host-only
+- see [media-delivery-hardening.md](security/media-delivery-hardening.md) for the viewer-binding contract
 
 ### `CLOUDFLARE_ACCOUNT_ID`
 
@@ -450,7 +459,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 ### `DATABASE_URL`
 
 - PostgreSQL connection string for migrations and runtime queries
-- local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
+- local example (Supabase CLI stack): `postgres://okkhor_app:okkhor_app@127.0.0.1:64322/postgres`
 
 ### `DB_POOL_MAX`
 

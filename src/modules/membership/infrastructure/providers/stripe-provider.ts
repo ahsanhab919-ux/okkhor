@@ -87,17 +87,28 @@ export function createStripeProvider(
   }
 
   function verifySignature(rawBody: string, header: string): void {
-    const parts = header.split(",").reduce<Record<string, string>>((acc, part) => {
-      const [key, value] = part.split("=");
-      if (key && value) {
-        acc[key] = value;
+    // Stripe puts one `v1` per signing secret. During secret rotation the header carries both,
+    // and the event is genuine when any of them matches the secret this process still holds.
+    let timestamp = "";
+    const signatures: string[] = [];
+    for (const part of header.split(",")) {
+      const separator = part.indexOf("=");
+      if (separator === -1) {
+        continue;
       }
-      return acc;
-    }, {});
-    const timestamp = parts.t;
-    const signature = parts.v1;
+      const key = part.slice(0, separator).trim();
+      const value = part.slice(separator + 1).trim();
+      if (!value) {
+        continue;
+      }
+      if (key === "t") {
+        timestamp = value;
+      } else if (key === "v1") {
+        signatures.push(value);
+      }
+    }
 
-    if (!timestamp || !signature) {
+    if (!timestamp || signatures.length === 0) {
       throw new MembershipError(
         "Stripe signature header is malformed.",
         "MEMBERSHIP_VALIDATION_FAILED",
@@ -105,18 +116,39 @@ export function createStripeProvider(
       );
     }
 
+    // Parse the timestamp as integer epoch-seconds before the HMAC, so the signed payload and the
+    // tolerance check below use the same numeric value.
+    const timestampSeconds = Number.parseInt(timestamp, 10);
+
     const expected = createHmac("sha256", config.webhookSecret)
       .update(`${timestamp}.${rawBody}`)
       .digest("hex");
     const expectedBuffer = Buffer.from(expected, "utf8");
-    const actualBuffer = Buffer.from(signature, "utf8");
+    let matched = false;
+    for (const signature of signatures) {
+      const actualBuffer = Buffer.from(signature, "utf8");
+      if (actualBuffer.length !== expectedBuffer.length) {
+        continue;
+      }
+      matched = timingSafeEqual(expectedBuffer, actualBuffer) || matched;
+    }
 
-    if (
-      expectedBuffer.length !== actualBuffer.length ||
-      !timingSafeEqual(expectedBuffer, actualBuffer)
-    ) {
+    if (!matched) {
       throw new MembershipError(
         "Stripe signature verification failed.",
+        "MEMBERSHIP_VALIDATION_FAILED",
+        400,
+      );
+    }
+
+    // Reject a correctly signed but stale event: a captured signature may only be replayed inside
+    // the short window Stripe itself allows, so an old signed event cannot be resent later.
+    if (
+      !Number.isFinite(timestampSeconds) ||
+      Math.abs(Date.now() / 1000 - timestampSeconds) > 300
+    ) {
+      throw new MembershipError(
+        "Stripe signature timestamp is outside the allowed tolerance.",
         "MEMBERSHIP_VALIDATION_FAILED",
         400,
       );
@@ -137,6 +169,7 @@ export function createStripeProvider(
     verifySignature(input.rawBody, header);
 
     const event = JSON.parse(input.rawBody) as {
+      id?: string;
       type?: string;
       data?: {
         object?: {
@@ -144,6 +177,7 @@ export function createStripeProvider(
           metadata?: { providerReference?: string };
           amount_total?: number;
           currency?: string;
+          payment_status?: string;
         };
       };
     };
@@ -159,18 +193,28 @@ export function createStripeProvider(
       );
     }
 
+    // `checkout.session.completed` fires for both a paid and a pending async session: only
+    // `payment_status: "paid"` is money in hand. An unpaid completion stays `pending` so the
+    // payment is not marked paid; the async success event confirms it once the funds clear.
     const status =
-      event.type === "checkout.session.completed"
+      event.type === "checkout.session.async_payment_succeeded"
         ? "confirmed"
-        : event.type === "checkout.session.expired"
-          ? "cancelled"
-          : "failed";
+        : event.type === "checkout.session.completed"
+          ? object?.payment_status === "paid"
+            ? "confirmed"
+            : "pending"
+          : event.type === "checkout.session.expired"
+            ? "cancelled"
+            : "failed";
 
     return {
       providerReference,
       status,
       amountMinor: object?.amount_total ?? 0,
-      currency: (object?.currency ?? "bdt").toUpperCase(),
+      // Never default the currency: an absent currency must not be silently treated as the
+      // recorded payment's currency (the service compares it and refuses a mismatch).
+      currency: (object?.currency ?? "").toUpperCase(),
+      eventId: event.id,
     };
   }
 

@@ -228,7 +228,12 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
     async getUserByEmail(email) {
-      const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users WHERE email = $1 LIMIT 1", [email]);
+      // Case-insensitive lookup: emails are stored lowercased, but `lower(email)` also matches any
+      // legacy row written before normalization, so a case variation still resolves to one account.
+      const result = await pool.query<PostgresUserRow>(
+        "SELECT * FROM auth_users WHERE lower(email) = $1 LIMIT 1",
+        [email.toLowerCase()],
+      );
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
@@ -249,9 +254,11 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     },
-    async listUsers() {
+    async listUsersPage({ limit, offset }) {
+      // `id` is a tiebreaker so a page boundary cannot repeat or skip a row when `created_at` ties.
       const result = await pool.query<PostgresUserRow>(
-        "SELECT * FROM auth_users ORDER BY created_at DESC LIMIT 500",
+        "SELECT * FROM auth_users ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2",
+        [limit, offset],
       );
 
       return result.rows.map(mapUserRow);
@@ -463,6 +470,49 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       }
 
       await pool.query(sql, params);
+    },
+    createDeviceWithinLimit: async (record, limit, event) => {
+      const sql = `INSERT INTO auth_devices
+           (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`;
+      const params = [
+        record.id,
+        record.userId,
+        record.deviceHash,
+        record.createdAt,
+        record.lastSeenAt,
+        record.deviceType ?? "other",
+        record.deviceName ?? null,
+        record.userAgent ?? null,
+        record.firstSeenAt ?? record.createdAt,
+        record.lastIp ?? null,
+      ];
+
+      // The cap check and the insert run in one transaction behind a per-user advisory lock, so two
+      // concurrent new-device sign-ins for one account are serialized: the second sees the first's
+      // row and is refused rather than both racing past the check (the device-limit race).
+      return withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`auth_device:${record.userId}`]);
+
+        if (limit !== undefined) {
+          const count = await client.query<{ count: string }>(
+            "SELECT count(*)::text AS count FROM auth_devices WHERE user_id = $1",
+            [record.userId],
+          );
+
+          if (Number(count.rows[0]?.count ?? 0) >= limit) {
+            return false;
+          }
+        }
+
+        await client.query(sql, params);
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return true;
+      });
     },
     listDevicesByUserId: async (userId) => {
       const result = await pool.query<PostgresDeviceRow>(

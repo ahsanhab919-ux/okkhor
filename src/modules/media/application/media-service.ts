@@ -10,8 +10,10 @@ import { buildObjectKey, classifyContentType, contentDispositionFor, isBatchPubl
 import type {
   CreateBatchInput,
   CreateBatchResult,
+  ListBatchesInput,
   MediaActor,
   MediaAsset,
+  MediaAssetKind,
   MediaBatch,
   MediaBatchDetail,
   MediaBatchSummary,
@@ -21,6 +23,17 @@ import type {
 import { getMediaRepository } from "@/src/modules/media/infrastructure/media-repository";
 import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
 import { getTranscodeJobsRepository } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
+
+export const DEFAULT_MEDIA_BATCH_PAGE_SIZE = 20;
+export const MAX_MEDIA_BATCH_PAGE_SIZE = 50;
+
+function normalizeBatchLimit(limit?: number): number {
+  if (!limit || !Number.isFinite(limit) || limit <= 0) {
+    return DEFAULT_MEDIA_BATCH_PAGE_SIZE;
+  }
+
+  return Math.min(Math.floor(limit), MAX_MEDIA_BATCH_PAGE_SIZE);
+}
 
 function parseMediaSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -325,11 +338,14 @@ export async function updateAssetMapping(
   return updated;
 }
 
-/** Every batch, newest-created first, each with its asset counts. Administrators only. */
-export async function listBatches(actor: MediaActor): Promise<MediaBatchSummary[]> {
+/** The batch register, newest-created first and capped at the page size. Administrators only. */
+export async function listBatches(
+  actor: MediaActor,
+  input: ListBatchesInput = {},
+): Promise<MediaBatchSummary[]> {
   assertCanManage(actor);
 
-  return getMediaRepository().listBatches();
+  return getMediaRepository().listBatches(normalizeBatchLimit(input.limit));
 }
 
 /** One batch together with its assets — the workbench detail read. Administrators only. */
@@ -375,6 +391,48 @@ export async function publishBatch(
   }
 
   return updated;
+}
+
+/**
+ * Resolves a media asset the actor may link to their own content, enforcing the ownership boundary
+ * that replaces the old free-text video/PDF reference. An administrator reaches any asset; every
+ * other actor only the assets whose owning batch they own, so an episode owner can never link
+ * another scholar's video — nor a research item another scholar's PDF — to their content. The asset
+ * must also be `uploaded` and of the expected kind, so an unfinished upload or the wrong kind of
+ * object cannot be linked.
+ */
+export async function resolveLinkableAsset(
+  actor: MediaActor,
+  assetId: string,
+  expectedKind: MediaAssetKind,
+): Promise<MediaAsset> {
+  const asset = await getAssetOrThrow(assetId);
+  const batch = await getBatchOrThrow(asset.batchId);
+
+  assertCanWriteBatch(actor, batch);
+
+  if (asset.kind !== expectedKind) {
+    throw new MediaError(`The linked asset must be a ${expectedKind}.`, "MEDIA_VALIDATION_FAILED", 400);
+  }
+
+  if (asset.status !== "uploaded") {
+    throw new MediaError(
+      "The linked asset has not finished uploading.",
+      "MEDIA_UPLOAD_INCOMPLETE",
+      409,
+    );
+  }
+
+  return asset;
+}
+
+/**
+ * The delivery reference an episode's HLS lane plays: the master playlist object key derived from the
+ * linked video asset. The client never supplies this — the composition root derives it from the
+ * owned asset it just resolved, so an episode's video can only ever be one its author uploaded.
+ */
+export function resolveEpisodeVideoReference(asset: MediaAsset): string {
+  return `${hlsOutputPrefix(asset.objectKey)}/master.m3u8`;
 }
 
 /**

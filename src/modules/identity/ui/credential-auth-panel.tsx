@@ -390,7 +390,7 @@ export function CredentialAuthPanel({
     try {
       await postJson(
         "/api/auth/password-reset/confirm",
-        { token: resetCode, newPassword },
+        { email, token: resetCode, newPassword },
         labels.reset.confirmFailed,
       );
       setStatusTone("success");

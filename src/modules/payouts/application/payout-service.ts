@@ -14,8 +14,23 @@ import {
   type DecidePayoutPayload,
   type RequestPayoutPayload,
 } from "@/src/modules/payouts/domain/payout-schemas";
-import type { PayoutActor, PayoutRequest } from "@/src/modules/payouts/domain/payout-types";
+import type {
+  ListPayoutRequestsInput,
+  PayoutActor,
+  PayoutRequest,
+} from "@/src/modules/payouts/domain/payout-types";
 import { getPayoutRepository } from "@/src/modules/payouts/infrastructure/payout-repository";
+
+export const DEFAULT_PAYOUT_PAGE_SIZE = 20;
+export const MAX_PAYOUT_PAGE_SIZE = 50;
+
+function normalizeLimit(limit?: number): number {
+  if (!limit || !Number.isFinite(limit) || limit <= 0) {
+    return DEFAULT_PAYOUT_PAGE_SIZE;
+  }
+
+  return Math.min(Math.floor(limit), MAX_PAYOUT_PAGE_SIZE);
+}
 
 function parsePayoutSchema<T>(schema: { parse: (value: unknown) => T }, value: unknown): T {
   try {
@@ -88,18 +103,22 @@ export async function requestPayout(actor: PayoutActor, input: unknown): Promise
 }
 
 /**
- * Lists the payout requests the caller may see: an administrator sees the whole queue; a scholar sees
- * only their own. Anyone else is forbidden.
+ * Lists the payout requests the caller may see, newest-first and capped at the page size: an
+ * administrator sees the whole queue; a scholar sees only their own. Anyone else is forbidden.
  */
-export async function listPayoutRequests(actor: PayoutActor): Promise<PayoutRequest[]> {
+export async function listPayoutRequests(
+  actor: PayoutActor,
+  input: ListPayoutRequestsInput = {},
+): Promise<PayoutRequest[]> {
   const repository = getPayoutRepository();
+  const limit = normalizeLimit(input.limit);
 
   if (canManagePayouts(actor.roles)) {
-    return repository.listRequests();
+    return repository.listRequests(limit);
   }
 
   if (canRequestPayout(actor.roles)) {
-    return repository.listRequestsByScholar(actor.id);
+    return repository.listRequestsByScholar(actor.id, limit);
   }
 
   throw new PayoutError("You are not allowed to view payout requests.", "PAYOUT_FORBIDDEN", 403);

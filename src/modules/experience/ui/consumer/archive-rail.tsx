@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -409,15 +410,23 @@ export function HorizontalScrollControl({
               {totalPages > 1 && (
                 <div className="hidden sm:flex items-center gap-1 mr-1" aria-label={`${title} pages`}>
                   {Array.from({ length: totalPages }).map((_, idx) => (
+                    // The button box is the 24px target (WCAG 2.2 SC 2.5.8); only the inner span is
+                    // the visible hairline dot, so enlarging the target does not enlarge the dot.
                     <button
                       key={idx}
                       type="button"
                       onClick={() => scrollToPage(idx)}
                       aria-label={`Slide ${title} to page ${idx + 1}`}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === pageIndex ? "w-5 bg-primary" : "w-1.5 bg-outline-variant hover:bg-outline"
-                      }`}
-                    />
+                      className="group h-6 min-w-6 flex items-center justify-center"
+                    >
+                      <span
+                        className={`h-1.5 rounded-full transition-all ${
+                          idx === pageIndex
+                            ? "w-5 bg-primary"
+                            : "w-1.5 bg-outline-variant group-hover:bg-outline"
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
               )}
@@ -696,7 +705,10 @@ export interface ArchiveShowcaseCardProps {
   searchQuery?: string;
   showSummary?: boolean;
   isResumeCard?: boolean;
-  onCardClick: () => void;
+  /** Where the card's own link points. Defaults to the item's Watch page. */
+  href?: string;
+  /** Runs on click before the card's link navigates (callers use it to remember scroll). */
+  onCardClick?: () => void;
   onPlayClick: () => void;
   onPreviewClick: () => void;
   onToggleSave: () => void;
@@ -717,6 +729,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   searchQuery = "",
   showSummary = false,
   isResumeCard = false,
+  href,
   onCardClick,
   onPlayClick,
   onPreviewClick,
@@ -750,21 +763,11 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         ? "bg-tertiary text-on-tertiary"
         : "bg-black/75 text-white backdrop-blur-sm";
 
-  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onCardClick();
-    }
-  };
+  const cardHref = href ?? `/archive/${episode.id}`;
 
   return (
     <article
-      tabIndex={0}
-      onClick={onCardClick}
-      onKeyDown={handleCardKeyDown}
-      aria-label={`${episode.title} — ${episode.discipline}`}
-      className="group cursor-pointer rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all duration-200 flex flex-col h-full"
+      className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full"
     >
       <div className="aspect-[16/10] overflow-hidden relative bg-surface-container-low">
         <SmartImage
@@ -781,7 +784,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           </span>
         </div>
 
-        <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
           {onDetailClick && (
             <button
               type="button"
@@ -904,7 +907,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             e.stopPropagation();
             onPlayClick();
           }}
-          className="absolute bottom-3 right-2.5 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="absolute bottom-3 right-2.5 z-10 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="material-symbols-outlined text-xl material-symbols-filled">play_arrow</span>
         </button>
@@ -938,7 +941,15 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             )}
           </div>
           <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
-            <HighlightedText text={episode.title} query={searchQuery} />
+            {/* The card's own affordance is a real anchor (middle-click, SEO, keyboard), stretched
+                over the whole card by its `::after` so it never wraps the action buttons. */}
+            <Link
+              href={cardHref}
+              onClick={onCardClick}
+              className="cursor-pointer after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+            >
+              <HighlightedText text={episode.title} query={searchQuery} />
+            </Link>
           </h3>
           {showSummary ? (
             <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">

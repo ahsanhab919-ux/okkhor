@@ -5,8 +5,11 @@ import { episodeErrorResponse, episodeJson } from "@/src/modules/episodes/api/ep
 import { getPublishedEpisodeForViewer, updateEpisode } from "@/src/modules/episodes/application/episode-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { mediaErrorResponse } from "@/src/modules/media/api/media-http";
+import { MediaError } from "@/src/modules/media/domain/media-errors";
 
 import { resolveEpisodeActor } from "../episode-actor";
+import { resolveEpisodeVideoOnWrite } from "../resolve-video-on-write";
 
 export const runtime = "nodejs";
 
@@ -33,12 +36,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const actor = await resolveEpisodeActor(request);
     const { id } = await context.params;
     const body = await request.json();
-    const episode = await updateEpisode(actor, id, body);
+    const video = await resolveEpisodeVideoOnWrite(actor, body);
+    const episode = await updateEpisode(actor, id, body, video);
 
     return episodeJson({ episode });
   } catch (error) {
     if (error instanceof AuthError) {
       return authErrorResponse(error, request);
+    }
+
+    if (error instanceof MediaError) {
+      return mediaErrorResponse(error, request);
     }
 
     return episodeErrorResponse(error, request);

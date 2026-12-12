@@ -32,11 +32,17 @@ const ITEMS = [
   },
 ];
 
+const LABELS = {
+  title: "Watch",
+  lead: "Research-paper-backed video explainers, with bilingual Bangla notes and the original study linked on every page. Free to watch without signing in.",
+};
+
 function renderCatalog() {
   return render(
     <ScholarOsChromeProvider showToast={vi.fn()}>
       <WatchScreen
         items={ITEMS}
+        labels={LABELS}
         tagFacets={[{ name: "oceanography", count: 1 }]}
         initialSavedIds={[]}
         isAuthenticated={false}
@@ -86,7 +92,7 @@ describe("watch catalog", () => {
   it("renders the empty state without the word episode", () => {
     render(
       <ScholarOsChromeProvider showToast={vi.fn()}>
-        <WatchScreen items={[]} initialSavedIds={[]} isAuthenticated={false} />
+        <WatchScreen items={[]} labels={LABELS} initialSavedIds={[]} isAuthenticated={false} />
       </ScholarOsChromeProvider>,
     );
 

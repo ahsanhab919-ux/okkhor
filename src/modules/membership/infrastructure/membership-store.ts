@@ -7,9 +7,14 @@ import type {
 let paymentsById = new Map<string, MembershipPayment>();
 let paymentsByReference = new Map<string, MembershipPayment>();
 let memberships = new Map<string, MembershipRecord>();
+let claimedWebhookEvents = new Set<string>();
 
 function paymentKey(provider: string, providerReference: string): string {
   return `${provider}::${providerReference}`;
+}
+
+function webhookEventKey(provider: string, eventId: string): string {
+  return `${provider}:${eventId}`;
 }
 
 function store(payment: MembershipPayment): void {
@@ -19,8 +24,14 @@ function store(payment: MembershipPayment): void {
   }
 }
 
+let memoryRepository: MembershipRepository | undefined;
+
 export function getMemoryMembershipRepository(): MembershipRepository {
-  return {
+  if (memoryRepository) {
+    return memoryRepository;
+  }
+
+  memoryRepository = {
     async createPayment(payment) {
       store(payment);
     },
@@ -32,6 +43,65 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     },
     async updatePayment(payment) {
       store(payment);
+    },
+    async markPaymentUnpaidIfPending(paymentId, status, updatedAt) {
+      const payment = paymentsById.get(paymentId);
+      if (!payment || payment.status !== "pending") {
+        return false;
+      }
+      store({ ...payment, status, updatedAt });
+      return true;
+    },
+    async isProviderEventProcessed(provider, eventId) {
+      return claimedWebhookEvents.has(webhookEventKey(provider, eventId));
+    },
+    async claimProviderEvent(provider, eventId) {
+      // Single-threaded: the check and the insert are not separated by an `await`, so a concurrent
+      // replay of one event id cannot interleave and both be treated as first deliveries.
+      const key = webhookEventKey(provider, eventId);
+      if (claimedWebhookEvents.has(key)) {
+        return false;
+      }
+      claimedWebhookEvents.add(key);
+      return true;
+    },
+    async claimRefund(paymentId, idempotencyKey, claimedAt) {
+      const payment = paymentsById.get(paymentId);
+      if (!payment || payment.status !== "confirmed" || payment.refundIdempotencyKey) {
+        return undefined;
+      }
+      const claimed = { ...payment, refundIdempotencyKey: idempotencyKey, updatedAt: claimedAt };
+      store(claimed);
+      return claimed;
+    },
+    async releaseRefundClaim(paymentId, idempotencyKey) {
+      const payment = paymentsById.get(paymentId);
+      if (
+        !payment ||
+        payment.status !== "confirmed" ||
+        payment.refundIdempotencyKey !== idempotencyKey
+      ) {
+        return;
+      }
+      store({ ...payment, refundIdempotencyKey: undefined, updatedAt: new Date().toISOString() });
+    },
+    async settleRefund(paymentId, idempotencyKey, details) {
+      const payment = paymentsById.get(paymentId);
+      if (
+        !payment ||
+        payment.status !== "confirmed" ||
+        payment.refundIdempotencyKey !== idempotencyKey
+      ) {
+        return false;
+      }
+      store({
+        ...payment,
+        status: "refunded",
+        refundedAt: details.refundedAt,
+        refundReference: details.refundReference,
+        updatedAt: details.refundedAt,
+      });
+      return true;
     },
     async activatePayment(payment, build) {
       // Single-threaded: no `await` between the read and the writes, so the confirm, the window
@@ -85,10 +155,13 @@ export function getMemoryMembershipRepository(): MembershipRepository {
         .map((record) => ({ userId: record.userId, accessEndsAt: record.accessEndsAt }));
     },
   };
+
+  return memoryRepository;
 }
 
 export function resetMembershipStoreForTesting(): void {
   paymentsById = new Map();
   paymentsByReference = new Map();
   memberships = new Map();
+  claimedWebhookEvents = new Set();
 }

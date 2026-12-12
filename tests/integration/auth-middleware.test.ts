@@ -157,7 +157,7 @@ describe("edge-IP gate (L3)", () => {
     vi.stubEnv("NODE_ENV", "production");
 
     const request = new NextRequest("http://localhost/community", {
-      headers: { "cf-connecting-ip": "203.0.113.7" },
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
     });
 
     expect((await middleware(request)).status).toBe(307);
@@ -189,7 +189,7 @@ describe("CSRF deny-by-default (L2)", () => {
 
     const request = new NextRequest("http://localhost/api/auth/login", {
       method: "POST",
-      headers: { "cf-connecting-ip": "203.0.113.7" },
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
     });
     const response = await middleware(request);
 
@@ -199,7 +199,7 @@ describe("CSRF deny-by-default (L2)", () => {
 
   it("allow-lists the payment webhook and the CSP report collector", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    const edge = { "cf-connecting-ip": "203.0.113.7" };
+    const edge = { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" };
 
     const webhook = await middleware(
       new NextRequest("http://localhost/api/payments/webhooks/stripe", { method: "POST", headers: edge }),

@@ -215,9 +215,36 @@ describe("sessions routes", () => {
     expect(confirmed[0]).toMatchObject({
       recipientId: learner.userId,
       href: `/sessions/${sessionId}`,
-      dedupeKey: `session_confirmed:${sessionId}`,
+      dedupeKey: `session_confirmed:${sessionId}:${learner.userId}`,
     });
     expect(getLastNotificationMessageForTesting()?.subject).toBe("You're registered");
+  });
+
+  it("confirms every member who RSVPs going to the same session, once each", async () => {
+    await publishItem("item-1");
+    const scholar = await persona("01710000001", ["scholar"]);
+    const first = await persona("01712345678");
+    const second = await persona("01712345679");
+
+    const { body } = await scheduleFor(scholar.token);
+    const sessionId = body.session.id;
+
+    expect(await rsvpFor(first.token, sessionId, "going")).toBe(200);
+    expect(await rsvpFor(second.token, sessionId, "going")).toBe(200);
+
+    const firstInbox = await listNotifications({ id: first.userId });
+    const secondInbox = await listNotifications({ id: second.userId });
+
+    // The member id is part of the dedupe key, so the second member is not silently dropped.
+    expect(firstInbox.filter((n) => n.type === "session_confirmed")).toHaveLength(1);
+    expect(secondInbox.filter((n) => n.type === "session_confirmed")).toHaveLength(1);
+
+    // A repeat RSVP from either member does not produce a second confirmation for that member.
+    await rsvpFor(first.token, sessionId, "going");
+
+    const afterBox = await listNotifications({ id: first.userId });
+
+    expect(afterBox.filter((n) => n.type === "session_confirmed")).toHaveLength(1);
   });
 
   it("notifies every going registrant when the host reschedules", async () => {

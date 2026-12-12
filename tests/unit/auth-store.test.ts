@@ -39,6 +39,17 @@ function code(overrides: Partial<VerificationCodeRecord> = {}): VerificationCode
   };
 }
 
+function newDevice(id: string, overrides: Partial<AuthDeviceRecord> = {}): AuthDeviceRecord {
+  return {
+    id,
+    userId: "u-1",
+    deviceHash: id,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
 describe("memory auth repository", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -179,5 +190,35 @@ describe("memory auth repository — sessions & devices", () => {
 
     await repository.deleteDevice("d-1");
     expect(await repository.getDeviceById("d-1")).toBeUndefined();
+  });
+
+  it("stores a new device only while the account is below the cap", async () => {
+    const repository = getMemoryAuthRepository();
+
+    await expect(repository.createDeviceWithinLimit(newDevice("d-1"), 2)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-2"), 2)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-3"), 2)).resolves.toBe(false);
+
+    expect((await repository.listDevicesByUserId("u-1")).map((row) => row.id).sort()).toEqual(["d-1", "d-2"]);
+  });
+
+  it("admits only as many concurrent new devices as the cap allows", async () => {
+    const repository = getMemoryAuthRepository();
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => repository.createDeviceWithinLimit(newDevice(`d-${index}`), 3)),
+    );
+
+    expect(results.filter(Boolean)).toHaveLength(3);
+    expect(await repository.listDevicesByUserId("u-1")).toHaveLength(3);
+  });
+
+  it("stores without a cap when the limit is undefined", async () => {
+    const repository = getMemoryAuthRepository();
+
+    await expect(repository.createDeviceWithinLimit(newDevice("d-1"), undefined)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-2"), undefined)).resolves.toBe(true);
+
+    expect(await repository.listDevicesByUserId("u-1")).toHaveLength(2);
   });
 });

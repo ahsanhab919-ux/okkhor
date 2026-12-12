@@ -1,8 +1,10 @@
+import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
 import type {
   Episode,
   EpisodeCursor,
   EpisodeRepository,
   EpisodeStore,
+  PublishingPreference,
 } from "@/src/modules/episodes/domain/episode-types";
 
 declare global {
@@ -13,7 +15,7 @@ declare global {
 function createStore(): EpisodeStore {
   return {
     episodes: new Map(),
-    publishers: new Map(),
+    publishingPreferences: new Map(),
   };
 }
 
@@ -106,7 +108,7 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
     async saveEpisode(episode) {
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
     },
-    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt) {
+    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt, audit) {
       const existing = getEpisodeStore().episodes.get(episode.id);
 
       if (!existing || existing.updatedAt !== expectedUpdatedAt) {
@@ -115,13 +117,34 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
 
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
 
+      if (audit) {
+        try {
+          getContentAuditStore().events.push(audit);
+        } catch (error) {
+          getEpisodeStore().episodes.set(episode.id, existing);
+          throw error;
+        }
+      }
+
       return true;
     },
-    async isPublisher(userId) {
-      return getEpisodeStore().publishers.has(userId);
+    async getPublishingPreference(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId)?.holdForReview ?? false;
     },
-    async grantPublisher(userId, grantedBy) {
-      getEpisodeStore().publishers.set(userId, { grantedBy, grantedAt: new Date().toISOString() });
+    async setPublishingPreference(authorId, holdForReview, updatedBy) {
+      const record: PublishingPreference = {
+        authorId,
+        holdForReview,
+        updatedBy,
+        updatedAt: new Date().toISOString(),
+      };
+
+      getEpisodeStore().publishingPreferences.set(authorId, record);
+
+      return record;
+    },
+    async getPublishingPreferenceRecord(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId);
     },
   };
 }

@@ -32,6 +32,7 @@ const optionalBlank = new Set([
   "NEXT_PUBLIC_CDN_BASE_URL",
   "MEDIA_CDN_BASE_URL",
   "MEDIA_CDN_TOKEN_SECRET",
+  "MEDIA_VIEWER_COOKIE_DOMAIN",
   "ADMIN_TOTP_BYPASS",
   // The QoE ingest path is dark unless all three K2 keys are set (qoe-config.ts), so they may
   // legitimately be blank in an environment that has not provisioned a K2 stream yet.

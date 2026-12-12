@@ -5,7 +5,7 @@ import React, { cache } from "react";
 
 import { getItemForReview } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
-import { ContentReviewDecisionForm } from "@/src/modules/content/ui/content-review";
+import { ContentReviewDecisionForm, ContentTakedownForm } from "@/src/modules/content/ui/content-review";
 
 import { getSettingsViewer } from "../../../../settings-session";
 
@@ -169,7 +169,7 @@ export default async function AdminConsoleContentDetailPage({
           ) : null}
         </div>
 
-        <aside className="lg:sticky lg:top-6 self-start">
+        <aside className="lg:sticky lg:top-6 self-start space-y-4">
           <ContentReviewDecisionForm
             itemId={item.id}
             labels={{
@@ -184,6 +184,23 @@ export default async function AdminConsoleContentDetailPage({
             reviewable={reviewable}
             status={item.status}
             updatedAt={item.updatedAt}
+          />
+
+          <ContentTakedownForm
+            itemId={item.id}
+            labels={{
+              heading: "Take down",
+              intro:
+                "Immediately unpublish or remove this item for copyright, abuse, or a policy violation. The action and its reason are recorded in the audit trail.",
+              reasonLabel: "Takedown reason (required)",
+              reasonPlaceholder: "Describe the copyright, abuse, or policy violation.",
+              confirm: "Confirm takedown",
+              cancel: "Cancel",
+              unpublish: "Unpublish",
+              error: "The takedown could not be saved.",
+              removed: "This item has been taken down.",
+            }}
+            status={item.status}
           />
         </aside>
       </div>
