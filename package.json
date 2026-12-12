@@ -17,7 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
-    "test:postgres": "node --env-file-if-exists=.env.local ./node_modules/vitest/vitest.mjs run tests/postgres --no-file-parallelism",
+    "test:postgres": "node --env-file-if-exists=.env.local ./scripts/test-postgres-ephemeral.mjs",
     "test:e2e": "playwright test",
     "test:e2e:public": "playwright test --grep-invert @member",
     "test:e2e:member": "doppler run --project okkhor --config stg -- node ./scripts/qa/e2e-member.mjs",
