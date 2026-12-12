@@ -33,6 +33,10 @@ export type UserProfile = {
   accountKind: AccountKind;
   /** Set only when `accountKind === "staff"`; `undefined` for members (spec §3.1). */
   staffTier?: StaffTier;
+  /** True until an invited staff account replaces the temporary password the invite generated (§6.4 step 1). */
+  mustChangePassword?: boolean;
+  /** Set when the owner deactivates the account; the row survives so its audit trail does (§6.4 step 4). */
+  deactivatedAt?: string;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -92,6 +96,23 @@ export type MemberRosterEntry = {
   roles: UserRole[];
   createdAt: string;
   lastLoginAt?: string;
+};
+
+/**
+ * The owner's staff-directory entry: every staff account with its granted scopes (spec §6.4 step 2).
+ * `active` and `mustChangePassword` mirror the account's own markers, so the console renders a
+ * deactivated row or an unaccepted invite without a second read.
+ */
+export type StaffDirectoryEntry = {
+  id: string;
+  email: string;
+  displayName: string;
+  staffTier: StaffTier;
+  scopes: string[];
+  /** False once the owner has deactivated the account (§6.4 step 4 — the row survives). */
+  active: boolean;
+  /** True until the invitee replaces the temporary password the invite generated (§6.4 step 1). */
+  mustChangePassword: boolean;
 };
 
 export type SessionRevokeReason =
@@ -228,7 +249,10 @@ export type AdminAuditEvent =
   | "recovery_failure"
   | "totp_reset"
   | "role_granted"
-  | "role_revoked";
+  | "role_revoked"
+  | "staff_invited"
+  | "staff_scopes_changed"
+  | "staff_deactivated";
 
 /** One row of the queryable admin authn audit trail (WP-C, C7/C10). */
 export type AdminAuditRecord = {

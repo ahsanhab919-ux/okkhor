@@ -719,12 +719,18 @@ describe("login step-up", () => {
   });
 
   it("routes an admin to TOTP enrolment instead of email step-up, even on a known device", async () => {
-    const provisioned = await provisionUser({ ...LEARNER, roles: ["admin"] });
+    const provisioned = await provisionUser({
+      ...LEARNER,
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
     const before = getAuthStore().sessionsById.size;
 
     const result = await loginUser(
       { email: LEARNER.email, password: LEARNER.password },
       { deviceHash: hashDeviceId(provisioned.deviceToken!) },
+      "admin",
     );
 
     // WP-C C2/C3/C4: an admin never receives an email/SMS `login_stepup` code; the first sign-in

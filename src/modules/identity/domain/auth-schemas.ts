@@ -64,11 +64,20 @@ export const registrationSchema = z.object({
 
 /**
  * The trusted provisioning schema — the only shape that may carry explicit roles. Not reachable from
- * any route handler; used by seeds and tests (spec §6.2, decision D4).
+ * any route handler; used by seeds and tests (spec §6.2, decision D4). A staff account (spec §3.1)
+ * carries no member role and must pair its tier — the `staffAccountSchema` invariant, applied here —
+ * while both fields default to the member shape so every existing seed keeps working.
  */
-export const provisionUserSchema = registrationSchema.extend({
-  roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
-});
+export const provisionUserSchema = registrationSchema
+  .extend({
+    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
+    accountKind: z.enum(["member", "staff"]).default("member"),
+    staffTier: z.enum(["owner", "admin"]).nullable().default(null),
+  })
+  .refine((value) => (value.accountKind === "staff") === (value.staffTier !== null), {
+    message: "A staff account must carry a staff tier, and a member account must not.",
+    path: ["staffTier"],
+  });
 
 /** The member/staff pairing invariant of spec §3.1, applied to a user row. */
 export const staffAccountSchema = z

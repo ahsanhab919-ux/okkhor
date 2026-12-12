@@ -31,7 +31,7 @@ function firstUserId(): string {
 
 /** Signs an existing admin in and returns the enrolment branch (secret + handle). */
 async function beginEnrolment() {
-  const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+  const result = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
 
   if (result.status !== "totp_enroll_required") {
     throw new Error(`expected totp_enroll_required, got ${result.status}`);
@@ -64,7 +64,7 @@ describe("admin auth service", () => {
   });
 
   it("forces authenticator enrolment on the first admin sign-in and audits it", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const before = getAuthStore().sessionsById.size;
 
     const result = await beginEnrolment();
@@ -78,7 +78,7 @@ describe("admin auth service", () => {
   });
 
   it("enrols an admin, mints a session, and returns ten single-use recovery codes", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const pending = await beginEnrolment();
 
     const grant = await confirmTotpEnrollment(pending.adminToken, {
@@ -96,7 +96,7 @@ describe("admin auth service", () => {
   });
 
   it("rejects a wrong enrolment code and audits the failure", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const pending = await beginEnrolment();
 
     await expect(
@@ -110,10 +110,10 @@ describe("admin auth service", () => {
   });
 
   it("routes a confirmed admin to the authenticator challenge", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     await enrolAdmin();
 
-    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
 
     expect(result.status).toBe("totp_required");
     if (result.status === "totp_required") {
@@ -140,11 +140,11 @@ describe("admin auth service", () => {
   });
 
   it("signs an admin in without the authenticator when the dev bypass is enabled", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     // NODE_ENV stays "test" here (non-production); the gate is `NODE_ENV !== "production"`.
     vi.stubEnv("ADMIN_TOTP_BYPASS", "true");
 
-    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const result = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
 
     expect(result.status).toBe("authenticated");
     const events = getAuthStore().adminAudit.map((entry) => entry.event);
@@ -153,10 +153,10 @@ describe("admin auth service", () => {
   });
 
   it("confirms a valid authenticator code and mints a session", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const { secret } = await enrolAdmin();
 
-    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
     const grant = await confirmAdminTotp(challenge.adminToken, { code: generateTotpCode(secret) });
@@ -167,10 +167,10 @@ describe("admin auth service", () => {
   });
 
   it("rejects a replayed authenticator step", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const { secret } = await enrolAdmin();
 
-    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
     // Freeze time so both confirms land in the same 30-second step and the replay guard is exercised.
@@ -187,16 +187,16 @@ describe("admin auth service", () => {
   });
 
   it("redeems a recovery code once and refuses the same code again", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const { recoveryCodes } = await enrolAdmin();
     const [recoveryCode] = recoveryCodes;
 
-    const first = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const first = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (first.status !== "totp_required") throw new Error("expected totp_required");
     const granted = await confirmAdminRecovery(first.adminToken, { code: recoveryCode });
     expect(granted.status).toBe("authenticated");
 
-    const second = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const second = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (second.status !== "totp_required") throw new Error("expected totp_required");
     await expect(confirmAdminRecovery(second.adminToken, { code: recoveryCode })).rejects.toMatchObject({
       code: "AUTH_VERIFICATION_INVALID",
@@ -209,11 +209,11 @@ describe("admin auth service", () => {
   });
 
   it("refuses a session when a concurrent request already consumed the recovery code", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const { recoveryCodes } = await enrolAdmin();
     const [recoveryCode] = recoveryCodes;
 
-    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
     const sessionsBefore = getAuthStore().sessionsById.size;
 
@@ -233,11 +233,11 @@ describe("admin auth service", () => {
   });
 
   it("normalizes a recovery code before matching", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const { recoveryCodes } = await enrolAdmin();
     const [recoveryCode] = recoveryCodes;
 
-    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password });
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
     const grant = await confirmAdminRecovery(challenge.adminToken, {
@@ -248,7 +248,7 @@ describe("admin auth service", () => {
   });
 
   it("lists the admin audit trail for an admin and refuses a non-admin", async () => {
-    await provisionUser({ ...ADMIN, roles: ["admin"] });
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     await beginEnrolment();
 
     const admin = { id: firstUserId(), roles: ["admin" as const] };
