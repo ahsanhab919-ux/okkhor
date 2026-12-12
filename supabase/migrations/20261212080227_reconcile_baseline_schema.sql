@@ -78,9 +78,18 @@ ALTER TABLE public.member_preferences
 
 -- postgres owns application migrations and cannot change supabase_admin defaults.
 -- Keep the revoke in the migration so an owner that can run it closes the Data API grant
--- on future objects created by supabase_admin. A privilege error must not fail the deploy.
+-- on future objects created by supabase_admin.
+-- CI and other vanilla Postgres databases have no supabase_admin role. ALTER DEFAULT
+-- PRIVILEGES then raises undefined_object (SQLSTATE 42704), which is not a privilege error.
+-- Skip the revoke when the role is absent, and continue if the role exists but the
+-- migration owner is not allowed to change its defaults.
 DO $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_admin') THEN
+    RAISE NOTICE 'supabase_admin is absent; default privileges were left unchanged';
+    RETURN;
+  END IF;
+
   ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
     REVOKE ALL ON TABLES FROM anon, authenticated;
   ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
@@ -88,6 +97,6 @@ BEGIN
   ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
     REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
 EXCEPTION
-  WHEN insufficient_privilege THEN
+  WHEN insufficient_privilege OR undefined_object THEN
     RAISE NOTICE 'supabase_admin default privileges were left unchanged: %', SQLERRM;
 END $$;
