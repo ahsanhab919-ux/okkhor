@@ -4,7 +4,7 @@ Every change reaches production the same way, and only after QA sign-off.
 
 | Stage             | Branch               | URL                  | Data                                                            | Secrets (Doppler config) |
 | ----------------- | -------------------- | -------------------- | --------------------------------------------------------------- | ------------------------ |
-| Local development | `feature/*`, `fix/*` | `localhost:3000`     | local Postgres / Redis                                          | `dev`                    |
+| Local development | `feature/*`, `fix/*` | `localhost:3000`     | local Supabase CLI stack / Redis                                | `dev`                    |
 | QA                | `development`        | https://qa.okkhor.io | Supabase `okkhor-qa`, Upstash `okkhor-qa`, R2 `okkhor-media-qa` | `stg`                    |
 | Production        | `main`               | https://okkhor.io    | Supabase `okkhor-prod`, Upstash `okkhor`, R2 `okkhor-media`     | `prd`                    |
 

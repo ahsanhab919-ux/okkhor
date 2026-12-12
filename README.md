@@ -14,9 +14,11 @@ Okkhor powers Journal Club Asia, a knowledge platform focused on research compre
 
 ```bash
 cp .env.example .env.local          # set AUTH_JWT_SECRET (>=32 chars)
-docker compose up -d postgres       # start local PostgreSQL 17 (add `redis` if needed)
 npm install
-npm run db:migrate                  # apply all PostgreSQL migrations
+npm run supabase:start              # local Supabase Postgres 17 on 127.0.0.1:64322
+npm run db:migrate                  # apply supabase/migrations
+npm run db:role:local               # once: set the local okkhor_app password
+docker compose up -d redis          # optional: local Redis on 6380
 npm run db:bootstrap-admin          # optional: create initial admin account
 npm run db:seed-demo                # optional: load 12 sample monographs, 3 scholars & sessions
 npm run dev                         # starts Next.js with --turbopack
@@ -50,18 +52,21 @@ Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/
 
 ## Environment Notes
 
-- copy `.env.example` to `.env.local` before local PostgreSQL validation
+- copy `.env.example` to `.env.local`, then start the local Supabase stack with `npm run supabase:start` before local database validation
+- run `npm run db:migrate` and, once, `npm run db:role:local` so the app connects as `okkhor_app`
 - `AUTH_STORAGE_DRIVER=postgres` is the example default and requires `DATABASE_URL`
 - `AUTH_STORAGE_DRIVER=memory` is only for tests and non-durable local work
 - `AUTH_STORAGE_DRIVER=auto` uses memory under `NODE_ENV=test` and PostgreSQL when `DATABASE_URL` is present
 - outside tests, a missing `DATABASE_URL` fails loudly instead of falling back to memory
-- run `npm run db:migrate` before using the PostgreSQL-backed auth path
+- run `npm run db:migrate` before using the database-backed auth path
 - run `npm run db:verify:postgres` to validate connectivity, privileges, CRUD, rollback, and pool reuse
 
 ## Validation Commands
 
 ```bash
+npm run supabase:start
 npm run db:migrate
+npm run db:role:local
 npm run db:verify:postgres
 npm run lint
 npm run typecheck

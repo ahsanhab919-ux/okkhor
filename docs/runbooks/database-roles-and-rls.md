@@ -127,13 +127,14 @@ plain Postgres service with no separate runtime, so it keeps the single owner `D
 
 ### Local dev (Supabase CLI stack)
 
-`.env.local` supplies the same two-URL split as `stg`/`prd`: `DATABASE_URL` is the `okkhor_app` role
-(`NOBYPASSRLS`, so RLS is enforced exactly as deployed) and `MIGRATION_DATABASE_URL` is the owner.
-After `npm run db:migrate` (which creates the role), run **`npm run db:role:local`** once to set the
-local role password. The script is loopback-only (it refuses any non-`127.0.0.1`/`localhost` host),
-idempotent, and reads an optional `LOCAL_APP_DB_PASSWORD` (defaulting to a throwaway local value);
-the password lives only in git-ignored `.env.local`. Privileged `tests/postgres` fixtures and
-`pg_dump` still use the owner connection, and the app never runs DDL.
+Local development supplies the same two-URL split as `stg`/`prd`: `DATABASE_URL` is the `okkhor_app`
+role (`NOBYPASSRLS`, so RLS is enforced exactly as deployed) and `MIGRATION_DATABASE_URL` is the
+owner. `.env.local` and the Doppler `dev` config both use that split. After `npm run db:migrate`
+(which creates the role), run **`npm run db:role:local`** once to set the local role password. The
+script is loopback-only (it refuses any non-`127.0.0.1`/`localhost` host), idempotent, and reads an
+optional `LOCAL_APP_DB_PASSWORD` (defaulting to a throwaway local value). The password is not
+committed: it lives in git-ignored `.env.local` or in the Doppler `dev` config. Privileged
+`tests/postgres` fixtures and `pg_dump` still use the owner connection, and the app never runs DDL.
 
 ## Rotate the `okkhor_app` password
 
