@@ -8,6 +8,7 @@ import {
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
+import { MembershipError } from "@/src/modules/membership/domain/membership-errors";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 import type { PaymentProvider } from "@/src/modules/membership/domain/payment-provider";
 
@@ -384,7 +385,7 @@ describe("membership refund service", () => {
     expect(counter.calls).toBe(1);
   });
 
-  it("lets a failed gateway refund be retried without a second successful refund", async () => {
+  it("lets an explicitly declined refund be retried without a second successful refund", async () => {
     await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
     let calls = 0;
     const provider: PaymentProvider = {
@@ -398,7 +399,11 @@ describe("membership refund service", () => {
       async refund() {
         calls += 1;
         if (calls === 1) {
-          throw new Error("gateway unavailable");
+          throw new MembershipError(
+            "bKash did not confirm the refund.",
+            "MEMBERSHIP_REFUND_DECLINED",
+            502,
+          );
         }
         return {
           providerReference: "bkash-r1",
@@ -416,7 +421,7 @@ describe("membership refund service", () => {
         { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-retry" },
         { provider },
       ),
-    ).rejects.toThrow("gateway unavailable");
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_REFUND_DECLINED" });
 
     const afterFailure = await getMembershipRepository().getPaymentById("pay-refund-1");
     expect(afterFailure?.status).toBe("confirmed");
@@ -441,6 +446,47 @@ describe("membership refund service", () => {
     );
     expect(replay.status).toBe("refunded");
     expect(calls).toBe(2);
+  });
+
+  it("keeps the refund claim when the gateway throw is ambiguous, so a retry cannot refund twice", async () => {
+    await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
+    let calls = 0;
+    const provider: PaymentProvider = {
+      name: "bkash",
+      async createCheckout() {
+        throw new Error("createCheckout is not used in this test.");
+      },
+      async parseWebhook() {
+        throw new Error("parseWebhook is not used in this test.");
+      },
+      async refund() {
+        calls += 1;
+        throw new Error("gateway timed out");
+      },
+    };
+
+    await expect(
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-timeout" },
+        { provider },
+      ),
+    ).rejects.toThrow("gateway timed out");
+
+    const afterFailure = await getMembershipRepository().getPaymentById("pay-refund-1");
+    expect(afterFailure?.status).toBe("confirmed");
+    expect(afterFailure?.refundIdempotencyKey).toBe("key-timeout");
+
+    await expect(
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-timeout" },
+        { provider },
+      ),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_REFUND_IN_PROGRESS" });
+    expect(calls).toBe(1);
   });
 
   it("calls the gateway exactly once for concurrent duplicate refunds", async () => {

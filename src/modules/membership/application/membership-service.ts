@@ -437,9 +437,13 @@ export async function refundMembershipPayment(
       reason: options.reason,
     });
   } catch (error) {
-    // The gateway did not return a refund. Drop only this claim so a retry can take it. A settled
-    // row is not matched, and a concurrent claim with another key is left in place.
-    await repository.releaseRefundClaim(paymentId, key).catch(() => undefined);
+    // Release only an explicit decline. A timeout or a dropped response may mean bKash already
+    // refunded and this process never saw the body. bKash has no idempotency key on
+    // `/payment/refund`, so clearing the claim and retrying could refund the payment twice.
+    // The claim stays, and a later attempt returns MEMBERSHIP_REFUND_IN_PROGRESS.
+    if (error instanceof MembershipError && error.code === "MEMBERSHIP_REFUND_DECLINED") {
+      await repository.releaseRefundClaim(paymentId, key).catch(() => undefined);
+    }
     throw error;
   }
 

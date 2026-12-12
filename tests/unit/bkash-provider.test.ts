@@ -148,6 +148,23 @@ describe("bkash provider", () => {
     expect(event.status).toBe("cancelled");
   });
 
+  it("reports a parsed refund refusal as a decline, not a transport failure", async () => {
+    const { fetchImpl } = fakeBkash({
+      "/payment/refund": () => ({ statusCode: "2062", statusMessage: "The payment has already been refunded." }),
+    });
+
+    await expect(
+      createBkashProvider(CONFIG, fetchImpl).refund?.({
+        gatewayPaymentId: "P1",
+        gatewayTrxId: "TRX1",
+        providerReference: "bkash-pay-1",
+        amountMinor: 249900,
+        currency: "BDT",
+        reason: "duplicate",
+      }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_REFUND_DECLINED" });
+  });
+
   it("rejects a callback without a paymentID", async () => {
     const { fetchImpl } = fakeBkash({});
     await expect(

@@ -209,9 +209,11 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
     });
 
     if (payload.statusCode !== "0000" || !payload.trxID) {
+      // A parsed refusal is final: bKash answered, and the refund was not accepted. Transport
+      // failures never reach this branch, so a timeout is not reported as a decline.
       throw new MembershipError(
         payload.statusMessage ?? payload.errorMessage ?? "bKash did not confirm the refund.",
-        "MEMBERSHIP_PROVIDER_INVALID",
+        "MEMBERSHIP_REFUND_DECLINED",
         502,
       );
     }
