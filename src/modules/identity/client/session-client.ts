@@ -1,6 +1,6 @@
 "use client";
 
-import type { UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { StaffDirectoryEntry, UserProfile } from "@/src/modules/identity/domain/auth-types";
 
 export type SessionPayload = {
   user: UserProfile;
@@ -169,6 +169,129 @@ export async function confirmAdminRecovery(code: string): Promise<UserProfile> {
   const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/admin/recovery", { code });
 
   return payload.user;
+}
+
+/** The two branches `/api/auth/owner/login` can answer with — the owner portal has no other state. */
+export type OwnerLoginResult =
+  | { status: "totp_required" }
+  | { status: "totp_enroll_required"; secret: string; otpAuthUri: string };
+
+/**
+ * The owner's first factor (spec §4.4). Unlike `login`, this can never resolve `authenticated`: the
+ * owner's authenticator is unconditional, so the portal always asks for a second factor.
+ */
+export async function ownerLogin(email: string, password: string): Promise<OwnerLoginResult> {
+  const payload = await postAuthJson<{
+    status?: string;
+    secret?: string;
+    otpAuthUri?: string;
+  }>("/api/auth/owner/login", { email, password });
+
+  if (payload.status === "totp_enroll_required" && payload.secret && payload.otpAuthUri) {
+    return { status: "totp_enroll_required", secret: payload.secret, otpAuthUri: payload.otpAuthUri };
+  }
+
+  if (payload.status === "totp_required") {
+    return { status: "totp_required" };
+  }
+
+  throw new Error("Authentication request failed.");
+}
+
+/** Confirms the owner's authenticator code; the account is bound by the `okkhor_owner_totp` cookie. */
+export async function confirmOwnerTotp(code: string): Promise<UserProfile> {
+  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/owner/totp", { code });
+
+  return payload.user;
+}
+
+/** Redeems a single-use owner recovery code through the same endpoint as the authenticator code. */
+export async function confirmOwnerRecovery(recoveryCode: string): Promise<UserProfile> {
+  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/owner/totp", { recoveryCode });
+
+  return payload.user;
+}
+
+/** Confirms a first-time owner enrolment and returns the ten single-use recovery codes once. */
+export async function confirmOwnerEnrollment(
+  code: string,
+): Promise<{ user: UserProfile; recoveryCodes: string[] }> {
+  const payload = await postAuthJson<{ user: UserProfile; recoveryCodes: string[] }>(
+    "/api/auth/owner/totp/enroll",
+    { code },
+  );
+
+  return { user: payload.user, recoveryCodes: payload.recoveryCodes };
+}
+
+export async function ownerLogout(): Promise<void> {
+  await fetch("/api/auth/owner/logout", { method: "POST", credentials: "include" });
+}
+
+/**
+ * The owner console's five mutations (Task 9's `/api/owner/staff` surface). Every one carries a
+ * `freshTotp` — the owner's current authenticator code, re-checked server-side per call (§6.4) — so a
+ * stolen console session alone cannot change anyone's powers.
+ */
+async function sendOwnerJson<T>(method: "POST" | "DELETE", url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new Error(payload?.error?.message || "The request failed.");
+  }
+
+  return parseJson<T>(response);
+}
+
+export async function ownerListStaff(): Promise<StaffDirectoryEntry[]> {
+  const response = await fetch("/api/owner/staff", { method: "GET", credentials: "include", cache: "no-store" });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new Error(payload?.error?.message || "The request failed.");
+  }
+
+  return (await parseJson<{ staff: StaffDirectoryEntry[] }>(response)).staff;
+}
+
+export async function ownerInviteStaff(input: {
+  email: string;
+  displayName: string;
+  temporaryPassword: string;
+  freshTotp: string;
+}): Promise<UserProfile> {
+  const payload = await sendOwnerJson<{ staff: UserProfile }>("POST", "/api/owner/staff", input);
+
+  return payload.staff;
+}
+
+export async function ownerGrantScope(input: {
+  userId: string;
+  scope: string;
+  freshTotp: string;
+}): Promise<void> {
+  const { userId, ...body } = input;
+  await sendOwnerJson<{ scopes: unknown }>("POST", `/api/owner/staff/${userId}/scopes`, body);
+}
+
+export async function ownerRevokeScope(input: {
+  userId: string;
+  scope: string;
+  freshTotp: string;
+}): Promise<void> {
+  const { userId, ...body } = input;
+  await sendOwnerJson<{ scopes: unknown }>("DELETE", `/api/owner/staff/${userId}/scopes`, body);
+}
+
+export async function ownerDeactivateStaff(input: { userId: string; freshTotp: string }): Promise<void> {
+  const { userId, ...body } = input;
+  await sendOwnerJson<{ success: boolean }>("POST", `/api/owner/staff/${userId}/deactivate`, body);
 }
 
 /** Re-issues the pending `login_stepup` code; the account is bound by the `okkhor_stepup` cookie. */
