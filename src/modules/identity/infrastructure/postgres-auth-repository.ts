@@ -26,6 +26,8 @@ type PostgresUserRow = {
   bio: string | null;
   locale: string;
   roles: UserRole[];
+  account_kind: string | null;
+  staff_tier: string | null;
   created_at: Date | string;
   updated_at: Date | string;
   last_login_at: Date | string | null;
@@ -42,6 +44,7 @@ type PostgresSessionRow = {
   parent_session_id: string | null;
   device_id: string | null;
   refresh_token_hash: string;
+  audience: string | null;
   created_at: Date | string;
   last_seen_at: Date | string;
   expires_at: Date | string;
@@ -128,10 +131,8 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     bio: row.bio ?? undefined,
     locale: row.locale,
     roles: row.roles,
-    // Temporary: the account kind is not read from the row until Task 6 wires `account_kind`/
-    // `staff_tier` through the driver, so every row reads as a member here.
-    accountKind: "member",
-    staffTier: undefined,
+    accountKind: row.account_kind === "staff" ? "staff" : "member",
+    staffTier: row.staff_tier === "owner" ? "owner" : row.staff_tier === "admin" ? "admin" : undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
     lastLoginAt: toIso(row.last_login_at),
@@ -147,8 +148,7 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     id: row.id,
     userId: row.user_id,
     familyId: row.family_id,
-    // Temporary: read as a member session until Task 6 wires `audience` through the driver.
-    audience: "member",
+    audience: row.audience === "staff" ? "staff" : "member",
     parentSessionId: row.parent_session_id ?? undefined,
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
@@ -297,6 +297,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             bio,
             locale,
             roles,
+            account_kind,
+            staff_tier,
             created_at,
             updated_at,
             last_login_at,
@@ -304,7 +306,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             password_hash,
             email_verified_at,
             phone_verified_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         `,
         [
           user.id,
@@ -314,6 +316,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           user.bio ?? null,
           user.locale,
           JSON.stringify(user.roles),
+          user.accountKind,
+          user.staffTier ?? null,
           user.createdAt,
           user.updatedAt,
           user.lastLoginAt ?? null,
@@ -333,13 +337,15 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
               bio = $5,
               locale = $6,
               roles = $7::jsonb,
-              created_at = $8,
-              updated_at = $9,
-              last_login_at = $10,
-              password_updated_at = $11,
-              password_hash = $12,
-              email_verified_at = $13,
-              phone_verified_at = $14
+              account_kind = $8,
+              staff_tier = $9,
+              created_at = $10,
+              updated_at = $11,
+              last_login_at = $12,
+              password_updated_at = $13,
+              password_hash = $14,
+              email_verified_at = $15,
+              phone_verified_at = $16
           WHERE id = $1
         `;
       const params = [
@@ -350,6 +356,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         user.bio ?? null,
         user.locale,
         JSON.stringify(user.roles),
+        user.accountKind,
+        user.staffTier ?? null,
         user.createdAt,
         user.updatedAt,
         user.lastLoginAt ?? null,
@@ -379,8 +387,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
     },
     createSession: async (record) => {
       await pool.query(
-        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, audience, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           record.id,
           record.userId,
@@ -388,6 +396,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.parentSessionId ?? null,
           record.deviceId ?? null,
           record.refreshTokenHash,
+          record.audience,
           record.createdAt,
           record.lastSeenAt,
           record.expiresAt,
