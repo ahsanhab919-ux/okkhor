@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
+
 import {
   countPublishedItems,
   listPublishedItems,
 } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
+import { buildLandingLabels } from "@/src/modules/experience/localize";
 import {
   ArchiveLandingScreen,
   type ArchiveCardItem,
@@ -10,6 +14,7 @@ import {
   countVerifiedScholars,
   getUserProfilesByIds,
 } from "@/src/modules/identity/application/auth-service";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../i18n";
 
@@ -17,11 +22,20 @@ import { ConsumerShellServer } from "../../consumer-shell-server";
 
 export const revalidate = 60;
 
-export const metadata = {
-  title: "Okkhor — Bilingual Research Archive",
-  description:
-    "Explore curated bilingual research monographs, Bangla comprehension guides, and verified scholars on Okkhor.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/",
+    title: t(locale, "marketing.landing.metaTitle"),
+    description: t(locale, "marketing.landing.metaDescription"),
+  });
+}
 
 /**
  * Root entry point (`/`): the public cinematic Archive landing — a featured-research hero, curated
@@ -63,7 +77,11 @@ export default async function RootArchiveHomePage({
 
   return (
     <ConsumerShellServer locale={locale}>
-      <ArchiveLandingScreen items={items} stats={{ episodeCount, scholarCount }} />
+      <ArchiveLandingScreen
+        items={items}
+        labels={buildLandingLabels(locale)}
+        stats={{ episodeCount, scholarCount }}
+      />
     </ConsumerShellServer>
   );
 }

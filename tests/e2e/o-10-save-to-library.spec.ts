@@ -18,9 +18,8 @@ test.describe("O-10 · A member saves an episode and finds it in their Library @
     await page.goto("/archive");
     await expect(page.getByRole("heading", { name: "Watch", exact: true }).first()).toBeVisible();
 
-    // The showcase card is a clickable <article> (role=article) that routes to /archive/<id>;
-    // it exposes no anchor, so the card itself is the navigation target.
-    await page.getByRole("article").first().click();
+    // F6: the showcase card's title is a real anchor stretched over the whole card.
+    await page.getByRole("article").first().getByRole("link").first().click();
     await expect(page).toHaveURL(/\/archive\/[0-9a-zA-Z-]+$/);
     const episodeUrl = page.url();
 

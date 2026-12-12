@@ -57,6 +57,13 @@ export type WatchPlayerProps = {
    */
   episodeId?: string;
   /**
+   * Whether the viewer holds a session. The account progress write is members-only, so an anonymous
+   * viewer must not fire the doomed request — it would 401 and log a console error on the public
+   * Watch page. Defaults to `true` so the island's other call sites and its own tests keep their
+   * behaviour; the Watch title page always passes the server-resolved value.
+   */
+  isAuthenticated?: boolean;
+  /**
    * The published episode id of a **members-only** title. When set, the island opens an admitted
    * playback stream for it (`POST /api/playback/stream`), heartbeats it and releases it on unmount,
    * so HLS delivery is bound to a stream admitted against the tier's concurrency cap (`§4.5-2`,
@@ -255,6 +262,7 @@ export function WatchPlayer({
   compact = false,
   initialResumeSeconds,
   episodeId,
+  isAuthenticated = true,
   streamEpisodeId,
   labels: labelOverrides,
   isSample = false,
@@ -557,7 +565,9 @@ export function WatchPlayer({
   /** Best-effort account write: a failed request must never interrupt playback. */
   const writeServerProgress = useCallback(
     (positionSeconds: number, completed: boolean) => {
-      if (!episodeId) {
+      // Nothing to write for a title with no episode, and nothing the server would accept for an
+      // anonymous viewer — the members-only endpoint would answer 401 (F5).
+      if (!episodeId || !isAuthenticated) {
         return;
       }
 
@@ -573,7 +583,7 @@ export function WatchPlayer({
         }),
       }).catch(() => undefined);
     },
-    [episodeId],
+    [episodeId, isAuthenticated],
   );
 
   /**

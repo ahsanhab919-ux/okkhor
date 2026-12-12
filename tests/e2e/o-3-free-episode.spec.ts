@@ -15,9 +15,11 @@ test.describe("O-3 · A visitor plays a free episode", () => {
     const freeCard = page.getByRole("article").filter({ hasText: "Free to watch" }).first();
     await expect(freeCard).toBeVisible();
 
-    // The showcase card is a clickable <article> (role=article) that routes to /archive/<id>;
-    // it exposes no anchor, so the card itself is the navigation target.
-    await freeCard.click();
+    // F6: the showcase card's title is a real anchor stretched over the whole card, so the card
+    // navigates like a link (its inner action buttons keep their own click handlers).
+    const freeLink = freeCard.getByRole("link").first();
+    await expect(freeLink).toHaveAttribute("href", /\/archive\/[0-9a-zA-Z-]+$/);
+    await freeLink.click();
     await expect(page).toHaveURL(/\/archive\/[0-9a-zA-Z-]+$/);
 
     // The members-only gate must NOT be present on a free episode.

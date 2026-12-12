@@ -8,6 +8,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import { ContentItemList } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
@@ -45,8 +46,14 @@ function decodeTagSegment(raw: string): string {
 
 export async function generateMetadata({ params }: TagBrowsePageProps): Promise<Metadata> {
   const { tag } = await params;
+  const locale = await getLocaleFromParams(params);
 
-  return { title: `${decodeTagSegment(tag)} | Okkhor` };
+  return buildPageMetadata({
+    locale,
+    // `tag` is the raw percent-encoded path segment; the URL keeps it encoded.
+    path: `/tags/${tag}`,
+    title: `${decodeTagSegment(tag)} | Okkhor`,
+  });
 }
 
 /**

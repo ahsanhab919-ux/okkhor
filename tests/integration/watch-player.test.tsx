@@ -509,6 +509,20 @@ describe("watch player account sync", () => {
     expect(progressCalls()).toHaveLength(0);
   });
 
+  it("does not write to the account for an anonymous viewer", () => {
+    // F5: the write is members-only, so an anonymous viewer on the public Watch page must not fire
+    // the request that would answer 401 and log a console error.
+    const { container } = renderPlayer({ episodeId: "ep-1", isAuthenticated: false });
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    video.currentTime = 120;
+    setDuration(video, 600);
+    fireEvent.timeUpdate(video);
+    fireEvent.ended(video);
+
+    expect(progressCalls()).toHaveLength(0);
+  });
+
   it("pushes throttled progress to the account while playing", () => {
     const { container } = renderPlayer({ episodeId: "ep-1" });
     const video = container.querySelector("video") as HTMLVideoElement;

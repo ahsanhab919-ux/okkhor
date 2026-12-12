@@ -22,6 +22,37 @@ export type HomeThreadItem = {
 };
 
 /**
+ * The learner-desk copy, resolved to plain strings by the server page (`ADR-002`). `welcome`,
+ * `going` and `threadMeta` keep their `{…}` placeholders: the values are per-viewer or per-item, so
+ * the island interpolates them locally, as the other consumer islands do.
+ */
+export type HomeLabels = {
+  deskEyebrow: string;
+  welcome: string;
+  deskLead: string;
+  exploreWatch: string;
+  scholarsDirectory: string;
+  openScholarOs: string;
+  adminConsole: string;
+  statSaved: string;
+  statArchive: string;
+  statSessions: string;
+  continueReading: string;
+  viewAllSaved: string;
+  latestTitle: string;
+  fullCatalog: string;
+  latestEmpty: string;
+  sessionsTitle: string;
+  sessionsAll: string;
+  sessionsEmpty: string;
+  going: string;
+  threadsTitle: string;
+  threadsHub: string;
+  threadsEmpty: string;
+  threadMeta: string;
+};
+
+/**
  * Ported `okhor-new` `HomeScreen`: authenticated learner dashboard combining saved library items,
  * latest published research, upcoming Journal Club sessions, and trending discussions.
  */
@@ -32,6 +63,7 @@ export function ConsumerHomeScreen({
   latestItems,
   sessions,
   threads,
+  labels,
 }: {
   viewerName: string;
   roles: readonly string[];
@@ -39,6 +71,7 @@ export function ConsumerHomeScreen({
   latestItems: ArchiveCardItem[];
   sessions: HomeSessionItem[];
   threads: HomeThreadItem[];
+  labels: HomeLabels;
 }) {
   const isScholar = roles.includes("scholar") || roles.includes("admin");
   const isAdmin = roles.includes("admin");
@@ -49,34 +82,31 @@ export function ConsumerHomeScreen({
       <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="max-w-2xl">
           <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Personal Research Desk
+            {labels.deskEyebrow}
           </span>
           <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1">
-            Welcome back, {viewerName}
+            {labels.welcome.replace("{name}", viewerName)}
           </h1>
-          <p className="text-sm text-on-surface-variant mt-2">
-            Pick up your saved monographs, explore Bangla research guides, or join an upcoming
-            Journal Club session.
-          </p>
+          <p className="text-sm text-on-surface-variant mt-2">{labels.deskLead}</p>
           <div className="flex flex-wrap items-center gap-2.5 mt-5">
             <Link
               href="/archive"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
             >
-              Explore Watch
+              {labels.exploreWatch}
             </Link>
             <Link
               href="/scholars"
               className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary"
             >
-              Scholars Directory
+              {labels.scholarsDirectory}
             </Link>
             {isScholar && (
               <Link
                 href="/scholar-os"
                 className="px-4 py-2.5 rounded-xl bg-primary/15 text-primary text-xs font-bold"
               >
-                Open Scholar OS
+                {labels.openScholarOs}
               </Link>
             )}
             {isAdmin && (
@@ -84,7 +114,7 @@ export function ConsumerHomeScreen({
                 href="/admin-console"
                 className="px-4 py-2.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold"
               >
-                Admin Console
+                {labels.adminConsole}
               </Link>
             )}
           </div>
@@ -92,12 +122,12 @@ export function ConsumerHomeScreen({
 
         <div className="grid grid-cols-3 gap-3 shrink-0">
           {[
-            { label: "Saved", value: savedItems.length, href: "/library" },
-            { label: "Archive", value: latestItems.length, href: "/archive" },
-            { label: "Sessions", value: sessions.length, href: "/sessions" },
+            { label: labels.statSaved, value: savedItems.length, href: "/library" },
+            { label: labels.statArchive, value: latestItems.length, href: "/archive" },
+            { label: labels.statSessions, value: sessions.length, href: "/sessions" },
           ].map((stat) => (
             <Link
-              key={stat.label}
+              key={stat.href}
               href={stat.href}
               className="px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/20 text-center hover:border-primary/40 transition-colors"
             >
@@ -117,10 +147,10 @@ export function ConsumerHomeScreen({
         <section className="mb-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-headline text-lg font-extrabold text-on-surface">
-              Continue Reading
+              {labels.continueReading}
             </h2>
             <Link href="/library" className="text-xs font-bold text-primary hover:underline">
-              View All Saved →
+              {labels.viewAllSaved}
             </Link>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -154,16 +184,16 @@ export function ConsumerHomeScreen({
         <section className="xl:col-span-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-headline text-lg font-extrabold text-on-surface">
-              Latest from Okkhor
+              {labels.latestTitle}
             </h2>
             <Link href="/archive" className="text-xs font-bold text-primary hover:underline">
-              Full Catalog →
+              {labels.fullCatalog}
             </Link>
           </div>
 
           {latestItems.length === 0 ? (
             <div className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant">
-              No published research monographs yet.
+              {labels.latestEmpty}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -209,14 +239,14 @@ export function ConsumerHomeScreen({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-lg">event</span>
-                Journal Club Sessions
+                {labels.sessionsTitle}
               </h2>
               <Link href="/sessions" className="text-xs font-bold text-primary hover:underline">
-                All
+                {labels.sessionsAll}
               </Link>
             </div>
             {sessions.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No upcoming sessions scheduled yet.</p>
+              <p className="text-xs text-on-surface-variant">{labels.sessionsEmpty}</p>
             ) : (
               <div className="space-y-2.5">
                 {sessions.slice(0, 4).map((session) => (
@@ -227,7 +257,8 @@ export function ConsumerHomeScreen({
                   >
                     <div className="text-xs font-bold text-on-surface">{session.title}</div>
                     <div className="text-[11px] text-on-surface-variant mt-1">
-                      {session.scheduledAt.slice(0, 10)} · {session.goingCount} going
+                      {session.scheduledAt.slice(0, 10)} ·{" "}
+                      {labels.going.replace("{count}", String(session.goingCount))}
                     </div>
                   </Link>
                 ))}
@@ -239,14 +270,14 @@ export function ConsumerHomeScreen({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
                 <span className="material-symbols-outlined text-tertiary text-lg">forum</span>
-                Trending Discussions
+                {labels.threadsTitle}
               </h2>
               <Link href="/community" className="text-xs font-bold text-primary hover:underline">
-                Hub
+                {labels.threadsHub}
               </Link>
             </div>
             {threads.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No discussions started yet.</p>
+              <p className="text-xs text-on-surface-variant">{labels.threadsEmpty}</p>
             ) : (
               <div className="space-y-2.5">
                 {threads.slice(0, 4).map((thread) => (
@@ -259,7 +290,10 @@ export function ConsumerHomeScreen({
                       {thread.title}
                     </div>
                     <div className="text-[11px] text-on-surface-variant mt-1">
-                      {thread.category} · {thread.replyCount} replies · {thread.score} votes
+                      {thread.category} ·{" "}
+                      {labels.threadMeta
+                        .replace("{replies}", String(thread.replyCount))
+                        .replace("{votes}", String(thread.score))}
                     </div>
                   </Link>
                 ))}

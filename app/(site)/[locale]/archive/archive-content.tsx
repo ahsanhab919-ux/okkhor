@@ -10,7 +10,7 @@ import type {
   DisciplineFacet,
 } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { WatchScreen } from "@/src/modules/experience/ui/consumer/watch-screen";
-import type { Locale } from "@/src/modules/experience/i18n";
+import { t, type Locale } from "@/src/modules/experience/i18n";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 
@@ -134,6 +134,10 @@ export async function ArchiveContent({
   return (
     <ConsumerShellServer locale={locale}>
       <WatchScreen
+        labels={{
+          title: t(locale, "content.catalogue.title"),
+          lead: t(locale, "content.catalogue.lead"),
+        }}
         tagFacets={tagFacets}
         disciplineFacets={disciplineFacets}
         episodeFacetsByItemId={episodeFacetsByItemId}

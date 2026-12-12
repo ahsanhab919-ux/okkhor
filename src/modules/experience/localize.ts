@@ -1,4 +1,7 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
+import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
+import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
+import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
   AccountDeviceLabels,
   AccountHistoryLabels,
@@ -103,6 +106,162 @@ export function localizeVerificationSteps(locale: Locale): VerificationStep[] {
 
 export function localizeTrustHighlights(locale: Locale): string[] {
   return TRUST_HIGHLIGHT_KEYS.map((key) => t(locale, key));
+}
+
+/**
+ * The public landing copy for a locale. Called by the root entry page at the composition root. The
+ * four templated values (`featuredMeta`, `episodeLabel`, `cardMeta`, `fellowFeature1`) are passed
+ * verbatim — the island interpolates them, since the values are per-item or per-count.
+ */
+export function buildLandingLabels(locale: Locale): LandingLabels {
+  return {
+    badge: t(locale, "marketing.landing.badge"),
+    heroTitleLead: t(locale, "marketing.landing.heroTitleLead"),
+    heroTitleAccent: t(locale, "marketing.landing.heroTitleAccent"),
+    heroLead: t(locale, "marketing.landing.heroLead"),
+    exploreLibrary: t(locale, "marketing.landing.exploreLibrary"),
+    learnerDashboard: t(locale, "marketing.landing.learnerDashboard"),
+    scholarOs: t(locale, "marketing.landing.scholarOs"),
+    statEpisodes: t(locale, "marketing.landing.statEpisodes"),
+    statScholars: t(locale, "marketing.landing.statScholars"),
+    statBilingualPair: t(locale, "marketing.landing.statBilingualPair"),
+    statBilingual: t(locale, "marketing.landing.statBilingual"),
+    playPreviewAria: t(locale, "marketing.landing.playPreviewAria"),
+    featuredMonograph: t(locale, "marketing.landing.featuredMonograph"),
+    featuredFallbackTitle: t(locale, "marketing.landing.featuredFallbackTitle"),
+    featuredMeta: t(locale, "marketing.landing.featuredMeta"),
+    curatedTracks: t(locale, "marketing.landing.curatedTracks"),
+    featuredEpisodes: t(locale, "marketing.landing.featuredEpisodes"),
+    browseFullArchive: t(locale, "marketing.landing.browseFullArchive"),
+    emptyTitle: t(locale, "marketing.landing.emptyTitle"),
+    emptyLead: t(locale, "marketing.landing.emptyLead"),
+    episodeLabel: t(locale, "marketing.landing.episodeLabel"),
+    cardMeta: t(locale, "marketing.landing.cardMeta"),
+    tagFallback: t(locale, "marketing.landing.tagFallback"),
+    ecosystemEyebrow: t(locale, "marketing.landing.ecosystemEyebrow"),
+    ecosystemTitle: t(locale, "marketing.landing.ecosystemTitle"),
+    ecosystemLead: t(locale, "marketing.landing.ecosystemLead"),
+    pullQuoteAttribution: t(locale, "marketing.landing.pullQuoteAttribution"),
+    meetScholars: t(locale, "marketing.landing.meetScholars"),
+    joinScholar: t(locale, "marketing.landing.joinScholar"),
+    applyToTeach: t(locale, "marketing.landing.applyToTeach"),
+    learnerAccess: t(locale, "marketing.landing.learnerAccess"),
+    openArchive: t(locale, "marketing.landing.openArchive"),
+    priceFree: t(locale, "marketing.landing.priceFree"),
+    perForever: t(locale, "marketing.landing.perForever"),
+    freeFeature1: t(locale, "marketing.landing.freeFeature1"),
+    freeFeature2: t(locale, "marketing.landing.freeFeature2"),
+    freeFeature3: t(locale, "marketing.landing.freeFeature3"),
+    startYourArchive: t(locale, "marketing.landing.startYourArchive"),
+    scholarPro: t(locale, "marketing.landing.scholarPro"),
+    researchFellow: t(locale, "marketing.landing.researchFellow"),
+    pricePro: t(locale, "marketing.landing.pricePro"),
+    perMonth: t(locale, "marketing.landing.perMonth"),
+    fellowFeature1: t(locale, "marketing.landing.fellowFeature1"),
+    fellowFeature2: t(locale, "marketing.landing.fellowFeature2"),
+    fellowFeature3: t(locale, "marketing.landing.fellowFeature3"),
+    startYourJourney: t(locale, "marketing.landing.startYourJourney"),
+    partnershipsTitle: t(locale, "marketing.landing.partnershipsTitle"),
+    partnershipsLead: t(locale, "marketing.landing.partnershipsLead"),
+    talkToStrategist: t(locale, "marketing.landing.talkToStrategist"),
+    browseCatalog: t(locale, "marketing.landing.browseCatalog"),
+    footerTagline: t(locale, "marketing.landing.footerTagline"),
+    footerWatch: t(locale, "marketing.landing.footerWatch"),
+    footerScholars: t(locale, "marketing.landing.footerScholars"),
+    footerCommunity: t(locale, "marketing.landing.footerCommunity"),
+    footerAppearance: t(locale, "marketing.landing.footerAppearance"),
+    institutionalDesk: t(locale, "marketing.landing.institutionalDesk"),
+    closeDeskAria: t(locale, "marketing.landing.closeDeskAria"),
+    deskLead: t(locale, "marketing.landing.deskLead"),
+    deskPlaceholder: t(locale, "marketing.landing.deskPlaceholder"),
+    requestBriefing: t(locale, "marketing.landing.requestBriefing"),
+    sending: t(locale, "marketing.landing.sending"),
+    briefingReceived: t(locale, "marketing.landing.briefingReceived"),
+    briefingFailed: t(locale, "marketing.landing.briefingFailed"),
+    numberLocale: locale === "bn" ? "bn-BD" : "en-US",
+  };
+}
+
+/**
+ * The signed-in learner desk copy for a locale. Called by the home page at the composition root.
+ * Three values stay templated — `welcome`, `going`, `threadMeta` — because they carry a per-viewer
+ * name or a per-item count the island interpolates.
+ */
+export function buildHomeLabels(locale: Locale): HomeLabels {
+  return {
+    deskEyebrow: t(locale, "marketing.desk.eyebrow"),
+    welcome: t(locale, "marketing.desk.welcome"),
+    deskLead: t(locale, "marketing.desk.lead"),
+    exploreWatch: t(locale, "marketing.desk.exploreWatch"),
+    scholarsDirectory: t(locale, "marketing.desk.scholarsDirectory"),
+    openScholarOs: t(locale, "marketing.desk.openScholarOs"),
+    adminConsole: t(locale, "marketing.desk.adminConsole"),
+    statSaved: t(locale, "marketing.desk.statSaved"),
+    statArchive: t(locale, "marketing.desk.statArchive"),
+    statSessions: t(locale, "marketing.desk.statSessions"),
+    continueReading: t(locale, "marketing.desk.continueReading"),
+    viewAllSaved: t(locale, "marketing.desk.viewAllSaved"),
+    latestTitle: t(locale, "marketing.desk.latestTitle"),
+    fullCatalog: t(locale, "marketing.desk.fullCatalog"),
+    latestEmpty: t(locale, "marketing.desk.latestEmpty"),
+    sessionsTitle: t(locale, "marketing.desk.sessionsTitle"),
+    sessionsAll: t(locale, "marketing.desk.sessionsAll"),
+    sessionsEmpty: t(locale, "marketing.desk.sessionsEmpty"),
+    going: t(locale, "marketing.desk.going"),
+    threadsTitle: t(locale, "marketing.desk.threadsTitle"),
+    threadsHub: t(locale, "marketing.desk.threadsHub"),
+    threadsEmpty: t(locale, "marketing.desk.threadsEmpty"),
+    threadMeta: t(locale, "marketing.desk.threadMeta"),
+  };
+}
+
+/**
+ * The Watch title-page copy for a locale. Called by the title route at the composition root.
+ * `publishedByline` stays templated — its `{author}`/`{date}` are per-item and the island fills them.
+ */
+export function buildWatchTitleLabels(locale: Locale): WatchTitleLabels {
+  return {
+    backToWatch: t(locale, "content.title.backToWatch"),
+    toastSignInToSave: t(locale, "content.title.toastSignInToSave"),
+    toastSaved: t(locale, "content.title.toastSaved"),
+    toastRemoved: t(locale, "content.title.toastRemoved"),
+    toastSaveFailed: t(locale, "content.title.toastSaveFailed"),
+    toastNoteSaved: t(locale, "content.title.toastNoteSaved"),
+    toastNoteDeleted: t(locale, "content.title.toastNoteDeleted"),
+    toastExportedNotes: t(locale, "content.title.toastExportedNotes"),
+    toastBibtex: t(locale, "content.title.toastBibtex"),
+    toastMonograph: t(locale, "content.title.toastMonograph"),
+    toastCitationCopied: t(locale, "content.title.toastCitationCopied"),
+    lockedTitle: t(locale, "content.title.lockedTitle"),
+    upgradeToWatch: t(locale, "content.title.upgradeToWatch"),
+    signInToWatch: t(locale, "content.title.signInToWatch"),
+    badgeFree: t(locale, "content.title.badgeFree"),
+    badgeMembers: t(locale, "content.title.badgeMembers"),
+    publishedByline: t(locale, "content.title.publishedByline"),
+    savedInLibrary: t(locale, "content.title.savedInLibrary"),
+    save: t(locale, "content.title.save"),
+    detailsAria: t(locale, "content.title.detailsAria"),
+    tabOverview: t(locale, "content.title.tabOverview"),
+    tabNotes: t(locale, "content.title.tabNotes"),
+    tabPaper: t(locale, "content.title.tabPaper"),
+    synopsis: t(locale, "content.title.synopsis"),
+    sourcePaper: t(locale, "content.title.sourcePaper"),
+    openOriginalPaper: t(locale, "content.title.openOriginalPaper"),
+    paperLinkPending: t(locale, "content.title.paperLinkPending"),
+    studyNotes: t(locale, "content.title.studyNotes"),
+    exportMd: t(locale, "content.title.exportMd"),
+    addNoteAria: t(locale, "content.title.addNoteAria"),
+    notePlaceholder: t(locale, "content.title.notePlaceholder"),
+    addNote: t(locale, "content.title.addNote"),
+    notesEmpty: t(locale, "content.title.notesEmpty"),
+    deleteNoteAria: t(locale, "content.title.deleteNoteAria"),
+    englishAbstract: t(locale, "content.title.englishAbstract"),
+    citeAndExport: t(locale, "content.title.citeAndExport"),
+    exportBibtex: t(locale, "content.title.exportBibtex"),
+    exportHtml: t(locale, "content.title.exportHtml"),
+    copyCite: t(locale, "content.title.copyCite"),
+    moreLikeThis: t(locale, "content.title.moreLikeThis"),
+  };
 }
 
 /** Resolves the `StepRail` copy for a locale. */

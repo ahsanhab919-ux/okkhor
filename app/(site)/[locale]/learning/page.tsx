@@ -1,3 +1,7 @@
+import type { Metadata } from "next";
+
+import { buildPageMetadata } from "@/src/shared/site-metadata";
+
 import { getLocaleFromParams } from "../../../i18n";
 
 import { LearningPathContent } from "./learning-path-content";
@@ -5,10 +9,20 @@ import { LearningPathContent } from "./learning-path-content";
 // Lane C, static/ISR (cacheable-public-surface.md §6, ADR-012 2b).
 export const revalidate = 60;
 
-export const metadata = {
-  title: "Learning Path · Okkhor",
-  description: "Follow the published class-level syllabus, from Class 6 through HSC.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/learning",
+    title: "Learning Path · Okkhor",
+    description: "Follow the published class-level syllabus, from Class 6 through HSC.",
+  });
+}
 
 /**
  * The Learning Path index. It renders every published level — the class-level filter is now path

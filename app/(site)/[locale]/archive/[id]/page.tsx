@@ -8,6 +8,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import { resolvePlaybackAccess } from "@/src/modules/episodes/application/playback-access";
+import { buildWatchTitleLabels } from "@/src/modules/experience/localize";
 import type { ArchiveCardItem } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 import { resolvePlaybackSource } from "@/src/modules/experience/ui/consumer/playback-source";
@@ -18,6 +19,7 @@ import { hasActiveAccess } from "@/src/modules/membership/application/access-ser
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
 import { getWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getSettingsViewer } from "../../../../settings-session";
 import { resolveDeviceAllowedForViewer } from "../../../../viewer-access";
@@ -42,16 +44,19 @@ const loadPublishedItem = cache(getPublishedItem);
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string; locale: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  const locale = await getLocaleFromParams(params);
 
   try {
     const item = await loadPublishedItem(id);
-    return {
+    return buildPageMetadata({
+      locale,
+      path: `/archive/${id}`,
       title: `${item.title} · Okkhor`,
       description: item.abstract.slice(0, 160),
-    };
+    });
   } catch {
     return { title: "Research Monograph · Okkhor" };
   }
@@ -215,6 +220,7 @@ export default async function ArchiveTitlePage({
         streamEpisodeId={episode?.accessLevel === "members_only" ? episode.id : undefined}
         initialResumeSeconds={initialResumeSeconds}
         maxVideoHeight={maxVideoHeight}
+        labels={buildWatchTitleLabels(locale)}
       />
     </ConsumerShellServer>
   );

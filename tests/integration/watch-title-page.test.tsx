@@ -35,6 +35,49 @@ const PAPER = {
   sourceUrl: "https://doi.org/10.1038/s41467-025-62960-y",
 };
 
+const LABELS = {
+  backToWatch: "Back to Watch",
+  toastSignInToSave: "Sign in to save this to your library.",
+  toastSaved: "Saved to your library.",
+  toastRemoved: "Removed from your library.",
+  toastSaveFailed: "Could not update your library right now.",
+  toastNoteSaved: "Study note saved on this device.",
+  toastNoteDeleted: "Study note deleted.",
+  toastExportedNotes: "Exported study notes as Markdown.",
+  toastBibtex: "Downloaded BibTeX citation.",
+  toastMonograph: "Downloaded printable monograph.",
+  toastCitationCopied: "Citation copied to clipboard.",
+  lockedTitle: "This video is for members",
+  upgradeToWatch: "Upgrade to watch",
+  signInToWatch: "Sign in to watch",
+  badgeFree: "Free",
+  badgeMembers: "Members",
+  publishedByline: "{author} · Published {date}",
+  savedInLibrary: "Saved in Library",
+  save: "Save",
+  detailsAria: "Title details",
+  tabOverview: "Overview",
+  tabNotes: "Notes",
+  tabPaper: "Paper",
+  synopsis: "Synopsis",
+  sourcePaper: "Source paper",
+  openOriginalPaper: "Open the original paper",
+  paperLinkPending: "The official paper link is being verified.",
+  studyNotes: "Study Notes",
+  exportMd: "Export .md",
+  addNoteAria: "Add a study note",
+  notePlaceholder: "Capture a key takeaway, question, or citation note…",
+  addNote: "Add Note",
+  notesEmpty: "Notes are saved on this device and can be exported anytime as Markdown.",
+  deleteNoteAria: "Delete study note",
+  englishAbstract: "English abstract",
+  citeAndExport: "Cite and export",
+  exportBibtex: "BibTeX",
+  exportHtml: "Export HTML",
+  copyCite: "Copy Cite",
+  moreLikeThis: "More like this",
+};
+
 function renderTitle(overrides: Partial<Parameters<typeof WatchTitleScreen>[0]> = {}) {
   return render(
     <ScholarOsChromeProvider showToast={vi.fn()}>
@@ -45,6 +88,7 @@ function renderTitle(overrides: Partial<Parameters<typeof WatchTitleScreen>[0]> 
         initialSaved={false}
         isAuthenticated
         playback={{ kind: "file", src: "https://cdn.example.test/ep-1.mp4" }}
+        labels={LABELS}
         {...overrides}
       />
     </ScholarOsChromeProvider>,

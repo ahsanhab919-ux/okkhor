@@ -9,9 +9,8 @@ test.describe("O-5 · A signed-out visitor is asked to sign in before saving", (
   test("shows the sign-in prompt when Save is pressed", async ({ page }) => {
     await page.goto("/archive");
 
-    // The showcase card is a clickable <article> (role=article) that routes to /archive/<id>;
-    // it exposes no anchor, so the card itself is the navigation target.
-    await page.getByRole("article").first().click();
+    // F6: the showcase card's title is a real anchor stretched over the whole card.
+    await page.getByRole("article").first().getByRole("link").first().click();
     await expect(page).toHaveURL(/\/archive\/[0-9a-zA-Z-]+$/);
 
     // The button's accessible name is "bookmark_add Save" (the Material Symbols ligature text is

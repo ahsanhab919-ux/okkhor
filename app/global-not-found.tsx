@@ -1,9 +1,23 @@
+import type { Metadata } from "next";
+
 /**
  * The global 404 (`cacheable-public-surface.md` §7.1). With two root layouts there is no single
  * `app/not-found.tsx` boundary above every route, so the unmatched-path case is handled here.
  * Enabling `experimental.globalNotFound` in `next.config.ts` is what makes this file the boundary;
  * without it the build has no root layout for `/_not-found` and fails.
+ *
+ * Next bypasses the app's normal rendering for this document, so it imports nothing app-local — no
+ * Tailwind pipeline, no i18n catalog — and resolves no request locale (it sits outside `[locale]`),
+ * which is why the copy is English and `lang` is the default locale
+ * (`2026-12-09-locale-in-url-phase-1.md` §Step 3). The document title comes from the exported
+ * `metadata` rather than from markup, and the body is a `<main>` landmark, so the boundary carries
+ * both an accessible name and a landmark like every other surface (`frontend-audit` F3).
  */
+export const metadata: Metadata = {
+  title: "Page not found · Okkhor",
+  description: "The page you are looking for does not exist or has moved.",
+};
+
 export default function GlobalNotFound() {
   return (
     <html lang="en">
@@ -20,7 +34,7 @@ export default function GlobalNotFound() {
           padding: "1.5rem",
         }}
       >
-        <div style={{ textAlign: "center", maxWidth: 420 }}>
+        <main style={{ textAlign: "center", maxWidth: 420 }}>
           <p
             style={{
               letterSpacing: "0.2em",
@@ -36,10 +50,10 @@ export default function GlobalNotFound() {
             The page you are looking for does not exist or has moved.
           </p>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- This boundary renders its own full document outside the app-router tree, so a plain anchor is intentional here rather than next/link. */}
-          <a href="/en/archive" style={{ color: "#93c5fd", fontWeight: 700 }}>
+          <a href="/archive" style={{ color: "#93c5fd", fontWeight: 700 }}>
             Browse the archive
           </a>
-        </div>
+        </main>
       </body>
     </html>
   );

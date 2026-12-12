@@ -15,9 +15,8 @@ test.describe("O-4 · A members-only episode is gated for a signed-out visitor",
     const gatedCard = page.getByRole("article").filter({ hasNotText: "Free to watch" }).first();
     await expect(gatedCard).toBeVisible();
 
-    // The showcase card is a clickable <article> (role=article) that routes to /archive/<id>;
-    // it exposes no anchor, so the card itself is the navigation target.
-    await gatedCard.click();
+    // F6: the showcase card's title is a real anchor stretched over the whole card.
+    await gatedCard.getByRole("link").first().click();
     await expect(page).toHaveURL(/\/archive\/[0-9a-zA-Z-]+$/);
 
     await expect(page.getByText("This video is for members")).toBeVisible();
