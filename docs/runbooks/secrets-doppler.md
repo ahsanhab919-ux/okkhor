@@ -28,6 +28,8 @@ doppler run -- npm run db:role:local  # once: set the local okkhor_app password
 npm run dev:doppler
 ```
 
+The shared `dev` config uses the same two-URL split as local `.env.local`: `DATABASE_URL` authenticates as `okkhor_app` on `127.0.0.1:64322`, and `MIGRATION_DATABASE_URL` stays on the owner. `db:role:local` sets that local app-role password before the first `dev:doppler`.
+
 Run any script with secrets injected: `doppler run -- npm run <script>`. Do not create `.env.local`
 files with real values; if a tool insists on a file, use `doppler secrets download --no-file --format env`.
 

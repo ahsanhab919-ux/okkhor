@@ -452,7 +452,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 ### `DATABASE_URL`
 
 - PostgreSQL connection string for migrations and runtime queries
-- local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
+- local example (Supabase CLI stack): `postgres://okkhor_app:okkhor_app@127.0.0.1:64322/postgres`
 
 ### `DB_POOL_MAX`
 
