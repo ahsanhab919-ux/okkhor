@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { appendContentAudit } from "@/src/modules/audit/application/audit-service";
+import { createContentAuditRecord } from "@/src/modules/audit/application/audit-service";
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import {
   resolvePlaybackAccess,
   type PlaybackAccessDecision,
@@ -165,14 +166,14 @@ function applyVideoLink(episode: Episode, video: ResolvedEpisodeVideo | undefine
   };
 }
 
-/** Appends one immutable ledger entry for a publish, unpublish, or takedown transition. */
-async function auditEpisodeAction(
+/** The ledger row for a publish, unpublish, or takedown, written with the state change. */
+function episodeAuditRecord(
   action: "episode.published" | "episode.unpublished" | "episode.removed",
   actor: EpisodeActor,
   episode: Episode,
   reason?: string,
-): Promise<void> {
-  await appendContentAudit({
+): ContentAuditRecord {
+  return createContentAuditRecord({
     entityType: "episode",
     entityId: episode.id,
     action,
@@ -555,13 +556,15 @@ export async function publishEpisode(actor: EpisodeActor, id: string): Promise<E
 
   assertPublishInvariant(updated);
 
-  const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.published", actor, updated),
+  );
 
   if (!written) {
     throw conflict("The episode was changed elsewhere. Reload it and try again.");
   }
-
-  await auditEpisodeAction("episode.published", actor, updated);
 
   return updated;
 }
@@ -594,13 +597,15 @@ export async function unpublishEpisode(actor: EpisodeActor, id: string): Promise
     updatedAt: now,
   };
 
-  const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.unpublished", actor, updated),
+  );
 
   if (!written) {
     throw conflict("The episode was changed elsewhere. Reload it and try again.");
   }
-
-  await auditEpisodeAction("episode.unpublished", actor, updated);
 
   return updated;
 }
@@ -645,13 +650,15 @@ export async function removeEpisode(
     updatedAt: now,
   };
 
-  const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.removed", actor, updated, parsed.reason),
+  );
 
   if (!written) {
     throw conflict("The episode was changed elsewhere. Reload it and try again.");
   }
-
-  await auditEpisodeAction("episode.removed", actor, updated, parsed.reason);
 
   return updated;
 }
@@ -698,14 +705,14 @@ export async function reviewEpisode(
 
   assertPublishInvariant(updated);
 
-  const written = await repository.updateEpisodeIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    isPublishing ? episodeAuditRecord("episode.published", actor, updated) : undefined,
+  );
 
   if (!written) {
     throw conflict("The episode was changed elsewhere. Reload it and try again.");
-  }
-
-  if (isPublishing) {
-    await auditEpisodeAction("episode.published", actor, updated);
   }
 
   return updated;

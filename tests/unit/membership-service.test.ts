@@ -205,6 +205,79 @@ describe("membership service", () => {
     expect(stored?.status).toBe("pending");
   });
 
+  it("does not consume a provider event id when activation fails, so a retry can grant access", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const eventId = "evt_amount_then_ok";
+
+    await expect(
+      activateFromProviderEvent("fake", {
+        providerReference: session.providerReference,
+        status: "confirmed",
+        amountMinor: 1000,
+        currency: "BDT",
+        eventId,
+      }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_AMOUNT_MISMATCH" });
+
+    const retry = await activateFromProviderEvent("fake", {
+      providerReference: session.providerReference,
+      status: "confirmed",
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId,
+    });
+
+    expect(retry.status).toBe("activated");
+    expect((await getMembershipState("user-1")).status).toBe("active");
+  });
+
+  it("does not consume a provider event id when the payment row is not there yet", async () => {
+    const eventId = "evt_before_payment";
+    const first = await activateFromProviderEvent("fake", {
+      providerReference: "ref-late",
+      status: "confirmed",
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId,
+    });
+    expect(first.status).toBe("ignored");
+
+    const now = new Date().toISOString();
+    await getMembershipRepository().createPayment({
+      ...PAYMENT,
+      id: "pay-late",
+      provider: "fake",
+      providerReference: "ref-late",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const retry = await activateFromProviderEvent("fake", {
+      providerReference: "ref-late",
+      status: "confirmed",
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId,
+    });
+
+    expect(retry.status).toBe("activated");
+  });
+
+  it("still ignores a replay of an event that was processed successfully", async () => {
+    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const event = {
+      providerReference: session.providerReference,
+      status: "confirmed" as const,
+      amountMinor: 34900,
+      currency: "BDT",
+      eventId: "evt_once",
+    };
+
+    expect((await activateFromProviderEvent("fake", event)).status).toBe("activated");
+    expect((await activateFromProviderEvent("fake", event)).status).toBe("ignored");
+    expect((await getMembershipState("user-1")).status).toBe("active");
+  });
+
   it("rejects a confirmed event whose currency does not match the payment", async () => {
     const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     await expect(
@@ -309,6 +382,65 @@ describe("membership refund service", () => {
       ),
     ).rejects.toMatchObject({ code: "MEMBERSHIP_ALREADY_REFUNDED" });
     expect(counter.calls).toBe(1);
+  });
+
+  it("lets a failed gateway refund be retried without a second successful refund", async () => {
+    await getMembershipRepository().createPayment(CONFIRMED_PAYMENT);
+    let calls = 0;
+    const provider: PaymentProvider = {
+      name: "bkash",
+      async createCheckout() {
+        throw new Error("createCheckout is not used in this test.");
+      },
+      async parseWebhook() {
+        throw new Error("parseWebhook is not used in this test.");
+      },
+      async refund() {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error("gateway unavailable");
+        }
+        return {
+          providerReference: "bkash-r1",
+          refundReference: "REF-RETRY",
+          amountMinor: 34900,
+          status: "refunded",
+        };
+      },
+    };
+
+    await expect(
+      refundMembershipPayment(
+        ADMIN,
+        "pay-refund-1",
+        { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-retry" },
+        { provider },
+      ),
+    ).rejects.toThrow("gateway unavailable");
+
+    const afterFailure = await getMembershipRepository().getPaymentById("pay-refund-1");
+    expect(afterFailure?.status).toBe("confirmed");
+    expect(afterFailure?.refundIdempotencyKey).toBeUndefined();
+
+    const settled = await refundMembershipPayment(
+      ADMIN,
+      "pay-refund-1",
+      { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-retry" },
+      { provider },
+    );
+
+    expect(settled.status).toBe("refunded");
+    expect(settled.refundReference).toBe("REF-RETRY");
+    expect(calls).toBe(2);
+
+    const replay = await refundMembershipPayment(
+      ADMIN,
+      "pay-refund-1",
+      { reason: "duplicate", revokeAccess: false, idempotencyKey: "key-retry" },
+      { provider },
+    );
+    expect(replay.status).toBe("refunded");
+    expect(calls).toBe(2);
   });
 
   it("calls the gateway exactly once for concurrent duplicate refunds", async () => {

@@ -1,3 +1,4 @@
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
@@ -227,9 +228,14 @@ export type EpisodeRepository = {
   saveEpisode(episode: Episode): Promise<void>;
   /**
    * Writes the episode only if the stored `updated_at` still equals `expectedUpdatedAt`.
-   * Returns `false` when another writer changed the row first.
+   * Returns `false` when another writer changed the row first. When `audit` is set, that ledger
+   * row is written in the same transaction as the episode, so the two commit or roll back together.
    */
-  updateEpisodeIfUnchanged(episode: Episode, expectedUpdatedAt: string): Promise<boolean>;
+  updateEpisodeIfUnchanged(
+    episode: Episode,
+    expectedUpdatedAt: string,
+    audit?: ContentAuditRecord,
+  ): Promise<boolean>;
   /**
    * Whether the author's account holds their submissions for review. Absent row means the default —
    * self-publish — so this returns `false` for any author with no preference recorded.

@@ -118,6 +118,36 @@ describe("stripe provider", () => {
     ).rejects.toMatchObject({ code: "MEMBERSHIP_VALIDATION_FAILED" });
   });
 
+  it("accepts the event when any v1 signature matches, so a rotated secret still verifies", async () => {
+    const provider = createStripeProvider(CONFIG);
+    const rawBody = JSON.stringify({
+      id: "evt_rotated",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          metadata: { providerReference: "ref-1" },
+          amount_total: 29900,
+          currency: "bdt",
+          payment_status: "paid",
+        },
+      },
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const current = createHmac("sha256", CONFIG.webhookSecret)
+      .update(`${timestamp}.${rawBody}`)
+      .digest("hex");
+    // The valid signature is first. A header that keeps only the last v1 would reject this.
+    const header = `t=${timestamp},v1=${current},v1=${"ab".repeat(32)}`;
+
+    const event = await provider.parseWebhook({
+      rawBody,
+      headers: { "stripe-signature": header },
+    });
+
+    expect(event.eventId).toBe("evt_rotated");
+    expect(event.status).toBe("confirmed");
+  });
+
   it("rejects a tampered signature", async () => {
     const provider = createStripeProvider(CONFIG);
     const rawBody = JSON.stringify({

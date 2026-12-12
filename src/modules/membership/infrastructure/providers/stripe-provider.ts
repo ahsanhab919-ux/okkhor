@@ -87,17 +87,28 @@ export function createStripeProvider(
   }
 
   function verifySignature(rawBody: string, header: string): void {
-    const parts = header.split(",").reduce<Record<string, string>>((acc, part) => {
-      const [key, value] = part.split("=");
-      if (key && value) {
-        acc[key] = value;
+    // Stripe puts one `v1` per signing secret. During secret rotation the header carries both,
+    // and the event is genuine when any of them matches the secret this process still holds.
+    let timestamp = "";
+    const signatures: string[] = [];
+    for (const part of header.split(",")) {
+      const separator = part.indexOf("=");
+      if (separator === -1) {
+        continue;
       }
-      return acc;
-    }, {});
-    const timestamp = parts.t;
-    const signature = parts.v1;
+      const key = part.slice(0, separator).trim();
+      const value = part.slice(separator + 1).trim();
+      if (!value) {
+        continue;
+      }
+      if (key === "t") {
+        timestamp = value;
+      } else if (key === "v1") {
+        signatures.push(value);
+      }
+    }
 
-    if (!timestamp || !signature) {
+    if (!timestamp || signatures.length === 0) {
       throw new MembershipError(
         "Stripe signature header is malformed.",
         "MEMBERSHIP_VALIDATION_FAILED",
@@ -113,12 +124,16 @@ export function createStripeProvider(
       .update(`${timestamp}.${rawBody}`)
       .digest("hex");
     const expectedBuffer = Buffer.from(expected, "utf8");
-    const actualBuffer = Buffer.from(signature, "utf8");
+    let matched = false;
+    for (const signature of signatures) {
+      const actualBuffer = Buffer.from(signature, "utf8");
+      if (actualBuffer.length !== expectedBuffer.length) {
+        continue;
+      }
+      matched = timingSafeEqual(expectedBuffer, actualBuffer) || matched;
+    }
 
-    if (
-      expectedBuffer.length !== actualBuffer.length ||
-      !timingSafeEqual(expectedBuffer, actualBuffer)
-    ) {
+    if (!matched) {
       throw new MembershipError(
         "Stripe signature verification failed.",
         "MEMBERSHIP_VALIDATION_FAILED",

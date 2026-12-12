@@ -198,6 +198,14 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
       );
     },
 
+    async isProviderEventProcessed(provider, eventId) {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM membership_webhook_events WHERE provider = $1 AND event_id = $2 LIMIT 1`,
+        [provider, eventId],
+      );
+      return rows.length === 1;
+    },
+
     async claimProviderEvent(provider, eventId, receivedAt) {
       const { rowCount } = await pool.query(
         `INSERT INTO membership_webhook_events (provider, event_id, received_at)
@@ -228,6 +236,17 @@ function createPostgresMembershipRepository(pool: Pool): MembershipRepository {
 
         return rowCount === 1 && rows[0] ? mapPaymentRow(rows[0]) : undefined;
       });
+    },
+
+    async releaseRefundClaim(paymentId, idempotencyKey) {
+      // Only a claim that has not settled. A refunded row keeps its key so a retry cannot
+      // call the gateway a second time.
+      await pool.query(
+        `UPDATE membership_payments
+            SET refund_idempotency_key = NULL, updated_at = now()
+          WHERE id = $1 AND status = 'confirmed' AND refund_idempotency_key = $2`,
+        [paymentId, idempotencyKey],
+      );
     },
 
     async settleRefund(paymentId, idempotencyKey, details) {

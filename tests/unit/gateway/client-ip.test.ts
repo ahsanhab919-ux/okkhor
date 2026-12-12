@@ -110,8 +110,10 @@ describe("resolveTrustedClientIp", () => {
     );
   });
 
-  it("uses the CF header as best effort only when no peer is available", () => {
-    expect(resolveTrustedClientIp({ cfConnectingIp: "203.0.113.7" })).toBe("203.0.113.7");
+  it("does not trust CF-Connecting-IP when there is no connection peer", () => {
+    expect(resolveTrustedClientIp({ cfConnectingIp: "203.0.113.7" })).toBe("");
+    expect(resolveTrustedClientIp({ peerIp: "   ", cfConnectingIp: "203.0.113.7" })).toBe("");
+    expect(resolveTrustedClientIp({ peerIp: "not-an-ip", cfConnectingIp: "203.0.113.7" })).toBe("");
   });
 
   it("returns an empty string when nothing resolves", () => {

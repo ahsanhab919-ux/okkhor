@@ -140,6 +140,19 @@ describe("payment webhook route", () => {
 
     expect(response.status).toBe(409);
     expect(payload.error.code).toBe("MEMBERSHIP_CURRENCY_MISMATCH");
+
+    const retry = await webhookRoute(
+      signedRequest(completedBody({ currency: "usd" }), "whsec_test_1"),
+      webhookContext("stripe"),
+    );
+    const retryPayload = (await retry.json()) as { error?: { code: string }; outcome?: string };
+
+    expect(retry.status).toBe(409);
+    expect(retryPayload.error?.code).toBe("MEMBERSHIP_CURRENCY_MISMATCH");
+    expect(retryPayload.outcome).toBeUndefined();
+
+    const payment = await getMembershipRepository().getPaymentByReference("stripe", "ref-9");
+    expect(payment?.status).toBe("pending");
   });
 
   it("refuses a correctly signed but stale event", async () => {

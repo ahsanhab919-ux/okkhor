@@ -121,7 +121,11 @@ describe("edge pipeline parity matrix", () => {
     const response = await middleware(
       new NextRequest("http://localhost/api/community/threads", {
         method: "POST",
-        headers: { "sec-fetch-site": "cross-site", "cf-connecting-ip": "1.2.3.4" },
+        headers: {
+          "sec-fetch-site": "cross-site",
+          "cf-connecting-ip": "1.2.3.4",
+          "x-real-ip": "173.245.48.1",
+        },
       }),
     );
 

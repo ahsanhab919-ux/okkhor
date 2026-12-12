@@ -38,6 +38,9 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     async updatePayment(payment) {
       store(payment);
     },
+    async isProviderEventProcessed(provider, eventId) {
+      return claimedWebhookEvents.has(webhookEventKey(provider, eventId));
+    },
     async claimProviderEvent(provider, eventId) {
       // Single-threaded: the check and the insert are not separated by an `await`, so a concurrent
       // replay of one event id cannot interleave and both be treated as first deliveries.
@@ -56,6 +59,17 @@ export function getMemoryMembershipRepository(): MembershipRepository {
       const claimed = { ...payment, refundIdempotencyKey: idempotencyKey, updatedAt: claimedAt };
       store(claimed);
       return claimed;
+    },
+    async releaseRefundClaim(paymentId, idempotencyKey) {
+      const payment = paymentsById.get(paymentId);
+      if (
+        !payment ||
+        payment.status !== "confirmed" ||
+        payment.refundIdempotencyKey !== idempotencyKey
+      ) {
+        return;
+      }
+      store({ ...payment, refundIdempotencyKey: undefined, updatedAt: new Date().toISOString() });
     },
     async settleRefund(paymentId, idempotencyKey, details) {
       const payment = paymentsById.get(paymentId);

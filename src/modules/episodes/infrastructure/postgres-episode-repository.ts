@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 
+import { insertContentAuditEvent } from "@/src/modules/audit/infrastructure/postgres-audit-repository";
 import type {
   Episode,
   EpisodeCaptionTrack,
@@ -335,7 +336,7 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
         await replaceCaptions(client, episode);
       });
     },
-    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt) {
+    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt, audit) {
       return withTransaction(async (client) => {
         const result = await client.query(
           `
@@ -403,6 +404,10 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
         }
 
         await replaceCaptions(client, episode);
+
+        if (audit) {
+          await insertContentAuditEvent(client, audit);
+        }
 
         return true;
       });

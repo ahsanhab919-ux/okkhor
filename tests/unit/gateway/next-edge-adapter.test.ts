@@ -42,7 +42,7 @@ describe("edgeClientIp", () => {
 describe("next-edge-adapter", () => {
   it("maps a NextRequest to an EdgeContext with clientIp and requestId", () => {
     const request = new NextRequest("https://okkhor.io/api/health", {
-      headers: { "cf-connecting-ip": "9.9.9.9" },
+      headers: { "cf-connecting-ip": "9.9.9.9", "x-real-ip": "173.245.48.1" },
     });
 
     const ctx = toEdgeContext(request);

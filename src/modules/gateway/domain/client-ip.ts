@@ -203,8 +203,8 @@ function normalize(value: string | undefined): string | undefined {
  *
  *   1. Cloudflare peer + valid CF header → the CF-injected real client IP.
  *   2. Otherwise, a valid peer          → the connection peer (spoofable headers ignored).
- *   3. Otherwise, a valid CF header     → best effort, when no peer was observed at all.
- *   4. Otherwise                        → `""` (no resolvable identity).
+ *   3. Otherwise                        → `""`. `CF-Connecting-IP` is never trusted without a
+ *      verified Cloudflare peer, including when no peer address was observed at all.
  */
 export function resolveTrustedClientIp(input: {
   peerIp?: string;
@@ -219,10 +219,6 @@ export function resolveTrustedClientIp(input: {
 
   if (peerIp && isValidIp(peerIp)) {
     return peerIp;
-  }
-
-  if (cfConnectingIp && isValidIp(cfConnectingIp)) {
-    return cfConnectingIp;
   }
 
   return "";

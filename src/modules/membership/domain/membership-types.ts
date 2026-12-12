@@ -72,9 +72,14 @@ export interface MembershipRepository {
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
   /**
-   * Claims a gateway webhook event id for `provider`, keyed `(provider, event_id)`. Returns `true`
-   * only for the first delivery; a replay of the same event gets `false` so it is ignored and the
-   * payment is never moved twice (`INSERT … ON CONFLICT DO NOTHING`).
+   * Whether this gateway event id was recorded after handling succeeded. A failed attempt does not
+   * record the id, so a provider retry can still be applied.
+   */
+  isProviderEventProcessed(provider: string, eventId: string): Promise<boolean>;
+  /**
+   * Records a gateway webhook event id for `provider`, keyed `(provider, event_id)`, after handling
+   * succeeded. Returns `true` only for the first record; a concurrent record of the same id gets
+   * `false` (`INSERT … ON CONFLICT DO NOTHING`).
    */
   claimProviderEvent(provider: string, eventId: string, receivedAt: string): Promise<boolean>;
   /**
@@ -87,6 +92,11 @@ export interface MembershipRepository {
     idempotencyKey: string,
     claimedAt: string,
   ): Promise<MembershipPayment | undefined>;
+  /**
+   * Clears a refund claim that never reached the gateway. Matches only a still-`confirmed` payment
+   * whose key is `idempotencyKey`, so a settled refund (or another request's claim) is left alone.
+   */
+  releaseRefundClaim(paymentId: string, idempotencyKey: string): Promise<void>;
   /**
    * Settles a claimed refund — transitions the payment to `refunded` and records the gateway's
    * refund reference — only for the claim whose `idempotencyKey` matches. Returns `true` only when

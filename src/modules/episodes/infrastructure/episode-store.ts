@@ -1,3 +1,4 @@
+import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
 import type {
   Episode,
   EpisodeCursor,
@@ -107,7 +108,7 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
     async saveEpisode(episode) {
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
     },
-    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt) {
+    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt, audit) {
       const existing = getEpisodeStore().episodes.get(episode.id);
 
       if (!existing || existing.updatedAt !== expectedUpdatedAt) {
@@ -115,6 +116,15 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
       }
 
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
+
+      if (audit) {
+        try {
+          getContentAuditStore().events.push(audit);
+        } catch (error) {
+          getEpisodeStore().episodes.set(episode.id, existing);
+          throw error;
+        }
+      }
 
       return true;
     },

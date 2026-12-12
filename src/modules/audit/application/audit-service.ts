@@ -43,16 +43,13 @@ function assertKnownVocabulary(input: RecordContentAuditInput): void {
 }
 
 /**
- * Appends one immutable ledger entry for a publishing, unpublishing, or takedown action. The id and
- * timestamp are minted here so every caller writes a consistent record. The ledger is append-only —
- * there is no update or delete path.
+ * Builds one ledger entry. Callers that must commit the entry with another write pass the record
+ * into that write; `appendContentAudit` persists it on its own.
  */
-export async function appendContentAudit(
-  input: RecordContentAuditInput,
-): Promise<ContentAuditRecord> {
+export function createContentAuditRecord(input: RecordContentAuditInput): ContentAuditRecord {
   assertKnownVocabulary(input);
 
-  const record: ContentAuditRecord = {
+  return {
     id: randomUUID(),
     entityType: input.entityType,
     entityId: input.entityId,
@@ -62,6 +59,17 @@ export async function appendContentAudit(
     details: input.details ?? {},
     createdAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Appends one immutable ledger entry for a publishing, unpublishing, or takedown action. The id and
+ * timestamp are minted here so every caller writes a consistent record. The ledger is append-only —
+ * there is no update or delete path.
+ */
+export async function appendContentAudit(
+  input: RecordContentAuditInput,
+): Promise<ContentAuditRecord> {
+  const record = createContentAuditRecord(input);
 
   await getContentAuditRepository().append(record);
 

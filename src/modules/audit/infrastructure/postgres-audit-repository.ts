@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type {
   ContentAuditAction,
@@ -43,25 +43,35 @@ function mapAuditRow(row: PostgresContentAuditRow): ContentAuditRecord {
   };
 }
 
+type Queryable = Pick<Pool | PoolClient, "query">;
+
+/** Inserts one ledger row on the caller's connection so it can join that connection's transaction. */
+export async function insertContentAuditEvent(
+  db: Queryable,
+  record: ContentAuditRecord,
+): Promise<void> {
+  await db.query(
+    `
+      INSERT INTO content_audit_events (id, entity_type, entity_id, action, actor_id, reason, details, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `,
+    [
+      record.id,
+      record.entityType,
+      record.entityId,
+      record.action,
+      record.actorId ?? null,
+      record.reason ?? null,
+      JSON.stringify(record.details),
+      record.createdAt,
+    ],
+  );
+}
+
 function createPostgresContentAuditRepository(pool: Pool): ContentAuditRepository {
   return {
     async append(record) {
-      await pool.query(
-        `
-          INSERT INTO content_audit_events (id, entity_type, entity_id, action, actor_id, reason, details, created_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        `,
-        [
-          record.id,
-          record.entityType,
-          record.entityId,
-          record.action,
-          record.actorId ?? null,
-          record.reason ?? null,
-          JSON.stringify(record.details),
-          record.createdAt,
-        ],
-      );
+      await insertContentAuditEvent(pool, record);
     },
     async listByEntity(entityType, entityId, limit) {
       const result = await pool.query<PostgresContentAuditRow>(
