@@ -79,6 +79,33 @@ while migrations use the owner role. So "moving to Supabase" is an environment c
 `DATABASE_URL` (and `MIGRATION_DATABASE_URL`) at the hosted instance and set `DB_SSL=true`; no
 repository code changes.
 
+### Integration tests provision their own database
+
+`npm run test:postgres` does **not** run against the local Supabase stack. It starts a throwaway
+`postgres:17-alpine` container on a loopback port, applies the same `supabase/migrations` through the
+same applier (`scripts/db-migrate.mjs`), runs `tests/postgres` against it, and removes the container
+on the way out — including when the suite fails. It reads `.env.local` only to inherit unrelated
+variables; its `DATABASE_URL` is deliberately replaced. The wrapper lives in
+`scripts/test-postgres-ephemeral.mjs`.
+
+This makes the command mean the same thing locally and in CI, where the isolation has always come
+from a disposable service container (`.github/workflows/ci.yml`) rather than from the tests. Three
+consequences are worth knowing:
+
+- The dev database is never a candidate target, so the suite cannot leave fixture users behind in it.
+- The suite runs as the least-privilege `okkhor_app` role locally **and** in CI. A test that needs
+  owner rights must connect with `MIGRATION_DATABASE_URL` rather than the shared runtime pool.
+- Docker must be running. The wrapper refuses to fall back to `DATABASE_URL` — falling back is the
+  behaviour it exists to prevent.
+
+It does not use a sibling database inside the local Supabase stack because
+`supabase/migrations/20261207100122_okkhor_baseline.sql` installs `pg_cron` whenever the extension is
+available, and pg_cron only installs in the database named by `cron.database_name` — a
+`postmaster`-context GUC that cannot be overridden per database. A vanilla container has no pg_cron,
+so the migration's availability guard skips it and the full migration set applies. A run that is
+killed outright can leave its container behind; clear those with
+`docker rm -f $(docker ps -aq --filter label=okkhor.test-ephemeral)`.
+
 ### Other PostgreSQL hosts
 
 The local Supabase stack above is the default development database. The application and the
