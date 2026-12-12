@@ -71,6 +71,7 @@ describe("auth middleware", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });
@@ -89,6 +90,7 @@ describe("auth middleware", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });
@@ -122,6 +124,7 @@ describe("auth middleware", () => {
       sessionId: "sess-admin",
       phoneNumber: "+8801712345678",
       emailVerified: true,
+      aud: "member" as const,
       roles: ["admin"],
       type: "access" as const,
     });

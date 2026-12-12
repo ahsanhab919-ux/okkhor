@@ -16,6 +16,7 @@ function makeUser(): UserProfile {
     displayName: "User One",
     locale: "en",
     roles: ["learner"],
+    accountKind: "member" as const,
     createdAt: "2026-12-06T00:00:00.000Z",
     updatedAt: "2026-12-06T00:00:00.000Z",
     passwordUpdatedAt: "2026-12-06T00:00:00.000Z",

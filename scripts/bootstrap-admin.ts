@@ -73,6 +73,10 @@ async function main() {
     displayName,
     locale: "bn-BD",
     roles: ["learner", "scholar", "admin", "super_admin"],
+    // The bootstrap account is the owner under the staff model (spec §3.2); Task 16 converges this
+    // script onto it.
+    accountKind: "staff",
+    staffTier: "owner",
     createdAt: now,
     updatedAt: now,
     passwordUpdatedAt: now,

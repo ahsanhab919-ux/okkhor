@@ -39,6 +39,7 @@ function extraSession(id: string, userId: string, deviceId?: string): AuthSessio
     id,
     userId,
     familyId: `family-${id}`,
+    audience: "member",
     deviceId,
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",

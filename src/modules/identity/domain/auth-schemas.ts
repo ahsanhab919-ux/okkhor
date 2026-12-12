@@ -70,6 +70,45 @@ export const provisionUserSchema = registrationSchema.extend({
   roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
 });
 
+/** The member/staff pairing invariant of spec §3.1, applied to a user row. */
+export const staffAccountSchema = z
+  .object({
+    accountKind: z.enum(["member", "staff"]),
+    staffTier: z.enum(["owner", "admin"]).nullable(),
+    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])),
+  })
+  .refine((value) => (value.accountKind === "staff") === (value.staffTier !== null), {
+    message: "A staff account must carry a staff tier, and a member account must not.",
+    path: ["staffTier"],
+  });
+
+/**
+ * The access-token claim set as it arrives from the verifier (spec §3.7). An absent `aud` reads as
+ * `member`, which is what lets a token minted before the deploy keep working (§7, graceful window).
+ */
+export const accessClaimsSchema = z
+  .object({
+    sub: z.string().min(1),
+    sessionId: z.string().min(1),
+    phoneNumber: z.string().optional(),
+    emailVerified: z.boolean(),
+    aud: z.enum(["member", "staff"]).default("member"),
+    staffTier: z.enum(["owner", "admin"]).optional(),
+    scopes: z.array(z.string()).optional(),
+    roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).optional(),
+    type: z.literal("access"),
+  })
+  .transform((value) =>
+    value.aud === "staff"
+      ? {
+          ...value,
+          aud: "staff" as const,
+          staffTier: value.staffTier ?? "admin",
+          scopes: value.scopes ?? [],
+        }
+      : { ...value, aud: "member" as const, roles: value.roles ?? ["learner"] },
+  );
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),

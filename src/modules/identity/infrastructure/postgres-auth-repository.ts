@@ -128,6 +128,10 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     bio: row.bio ?? undefined,
     locale: row.locale,
     roles: row.roles,
+    // Temporary: the account kind is not read from the row until Task 6 wires `account_kind`/
+    // `staff_tier` through the driver, so every row reads as a member here.
+    accountKind: "member",
+    staffTier: undefined,
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
     lastLoginAt: toIso(row.last_login_at),
@@ -143,6 +147,8 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     id: row.id,
     userId: row.user_id,
     familyId: row.family_id,
+    // Temporary: read as a member session until Task 6 wires `audience` through the driver.
+    audience: "member",
     parentSessionId: row.parent_session_id ?? undefined,
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,

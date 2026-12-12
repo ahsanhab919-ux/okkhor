@@ -2,12 +2,21 @@ import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth
 import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
+/** The account's identity world (spec §3.1). Exactly one of the two, never both. */
+export type AccountKind = "member" | "staff";
+
+/** The internal rank of a `staff` account. `null` for every member. */
+export type StaffTier = "owner" | "admin";
+
 /**
- * The full role vocabulary. `super_admin` always co-occurs with `admin` (it is a superset marker),
- * so every `includes("admin")` gate keeps working; `super_admin` additionally unlocks staff/owner
- * operations such as granting or revoking the `admin` role.
+ * The member-side role vocabulary (spec §3.6). `roles` is now member-only: staff-ness is
+ * `accountKind`/`staffTier`. `MemberRole` is the target type; `UserRole` keeps the two retired
+ * values until Task 17 removes them, so no consumer breaks before its own task converts it.
  */
-export type UserRole = "learner" | "scholar" | "admin" | "super_admin";
+export type MemberRole = "learner" | "scholar";
+
+/** The full role vocabulary. `super_admin` always co-occurs with `admin` (it is a superset marker). */
+export type UserRole = MemberRole | "admin" | "super_admin";
 
 export type UserProfile = {
   id: string;
@@ -20,6 +29,10 @@ export type UserProfile = {
   bio?: string;
   locale: string;
   roles: UserRole[];
+  /** `member` for every public account; `staff` for the owner and admins (spec §3.1). */
+  accountKind: AccountKind;
+  /** Set only when `accountKind === "staff"`; `undefined` for members (spec §3.1). */
+  staffTier?: StaffTier;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -110,6 +123,8 @@ export type AuthSessionRecord = {
   id: string;
   userId: string;
   familyId: string;
+  /** The identity world the session was minted in. Stamped from the account kind (spec §3.5). */
+  audience: AccountKind;
   parentSessionId?: string;
   deviceId?: string;
   refreshTokenHash: string;
@@ -238,15 +253,37 @@ export type AuthSuccess = {
   tokens: AuthTokens;
 };
 
-export type AccessTokenClaims = {
+/**
+ * The access-token claim set (spec §3.7). The audience is the security boundary: a member token can
+ * never be presented to a staff route and vice versa. During the Task 2–17 window the member
+ * variant still accepts `UserRole[]` so untouched fixtures keep typechecking; Task 17 narrows it to
+ * `MemberRole[]`.
+ */
+export type MemberAccessClaims = {
   sub: string;
   sessionId: string;
   phoneNumber?: string;
-  /** Whether the account email was proven when the token was minted (the edge gate reads this). */
   emailVerified: boolean;
+  aud: "member";
   roles: UserRole[];
   type: "access";
 };
+
+export type StaffAccessClaims = {
+  sub: string;
+  sessionId: string;
+  emailVerified: boolean;
+  aud: "staff";
+  staffTier: StaffTier;
+  /** The granted scopes. The owner carries every scope in `STAFF_SCOPES` (spec §3.3). */
+  scopes: string[];
+  type: "access";
+};
+
+export type AccessClaims = MemberAccessClaims | StaffAccessClaims;
+
+/** @deprecated use `AccessClaims`; removed in Task 17. */
+export type AccessTokenClaims = AccessClaims;
 
 export type RefreshTokenClaims = {
   sub: string;

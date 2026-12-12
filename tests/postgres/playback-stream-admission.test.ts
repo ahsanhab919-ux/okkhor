@@ -43,6 +43,7 @@ describe.skipIf(!HAS_POSTGRES)("atomic playback stream admission", () => {
       displayName: "Streaming Member",
       locale: "bn-BD",
       roles: ["learner"],
+      accountKind: "member",
       createdAt: now,
       updatedAt: now,
       passwordUpdatedAt: now,

@@ -11,7 +11,7 @@ import {
   getAuthSigningPrivateKey,
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import type { AccessTokenClaims, RefreshTokenClaims, UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { MemberAccessClaims, RefreshTokenClaims, UserProfile } from "@/src/modules/identity/domain/auth-types";
 
 const ACCESS_TOKEN_CLAIM_TYPE = "access";
 
@@ -22,12 +22,13 @@ const ACCESS_TOKEN_CLAIM_TYPE = "access";
  */
 export async function signAccessToken(user: UserProfile, sessionId: string) {
   const claims = {
+    aud: "member" as const,
     phoneNumber: user.phoneNumber,
     emailVerified: user.emailVerifiedAt !== undefined,
     roles: user.roles,
     sessionId,
     type: ACCESS_TOKEN_CLAIM_TYPE,
-  } satisfies Omit<AccessTokenClaims, "sub">;
+  } satisfies Omit<MemberAccessClaims, "sub">;
 
   if (getAuthSigningAlgorithm() === "EdDSA") {
     const privateKey = await importPKCS8(getAuthSigningPrivateKey(), "EdDSA");
@@ -62,7 +63,7 @@ export async function signRefreshToken(
 }
 
 /** Verifies an access token, accepting the EdDSA signature on both the origin and the edge. */
-export async function verifyAccessToken(token: string): Promise<AccessTokenClaims> {
+export async function verifyAccessToken(token: string): Promise<MemberAccessClaims> {
   try {
     const payload = await verifyAccessTokenPayload(token);
 
@@ -75,6 +76,7 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenClaim
       sessionId: payload.sessionId,
       phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
       emailVerified: payload.emailVerified === true,
+      aud: "member",
       roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
       type: "access",
     };
@@ -160,7 +162,7 @@ export async function verifyAdminTotpToken(token: string): Promise<{ userId: str
  * (hybrid spec §12), an in-flight HS256 token — so rotating the algorithm never invalidates a live
  * session. It is jose-only and imports no Node builtin, so the Edge-runtime middleware can call it.
  */
-export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenClaims> {
+export async function verifyAccessTokenEdge(token: string): Promise<MemberAccessClaims> {
   try {
     const payload = await verifyAccessTokenPayload(token);
 
@@ -173,6 +175,7 @@ export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenC
       sessionId: payload.sessionId,
       phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
       emailVerified: payload.emailVerified === true,
+      aud: "member",
       roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
       type: "access",
     };

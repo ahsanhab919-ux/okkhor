@@ -635,6 +635,7 @@ async function seedMember(
     displayName,
     locale: "bn-BD",
     roles,
+    accountKind: "member",
     createdAt,
     updatedAt: createdAt,
     passwordUpdatedAt: createdAt,

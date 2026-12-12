@@ -18,6 +18,7 @@ function member(overrides: Partial<UserRecord> = {}): UserRecord {
     displayName: "Test Member",
     locale: "bn-BD",
     roles: ["learner"],
+    accountKind: "member",
     createdAt: "2026-12-04T00:00:00.000Z",
     updatedAt: "2026-12-04T00:00:00.000Z",
     passwordUpdatedAt: "2026-12-04T00:00:00.000Z",
@@ -113,6 +114,7 @@ function session(
 ): AuthSessionRecord {
   return {
     familyId: overrides.id,
+    audience: "member",
     refreshTokenHash: "hash",
     createdAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:00:00.000Z",

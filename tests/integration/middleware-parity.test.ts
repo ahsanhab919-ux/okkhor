@@ -87,6 +87,7 @@ describe("edge pipeline parity matrix", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });

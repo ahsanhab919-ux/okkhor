@@ -159,7 +159,7 @@ export const authGateFilter: EdgeFilter = {
         path === "/admin-console" ||
         path.startsWith("/admin-console/");
 
-      if (isAdminArea && !claims.roles.includes("admin")) {
+      if (isAdminArea && !(claims.aud === "member" && claims.roles.includes("admin"))) {
         return redirectToAuth(ctx);
       }
 
