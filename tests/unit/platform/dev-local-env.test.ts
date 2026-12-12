@@ -1,4 +1,12 @@
-import { missingLocalSupabaseEnv, parseStatusEnv } from "../../../scripts/dev-local-env.mjs";
+import { commandShell, missingLocalSupabaseEnv, parseStatusEnv } from "../../../scripts/dev-local-env.mjs";
+
+describe("local command launch", () => {
+  it("uses the shell on Windows so npx and npm resolve to their command shims", () => {
+    expect(commandShell("win32")).toBe(true);
+    expect(commandShell("linux")).toBe(false);
+    expect(commandShell("darwin")).toBe(false);
+  });
+});
 
 describe("local Supabase env", () => {
   it("reads the local API URL and secret key from supabase status", () => {

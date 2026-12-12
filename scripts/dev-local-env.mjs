@@ -34,6 +34,14 @@ export function parseStatusEnv(text) {
   return parsed;
 }
 
+/**
+ * Node does not run `.cmd` shims such as `npx.cmd` unless the shell is enabled.
+ * Windows local start therefore uses the shell. Other platforms keep a direct spawn.
+ */
+export function commandShell(platform = process.platform) {
+  return platform === "win32";
+}
+
 export function missingLocalSupabaseEnv(existing, status) {
   const missing = {};
   const secret = status.SECRET_KEY || status.SERVICE_ROLE_KEY;

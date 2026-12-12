@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { missingLocalSupabaseEnv, parseStatusEnv } from "./dev-local-env.mjs";
+import { commandShell, missingLocalSupabaseEnv, parseStatusEnv } from "./dev-local-env.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envFile = resolve(root, ".env.local");
@@ -27,7 +27,13 @@ function run(command, args, options = {}) {
     stdio: options.stdio ?? "inherit",
     encoding: "utf8",
     env: process.env,
+    shell: commandShell(),
   });
+
+  if (result.error) {
+    console.error(result.error.message);
+    process.exit(1);
+  }
 
   if (result.status !== 0) {
     process.exit(result.status ?? 1);
@@ -76,6 +82,7 @@ function stackIsRunning() {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    shell: commandShell(),
   });
   return result.status === 0;
 }
@@ -96,7 +103,13 @@ const statusResult = spawnSync("npx", ["supabase", "status", "--output", "env"],
   cwd: root,
   encoding: "utf8",
   stdio: ["ignore", "pipe", "pipe"],
+  shell: commandShell(),
 });
+
+if (statusResult.error) {
+  console.error(statusResult.error.message);
+  process.exit(1);
+}
 
 if (statusResult.status !== 0) {
   console.error("Could not read local Supabase status.");
@@ -122,7 +135,7 @@ const child = spawn("npm", ["run", "dev"], {
   cwd: root,
   stdio: "inherit",
   env: process.env,
-  shell: process.platform === "win32",
+  shell: commandShell(),
 });
 
 child.on("exit", (code, signal) => {
