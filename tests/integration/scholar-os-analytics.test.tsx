@@ -88,7 +88,11 @@ async function signInScholar(): Promise<void> {
   });
 
   const episode = await createEpisode(
-    { id: scholar.user.id, roles: scholar.user.roles },
+    {
+      id: scholar.user.id,
+      roles: scholar.user.roles,
+      claims: memberClaims(scholar.user.id, scholar.user.roles),
+    },
     {
       researchItemId: item.id,
       title: "How monsoon sensors exploit quantum entanglement",

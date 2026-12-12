@@ -3,10 +3,16 @@ import { NextRequest } from "next/server";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { getSessionFromAccessToken, provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import type { MediaActor } from "@/src/modules/media/domain/media-types";
 import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
@@ -51,9 +57,9 @@ function episodeContext(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-/** Provisions a staff account and returns both its id (the media owner) and access token. */
+/** Provisions a member account and returns its id, access token, and verified claims. */
 async function provisionStaff(roles: UserRole[], phoneNumber = "01712345678") {
-  return provisionUser({
+  const grant = await provisionUser({
     email: "member-" + phoneNumber + "@example.com",
     phoneNumber,
     displayName: "Episode Staff",
@@ -61,6 +67,40 @@ async function provisionStaff(roles: UserRole[], phoneNumber = "01712345678") {
     locale: "bn-BD",
     roles,
   });
+  const session = await getSessionFromAccessToken(grant.tokens.accessToken);
+
+  return { ...grant, claims: session.claims };
+}
+
+/**
+ * Provisions a *staff* principal (D5: a staff account never authors) and grants it one scope. The
+ * scope is granted after the first mint, so `refreshUserSession` reissues a token whose claims carry
+ * it — the same shape the episode composition root reads from the access-token cookie.
+ */
+async function provisionScopedStaff(scope: StaffScope, phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Episode Admin",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope,
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+  const session = await getSessionFromAccessToken(refreshed.tokens.accessToken);
+
+  return { ...refreshed, claims: session.claims };
 }
 
 /** Uploads a video asset for `actor` through the same verify-then-publish flow the browser drives. */
@@ -129,6 +169,7 @@ describe("episode authoring and review routes", () => {
     resetMediaRepositoryForTesting();
     resetObjectStoreForTesting();
     resetTranscodeJobsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects unauthenticated writes with 401", async () => {
@@ -182,7 +223,7 @@ describe("episode authoring and review routes", () => {
   it("refuses to link a video asset owned by another scholar (403)", async () => {
     const owner = await provisionStaff(["scholar"], "01712345671");
     const other = await provisionStaff(["scholar"], "01712345672");
-    const foreign = await uploadVideoAsset({ id: owner.user.id, roles: owner.user.roles });
+    const foreign = await uploadVideoAsset({ id: owner.user.id, roles: owner.user.roles, claims: owner.claims });
 
     const response = await createEpisodeRoute(
       jsonRequest("POST", publishReadyPayload(foreign.id), other.tokens.accessToken),
@@ -195,7 +236,7 @@ describe("episode authoring and review routes", () => {
 
   it("self-publishes an owner's completed episode and surfaces it in the public catalog", async () => {
     const scholar = await provisionStaff(["scholar"]);
-    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles });
+    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles, claims: scholar.claims });
     const createResponse = await createEpisodeRoute(
       jsonRequest("POST", publishReadyPayload(asset.id), scholar.tokens.accessToken),
     );
@@ -219,7 +260,7 @@ describe("episode authoring and review routes", () => {
 
   it("takes a submitted episode through administrator review and surfaces it in the public catalog", async () => {
     const scholar = await provisionStaff(["scholar"]);
-    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles });
+    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles, claims: scholar.claims });
     const createResponse = await createEpisodeRoute(
       jsonRequest("POST", publishReadyPayload(asset.id), scholar.tokens.accessToken),
     );
@@ -227,7 +268,7 @@ describe("episode authoring and review routes", () => {
 
     expect(created.episode.status).toBe("submitted");
 
-    const adminToken = (await provisionStaff(["admin"], "01712345679")).tokens.accessToken;
+    const adminToken = (await provisionScopedStaff("content-review", "01712345679")).tokens.accessToken;
     const reviewResponse = await reviewRoute(
       jsonRequest("PATCH", { status: "published", updatedAt: created.episode.updatedAt }, adminToken, `${REVIEWS}/${created.episode.id}`),
       episodeContext(created.episode.id),
@@ -252,7 +293,7 @@ describe("episode authoring and review routes", () => {
 
   it("lets the owner unpublish and an administrator take the episode down", async () => {
     const scholar = await provisionStaff(["scholar"]);
-    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles });
+    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles, claims: scholar.claims });
     const created = (await (
       await createEpisodeRoute(jsonRequest("POST", publishReadyPayload(asset.id), scholar.tokens.accessToken))
     ).json()) as EpisodePayload;
@@ -269,7 +310,7 @@ describe("episode authoring and review routes", () => {
     expect(unpublishResponse.status).toBe(200);
     expect(((await unpublishResponse.json()) as EpisodePayload).episode.status).toBe("draft");
 
-    const adminToken = (await provisionStaff(["admin"], "01712345673")).tokens.accessToken;
+    const adminToken = (await provisionScopedStaff("moderation", "01712345673")).tokens.accessToken;
     const takedownResponse = await takedownEpisodeRoute(
       jsonRequest("POST", { reason: "Copyright claim." }, adminToken, `${CATALOG}/${created.episode.id}/takedown`),
       episodeContext(created.episode.id),
@@ -281,7 +322,7 @@ describe("episode authoring and review routes", () => {
 
   it("refuses a scholar the administrator takedown (403)", async () => {
     const scholar = await provisionStaff(["scholar"]);
-    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles });
+    const asset = await uploadVideoAsset({ id: scholar.user.id, roles: scholar.user.roles, claims: scholar.claims });
     const created = (await (
       await createEpisodeRoute(jsonRequest("POST", publishReadyPayload(asset.id), scholar.tokens.accessToken))
     ).json()) as EpisodePayload;
@@ -297,7 +338,7 @@ describe("episode authoring and review routes", () => {
   });
 
   it("returns the review detail to an administrator and 404 for an unknown episode", async () => {
-    const adminToken = (await provisionStaff(["admin"])).tokens.accessToken;
+    const adminToken = (await provisionScopedStaff("content-review", "01712345680")).tokens.accessToken;
 
     const missing = await getReview(
       jsonRequest("GET", undefined, adminToken, `${REVIEWS}/missing`),

@@ -31,6 +31,7 @@ import {
   canPublishFromStatus,
   canReviewEpisode,
   missingPublishRequirements,
+  resolveEpisodeRemovalKind,
 } from "@/src/modules/episodes/domain/episode-state";
 import {
   EPISODE_STATUSES,
@@ -73,18 +74,14 @@ function parseEpisodeSchema<T>(schema: { parse: (value: unknown) => T }, value: 
 }
 
 function assertCanPrepare(actor: EpisodeActor) {
-  if (!canPrepareEpisodes(actor.roles)) {
+  if (!canPrepareEpisodes(actor.claims)) {
     throw new EpisodeError("You do not have permission to prepare episodes.", "EPISODE_FORBIDDEN", 403);
   }
 }
 
 function assertCanReview(actor: EpisodeActor) {
-  if (!canReviewEpisodes(actor)) {
-    throw new EpisodeError(
-      "Reviewing an episode requires the administrator role.",
-      "EPISODE_FORBIDDEN",
-      403,
-    );
+  if (!canReviewEpisodes(actor.claims)) {
+    throw new EpisodeError("You do not have permission to review episodes.", "EPISODE_FORBIDDEN", 403);
   }
 }
 
@@ -311,13 +308,13 @@ export async function getPublishedEpisodeForViewer(
  * sees only the episodes they own, so another scholar's unpublished draft is never visible to them.
  */
 export async function listEpisodes(actor: EpisodeActor): Promise<Episode[]> {
-  if (!canPrepareEpisodes(actor.roles) && !canReviewEpisodes(actor)) {
+  if (!canPrepareEpisodes(actor.claims) && !canReviewEpisodes(actor.claims)) {
     throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
   }
 
   const episodes = await getEpisodeRepository().listEpisodes();
 
-  return actor.roles.includes("admin")
+  return canReviewEpisodes(actor.claims)
     ? episodes
     : episodes.filter((episode) => episode.authorId === actor.id);
 }
@@ -331,13 +328,13 @@ export async function listEpisodesByResearchItemIds(
   actor: EpisodeActor,
   researchItemIds: string[],
 ): Promise<Episode[]> {
-  if (!canPrepareEpisodes(actor.roles) && !canReviewEpisodes(actor)) {
+  if (!canPrepareEpisodes(actor.claims) && !canReviewEpisodes(actor.claims)) {
     throw new EpisodeError("You do not have permission to view the episode workspace.", "EPISODE_FORBIDDEN", 403);
   }
 
   const episodes = await getEpisodeRepository().listEpisodesByResearchItemIds(researchItemIds);
 
-  return actor.roles.includes("admin")
+  return canReviewEpisodes(actor.claims)
     ? episodes
     : episodes.filter((episode) => episode.authorId === actor.id);
 }
@@ -438,7 +435,13 @@ export async function updateEpisode(
   input: UpdateEpisodeInput,
   video?: ResolvedEpisodeVideo,
 ): Promise<Episode> {
-  assertCanPrepare(actor);
+  // A draft is editable by its author (`canPrepareEpisodes`) or by a `content-review` holder — the
+  // same two arms the per-draft scope check below already distinguishes, since `resolveEpisodeScope`
+  // widens the reachable scope to "all" for a reviewer. Using `assertCanPrepare` alone here would
+  // refuse every staff reviewer before the scope check could ever admit them.
+  if (!canPrepareEpisodes(actor.claims) && !canReviewEpisodes(actor.claims)) {
+    throw new EpisodeError("You do not have permission to prepare episodes.", "EPISODE_FORBIDDEN", 403);
+  }
 
   const parsed = parseEpisodeSchema(updateEpisodeSchema, input);
   const repository = getEpisodeRepository();
@@ -533,8 +536,8 @@ export async function publishEpisode(actor: EpisodeActor, id: string): Promise<E
   }
 
   // The "hold for review" gate: an owner whose account holds must clear administrator review rather
-  // than publish directly. An administrator's own publish is never gated.
-  if (!actor.roles.includes("admin") && (await repository.getPublishingPreference(actor.id))) {
+  // than publish directly. A reviewer's own publish is never gated.
+  if (!canReviewEpisodes(actor.claims) && (await repository.getPublishingPreference(actor.id))) {
     throw new EpisodeError(
       "This account's submissions require administrator review before publishing.",
       "EPISODE_FORBIDDEN",
@@ -611,18 +614,18 @@ export async function unpublishEpisode(actor: EpisodeActor, id: string): Promise
 }
 
 /**
- * The administrator takedown: an immediate, permanent removal for copyright, abuse, or any other
- * policy violation. Only an administrator may take an episode down, the terminal `removed` state is
- * never republishable, and the reason is recorded in the audit ledger.
+ * The staff takedown: an immediate, permanent removal for copyright, abuse, or any other policy
+ * violation. Only `moderation` holds this power, the terminal `removed` state is never
+ * republishable, and the reason is recorded in the audit ledger.
  */
 export async function removeEpisode(
   actor: EpisodeActor,
   id: string,
   input: unknown,
 ): Promise<Episode> {
-  if (!canRemoveEpisode(actor)) {
+  if (!canRemoveEpisode(actor.claims)) {
     throw new EpisodeError(
-      "Only an administrator can take down an episode.",
+      "You do not have permission to take an episode down.",
       "EPISODE_FORBIDDEN",
       403,
     );
@@ -654,6 +657,97 @@ export async function removeEpisode(
     updated,
     existing.updatedAt,
     episodeAuditRecord("episode.removed", actor, updated, parsed.reason),
+  );
+
+  if (!written) {
+    throw conflict("The episode was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The creator's own trash (spec §5.4): a scholar takes their own episode out of circulation,
+ * published or not, without a stated reason — the ~30-day window is the safety net, not a
+ * justification. Only the author reaches this path: the scope check resolves every other principal's
+ * identifier to `notFound()`, and a staff principal is refused by `assertCanPrepare` outright, so
+ * neither can trash a scholar's episode.
+ */
+export async function trashEpisode(actor: EpisodeActor, id: string): Promise<Episode> {
+  assertCanPrepare(actor);
+
+  const repository = getEpisodeRepository();
+  const existing = await repository.getEpisodeById(id);
+
+  if (!existing || !isWithinEpisodeScope(resolveEpisodeScope(actor), existing)) {
+    throw notFound();
+  }
+
+  if (existing.status === "removed") {
+    throw conflict("This episode is already in the trash.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: Episode = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: undefined,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.removed", actor, updated),
+  );
+
+  if (!written) {
+    throw conflict("The episode was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * Undoes a creator trash inside the window (spec §5.4). The episode returns to `draft`, never to
+ * `published`, so a restore can never put an episode back in front of viewers without a fresh review
+ * decision — `publishedAt` therefore stays cleared. A staff takedown is *not* restorable
+ * (`resolveEpisodeRemovalKind`), which is what makes it the terminal state §5.1 promises.
+ *
+ * The restore is journalled as `episode.unpublished`: the audit vocabulary is closed in both
+ * `audit-types.ts` and the SQL `CHECK`, and "left the public catalogue" is exactly what happened.
+ */
+export async function restoreEpisode(actor: EpisodeActor, id: string): Promise<Episode> {
+  assertCanPrepare(actor);
+
+  const repository = getEpisodeRepository();
+  const existing = await repository.getEpisodeById(id);
+
+  if (!existing || !isWithinEpisodeScope(resolveEpisodeScope(actor), existing)) {
+    throw notFound();
+  }
+
+  if (existing.status !== "removed" || resolveEpisodeRemovalKind(existing) !== "author_trash") {
+    throw conflict("Only an episode in your own trash can be restored.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: Episode = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    removedAt: undefined,
+    removedBy: undefined,
+    removalReason: undefined,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateEpisodeIfUnchanged(
+    updated,
+    existing.updatedAt,
+    episodeAuditRecord("episode.unpublished", actor, updated),
   );
 
   if (!written) {
@@ -726,7 +820,7 @@ export async function getPublishingPreference(
   actor: EpisodeActor,
   authorId: string,
 ): Promise<PublishingPreference> {
-  if (!actor.roles.includes("admin") && actor.id !== authorId) {
+  if (!canReviewEpisodes(actor.claims) && actor.id !== authorId) {
     throw new EpisodeError(
       "You can only read your own publishing preference.",
       "EPISODE_FORBIDDEN",
@@ -748,9 +842,9 @@ export async function setPublishingPreference(
   authorId: string,
   input: unknown,
 ): Promise<PublishingPreference> {
-  if (!actor.roles.includes("admin")) {
+  if (!canReviewEpisodes(actor.claims)) {
     throw new EpisodeError(
-      "Only an administrator can change a publishing preference.",
+      "You do not have permission to change a publishing preference.",
       "EPISODE_FORBIDDEN",
       403,
     );

@@ -19,11 +19,25 @@ import {
   getMemoryEpisodeRepository,
   resetEpisodeStoreForTesting,
 } from "@/src/modules/episodes/infrastructure/episode-store";
+import type { AccessClaims, MemberRole, UserRole } from "@/src/modules/identity/domain/auth-types";
 
-const EDITOR: EpisodeActor = { id: "editor-1", roles: ["scholar"] };
-const OTHER_EDITOR: EpisodeActor = { id: "editor-2", roles: ["scholar"] };
-const ADMIN: EpisodeActor = { id: "admin-1", roles: ["admin"] };
-const LEARNER: EpisodeActor = { id: "learner-1", roles: ["learner"] };
+function claimsFor(sub: string, roles: UserRole[], scopes: string[] = []): AccessClaims {
+  const memberRoles = roles.filter((role) => role !== "admin" && role !== "super_admin") as MemberRole[];
+  const staffTier = roles.includes("super_admin") ? "owner" : "admin";
+
+  return roles.includes("admin") || roles.includes("super_admin")
+    ? { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" }
+    : { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles: memberRoles, type: "access" };
+}
+
+const EDITOR: EpisodeActor = { id: "editor-1", roles: ["scholar"], claims: claimsFor("editor-1", ["scholar"]) };
+const OTHER_EDITOR: EpisodeActor = { id: "editor-2", roles: ["scholar"], claims: claimsFor("editor-2", ["scholar"]) };
+const ADMIN: EpisodeActor = {
+  id: "admin-1",
+  roles: ["admin"],
+  claims: claimsFor("admin-1", ["admin"], ["content-review", "moderation"]),
+};
+const LEARNER: EpisodeActor = { id: "learner-1", roles: ["learner"], claims: claimsFor("learner-1", ["learner"]) };
 
 function submitReadyEpisode(overrides: Partial<Episode> = {}): Episode {
   return {

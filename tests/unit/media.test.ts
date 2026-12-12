@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import type { AccessClaims, MemberRole, UserRole } from "@/src/modules/identity/domain/auth-types";
 import {
   MAX_MEDIA_BATCH_PAGE_SIZE,
   completeAssetUpload,
@@ -36,8 +37,17 @@ import {
   resetTranscodeJobsStoreForTesting,
 } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
-const admin: MediaActor = { id: "user-admin", roles: ["admin"] };
-const learner: MediaActor = { id: "user-learner", roles: ["learner"] };
+function claimsFor(sub: string, roles: UserRole[], scopes: string[] = []): AccessClaims {
+  const memberRoles = roles.filter((role) => role !== "admin" && role !== "super_admin") as MemberRole[];
+  const staffTier = roles.includes("super_admin") ? "owner" : "admin";
+
+  return roles.includes("admin") || roles.includes("super_admin")
+    ? { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" }
+    : { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles: memberRoles, type: "access" };
+}
+
+const admin: MediaActor = { id: "user-admin", roles: ["admin"], claims: claimsFor("user-admin", ["admin"], ["media-manager"]) };
+const learner: MediaActor = { id: "user-learner", roles: ["learner"], claims: claimsFor("user-learner", ["learner"]) };
 
 function asset(overrides: Partial<MediaAsset>): MediaAsset {
   return {

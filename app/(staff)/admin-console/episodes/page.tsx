@@ -6,6 +6,7 @@ import {
 } from "@/src/modules/episodes/application/episode-service";
 import {
   canPrepareEpisodes,
+  canRemoveEpisode,
   canReviewEpisodes,
 } from "@/src/modules/episodes/domain/episode-authorization";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
@@ -15,6 +16,7 @@ import {
   type AdminStaffPreference,
 } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -51,11 +53,11 @@ function toRow(episode: Episode): AdminEpisodeRow {
 export default async function AdminConsoleEpisodesPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "content-review")) {
     redirect("/auth");
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
 
   const [episodes, papers, members] = await Promise.all([
     listEpisodes(actor),
@@ -63,9 +65,8 @@ export default async function AdminConsoleEpisodesPage() {
     listMembers({ id: viewer.user.id, roles: viewer.user.roles }),
   ]);
 
-  const staff = members
-    .filter((member) => member.roles.includes("scholar") || member.roles.includes("admin"))
-    .slice(0, 100);
+  // Staff are a separate account kind under D5, so a publisher preference exists only for a scholar.
+  const staff = members.filter((member) => member.roles.includes("scholar")).slice(0, 100);
   const preferences: AdminStaffPreference[] = await Promise.all(
     staff.map(async (member) => ({
       id: member.id,
@@ -80,8 +81,9 @@ export default async function AdminConsoleEpisodesPage() {
       initialEpisodes={episodes.map(toRow)}
       papers={papers.items.map((paper) => ({ id: paper.id, title: paper.title }))}
       staff={preferences}
-      canPrepare={canPrepareEpisodes(actor.roles)}
-      isAdmin={canReviewEpisodes(actor)}
+      canPrepare={canPrepareEpisodes(actor.claims)}
+      canReview={canReviewEpisodes(actor.claims)}
+      canRemove={canRemoveEpisode(actor.claims)}
     />
   );
 }

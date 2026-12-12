@@ -1,5 +1,5 @@
 import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The episode lifecycle. `draft` is authored (or `changes_requested` after a review), then
@@ -116,25 +116,25 @@ export type Episode = {
   reviewedAt?: string;
   /** The reviewer's note on the latest decision; moderator-authored, never public. */
   reviewNote?: string;
-  /** When an administrator took the episode down; set exactly when the status is `removed`. */
+  /** When the episode was removed — by its author, or by staff (spec §5.4). */
   removedAt?: string;
-  /** The administrator who took the episode down. */
+  /** Who removed it: the author (`author_trash`) or a staff member (`staff_takedown`). */
   removedBy?: string;
-  /** The administrator's stated reason for the takedown. */
+  /** The staff member's stated reason for a takedown; absent on a creator's own trash. */
   removalReason?: string;
   createdAt: string;
   updatedAt: string;
 };
 
 /**
- * The acting user, passed into the episode use cases as plain data. Publishing is no longer a
- * separate grant: whether an actor may publish a given episode is resolved from the episode's owner
- * (and the administrator role) inside the service, so authorization stays a pure function of the
- * actor and the episode.
+ * The acting user, passed into episode use cases as plain data. `claims` is the authorization source
+ * for every predicate in this module; `roles` is retained only so the actor remains assignable to
+ * media's `MediaActor` at the composition root (`resolveEpisodeVideoOnWrite`).
  */
 export type EpisodeActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The per-author publishing preference: `true` routes that author's submissions through review. */
@@ -249,6 +249,17 @@ export type EpisodeRepository = {
   ): Promise<PublishingPreference>;
   /** The stored preference, or `undefined` when none has been recorded. */
   getPublishingPreferenceRecord(authorId: string): Promise<PublishingPreference | undefined>;
+  /**
+   * The author-removed episodes whose removal predates `cutoff` (an ISO instant) — the purge job's
+   * worklist (spec §5.4). A staff takedown is never listed, however old: it is the permanent record.
+   */
+  listExpiredTrash(cutoff: string): Promise<Episode[]>;
+  /**
+   * Hard-deletes an episode. Unlike the content purge there is no referential guard to apply:
+   * `episode_caption_tracks` and `watch_progress` cascade on delete and `playback_streams` nulls
+   * out, so nothing blocks the row. Returns `false` when the episode was already gone.
+   */
+  purgeEpisode(id: string): Promise<boolean>;
 };
 
 export type EpisodeStore = {

@@ -1,66 +1,60 @@
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import type { Episode, EpisodeActor } from "@/src/modules/episodes/domain/episode-types";
 
 /**
- * `scholar` and `admin` may prepare episodes (save drafts, submit for review). The PRD assigns
- * episode preparation to staff; `learner` may only watch.
+ * A member scholar prepares an episode draft. The audience check is the substance of the D5
+ * decision: a staff principal — owner or admin — never authors an episode, which is what makes
+ * `removedBy === authorId` a reliable way to tell a creator's trash from a staff takedown (spec §5.4).
  */
-const PREPARE_ROLES = ["scholar", "admin"] as const;
-
-/** staff who may author an episode draft. */
-export function canPrepareEpisodes(roles: readonly string[]): boolean {
-  return roles.some((role) => (PREPARE_ROLES as readonly string[]).includes(role));
+export function canPrepareEpisodes(claims: AccessClaims): boolean {
+  return claims.aud === "member" && claims.roles.includes("scholar");
 }
 
 /**
- * Manual review is an administrator's job. With the separate publishing-permission system removed,
- * the review queue and the review decision are reserved for the `admin` role; an episode owner
- * publishes their own episode directly (`canPublishEpisode`) rather than through review.
+ * Reviewing episode drafts — claiming, publishing, or sending back — is the staff power
+ * `content-review` (spec §6.1). The owner holds every scope implicitly (`hasScope`).
  */
-export function canReviewEpisodes(actor: EpisodeActor): boolean {
-  return actor.roles.includes("admin");
+export function canReviewEpisodes(claims: AccessClaims): boolean {
+  return hasScope(claims, "content-review");
 }
 
 /**
- * Whether `actor` may publish `episode`: an administrator may publish any episode; everyone else
- * only the episodes they own. This is the rule that stops one scholar from publishing another
- * scholar's content.
+ * Taking an episode down — the terminal removal that labels it "Removed by Okkhor" — is the staff
+ * power `moderation`, deliberately **not** the same grant as `content-review` (spec §5.4 row 3,
+ * §6.1). Mirrors `canModerateContent` in the content module.
+ */
+export function canRemoveEpisode(claims: AccessClaims): boolean {
+  return hasScope(claims, "moderation");
+}
+
+/**
+ * A `content-review` holder may publish any draft; an author may publish their own. Under D5 the
+ * two arms can never overlap — a staff principal is never an author — which is why they stay
+ * separate branches rather than one test.
  */
 export function canPublishEpisode(actor: EpisodeActor, episode: Episode): boolean {
-  return actor.roles.includes("admin") || (episode.authorId !== undefined && episode.authorId === actor.id);
+  return (
+    canReviewEpisodes(actor.claims) ||
+    (episode.authorId !== undefined && episode.authorId === actor.id)
+  );
 }
 
-/**
- * Whether `actor` may unpublish `episode` — the same owner-or-administrator rule as publishing, so an
- * owner can retract their own episode and an administrator can retract any.
- */
 export function canUnpublishEpisode(actor: EpisodeActor, episode: Episode): boolean {
   return canPublishEpisode(actor, episode);
 }
 
 /**
- * Whether `actor` may take `episode` down. A takedown is the administrator's copyright/abuse/policy
- * power and is never delegated to an episode owner.
+ * Who may modify an episode draft: every draft (a `content-review` holder) or one author's own
+ * drafts. Another author's identifier resolves to not-found rather than forbidden, so existence is
+ * not probeable (spec §5.4, decision D3).
  */
-export function canRemoveEpisode(actor: EpisodeActor): boolean {
-  return actor.roles.includes("admin");
-}
-
-/** Who may modify an episode draft: every draft (admin) or one author's own drafts. */
 export type EpisodeScope = { kind: "all" } | { kind: "author"; authorId: string };
 
-/**
- * The single authorization choke point for draft mutations. An administrator may modify every
- * episode; every other actor may modify only the drafts they own (mirrors the content module's
- * `resolveContentScope`).
- */
 export function resolveEpisodeScope(actor: EpisodeActor): EpisodeScope {
-  return actor.roles.includes("admin") ? { kind: "all" } : { kind: "author", authorId: actor.id };
+  return canReviewEpisodes(actor.claims) ? { kind: "all" } : { kind: "author", authorId: actor.id };
 }
 
-/**
- * Whether `episode` is modifiable under `scope`. An episode with no `authorId` is out of scope for
- * every author scope, so it is editable by an administrator only — it cannot be attributed.
- */
 export function isWithinEpisodeScope(scope: EpisodeScope, episode: Episode): boolean {
   return scope.kind === "all" ? true : episode.authorId === scope.authorId;
 }

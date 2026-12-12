@@ -130,21 +130,24 @@ function captionTracksFrom(row: AdminEpisodeRow) {
  * The Admin Console episode studio (`phase-one-prd.md` "Admin episode editor"). Staff link a source
  * paper, add the owned video asset, captions, and bilingual notes, save a draft, and publish it —
  * directly when their account self-publishes, or through review when an administrator has held their
- * account. An administrator may take any episode down. Every action calls the real `/api/episodes`
- * routes, which enforce the workflow, the ownership boundary, and the publish invariant.
+ * account. A holder of `content-review` may publish any draft; a holder of `moderation` may take any
+ * episode down (spec §5.4, §6.1). Every action calls the real `/api/episodes` routes, which enforce
+ * the workflow, the ownership boundary, and the publish invariant.
  */
 export function AdminEpisodesConsoleScreen({
   initialEpisodes,
   papers,
   staff,
   canPrepare,
-  isAdmin,
+  canReview,
+  canRemove,
 }: {
   initialEpisodes: AdminEpisodeRow[];
   papers: AdminEpisodePaperOption[];
   staff: AdminStaffPreference[];
   canPrepare: boolean;
-  isAdmin: boolean;
+  canReview: boolean;
+  canRemove: boolean;
 }) {
   const { showToast } = useScholarOsChrome();
   const [episodes, setEpisodes] = useState(initialEpisodes);
@@ -407,7 +410,7 @@ export function AdminEpisodesConsoleScreen({
   const editable = draft ? EDITABLE_STATUSES.has(draft.status) : false;
   const reviewable = draft ? REVIEWABLE_STATUSES.has(draft.status) : false;
   const missing = draft ? missingToPublish(draft) : [];
-  const takedownable = isAdmin && draft !== null && draft.status !== "removed";
+  const takedownable = canRemove && draft !== null && draft.status !== "removed";
 
   return (
     <>
@@ -613,7 +616,7 @@ export function AdminEpisodesConsoleScreen({
                   </button>
                 )}
 
-                {reviewable && isAdmin && (
+                {reviewable && canReview && (
                   <>
                     {draft.status === "submitted" && (
                       <button type="button" disabled={busy} onClick={() => void handleReview("under_review")}
@@ -682,7 +685,7 @@ export function AdminEpisodesConsoleScreen({
         </div>
       </div>
 
-      {isAdmin && (
+      {canReview && (
         <section className="mt-6 p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20">
           <h2 className="font-headline font-bold text-base text-on-surface">Review preferences</h2>
           <p className="text-[11px] text-on-surface-variant mt-1">

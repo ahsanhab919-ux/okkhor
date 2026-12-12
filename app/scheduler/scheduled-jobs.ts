@@ -3,6 +3,7 @@ import { deliverWeeklyRoundups } from "@/app/api/notifications/roundup-producers
 
 import type { RecurringJob } from "./recurring-job-runner";
 import { createContentTrashPurgeRecurringJob } from "./content-trash-purge-runner";
+import { createEpisodeTrashPurgeRecurringJob } from "./episode-trash-purge-runner";
 import { createQoeRollupRecurringJob } from "./qoe-rollup-runner";
 import { createTranscodeRecurringJob } from "./transcode-runner";
 
@@ -45,4 +46,6 @@ export const scheduledJobs: RecurringJob[] = [
   createQoeRollupRecurringJob(),
   // The creator-trash purge (`§5.4`): delete the author's own removals once the window has elapsed.
   createContentTrashPurgeRecurringJob(),
+  // The episode creator-trash purge (`§5.4`): delete the author's own removals once the window has elapsed.
+  createEpisodeTrashPurgeRecurringJob(),
 ];

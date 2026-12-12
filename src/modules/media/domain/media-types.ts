@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The kind of binary asset, derived from its content type when the batch is created and editable
@@ -80,6 +80,7 @@ export type MediaBatchDetail = {
 export type MediaActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** A file the operator wants to ingest. Only its declared metadata is sent; the bytes go direct to storage. */

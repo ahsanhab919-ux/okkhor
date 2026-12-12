@@ -32,9 +32,9 @@ function memberClaims(sub: string): AccessClaims {
 }
 
 /**
- * A staff principal. It keeps the `admin` role so media's not-yet-scoped `canManageMedia` still
- * admits it (the PDF gate below runs before Task 14 converts media), but its content authority rides
- * on the scopes: `content-review` for review/unpublish and `moderation` for the take-down (D5).
+ * A staff principal. Its authority rides entirely on the scopes (D5): `content-review` for
+ * review/unpublish, `moderation` for the take-down, and `media-manager` so the PDF ownership gate
+ * still admits it when it resolves another scholar's asset.
  */
 function adminClaims(sub: string): AccessClaims {
   return {
@@ -43,7 +43,7 @@ function adminClaims(sub: string): AccessClaims {
     emailVerified: true,
     aud: "staff",
     staffTier: "admin",
-    scopes: ["content-review", "moderation"],
+    scopes: ["content-review", "moderation", "media-manager"],
     type: "access",
   };
 }
@@ -64,8 +64,8 @@ const ADMIN: ContentAuthor = {
   claims: adminClaims("admin-1"),
 };
 
-const scholarActor: MediaActor = { id: SCHOLAR.id, roles: ["scholar"] };
-const otherActor: MediaActor = { id: OTHER_SCHOLAR.id, roles: ["scholar"] };
+const scholarActor: MediaActor = { id: SCHOLAR.id, roles: ["scholar"], claims: SCHOLAR.claims };
+const otherActor: MediaActor = { id: OTHER_SCHOLAR.id, roles: ["scholar"], claims: OTHER_SCHOLAR.claims };
 
 /** Creates a batch, simulates the direct-to-storage upload, and marks the asset `uploaded`. */
 async function uploadAsset(

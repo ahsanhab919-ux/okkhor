@@ -45,3 +45,24 @@ export function missingPublishRequirements(
 
   return missing;
 }
+
+/**
+ * Which authority removed an episode (spec §5.4). `author_trash` is the creator's own ~30-day
+ * window; `staff_takedown` is the permanent, unrecoverable removal of §5.1.
+ */
+export type EpisodeRemovalKind = "author_trash" | "staff_takedown";
+
+/**
+ * Derives the removal kind instead of storing it. Staff never author an episode (D5), so `removedBy`
+ * names the creator exactly when the creator trashed their own episode — which keeps the purge query
+ * and the restore guard reading one expression.
+ */
+export function resolveEpisodeRemovalKind(
+  episode: Pick<Episode, "removedBy" | "authorId">,
+): EpisodeRemovalKind | undefined {
+  if (!episode.removedBy) {
+    return undefined;
+  }
+
+  return episode.removedBy === episode.authorId ? "author_trash" : "staff_takedown";
+}

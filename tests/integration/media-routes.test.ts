@@ -1,9 +1,15 @@
 import { NextRequest } from "next/server";
 
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { getMemoryObjectStore, resetMemoryObjectStoreForTesting } from "@/src/modules/media/infrastructure/memory-object-store";
 import { resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructure/media-repository";
 
@@ -56,6 +62,36 @@ async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
   return result.tokens.accessToken;
 }
 
+/**
+ * A staff principal holding `scope` (spec §6.1). `provisionUser` mints the token before any grant
+ * row exists, so the session is re-minted through `refreshUserSession` for the claim to carry the
+ * scope that the media guards now read (`canManageMedia`).
+ */
+async function staffTokenWithScope(scope: StaffScope, phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Ingestion Operator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope,
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return refreshed.tokens.accessToken;
+}
+
 /** Creates a one-file batch through the route and returns its payload. */
 async function createBatch(token: string, filename = "clip.mp4") {
   const response = await createBatchRoute(
@@ -68,6 +104,7 @@ async function createBatch(token: string, filename = "clip.mp4") {
 describe("media routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetMediaRepositoryForTesting();
     resetMemoryObjectStoreForTesting();
   });
@@ -92,7 +129,7 @@ describe("media routes", () => {
   });
 
   it("creates a batch and issues a presigned ticket per file", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const response = await createBatchRoute(
       jsonRequest(
         "POST",
@@ -116,7 +153,7 @@ describe("media routes", () => {
   });
 
   it("rejects an invalid payload with 400", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const response = await createBatchRoute(jsonRequest("POST", { files: [] }, token));
     const payload = (await response.json()) as ErrorPayload;
 
@@ -125,7 +162,7 @@ describe("media routes", () => {
   });
 
   it("lists and reads a batch by id, and returns 404 for an unknown batch", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const created = await createBatch(token);
 
     const listResponse = await listBatchesRoute(jsonRequest("GET", undefined, token));
@@ -152,7 +189,7 @@ describe("media routes", () => {
   });
 
   it("caps the batch register at the requested page size", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     await createBatch(token, "a.mp4");
     await createBatch(token, "b.mp4");
     await createBatch(token, "c.mp4");
@@ -165,7 +202,7 @@ describe("media routes", () => {
   });
 
   it("verifies an upload, edits its mapping, and re-issues its ticket", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const created = await createBatch(token);
     const target = created.assets[0];
 
@@ -198,7 +235,7 @@ describe("media routes", () => {
   });
 
   it("reports 404 when an asset's object is missing from storage", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const created = await createBatch(token);
 
     const response = await completeAssetRoute(
@@ -212,7 +249,7 @@ describe("media routes", () => {
   });
 
   it("refuses to publish until uploads finish, then publishes the batch", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const created = await createBatch(token);
 
     const incompleteResponse = await decideBatchRoute(
@@ -241,7 +278,7 @@ describe("media routes", () => {
   });
 
   it("requires an updatedAt and a known status on the lifecycle decision", async () => {
-    const token = await accessTokenFor(["admin"]);
+    const token = await staffTokenWithScope("media-manager", "01712345678");
     const created = await createBatch(token);
 
     const missingUpdatedAt = await decideBatchRoute(

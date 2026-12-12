@@ -141,7 +141,11 @@ async function seedDraftEpisode(): Promise<void> {
   );
 
   await createEpisode(
-    { id: reviewer.user.id, roles: reviewer.user.roles },
+    {
+      id: author.user.id,
+      roles: author.user.roles,
+      claims: memberClaims(author.user.id, author.user.roles),
+    },
     {
       researchItemId: paper.id,
       title: "Why did the deep Atlantic circulation weaken 115,000 years ago?",
@@ -179,7 +183,7 @@ describe("admin episode studio page", () => {
     await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
   });
 
-  it("lists the editorial workspace and offers the paper for a new draft", async () => {
+  it("lists the editorial workspace for a staff reviewer, without an authoring affordance", async () => {
     await seedDraftEpisode();
 
     await renderServer(AdminConsoleLayout({ children: <AdminConsoleEpisodesPage /> }));
@@ -189,7 +193,8 @@ describe("admin episode studio page", () => {
       screen.getByText("Why did the deep Atlantic circulation weaken 115,000 years ago?"),
     ).toBeInTheDocument();
     expect(screen.getByText("draft")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /New episode draft/i })).toBeInTheDocument();
+    // D5: staff never author, so a staff reviewer is offered no create-draft button (spec §5.1).
+    expect(screen.queryByRole("button", { name: /New episode draft/i })).not.toBeInTheDocument();
     expect(
       screen.getByText(/Abrupt weakening of deep Atlantic circulation at the last glacial inception/i),
     ).toBeInTheDocument();

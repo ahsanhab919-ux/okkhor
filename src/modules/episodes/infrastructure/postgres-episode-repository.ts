@@ -451,6 +451,27 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
 
       return result.rows[0] ? mapPreferenceRow(result.rows[0]) : undefined;
     },
+    async listExpiredTrash(cutoff) {
+      const result = await pool.query<PostgresEpisodeRow>(
+        `
+          SELECT * FROM episodes
+          WHERE status = 'removed'
+            AND removed_by = author_id
+            AND removed_at <= $1::timestamptz
+          ORDER BY removed_at ASC, id ASC
+          LIMIT $2
+        `,
+        [cutoff, EPISODE_LIST_LIMIT],
+      );
+      const captions = await loadCaptions(result.rows.map((row) => row.id));
+
+      return result.rows.map((row) => mapEpisodeRow(row, captions.get(row.id) ?? []));
+    },
+    async purgeEpisode(id) {
+      const result = await pool.query("DELETE FROM episodes WHERE id = $1", [id]);
+
+      return (result.rowCount ?? 0) > 0;
+    },
   };
 }
 

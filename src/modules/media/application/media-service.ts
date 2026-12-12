@@ -49,25 +49,25 @@ function parseMediaSchema<T>(schema: { parse: (value: unknown) => T }, value: un
 }
 
 function assertCanManage(actor: MediaActor) {
-  if (!canManageMedia(actor.roles)) {
-    throw new MediaError("Only administrators can manage media ingestion.", "MEDIA_FORBIDDEN", 403);
+  if (!canManageMedia(actor.claims)) {
+    throw new MediaError("You do not have permission to manage media ingestion.", "MEDIA_FORBIDDEN", 403);
   }
 }
 
-/** A scholar or admin may open their own batch (`Creator Studio` native upload). */
+/** A scholar or media-manager may open their own batch (`Creator Studio` native upload). */
 function assertCanUpload(actor: MediaActor) {
-  if (!canUploadMedia(actor.roles)) {
-    throw new MediaError("Only scholars and administrators can upload media.", "MEDIA_FORBIDDEN", 403);
+  if (!canUploadMedia(actor.claims)) {
+    throw new MediaError("You do not have permission to upload media.", "MEDIA_FORBIDDEN", 403);
   }
 }
 
 /**
- * Resolves authorization for a batch-scoped write. An administrator reaches any batch; everyone
+ * Resolves authorization for a batch-scoped write. A media-manager reaches any batch; everyone
  * else only reaches the batches they own, so a scholar can drive their own uploads but never touch
  * another author's media.
  */
 function assertCanWriteBatch(actor: MediaActor, batch: MediaBatch) {
-  if (canManageMedia(actor.roles) || batch.ownerId === actor.id) {
+  if (canManageMedia(actor.claims) || batch.ownerId === actor.id) {
     return;
   }
 

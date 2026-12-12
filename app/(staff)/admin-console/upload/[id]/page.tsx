@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
@@ -30,12 +31,15 @@ export async function generateMetadata({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "media-manager")) {
     return { title: "Admin Console · Okkhor" };
   }
 
   try {
-    const detail = await loadBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    const detail = await loadBatchDetail(
+      { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
+      id,
+    );
     return { title: `${detail.batch.label} · Admin Console` };
   } catch {
     return { title: "Admin Console · Okkhor" };
@@ -53,11 +57,14 @@ export default async function AdminConsoleUploadDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "media-manager")) {
     redirect("/auth");
   }
 
-  const detail = await loadBatchDetail({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
+  const detail = await loadBatchDetail(
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
+    id,
+  ).catch(
     (error: unknown) => {
       if (error instanceof MediaError && error.code === "MEDIA_BATCH_NOT_FOUND") {
         notFound();

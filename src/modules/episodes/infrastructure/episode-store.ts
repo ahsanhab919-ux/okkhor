@@ -1,4 +1,5 @@
 import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
+import { resolveEpisodeRemovalKind } from "@/src/modules/episodes/domain/episode-state";
 import type {
   Episode,
   EpisodeCursor,
@@ -145,6 +146,21 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
     },
     async getPublishingPreferenceRecord(authorId) {
       return getEpisodeStore().publishingPreferences.get(authorId);
+    },
+    async listExpiredTrash(cutoff) {
+      return Array.from(getEpisodeStore().episodes.values())
+        .filter(
+          (episode) =>
+            episode.status === "removed" &&
+            resolveEpisodeRemovalKind(episode) === "author_trash" &&
+            (episode.removedAt ?? "") <= cutoff,
+        )
+        .sort((left, right) => (left.removedAt ?? "").localeCompare(right.removedAt ?? ""));
+    },
+    async purgeEpisode(id) {
+      // Nothing references `episodes` in a blocking way: the caption tracks and watch progress
+      // cascade, and playback streams null out — so unlike the content purge there is no guard.
+      return getEpisodeStore().episodes.delete(id);
     },
   };
 }

@@ -136,7 +136,19 @@ describe("Phase 0 security & DB hardening regressions", () => {
   });
 
   it("blocks active XSS MIME types, dot-segment keys, and oversized R2 uploads on completion", async () => {
-    const admin = { id: "admin-1", roles: ["admin" as const] };
+    const admin = {
+      id: "admin-1",
+      roles: ["admin" as const],
+      claims: {
+        sub: "admin-1",
+        sessionId: "session-admin-1",
+        aud: "staff" as const,
+        staffTier: "admin" as const,
+        scopes: ["media-manager"],
+        emailVerified: true,
+        type: "access" as const,
+      },
+    };
 
     expect(buildObjectKey("b1", "a1", "..")).toBe("media/b1/a1/file");
     expect(buildObjectKey("b1", "a1", ".")).toBe("media/b1/a1/file");
