@@ -13,6 +13,7 @@ export const identityMessages = {
   "identity.auth.footerTerms": "Terms of Service",
   "identity.auth.footerHelp": "Help Center",
   "identity.auth.landingLink": "Landing Page",
+  "identity.auth.metaTitle": "Sign In | Okkhor",
   "identity.auth.federatedNote": "Okkhor Federated Authentication • End-to-End Archival Integrity",
   "identity.auth.signInTitle": "Sign In to Okkhor",
   "identity.auth.signInLead":

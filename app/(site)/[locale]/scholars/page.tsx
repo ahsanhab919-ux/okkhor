@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
+import { t } from "@/src/modules/experience/i18n";
 import {
   ScholarsDirectoryScreen,
   type ScholarDirectoryCard,
@@ -25,8 +26,8 @@ export async function generateMetadata({
   return buildPageMetadata({
     locale,
     path: "/scholars",
-    title: "Scholars & Experts Directory · Okkhor",
-    description: "Explore verified researchers and editorial fellows publishing on Okkhor.",
+    title: t(locale, "marketing.scholars.metaTitle"),
+    description: t(locale, "marketing.scholars.metaDescription"),
   });
 }
 

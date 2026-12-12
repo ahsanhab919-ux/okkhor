@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { t } from "@/src/modules/experience/i18n";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";
@@ -19,8 +20,8 @@ export async function generateMetadata({
   return buildPageMetadata({
     locale,
     path: "/learning",
-    title: "Learning Path · Okkhor",
-    description: "Follow the published class-level syllabus, from Class 6 through HSC.",
+    title: t(locale, "marketing.learning.metaTitle"),
+    description: t(locale, "marketing.learning.metaDescription"),
   });
 }
 

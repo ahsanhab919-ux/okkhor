@@ -27,6 +27,14 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 /**
+ * The request header the edge forwards so a locale-less surface can render in the requested
+ * language (`frontend-audit` Q2). The public surface reads its locale from the path, but the global
+ * not-found boundary (`app/global-not-found.tsx`) sits outside `[locale]` and cannot; the edge
+ * (`requestContextFilter`) sets this from the path it already parsed, and the boundary reads it.
+ */
+export const LOCALE_REQUEST_HEADER = "x-ok-locale";
+
+/**
  * The text direction per locale (`frontend-audit` F11). Both supported locales are LTR, but the
  * direction is declared explicitly on the root `<html>` rather than left to the user-agent default,
  * so a future RTL locale — or embedded RTL content — becomes a data change here, not a markup change.

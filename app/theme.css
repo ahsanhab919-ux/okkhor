@@ -170,6 +170,17 @@
 }
 
 .material-symbols-outlined {
+  /* Reserve the square icon box (`frontend-audit` Q6). A Material Symbols glyph is one em wide, but
+     until the icon font loads the span renders its ligature *name* — `arrow_forward`, `play_arrow` —
+     in the body font at the same size, roughly ten times wider. That widened the landing hero's
+     `flex-wrap` CTA row, which then collapsed when the font arrived, producing the desktop CLS. A
+     fixed `1em` box with the over-wide fallback clipped keeps the box identical before and after the
+     swap, so the row never reflows. `display` is declared here as well because the element must be a
+     box (not an inline span) for `width`/`overflow` to apply before the icon stylesheet itself loads. */
+  display: inline-block;
+  width: 1em;
+  white-space: nowrap;
+  overflow: clip;
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
   user-select: none;
 }

@@ -46,6 +46,14 @@ export const marketingMessages = {
   "marketing.learning.filterAria": "Filter the learning path by class level",
   "marketing.learning.allLevels": "All Levels",
   "marketing.learning.empty": "No published units yet.",
+  "marketing.learning.metaTitle": "Learning Path · Okkhor",
+  "marketing.learning.metaDescription":
+    "Follow the published class-level syllabus, from Class 6 through HSC.",
+
+  // Scholars directory (`app/scholars/page.tsx`).
+  "marketing.scholars.metaTitle": "Scholars & Experts Directory · Okkhor",
+  "marketing.scholars.metaDescription":
+    "Explore verified researchers and editorial fellows publishing on Okkhor.",
 
   // Topics (`app/topics/page.tsx`).
   "marketing.topics.eyebrow": "Discovery",
@@ -62,6 +70,8 @@ export const marketingMessages = {
   "marketing.topics.threadsCount": "{count} threads",
   "marketing.topics.signIn": "Sign in",
   "marketing.topics.signInSuffix": "to browse community categories.",
+  "marketing.topics.metaTitle": "Topics | Okkhor",
+  "marketing.topics.metaDescription": "Browse research by tag and community discussions by category.",
 
   // Tag browse (`app/tags/[tag]/page.tsx`).
   "marketing.tags.eyebrow": "Research Topic",

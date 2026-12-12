@@ -47,6 +47,14 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.learning.filterAria": "শ্রেণি অনুযায়ী শেখার পথ ফিল্টার করুন",
   "marketing.learning.allLevels": "সব শ্রেণি",
   "marketing.learning.empty": "এখনো কোনো প্রকাশিত ইউনিট নেই।",
+  "marketing.learning.metaTitle": "শেখার পথ · অক্ষর",
+  "marketing.learning.metaDescription":
+    "প্রকাশিত শ্রেণি-ভিত্তিক সিলেবাস অনুসরণ করুন — ষষ্ঠ শ্রেণি থেকে এইচএসসি পর্যন্ত।",
+
+  // Scholars directory (`app/scholars/page.tsx`).
+  "marketing.scholars.metaTitle": "পণ্ডিত ও বিশেষজ্ঞ তালিকা · অক্ষর",
+  "marketing.scholars.metaDescription":
+    "অক্ষরে প্রকাশ করা যাচাইকৃত গবেষক ও সম্পাদকীয় ফেলোদের ঘুরে দেখুন।",
 
   // Topics (`app/topics/page.tsx`).
   "marketing.topics.eyebrow": "আবিষ্কার",
@@ -63,6 +71,8 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.topics.threadsCount": "{count}টি থ্রেড",
   "marketing.topics.signIn": "সাইন ইন করুন",
   "marketing.topics.signInSuffix": "সম্প্রদায়ের বিভাগগুলো ব্রাউজ করতে।",
+  "marketing.topics.metaTitle": "বিষয়সমূহ | অক্ষর",
+  "marketing.topics.metaDescription": "ট্যাগ অনুযায়ী গবেষণা এবং বিভাগ অনুযায়ী সম্প্রদায় আলোচনা ব্রাউজ করুন।",
 
   // Tag browse (`app/tags/[tag]/page.tsx`).
   "marketing.tags.eyebrow": "গবেষণা বিষয়",

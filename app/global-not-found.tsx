@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import {
   CONTEXT7_ASK_META_NAME,
   CONTEXT7_ASK_SITE_KEY,
 } from "@/src/modules/platform/domain/context7-ask";
+import {
+  DEFAULT_LOCALE,
+  isLocale,
+  LOCALE_REQUEST_HEADER,
+} from "@/src/modules/platform/domain/locale";
 import { CONTEXT7_ASK_HIDDEN_STYLE, Context7AskNote } from "@/src/shared/context7-ask-note";
 
 /**
@@ -13,11 +19,14 @@ import { CONTEXT7_ASK_HIDDEN_STYLE, Context7AskNote } from "@/src/shared/context
  * without it the build has no root layout for `/_not-found` and fails.
  *
  * Next bypasses the app's normal rendering for this document, so it imports no app-local Tailwind
- * pipeline and no i18n catalog — only the import-free Context7 constants. It also resolves no
- * request locale (it sits outside `[locale]`), which is why the copy is English and `lang` is the
- * default locale (`2026-12-09-locale-in-url-phase-1.md` §Step 3). The document title comes from the
- * exported `metadata` rather than from markup, and the body is a `<main>` landmark, so the boundary
- * carries both an accessible name and a landmark like every other surface (`frontend-audit` F3).
+ * pipeline and no i18n catalog — only the import-free Context7 constants. It sits outside
+ * `[locale]` and so resolves no path locale; the active locale arrives on the forwarded request
+ * header the edge sets (`requestContextFilter`, `LOCALE_REQUEST_HEADER`), which keeps the copy
+ * English but makes `lang` correct for a `/bn/*` miss (`frontend-audit` Q2). The document title is
+ * emitted from markup — Next does not apply the exported `metadata` to this boundary, which is why
+ * the served document previously carried no `<title>` — and the body is a `<main>` landmark, so the
+ * boundary carries both an accessible name and a landmark like every other surface (`frontend-audit`
+ * F3).
  */
 export const metadata: Metadata = {
   title: "Page not found · Okkhor",
@@ -26,9 +35,16 @@ export const metadata: Metadata = {
   other: { [CONTEXT7_ASK_META_NAME]: CONTEXT7_ASK_SITE_KEY },
 };
 
-export default function GlobalNotFound() {
+export default async function GlobalNotFound() {
+  const requestedLocale = (await headers()).get(LOCALE_REQUEST_HEADER);
+  const locale = isLocale(requestedLocale) ? requestedLocale : DEFAULT_LOCALE;
+
   return (
-    <html lang="en">
+    <html lang={locale}>
+      <head>
+        {/* The exported `metadata` is not applied to this boundary, so the title is emitted here. */}
+        <title>Page not found · Okkhor</title>
+      </head>
       <body
         style={{
           margin: 0,

@@ -21,8 +21,8 @@ export async function generateMetadata({
   return buildPageMetadata({
     locale,
     path: "/topics",
-    title: "Topics | Okkhor",
-    description: "Browse research by tag and community discussions by category.",
+    title: t(locale, "marketing.topics.metaTitle"),
+    description: t(locale, "marketing.topics.metaDescription"),
   });
 }
 
