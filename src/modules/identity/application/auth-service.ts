@@ -225,7 +225,7 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   const repository = getAuthRepository();
   const sessionId = randomUUID();
   const now = new Date().toISOString();
-  const accessToken = await signAccessToken(sanitizeUser(user), sessionId);
+  const accessToken = await signAccessToken(sanitizeUser(user), sessionId, "member");
   const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId);
   const accessExpiresAt = toIsoDate(ACCESS_TOKEN_MAX_AGE_SECONDS);
   const refreshExpiresAt = toIsoDate(REFRESH_TOKEN_MAX_AGE_SECONDS);

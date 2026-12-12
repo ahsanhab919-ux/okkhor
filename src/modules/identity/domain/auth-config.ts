@@ -45,6 +45,24 @@ export const ADMIN_TOTP_MAX_FAILED_ATTEMPTS = 5;
 /** How many single-use recovery codes enrolment mints (decision C6). */
 export const ADMIN_RECOVERY_CODE_COUNT = 10;
 
+/**
+ * The owner cookie class (spec §4.3). Distinct names, not a distinct path, so a member and an owner
+ * session can never be swapped by rewriting a `Path`. The refresh and the second-factor handle stay
+ * narrowed to `/api/auth`; the access cookie is scoped `/` because the page components read it — the
+ * same split `setAuthCookies` uses, and the reason spec §4.3's "both `/api/auth`" is applied to the
+ * refresh and TOTP handles only.
+ */
+export const OWNER_ACCESS_TOKEN_COOKIE = "okkhor_owner_access";
+export const OWNER_REFRESH_TOKEN_COOKIE = "okkhor_owner_refresh";
+export const OWNER_TOTP_TOKEN_COOKIE = "okkhor_owner_totp";
+
+/** The owner's shorter lifetimes (spec §4.4), versus 900 / 604800 for members and admins. */
+export const OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS = readPositiveInt("AUTH_OWNER_ACCESS_TTL_SECONDS", 600);
+export const OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS = readPositiveInt("AUTH_OWNER_REFRESH_TTL_SECONDS", 43200);
+
+/** Concurrent owner sessions (spec §4.4): two, versus five for an admin and ten for a member. */
+export const MAX_ACTIVE_SESSIONS_OWNER = readPositiveInt("AUTH_MAX_ACTIVE_SESSIONS_OWNER", 2);
+
 function readPositiveInt(name: string, fallback: number): number {
   const parsed = Number.parseInt(process.env[name] ?? "", 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;

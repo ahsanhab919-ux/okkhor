@@ -36,7 +36,7 @@ describe("EdDSA access tokens", () => {
   it("signs the access token with the EdDSA algorithm when configured", async () => {
     await stubEdDsaKeys();
 
-    const token = await signAccessToken(makeUser(), "session-1");
+    const token = await signAccessToken(makeUser(), "session-1", "member");
     const [encodedHeader] = token.split(".");
     const header = JSON.parse(Buffer.from(encodedHeader, "base64url").toString());
 
@@ -46,7 +46,7 @@ describe("EdDSA access tokens", () => {
   it("round-trips through the origin verifier", async () => {
     await stubEdDsaKeys();
 
-    const token = await signAccessToken(makeUser(), "session-1");
+    const token = await signAccessToken(makeUser(), "session-1", "member");
 
     await expect(verifyAccessToken(token)).resolves.toMatchObject({
       sub: "user-1",
@@ -58,7 +58,7 @@ describe("EdDSA access tokens", () => {
   it("round-trips through the edge verifier", async () => {
     await stubEdDsaKeys();
 
-    const token = await signAccessToken(makeUser(), "session-1");
+    const token = await signAccessToken(makeUser(), "session-1", "member");
 
     await expect(verifyAccessTokenEdge(token)).resolves.toMatchObject({
       sub: "user-1",
@@ -69,7 +69,7 @@ describe("EdDSA access tokens", () => {
 
   it("still signs and verifies HS256 when EdDSA is not configured", async () => {
     vi.stubEnv("AUTH_JWT_ALG", "");
-    const token = await signAccessToken(makeUser(), "session-1");
+    const token = await signAccessToken(makeUser(), "session-1", "member");
     const [encodedHeader] = token.split(".");
     const header = JSON.parse(Buffer.from(encodedHeader, "base64url").toString());
 
@@ -81,7 +81,7 @@ describe("EdDSA access tokens", () => {
   it("rejects a token whose signature is tampered with", async () => {
     await stubEdDsaKeys();
 
-    const token = await signAccessToken(makeUser(), "session-1");
+    const token = await signAccessToken(makeUser(), "session-1", "member");
     const [header, payload] = token.split(".");
     const forged = `${header}.${payload}.AAAAtampered`;
 

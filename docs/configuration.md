@@ -124,7 +124,23 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - honored only when `NODE_ENV` is not `production` (`isAdminTotpBypassEnabled`); production ignores it entirely, so a leaked local env file can never weaken a deployed instance
 - truthy values: `1`, `true`, `yes`, `on` (case-insensitive); anything else — or unset — keeps the mandatory factor
 - when it fires, the sign-in is audited as `totp_bypass` (after `password_ok`) so the trail records that no code was requested
+- the flag **never** applies to the owner: an owner sign-in always requires the second factor, whatever this is set to
 - the shared Doppler `dev` config sets it to `true`; `stg`/`prd` leave it blank
+
+### `AUTH_OWNER_ACCESS_TTL_SECONDS`
+
+- the owner's access-token lifetime in seconds (`OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS`); default `600`
+- members and admins stay on the fixed 900-second `ACCESS_TOKEN_MAX_AGE_SECONDS`
+
+### `AUTH_OWNER_REFRESH_TTL_SECONDS`
+
+- the owner's refresh-token lifetime in seconds (`OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS`); default `43200`
+- members and admins stay on the fixed 604800-second `REFRESH_TOKEN_MAX_AGE_SECONDS`
+
+### `AUTH_MAX_ACTIVE_SESSIONS_OWNER`
+
+- the number of concurrent session families an owner may hold (`MAX_ACTIVE_SESSIONS_OWNER`); default `2`
+- `AUTH_MAX_ACTIVE_SESSIONS_ADMIN` stays `5` and the member `AUTH_MAX_ACTIVE_SESSIONS` stays `10`
 
 ### `AUTH_STORAGE_DRIVER`
 
@@ -513,6 +529,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 - supported values: `auto`, `log`, `sms`, `email`, `sms+email`
 - selects the notification channels the application delivers through (password reset in `identity`, and moderation/report outcomes in `notifications`)
 - `log` forces the dev/test channel, which records the message and never makes a network call
+- locally (`auto` with no gateway configured) this is where verification and sign-in codes go: they are printed to the dev-server output as `[notification:log] <recipient> :: <message>` (e.g. `… :: Your Okkhor sign-in code is 081569.`). Read them there — they are **not** delivered to Mailpit. Mailpit (`64324`) captures only the emails the Supabase Auth sidecar (GoTrue) sends, never the application's notification layer.
 - `sms` / `email` / `sms+email` force that exact set and require the matching `NOTIFICATION_*_WEBHOOK_URL`
 - `auto` (the default) resolves to `log` when `NODE_ENV=test`, and otherwise to every channel whose gateway URL is configured (`sms`, `email`, or both); outside production with nothing configured it falls back to `log`, and in production with nothing configured it resolves to no channels (a send fails and is swallowed into the neutral response — see [api-contracts.md](architecture/api-contracts.md) §4.6)
 - the selector mirrors `AI_SUMMARY_DRIVER` ([data-models.md](architecture/data-models.md) §5.11)
