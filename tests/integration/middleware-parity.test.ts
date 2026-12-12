@@ -19,6 +19,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
       sessionId: "sess-1",
       phoneNumber: "+8801712345678",
       emailVerified: true,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     })),

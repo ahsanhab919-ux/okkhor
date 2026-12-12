@@ -1,14 +1,16 @@
 // src/modules/gateway/filters/auth-gate-filter.ts
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
+import type { AccessClaims, AccountKind } from "@/src/modules/identity/domain/auth-types";
 import { LOCALE_COOKIE } from "@/src/modules/platform/domain/locale";
 import { parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 import type { EdgeContext, EdgeOutcome } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
 
 /**
- * The sections behind the access-token → email-verified → admin gates (SP4 §6.1, D-9). Moved verbatim
- * from middleware.ts (L19–36).
+ * The sections behind the access-token → email-verified → audience gates (SP4 §6.1, D-9). Moved
+ * verbatim from middleware.ts (L19–36); `/owner` joins the list with the owner console — it was never
+ * a member path (spec §4.2, §4.5).
  */
 const PROTECTED_PATH_PREFIXES = [
   "/home",
@@ -21,6 +23,7 @@ const PROTECTED_PATH_PREFIXES = [
   "/studio",
   "/admin",
   "/admin-console",
+  "/owner",
   "/library",
   "/notifications",
   "/profile",
@@ -28,6 +31,13 @@ const PROTECTED_PATH_PREFIXES = [
   "/feedback",
   "/scholar-os",
 ];
+
+/** The two staff areas. They differ only in tier, so one list carries both. */
+const STAFF_AREA_PREFIXES = ["/admin", "/admin-console"];
+
+const MEMBER_HOME = "/home";
+const ADMIN_HOME = "/admin-console";
+const OWNER_HOME = "/owner";
 
 /** Drops a leading locale segment, so `/en/home` and `/home` gate identically. */
 function stripLocale(pathname: string): string {
@@ -127,7 +137,60 @@ function respondWithRedirect(url: URL, setCookie?: string): EdgeOutcome {
   };
 }
 
-/** The access-token → email-verified → admin gate for document routes (middleware.ts L178–232). */
+/**
+ * The audience a protected path requires (spec §4.2). Three areas, in this precedence: the owner
+ * console (staff, and `staffTier:"owner"`), the two staff areas (staff), and everything else — the
+ * member surface. `/scholar-os` and `/scholar-verify` sit in that last group deliberately: the owner
+ * and the admins are not creators, so a staff session is bounced from them (spec §5).
+ */
+type RequiredAudience = { aud: AccountKind; ownerOnly?: true };
+
+function requiredAudience(path: string): RequiredAudience {
+  if (path === OWNER_HOME || path.startsWith(`${OWNER_HOME}/`)) {
+    return { aud: "staff", ownerOnly: true };
+  }
+
+  if (STAFF_AREA_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return { aud: "staff" };
+  }
+
+  return { aud: "member" };
+}
+
+/**
+ * Does this principal's audience satisfy the area? The audience is stamped at mint, so unlike a scope
+ * it cannot change within a token's life — which is what lets the edge decide it without a lookup.
+ */
+function admits(claims: AccessClaims, required: RequiredAudience): boolean {
+  if (required.aud === "staff") {
+    return claims.aud === "staff" && (required.ownerOnly !== true || claims.staffTier === "owner");
+  }
+
+  return claims.aud === "member";
+}
+
+/**
+ * Where a session belongs, by audience: a member to `/home` (locale-prefixed when the blocked path
+ * was), an admin to the console, the owner to `/owner`. This is the destination for a wrong-area visit
+ * — sending it to `/auth` would offer a sign-in screen the session cannot use, and the member surface
+ * would bounce a staff session back (spec §4.2).
+ */
+function homeFor(claims: AccessClaims, blockedPath: string): string {
+  if (claims.aud === "staff") {
+    return claims.staffTier === "owner" ? OWNER_HOME : ADMIN_HOME;
+  }
+
+  const locale = parseLocaleFromPath(blockedPath);
+
+  return locale === null ? MEMBER_HOME : `/${locale}${MEMBER_HOME}`;
+}
+
+/** Sends a signed-in session to the area its audience owns. No cookie: the locale is already set. */
+function redirectHome(ctx: EdgeContext, home: string): EdgeOutcome {
+  return respondWithRedirect(new URL(home, ctx.origin));
+}
+
+/** The access-token → email-verified → audience gate for document routes (middleware.ts L178–232). */
 export const authGateFilter: EdgeFilter = {
   name: "authGate",
   phase: "pre",
@@ -150,17 +213,14 @@ export const authGateFilter: EdgeFilter = {
         return redirectToVerify(ctx);
       }
 
-      // The edge sees the JWT only — no revocation check. A token minted before a role grant lacks
-      // `admin` for up to the 15-minute access-token TTL; the server-side gate stays authoritative.
+      // The edge sees the JWT only. The audience is the one decision it can make outright: `aud` is
+      // stamped at mint and cannot change during a token's life. A *scope* can be revoked inside the
+      // access-token TTL, so the edge deliberately does not consult it — the server-side scope checks
+      // stay authoritative (ADR-011).
       const path = stripLocale(ctx.pathname);
-      const isAdminArea =
-        path === "/admin" ||
-        path.startsWith("/admin/") ||
-        path === "/admin-console" ||
-        path.startsWith("/admin-console/");
 
-      if (isAdminArea && !(claims.aud === "member" && claims.roles.includes("admin"))) {
-        return redirectToAuth(ctx);
+      if (!admits(claims, requiredAudience(path))) {
+        return redirectHome(ctx, homeFor(claims, ctx.pathname));
       }
 
       return undefined;

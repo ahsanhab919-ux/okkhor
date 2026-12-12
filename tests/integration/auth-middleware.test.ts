@@ -17,6 +17,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
       sessionId: "sess-1",
       phoneNumber: "+8801712345678",
       emailVerified: true,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     })),
@@ -100,32 +101,34 @@ describe("auth middleware", () => {
     expect((await middleware(request)).status).toBe(200);
   });
 
-  it("redirects a non-admin token away from /admin", async () => {
+  it("sends a member session off /admin to /home, never to /auth (spec §4.2)", async () => {
     const request = new NextRequest("http://localhost/admin");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain("/auth");
+    expect(response.headers.get("location")).toContain("/home");
   });
 
-  it("redirects a non-admin token away from /admin-console", async () => {
+  it("sends a member session off /admin-console to /home, never to /auth (spec §4.2)", async () => {
     const request = new NextRequest("http://localhost/admin-console");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain("/auth");
+    expect(response.headers.get("location")).toContain("/home");
   });
 
-  it("admits an admin token to /admin", async () => {
+  it("admits a staff session to /admin", async () => {
     vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
       sub: "u-admin",
       sessionId: "sess-admin",
       phoneNumber: "+8801712345678",
       emailVerified: true,
-      aud: "member" as const,
-      roles: ["admin"],
+      aud: "staff" as const,
+      staffTier: "admin" as const,
+      scopes: [],
+      roles: [],
       type: "access" as const,
     });
     const request = new NextRequest("http://localhost/admin");
