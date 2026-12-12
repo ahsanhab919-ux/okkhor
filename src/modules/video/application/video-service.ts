@@ -37,8 +37,8 @@ function parseVideoSchema<T>(schema: { parse: (value: unknown) => T }, value: un
  * but the service re-checks it so no use case can be reached without it (`video-studio-slice.md` §7).
  */
 function requireVideoManager(actor: VideoActor): void {
-  if (!canManageVideo(actor.roles)) {
-    throw new VideoError("Only administrators can manage video productions.", "VIDEO_FORBIDDEN", 403);
+  if (!canManageVideo(actor.claims)) {
+    throw new VideoError("Only a media manager can manage video productions.", "VIDEO_FORBIDDEN", 403);
   }
 }
 

@@ -3,6 +3,7 @@ import React from "react";
 
 import { listCurriculumUnits } from "@/src/modules/curriculum/application/curriculum-service";
 import { CurriculumConsole } from "@/src/modules/curriculum/ui/curriculum-console";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -16,11 +17,19 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleCurriculumPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const units = await listCurriculumUnits({ id: viewer.user.id, roles: viewer.user.roles });
+  if (!hasScope(viewer.claims, "curriculum-editor")) {
+    redirect("/admin-console");
+  }
+
+  const units = await listCurriculumUnits({
+    id: viewer.user.id,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
   const published = units.filter((unit) => unit.status === "published").length;
   const drafts = units.length - published;
 

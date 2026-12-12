@@ -1,9 +1,14 @@
 import { NextRequest } from "next/server";
 
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetPayoutStoreForTesting } from "@/src/modules/payouts/infrastructure/payout-store";
 
 import { GET as listPayoutsRoute, POST as requestPayoutRoute } from "@/app/api/payouts/route";
@@ -49,6 +54,36 @@ async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678") {
   return result.tokens.accessToken;
 }
 
+/**
+ * A staff administrator holding the `finance` scope. Task 15 replaced the all-or-nothing admin role
+ * check with a staff audience + scope check, so a staff principal must be granted `finance` and its
+ * session re-minted for the access token's claims to carry the scope.
+ */
+async function adminPersona(phoneNumber: string): Promise<string> {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Staff Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "finance",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return refreshed.tokens.accessToken;
+}
+
 /** Opens a withdrawal through the route and returns its payload. */
 async function openWithdrawal(token: string, amount = 5000) {
   const response = await requestPayoutRoute(
@@ -62,6 +97,7 @@ describe("payout routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetPayoutStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects unauthenticated reads with 401", async () => {
@@ -108,7 +144,7 @@ describe("payout routes", () => {
   it("shows an administrator the whole queue and a scholar only their own", async () => {
     const scholarToken = await accessTokenFor(["scholar"], "01712345678");
     const otherToken = await accessTokenFor(["scholar"], "01799999999");
-    const adminToken = await accessTokenFor(["admin"], "01711111111");
+    const adminToken = await adminPersona("01711111111");
 
     await openWithdrawal(scholarToken);
     await openWithdrawal(otherToken);

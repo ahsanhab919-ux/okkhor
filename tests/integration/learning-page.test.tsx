@@ -15,6 +15,8 @@ import type {
   CurriculumLevel,
 } from "@/src/modules/curriculum/domain/curriculum-types";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
+import type { AccessClaims, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
@@ -28,7 +30,15 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const admin: CurriculumActor = { id: "u-admin", roles: ["admin"] };
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: CurriculumActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["curriculum-editor"]),
+};
 
 /** Curates then publishes a unit, so the page has a published row to read. */
 async function publish(title: string, level: CurriculumLevel, subject: string, summary?: string) {

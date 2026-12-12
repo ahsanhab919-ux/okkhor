@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The narration languages the studio's productions are made in, as a closed set
@@ -43,12 +43,13 @@ export type VideoProduction = {
 };
 
 /**
- * The acting administrator, passed into video use cases as plain data. The module treats it as an
- * opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into video use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type VideoActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The compose payload as received. */

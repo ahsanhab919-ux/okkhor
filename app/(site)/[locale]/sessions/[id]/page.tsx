@@ -11,6 +11,7 @@ import { t, type Locale } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { getSessionDetail } from "@/src/modules/sessions/application/session-service";
 import { SessionError } from "@/src/modules/sessions/domain/session-errors";
+import type { SessionActor } from "@/src/modules/sessions/domain/session-types";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { getSessionsViewer } from "../../../../sessions-session";
@@ -28,12 +29,22 @@ type SessionPageProps = {
  */
 const loadSessionDetail = cache(getSessionDetail);
 
+/**
+ * The anonymous viewer. Any authenticated member's session supplies `claims`; a visitor who cannot
+ * match a stored RSVP has no audience to assert, so an empty member claim set is the honest shape.
+ */
+const ANONYMOUS_SESSION_ACTOR: SessionActor = {
+  id: "",
+  roles: [],
+  claims: { sub: "", sessionId: "", emailVerified: false, aud: "member", roles: [], type: "access" },
+};
+
 export async function generateMetadata({ params }: SessionPageProps): Promise<Metadata> {
   const { id } = await params;
 
   try {
     // The session detail resolves for an anonymous actor too, so the title is public.
-    const session = await loadSessionDetail({ id: "", roles: [] }, id);
+    const session = await loadSessionDetail(ANONYMOUS_SESSION_ACTOR, id);
     return {
       title: `${session.title} · Okkhor`,
       description: session.description,
@@ -84,7 +95,7 @@ export default async function SessionPage({ params }: SessionPageProps) {
   const { id } = await params;
   const viewer = await getSessionsViewer();
   // An anonymous visitor can never match a stored RSVP, so an empty id resolves no `callerRsvp`.
-  const actor = viewer?.actor ?? { id: "", roles: [] };
+  const actor = viewer?.actor ?? ANONYMOUS_SESSION_ACTOR;
 
   const session = await loadSessionDetail(actor, id).catch((error: unknown) => {
     if (error instanceof SessionError && error.code === "SESSION_NOT_FOUND") {

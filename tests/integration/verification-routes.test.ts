@@ -2,9 +2,14 @@ import { NextRequest } from "next/server";
 
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
 
 import { GET as getMyApplicationRoute, PATCH as saveMyApplicationRoute, POST as createMyApplicationRoute } from "@/app/api/verification/application/route";
@@ -62,10 +67,36 @@ async function persona(roles: UserRole[], phoneNumber: string) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Scholar Review Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "scholar-review",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 describe("verification routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetVerificationStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects unauthenticated applicant reads with 401", async () => {
@@ -142,7 +173,7 @@ describe("verification routes", () => {
 
   it("approves a submitted application and grants the applicant the scholar role", async () => {
     const applicant = await persona(["learner"], "01712345678");
-    const admin = await persona(["admin"], "01787654321");
+    const admin = await adminPersona("01787654321");
 
     const created = (await (
       await createMyApplicationRoute(jsonRequest("POST", { ...COMPLETE_INPUT, status: "submitted" }, applicant.token))
@@ -173,7 +204,7 @@ describe("verification routes", () => {
 
   it("leaves roles unchanged when an application is rejected", async () => {
     const applicant = await persona(["learner"], "01712345678");
-    const admin = await persona(["admin"], "01787654321");
+    const admin = await adminPersona("01787654321");
 
     const created = (await (
       await createMyApplicationRoute(jsonRequest("POST", { ...COMPLETE_INPUT, status: "submitted" }, applicant.token))
@@ -195,7 +226,7 @@ describe("verification routes", () => {
 
   it("refuses to decide an application that is only a draft", async () => {
     const applicant = await persona(["learner"], "01712345678");
-    const admin = await persona(["admin"], "01787654321");
+    const admin = await adminPersona("01787654321");
 
     const created = (await (
       await createMyApplicationRoute(jsonRequest("POST", COMPLETE_INPUT, applicant.token))

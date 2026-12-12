@@ -14,9 +14,27 @@ import {
   getMemoryAnnouncementRepository,
   resetAnnouncementStoreForTesting,
 } from "@/src/modules/communications/infrastructure/announcement-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const admin: AnnouncementActor = { id: "u-admin", roles: ["admin"] };
-const member: AnnouncementActor = { id: "u-member", roles: ["learner"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: AnnouncementActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["communications"]),
+};
+const member: AnnouncementActor = {
+  id: "u-member",
+  roles: ["learner"],
+  claims: memberClaims("u-member", ["learner"]),
+};
 
 describe("communications domain rules", () => {
   it("requires a non-empty title and message", () => {

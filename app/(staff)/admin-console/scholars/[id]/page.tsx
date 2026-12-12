@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { getApplicationForReview } from "@/src/modules/verification/application/verification-service";
 import { VerificationError } from "@/src/modules/verification/domain/verification-errors";
 import { VerificationDecisionForm } from "@/src/modules/verification/ui/verification-review";
@@ -24,13 +25,13 @@ export async function generateMetadata({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "scholar-review")) {
     return { title: "Admin Console · Okkhor" };
   }
 
   try {
     const application = await loadApplication(
-      { id: viewer.user.id, roles: viewer.user.roles },
+      { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
       id,
     );
     return { title: `${application.displayName} · Admin Console` };
@@ -51,12 +52,16 @@ export default async function AdminConsoleScholarDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "scholar-review")) {
+    redirect("/admin-console");
   }
 
   const application = await loadApplication(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     id,
   ).catch((error: unknown) => {
     if (error instanceof VerificationError && error.code === "VERIFICATION_APPLICATION_NOT_FOUND") {

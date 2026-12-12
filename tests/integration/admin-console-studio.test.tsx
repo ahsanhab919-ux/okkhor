@@ -8,8 +8,15 @@ import AdminConsoleMembershipPaymentsPage from "@/app/(staff)/admin-console/memb
 import AdminConsoleVideoPage from "@/app/(staff)/admin-console/video/page";
 import { createCurriculumUnit } from "@/src/modules/curriculum/application/curriculum-service";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 import {
   getMemoryMembershipRepository,
@@ -56,24 +63,58 @@ const CONFIRMED_PAYMENT: MembershipPayment = {
   updatedAt: "2026-01-01T00:05:00.000Z",
 };
 
-async function signInAsAdmin(): Promise<string> {
-  const result = await provisionUser({
-    email: "member-01712345678@example.com",
+/** The scopes the curriculum, video, membership-payments and AI surfaces guard on (Task 15). */
+const STUDIO_SCOPES: StaffScope[] = [
+  "curriculum-editor",
+  "media-manager",
+  "membership-admin",
+  "content-review",
+];
+
+/**
+ * Signs in a staff principal holding the studio scopes. `provisionUser` mints the token before any
+ * grant row exists, so the session is re-minted through `refreshUserSession` for the claims to carry
+ * the scopes the console pages now read (spec §6.1).
+ */
+async function signInAsAdmin(): Promise<{ id: string; claims: AccessClaims }> {
+  const grant = await provisionUser({
+    email: "staff-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
   });
 
-  cookieState.accessToken = result.tokens.accessToken;
+  const repository = getStaffScopeRepository();
+  for (const scope of STUDIO_SCOPES) {
+    await repository.grantScope({ userId: grant.user.id, scope, grantedBy: grant.user.id });
+  }
 
-  return result.user.id;
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+  cookieState.accessToken = refreshed.tokens.accessToken;
+
+  const claims: AccessClaims = {
+    sub: grant.user.id,
+    sessionId: "s-" + grant.user.id,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: STUDIO_SCOPES,
+    type: "access",
+  };
+
+  return { id: grant.user.id, claims };
 }
 
 describe("admin console studio surfaces", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetCurriculumStoreForTesting();
     resetVideoStoreForTesting();
     resetMembershipStoreForTesting();
@@ -81,10 +122,10 @@ describe("admin console studio surfaces", () => {
   });
 
   it("renders the curriculum console with a curated unit", async () => {
-    const adminId = await signInAsAdmin();
+    const { id: adminId, claims } = await signInAsAdmin();
 
     await createCurriculumUnit(
-      { id: adminId, roles: ["admin"] },
+      { id: adminId, roles: [], claims },
       { title: "Force and Motion", level: "class-9", subject: "Science" },
     );
 
@@ -99,10 +140,10 @@ describe("admin console studio surfaces", () => {
   });
 
   it("renders the video studio with a production", async () => {
-    const adminId = await signInAsAdmin();
+    const { id: adminId, claims } = await signInAsAdmin();
 
     await createVideoProduction(
-      { id: adminId, roles: ["admin"] },
+      { id: adminId, roles: [], claims },
       { title: "Quantum states, explained", language: "bn", format: "landscape" },
     );
 
@@ -140,7 +181,7 @@ describe("admin console studio surfaces", () => {
     expect(screen.getByText("Total items")).toBeInTheDocument();
   });
 
-  it("redirects a non-administrator to the auth page", async () => {
+  it("sends a member without the curriculum scope back to the console root", async () => {
     const result = await provisionUser({
       email: "member-01712345678@example.com",
       phoneNumber: "01712345678",
@@ -152,6 +193,8 @@ describe("admin console studio surfaces", () => {
 
     cookieState.accessToken = result.tokens.accessToken;
 
-    await expect(renderServer(AdminConsoleCurriculumPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
+    await expect(renderServer(AdminConsoleCurriculumPage())).rejects.toThrow(
+      "NEXT_REDIRECT:/admin-console",
+    );
   });
 });

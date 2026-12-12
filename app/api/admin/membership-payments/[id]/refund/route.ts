@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const idempotencyKey =
       request.headers.get("idempotency-key")?.trim() || body.idempotencyKey?.trim() || undefined;
     const payment = await refundMembershipPayment(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       id,
       {
         reason: body.reason?.trim() || "admin_initiated",

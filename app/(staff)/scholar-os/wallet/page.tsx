@@ -35,9 +35,9 @@ export default async function WalletScreenPage() {
     return <ScholarOsGateCard locale={locale} />;
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
-  const isAdmin = canManagePayouts(viewer.user.roles);
-  const canRequest = canRequestPayout(viewer.user.roles);
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
+  const isAdmin = canManagePayouts(viewer.claims);
+  const canRequest = canRequestPayout(viewer.claims);
 
   const [ledger, payoutRequests] = await Promise.all([
     isAdmin ? listRevenueEntries(actor) : listScholarEarnings(actor, viewer.user.id),

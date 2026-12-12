@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { renderMetrics } from "@/src/modules/platform/infrastructure/metrics";
 
 export const runtime = "nodejs";
@@ -25,11 +26,10 @@ export async function GET(request: NextRequest): Promise<Response> {
     );
   }
 
-  let roles: string[];
+  let session: Awaited<ReturnType<typeof getSessionFromAccessToken>>;
 
   try {
-    const session = await getSessionFromAccessToken(token);
-    roles = session.user.roles;
+    session = await getSessionFromAccessToken(token);
   } catch {
     return NextResponse.json(
       { error: { code: "AUTH_UNAUTHORIZED", message: "Authentication is required." } },
@@ -37,9 +37,9 @@ export async function GET(request: NextRequest): Promise<Response> {
     );
   }
 
-  if (!roles.includes("admin")) {
+  if (!hasScope(session.claims, "analytics-viewer")) {
     return NextResponse.json(
-      { error: { code: "AUTH_FORBIDDEN", message: "Administrator role is required." } },
+      { error: { code: "AUTH_FORBIDDEN", message: "Analytics access is required." } },
       { status: 403 },
     );
   }

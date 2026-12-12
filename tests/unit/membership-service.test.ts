@@ -11,6 +11,16 @@ import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrast
 import { MembershipError } from "@/src/modules/membership/domain/membership-errors";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 import type { PaymentProvider } from "@/src/modules/membership/domain/payment-provider";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
+
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
 
 const FAKE_PROVIDER: PaymentProvider = {
   name: "fake",
@@ -122,7 +132,7 @@ describe("membership service", () => {
   });
 
   it("starts a checkout, records a pending payment, and returns the gateway url", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "annual" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "annual" }, CHECKOUT_CONTEXT);
     expect(session.redirectUrl).toBe(`https://pay.test/${session.providerReference}`);
     const stored = await getMembershipRepository().getPaymentByReference("fake", session.providerReference);
     expect(stored?.status).toBe("pending");
@@ -131,7 +141,7 @@ describe("membership service", () => {
   });
 
   it("activates access once, records the tier, and is idempotent on replay", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const first = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
@@ -156,7 +166,7 @@ describe("membership service", () => {
   });
 
   it("rejects a confirmed event whose amount does not match the payment", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     await expect(
       activateFromProviderEvent("fake", {
         providerReference: session.providerReference,
@@ -178,7 +188,7 @@ describe("membership service", () => {
   });
 
   it("does not let a late failure overwrite a confirmed payment", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const confirmed = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
@@ -206,7 +216,7 @@ describe("membership service", () => {
   });
 
   it("still reports a fresh activation when recording the event id fails", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const repository = getMembershipRepository();
     const claim = vi.spyOn(repository, "claimProviderEvent").mockRejectedValue(
       new Error("event ledger unavailable"),
@@ -237,7 +247,7 @@ describe("membership service", () => {
   });
 
   it("records a failed payment without granting access", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const result = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "failed",
@@ -250,7 +260,7 @@ describe("membership service", () => {
   });
 
   it("leaves a pending event's payment untouched", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const result = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "pending",
@@ -266,7 +276,7 @@ describe("membership service", () => {
   });
 
   it("does not consume a provider event id when activation fails, so a retry can grant access", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const eventId = "evt_amount_then_ok";
 
     await expect(
@@ -325,7 +335,7 @@ describe("membership service", () => {
   });
 
   it("still ignores a replay of an event that was processed successfully", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     const event = {
       providerReference: session.providerReference,
       status: "confirmed" as const,
@@ -340,7 +350,7 @@ describe("membership service", () => {
   });
 
   it("rejects a confirmed event whose currency does not match the payment", async () => {
-    const session = await startCheckout({ id: "user-1" }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
+    const session = await startCheckout({ id: "user-1", claims: memberClaims("user-1", []) }, { planCode: "monthly" }, CHECKOUT_CONTEXT);
     await expect(
       activateFromProviderEvent("fake", {
         providerReference: session.providerReference,
@@ -353,7 +363,7 @@ describe("membership service", () => {
 });
 
 describe("membership refund service", () => {
-  const ADMIN = { id: "admin-1", roles: ["admin"] };
+  const ADMIN = { id: "admin-1", roles: [], claims: staffClaims("admin-1", "admin", ["membership-admin"]) };
 
   const CONFIRMED_PAYMENT: MembershipPayment = {
     id: "pay-refund-1",

@@ -35,7 +35,7 @@ const OTHER_EDITOR: EpisodeActor = { id: "editor-2", roles: ["scholar"], claims:
 const ADMIN: EpisodeActor = {
   id: "admin-1",
   roles: ["admin"],
-  claims: claimsFor("admin-1", ["admin"], ["content-review", "moderation"]),
+  claims: claimsFor("admin-1", ["admin"], ["content-review", "moderation", "audit-viewer"]),
 };
 const LEARNER: EpisodeActor = { id: "learner-1", roles: ["learner"], claims: claimsFor("learner-1", ["learner"]) };
 

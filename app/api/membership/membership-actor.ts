@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * Composition-root helper: resolve the acting member from the access-token cookie through the
@@ -15,6 +16,8 @@ export type MembershipActorContext = {
   displayName: string;
   email: string;
   phoneNumber?: string;
+  /** The verified claims, so the context also satisfies the membership module's `MembershipActor`. */
+  claims: AccessClaims;
 };
 
 export async function resolveMembershipActor(request: NextRequest): Promise<MembershipActorContext> {
@@ -31,5 +34,6 @@ export async function resolveMembershipActor(request: NextRequest): Promise<Memb
     displayName: session.user.displayName,
     email: session.user.email,
     phoneNumber: session.user.phoneNumber,
+    claims: session.claims,
   };
 }

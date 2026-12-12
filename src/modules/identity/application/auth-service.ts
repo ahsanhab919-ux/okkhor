@@ -36,7 +36,7 @@ import {
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
-import { isOwner, ownerScopeSet } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isOwner, isStaff, ownerScopeSet } from "@/src/modules/identity/domain/staff-authorization";
 import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from "@/src/modules/identity/domain/totp";
 import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
@@ -1460,11 +1460,11 @@ export async function confirmAdminRecovery(
  * so it never rests solely on the route (`grantUserRole` is the model).
  */
 export async function listAdminAudit(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   options?: { limit?: number },
 ): Promise<AdminAuditRecord[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
+  if (!hasScope(actor.claims, "audit-viewer")) {
+    throw new AuthError("Audit access required.", "AUTH_FORBIDDEN", 403);
   }
 
   return getAuthRepository().listAdminAudit(options);
@@ -1504,25 +1504,27 @@ export async function getSessionFromAccessToken(
 }
 
 /**
- * Grants a role to a user through identity's public surface (see
- * `scholar-verification-slice.md` §5.1). Any administrator may grant the non-privileged roles, but
- * the `admin` and `super_admin` roles are owner operations reserved for a super administrator, so
- * staff administrators cannot create further administrators. The check is re-applied here so the
+ * Grants a member role to a user through identity's public surface (see
+ * `scholar-verification-slice.md` §5.1). Staff management is now scopes, not roles (spec §6.1), so
+ * the grant is gated on the staff audience — the faithful translation of `roles.includes("admin")`
+ * once `admin` is an audience rather than a role. The `admin`/`super_admin` role values are retired
+ * (spec §3.6), so granting either is reserved to the owner, translating the old
+ * `roles.includes("super_admin")` reservation to `isOwner`. The check is re-applied here so the
  * privilege decision never rests solely on the caller. Idempotent — adding a role the user already
- * holds is a no-op. Granting `super_admin` also grants `admin`, since the owner role is a superset.
+ * holds is a no-op.
  */
 export async function grantUserRole(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can grant roles.", "AUTH_FORBIDDEN", 403);
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can grant roles.", "AUTH_FORBIDDEN", 403);
   }
 
-  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
+  if ((role === "admin" || role === "super_admin") && !isOwner(actor.claims)) {
     throw new AuthError(
-      "Only a super administrator can grant administrator roles.",
+      "Only the owner can grant administrator roles.",
       "AUTH_FORBIDDEN",
       403,
     );
@@ -1556,27 +1558,28 @@ export async function grantUserRole(
 }
 
 /**
- * Revokes a role from a user. Any administrator may revoke the non-privileged roles, but the `admin`
- * and `super_admin` roles are owner operations reserved for a super administrator. `learner` cannot
- * be revoked, and an administrator cannot revoke their own administrator role to prevent accidental
- * lockout. Revoking `admin` also drops `super_admin`, since the owner role cannot stand alone.
+ * Revokes a member role from a user. Staff management is now scopes, not roles (spec §6.1), so the
+ * revoke is gated on the staff audience. The `admin`/`super_admin` role values are retired
+ * (spec §3.6), so revoking either is reserved to the owner (`isOwner`). `learner` cannot be revoked,
+ * and an administrator cannot revoke their own administrator role to prevent accidental lockout.
+ * Revoking `admin` also drops `super_admin`, since the owner role cannot stand alone.
  */
 export async function revokeUserRole(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can revoke roles.", "AUTH_FORBIDDEN", 403);
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can revoke roles.", "AUTH_FORBIDDEN", 403);
   }
 
   if (role === "learner") {
     throw new AuthError("The base learner role cannot be revoked.", "AUTH_VALIDATION_FAILED", 400);
   }
 
-  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
+  if ((role === "admin" || role === "super_admin") && !isOwner(actor.claims)) {
     throw new AuthError(
-      "Only a super administrator can revoke administrator roles.",
+      "Only the owner can revoke administrator roles.",
       "AUTH_FORBIDDEN",
       403,
     );
@@ -1676,9 +1679,11 @@ async function listEveryMember(): Promise<UserRecord[]> {
  * administrator may read it, and the check is re-applied here so the privilege decision never
  * rests solely on the caller (`grantUserRole`'s rule, `module-boundaries.md` §7).
  */
-export async function listMembers(actor: { id: string; roles: UserRole[] }): Promise<MemberRosterEntry[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list members.", "AUTH_FORBIDDEN", 403);
+export async function listMembers(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<MemberRosterEntry[]> {
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can list members.", "AUTH_FORBIDDEN", 403);
   }
 
   const users = await listEveryMember();
@@ -2226,9 +2231,11 @@ function toBroadcastRecipient(user: UserRecord): BroadcastRecipient {
  * and the check is re-applied here so the fan-out cannot be driven by an unprivileged caller
  * (`broadcast-center-slice.md` §5, §7).
  */
-export async function listMemberRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list member recipients.", "AUTH_FORBIDDEN", 403);
+export async function listMemberRecipients(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<BroadcastRecipient[]> {
+  if (!hasScope(actor.claims, "communications")) {
+    throw new AuthError("Communications access required.", "AUTH_FORBIDDEN", 403);
   }
 
   const users = await listEveryMember();
@@ -2240,9 +2247,11 @@ export async function listMemberRecipients(actor: { id: string; roles: UserRole[
  * Every member holding the `scholar` role, for the composition root's scholar-segment fan-out.
  * Administrator-only, re-checked here (`broadcast-center-slice.md` §5, §7).
  */
-export async function listScholarRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list scholar recipients.", "AUTH_FORBIDDEN", 403);
+export async function listScholarRecipients(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<BroadcastRecipient[]> {
+  if (!hasScope(actor.claims, "communications")) {
+    throw new AuthError("Communications access required.", "AUTH_FORBIDDEN", 403);
   }
 
   const users = await listEveryMember();

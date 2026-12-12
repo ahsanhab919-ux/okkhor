@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 export type VerificationStatus = "draft" | "submitted" | "approved" | "rejected";
@@ -42,12 +42,13 @@ export type ScholarVerification = {
 };
 
 /**
- * The acting user, passed into verification use cases as plain data. The module treats it as
- * an opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into verification use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type VerificationActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The applicant-editable fields, plus an optional `status` to save-as-draft or submit. */

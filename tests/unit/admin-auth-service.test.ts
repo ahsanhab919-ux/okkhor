@@ -10,6 +10,7 @@ import {
   provisionUser,
 } from "@/src/modules/identity/application/auth-service";
 import { isAdminTotpBypassEnabled } from "@/src/modules/identity/domain/auth-config";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { generateTotpCode } from "@/src/modules/identity/domain/totp";
 import {
   getAuthStore,
@@ -27,6 +28,31 @@ const ADMIN = {
 
 function firstUserId(): string {
   return Array.from(getAuthStore().usersById.values())[0].id;
+}
+
+/** A staff principal's claims, for the `listAdminAudit` scope guard (`audit-viewer`). */
+function staffClaims(sub: string, scopes: string[]): AccessClaims {
+  return {
+    sub,
+    sessionId: "s-" + sub,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes,
+    type: "access",
+  };
+}
+
+/** A member's claims — a member holds no staff scope, so `listAdminAudit` refuses them. */
+function memberClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: "s-" + sub,
+    emailVerified: true,
+    aud: "member",
+    roles: ["learner"],
+    type: "access",
+  };
 }
 
 /** Signs an existing admin in and returns the enrolment branch (secret + handle). */
@@ -251,12 +277,14 @@ describe("admin auth service", () => {
     await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     await beginEnrolment();
 
-    const admin = { id: firstUserId(), roles: ["admin" as const] };
+    const admin = { id: firstUserId(), roles: [], claims: staffClaims(firstUserId(), ["audit-viewer"]) };
     const entries = await listAdminAudit(admin);
     expect(entries.length).toBeGreaterThan(0);
     expect(entries[0].createdAt.localeCompare(entries[entries.length - 1].createdAt)).toBeGreaterThanOrEqual(0);
 
-    await expect(listAdminAudit({ id: admin.id, roles: ["learner"] })).rejects.toMatchObject({
+    await expect(
+      listAdminAudit({ id: admin.id, roles: [], claims: memberClaims(admin.id) }),
+    ).rejects.toMatchObject({
       code: "AUTH_FORBIDDEN",
       status: 403,
     });

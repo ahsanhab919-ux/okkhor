@@ -7,10 +7,25 @@ import {
   updateAdminTask,
 } from "@/src/modules/tasks/application/task-service";
 import { resetTaskStoreForTesting } from "@/src/modules/tasks/infrastructure/task-store";
+import type { TaskActor } from "@/src/modules/tasks/domain/task-types";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
+
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
 
 describe("admin tasks module", () => {
-  const admin = { id: "u-admin", roles: ["admin"] };
-  const scholar = { id: "u-scholar", roles: ["scholar"] };
+  const admin: TaskActor = { id: "u-admin", roles: [], claims: staffClaims("u-admin", "admin", ["task-manager"]) };
+  const scholar: TaskActor = {
+    id: "u-scholar",
+    roles: ["scholar"],
+    claims: memberClaims("u-scholar", ["scholar"]),
+  };
 
   beforeEach(() => {
     resetTaskStoreForTesting();

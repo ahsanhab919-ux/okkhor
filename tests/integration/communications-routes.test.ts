@@ -7,10 +7,15 @@ import {
   getAnnouncementStore,
   resetAnnouncementStoreForTesting,
 } from "@/src/modules/communications/infrastructure/announcement-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import type { Notification } from "@/src/modules/notifications/domain/notification-types";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import {
@@ -60,6 +65,33 @@ async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string, scopes: string[] = ["communications"]) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Broadcast Center Admin",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  for (const scope of scopes) {
+    await getStaffScopeRepository().grantScope({
+      userId: grant.user.id,
+      scope: scope as never,
+      grantedBy: grant.user.id,
+    });
+  }
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 async function composeFor(
   token: string,
   overrides: Record<string, unknown> = {},
@@ -97,6 +129,7 @@ async function listInbox(token: string) {
 describe("communications routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetAnnouncementStoreForTesting();
     resetNotificationStoreForTesting();
     resetLogNotificationChannelForTesting();
@@ -130,7 +163,7 @@ describe("communications routes", () => {
   });
 
   it("composes an administrator's announcement as a draft with 201", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const { status, announcement } = await composeFor(admin.token);
 
@@ -145,7 +178,7 @@ describe("communications routes", () => {
   });
 
   it("rejects an empty message with 400 and stores nothing", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postCommunicationsRoute(
       jsonRequest("POST", { title: "T", body: "", segment: "all", channel: "in_app" }, admin.token),
@@ -157,7 +190,7 @@ describe("communications routes", () => {
   });
 
   it("publishes a draft and delivers one announcement to every member of the segment", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01710000002", ["learner"]);
     const scholar = await persona("01710000003", ["scholar"]);
 
@@ -185,7 +218,7 @@ describe("communications routes", () => {
   });
 
   it("targets only scholars when the scholar segment is chosen", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01710000002", ["learner"]);
     const scholar = await persona("01710000003", ["scholar"]);
 
@@ -198,7 +231,7 @@ describe("communications routes", () => {
   });
 
   it("does not duplicate notifications when an announcement is reopened and republished", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01710000002", ["learner"]);
 
     const { announcement } = await composeFor(admin.token);
@@ -211,7 +244,7 @@ describe("communications routes", () => {
   });
 
   it("delivers nothing when an announcement is only saved as a draft", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01710000002", ["learner"]);
 
     await composeFor(admin.token);
@@ -220,7 +253,7 @@ describe("communications routes", () => {
   });
 
   it("returns 404 when the announcement to advance does not exist", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await setStatusFor(admin.token, "missing", "published");
 
@@ -238,7 +271,7 @@ describe("communications routes", () => {
   });
 
   it("skips a recipient who turned system push off while still reaching the others", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const muted = await persona("01710000002", ["learner"]);
     const other = await persona("01710000003", ["scholar"]);
 
@@ -268,7 +301,7 @@ describe("communications routes", () => {
   });
 
   it("keeps the publish response when announcement delivery fails", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01710000002", ["learner"]);
 
     const { announcement } = await composeFor(admin.token);

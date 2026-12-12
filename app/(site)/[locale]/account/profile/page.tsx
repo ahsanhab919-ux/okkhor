@@ -48,7 +48,11 @@ export default async function AccountProfilePage({
     redirect("/auth?next=%2Faccount%2Fprofile");
   }
 
-  const profile = await attachPublicScholar(baseProfile, { id: memberId, roles: viewer.user.roles });
+  const profile = await attachPublicScholar(baseProfile, {
+    id: memberId,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),

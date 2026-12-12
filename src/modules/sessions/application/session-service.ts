@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { canHostSession } from "@/src/modules/sessions/domain/session-authorization";
+import { canHostSession, canManageSessions } from "@/src/modules/sessions/domain/session-authorization";
 import { SessionError } from "@/src/modules/sessions/domain/session-errors";
 import {
   createSessionSchema,
@@ -46,7 +46,7 @@ function assertFutureScheduledAt(scheduledAt: string) {
 }
 
 function assertCanHost(actor: SessionActor) {
-  if (!canHostSession(actor.roles)) {
+  if (!canHostSession(actor.claims)) {
     throw new SessionError(
       "You do not have permission to schedule a journal-club session.",
       "SESSION_FORBIDDEN",
@@ -56,13 +56,14 @@ function assertCanHost(actor: SessionActor) {
 }
 
 /**
- * Only the session's host or an administrator may edit or cancel it. The rule lives in the service
- * so it holds for every caller, not only the route (`journal-club-sessions-slice.md` §7).
+ * Only the session's host or a community manager may edit or cancel it — the raw
+ * `roles.includes("admin")` this helper used to carry is now the `canManageSessions` predicate, so
+ * the rule holds for every caller and not only the route (`journal-club-sessions-slice.md` §7).
  */
 function assertCanManage(actor: SessionActor, session: JournalClubSession) {
-  if (session.hostId !== actor.id && !actor.roles.includes("admin")) {
+  if (session.hostId !== actor.id && !canManageSessions(actor.claims)) {
     throw new SessionError(
-      "Only the host or an administrator can change this session.",
+      "Only the host or a community manager can change this session.",
       "SESSION_FORBIDDEN",
       403,
     );

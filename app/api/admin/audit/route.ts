@@ -25,7 +25,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const session = await getSessionFromAccessToken(token);
-    const entries = await listAdminAudit({ id: session.user.id, roles: session.user.roles });
+    const entries = await listAdminAudit({
+      id: session.user.id,
+      roles: session.user.roles,
+      claims: session.claims,
+    });
 
     return NextResponse.json({ entries });
   } catch (error) {

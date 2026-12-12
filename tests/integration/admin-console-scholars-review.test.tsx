@@ -3,8 +3,13 @@ import { screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AdminConsoleScholarDetailPage from "@/app/(staff)/admin-console/scholars/[id]/page";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import type {
   ScholarVerification,
   VerificationStatus,
@@ -33,16 +38,30 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signInAsAdmin(): Promise<void> {
-  const result = await provisionUser({
+  const grant = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
   });
 
-  cookieState.accessToken = result.tokens.accessToken;
+  // The scholar review detail is `hasScope(claims, "scholar-review")` (Task 15); grant, then
+  // re-mint the session so its claims carry the scope.
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "scholar-review",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  cookieState.accessToken = refreshed.tokens.accessToken;
 }
 
 async function seedApplication(id: string, status: VerificationStatus) {
@@ -71,6 +90,7 @@ describe("admin console scholar verification detail", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetVerificationStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     cookieState.accessToken = undefined;
   });
 

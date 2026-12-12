@@ -75,7 +75,13 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
   }
 
   const locale = await getLocaleFromParams(params);
-  const profile = await attachPublicScholar(baseProfile, { id, roles: baseProfile.roles });
+  // The public profile is read without a session; the actor is the profile owner as a member, so the
+  // synthesized claim set carries their roles and no scopes (the attach reads only `actor.id`).
+  const profile = await attachPublicScholar(baseProfile, {
+    id,
+    roles: baseProfile.roles,
+    claims: { sub: id, sessionId: "", emailVerified: false, aud: "member", roles: baseProfile.roles, type: "access" },
+  });
   const items = await listPublishedItemsByAuthor(id, { limit: 20 });
 
   const contentListLabels: ContentItemListLabels = {

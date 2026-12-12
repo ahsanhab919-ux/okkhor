@@ -24,7 +24,7 @@ import {
 import { PASSWORD_RESET_MAX_FAILED_ATTEMPTS } from "@/src/modules/identity/domain/auth-config";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import {
   getAuthStore,
   getMemoryAuthRepository,
@@ -644,13 +644,40 @@ async function seedMember(
   });
 }
 
+/** A member's access claims — a member is not staff, so `listMembers` refuses them (spec §6.1). */
+function memberClaims(sub: string, roles: UserRole[]): AccessClaims {
+  return {
+    sub,
+    sessionId: "s-" + sub,
+    emailVerified: true,
+    aud: "member",
+    roles,
+    type: "access",
+  };
+}
+
+/** A staff principal's access claims — `listMembers` accepts any staff regardless of scope. */
+function staffClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: "s-" + sub,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: [],
+    type: "access",
+  };
+}
+
 describe("listMembers", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
   });
 
   it("refuses a non-administrator", async () => {
-    await expect(listMembers({ id: "u-1", roles: ["scholar"] })).rejects.toMatchObject({
+    await expect(
+      listMembers({ id: "u-1", roles: ["scholar"], claims: memberClaims("u-1", ["scholar"]) }),
+    ).rejects.toMatchObject({
       code: "AUTH_FORBIDDEN",
       status: 403,
     });
@@ -660,7 +687,7 @@ describe("listMembers", () => {
     await seedMember("m-old", "Earlier Member", "2026-01-05T00:00:00.000Z", ["learner"]);
     await seedMember("m-new", "Later Member", "2026-02-10T00:00:00.000Z", ["scholar"], "2026-03-01T00:00:00.000Z");
 
-    const roster = await listMembers({ id: "u-admin", roles: ["admin"] });
+    const roster = await listMembers({ id: "u-admin", roles: [], claims: staffClaims("u-admin") });
 
     expect(roster.map((entry) => entry.displayName)).toEqual(["Later Member", "Earlier Member"]);
 
@@ -689,7 +716,7 @@ describe("listMembers", () => {
       );
     }
 
-    const roster = await listMembers({ id: "u-admin", roles: ["admin"] });
+    const roster = await listMembers({ id: "u-admin", roles: [], claims: staffClaims("u-admin") });
 
     expect(roster).toHaveLength(total);
     // Newest first, continuing across the page boundary.

@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The class levels the Stitch "Curriculum Control" screen groups units by, as a closed set
@@ -44,12 +44,13 @@ export type CurriculumUnit = {
 };
 
 /**
- * The acting administrator, passed into curriculum use cases as plain data. The module treats it as
- * an opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into curriculum use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type CurriculumActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The create-unit payload as received; `summary` is optional. */

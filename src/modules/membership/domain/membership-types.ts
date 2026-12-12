@@ -1,3 +1,4 @@
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import type { MembershipTier } from "@/src/modules/membership/domain/membership-tiers";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
@@ -61,7 +62,7 @@ export type MembershipState = {
   renewalAt?: string;
 };
 
-export type MembershipActor = { id: string; roles?: readonly string[] };
+export type MembershipActor = { id: string; roles?: readonly string[]; claims: AccessClaims };
 
 export interface MembershipRepository {
   createPayment(payment: MembershipPayment): Promise<void>;

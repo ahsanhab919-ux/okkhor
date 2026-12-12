@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
 
     const entries = await listContentAudit(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       {
         entityType: entityTypeParam ? (entityTypeParam as ContentAuditEntityType) : undefined,
         entityId: entityIdParam ?? undefined,

@@ -9,8 +9,13 @@ import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
 } from "@/src/modules/community/infrastructure/community-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
@@ -31,16 +36,32 @@ vi.mock("next/navigation", () => ({
 }));
 
 async function signInAsAdmin(): Promise<void> {
-  const result = await provisionUser({
+  const grant = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
   });
 
-  cookieState.accessToken = result.tokens.accessToken;
+  // Reading the queue / a thread is `community-manager`; triaging the report queue is `moderation`
+  // (Task 15, spec §6.1). Grants must exist before the session is re-minted to carry the scopes.
+  const repository = getStaffScopeRepository();
+  await repository.grantScope({
+    userId: grant.user.id,
+    scope: "community-manager",
+    grantedBy: grant.user.id,
+  });
+  await repository.grantScope({ userId: grant.user.id, scope: "moderation", grantedBy: grant.user.id });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  cookieState.accessToken = refreshed.tokens.accessToken;
 }
 
 async function seedThread(
@@ -89,6 +110,7 @@ describe("admin console community moderation", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetCommunityStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     cookieState.accessToken = undefined;
   });
 

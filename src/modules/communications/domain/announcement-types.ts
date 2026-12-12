@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
@@ -48,12 +48,13 @@ export type Announcement = {
 };
 
 /**
- * The acting administrator, passed into communications use cases as plain data. The module treats it
- * as an opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into communications use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type AnnouncementActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The compose payload as received. */

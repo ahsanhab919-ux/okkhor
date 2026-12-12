@@ -16,7 +16,10 @@ import {
   moderateThread,
   resolveReport,
 } from "@/src/modules/community/application/community-service";
-import { canModerate } from "@/src/modules/community/domain/community-authorization";
+import {
+  canManageCommunity,
+  canModerateCommunity,
+} from "@/src/modules/community/domain/community-authorization";
 import { CommunityError } from "@/src/modules/community/domain/community-errors";
 import { decodeThreadCursor, encodeThreadCursor } from "@/src/modules/community/domain/community-pagination";
 import {
@@ -37,10 +40,32 @@ import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
 } from "@/src/modules/community/infrastructure/community-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const member: CommunityActor = { id: "u-member", roles: ["learner"] };
-const other: CommunityActor = { id: "u-other", roles: ["scholar"] };
-const admin: CommunityActor = { id: "u-admin", roles: ["admin"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const member: CommunityActor = {
+  id: "u-member",
+  roles: ["learner"],
+  claims: memberClaims("u-member", ["learner"]),
+};
+const other: CommunityActor = {
+  id: "u-other",
+  roles: ["scholar"],
+  claims: memberClaims("u-other", ["scholar"]),
+};
+const admin: CommunityActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["community-manager", "moderation"]),
+};
 
 describe("community domain rules", () => {
   it("validates the create-thread payload and defaults the category", () => {
@@ -243,12 +268,16 @@ describe("community moderation", () => {
     resetCommunityStoreForTesting();
   });
 
-  it("grants moderation to administrators only", () => {
-    expect(canModerate(["admin"])).toBe(true);
-    expect(canModerate(["learner", "admin"])).toBe(true);
-    expect(canModerate(["learner"])).toBe(false);
-    expect(canModerate(["scholar"])).toBe(false);
-    expect(canModerate([])).toBe(false);
+  it("splits reading the community from moderating it", () => {
+    const communityManager = staffClaims("u-cm", "admin", ["community-manager"]);
+    const moderator = staffClaims("u-mod", "admin", ["moderation"]);
+
+    expect(canManageCommunity(communityManager)).toBe(true);
+    expect(canModerateCommunity(communityManager)).toBe(false);
+    expect(canManageCommunity(moderator)).toBe(false);
+    expect(canModerateCommunity(moderator)).toBe(true);
+    expect(canManageCommunity(memberClaims("u-member", ["learner"]))).toBe(false);
+    expect(canModerateCommunity(memberClaims("u-member", ["learner"]))).toBe(false);
   });
 
   it("validates the moderation payloads", () => {

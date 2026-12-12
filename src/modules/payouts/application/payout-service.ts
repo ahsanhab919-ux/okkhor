@@ -45,27 +45,17 @@ function parsePayoutSchema<T>(schema: { parse: (value: unknown) => T }, value: u
   }
 }
 
-/**
- * A request is a scholar's own withdrawal. The endpoints and pages still gate on the role, but the
- * service re-checks it so no use case can be reached without it.
- */
+/** A request is a member scholar's own withdrawal, or a finance operator acting on their behalf. */
 function requirePayoutRequester(actor: PayoutActor): void {
-  if (!canRequestPayout(actor.roles)) {
-    throw new PayoutError(
-      "Only scholars and administrators can request a payout.",
-      "PAYOUT_FORBIDDEN",
-      403,
-    );
+  if (!canRequestPayout(actor.claims)) {
+    throw new PayoutError("Only scholars and finance operators can request a payout.", "PAYOUT_FORBIDDEN", 403);
   }
 }
 
-/**
- * Adjudicating the queue is administrator-only, re-checked here so no decision path can skip the
- * rule.
- */
+/** Adjudicating the queue is the `finance` power, separate from requesting one (spec §6.1). */
 function requirePayoutManager(actor: PayoutActor): void {
-  if (!canManagePayouts(actor.roles)) {
-    throw new PayoutError("Only administrators can manage payout requests.", "PAYOUT_FORBIDDEN", 403);
+  if (!canManagePayouts(actor.claims)) {
+    throw new PayoutError("Only a finance operator can manage payout requests.", "PAYOUT_FORBIDDEN", 403);
   }
 }
 
@@ -113,11 +103,11 @@ export async function listPayoutRequests(
   const repository = getPayoutRepository();
   const limit = normalizeLimit(input.limit);
 
-  if (canManagePayouts(actor.roles)) {
+  if (canManagePayouts(actor.claims)) {
     return repository.listRequests(limit);
   }
 
-  if (canRequestPayout(actor.roles)) {
+  if (canRequestPayout(actor.claims)) {
     return repository.listRequestsByScholar(actor.id, limit);
   }
 

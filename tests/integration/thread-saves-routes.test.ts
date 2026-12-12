@@ -6,9 +6,22 @@ import { listSavedThreads } from "@/src/modules/community/application/community-
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
 const THREADS_URL = "http://localhost/api/community/threads";
+
+/** A member-learner's access claims, for the direct `listSavedThreads` calls (D5: `claims` is the source). */
+function memberClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: "s-" + sub,
+    emailVerified: true,
+    aud: "member",
+    roles: ["learner"],
+    type: "access",
+  };
+}
 
 type ErrorPayload = {
   error: { code: string };
@@ -86,14 +99,18 @@ describe("community thread save routes", () => {
     expect(((await repeat.json()) as SavePayload).save).toEqual({ threadId, saved: true });
 
     // The repeat did not add a second row.
-    expect(await listSavedThreads({ id: member.userId, roles: ["learner"] })).toHaveLength(1);
+    expect(
+      await listSavedThreads({ id: member.userId, roles: ["learner"], claims: memberClaims(member.userId) }),
+    ).toHaveLength(1);
 
     const unsaved = await saveRoute(
       jsonRequest("POST", { saved: false }, member.token),
       threadContext(threadId),
     );
     expect(((await unsaved.json()) as SavePayload).save).toEqual({ threadId, saved: false });
-    expect(await listSavedThreads({ id: member.userId, roles: ["learner"] })).toEqual([]);
+    expect(
+      await listSavedThreads({ id: member.userId, roles: ["learner"], claims: memberClaims(member.userId) }),
+    ).toEqual([]);
   });
 
   it("rejects a missing or non-boolean saved value with 400", async () => {
@@ -133,7 +150,11 @@ describe("community thread save routes", () => {
 
     await saveRoute(jsonRequest("POST", { saved: true }, first.token), threadContext(threadId));
 
-    expect(await listSavedThreads({ id: first.userId, roles: ["learner"] })).toHaveLength(1);
-    expect(await listSavedThreads({ id: second.userId, roles: ["learner"] })).toEqual([]);
+    expect(
+      await listSavedThreads({ id: first.userId, roles: ["learner"], claims: memberClaims(first.userId) }),
+    ).toHaveLength(1);
+    expect(
+      await listSavedThreads({ id: second.userId, roles: ["learner"], claims: memberClaims(second.userId) }),
+    ).toEqual([]);
   });
 });

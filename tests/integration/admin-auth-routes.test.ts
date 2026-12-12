@@ -7,9 +7,14 @@ import {
   ADMIN_TOTP_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
 } from "@/src/modules/identity/domain/auth-config";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { generateTotpCode } from "@/src/modules/identity/domain/totp";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
@@ -75,6 +80,7 @@ describe("admin auth routes", () => {
     resetAuthStoreForTesting();
     resetEphemeralStoreForTesting();
     resetLogNotificationChannelForTesting();
+    resetStaffScopeRepositoryForTesting();
 
     await provisionUser({
       email: ADMIN_EMAIL,
@@ -226,11 +232,23 @@ describe("admin auth routes", () => {
       displayName: "Root",
       password: ADMIN_PASSWORD,
       locale: "en",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+    // The audit read is `hasScope(claims, "audit-viewer")` (Task 15), and `provisionUser` mints the
+    // token before the grant row exists — so grant, then re-mint the session through refresh.
+    await getStaffScopeRepository().grantScope({
+      userId: admin.user.id,
+      scope: "audit-viewer",
+      grantedBy: admin.user.id,
+    });
+    const refreshed = await refreshUserSession(admin.tokens.refreshToken, {
+      deviceHash: hashDeviceId(admin.deviceToken!),
     });
     const allowed = await readAudit(
       getRequest("http://localhost/api/admin/audit", {
-        [ACCESS_TOKEN_COOKIE]: admin.tokens.accessToken,
+        [ACCESS_TOKEN_COOKIE]: refreshed.tokens.accessToken,
       }),
     );
     const payload = (await allowed.json()) as { entries: unknown[] };

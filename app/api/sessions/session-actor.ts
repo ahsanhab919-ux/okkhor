@@ -18,5 +18,5 @@ export async function resolveSessionActor(request: NextRequest): Promise<Session
 
   const session = await getSessionFromAccessToken(accessToken);
 
-  return { id: session.user.id, roles: session.user.roles };
+  return { id: session.user.id, roles: session.user.roles, claims: session.claims };
 }

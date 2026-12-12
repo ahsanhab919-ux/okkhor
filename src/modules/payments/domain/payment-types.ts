@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The revenue streams the Stitch "Payments & Revenue" screen groups income by, as a closed set
@@ -41,12 +41,13 @@ export type RevenueEntry = {
 };
 
 /**
- * The acting administrator, passed into payment use cases as plain data. The module treats it as an
- * opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into payment use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type PaymentActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The record-entry payload as received. */

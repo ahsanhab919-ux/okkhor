@@ -12,11 +12,34 @@ import {
 vi.mock("@/src/modules/identity/application/auth-service", () => ({
   getSessionFromAccessToken: vi.fn(async (token: string) => {
     if (token === "admin-token") {
-      return { user: { id: "u-admin", roles: ["admin"] }, sessionId: "s-admin" };
+      return {
+        user: { id: "u-admin", roles: [] },
+        sessionId: "s-admin",
+        claims: {
+          sub: "u-admin",
+          sessionId: "s-admin",
+          emailVerified: true,
+          aud: "staff",
+          staffTier: "admin",
+          scopes: ["analytics-viewer"],
+          type: "access",
+        },
+      };
     }
 
     if (token === "member-token") {
-      return { user: { id: "u-member", roles: ["learner"] }, sessionId: "s-member" };
+      return {
+        user: { id: "u-member", roles: ["learner"] },
+        sessionId: "s-member",
+        claims: {
+          sub: "u-member",
+          sessionId: "s-member",
+          emailVerified: true,
+          aud: "member",
+          roles: ["learner"],
+          type: "access",
+        },
+      };
     }
 
     throw new Error("invalid token");

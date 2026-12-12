@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import React from "react";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listVideoProductions } from "@/src/modules/video/application/video-service";
 import { VideoStudioConsole } from "@/src/modules/video/ui/video-studio-console";
 
@@ -16,11 +17,19 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleVideoPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const productions = await listVideoProductions({ id: viewer.user.id, roles: viewer.user.roles });
+  if (!hasScope(viewer.claims, "media-manager")) {
+    redirect("/admin-console");
+  }
+
+  const productions = await listVideoProductions({
+    id: viewer.user.id,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
   const inProduction = productions.filter(
     (production) => production.status === "in_production",
   ).length;

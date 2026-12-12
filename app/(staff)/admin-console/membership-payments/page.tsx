@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import React from "react";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listMembershipPayments } from "@/src/modules/membership/application/membership-service";
 import { MembershipPaymentsConsole } from "@/src/modules/membership/ui/membership-payments-console";
 
@@ -20,12 +21,16 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleMembershipPaymentsPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "membership-admin")) {
+    redirect("/admin-console");
   }
 
   const payments = await listMembershipPayments(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     { limit: 100 },
   );
 

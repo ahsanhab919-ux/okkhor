@@ -62,7 +62,7 @@ export default async function AdminConsoleEpisodesPage() {
   const [episodes, papers, members] = await Promise.all([
     listEpisodes(actor),
     listPublishedItems({ limit: 50 }),
-    listMembers({ id: viewer.user.id, roles: viewer.user.roles }),
+    listMembers({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }),
   ]);
 
   // Staff are a separate account kind under D5, so a publisher preference exists only for a scholar.

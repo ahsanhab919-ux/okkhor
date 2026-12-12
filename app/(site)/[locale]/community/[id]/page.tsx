@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { getThread } from "@/src/modules/community/application/community-service";
-import { canModerate } from "@/src/modules/community/domain/community-authorization";
 import { CommunityError } from "@/src/modules/community/domain/community-errors";
 import type { ModerationControlsLabels } from "@/src/modules/community/ui/moderation-controls";
 import type { ReplyFormLabels } from "@/src/modules/community/ui/reply-form";
@@ -120,16 +119,17 @@ export default async function CommunityThreadPage({ params }: CommunityThreadPag
   });
 
   const [viewer, locale] = await Promise.all([getCommunityViewer(), getLocaleFromParams(params)]);
-  const moderator = viewer ? canModerate(viewer.user.roles) : false;
   const signedIn = Boolean(viewer);
   const islands = buildIslandLabels(locale);
 
   return (
     <ConsumerShellServer locale={locale}>
+      {/* Staff never reach a member route (Task 11's edge gate), so no viewer of this page can
+          moderate. The console keeps the real moderation surface (spec §6.1). */}
       <CommunityThreadScreen
         labels={buildThreadLabels(locale)}
         moderationLabels={islands.moderation}
-        moderator={moderator}
+        moderator={false}
         replies={replies}
         replyLabels={islands.reply}
         reportLabels={islands.report}

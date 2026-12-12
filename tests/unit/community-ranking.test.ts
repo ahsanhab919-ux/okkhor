@@ -17,10 +17,23 @@ import {
   getMemoryCommunityRepository,
   resetCommunityStoreForTesting,
 } from "@/src/modules/community/infrastructure/community-store";
+import type { AccessClaims, MemberRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
-const member: CommunityActor = { id: "u-member", roles: ["learner"] };
-const other: CommunityActor = { id: "u-other", roles: ["scholar"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+const member: CommunityActor = {
+  id: "u-member",
+  roles: ["learner"],
+  claims: memberClaims("u-member", ["learner"]),
+};
+const other: CommunityActor = {
+  id: "u-other",
+  roles: ["scholar"],
+  claims: memberClaims("u-other", ["scholar"]),
+};
 
 const repository = () => getMemoryCommunityRepository();
 

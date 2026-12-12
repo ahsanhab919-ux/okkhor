@@ -3,6 +3,7 @@ import { buildActivationMetrics, buildQoeMetrics } from "@/src/modules/analytics
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
 import { AdminAnalyticsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -15,8 +16,12 @@ const MS_PER_DAY = 86_400_000;
 export default async function AdminConsoleAnalyticsPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "analytics-viewer")) {
+    redirect("/admin-console");
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
@@ -24,9 +29,9 @@ export default async function AdminConsoleAnalyticsPage() {
   const since = new Date(until.getTime() - ROLLING_WINDOW_DAYS * MS_PER_DAY);
   const window = { since: since.toISOString(), until: until.toISOString() };
   const [items, categories, applications, metrics, qoe] = await Promise.all([
-    listItemsForReview(actor),
+    hasScope(viewer.claims, "content-review") ? listItemsForReview(actor) : Promise.resolve([]),
     listDistinctCategories(),
-    listApplicationsForReview(actor),
+    hasScope(viewer.claims, "scholar-review") ? listApplicationsForReview(actor) : Promise.resolve([]),
     buildActivationMetrics(window),
     buildQoeMetrics(window),
   ]);

@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The withdrawal channels a scholar may be paid through, as a closed set: bKash, Nagad, and BEFTN
@@ -38,12 +38,13 @@ export type PayoutRequest = {
 };
 
 /**
- * The acting member, passed into payout use cases as plain data. The module treats it as an opaque
- * actor; the app layer resolves it from the identity module.
+ * The acting user, passed into payout use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type PayoutActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The withdrawal-request payload as received. */

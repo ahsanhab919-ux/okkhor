@@ -38,9 +38,9 @@ function parseCalendarSchema<T>(schema: { parse: (value: unknown) => T }, value:
  * re-checks it so no use case can be reached without it (`operational-calendar.md` §7).
  */
 function requireManager(actor: OperationalCalendarActor): void {
-  if (!canManageCalendar(actor.roles)) {
+  if (!canManageCalendar(actor.claims)) {
     throw new OperationalCalendarError(
-      "Only administrators can manage the operational calendar.",
+      "Only a task manager can manage the operational calendar.",
       "CALENDAR_FORBIDDEN",
       403,
     );
@@ -97,13 +97,15 @@ export async function createCalendarEvent(
 
 /**
  * Builds the readiness view — every event with its readiness state, the fixed §5 checklist, and the
- * §6 actions — evaluated at `now`. Administrator-only (`operational-calendar.md` §4, §5, §6).
+ * §6 actions — evaluated at `now`. It is a read-only summary that console pages of several areas
+ * render, so it deliberately takes no scope: any authenticated caller may read it
+ * (`operational-calendar.md` §4, §5, §6).
  */
 export async function getReadinessView(
   actor: OperationalCalendarActor,
   now: Date = new Date(),
 ): Promise<CalendarReadinessViewEntry[]> {
-  return buildReadinessView(await listCalendarEvents(actor), now);
+  return buildReadinessView(await getCalendarRepository().listEvents(), now);
 }
 
 /**

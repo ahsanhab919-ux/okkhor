@@ -84,9 +84,9 @@ export async function listContentAudit(
   actor: AuditActor,
   input: ListContentAuditInput = {},
 ): Promise<ContentAuditRecord[]> {
-  if (!canReadContentAudit(actor.roles)) {
+  if (!canReadContentAudit(actor.claims)) {
     throw new AuditError(
-      "Only administrators may read the content audit trail.",
+      "Only an audit reader may read the content audit trail.",
       "AUDIT_FORBIDDEN",
       403,
     );

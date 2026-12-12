@@ -53,7 +53,7 @@ export async function POST(
     }
 
     const user = await grantUserRole(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       id,
       parsed.data.role,
     );
@@ -91,7 +91,7 @@ export async function DELETE(
     }
 
     const user = await revokeUserRole(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       id,
       parsed.data.role,
     );

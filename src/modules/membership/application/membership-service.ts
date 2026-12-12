@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+
 import { MembershipError } from "../domain/membership-errors";
 import { computeAccessWindow, resolvePlanByCode } from "../domain/membership-plans";
 import { checkoutSchema } from "../domain/membership-schemas";
@@ -328,10 +330,10 @@ export async function getMembershipState(userId: string): Promise<MembershipStat
   };
 }
 
-/** Guards the admin-only membership operator surfaces. */
+/** Guards the membership-operator surfaces (`membership-admin`, spec §6.1). */
 function requireAdmin(actor: MembershipActor): void {
-  if (!actor.roles?.includes("admin")) {
-    throw new MembershipError("Administrator access is required.", "MEMBERSHIP_FORBIDDEN", 403);
+  if (!hasScope(actor.claims, "membership-admin")) {
+    throw new MembershipError("Membership administration is required.", "MEMBERSHIP_FORBIDDEN", 403);
   }
 }
 

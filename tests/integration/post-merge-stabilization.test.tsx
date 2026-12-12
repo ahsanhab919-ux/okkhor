@@ -248,7 +248,9 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
       displayName: "Root Admin",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
     const member = await provisionUser({
       phoneNumber: "01744444444",

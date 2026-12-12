@@ -7,8 +7,18 @@ import {
 } from "@/src/modules/curriculum/application/curriculum-service";
 import type { CurriculumActor } from "@/src/modules/curriculum/domain/curriculum-types";
 import { resetCurriculumStoreForTesting } from "@/src/modules/curriculum/infrastructure/curriculum-store";
+import type { AccessClaims, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const admin: CurriculumActor = { id: "u-admin", roles: ["admin"] };
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: CurriculumActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["curriculum-editor"]),
+};
 
 describe("listPublishedCurriculumUnits", () => {
   beforeEach(() => {

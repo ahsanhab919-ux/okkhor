@@ -63,14 +63,17 @@ function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAc
   };
 }
 
-/** A staff reviewer's claims: the `content-review` scope is what `canReviewContent` reads (D5). */
-function staffClaims(sub: string): StaffAccessClaims {
+/** A staff principal's claims. Defaults to the `content-review` scope `canReviewContent` reads (D5). */
+function staffClaims(
+  sub: string,
+  scopes: StaffAccessClaims["scopes"] = ["content-review"],
+): StaffAccessClaims {
   return {
     sub,
     sessionId: "session-" + sub,
     aud: "staff",
     staffTier: "admin",
-    scopes: ["content-review"],
+    scopes,
     emailVerified: true,
     type: "access",
   };
@@ -209,7 +212,11 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
 
     // A staff administrator books the revenue, attributed to the scholar's channel so the
     // scholar-scoped Wallet read resolves it.
-    const paymentActor = { id: reviewer.user.id, roles: reviewer.user.roles };
+    const paymentActor = {
+      id: reviewer.user.id,
+      roles: reviewer.user.roles,
+      claims: staffClaims(reviewer.user.id, ["finance"]),
+    };
     const settled = await recordRevenueEntry(paymentActor, {
       label: "Dhaka University License",
       source: "licensing",

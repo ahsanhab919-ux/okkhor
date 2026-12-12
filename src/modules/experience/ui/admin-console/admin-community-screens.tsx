@@ -221,9 +221,11 @@ export function AdminCommunityReportsConsoleScreen({
 export function AdminCommunityThreadConsoleScreen({
   thread,
   replies,
+  canModerate,
 }: {
   thread: AdminCommunityThreadRow;
   replies: AdminCommunityReplyRow[];
+  canModerate: boolean;
 }) {
   return (
     <>
@@ -267,12 +269,14 @@ export function AdminCommunityThreadConsoleScreen({
           <p className="text-sm text-on-surface mt-2">{thread.excerpt}</p>
         </section>
 
-        <ModerationControls
-          id={thread.id}
-          locked={thread.locked}
-          moderationState={thread.moderationState === "hidden" ? "hidden" : "visible"}
-          target="thread"
-        />
+        {canModerate ? (
+          <ModerationControls
+            id={thread.id}
+            locked={thread.locked}
+            moderationState={thread.moderationState === "hidden" ? "hidden" : "visible"}
+            target="thread"
+          />
+        ) : null}
 
         <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
           <h2 className="font-headline font-bold text-base text-on-surface">Replies</h2>
@@ -296,13 +300,15 @@ export function AdminCommunityThreadConsoleScreen({
                       </span>
                     )}
                   </div>
-                  <div className="mt-3">
-                    <ModerationControls
-                      id={reply.id}
-                      moderationState={reply.moderationState === "hidden" ? "hidden" : "visible"}
-                      target="reply"
-                    />
-                  </div>
+                  {canModerate ? (
+                    <div className="mt-3">
+                      <ModerationControls
+                        id={reply.id}
+                        moderationState={reply.moderationState === "hidden" ? "hidden" : "visible"}
+                        target="reply"
+                      />
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

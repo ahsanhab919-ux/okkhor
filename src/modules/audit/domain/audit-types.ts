@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /** The two content kinds the ledger tracks. */
 export type ContentAuditEntityType = "episode" | "content_item";
@@ -48,12 +48,13 @@ export type ContentAuditRecord = {
 };
 
 /**
- * The acting user, passed into the audit read use case as plain data. The module treats it as an
- * opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into audit read use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type AuditActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The facts a caller supplies to append a ledger entry; the id and timestamp are minted here. */

@@ -33,12 +33,12 @@ function parsePaymentSchema<T>(schema: { parse: (value: unknown) => T }, value: 
 }
 
 /**
- * Ledger administration is administrator-only. The endpoints and pages still gate on the role, but
- * the service re-checks it so no use case can be reached without it (`payments-slice.md` §7).
+ * Ledger administration is the `finance` power. The endpoints and pages still gate on it, but the
+ * service re-checks it so no use case can be reached without it (spec §6.1, `payments-slice.md` §7).
  */
 function requirePaymentManager(actor: PaymentActor): void {
-  if (!canManagePayments(actor.roles)) {
-    throw new PaymentError("Only administrators can manage the revenue ledger.", "PAYMENT_FORBIDDEN", 403);
+  if (!canManagePayments(actor.claims)) {
+    throw new PaymentError("Only a finance operator can manage the revenue ledger.", "PAYMENT_FORBIDDEN", 403);
   }
 }
 
@@ -65,7 +65,7 @@ export async function listRevenueEntries(actor: PaymentActor): Promise<RevenueEn
  * their own earnings without opening the wider ledger.
  */
 export async function listScholarEarnings(actor: PaymentActor, scholarId: string): Promise<RevenueEntry[]> {
-  if (actor.id !== scholarId && !canManagePayments(actor.roles)) {
+  if (actor.id !== scholarId && !canManagePayments(actor.claims)) {
     throw new PaymentError("You can only view your own earnings.", "PAYMENT_FORBIDDEN", 403);
   }
 

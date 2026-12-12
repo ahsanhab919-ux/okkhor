@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AdminTasksConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listAdminTasks } from "@/src/modules/tasks/application/task-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -10,11 +11,15 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleTasksPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  if (!hasScope(viewer.claims, "task-manager")) {
+    redirect("/admin-console");
+  }
+
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
   const [tasks, members] = await Promise.all([listAdminTasks(actor), listMembers(actor)]);
 
   return (

@@ -1,12 +1,10 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const COMMUNICATIONS_ROLES: readonly UserRole[] = ["admin"];
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 /**
- * Only administrators may manage announcements: list them, compose them, or publish them
- * (`broadcast-center-slice.md` §7). It is a narrower power than membership, mirroring
- * `canManageVideo`/`canModerate`.
+ * Only a holder of `communications` may manage announcements: list them, compose them, or publish
+ * them (spec §6.1, `broadcast-center-slice.md` §7).
  */
-export function canManageCommunications(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => COMMUNICATIONS_ROLES.includes(role));
+export function canManageCommunications(claims: AccessClaims): boolean {
+  return hasScope(claims, "communications");
 }

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import React from "react";
 
 import { listContentItems } from "@/src/modules/content/application/content-service";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import {
   resolveAiSummaryDriver,
   resolveOpenRouterModel,
@@ -45,8 +46,12 @@ function formatTimeout(ms: number): string {
 export default async function AdminConsoleAiPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "content-review")) {
+    redirect("/admin-console");
   }
 
   const resolvedProvider = resolveSummaryProviderName();

@@ -7,11 +7,37 @@ import {
 } from "@/src/modules/payouts/application/payout-service";
 import type { PayoutActor } from "@/src/modules/payouts/domain/payout-types";
 import { resetPayoutStoreForTesting } from "@/src/modules/payouts/infrastructure/payout-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const admin: PayoutActor = { id: "u-admin", roles: ["admin"] };
-const scholar: PayoutActor = { id: "u-scholar", roles: ["scholar"] };
-const other: PayoutActor = { id: "u-other", roles: ["scholar"] };
-const learner: PayoutActor = { id: "u-learner", roles: ["learner"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: PayoutActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["finance"]),
+};
+const scholar: PayoutActor = {
+  id: "u-scholar",
+  roles: ["scholar"],
+  claims: memberClaims("u-scholar", ["scholar"]),
+};
+const other: PayoutActor = {
+  id: "u-other",
+  roles: ["scholar"],
+  claims: memberClaims("u-other", ["scholar"]),
+};
+const learner: PayoutActor = {
+  id: "u-learner",
+  roles: ["learner"],
+  claims: memberClaims("u-learner", ["learner"]),
+};
 
 function withdrawal(amount = 5000) {
   return { amount, method: "bkash" as const, accountReference: "01712345678" };

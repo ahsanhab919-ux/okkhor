@@ -1,12 +1,10 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const AUDIT_READER_ROLES: readonly UserRole[] = ["admin"];
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 /**
- * Reading the content-audit ledger is administrator-only: it exposes who acted on which content and
- * why, so it is a staff powersurface. `super_admin` always co-occurs with `admin`, so a single
- * `"admin"` membership covers both. Mirrors the payouts module's `canManagePayouts`.
+ * Reading the content-audit ledger is the `audit-viewer` power — a read-only scope, because the
+ * ledger exposes who acted on which content and why (spec §6.1).
  */
-export function canReadContentAudit(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => AUDIT_READER_ROLES.includes(role));
+export function canReadContentAudit(claims: AccessClaims): boolean {
+  return hasScope(claims, "audit-viewer");
 }

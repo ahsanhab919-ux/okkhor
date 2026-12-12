@@ -2,10 +2,15 @@ import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
 import { POST as refundRoute } from "@/app/api/admin/membership-payments/[id]/refund/route";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
@@ -44,6 +49,36 @@ async function tokenFor(roles: UserRole[]): Promise<string> {
   ).tokens.accessToken;
 }
 
+/**
+ * A staff administrator holding the `membership-admin` scope. Task 15 replaced the all-or-nothing
+ * admin role check with a staff audience + scope check, so a staff principal must be granted
+ * `membership-admin` and its session re-minted for the access token's claims to carry the scope.
+ */
+async function adminPersona(phoneNumber: string): Promise<string> {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Staff Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "membership-admin",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return refreshed.tokens.accessToken;
+}
+
 function refundRequest(token?: string, body: unknown = { reason: "duplicate" }): NextRequest {
   const request = new NextRequest(REFUND_URL, {
     method: "POST",
@@ -74,6 +109,7 @@ describe("membership refund route", () => {
     resetAuthStoreForTesting();
     resetMembershipStoreForTesting();
     resetBkashTokenCacheForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   afterEach(() => {
@@ -102,7 +138,7 @@ describe("membership refund route", () => {
   });
 
   it("returns 404 for an unknown payment", async () => {
-    const token = await tokenFor(["admin"]);
+    const token = await adminPersona("01710000097");
     const response = await refundRoute(refundRequest(token), context("missing"));
     const payload = (await response.json()) as { error: { code: string } };
 
@@ -112,7 +148,7 @@ describe("membership refund route", () => {
 
   it("returns 400 for a payment that is not confirmed", async () => {
     await getMembershipRepository().createPayment({ ...CONFIRMED_PAYMENT, status: "pending" });
-    const token = await tokenFor(["admin"]);
+    const token = await adminPersona("01710000097");
     const response = await refundRoute(refundRequest(token), context());
     const payload = (await response.json()) as { error: { code: string } };
 
@@ -140,7 +176,7 @@ describe("membership refund route", () => {
       return jsonResponse({ statusCode: "9999" }, 404);
     });
 
-    const token = await tokenFor(["admin"]);
+    const token = await adminPersona("01710000097");
     const response = await refundRoute(refundRequest(token), context());
     const payload = (await response.json()) as { payment: MembershipPayment };
 

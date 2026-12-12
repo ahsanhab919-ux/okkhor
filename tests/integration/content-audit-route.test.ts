@@ -102,6 +102,12 @@ async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
     scope: "content-review",
     grantedBy: grant.user.id,
   });
+  // The audit read is `hasScope(claims, "audit-viewer")` (Task 15); publishing is `content-review`.
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "audit-viewer",
+    grantedBy: grant.user.id,
+  });
 
   return refreshUserSession(grant.tokens.refreshToken, {
     deviceHash: hashDeviceId(grant.deviceToken!),

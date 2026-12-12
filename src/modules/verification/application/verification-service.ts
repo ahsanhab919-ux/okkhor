@@ -31,8 +31,8 @@ function parseVerificationSchema<T>(schema: { parse: (value: unknown) => T }, va
 }
 
 function assertCanReview(actor: VerificationActor) {
-  if (!canReview(actor.roles)) {
-    throw new VerificationError("Only administrators can review scholar applications.", "VERIFICATION_FORBIDDEN", 403);
+  if (!canReview(actor.claims)) {
+    throw new VerificationError("Only a scholar reviewer can review applications.", "VERIFICATION_FORBIDDEN", 403);
   }
 }
 
