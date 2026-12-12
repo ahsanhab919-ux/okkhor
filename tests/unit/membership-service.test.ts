@@ -234,14 +234,15 @@ describe("membership service", () => {
 
   it("does not consume a provider event id when the payment row is not there yet", async () => {
     const eventId = "evt_before_payment";
-    const first = await activateFromProviderEvent("fake", {
-      providerReference: "ref-late",
-      status: "confirmed",
-      amountMinor: 34900,
-      currency: "BDT",
-      eventId,
-    });
-    expect(first.status).toBe("ignored");
+    await expect(
+      activateFromProviderEvent("fake", {
+        providerReference: "ref-late",
+        status: "confirmed",
+        amountMinor: 34900,
+        currency: "BDT",
+        eventId,
+      }),
+    ).rejects.toMatchObject({ code: "MEMBERSHIP_NOT_FOUND", status: 503 });
 
     const now = new Date().toISOString();
     await getMembershipRepository().createPayment({

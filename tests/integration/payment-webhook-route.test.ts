@@ -70,6 +70,45 @@ describe("payment webhook route", () => {
     delete process.env.STRIPE_WEBHOOK_SECRET;
   });
 
+  it("returns 503 when a signed event arrives before the payment row exists", async () => {
+    const body = JSON.stringify({
+      id: "evt_early",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          metadata: { providerReference: "not-created-yet" },
+          amount_total: 29900,
+          currency: "bdt",
+          payment_status: "paid",
+        },
+      },
+    });
+
+    const early = await webhookRoute(signedRequest(body, "whsec_test_1"), webhookContext("stripe"));
+    const earlyPayload = (await early.json()) as { error: { code: string } };
+    expect(early.status).toBe(503);
+    expect(earlyPayload.error.code).toBe("MEMBERSHIP_NOT_FOUND");
+
+    await getMembershipRepository().createPayment({
+      id: "pay-early",
+      userId: "user-early",
+      provider: "stripe",
+      providerReference: "not-created-yet",
+      planCode: "monthly",
+      amountMinor: 29900,
+      currency: "BDT",
+      accessDays: 30,
+      status: "pending",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    const retry = await webhookRoute(signedRequest(body, "whsec_test_1"), webhookContext("stripe"));
+    const retryPayload = (await retry.json()) as { outcome: string };
+    expect(retry.status).toBe(200);
+    expect(retryPayload.outcome).toBe("activated");
+  });
+
   it("confirms a signed checkout.session.completed event that is paid", async () => {
     const response = await webhookRoute(
       signedRequest(completedBody(), "whsec_test_1"),

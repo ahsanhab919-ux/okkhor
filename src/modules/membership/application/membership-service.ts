@@ -114,8 +114,10 @@ export type ActivationOutcome = {
 /**
  * Applies a normalized provider event to the recorded payment. Idempotent by construction: a
  * payment already `confirmed` short-circuits, so a replayed webhook never moves the access window.
- * An unknown reference is reported as `ignored` (the route answers 200 so the provider stops
- * retrying). A confirmed event whose amount differs from the payment is refused.
+ * An unknown reference with no event id is reported as `ignored` (the route answers 200 so that
+ * provider stops retrying). A delivery that carries an event id but no payment row throws, so
+ * Stripe retries, and the id is not recorded. A confirmed event whose amount differs from the
+ * payment is refused.
  *
  * The confirmation, the entitlement write, and the outbox event run as one transaction with a
  * conditional one-row update as the guard, so two concurrent deliveries of one event cannot both
@@ -148,10 +150,17 @@ export async function activateFromProviderEvent(
     return { status };
   }
 
-  // The payment row is not here yet. Do not record the event: a redelivery once the row exists
-  // must still be able to activate. Unknown references without an event id keep answering
-  // `ignored` so those providers stop retrying.
+  // The payment row is not here yet. Do not record the event. A provider that sent an event id
+  // (Stripe) must get a non-2xx so it retries; answering 200 would end the delivery. Providers
+  // with no event id still answer `ignored` so they stop retrying an unknown reference.
   if (!payment) {
+    if (event.eventId) {
+      throw new MembershipError(
+        "The payment is not recorded yet.",
+        "MEMBERSHIP_NOT_FOUND",
+        503,
+      );
+    }
     return { status: "ignored" };
   }
 

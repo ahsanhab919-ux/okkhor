@@ -208,23 +208,28 @@ export function createBkashProvider(config: BkashConfig, fetchImpl: FetchLike = 
       reason: request.reason,
     });
 
-    if (payload.statusCode !== "0000" || !payload.trxID) {
-      // A parsed refusal is final: bKash answered, and the refund was not accepted. Transport
-      // failures never reach this branch, so a timeout is not reported as a decline.
-      throw new MembershipError(
-        payload.statusMessage ?? payload.errorMessage ?? "bKash did not confirm the refund.",
-        "MEMBERSHIP_REFUND_DECLINED",
-        502,
-      );
+    const amount = Number(payload.amount);
+    const amountMinor = Number.isFinite(amount) ? Math.round(amount * 100) : request.amountMinor;
+
+    // `0000` means bKash accepted this refund, even when `trxID` is absent. `2074` means the
+    // transaction cannot be reversed because it is already fully refunded. Either one is settled
+    // locally. Reporting them as a decline would clear the claim and the next call could refund again.
+    if (payload.statusCode === "0000" || payload.statusCode === "2074") {
+      return {
+        providerReference: request.providerReference,
+        refundReference: payload.trxID || request.gatewayTrxId,
+        amountMinor,
+        status: "refunded",
+      };
     }
 
-    const amount = Number(payload.amount);
-    return {
-      providerReference: request.providerReference,
-      refundReference: payload.trxID,
-      amountMinor: Number.isFinite(amount) ? Math.round(amount * 100) : request.amountMinor,
-      status: "refunded",
-    };
+    // Any other parsed status is a refusal: the refund was not accepted, so the caller may retry.
+    // Transport failures never reach this branch.
+    throw new MembershipError(
+      payload.statusMessage ?? payload.errorMessage ?? "bKash did not confirm the refund.",
+      "MEMBERSHIP_REFUND_DECLINED",
+      502,
+    );
   }
 
   return { name: "bkash", createCheckout, parseWebhook, refund };

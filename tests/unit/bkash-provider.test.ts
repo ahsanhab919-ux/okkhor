@@ -148,21 +148,48 @@ describe("bkash provider", () => {
     expect(event.status).toBe("cancelled");
   });
 
+  const REFUND_REQUEST = {
+    gatewayPaymentId: "P1",
+    gatewayTrxId: "TRX1",
+    providerReference: "bkash-pay-1",
+    amountMinor: 249900,
+    currency: "BDT",
+    reason: "duplicate",
+  };
+
   it("reports a parsed refund refusal as a decline, not a transport failure", async () => {
     const { fetchImpl } = fakeBkash({
-      "/payment/refund": () => ({ statusCode: "2062", statusMessage: "The payment has already been refunded." }),
+      "/payment/refund": () => ({ statusCode: "2072", statusMessage: "Refund amount not valid" }),
     });
 
     await expect(
-      createBkashProvider(CONFIG, fetchImpl).refund?.({
-        gatewayPaymentId: "P1",
-        gatewayTrxId: "TRX1",
-        providerReference: "bkash-pay-1",
-        amountMinor: 249900,
-        currency: "BDT",
-        reason: "duplicate",
-      }),
+      createBkashProvider(CONFIG, fetchImpl).refund?.(REFUND_REQUEST),
     ).rejects.toMatchObject({ code: "MEMBERSHIP_REFUND_DECLINED" });
+  });
+
+  it("treats a successful refund body without a refund trx id as settled", async () => {
+    const { fetchImpl } = fakeBkash({
+      "/payment/refund": () => ({ statusCode: "0000", statusMessage: "Successful" }),
+    });
+
+    await expect(createBkashProvider(CONFIG, fetchImpl).refund?.(REFUND_REQUEST)).resolves.toMatchObject({
+      status: "refunded",
+      refundReference: "TRX1",
+    });
+  });
+
+  it("treats an already-reversed refund as settled instead of a decline", async () => {
+    const { fetchImpl } = fakeBkash({
+      "/payment/refund": () => ({
+        statusCode: "2074",
+        statusMessage: "The transaction cannot be reversed",
+      }),
+    });
+
+    await expect(createBkashProvider(CONFIG, fetchImpl).refund?.(REFUND_REQUEST)).resolves.toMatchObject({
+      status: "refunded",
+      refundReference: "TRX1",
+    });
   });
 
   it("rejects a callback without a paymentID", async () => {
