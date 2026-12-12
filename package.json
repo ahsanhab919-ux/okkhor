@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
+    "dev:local": "node scripts/dev-local.mjs",
     "dev:doppler": "node scripts/dev-doppler.mjs",
     "dev:webpack": "next dev",
     "build": "next build",
@@ -62,7 +63,9 @@
     "edge:status": "wrangler deployments status --name okkhor-page-edge"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^3.0.3",
+    "cloudflare": "^7.5.0",
     "hls.js": "^1.5.20",
     "jose": "^6.2.3",
     "next": "^15.0.0",

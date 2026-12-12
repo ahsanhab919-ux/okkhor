@@ -67,17 +67,28 @@ it ran in `supabase_migrations.schema_migrations`. The legacy `node-pg-migrate` 
 default-privileges trap cannot recur in dev (and it is not relied on in `stg`/`prd`, where the
 baseline migration already revokes the API-role default privileges).
 
-### Supabase is used as PostgreSQL only
+### Supabase query path stays on PostgreSQL
 
-The application treats Supabase as its **PostgreSQL host** — nothing more. Every module reads the
-database over the standard `pg` driver through the single `DATABASE_URL` connection string
-(`MIGRATION_DATABASE_URL` for DDL), and no repository imports the Supabase JS client or PostgREST.
-Supabase **Auth**, **PostgREST**, **Storage** and **Realtime** are deliberately unused: identity is
-a first-class in-app module (email-first, custom sessions), authorization lives in the application
-layer (`ADR-011`) with RLS as defence-in-depth, and the runtime connects as the `okkhor_app` role
-while migrations use the owner role. So "moving to Supabase" is an environment change only — point
-`DATABASE_URL` (and `MIGRATION_DATABASE_URL`) at the hosted instance and set `DB_SSL=true`; no
-repository code changes.
+Every module reads the database over the standard `pg` driver through the single `DATABASE_URL`
+connection string (`MIGRATION_DATABASE_URL` for DDL). No repository imports the Supabase JS client
+or PostgREST. Supabase **Auth**, **PostgREST**, **Storage** and **Realtime** stay unused by the
+query path: identity is a first-class in-app module (email-first, custom sessions), authorization
+lives in the application layer (`ADR-011`) with RLS as defence-in-depth, and the runtime connects
+as the `okkhor_app` role while migrations use the owner role.
+
+`@supabase/supabase-js` is installed for a server-only helper,
+`src/modules/platform/infrastructure/supabase-client.ts`. The helper builds a client only when
+`SUPABASE_URL` and `SUPABASE_SECRET_KEY` are both set. It does not use a publishable key, and it
+does not change login or repository queries. `npm run dev:local` is the short local path: it starts
+the local stack, applies migrations, sets the local app-role password, writes the local Supabase
+URL and server key into `.env.local` when those keys are absent, and starts Next.js. It stops before
+migrations unless `MIGRATION_DATABASE_URL`, or `DATABASE_URL` when that is unset, points at a
+loopback host. A shared database is migrated with `npm run db:migrate`.
+
+The official `cloudflare` client is the matching server helper in
+`src/modules/platform/infrastructure/cloudflare-client.ts`. It reads `CLOUDFLARE_APP_API_TOKEN`.
+It does not read `CLOUDFLARE_API_TOKEN`, which Doppler uses for Worker deploy and cache purge.
+R2 uploads and Stream signing keep their current HTTP clients.
 
 ### Other PostgreSQL hosts
 
@@ -605,6 +616,27 @@ gates it), not pg_cron.
 - the runner only ever reaches the composition root (`app/scheduler/**`); it warms no cache, warms no manifest, and reduces no jobs — it triggers the opt-in weekly digest producer ([weekly-roundups-slice.md](architecture/weekly-roundups-slice.md), [operational-calendar.md](architecture/operational-calendar.md) §7)
 - the start is also skipped during the production build phase and when `NEXT_RUNTIME` is not `nodejs` (so the edge compilation never pulls the Node-only producer graph); there is no separate variable for those — they are runtime phases, not configuration
 - default: unset (enabled)
+
+### `SUPABASE_URL`
+
+- server-only Supabase API origin used by `getSupabaseServerClient`
+- local value is `http://127.0.0.1:64321`, written by `npm run dev:local` when the key is absent
+- leave blank in an environment that does not use the server helper
+- never prefix this or the secret with `NEXT_PUBLIC_`
+
+### `SUPABASE_SECRET_KEY`
+
+- server-only Supabase secret used by `getSupabaseServerClient`
+- local value comes from `supabase status` (`SECRET_KEY`, or `SERVICE_ROLE_KEY` when the stack has no secret key)
+- leave blank in an environment that does not use the server helper
+- never send this key to the browser
+
+### `CLOUDFLARE_APP_API_TOKEN`
+
+- server-only token used by `getCloudflareClient`
+- separate from `CLOUDFLARE_API_TOKEN`, which is the Doppler credential for Worker deploy, cache purge, and `qa-edge.mjs`
+- optional: local playback and uploads do not require it
+- never prefix this token with `NEXT_PUBLIC_`
 
 ### `NEXT_PUBLIC_SITE_URL`
 
