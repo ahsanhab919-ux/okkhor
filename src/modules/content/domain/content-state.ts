@@ -1,4 +1,4 @@
-import type { ResearchItemStatus } from "@/src/modules/content/domain/content-types";
+import type { ResearchItem, ResearchItemStatus } from "@/src/modules/content/domain/content-types";
 
 const AUTHOR_EDITABLE_STATUSES: readonly ResearchItemStatus[] = ["draft", "changes_requested"];
 const REVIEWABLE_STATUSES: readonly ResearchItemStatus[] = ["submitted", "under_review"];
@@ -15,4 +15,25 @@ export function canAuthorEdit(status: ResearchItemStatus): boolean {
 /** Only a `submitted` or `under_review` item can be reviewed (claimed, published, or sent back). */
 export function canReviewStatus(status: ResearchItemStatus): boolean {
   return REVIEWABLE_STATUSES.includes(status);
+}
+
+/**
+ * Which authority removed an item (spec §5.4). `author_trash` is the creator's own ~30-day window;
+ * `staff_takedown` is the permanent, unrecoverable removal of §5.1.
+ */
+export type RemovalKind = "author_trash" | "staff_takedown";
+
+/**
+ * Derives the removal kind instead of storing it. Staff cannot author (D5), so `removedBy` names the
+ * creator exactly when the creator trashed their own item — which makes the field redundant with data
+ * the row already carries, and keeps the purge query and the restore guard reading one expression.
+ */
+export function resolveRemovalKind(
+  item: Pick<ResearchItem, "removedBy" | "authorId">,
+): RemovalKind | undefined {
+  if (!item.removedBy) {
+    return undefined;
+  }
+
+  return item.removedBy === item.authorId ? "author_trash" : "staff_takedown";
 }

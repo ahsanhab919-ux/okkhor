@@ -34,7 +34,10 @@ export async function generateMetadata({
   }
 
   try {
-    const item = await loadItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    const item = await loadItemForReview(
+      { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
+      id,
+    );
     return { title: `${item.title} · Admin Console` };
   } catch {
     return { title: "Admin Console · Okkhor" };
@@ -60,15 +63,16 @@ export default async function AdminConsoleContentDetailPage({
     redirect("/auth");
   }
 
-  const item = await loadItemForReview({ id: viewer.user.id, roles: viewer.user.roles }, id).catch(
-    (error: unknown) => {
-      if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
-        notFound();
-      }
+  const item = await loadItemForReview(
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
+    id,
+  ).catch((error: unknown) => {
+    if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {
+      notFound();
+    }
 
-      throw error;
-    },
-  );
+    throw error;
+  });
 
   const reviewable = item.status === "submitted" || item.status === "under_review";
 

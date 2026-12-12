@@ -1,5 +1,5 @@
 import type { ContentScope } from "@/src/modules/content/domain/content-access";
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
@@ -69,23 +69,25 @@ export type ResearchItem = {
   submittedAt?: string;
   /** When the latest review decision was recorded. */
   reviewedAt?: string;
-  /** When an administrator took the item down; set exactly when the status is `removed`. */
+  /** When the item was removed — by its author, or by staff (spec §5.4). */
   removedAt?: string;
-  /** The administrator who took the item down. */
+  /** Who removed it: the author (`author_trash`) or a staff member (`staff_takedown`). */
   removedBy?: string;
-  /** The administrator's stated reason for the takedown. */
+  /** The staff member's stated reason for a takedown; absent on a creator's own trash. */
   removalReason?: string;
   createdAt: string;
   updatedAt: string;
 };
 
 /**
- * The acting user, passed into authoring use cases as plain data. The content module
- * treats it as an opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into authoring use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained only so the actor remains
+ * assignable to media's `MediaActor` at the composition root (`resolvePaperPdfOnWrite`).
  */
 export type ContentAuthor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 export type CreateItemInput = {
@@ -243,6 +245,18 @@ export type ContentRepository = {
     expectedUpdatedAt: string,
     event?: OutboxEventInput,
   ): Promise<boolean>;
+  /**
+   * The author-trashed items whose takedown predates `cutoff` (an ISO instant) — the purge job's
+   * worklist (spec §5.4). A staff takedown is never listed, however old: it is the permanent record.
+   */
+  listExpiredTrash(cutoff: string): Promise<ResearchItem[]>;
+  /**
+   * Hard-deletes an item, but only when nothing still references it. `episodes.research_item_id` is
+   * a `NO ACTION` foreign key, so purging a linked item would abort and could orphan an episode.
+   * Returns `false` when the row was left in place — it is gone already, or an episode still points
+   * at it.
+   */
+  purgeItem(id: string): Promise<boolean>;
 };
 
 export type ContentStore = {

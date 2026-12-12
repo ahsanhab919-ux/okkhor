@@ -5,6 +5,7 @@ import {
   getItemCursor,
   isItemAfterCursor,
 } from "@/src/modules/content/domain/content-pagination";
+import { resolveRemovalKind } from "@/src/modules/content/domain/content-state";
 import type { ContentRepository, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
 import { getEpisodeStore } from "@/src/modules/episodes/infrastructure/episode-store";
 
@@ -149,6 +150,36 @@ function createMemoryContentRepository(): ContentRepository {
       }
 
       getContentStore().items.set(item.id, item);
+
+      return true;
+    },
+    async listExpiredTrash(cutoff) {
+      return Array.from(getContentStore().items.values())
+        .filter(
+          (item) =>
+            item.status === "removed" &&
+            resolveRemovalKind(item) === "author_trash" &&
+            (item.removedAt ?? "") <= cutoff,
+        )
+        .sort((left, right) => (left.removedAt ?? "").localeCompare(right.removedAt ?? ""));
+    },
+    async purgeItem(id) {
+      const store = getContentStore();
+
+      if (!store.items.has(id)) {
+        return false;
+      }
+
+      // `episodes_research_item_id_fkey` is `NO ACTION`; the purge must not orphan an episode.
+      const referenced = Array.from(getEpisodeStore().episodes.values()).some(
+        (episode) => episode.researchItemId === id,
+      );
+
+      if (referenced) {
+        return false;
+      }
+
+      store.items.delete(id);
 
       return true;
     },

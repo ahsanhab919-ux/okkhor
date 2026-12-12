@@ -438,6 +438,32 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
         return written;
       });
     },
+    async listExpiredTrash(cutoff) {
+      const result = await pool.query<PostgresContentItemRow>(
+        `
+          SELECT * FROM content_items
+          WHERE status = 'removed'
+            AND removed_by = author_id
+            AND removed_at <= $1
+          ORDER BY removed_at ASC, id ASC
+        `,
+        [cutoff],
+      );
+
+      return result.rows.map(mapContentItemRow);
+    },
+    async purgeItem(id) {
+      const result = await pool.query(
+        `
+          DELETE FROM content_items
+          WHERE id = $1
+            AND NOT EXISTS (SELECT 1 FROM episodes WHERE research_item_id = content_items.id)
+        `,
+        [id],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
   };
 }
 

@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function CreatorStudioScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} />;
   }
 

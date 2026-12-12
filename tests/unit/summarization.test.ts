@@ -19,7 +19,18 @@ import { createGeminiSummaryProvider } from "@/src/modules/summarization/infrast
 import { createOpenRouterSummaryProvider } from "@/src/modules/summarization/infrastructure/openrouter-summary-provider";
 import { getSummaryProvider } from "@/src/modules/summarization/infrastructure/summary-provider";
 
-const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"] };
+const scholar: ContentAuthor = {
+  id: "user-scholar",
+  roles: ["scholar"],
+  claims: {
+    sub: "user-scholar",
+    sessionId: "s-user-scholar",
+    emailVerified: true,
+    aud: "member",
+    roles: ["scholar"],
+    type: "access",
+  },
+};
 
 describe("summarization schemas", () => {
   it("requires a non-empty title and abstract on the input", () => {

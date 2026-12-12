@@ -78,7 +78,7 @@ export default async function ScholarOsLayout({ children }: { children: ReactNod
 
   const resolvedTheme = preferences.theme === "light" ? "light" : "dark";
 
-  if (!canAuthor(viewer.user.roles)) {
+  if (!canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} theme={resolvedTheme} />;
   }
 

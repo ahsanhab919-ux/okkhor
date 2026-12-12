@@ -8,8 +8,21 @@ import {
   getMemoryEpisodeRepository,
   resetEpisodeStoreForTesting,
 } from "@/src/modules/episodes/infrastructure/episode-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type {
+  MemberAccessClaims,
+  StaffAccessClaims,
+  UserRole,
+} from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 
@@ -34,19 +47,76 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/** A member-scholar's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/** A staff reviewer's claims: the `content-review` scope is what `canReviewContent` reads (D5). */
+function staffClaims(sub: string): StaffAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review"],
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/**
+ * Provisions a real *staff* reviewer (D5: a staff account never authors, and reviews through the
+ * `content-review` scope). The scope is seeded after the first mint, so `refreshUserSession`
+ * reissues the token with the claim.
+ */
+async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Studio Reviewer",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles,
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "content-review",
+    grantedBy: grant.user.id,
+  });
+
+  return refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+}
+
 /** Seeds a published paper and a published free episode that links it, mirroring `db:seed:episode`. */
 async function seedPublishedEpisode() {
-  const admin = await provisionUser({
+  const scholar = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Dr. Samira Karim",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: ["scholar"],
   });
 
   const paper = await createContentItem(
-    { id: admin.user.id, roles: admin.user.roles },
+    {
+      id: scholar.user.id,
+      roles: scholar.user.roles,
+      claims: memberClaims(scholar.user.id, scholar.user.roles),
+    },
     {
       title: "Abrupt weakening of deep Atlantic circulation at the last glacial inception",
       abstract: "Pa/Th records from three North Atlantic cores show an abrupt AMOC slowdown.",
@@ -57,10 +127,17 @@ async function seedPublishedEpisode() {
       status: "submitted",
     },
   );
-  await reviewContentItem({ id: admin.user.id, roles: admin.user.roles }, paper.id, {
-    status: "published",
-    updatedAt: paper.updatedAt,
-  });
+
+  // D5: the scholar authors the paper; a separate staff reviewer publishes it.
+  const reviewer = await registerStaff("01712345679", ["admin"]);
+  await reviewContentItem(
+    { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
+    paper.id,
+    {
+      status: "published",
+      updatedAt: paper.updatedAt,
+    },
+  );
 
   await getMemoryEpisodeRepository().saveEpisode({
     id: EPISODE_ID,
@@ -80,7 +157,7 @@ async function seedPublishedEpisode() {
       { language: "en", providerReference: "/captions/first-episode.en.vtt" },
       { language: "bn", providerReference: "/captions/first-episode.bn.vtt" },
     ],
-    approvedBy: admin.user.id,
+    approvedBy: reviewer.user.id,
     publishedAt: "2026-03-12T00:00:00.000Z",
     reviewedAt: "2026-03-12T00:00:00.000Z",
     createdAt: "2026-03-12T00:00:00.000Z",
@@ -97,6 +174,7 @@ describe("retired episode routes", () => {
     resetEpisodeStoreForTesting();
     resetNotificationStoreForTesting();
     resetSettingsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("redirects the retired catalog to Watch", async () => {

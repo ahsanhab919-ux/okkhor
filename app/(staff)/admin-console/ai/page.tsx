@@ -64,7 +64,7 @@ export default async function AdminConsoleAiPage() {
     },
   ];
 
-  const items = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles });
+  const items = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims });
   const published = items.filter((item) => item.status === "published");
   const summarized = published.filter((item) => item.summaryBn.trim().length > 0);
   const coveragePercent =

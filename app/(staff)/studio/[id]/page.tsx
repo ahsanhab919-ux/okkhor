@@ -26,12 +26,12 @@ export async function generateMetadata({ params }: StudioItemPageProps): Promise
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return { title: "Authoring Studio | Okkhor" };
   }
 
   try {
-    const item = await loadItem({ id: viewer.user.id, roles: viewer.user.roles }, id);
+    const item = await loadItem({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }, id);
     return { title: `${item.title} · Authoring Studio` };
   } catch {
     return { title: "Authoring Studio | Okkhor" };
@@ -43,12 +43,12 @@ export default async function StudioItemPage({ params }: StudioItemPageProps) {
   const locale = await getLocale();
   const viewer = await loadViewer();
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <StudioGateCard locale={locale} signedIn={Boolean(viewer)} />;
   }
 
   const item = await loadItem(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     id,
   ).catch((error: unknown) => {
     if (error instanceof ContentError && error.code === "CONTENT_ITEM_NOT_FOUND") {

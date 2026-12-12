@@ -11,6 +11,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import type { MediaActor } from "@/src/modules/media/domain/media-types";
 import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
@@ -18,9 +19,50 @@ import { resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructu
 import { resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
 import { resetTranscodeJobsStoreForTesting } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
-const SCHOLAR: ContentAuthor = { id: "scholar-1", roles: ["scholar"] };
-const OTHER_SCHOLAR: ContentAuthor = { id: "scholar-2", roles: ["scholar"] };
-const ADMIN: ContentAuthor = { id: "admin-1", roles: ["admin"] };
+/** A member principal: the audience is `member`. */
+function memberClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "member",
+    roles: ["scholar"],
+    type: "access",
+  };
+}
+
+/**
+ * A staff principal. It keeps the `admin` role so media's not-yet-scoped `canManageMedia` still
+ * admits it (the PDF gate below runs before Task 14 converts media), but its content authority rides
+ * on the scopes: `content-review` for review/unpublish and `moderation` for the take-down (D5).
+ */
+function adminClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review", "moderation"],
+    type: "access",
+  };
+}
+
+const SCHOLAR: ContentAuthor = {
+  id: "scholar-1",
+  roles: ["scholar"],
+  claims: memberClaims("scholar-1"),
+};
+const OTHER_SCHOLAR: ContentAuthor = {
+  id: "scholar-2",
+  roles: ["scholar"],
+  claims: memberClaims("scholar-2"),
+};
+const ADMIN: ContentAuthor = {
+  id: "admin-1",
+  roles: ["admin"],
+  claims: adminClaims("admin-1"),
+};
 
 const scholarActor: MediaActor = { id: SCHOLAR.id, roles: ["scholar"] };
 const otherActor: MediaActor = { id: OTHER_SCHOLAR.id, roles: ["scholar"] };

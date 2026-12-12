@@ -16,9 +16,42 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
+import type { AccessClaims, MemberRole } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"] };
-const learner: ContentAuthor = { id: "user-learner", roles: ["learner"] };
+/** A member principal: `roles` from the member vocabulary, the audience is `member`. */
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+/** A staff principal: authority rides on the granted scopes, never a member role (D5). */
+function staffClaims(sub: string, scopes: StaffScope[]): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes,
+    type: "access",
+  };
+}
+
+const scholar: ContentAuthor = {
+  id: "user-scholar",
+  roles: ["scholar"],
+  claims: memberClaims("user-scholar", ["scholar"]),
+};
+const learner: ContentAuthor = {
+  id: "user-learner",
+  roles: ["learner"],
+  claims: memberClaims("user-learner", ["learner"]),
+};
+const admin: ContentAuthor = {
+  id: "user-admin",
+  roles: ["admin"],
+  claims: staffClaims("user-admin", ["content-review"]),
+};
 
 function buildItem(overrides: Partial<ResearchItem> & { id: string }): ResearchItem {
   return {
@@ -73,11 +106,11 @@ describe("content input schemas", () => {
 });
 
 describe("canAuthor", () => {
-  it("allows scholars and admins and denies learners or nobody", () => {
-    expect(canAuthor(["scholar"])).toBe(true);
-    expect(canAuthor(["admin"])).toBe(true);
-    expect(canAuthor(["learner"])).toBe(false);
-    expect(canAuthor([])).toBe(false);
+  it("allows scholars only and denies staff or learners (D5)", () => {
+    expect(canAuthor(scholar.claims)).toBe(true);
+    expect(canAuthor(learner.claims)).toBe(false);
+    // A staff account cannot author at all — that is what keeps `removedBy` a reliable kind (D5).
+    expect(canAuthor(admin.claims)).toBe(false);
   });
 });
 
@@ -186,8 +219,11 @@ describe("content authoring service", () => {
   });
 
   it("hides another author's draft from a scholar and shows it to an admin", async () => {
-    const other: ContentAuthor = { id: "user-other", roles: ["scholar"] };
-    const admin: ContentAuthor = { id: "user-admin", roles: ["admin"] };
+    const other: ContentAuthor = {
+      id: "user-other",
+      roles: ["scholar"],
+      claims: memberClaims("user-other", ["scholar"]),
+    };
     const draft = await createContentItem(scholar, { title: "Secret", abstract: "A", summaryBn: "S" });
 
     expect(await listContentItems(other)).toHaveLength(0);
@@ -202,8 +238,6 @@ describe("content authoring service", () => {
 });
 
 describe("content review service", () => {
-  const admin: ContentAuthor = { id: "user-admin", roles: ["admin"] };
-
   beforeEach(() => {
     resetContentStoreForTesting();
   });

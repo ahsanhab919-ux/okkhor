@@ -8,8 +8,21 @@ import { createContentItem, reviewContentItem } from "@/src/modules/content/appl
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type {
+  MemberAccessClaims,
+  StaffAccessClaims,
+  UserRole,
+} from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
@@ -29,20 +42,81 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-/** Seeds a published source paper and an editable episode draft, mirroring the editorial workflow. */
-async function seedDraftEpisode(): Promise<void> {
-  const admin = await provisionUser({
-    email: "member-01718880010@example.com",
-    phoneNumber: "01718880010",
-    displayName: "Chief Governance Admin",
+/** A member-scholar's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/** A staff reviewer's claims: the `content-review` scope is what `canReviewContent` reads (D5). */
+function staffClaims(sub: string): StaffAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review"],
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/**
+ * Provisions a real *staff* reviewer (D5: a staff account never authors; it reviews through the
+ * `content-review` scope). The console page still gates on the member `admin` role, so the account
+ * is also granted `admin`. `provisionUser` mints the token before any scope row exists, so the
+ * session is re-minted through `refreshUserSession` for the claim to carry the scope.
+ */
+async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Studio Reviewer",
     password: "Password1",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles,
+    accountKind: "staff",
+    staffTier: "admin",
   });
-  state.accessToken = admin.tokens.accessToken;
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "content-review",
+    grantedBy: grant.user.id,
+  });
+
+  return refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+}
+
+/**
+ * Seeds a published source paper and an editable episode draft, mirroring the editorial workflow.
+ * D5: a member-scholar authors the paper; a separate staff reviewer (member `admin` role plus the
+ * `content-review` scope) publishes it and opens the draft, and its session backs the console page.
+ */
+async function seedDraftEpisode(): Promise<void> {
+  const author = await provisionUser({
+    email: "member-01718880010@example.com",
+    phoneNumber: "01718880010",
+    displayName: "Dr. Nusrat Rahman",
+    password: "Password1",
+    locale: "bn-BD",
+    roles: ["scholar"],
+  });
 
   const paper = await createContentItem(
-    { id: admin.user.id, roles: admin.user.roles },
+    {
+      id: author.user.id,
+      roles: author.user.roles,
+      claims: memberClaims(author.user.id, author.user.roles),
+    },
     {
       title: "Abrupt weakening of deep Atlantic circulation at the last glacial inception",
       abstract: "Pa/Th records from three North Atlantic cores show an abrupt AMOC slowdown.",
@@ -53,13 +127,21 @@ async function seedDraftEpisode(): Promise<void> {
       status: "submitted",
     },
   );
-  await reviewContentItem({ id: admin.user.id, roles: admin.user.roles }, paper.id, {
-    status: "published",
-    updatedAt: paper.updatedAt,
-  });
+
+  const reviewer = await registerStaff("01718880012", ["admin"]);
+  state.accessToken = reviewer.tokens.accessToken;
+
+  await reviewContentItem(
+    { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
+    paper.id,
+    {
+      status: "published",
+      updatedAt: paper.updatedAt,
+    },
+  );
 
   await createEpisode(
-    { id: admin.user.id, roles: admin.user.roles },
+    { id: reviewer.user.id, roles: reviewer.user.roles },
     {
       researchItemId: paper.id,
       title: "Why did the deep Atlantic circulation weaken 115,000 years ago?",
@@ -87,6 +169,7 @@ describe("admin episode studio page", () => {
     resetContentStoreForTesting();
     resetEpisodeStoreForTesting();
     resetSettingsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     state.accessToken = undefined;
   });
 
@@ -118,6 +201,10 @@ describe("admin episode studio page", () => {
     await renderServer(AdminConsoleLayout({ children: <AdminConsoleEpisodesPage /> }));
 
     expect(await screen.findByText("Review preferences")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Hold for review/i })).not.toBeChecked();
+    // The D5 split leaves two reviewable principals in the roster (the member-scholar author and the
+    // staff reviewer), so the control renders once per row; every one starts unchecked.
+    const holdControls = screen.getAllByRole("checkbox", { name: /Hold for review/i });
+    expect(holdControls.length).toBeGreaterThan(0);
+    holdControls.forEach((control) => expect(control).not.toBeChecked());
   });
 });

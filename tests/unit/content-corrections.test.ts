@@ -5,9 +5,35 @@ import {
 } from "@/src/modules/content/application/content-service";
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 
-const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"] };
-const admin: ContentAuthor = { id: "user-admin", roles: ["admin"] };
+/** A member principal: the audience is `member`. */
+function memberClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "member",
+    roles: ["scholar"],
+    type: "access",
+  };
+}
+
+/** A staff principal: authority rides on the `content-review` scope (D5). */
+function reviewerClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review"],
+    type: "access",
+  };
+}
+
+const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"], claims: memberClaims("user-scholar") };
+const admin: ContentAuthor = { id: "user-admin", roles: ["admin"], claims: reviewerClaims("user-admin") };
 
 /** Take an item all the way to `published`, with the given citation fields. */
 async function publishedItem(citation: { paperDoi?: string; sourceUrl?: string } = {}) {

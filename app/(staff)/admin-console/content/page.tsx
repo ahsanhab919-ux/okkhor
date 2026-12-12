@@ -13,7 +13,7 @@ export default async function AdminConsoleContentPage() {
     redirect("/auth");
   }
 
-  const items = await listItemsForReview({ id: viewer.user.id, roles: viewer.user.roles });
+  const items = await listItemsForReview({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims });
 
   return (
     <AdminContentConsoleScreen

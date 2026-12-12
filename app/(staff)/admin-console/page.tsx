@@ -20,7 +20,7 @@ export default async function AdminConsoleOverviewPage() {
     redirect("/auth");
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
   const [members, applications, items, reports, batches, revenue, tasks, readiness] =
     await Promise.all([
       listMembers(actor),

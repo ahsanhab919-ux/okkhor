@@ -9,6 +9,7 @@ import { resetContentStoreForTesting } from "@/src/modules/content/infrastructur
 import { createEpisode } from "@/src/modules/episodes/application/episode-service";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import type { MemberAccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
@@ -19,6 +20,18 @@ import {
 import { renderServer } from "@/tests/support/render-server";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A member-scholar's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
 
 const state = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
@@ -61,7 +74,11 @@ async function signInScholar(): Promise<void> {
 
   state.accessToken = scholar.tokens.accessToken;
 
-  const actor = { id: scholar.user.id, roles: scholar.user.roles };
+  const actor = {
+    id: scholar.user.id,
+    roles: scholar.user.roles,
+    claims: memberClaims(scholar.user.id, scholar.user.roles),
+  };
   const item = await createContentItem(actor, {
     title: "Quantum Entanglement in Monsoon Telemetry",
     abstract: "A study of entangled photon pairs across the Padma delta sensor grid.",

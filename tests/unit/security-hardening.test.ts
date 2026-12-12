@@ -8,12 +8,28 @@ import { resetContentStoreForTesting } from "@/src/modules/content/infrastructur
 import { getSessionFromAccessToken, logoutUser, provisionUser } from "@/src/modules/identity/application/auth-service";
 import { getAuthSecret } from "@/src/modules/identity/domain/auth-config";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
+import type { MemberAccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import { buildObjectKey } from "@/src/modules/media/domain/media-state";
 import { resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructure/media-repository";
 import { getMemoryObjectStore, resetMemoryObjectStoreForTesting } from "@/src/modules/media/infrastructure/memory-object-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
+
+/**
+ * A member-scholar's hand-written access claims. Under D5 `canAuthor` reads the claims (member
+ * audience plus the `scholar` role), so a direct-service `ContentAuthor` literal must carry them.
+ */
+function memberClaims(sub: string): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles: ["scholar"],
+    emailVerified: true,
+    type: "access",
+  };
+}
 
 describe("Phase 0 security & DB hardening regressions", () => {
   beforeEach(() => {
@@ -88,8 +104,8 @@ describe("Phase 0 security & DB hardening regressions", () => {
   });
 
   it("prevents horizontal scholar IDOR on content updates and rejects unsafe sourceUrl schemes", async () => {
-    const authorA = { id: "scholar-a", roles: ["scholar" as const] };
-    const authorB = { id: "scholar-b", roles: ["scholar" as const] };
+    const authorA = { id: "scholar-a", roles: ["scholar" as const], claims: memberClaims("scholar-a") };
+    const authorB = { id: "scholar-b", roles: ["scholar" as const], claims: memberClaims("scholar-b") };
     const created = await createContentItem(authorA, {
       title: "Original Draft",
       abstract: "Confidential working draft.",

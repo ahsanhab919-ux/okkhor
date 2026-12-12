@@ -19,7 +19,7 @@ export default async function AdminConsoleAnalyticsPage() {
     redirect("/auth");
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
   const until = new Date();
   const since = new Date(until.getTime() - ROLLING_WINDOW_DAYS * MS_PER_DAY);
   const window = { since: since.toISOString(), until: until.toISOString() };

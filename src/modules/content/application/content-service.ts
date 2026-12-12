@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 
 import { appendContentAudit } from "@/src/modules/audit/application/audit-service";
 import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
-import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
+import { canAuthor, canModerateContent, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import {
   correctNotesSchema,
@@ -13,7 +13,7 @@ import {
   reviewItemSchema,
   updateItemSchema,
 } from "@/src/modules/content/domain/content-schemas";
-import { canAuthorEdit, canReviewStatus } from "@/src/modules/content/domain/content-state";
+import { canAuthorEdit, canReviewStatus, resolveRemovalKind } from "@/src/modules/content/domain/content-state";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentAuthor,
@@ -49,14 +49,20 @@ function parseContentSchema<T>(schema: { parse: (value: unknown) => T }, value: 
 }
 
 function assertCanAuthor(actor: ContentAuthor) {
-  if (!canAuthor(actor.roles)) {
+  if (!canAuthor(actor.claims)) {
     throw new ContentError("You do not have permission to author research items.", "CONTENT_FORBIDDEN", 403);
   }
 }
 
 function assertCanReview(actor: ContentAuthor) {
-  if (!canReviewContent(actor.roles)) {
-    throw new ContentError("Only administrators can review research items.", "CONTENT_FORBIDDEN", 403);
+  if (!canReviewContent(actor.claims)) {
+    throw new ContentError("You do not have permission to review research items.", "CONTENT_FORBIDDEN", 403);
+  }
+}
+
+function assertCanModerate(actor: ContentAuthor) {
+  if (!canModerateContent(actor.claims)) {
+    throw new ContentError("You do not have permission to take content down.", "CONTENT_FORBIDDEN", 403);
   }
 }
 
@@ -560,21 +566,29 @@ export async function unpublishContentItem(actor: ContentAuthor, id: string): Pr
 }
 
 /**
- * The administrator takedown: an immediate, permanent removal of any item regardless of its status,
- * for copyright, abuse, or any other policy violation. Only an administrator may take an item down,
- * the terminal `removed` state is never republishable, and the stated reason is recorded in the
- * immutable audit ledger.
+ * The staff takedown: an immediate, permanent removal of any item regardless of its status, for
+ * copyright, abuse, or any other policy violation. Only `moderation` holds this power — not
+ * `content-review` — the terminal `removed` state is never republishable, and the stated reason is
+ * recorded in the immutable audit ledger. Distinct from `trashContentItem`, which only an author can
+ * invoke on their own item and which expires (spec §5.4, §6.1).
  */
 export async function removeContentItem(
   actor: ContentAuthor,
   id: string,
   input: unknown,
 ): Promise<ResearchItem> {
-  assertCanReview(actor);
+  assertCanModerate(actor);
 
   const parsed = parseContentSchema(removeItemSchema, input);
   const repository = getContentRepository();
-  const existing = await loadScopedItem(actor, id);
+  // The takedown is a platform power over *any* item, so it is loaded unscoped: a `moderation`
+  // holder holds no `content-review`, and only `content-review` resolves to the all-items scope, so
+  // a scoped load would wrongly 404 a moderator. This mirrors the episode module's `removeEpisode`.
+  const existing = await repository.getItemById(id);
+
+  if (!existing) {
+    throw new ContentError("Research item not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
 
   if (existing.status === "removed") {
     throw conflict("This item has already been taken down.");
@@ -598,6 +612,86 @@ export async function removeContentItem(
   }
 
   await auditContentItemAction("content_item.removed", actor, updated, parsed.reason);
+
+  return updated;
+}
+
+/**
+ * The creator's own trash (spec §5.4): a scholar takes their own item out of circulation, published
+ * or not, without a stated reason — the ~30-day window is the safety net, not a justification. Only
+ * the author reaches this path: `loadScopedItem` resolves every other principal's id to `404`, and a
+ * staff principal is refused outright, so neither can trash a scholar's item.
+ */
+export async function trashContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanAuthor(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status === "removed") {
+    throw conflict("This item is already in the trash.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  await auditContentItemAction("content_item.removed", actor, updated);
+
+  return updated;
+}
+
+/**
+ * Undoes a creator trash inside the window (spec §5.4). The item returns to `draft`, never to
+ * `published`, so a restore can never put content back in front of readers without a fresh review
+ * decision — `publishedAt` therefore stays cleared. A staff takedown is *not* restorable
+ * (`resolveRemovalKind`), which is what makes it the terminal state §5.1 promises.
+ *
+ * The restore is journalled as `content_item.unpublished`: the audit vocabulary is closed in both
+ * `audit-types.ts` and the SQL `CHECK`, and "left the public catalogue" is exactly what happened.
+ */
+export async function restoreContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanAuthor(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status !== "removed" || resolveRemovalKind(existing) !== "author_trash") {
+    throw conflict("Only an item in your own trash can be restored.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    removedAt: undefined,
+    removedBy: undefined,
+    removalReason: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  await auditContentItemAction("content_item.unpublished", actor, updated);
 
   return updated;
 }

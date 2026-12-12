@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 export default async function StudioPage() {
   const locale = await getLocale();
   const viewer = await getStudioViewer();
-  const items = viewer ? await listContentItems({ id: viewer.user.id, roles: viewer.user.roles }) : [];
+  const items = viewer
+    ? await listContentItems({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims })
+    : [];
 
   return (
     <section className="space-y-8">

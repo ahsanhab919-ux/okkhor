@@ -35,7 +35,7 @@ export type AuthoringResult = {
 };
 
 function assertCanAuthor(actor: ContentAuthor) {
-  if (!canAuthor(actor.roles)) {
+  if (!canAuthor(actor.claims)) {
     throw new ContentError("You do not have permission to author research items.", "CONTENT_FORBIDDEN", 403);
   }
 }
@@ -109,7 +109,7 @@ export async function updateItemWithSummary(
   const validated = validateBeforeSummarize(updateItemSchema, resolvedBody);
   const existing = await getContentItem(actor, id);
 
-  if (!actor.roles.includes("admin") && existing.authorId !== actor.id) {
+  if (existing.authorId !== actor.id) {
     throw new ContentError(
       "You can only edit research items that you authored.",
       "CONTENT_FORBIDDEN",

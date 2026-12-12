@@ -39,7 +39,7 @@ export default async function AccountProfilePage({
   const locale = await getLocaleFromParams(params);
   const [baseProfile, items, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
-    listContentItems({ id: memberId, roles: viewer.user.roles }),
+    listContentItems({ id: memberId, roles: viewer.user.roles, claims: viewer.claims }),
     listThreadsByAuthor(memberId, { limit: 20 }),
     countSavedItems({ id: memberId, roles: viewer.user.roles }),
   ]);

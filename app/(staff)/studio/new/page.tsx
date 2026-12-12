@@ -15,7 +15,7 @@ export default async function StudioNewItemPage() {
   const locale = await getLocale();
   const viewer = await getStudioViewer();
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <StudioGateCard locale={locale} signedIn={Boolean(viewer)} />;
   }
 

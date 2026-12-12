@@ -5,13 +5,25 @@ import { getContentItem, listPublishedItems } from "@/src/modules/content/applic
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { MemberAccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 
 import { PATCH as updateItemRoute } from "@/app/api/content/items/[id]/route";
 import { POST as createItemRoute } from "@/app/api/content/items/route";
 
 const BASE = "http://localhost/api/content/items";
+
+/** A member principal's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: UserRole[]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
 
 type ItemPayload = {
   item: { id: string; status: string; updatedAt: string; summaryBn: string };
@@ -50,7 +62,14 @@ async function accessTokenFor(roles: UserRole[]) {
     roles,
   });
 
-  return { token: result.tokens.accessToken, actor: { id: result.user.id, roles: result.user.roles } };
+  return {
+    token: result.tokens.accessToken,
+    actor: {
+      id: result.user.id,
+      roles: result.user.roles,
+      claims: memberClaims(result.user.id, result.user.roles),
+    },
+  };
 }
 
 describe("ai summarization routes", () => {

@@ -3,10 +3,18 @@ import { vi } from "vitest";
 
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { listNotifications } from "@/src/modules/notifications/application/notification-service";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import {
@@ -48,7 +56,37 @@ function itemContext(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
+/**
+ * The admin sites in this suite need a *staff* principal, not a member holding the `admin` role —
+ * under D5 a staff account cannot author, and its review power comes from the `content-review`
+ * scope. A staff account is provisioned with no member role, granted the scope through the memory
+ * staff-scope repository (Task 7), then re-minted: `provisionUser` mints the token before any grant
+ * exists, so `refreshUserSession` is how the claim picks the scope up.
+ */
 async function register(roles: UserRole[], phoneNumber: string) {
+  if (roles.includes("admin")) {
+    const grant = await provisionUser({
+      email: "staff-" + phoneNumber + "@example.com",
+      phoneNumber,
+      displayName: "Studio Reviewer",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    await getStaffScopeRepository().grantScope({
+      userId: grant.user.id,
+      scope: "content-review",
+      grantedBy: grant.user.id,
+    });
+
+    return refreshUserSession(grant.tokens.refreshToken, {
+      deviceHash: hashDeviceId(grant.deviceToken!),
+    });
+  }
+
   return provisionUser({
     email: "member-" + (phoneNumber) + "@example.com",
     phoneNumber,
@@ -68,6 +106,7 @@ describe("content authoring routes", () => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
     resetNotificationStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects unauthenticated writes with 401", async () => {
@@ -195,6 +234,7 @@ describe("content review routes", () => {
     resetContentStoreForTesting();
     resetNotificationStoreForTesting();
     resetSettingsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   async function submitItem(title: string) {
@@ -299,30 +339,6 @@ describe("content review routes", () => {
 
     expect(inbox).toHaveLength(1);
     expect(inbox[0].type).toBe("content_changes_requested");
-  });
-
-  it("does not notify an administrator who reviews their own submission", async () => {
-    const admin = await register(["admin"], "01712345678");
-    const createResponse = await createItemRoute(
-      jsonRequest(
-        "POST",
-        { title: "Self-authored", abstract: "A", summaryBn: "S", sourceUrl: "https://doi.org/10.1000/launch", status: "submitted" },
-        admin.tokens.accessToken,
-      ),
-    );
-    const created = (await createResponse.json()) as ItemPayload;
-
-    await reviewItemRoute(
-      jsonRequest(
-        "PATCH",
-        { status: "published", updatedAt: created.item.updatedAt },
-        admin.tokens.accessToken,
-        `${REVIEWS}/${created.item.id}`,
-      ),
-      itemContext(created.item.id),
-    );
-
-    expect(await listNotifications({ id: admin.user.id })).toHaveLength(0);
   });
 
   it("does not notify the author when they turned system push off", async () => {

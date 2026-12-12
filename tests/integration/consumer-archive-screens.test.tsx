@@ -15,8 +15,21 @@ import {
   resetEpisodeStoreForTesting,
 } from "@/src/modules/episodes/infrastructure/episode-store";
 import { buildResearchBibtex } from "@/src/modules/experience/ui/consumer";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type {
+  MemberAccessClaims,
+  StaffAccessClaims,
+  UserRole,
+} from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
@@ -44,6 +57,59 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/** A member-scholar's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/** A staff reviewer's claims: the `content-review` scope is what `canReviewContent` reads (D5). */
+function staffClaims(sub: string): StaffAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review"],
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/**
+ * Provisions a real *staff* reviewer (D5: a staff account never authors, and reviews through the
+ * `content-review` scope). The scope is seeded after the first mint, so `refreshUserSession`
+ * reissues the token with the claim.
+ */
+async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Studio Reviewer",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles,
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "content-review",
+    grantedBy: grant.user.id,
+  });
+
+  return refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+}
+
 describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars)", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -52,6 +118,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     resetLibraryStoreForTesting();
     resetNotificationStoreForTesting();
     resetSettingsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     state.accessToken = undefined;
   });
 
@@ -60,16 +127,20 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
   });
 
   it("renders All Episodes, Episode Detail, Scholars Directory, and Learner Home with real backend data", async () => {
-    const admin = await provisionUser({
+    const author = await provisionUser({
       email: "member-01715550001@example.com",
       phoneNumber: "01715550001",
       displayName: "Prof. Nabila Chowdhury",
       password: "Password1",
       locale: "bn-BD",
-      roles: ["admin", "scholar"],
+      roles: ["scholar"],
     });
     const item = await createContentItem(
-      { id: admin.user.id, roles: admin.user.roles },
+      {
+        id: author.user.id,
+        roles: author.user.roles,
+        claims: memberClaims(author.user.id, author.user.roles),
+      },
       {
         title: "Monsoon Sediment Stratigraphy",
         abstract: "High-resolution core records across the Bengal Basin.",
@@ -80,10 +151,13 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
         status: "submitted",
       },
     );
-    await reviewContentItem({ id: admin.user.id, roles: admin.user.roles }, item.id, {
-      status: "published",
-      updatedAt: item.updatedAt,
-    });
+    // D5: the scholar authors; a separate staff reviewer publishes the monograph.
+    const reviewer = await registerStaff("01715550002");
+    await reviewContentItem(
+      { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
+      item.id,
+      { status: "published", updatedAt: item.updatedAt },
+    );
 
     // 1. Public All Episodes
     state.pathname = "/archive";
@@ -112,22 +186,33 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
     scholarsRender.unmount();
 
     // 4. Authenticated Learner Home
-    state.accessToken = admin.tokens.accessToken;
+    state.accessToken = author.tokens.accessToken;
     state.pathname = "/home";
     await renderServer(HomeScreenPage({ params: Promise.resolve({ locale: "en" }) }));
     expect(screen.getByText("Welcome back, Prof. Nabila Chowdhury")).toBeInTheDocument();
   });
 
   it("filters, searches and sorts the archive catalogue on the server", async () => {
-    const admin = await provisionUser({
+    const scholar = await provisionUser({
       email: "member-01715550009@example.com",
       phoneNumber: "01715550009",
       displayName: "Dr. Imran Hossain",
       password: "Password1",
       locale: "bn-BD",
-      roles: ["admin", "scholar"],
+      roles: ["scholar"],
     });
-    const author = { id: admin.user.id, roles: admin.user.roles };
+    const author = {
+      id: scholar.user.id,
+      roles: scholar.user.roles,
+      claims: memberClaims(scholar.user.id, scholar.user.roles),
+    };
+    // D5: the scholar authors both monographs; a separate staff reviewer publishes each.
+    const reviewer = await registerStaff("01715550010");
+    const reviewerActor = {
+      id: reviewer.user.id,
+      roles: reviewer.user.roles,
+      claims: staffClaims(reviewer.user.id),
+    };
 
     const monsoon = await createContentItem(author, {
       title: "Monsoon Sediment Stratigraphy",
@@ -138,7 +223,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
       sourceUrl: "https://doi.org/10.1000/monsoon",
       status: "submitted",
     });
-    await reviewContentItem(author, monsoon.id, {
+    await reviewContentItem(reviewerActor, monsoon.id, {
       status: "published",
       updatedAt: monsoon.updatedAt,
     });
@@ -152,7 +237,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
       sourceUrl: "https://doi.org/10.1000/battery",
       status: "submitted",
     });
-    await reviewContentItem(author, battery.id, {
+    await reviewContentItem(reviewerActor, battery.id, {
       status: "published",
       updatedAt: battery.updatedAt,
     });
@@ -173,7 +258,7 @@ describe("Consumer Archive experience (/home, /archive, /archive/[id], /scholars
       notesBn: "স্তরিত পলল সহস্রাব্দ জুড়ে বর্ষাকালের চিহ্ন রাখে।",
       tags: ["monsoon", "geology"],
       captionTracks: [],
-      approvedBy: admin.user.id,
+      approvedBy: reviewer.user.id,
       publishedAt: "2026-03-12T00:00:00.000Z",
       reviewedAt: "2026-03-12T00:00:00.000Z",
       createdAt: "2026-03-12T00:00:00.000Z",

@@ -103,12 +103,12 @@ async function loadAnalyticsRanges(
 export default async function AnalyticsScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} />;
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
-  const episodeActor = { id: viewer.user.id, roles: viewer.user.roles };
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
+  const episodeActor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
 
   const scopedItems = await listContentItems(actor);
   const researchItemIds = scopedItems.map((item) => item.id);
