@@ -30,6 +30,7 @@ const BUSINESS_TABLES = [
   "auth_devices",
   "auth_recovery_codes",
   "auth_sessions",
+  "auth_staff_scope_grants",
   "auth_totp_credentials",
   "auth_users",
   "auth_verification_codes",
