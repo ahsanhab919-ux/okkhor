@@ -136,6 +136,13 @@ optional `LOCAL_APP_DB_PASSWORD` (defaulting to a throwaway local value). The pa
 committed: it lives in git-ignored `.env.local` or in the Doppler `dev` config. Privileged
 `tests/postgres` fixtures and `pg_dump` still use the owner connection, and the app never runs DDL.
 
+Neither local URL is what `npm run test:postgres` uses: the command provisions its own throwaway
+`postgres:17-alpine` cluster, migrates it as the owner, and runs the suite against it as
+`okkhor_app` (see `docs/configuration.md` → *Integration tests provision their own database*). It
+therefore never writes to the local Supabase database, and the suite exercises the least-privilege
+role locally exactly as it does in CI — where the same isolation comes from a service container, and
+where `DATABASE_URL` is a single owner role rather than the two-URL split.
+
 ## Rotate the `okkhor_app` password
 
 Run against the target project (use the owner connection from `MIGRATION_DATABASE_URL`):
