@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 export type AdminAnnouncementRow = {
@@ -103,18 +104,12 @@ export function AdminCommunicationsConsoleScreen({
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Broadcast Center
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Platform Communications
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Draft and publish announcements to all members or scholars over in-app inbox and email
-          channels.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Broadcast Center"
+        title="Platform Communications"
+        lead="Draft and publish announcements to all members or scholars over in-app inbox and email channels."
+      />
 
       <form
         onSubmit={(event) => void handleCreate(event)}

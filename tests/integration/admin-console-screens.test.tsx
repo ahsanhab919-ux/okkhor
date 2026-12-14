@@ -47,6 +47,17 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/**
+ * The console surfaces that have adopted the compressed dense hero band (`HeroFrame`, Wave 5).
+ * Grows as each Wave-5 task lands; when every path in `screens` is listed here the band assertion
+ * holds for the whole console family.
+ */
+const BANDED_CONSOLE_PATHS = new Set<string>([
+  "/admin-console",
+  "/admin-console/users",
+  "/admin-console/communications",
+]);
+
 /** The union of every area scope the Admin Console screens guard on (Task 15, spec §6.1). */
 const ALL_CONSOLE_SCOPES: StaffScope[] = [
   "scholar-review",
@@ -167,6 +178,12 @@ describe("Unified Admin Console (/admin-console/*)", () => {
       state.pathname = entry.path;
       const view = await renderServer(AdminConsoleLayout({ children: entry.node }));
       expect(screen.getByRole("heading", { name: entry.heading })).toBeInTheDocument();
+      if (BANDED_CONSOLE_PATHS.has(entry.path)) {
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+        expect(
+          screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+        ).toContain("border-b");
+      }
       if (entry.path === "/admin-console/tasks") {
         expect(screen.getByText("Prepare Ramadan load profile")).toBeInTheDocument();
       }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 export type AdminUserRow = {
@@ -70,18 +71,12 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Identity Roster
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          User Management
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Inspect registered accounts (projected without phone/email PII) and grant scholar
-          privileges.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Identity Roster"
+        title="User Management"
+        lead="Inspect registered accounts (projected without phone/email PII) and grant scholar privileges."
+      />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-5">
         <input
