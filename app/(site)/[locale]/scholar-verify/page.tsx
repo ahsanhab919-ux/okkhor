@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import React from "react";
 
+import { SignInGateCard } from "@/src/modules/experience/ui/consumer";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { buildStepRailLabels } from "@/src/modules/experience/localize";
 import type { VerificationStep } from "@/src/modules/experience/site-content";
@@ -218,9 +219,9 @@ function FrozenApplication({ application, locale }: { application: ScholarVerifi
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
           {t(locale, approved ? "identity.scholarVerify.approved" : "identity.scholarVerify.inReview")}
         </p>
-        <h1 className="font-headline text-2xl font-extrabold text-on-surface">
+        <h2 className="font-headline text-2xl font-extrabold text-on-surface">
           {t(locale, approved ? "identity.scholarVerify.completeTitle" : "identity.scholarVerify.submittedTitle")}
-        </h1>
+        </h2>
         <p className="text-sm text-on-surface-variant leading-relaxed">
           {t(locale, approved ? "identity.scholarVerify.completeLead" : "identity.scholarVerify.reviewLead")}
         </p>
@@ -300,29 +301,13 @@ export default async function ScholarVerifyPage({
   if (!viewer) {
     return (
       <div className="okhor-shell min-h-screen bg-surface text-on-surface flex items-center justify-center p-6">
-        <section
-          role="alert"
-          className="max-w-lg w-full p-8 rounded-2xl bg-surface-container border border-outline-variant/25 shadow-xl space-y-4"
-        >
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
-            <span className="material-symbols-outlined text-sm">lock</span>
-            {t(locale, "identity.scholarVerify.restrictedEyebrow")}
-          </span>
-          <h1 className="font-headline text-2xl font-extrabold text-on-surface">
-            {t(locale, "identity.scholarVerify.gateTitle")}
-          </h1>
-          <p className="text-sm text-on-surface-variant leading-relaxed">
-            {t(locale, "identity.scholarVerify.gateLead")}
-          </p>
-          <div className="pt-2">
-            <Link
-              href="/auth?next=%2Fscholar-verify"
-              className="inline-flex px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-            >
-              {t(locale, "chrome.signIn")}
-            </Link>
-          </div>
-        </section>
+        <SignInGateCard
+          eyebrow={t(locale, "identity.scholarVerify.restrictedEyebrow")}
+          lead={t(locale, "identity.scholarVerify.gateLead")}
+          next="/scholar-verify"
+          signInLabel={t(locale, "chrome.signIn")}
+          title={t(locale, "identity.scholarVerify.gateTitle")}
+        />
       </div>
     );
   }
@@ -335,14 +320,10 @@ export default async function ScholarVerifyPage({
   return (
     <ConsumerShellServer locale={locale}>
       <section className="space-y-6">
-        <header className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            {t(locale, "identity.scholarVerify.eyebrow")}
-          </p>
-          <h1 className="font-headline text-3xl font-extrabold text-on-surface">
-            {t(locale, "identity.scholarVerify.title")}
-          </h1>
-        </header>
+        <HeroFrame
+          eyebrow={t(locale, "identity.scholarVerify.eyebrow")}
+          title={t(locale, "identity.scholarVerify.title")}
+        />
 
         <div className="grid gap-8 items-start lg:grid-cols-[260px_minmax(0,1fr)_300px]">
           <VerificationRail steps={buildSteps(status, locale)} locale={locale} />

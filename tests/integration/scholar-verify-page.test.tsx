@@ -119,7 +119,7 @@ describe("ScholarVerifyPage", () => {
     await renderServer(ScholarVerifyPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(await screen.findByText(/Provide verifiable evidence of academic and professional authority/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Watch" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Display name/i)).toHaveValue("Dr. Nadia Islam");
     expect(screen.getByRole("button", { name: /Submit for Review/i })).toBeInTheDocument();
   });
@@ -137,6 +137,10 @@ describe("ScholarVerifyPage", () => {
     expect(
       screen.queryByRole("heading", { name: t("en", "identity.scholarVerify.title") }),
     ).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+    ).toContain("border-b");
   });
 
   it("shows the Faculty Privileges card beside the application form", async () => {

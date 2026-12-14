@@ -111,7 +111,7 @@ describe("feedback pages", () => {
     );
 
     expect(await screen.findByText("Feedback body")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Watch" })).toBeInTheDocument();
   });
 
   it("renders the share-your-thoughts form with the member's email prefilled", async () => {
@@ -120,6 +120,9 @@ describe("feedback pages", () => {
     await renderServer(FeedbackPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Share Your Thoughts" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(heading.closest("section")?.className).toContain("border-b");
     expect(screen.getByLabelText(/Feedback category/i)).toHaveValue("general");
     expect(screen.getByLabelText(/Email address \(optional\)/i)).toHaveValue("scholar@example.ok");
     expect(screen.getByRole("button", { name: /Send feedback/i })).toBeInTheDocument();
