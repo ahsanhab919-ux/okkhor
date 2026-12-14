@@ -138,6 +138,7 @@ export function analyticsLabels(locale: Locale): ScholarOsAnalyticsLabels {
  */
 export function creatorStudioLabels(locale: Locale): ScholarOsCreatorStudioLabels {
   return {
+    eyebrow: t(locale, "shell.scholarOs.creatorStudio.eyebrow"),
     secureVault: t(locale, "shell.scholarOs.creatorStudio.secureVault"),
     encryption: t(locale, "shell.scholarOs.creatorStudio.encryption"),
     title: t(locale, "shell.scholarOs.creatorStudio.title"),

@@ -183,6 +183,7 @@ export type ScholarOsCreatorStudioVisibility = "Public" | "Subscriber" | "Privat
  * form values (a tag, a filename, an attachment count).
  */
 export type ScholarOsCreatorStudioLabels = {
+  eyebrow: string;
   secureVault: string;
   encryption: string;
   title: string;

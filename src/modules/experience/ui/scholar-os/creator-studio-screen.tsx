@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type { ScholarOsCreatorStudioLabels, ScholarOsCreatorStudioVisibility } from "./types";
 
@@ -260,43 +261,44 @@ export function ScholarOsCreatorStudioScreen({
   return (
     <>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
-              <span className="material-symbols-outlined text-sm">lock</span>
-              {labels.secureVault}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-              {labels.encryption}
-            </span>
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleDiscard}
+              disabled={publishing}
+              className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors"
+            >
+              {labels.discard}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePublish()}
+              disabled={publishing}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-all flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">publish</span>
+              <span>{publishing ? labels.publishing : labels.publish}</span>
+            </button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleDiscard}
-            disabled={publishing}
-            className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors"
-          >
-            {labels.discard}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handlePublish()}
-            disabled={publishing}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition-all flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">publish</span>
-            <span>{publishing ? labels.publishing : labels.publish}</span>
-          </button>
-        </div>
+      {/* Vault status badges — part of the form body, kept off the hero band */}
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
+          <span className="material-symbols-outlined text-sm">lock</span>
+          {labels.secureVault}
+        </span>
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+          {labels.encryption}
+        </span>
       </div>
 
       {/* 12-Col Studio Bento Layout */}

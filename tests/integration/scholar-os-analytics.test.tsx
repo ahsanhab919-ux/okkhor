@@ -148,6 +148,10 @@ describe("Scholar OS Analytics screen", () => {
     await renderAnalytics();
 
     expect(screen.getByText("Channel Analytics")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Creator Scope")).toBeInTheDocument();
     expect(screen.getByText("Watch Time")).toBeInTheDocument();
 

@@ -25,6 +25,7 @@ export const coreMessages = {
   "chrome.primaryNav": "Primary",
   "chrome.signIn": "Sign In",
   "chrome.getStarted": "Get Started",
+  "chrome.goPremium": "Go Premium",
   "chrome.navigate": "Navigate",
   "chrome.workspace": "Workspace",
   "chrome.startResearch": "Start Research",
@@ -161,6 +162,7 @@ export const coreMessages = {
   "shell.scholarOs.analytics.income.entries": "Entries",
   "shell.scholarOs.analytics.income.empty": "No revenue has been attributed to your channel yet.",
 
+  "shell.scholarOs.creatorStudio.eyebrow": "CREATOR STUDIO",
   "shell.scholarOs.creatorStudio.secureVault": "Secure Vault",
   "shell.scholarOs.creatorStudio.encryption": "AES-256 Encryption Active",
   "shell.scholarOs.creatorStudio.title": "Publish New Research",

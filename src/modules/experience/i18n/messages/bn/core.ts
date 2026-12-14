@@ -25,6 +25,7 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "chrome.primaryNav": "প্রধান",
   "chrome.signIn": "সাইন ইন",
   "chrome.getStarted": "শুরু করুন",
+  "chrome.goPremium": "প্রিমিয়াম নিন",
   "chrome.navigate": "পরিভ্রমণ",
   "chrome.workspace": "কর্মক্ষেত্র",
   "chrome.startResearch": "গবেষণা শুরু করুন",
@@ -161,6 +162,7 @@ export const coreMessagesBn: Record<CoreKey, string> = {
   "shell.scholarOs.analytics.income.entries": "এন্ট্রি",
   "shell.scholarOs.analytics.income.empty": "আপনার চ্যানেলে এখনো কোনো রাজস্ব আরোপিত হয়নি।",
 
+  "shell.scholarOs.creatorStudio.eyebrow": "ক্রিয়েটর স্টুডিও",
   "shell.scholarOs.creatorStudio.secureVault": "সুরক্ষিত ভান্ডার",
   "shell.scholarOs.creatorStudio.encryption": "AES-256 এনক্রিপশন সক্রিয়",
   "shell.scholarOs.creatorStudio.title": "নতুন গবেষণা প্রকাশ করুন",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
   ScholarOsRepositoryItem,
@@ -130,33 +131,26 @@ export function ScholarOsRepositoryScreen({
   return (
     <>
       {/* Header Row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
-              <span className="material-symbols-outlined text-sm">verified_user</span>
-              {labels.eyebrow}
-            </span>
-            <span className="text-xs text-on-surface-variant font-medium">
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <>
+            <span className="text-xs font-medium text-on-surface-variant">
               {fillTemplate(labels.activeCountTemplate, { count: items.length })}
             </span>
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/scholar-os/creator-studio"
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">add_circle</span>
-            <span>{labels.newResearch}</span>
-          </Link>
-        </div>
-      </div>
+            <Link
+              href="/scholar-os/creator-studio"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">add_circle</span>
+              <span>{labels.newResearch}</span>
+            </Link>
+          </>
+        }
+      />
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">

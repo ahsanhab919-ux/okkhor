@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsPermissionsLabels } from "./types";
 
 const CAPABILITY_ROWS: readonly {
@@ -43,18 +44,12 @@ export function ScholarOsPermissionsScreen({
 }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
           <Link
             href="/settings/security"
             className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
@@ -62,8 +57,8 @@ export function ScholarOsPermissionsScreen({
             <span className="material-symbols-outlined text-base">shield</span>
             <span>{labels.manageSecurity}</span>
           </Link>
-        </div>
-      </div>
+        }
+      />
 
       {/* 3 Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">

@@ -161,6 +161,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <RepositoryScreenPage /> }));
 
     expect(screen.getByText("Repository Management")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Bengali Epigraphy Survey")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -234,6 +238,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     const { unmount } = await renderServer(ScholarOsLayout({ children: <RevenueScreenPage /> }));
 
     expect(screen.getByText("Monetization Command Center")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     // Task 13 zeroed the revenue totals: the page now shows only the scholar's published portfolio.
     expect(screen.getByText("৳0")).toBeInTheDocument();
     expect(screen.getByText("Delta Hydrology Atlas")).toBeInTheDocument();
@@ -247,6 +255,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <WalletScreenPage /> }));
 
     expect(screen.getByRole("heading", { name: "Wallet & Payouts" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Dhaka University License")).toBeInTheDocument();
     expect(screen.getByText("Pending Pro Cohort")).toBeInTheDocument();
 
@@ -269,6 +281,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <PermissionsScreenPage /> }));
 
     expect(screen.getByText("Permissions & Security")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("1 active device session(s)")).toBeInTheDocument();
     expect(screen.getByText("Platform Capability Matrix")).toBeInTheDocument();
   });
