@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import React from "react";
 
 import {
@@ -8,6 +7,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import { ContentItemList } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../../i18n";
@@ -73,24 +73,12 @@ export default async function TagBrowsePage({ params }: TagBrowsePageProps) {
   return (
     <ConsumerShellServer locale={locale}>
       <section className="max-w-5xl flex flex-col gap-6">
-        <header className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-              {t(locale, "marketing.tags.eyebrow")}
-            </p>
-            <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-2">
-              {tag}
-            </h1>
-            <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{t(locale, "marketing.tags.lead")}</p>
-          </div>
-          <Link
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
-            href="/topics"
-          >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
-            {t(locale, "marketing.tags.backToTopics")}
-          </Link>
-        </header>
+        <HeroFrame
+          eyebrow={t(locale, "marketing.tags.eyebrow")}
+          lead={t(locale, "marketing.tags.lead")}
+          title={tag}
+          actions={<SecondaryAction href="/topics">{t(locale, "marketing.tags.backToTopics")}</SecondaryAction>}
+        />
 
         <ContentItemList
           emptyMessage={t(locale, "marketing.tags.empty", { tag })}

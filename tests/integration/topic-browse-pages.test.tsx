@@ -159,6 +159,10 @@ describe("topic browse pages", () => {
     await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "climate", locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "climate" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent("climate");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(heading.closest("section")?.className).toContain("border-b");
     expect(screen.getByText("Sediment cores reveal rapid shifts")).toBeInTheDocument();
 
     await renderServer(TagBrowsePage({ params: Promise.resolve({ tag: "missing", locale: "en" }) }));
@@ -175,6 +179,10 @@ describe("topic browse pages", () => {
     );
 
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent("General");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(heading.closest("section")?.className).toContain("border-b");
     expect(screen.getByRole("link", { name: "Visible thread" })).toHaveAttribute("href", "/community/t1");
     expect(screen.queryByText("Hidden thread")).not.toBeInTheDocument();
 
