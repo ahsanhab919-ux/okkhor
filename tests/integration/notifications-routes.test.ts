@@ -7,6 +7,7 @@ import { POST as moderateThreadRoute } from "@/app/api/community/moderation/thre
 import { POST as reportsRoute } from "@/app/api/community/reports/route";
 import { POST as createReplyRoute } from "@/app/api/community/threads/[id]/replies/route";
 import { POST as createThreadRoute } from "@/app/api/community/threads/route";
+import { DELETE as deleteNotificationRoute } from "@/app/api/notifications/[id]/route";
 import { POST as markReadRoute } from "@/app/api/notifications/[id]/read/route";
 import { GET as listNotificationsRoute } from "@/app/api/notifications/route";
 import { POST as markAllReadRoute } from "@/app/api/notifications/read-all/route";
@@ -23,8 +24,11 @@ import {
   getStaffScopeRepository,
   resetStaffScopeRepositoryForTesting,
 } from "@/src/modules/identity/infrastructure/staff-scope-repository";
-import type { Notification } from "@/src/modules/notifications/domain/notification-types";
-import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
+import {
+  getMemoryNotificationRepository,
+  resetNotificationStoreForTesting,
+} from "@/src/modules/notifications/infrastructure/notification-store";
 import {
   getLastNotificationMessageForTesting,
   getLogNotificationChannel,
@@ -48,7 +52,12 @@ type ErrorPayload = {
 
 type NotificationListPayload = {
   notifications: Notification[];
+  nextCursor: { createdAt: string; id: string } | null;
 };
+
+function inboxUrl(query: string) {
+  return query ? `${NOTIFICATIONS_URL}?${query}` : NOTIFICATIONS_URL;
+}
 
 function jsonRequest(method: string, body?: unknown, token?: string, url: string = NOTIFICATIONS_URL) {
   const request = new NextRequest(url, {
@@ -150,11 +159,38 @@ async function createReplyFor(token: string, threadId: string) {
   return ((await response.json()) as { reply: { id: string } }).reply.id;
 }
 
-async function listInbox(token: string) {
-  const response = await listNotificationsRoute(jsonRequest("GET", undefined, token));
+async function listInbox(token: string, query = "") {
+  const response = await listNotificationsRoute(jsonRequest("GET", undefined, token, inboxUrl(query)));
   const payload = (await response.json()) as NotificationListPayload;
 
-  return { status: response.status, notifications: payload.notifications };
+  return {
+    status: response.status,
+    notifications: payload.notifications,
+    nextCursor: payload.nextCursor,
+  };
+}
+
+/** Seeds a member's inbox directly through the memory repository the route/service read in tests. */
+async function seedNotification(
+  recipientId: string,
+  notification: {
+    id: string;
+    createdAt: string;
+    type?: NotificationType;
+    readAt?: string;
+  },
+) {
+  await getMemoryNotificationRepository().createNotification({
+    id: notification.id,
+    recipientId,
+    type: notification.type ?? "content_hidden",
+    title: "Seeded notification",
+    body: "Seeded body",
+    href: "/community",
+    dedupeKey: notification.id,
+    readAt: notification.readAt,
+    createdAt: notification.createdAt,
+  });
 }
 
 async function unreadCountFor(token: string) {
@@ -223,6 +259,11 @@ describe("notification routes", () => {
 
     expect(count.status).toBe(401);
     expect(((await count.json()) as ErrorPayload).error.code).toBe("AUTH_UNAUTHORIZED");
+
+    const dismiss = await deleteNotificationRoute(jsonRequest("DELETE"), idContext("n1"));
+
+    expect(dismiss.status).toBe(401);
+    expect(((await dismiss.json()) as ErrorPayload).error.code).toBe("AUTH_UNAUTHORIZED");
   });
 
   it("notifies a thread author when their thread is hidden, delivers it, and lets them read it", async () => {
@@ -855,5 +896,113 @@ describe("notification routes", () => {
       type: "content_hidden",
       category: "community",
     });
+  });
+
+  it("pages the inbox newest-first and resumes strictly after the returned cursor", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, { id: "seed-0", createdAt: "2026-01-01T00:00:00.000Z" });
+    await seedNotification(member.userId, { id: "seed-1", createdAt: "2026-01-02T00:00:00.000Z" });
+    await seedNotification(member.userId, { id: "seed-2", createdAt: "2026-01-03T00:00:00.000Z" });
+
+    const first = await listInbox(member.token, "limit=2");
+
+    expect(first.status).toBe(200);
+    expect(first.notifications.map((notification) => notification.id)).toEqual(["seed-2", "seed-1"]);
+    expect(first.nextCursor).toEqual({ createdAt: "2026-01-02T00:00:00.000Z", id: "seed-1" });
+
+    const cursor = first.nextCursor;
+
+    if (!cursor) {
+      throw new Error("expected a next-page cursor");
+    }
+
+    const second = await listInbox(
+      member.token,
+      `limit=2&beforeCreatedAt=${encodeURIComponent(cursor.createdAt)}&beforeId=${cursor.id}`,
+    );
+
+    // The cursor resumes strictly after `seed-1`, so no row is repeated and none is skipped.
+    expect(second.notifications.map((notification) => notification.id)).toEqual(["seed-0"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("narrows the inbox by category and by unread server-side", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, {
+      id: "s0",
+      type: "content_approved",
+      createdAt: "2026-01-03T00:00:00.000Z",
+    });
+    await seedNotification(member.userId, {
+      id: "s1",
+      type: "reply_posted",
+      createdAt: "2026-01-02T00:00:00.000Z",
+    });
+    await seedNotification(member.userId, {
+      id: "s2",
+      type: "security_new_device",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      readAt: "2026-01-04T00:00:00.000Z",
+    });
+
+    const community = await listInbox(member.token, "category=community");
+
+    expect(community.notifications.map((notification) => notification.id)).toEqual(["s1"]);
+
+    const security = await listInbox(member.token, "category=security");
+
+    expect(security.notifications.map((notification) => notification.id)).toEqual(["s2"]);
+
+    const unread = await listInbox(member.token, "unread=true");
+
+    expect(unread.notifications.map((notification) => notification.id)).toEqual(["s0", "s1"]);
+
+    const all = await listInbox(member.token, "unread=false");
+
+    expect(all.notifications.map((notification) => notification.id)).toEqual(["s0", "s1", "s2"]);
+  });
+
+  it("hard-deletes the caller's notification and reports it removed", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, { id: "drop", createdAt: "2026-01-01T00:00:00.000Z" });
+
+    const response = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, member.token, `${NOTIFICATIONS_URL}/drop`),
+      idContext("drop"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { removed: boolean }).removed).toBe(true);
+
+    expect((await listInbox(member.token)).notifications).toEqual([]);
+  });
+
+  it("returns 404 when dismissing another member's notification or an unknown id", async () => {
+    const member = await persona("01712345678");
+    const other = await persona("01798765432");
+
+    await seedNotification(member.userId, { id: "owned", createdAt: "2026-01-01T00:00:00.000Z" });
+
+    const foreign = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, other.token, `${NOTIFICATIONS_URL}/owned`),
+      idContext("owned"),
+    );
+
+    expect(foreign.status).toBe(404);
+    expect(((await foreign.json()) as ErrorPayload).error.code).toBe("NOTIFICATION_NOT_FOUND");
+
+    const missing = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, member.token, `${NOTIFICATIONS_URL}/missing`),
+      idContext("missing"),
+    );
+
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as ErrorPayload).error.code).toBe("NOTIFICATION_NOT_FOUND");
+
+    // The refused foreign dismiss left the owner's row in place.
+    expect((await listInbox(member.token)).notifications).toHaveLength(1);
   });
 });

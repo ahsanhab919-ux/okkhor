@@ -106,19 +106,45 @@ function createPostgresNotificationRepository(pool: Pool): NotificationRepositor
 
       return { notification: existing ?? notification, created: false };
     },
-    async listNotifications(recipientId, { limit }) {
+    async listNotifications(recipientId, { limit, cursor, category, unread }) {
+      const values: unknown[] = [recipientId];
+      const conditions: string[] = ["recipient_id = $1"];
+
+      if (category) {
+        values.push(category);
+        conditions.push(`category = $${values.length}`);
+      }
+
+      if (unread) {
+        conditions.push("read_at IS NULL");
+      }
+
+      if (cursor) {
+        values.push(cursor.createdAt, cursor.id);
+        // Strictly-older keyset edge: `(created_at, id)` resumes after the last row of the page,
+        // with `id` breaking a `created_at` tie — the same predicate the community feed uses.
+        conditions.push(`(created_at, id) < ($${values.length - 1}, $${values.length})`);
+      }
+
+      values.push(limit);
+
       const result = await pool.query<PostgresNotificationRow>(
         `
           SELECT ${NOTIFICATION_COLUMNS}
           FROM notifications
-          WHERE recipient_id = $1
+          WHERE ${conditions.join(" AND ")}
           ORDER BY created_at DESC, id DESC
-          LIMIT $2
+          LIMIT $${values.length}
         `,
-        [recipientId, limit],
+        values,
       );
 
       return result.rows.map(mapNotificationRow);
+    },
+    async deleteNotification(id) {
+      const result = await pool.query("DELETE FROM notifications WHERE id = $1", [id]);
+
+      return (result.rowCount ?? 0) > 0;
     },
     async getNotificationById(id) {
       const result = await pool.query<PostgresNotificationRow>(
