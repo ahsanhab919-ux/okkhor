@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import type { SessionSummary } from "@/src/modules/sessions/domain/session-types";
 
+import { HeroFrame } from "../primitives";
+
 /** A session plus the linked research item's title, resolved in the composition root. */
 export type SessionsListEntry = {
   session: SessionSummary;
@@ -51,32 +53,23 @@ export function SessionsListScreen({
 }) {
   if (restricted) {
     return (
-      <section
-        className="p-8 rounded-3xl bg-surface-container border border-outline-variant/20 text-center"
-        role="alert"
-      >
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          {labels.restrictedEyebrow}
-        </span>
-        <h1 className="font-headline text-xl font-extrabold text-on-surface mt-2">
-          {labels.restrictedTitle}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-2">{labels.restrictedLead}</p>
-      </section>
+      <div role="alert">
+        <HeroFrame
+          eyebrow={labels.restrictedEyebrow}
+          lead={labels.restrictedLead}
+          title={labels.restrictedTitle}
+        />
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          {labels.heroEyebrow}
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1">
-          {labels.heroTitle}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{labels.heroLead}</p>
-      </section>
+      <HeroFrame
+        eyebrow={labels.heroEyebrow}
+        lead={labels.heroLead}
+        title={labels.heroTitle}
+      />
 
       {entries.length === 0 ? (
         <p className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant text-center">
