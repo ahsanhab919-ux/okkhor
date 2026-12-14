@@ -135,6 +135,10 @@ describe("admin console community moderation", () => {
       "href",
       "/admin-console/community/reports",
     );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+    ).toContain("border-b");
   });
 
   it("renders the report queue with the content, triage and inline moderation controls", async () => {
@@ -154,6 +158,10 @@ describe("admin console community moderation", () => {
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lock" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+    ).toContain("border-b");
   });
 
   it("renders a hidden reply with its moderation controls on the thread detail", async () => {
@@ -169,6 +177,10 @@ describe("admin console community moderation", () => {
     expect(screen.getByRole("button", { name: "Hide" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lock" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+    ).toContain("border-b");
   });
 
   it("returns not-found for an unknown thread", async () => {

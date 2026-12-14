@@ -58,6 +58,8 @@ const BANDED_CONSOLE_PATHS = new Set<string>([
   "/admin-console/communications",
   "/admin-console/content",
   "/admin-console/scholars",
+  "/admin-console/tasks",
+  "/admin-console/payments",
 ]);
 
 /** The union of every area scope the Admin Console screens guard on (Task 15, spec §6.1). */
