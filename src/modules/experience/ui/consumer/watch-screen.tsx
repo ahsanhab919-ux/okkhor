@@ -22,6 +22,7 @@ import {
 import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
 import { resolvePlaybackSource } from "./playback-source";
+import { HeroFrame } from "./primitives";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
@@ -147,6 +148,7 @@ export function toArchiveEpisodes(
  * the filtered views, where the active filter or query is appended verbatim.
  */
 export type WatchCatalogueLabels = {
+  eyebrow: string;
   title: string;
   lead: string;
 };
@@ -954,14 +956,7 @@ export function WatchScreen({
           ? selectedFilter
           : "Filtered Monographs";
 
-  const pageHeader = (
-    <header className="space-y-2">
-      <h1 className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface">
-        {pageTitle}
-      </h1>
-      <p className="text-sm text-on-surface-variant max-w-2xl">{labels.lead}</p>
-    </header>
-  );
+  const pageHeader = <HeroFrame eyebrow={labels.eyebrow} title={pageTitle} lead={labels.lead} />;
 
   if (episodes.length === 0) {
     // A filtered search that found nothing is a different story from an empty catalogue.

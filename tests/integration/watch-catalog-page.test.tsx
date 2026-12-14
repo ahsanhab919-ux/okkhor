@@ -33,6 +33,7 @@ const ITEMS = [
 ];
 
 const LABELS = {
+  eyebrow: "Discovery Engine",
   title: "Watch",
   lead: "Research-paper-backed video explainers, with bilingual Bangla notes and the original study linked on every page. Free to watch without signing in.",
 };

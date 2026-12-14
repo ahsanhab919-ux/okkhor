@@ -135,6 +135,7 @@ export async function ArchiveContent({
     <ConsumerShellServer locale={locale}>
       <WatchScreen
         labels={{
+          eyebrow: t(locale, "content.hero.eyebrow"),
           title: t(locale, "content.catalogue.title"),
           lead: t(locale, "content.catalogue.lead"),
         }}
