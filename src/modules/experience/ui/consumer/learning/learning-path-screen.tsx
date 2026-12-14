@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { HeroFrame } from "../primitives";
+
 /** One published curriculum unit, already reduced to the fields the card renders. */
 export type LearningUnit = {
   id: string;
@@ -65,23 +67,19 @@ export function LearningPathScreen({
 
   return (
     <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
+      <HeroFrame
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <span className="px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/20 text-center">
+            <strong className="block font-headline text-2xl font-extrabold text-on-surface">
+              {unitCount}
+            </strong>
+            <span className="text-[11px] font-semibold text-on-surface-variant">{labels.publishedUnits}</span>
           </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-2">{labels.lead}</p>
-        </div>
-        <span className="px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/20 text-center self-start md:self-auto">
-          <strong className="block font-headline text-2xl font-extrabold text-on-surface">
-            {unitCount}
-          </strong>
-          <span className="text-[11px] font-semibold text-on-surface-variant">{labels.publishedUnits}</span>
-        </span>
-      </section>
+        }
+      />
 
       <nav aria-label={labels.filterAria} className="flex flex-wrap items-center gap-2">
         <Link className={pillClass(!activeLevel)} href="/learning">
