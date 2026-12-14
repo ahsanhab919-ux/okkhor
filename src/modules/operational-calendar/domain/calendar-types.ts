@@ -118,6 +118,11 @@ export type CalendarRepository = {
   createEvent(event: CalendarEvent): Promise<CalendarEvent>;
   /** Lists every event, ordered by `windowStart` ascending. */
   listEvents(): Promise<CalendarEvent[]>;
+  /**
+   * How many events exist — a `COUNT(*)`. The console's readiness tally comes from this rather than
+   * the (bounded) list length, so a limit can no longer understate the figure (audit D7).
+   */
+  countEvents(): Promise<number>;
   /** Finds one event by id, or `undefined` when no such event exists. */
   findEventById(id: string): Promise<CalendarEvent | undefined>;
   /** Persists a preparation action. Returns the stored record. */

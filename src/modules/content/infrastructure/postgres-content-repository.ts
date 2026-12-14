@@ -4,6 +4,7 @@ import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentRepository,
+  type ContentStatusCount,
   type PublishedItemsSort,
   type ResearchItem,
   type ResearchItemStatus,
@@ -128,11 +129,12 @@ function orderByClause(sort: "newest" | "oldest" | "title"): string {
 }
 
 /**
- * Ceiling for the author's own item list. The admin (`scope.kind === "all"`) path is deliberately
- * left unbounded — it backs the review console and the per-status coverage counts, where a limit
- * would silently understate the figures.
+ * Ceiling for an authoring list read (`listItems`) — the author's-own path and the administrator's
+ * all-items path. The administrator review console renders at most this many rows; its per-status
+ * headline figures come from `countItemsByStatus`, a SQL `COUNT(*) … GROUP BY`, so the cap never
+ * understates a displayed count (audit D7).
  */
-const AUTHOR_ITEM_LIST_LIMIT = 200;
+const ITEM_LIST_LIMIT = 200;
 
 function createPostgresContentRepository(pool: Pool): ContentRepository {
   return {
@@ -194,18 +196,26 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
 
       return Number(result.rows[0]?.count ?? 0);
     },
+    async countPublishedItemsWithSummary() {
+      const result = await pool.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM content_items WHERE status = 'published' AND btrim(summary_bn) <> ''",
+      );
+
+      return Number(result.rows[0]?.count ?? 0);
+    },
     async listItems(scope) {
       if (scope.kind === "author") {
         const result = await pool.query<PostgresContentItemRow>(
           "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2",
-          [scope.authorId, AUTHOR_ITEM_LIST_LIMIT],
+          [scope.authorId, ITEM_LIST_LIMIT],
         );
 
         return result.rows.map(mapContentItemRow);
       }
 
       const result = await pool.query<PostgresContentItemRow>(
-        "SELECT * FROM content_items ORDER BY updated_at DESC, id DESC",
+        "SELECT * FROM content_items ORDER BY updated_at DESC, id DESC LIMIT $1",
+        [ITEM_LIST_LIMIT],
       );
 
       return result.rows.map(mapContentItemRow);
@@ -258,6 +268,32 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
           SELECT tag, count(*)::int AS count
           FROM content_items, jsonb_array_elements_text(tags) AS tag
           WHERE status = 'published'
+          GROUP BY tag
+          ORDER BY count DESC, tag ASC
+        `,
+      );
+
+      return result.rows.map((row): TagCount => ({ tag: row.tag, count: row.count }));
+    },
+    async countItemsByStatus() {
+      const result = await pool.query<{ status: string; count: string }>(
+        `
+          SELECT status, COUNT(*)::text AS count
+          FROM content_items
+          GROUP BY status
+        `,
+      );
+
+      return result.rows.map((row): ContentStatusCount => ({
+        status: row.status as ResearchItemStatus,
+        count: Number(row.count),
+      }));
+    },
+    async listItemTagCounts() {
+      const result = await pool.query<PostgresTagCountRow>(
+        `
+          SELECT tag, count(*)::int AS count
+          FROM content_items, jsonb_array_elements_text(tags) AS tag
           GROUP BY tag
           ORDER BY count DESC, tag ASC
         `,

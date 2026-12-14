@@ -12,6 +12,7 @@ import type {
   ScholarVerification,
   VerificationActor,
   VerificationStatus,
+  VerificationStatusCount,
 } from "@/src/modules/verification/domain/verification-types";
 import { getVerificationRepository } from "@/src/modules/verification/infrastructure/verification-repository";
 
@@ -168,6 +169,19 @@ export async function listApplicationsForReview(
   }
 
   return getVerificationRepository().listByStatus(status as VerificationStatus | undefined);
+}
+
+/**
+ * How many applications sit in each status — an exact `COUNT(*) … GROUP BY status`. The console
+ * tallies its queue from this rather than materialising every application to count in memory
+ * (audit D7).
+ */
+export async function countApplicationsByStatus(
+  actor: VerificationActor,
+): Promise<VerificationStatusCount[]> {
+  assertCanReview(actor);
+
+  return getVerificationRepository().countByStatus();
 }
 
 export async function getApplicationForReview(

@@ -18,6 +18,7 @@ import {
   RESEARCH_ITEM_STATUSES,
   type ContentAuthor,
   type ContentCursor,
+  type ContentStatusCount,
   type CorrectNotesInput,
   type CreateItemInput,
   type PublishedItemsSort,
@@ -193,6 +194,17 @@ export async function listPublishedItems(input: ListPublishedItemsInput = {}): P
  */
 export async function countPublishedItems(): Promise<number> {
   return getContentRepository().countPublishedItems();
+}
+
+/**
+ * How many published items carry a Bangla summary — the AI-coverage console's numerator. A SQL
+ * `COUNT(*)`, so the console never materialises the catalogue to filter it in memory (audit D7).
+ * Administrators only.
+ */
+export async function countPublishedItemsWithSummary(actor: ContentAuthor): Promise<number> {
+  assertCanReview(actor);
+
+  return getContentRepository().countPublishedItemsWithSummary();
 }
 
 export async function getPublishedItem(id: string): Promise<ResearchItem> {
@@ -460,6 +472,26 @@ export async function listItemsForReview(actor: ContentAuthor, status?: string):
   const items = await getContentRepository().listItems({ kind: "all" });
 
   return status ? items.filter((item) => item.status === status) : items;
+}
+
+/**
+ * The review queue's status counts — a SQL `COUNT(*) … GROUP BY status`, so the console's headline
+ * numbers never materialise the whole catalogue to tally in memory (audit D7). Administrators only.
+ */
+export async function countItemsByStatus(actor: ContentAuthor): Promise<ContentStatusCount[]> {
+  assertCanReview(actor);
+
+  return getContentRepository().countItemsByStatus();
+}
+
+/**
+ * The review queue's tag counts across every item — a SQL `GROUP BY`, so the analytics view's top
+ * tags never materialise the whole catalogue (audit D7). Administrators only.
+ */
+export async function listItemTagCounts(actor: ContentAuthor): Promise<TagCount[]> {
+  assertCanReview(actor);
+
+  return getContentRepository().listItemTagCounts();
 }
 
 /** One item for review, regardless of status. Administrators only. */

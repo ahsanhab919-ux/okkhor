@@ -9,8 +9,13 @@ import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/pos
  * The stored stand-in for a platform-wide rollup row. Postgres treats `NULL`s as distinct in a unique
  * key, so `episode_id` is `NOT NULL` and this sentinel marks the platform rollup; it is mapped back to
  * `null` on read, so the domain type keeps `episodeId: string | null` (§6.6).
+ *
+ * The value must be ordinary UTF-8 text: PostgreSQL cannot store or bind a NUL byte (`0x00`) in a
+ * `text` column, so the original `"\u0000platform"` raised `invalid byte sequence for encoding
+ * "UTF8": 0x00` on every rollup read and write. It only has to be a string no real `episode_id`
+ * (a UUID) can equal.
  */
-export const PLATFORM_EPISODE_SENTINEL = "\u0000platform";
+export const PLATFORM_EPISODE_SENTINEL = "__platform__";
 
 /** Which rollup table a delta targets (§6.6). */
 export type QoeRollupGranularity = "minute" | "hour";

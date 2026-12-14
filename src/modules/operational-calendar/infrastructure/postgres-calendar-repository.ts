@@ -93,6 +93,13 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/**
+ * Ceiling for the readiness list. The settings page renders a screen of events, and the console's
+ * readiness tally now comes from `countEvents` rather than the list length, so a limit can no longer
+ * understate the figure (audit D7).
+ */
+const EVENT_LIST_LIMIT = 200;
+
 function createPostgresCalendarRepository(pool: Pool): CalendarRepository {
   return {
     async createEvent(event) {
@@ -128,10 +135,19 @@ function createPostgresCalendarRepository(pool: Pool): CalendarRepository {
           SELECT ${EVENT_COLUMNS}
           FROM operational_calendar_events
           ORDER BY window_start ASC, id ASC
+          LIMIT $1
         `,
+        [EVENT_LIST_LIMIT],
       );
 
       return result.rows.map(mapEventRow);
+    },
+    async countEvents() {
+      const result = await pool.query<{ count: string }>(
+        "SELECT COUNT(*)::text AS count FROM operational_calendar_events",
+      );
+
+      return Number(result.rows[0]?.count ?? "0");
     },
     async findEventById(id) {
       const result = await pool.query<PostgresCalendarEventRow>(

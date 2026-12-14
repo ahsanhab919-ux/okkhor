@@ -15,6 +15,7 @@ import type {
   CreateCurriculumUnitInput,
   CurriculumActor,
   CurriculumLevel,
+  CurriculumStatusCount,
   CurriculumUnit,
   UpdateCurriculumUnitInput,
 } from "@/src/modules/curriculum/domain/curriculum-types";
@@ -72,6 +73,17 @@ export async function listCurriculumUnits(actor: CurriculumActor): Promise<Curri
   requireCurator(actor);
 
   return getCurriculumRepository().listUnits();
+}
+
+/**
+ * How many units sit in each status — an exact `COUNT(*) … GROUP BY status`. The console tallies its
+ * published/draft figures from this rather than counting the (bounded) list in memory (audit D7).
+ * Administrator-only.
+ */
+export async function countCurriculumUnitsByStatus(actor: CurriculumActor): Promise<CurriculumStatusCount[]> {
+  requireCurator(actor);
+
+  return getCurriculumRepository().countUnitsByStatus();
 }
 
 /**

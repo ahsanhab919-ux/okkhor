@@ -308,7 +308,7 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(await repository.getDeviceById("pg-device-1")).toBeUndefined();
   });
 
-  it("caps the display-only author, episode, and announcement lists at 200", async () => {
+  it("caps the author, admin, episode, and announcement list reads at 200", async () => {
     const contentRepo = getPostgresContentRepository();
     const episodeRepo = getPostgresEpisodeRepository();
     const announcementRepo = getPostgresAnnouncementRepository();
@@ -355,9 +355,12 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(authorItems[authorItems.length - 1]?.id).toBe(`${capIdPrefix}item-200`);
     expect(authorItems.some((item) => item.id === oldestContentId)).toBe(false);
 
-    // The admin branch stays unbounded because the AI coverage and analytics views count over it.
+    // The admin branch is now bounded to the same 200-row ceiling (audit D7). The review console and
+    // the AI-coverage view take their figures from `countItemsByStatus` / `countPublishedItemsWithSummary`
+    // — SQL aggregates — so a bounded list no longer understates a displayed count.
     const adminItems = await contentRepo.listItems({ kind: "all" });
-    expect(adminItems.some((item) => item.id === oldestContentId)).toBe(true);
+    expect(adminItems).toHaveLength(200);
+    expect(adminItems.some((item) => item.id === oldestContentId)).toBe(false);
 
     // The suite's other episode is also in the table, so exactly 200 is only reachable when bounded.
     expect(await episodeRepo.listEpisodes()).toHaveLength(200);

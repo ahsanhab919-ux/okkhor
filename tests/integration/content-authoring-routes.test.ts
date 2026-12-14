@@ -1,8 +1,15 @@
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
+import {
+  getContentAuditStore,
+  resetContentAuditStoreForTesting,
+} from "@/src/modules/audit/infrastructure/audit-store";
 import { listPublishedItems } from "@/src/modules/content/application/content-service";
-import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
+import {
+  getMemoryContentRepository,
+  resetContentStoreForTesting,
+} from "@/src/modules/content/infrastructure/content-store";
 import {
   provisionUser,
   refreshUserSession,
@@ -10,6 +17,7 @@ import {
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
   getStaffScopeRepository,
@@ -22,7 +30,12 @@ import {
   resetSettingsStoreForTesting,
 } from "@/src/modules/settings/infrastructure/settings-store";
 
+import { PATCH as correctNotesRoute } from "@/app/api/content/items/[id]/notes/route";
 import { PATCH as updateItemRoute } from "@/app/api/content/items/[id]/route";
+import { POST as restoreItemRoute } from "@/app/api/content/items/[id]/restore/route";
+import { POST as takedownItemRoute } from "@/app/api/content/items/[id]/takedown/route";
+import { POST as trashItemRoute } from "@/app/api/content/items/[id]/trash/route";
+import { POST as unpublishItemRoute } from "@/app/api/content/items/[id]/unpublish/route";
 import { POST as createItemRoute } from "@/app/api/content/items/route";
 import { GET as getReviewRoute, PATCH as reviewItemRoute } from "@/app/api/content/reviews/[id]/route";
 import { GET as reviewQueueRoute } from "@/app/api/content/reviews/route";
@@ -31,7 +44,15 @@ const BASE = "http://localhost/api/content/items";
 const REVIEWS = "http://localhost/api/content/reviews";
 
 type ItemPayload = {
-  item: { id: string; status: string; updatedAt: string; authorId?: string };
+  item: {
+    id: string;
+    status: string;
+    updatedAt: string;
+    authorId?: string;
+    publishedAt?: string;
+    removalReason?: string;
+    notesEn?: string;
+  };
 };
 
 type ErrorPayload = {
@@ -99,6 +120,34 @@ async function register(roles: UserRole[], phoneNumber: string, staff = false) {
 
 async function accessTokenFor(roles: UserRole[], phoneNumber = "01712345678", staff = false) {
   return (await register(roles, phoneNumber, staff)).tokens.accessToken;
+}
+
+/**
+ * A staff principal holding one named scope — the takedown path needs `moderation`, which
+ * `content-review` deliberately does not imply (spec §5.4 row 3, §6.1). Same grant-then-remint shape
+ * as `register`'s staff branch, but the scope is chosen by the caller.
+ */
+async function provisionScopedStaff(scope: StaffScope, phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Studio Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope,
+    grantedBy: grant.user.id,
+  });
+
+  return refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
 }
 
 describe("content authoring routes", () => {
@@ -388,6 +437,302 @@ describe("content review routes", () => {
     const payload = (await secondResponse.json()) as ErrorPayload;
 
     expect(secondResponse.status).toBe(409);
+    expect(payload.error.code).toBe("CONTENT_CONFLICT");
+  });
+});
+
+/**
+ * The moderation verbs the authoring and review suites above do not reach: the creator trash and its
+ * restore, the administrator takedown, and the administrator unpublish. Each asserts the three spec
+ * §3.2 properties — the permission gate (401/403/404), the input validation (400), and the audit row
+ * written on mutation.
+ */
+describe("content moderation routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetContentAuditStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
+  });
+
+  async function createOwnedDraft(token: string) {
+    const response = await createItemRoute(
+      jsonRequest("POST", { title: "T", abstract: "A", summaryBn: "S" }, token),
+    );
+
+    return (await response.json()) as ItemPayload;
+  }
+
+  it("rejects an unauthenticated trash with 401", async () => {
+    const response = await trashItemRoute(
+      jsonRequest("POST", undefined, undefined, `${BASE}/x/trash`),
+      itemContext("x"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_UNAUTHORIZED");
+  });
+
+  it("trashes the author's own item and journals the removal", async () => {
+    const token = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(token);
+
+    const response = await trashItemRoute(
+      jsonRequest("POST", undefined, token, `${BASE}/${created.item.id}/trash`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item.status).toBe("removed");
+    expect(getContentAuditStore().events.map((event) => event.action)).toContain(
+      "content_item.removed",
+    );
+  });
+
+  it("refuses a staff reviewer the creator trash with 403", async () => {
+    const authorToken = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(authorToken);
+    const staffToken = await accessTokenFor([], "01712345690", true);
+
+    const response = await trashItemRoute(
+      jsonRequest("POST", undefined, staffToken, `${BASE}/${created.item.id}/trash`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("CONTENT_FORBIDDEN");
+  });
+
+  it("restores the author's own trash back to draft and journals the retraction", async () => {
+    const token = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(token);
+    await trashItemRoute(
+      jsonRequest("POST", undefined, token, `${BASE}/${created.item.id}/trash`),
+      itemContext(created.item.id),
+    );
+
+    const response = await restoreItemRoute(
+      jsonRequest("POST", undefined, token, `${BASE}/${created.item.id}/restore`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item.status).toBe("draft");
+    expect(payload.item.publishedAt).toBeUndefined();
+    expect(getContentAuditStore().events.map((event) => event.action)).toContain(
+      "content_item.unpublished",
+    );
+  });
+
+  it("takes any item down for a moderator and journals the stated reason", async () => {
+    const authorToken = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(authorToken);
+    const moderator = await provisionScopedStaff("moderation", "01712345691");
+
+    const response = await takedownItemRoute(
+      jsonRequest(
+        "POST",
+        { reason: "Copyright claim." },
+        moderator.tokens.accessToken,
+        `${BASE}/${created.item.id}/takedown`,
+      ),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item).toMatchObject({ status: "removed", removalReason: "Copyright claim." });
+
+    const event = getContentAuditStore().events.find(
+      (entry) => entry.action === "content_item.removed",
+    );
+
+    expect(event?.reason).toBe("Copyright claim.");
+  });
+
+  it("refuses a content-review-only admin the takedown with 403", async () => {
+    const authorToken = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(authorToken);
+    const reviewerToken = await accessTokenFor([], "01712345692", true);
+
+    const response = await takedownItemRoute(
+      jsonRequest("POST", { reason: "Policy" }, reviewerToken, `${BASE}/${created.item.id}/takedown`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("CONTENT_FORBIDDEN");
+  });
+
+  it("rejects a takedown without a stated reason with 400", async () => {
+    const authorToken = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(authorToken);
+    const moderator = await provisionScopedStaff("moderation", "01712345693");
+
+    const response = await takedownItemRoute(
+      jsonRequest(
+        "POST",
+        { reason: "" },
+        moderator.tokens.accessToken,
+        `${BASE}/${created.item.id}/takedown`,
+      ),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("CONTENT_VALIDATION_FAILED");
+  });
+
+  it("returns 404 when a moderator takes down an unknown item", async () => {
+    const moderator = await provisionScopedStaff("moderation", "01712345694");
+
+    const response = await takedownItemRoute(
+      jsonRequest("POST", { reason: "Policy" }, moderator.tokens.accessToken, `${BASE}/missing/takedown`),
+      itemContext("missing"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(404);
+    expect(payload.error.code).toBe("CONTENT_ITEM_NOT_FOUND");
+  });
+
+  it("unpublishes a published item for a content reviewer and journals it", async () => {
+    await getMemoryContentRepository().createItem({
+      id: "pub-1",
+      title: "Published",
+      abstract: "Abstract",
+      summaryBn: "সারসংক্ষেপ",
+      sourceLanguage: "en",
+      tags: [],
+      status: "published",
+      publishedAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const reviewerToken = await accessTokenFor([], "01712345695", true);
+
+    const response = await unpublishItemRoute(
+      jsonRequest("POST", undefined, reviewerToken, `${BASE}/pub-1/unpublish`),
+      itemContext("pub-1"),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item.status).toBe("draft");
+    expect(payload.item.publishedAt).toBeUndefined();
+    expect(getContentAuditStore().events.map((event) => event.action)).toContain(
+      "content_item.unpublished",
+    );
+  });
+
+  it("refuses a scholar the unpublish with 403", async () => {
+    const token = await accessTokenFor(["scholar"]);
+    const created = await createOwnedDraft(token);
+
+    const response = await unpublishItemRoute(
+      jsonRequest("POST", undefined, token, `${BASE}/${created.item.id}/unpublish`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("CONTENT_FORBIDDEN");
+  });
+});
+
+/**
+ * US-12.7 — the editorial team corrects a published item's notes after release. The correction is a
+ * narrow post-publish edit (`PATCH …/notes`): the item stays published, only the corrected fields
+ * change, and any other status is refused.
+ */
+describe("content correction routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
+  });
+
+  /** A published item seeded straight into the store — the correction path only admits `published`. */
+  async function seedPublishedItem() {
+    const item = {
+      id: "pub-notes-1",
+      title: "Published",
+      abstract: "Abstract",
+      summaryBn: "সারসংক্ষেপ",
+      sourceLanguage: "en",
+      tags: [],
+      status: "published" as const,
+      paperDoi: "10.1000/xyz",
+      publishedAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    await getMemoryContentRepository().createItem(item);
+
+    return item;
+  }
+
+  it("rejects an unauthenticated correction with 401", async () => {
+    const response = await correctNotesRoute(
+      jsonRequest("PATCH", { notesEn: "x" }, undefined, `${BASE}/pub-notes-1/notes`),
+      itemContext("pub-notes-1"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_UNAUTHORIZED");
+  });
+
+  it("refuses a scholar the correction with 403", async () => {
+    await seedPublishedItem();
+    const token = await accessTokenFor(["scholar"]);
+
+    const response = await correctNotesRoute(
+      jsonRequest("PATCH", { notesEn: "x" }, token, `${BASE}/pub-notes-1/notes`),
+      itemContext("pub-notes-1"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("CONTENT_FORBIDDEN");
+  });
+
+  it("corrects the notes on a published item without reopening review", async () => {
+    await seedPublishedItem();
+    const reviewerToken = await accessTokenFor([], "01712345696", true);
+
+    const response = await correctNotesRoute(
+      jsonRequest("PATCH", { notesEn: "Corrected note" }, reviewerToken, `${BASE}/pub-notes-1/notes`),
+      itemContext("pub-notes-1"),
+    );
+    const payload = (await response.json()) as ItemPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.item).toMatchObject({ status: "published", notesEn: "Corrected note" });
+  });
+
+  it("refuses to correct an item that is not published with 409", async () => {
+    const authorToken = await accessTokenFor(["scholar"]);
+    const createResponse = await createItemRoute(
+      jsonRequest("POST", { title: "T", abstract: "A", summaryBn: "S" }, authorToken),
+    );
+    const created = (await createResponse.json()) as ItemPayload;
+    const reviewerToken = await accessTokenFor([], "01712345697", true);
+
+    const response = await correctNotesRoute(
+      jsonRequest("PATCH", { notesEn: "x" }, reviewerToken, `${BASE}/${created.item.id}/notes`),
+      itemContext(created.item.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(409);
     expect(payload.error.code).toBe("CONTENT_CONFLICT");
   });
 });

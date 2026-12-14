@@ -6,7 +6,7 @@ import {
   isItemAfterCursor,
 } from "@/src/modules/content/domain/content-pagination";
 import { resolveRemovalKind } from "@/src/modules/content/domain/content-state";
-import type { ContentRepository, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
+import type { ContentRepository, ContentStatusCount, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
 import { getEpisodeStore } from "@/src/modules/episodes/infrastructure/episode-store";
 
 declare global {
@@ -92,6 +92,11 @@ function createMemoryContentRepository(): ContentRepository {
       return Array.from(getContentStore().items.values()).filter((item) => item.status === "published")
         .length;
     },
+    async countPublishedItemsWithSummary() {
+      return Array.from(getContentStore().items.values()).filter(
+        (item) => item.status === "published" && item.summaryBn.trim().length > 0,
+      ).length;
+    },
     async listItems(scope) {
       return Array.from(getContentStore().items.values())
         .filter((item) => isWithinScope(scope, item))
@@ -123,6 +128,26 @@ function createMemoryContentRepository(): ContentRepository {
           continue;
         }
 
+        for (const tag of item.tags) {
+          counts.set(tag, (counts.get(tag) ?? 0) + 1);
+        }
+      }
+
+      return Array.from(counts, ([tag, count]): TagCount => ({ tag, count })).sort(compareTagCounts);
+    },
+    async countItemsByStatus() {
+      const counts = new Map<ResearchItem["status"], number>();
+
+      for (const item of getContentStore().items.values()) {
+        counts.set(item.status, (counts.get(item.status) ?? 0) + 1);
+      }
+
+      return Array.from(counts, ([status, count]): ContentStatusCount => ({ status, count }));
+    },
+    async listItemTagCounts() {
+      const counts = new Map<string, number>();
+
+      for (const item of getContentStore().items.values()) {
         for (const tag of item.tags) {
           counts.set(tag, (counts.get(tag) ?? 0) + 1);
         }

@@ -195,6 +195,12 @@ export type TagCount = {
   count: number;
 };
 
+/** A content status with how many items hold it — the review console's breakdown (audit D7). */
+export type ContentStatusCount = {
+  status: ResearchItemStatus;
+  count: number;
+};
+
 export type ListPublishedItemsByTagOptions = {
   limit: number;
 };
@@ -206,6 +212,12 @@ export type ContentRepository = {
    * `COUNT(*)` only, so the landing never materialises the catalogue to render one number.
    */
   countPublishedItems(): Promise<number>;
+  /**
+   * How many published items carry a non-empty Bangla summary — a `COUNT(*)` over the published
+   * rows whose `summary_bn` is not blank. The AI-coverage console reads this rather than
+   * materialising the catalogue to filter in memory (audit D7).
+   */
+  countPublishedItemsWithSummary(): Promise<number>;
   /** All items visible to `scope`, newest-edited first. The authoring view. */
   listItems(scope: ContentScope): Promise<ResearchItem[]>;
   getPublishedItemById(id: string): Promise<ResearchItem | undefined>;
@@ -225,6 +237,17 @@ export type ContentRepository = {
    * (`topic-browse-slice.md` §5).
    */
   listDistinctPublishedTags(): Promise<TagCount[]>;
+  /**
+   * How many items hold each status across *every* item — a `COUNT(*) … GROUP BY status`. The review
+   * console renders its counts from this rather than materialising the catalogue to tally in memory
+   * (audit D7).
+   */
+  countItemsByStatus(): Promise<ContentStatusCount[]>;
+  /**
+   * How many items carry each tag across *every* item — the review console's tag breakdown. Distinct
+   * from `listDistinctPublishedTags`, which counts published items only (audit D7).
+   */
+  listItemTagCounts(): Promise<TagCount[]>;
   /**
    * The published items carrying `tag` exactly, `publishedAt` descending then `id` descending,
    * truncated to `limit`. Used by the topic-browse tag page.

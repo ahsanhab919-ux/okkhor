@@ -71,11 +71,22 @@ export type DecideVerificationInput = {
   updatedAt?: string;
 };
 
+/** A verification status with how many applications hold it (audit D7). */
+export type VerificationStatusCount = {
+  status: VerificationStatus;
+  count: number;
+};
+
 export type VerificationRepository = {
   getByApplicantId(applicantId: string): Promise<ScholarVerification | undefined>;
   getById(id: string): Promise<ScholarVerification | undefined>;
   /** The review queue; `undefined` status returns every application, newest-edited first. */
   listByStatus(status?: VerificationStatus): Promise<ScholarVerification[]>;
+  /**
+   * How many applications hold each status — a `COUNT(*) … GROUP BY status`. The console renders its
+   * tally from this rather than materialising the review queue to count in memory (audit D7).
+   */
+  countByStatus(): Promise<VerificationStatusCount[]>;
   create(verification: ScholarVerification): Promise<void>;
   /**
    * Writes the application only if the stored `updated_at` still equals `expectedUpdatedAt`.

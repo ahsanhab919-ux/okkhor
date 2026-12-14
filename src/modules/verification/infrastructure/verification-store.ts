@@ -43,6 +43,15 @@ function createMemoryVerificationRepository(): VerificationRepository {
         .filter((verification) => (status ? verification.status === status : true))
         .sort(compareByUpdatedDesc);
     },
+    async countByStatus() {
+      const counts = new Map<ScholarVerification["status"], number>();
+
+      for (const verification of getVerificationStore().verifications.values()) {
+        counts.set(verification.status, (counts.get(verification.status) ?? 0) + 1);
+      }
+
+      return Array.from(counts, ([status, count]) => ({ status, count }));
+    },
     async create(verification) {
       getVerificationStore().verifications.set(verification.id, verification);
     },

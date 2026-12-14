@@ -67,11 +67,22 @@ export type UpdateCurriculumUnitInput = {
   status: CurriculumStatus;
 };
 
+/** A curriculum status with how many units hold it (audit D7). */
+export type CurriculumStatusCount = {
+  status: CurriculumStatus;
+  count: number;
+};
+
 export type CurriculumRepository = {
   /** Persists a unit. Returns the stored record. */
   createUnit(unit: CurriculumUnit): Promise<CurriculumUnit>;
   /** Lists every unit, newest first. */
   listUnits(): Promise<CurriculumUnit[]>;
+  /**
+   * How many units hold each status — a `COUNT(*) … GROUP BY status`. The console tallies its
+   * published/draft figures from this rather than counting the (bounded) list in memory (audit D7).
+   */
+  countUnitsByStatus(): Promise<CurriculumStatusCount[]>;
   /** Advances a unit's status. Returns the stored record, or `undefined` when no such unit exists. */
   updateUnitStatus(id: string, status: CurriculumStatus, updatedAt: string): Promise<CurriculumUnit | undefined>;
 };

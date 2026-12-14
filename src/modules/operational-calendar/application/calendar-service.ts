@@ -109,6 +109,15 @@ export async function getReadinessView(
 }
 
 /**
+ * How many calendar events are recorded — an exact `COUNT(*)`. The console reads its readiness tally
+ * from this rather than the (bounded) readiness view's length (audit D7). Like `getReadinessView` it
+ * takes no scope: any authenticated caller may read the count.
+ */
+export async function countCalendarEvents(): Promise<number> {
+  return getCalendarRepository().countEvents();
+}
+
+/**
  * Records a human-confirmed, reversible preparation action against an event. The platform only
  * records the action; it never performs the warming or the job reduction itself. An unknown event id
  * is a 404 rather than a silent no-op (`operational-calendar.md` §6).

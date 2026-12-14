@@ -16,6 +16,7 @@ import type {
   CreateProductionInput,
   VideoActor,
   VideoProduction,
+  VideoStatusCount,
 } from "@/src/modules/video/domain/video-types";
 import { getVideoRepository } from "@/src/modules/video/infrastructure/video-repository";
 
@@ -57,6 +58,17 @@ export async function listVideoProductions(actor: VideoActor): Promise<VideoProd
   requireVideoManager(actor);
 
   return getVideoRepository().listProductions();
+}
+
+/**
+ * How many productions sit in each status — an exact `COUNT(*) … GROUP BY status`. The studio tallies
+ * its in-production/published figures from this rather than counting the (bounded) list in memory
+ * (audit D7). Administrator-only.
+ */
+export async function countVideoProductionsByStatus(actor: VideoActor): Promise<VideoStatusCount[]> {
+  requireVideoManager(actor);
+
+  return getVideoRepository().countProductionsByStatus();
 }
 
 /**
