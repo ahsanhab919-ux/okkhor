@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import React, { cache } from "react";
 
@@ -8,6 +7,7 @@ import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ItemEditorForm, type ItemEditorFormLabels } from "@/src/modules/content/ui/item-editor-form";
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 import { StudioGateCard } from "@/src/modules/experience/ui/studio-gate";
 
 import { getLocale } from "../../../i18n-cookie";
@@ -86,26 +86,13 @@ export default async function StudioItemPage({ params }: StudioItemPageProps) {
 
   return (
     <section className="space-y-8">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            {t(locale, "studio.eyebrow")}
-          </p>
-          <h1 className="font-headline text-3xl font-extrabold text-on-surface mt-1">
-            {t(locale, "studio.edit.title")}
-          </h1>
-          <p className="text-sm text-on-surface-variant leading-relaxed mt-2 max-w-2xl">
-            {t(locale, "studio.edit.lead")}
-          </p>
-        </div>
-        <Link
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline shrink-0"
-          href="/studio"
-        >
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          {t(locale, "studio.backToStudio")}
-        </Link>
-      </header>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={t(locale, "studio.eyebrow")}
+        title={t(locale, "studio.edit.title")}
+        lead={t(locale, "studio.edit.lead")}
+        actions={<SecondaryAction href="/studio">{t(locale, "studio.backToStudio")}</SecondaryAction>}
+      />
 
       <ItemEditorForm item={item} labels={editorLabels} locale={locale} />
     </section>

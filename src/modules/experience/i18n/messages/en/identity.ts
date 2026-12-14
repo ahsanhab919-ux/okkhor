@@ -19,21 +19,20 @@ export const identityMessages = {
   "identity.auth.signInLead":
     "Access your illuminated monographs, saved paths, and peer discussions.",
   "identity.auth.forgotPassword": "Forgot Password?",
+  "identity.auth.getHelp": "Get Help",
   "identity.auth.orContinueWith": "Or continue with",
-  "identity.auth.federatedUnavailable":
-    "Federated sign-in isn't enabled for this workspace yet. Use your email and password.",
-  "identity.auth.federatedSoon": "Soon",
+  "identity.auth.useSignInCode": "Use a sign-in code",
+  "identity.auth.codeLead":
+    "We'll email you a 6-digit code so you can sign in without a password.",
   "identity.auth.newToArchive": "New to Okkhor?",
-  "identity.auth.createAccount": "Create an account",
+  "identity.auth.createAccount": "Sign up",
 
   // credential-auth-panel.tsx — the credential sign-in island.
   "identity.credential.requestFailed": "Authentication request failed.",
   "identity.credential.eyebrow": "Backend Account Access",
   "identity.credential.title": "Credential-backed authentication slice",
-  "identity.credential.tabAria": "Credential auth mode",
-  "identity.credential.tabLogin": "Login",
-  "identity.credential.tabRegister": "Register",
-  "identity.credential.tabReset": "Reset",
+  "identity.credential.signUpTitle": "Create your account",
+  "identity.credential.haveAccount": "Already have an account?",
   "identity.credential.statusInitial": "Use your email address plus password for the backend-authenticated path.",
   "identity.credential.sessionRestored": "Session restored for {name}. Redirecting to your requested workspace.",
   "identity.credential.sessionFound": "Active session found for {name}. You can continue directly.",
@@ -49,9 +48,31 @@ export const identityMessages = {
   "identity.credential.fieldPhoneOptional": "Phone number (optional)",
   "identity.credential.fieldPassword": "Password",
   "identity.credential.signingIn": "Signing In...",
-  "identity.credential.loginContinue": "Login and Continue",
+  "identity.credential.loginContinue": "Sign In",
   "identity.credential.creatingAccount": "Creating Account...",
-  "identity.credential.registerContinue": "Register and Continue",
+  "identity.credential.registerContinue": "Sign Up",
+  "identity.credential.emailStepHint": "Enter your email to continue.",
+
+  // credential-auth-panel.tsx — the sign-up funnel. Mirroring Netflix, sign-up opens on the plan
+  // chooser (`Step 1`) and only then asks for the account (`Step 2`); payment is `Step 3` and runs on
+  // the plan page. The plan vocabulary itself (tier names, prices, limits, reassurance bullets) is
+  // reused from `account.plan.*`, so only the funnel's own chrome lives here.
+  "identity.credential.signup.step": "Step {current} of {total}",
+  "identity.credential.signup.planTitle": "Choose your plan",
+  "identity.credential.signup.planGridTitle": "Choose the plan that's right for you",
+  "identity.credential.signup.next": "Next",
+  "identity.credential.signup.back": "Back",
+  "identity.credential.signup.selectedPlan": "Your plan",
+  "identity.credential.signup.changePlan": "Change",
+
+  // credential-auth-panel.tsx — the unproven-address branch a returning member meets when their
+  // password is right but their email is not yet confirmed (2b §6.5).
+  "identity.credential.unverified.title": "Confirm your email to continue",
+  "identity.credential.unverified.lead":
+    "We sent a confirmation code to {email}. Enter it to unlock your account.",
+  "identity.credential.unverified.verify": "Resend confirmation email",
+  "identity.credential.unverified.createPassword": "Create a password instead",
+  "identity.credential.unverified.back": "Back to sign in",
 
   // credential-auth-panel.tsx — the three-screen password-reset wizard.
   "identity.credential.reset.title": "Reset your password",
@@ -331,6 +352,7 @@ export const identityMessages = {
   "identity.ownerAuth.invalid": "That code is not valid. Try again.",
   "identity.ownerAuth.requestFailed": "The request failed. Please try again.",
   "identity.ownerConsole.title": "Owner Console",
+  "identity.ownerConsole.eyebrow": "OWNER CONSOLE",
   "identity.ownerConsole.heading": "Staff & scopes",
   "identity.ownerConsole.lead":
     "Invite administrators, grant each one only the scopes it needs, and deactivate accounts you no longer want.",

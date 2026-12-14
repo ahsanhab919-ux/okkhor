@@ -11,6 +11,8 @@ import {
 } from "@/src/modules/identity/client/session-client";
 import type { StaffDirectoryEntry } from "@/src/modules/identity/domain/auth-types";
 
+import { HeroFrame } from "../consumer/primitives";
+
 const INPUT_CLASSES =
   "w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/35 text-sm text-on-surface focus:outline-none focus:border-primary";
 const PRIMARY_BUTTON_CLASSES =
@@ -20,6 +22,7 @@ const PILL_CLASSES =
 
 /** The localized copy the owner console island needs, resolved server-side (`ADR-002`). */
 export type OwnerStaffScreenLabels = {
+  eyebrow: string;
   heading: string;
   lead: string;
   freshTotp: string;
@@ -118,12 +121,12 @@ export function OwnerStaffScreen({
 
   return (
     <div className="space-y-10 max-w-5xl">
-      <div>
-        <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-on-surface">
-          {labels.heading}
-        </h1>
-        <p className="text-xs text-on-surface-variant mt-1">{labels.lead}</p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.heading}
+        lead={labels.lead}
+      />
 
       <div className="rounded-2xl border border-outline-variant/35 bg-surface-container-low p-5 space-y-1.5">
         <label className="text-xs font-semibold text-on-surface-variant" htmlFor="owner-fresh-totp">

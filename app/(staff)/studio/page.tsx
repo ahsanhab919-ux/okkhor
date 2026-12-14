@@ -4,6 +4,7 @@ import React from "react";
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { contentStatusLabel } from "@/src/modules/content/ui/content-status-labels";
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 
 import { getLocale } from "../../i18n-cookie";
 import { getStudioViewer } from "./studio-session";
@@ -19,25 +20,15 @@ export default async function StudioPage() {
 
   return (
     <section className="space-y-8">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-            {t(locale, "studio.eyebrow")}
-          </p>
-          <h1 className="font-headline text-3xl font-extrabold text-on-surface mt-1">
-            {t(locale, "studio.index.title")}
-          </h1>
-          <p className="text-sm text-on-surface-variant leading-relaxed mt-2 max-w-2xl">
-            {t(locale, "studio.index.lead")}
-          </p>
-        </div>
-        <Link
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 shrink-0"
-          href="/studio/new"
-        >
-          {t(locale, "studio.index.newItem")}
-        </Link>
-      </header>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={t(locale, "studio.eyebrow")}
+        title={t(locale, "studio.index.title")}
+        lead={t(locale, "studio.index.lead")}
+        actions={
+          <SecondaryAction href="/studio/new">{t(locale, "studio.index.newItem")}</SecondaryAction>
+        }
+      />
 
       {items.length === 0 ? (
         <div className="p-10 rounded-2xl bg-surface-container border border-outline-variant/25 text-center">

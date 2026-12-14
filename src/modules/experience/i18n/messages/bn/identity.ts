@@ -19,21 +19,20 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.signInLead":
     "আপনার আলোকিত মনোগ্রাফ, সংরক্ষিত পথ ও সহকর্মী আলোচনায় প্রবেশ করুন।",
   "identity.auth.forgotPassword": "পাসওয়ার্ড ভুলে গেছেন?",
+  "identity.auth.getHelp": "সহায়তা নিন",
   "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
-  "identity.auth.federatedUnavailable":
-    "এই ওয়ার্কস্পেসে ফেডারেটেড সাইন-ইন এখনো চালু হয়নি। আপনার ইমেইল ও পাসওয়ার্ড ব্যবহার করুন।",
-  "identity.auth.federatedSoon": "শীঘ্রই",
+  "identity.auth.useSignInCode": "সাইন-ইন কোড ব্যবহার করুন",
+  "identity.auth.codeLead":
+    "আমরা আপনার ইমেইলে একটি ৬ সংখ্যার কোড পাঠাব, যাতে পাসওয়ার্ড ছাড়াই সাইন ইন করতে পারেন।",
   "identity.auth.newToArchive": "অক্ষরে নতুন?",
-  "identity.auth.createAccount": "একটি অ্যাকাউন্ট তৈরি করুন",
+  "identity.auth.createAccount": "সাইন আপ করুন",
 
   // credential-auth-panel.tsx — the credential sign-in island.
   "identity.credential.requestFailed": "প্রমাণীকরণের অনুরোধ ব্যর্থ হয়েছে।",
   "identity.credential.eyebrow": "ব্যাকএন্ড অ্যাকাউন্ট প্রবেশ",
   "identity.credential.title": "ক্রেডেনশিয়াল-ভিত্তিক প্রমাণীকরণ স্লাইস",
-  "identity.credential.tabAria": "ক্রেডেনশিয়াল প্রমাণীকরণ মোড",
-  "identity.credential.tabLogin": "লগইন",
-  "identity.credential.tabRegister": "নিবন্ধন",
-  "identity.credential.tabReset": "রিসেট",
+  "identity.credential.signUpTitle": "আপনার অ্যাকাউন্ট তৈরি করুন",
+  "identity.credential.haveAccount": "ইতিমধ্যে একটি অ্যাকাউন্ট আছে?",
   "identity.credential.statusInitial": "ব্যাকএন্ড-প্রমাণিত পথের জন্য ইমেইল ঠিকানা ও পাসওয়ার্ড ব্যবহার করুন।",
   "identity.credential.sessionRestored":
     "{name}-এর জন্য সেশন পুনরুদ্ধার হয়েছে। আপনার অনুরোধকৃত কর্মক্ষেত্রে পুনর্নির্দেশ করা হচ্ছে।",
@@ -50,9 +49,28 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.fieldPhoneOptional": "ফোন নম্বর (ঐচ্ছিক)",
   "identity.credential.fieldPassword": "পাসওয়ার্ড",
   "identity.credential.signingIn": "সাইন ইন হচ্ছে...",
-  "identity.credential.loginContinue": "লগইন করে চালিয়ে যান",
+  "identity.credential.loginContinue": "সাইন ইন",
   "identity.credential.creatingAccount": "অ্যাকাউন্ট তৈরি হচ্ছে...",
-  "identity.credential.registerContinue": "নিবন্ধন করে চালিয়ে যান",
+  "identity.credential.registerContinue": "সাইন আপ করুন",
+  "identity.credential.emailStepHint": "চালিয়ে যেতে আপনার ইমেইল দিন।",
+
+  // credential-auth-panel.tsx — the sign-up funnel (Netflix-shaped: plan first, then account).
+  "identity.credential.signup.step": "ধাপ {current} / {total}",
+  "identity.credential.signup.planTitle": "আপনার প্ল্যান বেছে নিন",
+  "identity.credential.signup.planGridTitle": "আপনার জন্য উপযুক্ত প্ল্যানটি বেছে নিন",
+  "identity.credential.signup.next": "পরবর্তী",
+  "identity.credential.signup.back": "পিছনে",
+  "identity.credential.signup.selectedPlan": "আপনার প্ল্যান",
+  "identity.credential.signup.changePlan": "পরিবর্তন করুন",
+
+  // credential-auth-panel.tsx — the unproven-address branch a returning member meets when their
+  // password is right but their email is not yet confirmed (2b §6.5).
+  "identity.credential.unverified.title": "চালিয়ে যেতে আপনার ইমেইল নিশ্চিত করুন",
+  "identity.credential.unverified.lead":
+    "আমরা {email}-এ একটি নিশ্চিতকরণ কোড পাঠিয়েছি। আপনার অ্যাকাউন্ট খুলতে এটি লিখুন।",
+  "identity.credential.unverified.verify": "নিশ্চিতকরণ ইমেইল পুনরায় পাঠান",
+  "identity.credential.unverified.createPassword": "পরিবর্তে একটি পাসওয়ার্ড তৈরি করুন",
+  "identity.credential.unverified.back": "সাইন ইনে ফিরে যান",
 
   // credential-auth-panel.tsx — the three-screen password-reset wizard.
   "identity.credential.reset.title": "আপনার পাসওয়ার্ড রিসেট করুন",
@@ -327,6 +345,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.ownerAuth.invalid": "কোডটি সঠিক নয়। আবার চেষ্টা করুন।",
   "identity.ownerAuth.requestFailed": "অনুরোধ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।",
   "identity.ownerConsole.title": "মালিক কনসোল",
+  "identity.ownerConsole.eyebrow": "ওনার কনসোল",
   "identity.ownerConsole.heading": "কর্মী ও স্কোপ",
   "identity.ownerConsole.lead":
     "প্রশাসক আমন্ত্রণ জানান, প্রত্যেককে শুধু দরকারি স্কোপ দিন, এবং অপ্রয়োজনীয় অ্যাকাউন্ট নিষ্ক্রিয় করুন।",

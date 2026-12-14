@@ -43,6 +43,7 @@ export default async function OwnerStaffPage() {
   const directory: StaffDirectoryEntry[] = staff;
 
   const labels: OwnerStaffScreenLabels = {
+    eyebrow: t(locale, "identity.ownerConsole.eyebrow"),
     heading: t(locale, "identity.ownerConsole.heading"),
     lead: t(locale, "identity.ownerConsole.lead"),
     freshTotp: t(locale, "identity.ownerConsole.freshTotp"),
