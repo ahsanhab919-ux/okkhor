@@ -76,6 +76,14 @@ describe("watch player island", () => {
 
     expect(container.querySelector("video")).toHaveProperty("muted", true);
   });
+
+  it("frames the player as a borderless black surface", () => {
+    const { container } = renderPlayer();
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("bg-black");
+    expect(root.className).toContain("border-white/10");
+  });
 });
 
 /*

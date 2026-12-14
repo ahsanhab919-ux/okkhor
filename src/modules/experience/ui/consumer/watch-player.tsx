@@ -218,6 +218,17 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * A delivery URL that authorizes the request by itself, so the request must carry no cookie. A
+ * presigned R2 GET embeds its signature in the query string (`X-Amz-Signature`); the CDN edge's
+ * token URLs (`buildCdnDeliveryUrl`) do not. Keeping credentials off a self-signed URI is what makes
+ * playback work under direct R2 presign — R2 answers a *credentialed* cross-origin GET without
+ * `Access-Control-Allow-Credentials`, which the browser rejects before the segment is read.
+ */
+function isSelfAuthorizingObjectUrl(url: string): boolean {
+  return /[?&]X-Amz-Signature=/.test(url);
+}
+
 /** The ladder index at or below `maxVideoHeight`; `-1` means "no cap". Used for `autoLevelCapping`. */
 export function pickCappedLevelIndex(
   levels: readonly { height?: number }[],
@@ -361,27 +372,39 @@ export function WatchPlayer({
   // which is what makes resume follow a member across devices.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || source.kind !== "file") {
+    if (!video || source.kind === "unavailable") {
       return;
     }
 
     const entry = readWatchProgress()[id];
-    if (isResumable(entry)) {
-      video.currentTime = entry.positionSeconds;
-      setCurrentTime(entry.positionSeconds);
+    const desired = isResumable(entry) ? entry.positionSeconds : (initialResumeSeconds ?? 0);
+
+    if (desired <= 0) {
+      return;
+    }
+
+    const applyResume = () => {
+      video.currentTime = desired;
+      setCurrentTime(desired);
+    };
+
+    // A progressive `file` is seekable as soon as it is rendered. An HLS/Stream source has no
+    // seekable media until its manifest attaches, so a seek applied now would be dropped — wait for
+    // the duration to become known instead (`US-5.1`/`US-5.2`, which cover the members-only titles).
+    if (source.kind === "file" || (video.readyState >= 1 && video.duration > 0)) {
+      applyResume();
 
       return;
     }
 
-    const serverPosition = initialResumeSeconds ?? 0;
-    if (serverPosition > 0) {
-      video.currentTime = serverPosition;
-      setCurrentTime(serverPosition);
-    }
+    video.addEventListener("loadedmetadata", applyResume, { once: true });
+
+    return () => video.removeEventListener("loadedmetadata", applyResume);
   }, [id, source.kind, initialResumeSeconds]);
 
-  // HLS attach (`§4.4`): native HLS on Safari plays the master playlist directly; everywhere else
-  // hls.js drives the ladder. A `file` source needs no engine and keeps its plain `src` attribute.
+  // HLS attach (`§4.4`): hls.js drives the ladder wherever it can attach; a browser without Media
+  // Source falls back to its own HLS engine. A `file` source needs no engine and keeps its plain
+  // `src` attribute.
   useEffect(() => {
     const video = videoRef.current;
     if (!video || source.kind !== "hls" || failed) {
@@ -397,12 +420,6 @@ export function WatchPlayer({
 
     const src = source.src;
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = src;
-
-      return;
-    }
-
     let cancelled = false;
 
     const resetRecovery = () => {
@@ -414,7 +431,20 @@ export function WatchPlayer({
         return;
       }
 
+      // Prefer hls.js wherever Media Source is available, so the ladder, the quality ceiling, the
+      // recovery budget and the per-request credential scope all stay ours. Only a browser that
+      // cannot attach hls.js falls back to its own HLS engine — an iOS/Android WebView, say — where
+      // the `<video crossOrigin="use-credentials">` carries the viewer cookie for CDN delivery. The
+      // order matters: `canPlayType("application/vnd.apple.mpegurl")` is no longer Safari-only, so
+      // testing it first would hand Chrome's own HLS engine the segment requests, which cannot be
+      // scoped per request and so cannot drop the credentials a presigned R2 URL must not send.
       if (!Hls.isSupported()) {
+        if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = src;
+
+          return;
+        }
+
         setFailed(true);
 
         return;
@@ -422,11 +452,13 @@ export function WatchPlayer({
 
       const hls = new Hls({
         enableWorker: true,
-        // Paid segments are fetched cross-origin from the media host, which verifies the signed
-        // `okkhor_media` viewer cookie (`M8`); send credentials so a members-only delivery token
-        // validates only for this member and device. Harmless on the same-origin playlist requests.
-        xhrSetup: (xhr) => {
-          xhr.withCredentials = true;
+        // Paid segments are fetched cross-origin from the media host. When delivery traverses the
+        // CDN edge, the edge verifies the signed `okkhor_media` viewer cookie (`M8`), so credentials
+        // must ride along on its token URLs. A presigned R2 URL carries its own authorization and
+        // must be fetched *without* credentials (see `isSelfAuthorizingObjectUrl`); same-origin
+        // playlist requests are unaffected either way.
+        xhrSetup: (xhr, url) => {
+          xhr.withCredentials = !isSelfAuthorizingObjectUrl(url);
         },
       });
       hlsRef.current = hls;
@@ -667,14 +699,25 @@ export function WatchPlayer({
     setBufferedRatio(readBufferedRatio(video, total));
 
     const now = Date.now();
-    if (now - lastWriteRef.current >= PROGRESS_WRITE_INTERVAL_MS) {
-      lastWriteRef.current = now;
-      persist(video.currentTime, total);
-    }
+    // Never persist a zero position, device-local or account: opening or merely loading a title
+    // fires a `timeupdate` at ~0 s, and writing that zero would wipe the saved resume point — and
+    // hide the title from the in-progress rail — before the member has watched anything
+    // (`US-5.1`/`US-5.5`). Skipping it also leaves each interval open, so real progress saves promptly.
+    const roundedPosition = Math.round(video.currentTime);
 
-    if (episodeId && now - lastServerWriteRef.current >= SERVER_WRITE_INTERVAL_MS) {
-      lastServerWriteRef.current = now;
-      writeServerProgress(video.currentTime, total > 0 && video.currentTime >= total * COMPLETION_RATIO);
+    if (roundedPosition > 0) {
+      if (now - lastWriteRef.current >= PROGRESS_WRITE_INTERVAL_MS) {
+        lastWriteRef.current = now;
+        persist(video.currentTime, total);
+      }
+
+      if (episodeId && now - lastServerWriteRef.current >= SERVER_WRITE_INTERVAL_MS) {
+        lastServerWriteRef.current = now;
+        writeServerProgress(
+          video.currentTime,
+          total > 0 && video.currentTime >= total * COMPLETION_RATIO,
+        );
+      }
     }
 
     if (nextUp && video.duration > 0) {
@@ -1243,7 +1286,7 @@ export function WatchPlayer({
 
   if (source.kind === "unavailable") {
     return (
-      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
+      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-white/10 bg-black">
         <Image
           src={posterSrc}
           alt={title}
@@ -1265,7 +1308,7 @@ export function WatchPlayer({
 
   if (failed) {
     return (
-      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black">
+      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-white/10 bg-black">
         <Image
           src={posterSrc}
           alt={title}
@@ -1304,7 +1347,7 @@ export function WatchPlayer({
         compact
           ? // Hero backdrop: fill the positioned media column edge-to-edge, with no player chrome.
             "group absolute inset-0 h-full w-full overflow-hidden bg-black"
-          : "group relative aspect-video w-full overflow-hidden rounded-3xl border border-outline-variant/25 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          : "group relative aspect-video w-full overflow-hidden rounded-3xl border border-white/10 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       }
     >
       {/* HLS segment fetches go cross-origin to the media host, which verifies the signed viewer
