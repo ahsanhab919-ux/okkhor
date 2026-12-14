@@ -1,11 +1,13 @@
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import {
   CommunityComposerScreen,
+  SignInGateCard,
   type CommunityComposerFormLabels,
 } from "@/src/modules/experience/ui/consumer";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 
 import { getLocaleFromParams } from "../../../../i18n";
+import { getCommunityViewer } from "../../../../community-session";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
@@ -34,28 +36,45 @@ function buildFormLabels(locale: Locale): CommunityComposerFormLabels {
 }
 
 /**
- * The new-thread page, in the `okhor-new` consumer shell. The suggested categories come from the live
- * category index, so the chips match the domains already in use rather than a fixed list. The island
- * posts to the unchanged `POST /api/community/threads`.
+ * The new-thread page, in the `okhor-new` consumer shell. Starting a thread is a write, so a guest is
+ * asked to sign in here — before typing — rather than failing on submit (the single-door gate).
+ * The suggested categories come from the live category index, so the chips match the domains already
+ * in use rather than a fixed list. The island posts to the unchanged `POST /api/community/threads`.
  */
 export default async function CommunityNewThreadPage({
   params,
 }: {
   params: Promise<{ locale: string }>;
 }) {
-  const [categories, locale] = await Promise.all([
+  const [categories, locale, viewer] = await Promise.all([
     listDistinctCategories(),
     getLocaleFromParams(params),
+    getCommunityViewer(),
   ]);
   const suggestedCategories = categories.slice(0, 5).map((entry) => entry.category);
 
   return (
     <ConsumerShellServer locale={locale}>
-      <CommunityComposerScreen
-        backLabel={t(locale, "community.back")}
-        labels={buildFormLabels(locale)}
-        suggestedCategories={suggestedCategories}
-      />
+      {viewer ? (
+        <CommunityComposerScreen
+          backLabel={t(locale, "community.back")}
+          heroEyebrow={t(locale, "layout.community.eyebrow")}
+          heroLead={t(locale, "community.new.lead")}
+          heroTitle={t(locale, "community.new.title")}
+          labels={buildFormLabels(locale)}
+          suggestedCategories={suggestedCategories}
+        />
+      ) : (
+        <div className="flex items-center justify-center py-16">
+          <SignInGateCard
+            eyebrow={t(locale, "community.gate.newThread.eyebrow")}
+            lead={t(locale, "community.gate.newThread.lead")}
+            next="/community/new"
+            signInLabel={t(locale, "chrome.signIn")}
+            title={t(locale, "community.gate.newThread.title")}
+          />
+        </div>
+      )}
     </ConsumerShellServer>
   );
 }

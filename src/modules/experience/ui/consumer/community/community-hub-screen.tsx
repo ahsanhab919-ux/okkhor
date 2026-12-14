@@ -8,6 +8,8 @@ import type {
   ThreadVoteValue,
 } from "@/src/modules/community/domain/community-types";
 
+import { HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
+
 /** The discussion-card copy, resolved server-side and passed as plain strings (`ADR-002`). */
 export type CommunityHubCardLabels = {
   hidden: string;
@@ -28,6 +30,7 @@ export type CommunityHubCardLabels = {
   vote: {
     upvote: string;
     downvote: string;
+    signIn: string;
     error: string;
   };
 };
@@ -120,7 +123,8 @@ function postedAgo(iso: string, labels: CommunityHubCardLabels) {
  * The member vote island, ported to `okhor-new` chrome. It posts the member's intended final state
  * to `/api/community/threads/[id]/vote` and applies the server's recomputed score, so the number on
  * screen always reflects what was persisted (`community-ranking-slice.md` §5, §9). Clicking the
- * arrow the member already holds clears their vote.
+ * arrow the member already holds clears their vote. A guest sees the score plus a sign-in link
+ * rather than two silently disabled arrows (the single-door gate).
  */
 function ThreadVote({
   threadId,
@@ -139,6 +143,21 @@ function ThreadVote({
   const [myVote, setMyVote] = useState<ThreadVoteValue | 0>(initialVote);
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
+  if (!canVote) {
+    return (
+      <div className="flex flex-col items-center gap-1 shrink-0">
+        <strong className="text-sm font-bold text-on-surface">{score}</strong>
+        <Link
+          className="inline-flex flex-col items-center gap-0.5 text-[10px] font-bold text-primary hover:underline text-center"
+          href={`/auth?next=${encodeURIComponent("/community")}`}
+        >
+          <span className="material-symbols-outlined text-base">how_to_vote</span>
+          {labels.signIn}
+        </Link>
+      </div>
+    );
+  }
 
   async function castVote(direction: ThreadVoteValue) {
     if (busy || !canVote) {
@@ -246,7 +265,7 @@ function ThreadSave({
     return (
       <Link
         className="inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline"
-        href="/auth?next=/community"
+        href={`/auth?next=${encodeURIComponent("/community")}`}
       >
         <span className="material-symbols-outlined text-base">bookmark_add</span>
         {labels.signIn}
@@ -462,23 +481,12 @@ export function CommunityHubScreen({
 
   return (
     <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1">
-            {labels.heroTitle}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-2">{labels.heroLead}</p>
-        </div>
-        <Link
-          href="/community/new"
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 self-start md:self-auto"
-        >
-          {labels.startThread}
-        </Link>
-      </section>
+      <HeroFrame
+        eyebrow={labels.eyebrow}
+        lead={labels.heroLead}
+        title={labels.heroTitle}
+        actions={<PrimaryAction href="/community/new">{labels.startThread}</PrimaryAction>}
+      />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-8 space-y-4">
@@ -595,12 +603,9 @@ export function CommunityHubScreen({
               {labels.ctaTitle}
             </h3>
             <p className="text-xs text-on-surface-variant mt-1.5">{labels.ctaBody}</p>
-            <Link
-              className="inline-block mt-4 px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-              href="/scholar-verify"
-            >
+            <SecondaryAction href="/scholar-verify" className="mt-4">
               {labels.applyNow}
-            </Link>
+            </SecondaryAction>
           </section>
         </aside>
       </div>

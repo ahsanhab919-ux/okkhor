@@ -93,12 +93,14 @@ function buildIslandLabels(locale: Locale): {
 /** Resolves the thread surface's own chrome copy (back link, started stamp, replies head). */
 function buildThreadLabels(locale: Locale): CommunityThreadLabels {
   return {
+    eyebrow: t(locale, "community.hero.eyebrow"),
     back: t(locale, "community.back"),
     startedTemplate: t(locale, "community.thread.started"),
     locked: t(locale, "community.card.locked"),
     lockedNotice: t(locale, "community.thread.lockedNotice"),
     repliesTitle: t(locale, "community.thread.repliesTitle"),
     noReplies: t(locale, "community.thread.noReplies"),
+    replySignIn: t(locale, "community.reply.signIn"),
   };
 }
 
