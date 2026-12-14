@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { listActiveSessions } from "@/src/modules/identity/application/auth-service";
 import { EmailSettingsForm } from "@/src/modules/identity/ui/email-settings-form";
 import { PhoneEnrollmentForm } from "@/src/modules/identity/ui/phone-enrollment-form";
@@ -33,15 +34,12 @@ export default async function AccountSecurityPage({
   const sessions = await listActiveSessions({ id: viewer.user.id }, viewer.sessionId);
 
   return (
-    <section className="max-w-3xl">
-      <header className="mb-6">
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.security.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.security.lead")}
-        </p>
-      </header>
+    <div className="max-w-3xl space-y-6">
+      <HeroFrame
+        eyebrow={t(locale, "layout.settings.eyebrow")}
+        lead={t(locale, "account.page.security.lead")}
+        title={t(locale, "account.page.security.title")}
+      />
 
       <SecurityWorkbench sessions={sessions} />
 
@@ -92,6 +90,6 @@ export default async function AccountSecurityPage({
           savedVerified: t(locale, "identity.phoneForm.savedVerified"),
         }}
       />
-    </section>
+    </div>
   );
 }

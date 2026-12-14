@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountDeviceLabels, buildAccountHistoryLabels } from "@/src/modules/experience/localize";
 import { AccountDevicesScreen } from "@/src/modules/experience/ui/consumer";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { listSessionHistory } from "@/src/modules/identity/application/auth-service";
 import { listDevices } from "@/src/modules/identity/application/device-service";
 import { DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
@@ -54,15 +55,12 @@ export default async function AccountDevicesPage({
   }));
 
   return (
-    <section className="max-w-3xl">
-      <header className="mb-6">
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.devices.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.devices.lead")}
-        </p>
-      </header>
+    <div className="max-w-3xl space-y-6">
+      <HeroFrame
+        eyebrow={t(locale, "layout.settings.eyebrow")}
+        lead={t(locale, "account.page.devices.lead")}
+        title={t(locale, "account.page.devices.title")}
+      />
 
       <AccountDevicesScreen
         devices={devices}
@@ -70,6 +68,6 @@ export default async function AccountDevicesPage({
         labels={buildAccountDeviceLabels(locale)}
         historyLabels={buildAccountHistoryLabels(locale)}
       />
-    </section>
+    </div>
   );
 }
