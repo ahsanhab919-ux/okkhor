@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server";
 
+import {
+  getContentAuditStore,
+  resetContentAuditStoreForTesting,
+} from "@/src/modules/audit/infrastructure/audit-store";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructure/episode-store";
@@ -22,8 +26,11 @@ import { resetTranscodeJobsStoreForTesting } from "@/src/modules/media/infrastru
 
 import { POST as publishEpisodeRoute } from "@/app/api/episodes/[id]/publish/route";
 import { GET as getEpisode, PATCH as updateEpisodeRoute } from "@/app/api/episodes/[id]/route";
+import { POST as restoreEpisodeRoute } from "@/app/api/episodes/[id]/restore/route";
 import { POST as takedownEpisodeRoute } from "@/app/api/episodes/[id]/takedown/route";
+import { POST as trashEpisodeRoute } from "@/app/api/episodes/[id]/trash/route";
 import { POST as unpublishEpisodeRoute } from "@/app/api/episodes/[id]/unpublish/route";
+import { GET as getPreferenceRoute, PUT as setPreferenceRoute } from "@/app/api/episodes/preferences/[authorId]/route";
 import { GET as listCatalog, POST as createEpisodeRoute } from "@/app/api/episodes/route";
 import { GET as getReview, PATCH as reviewRoute } from "@/app/api/episodes/reviews/[id]/route";
 import { GET as reviewQueue } from "@/app/api/episodes/reviews/route";
@@ -346,5 +353,167 @@ describe("episode authoring and review routes", () => {
     );
 
     expect(missing.status).toBe(404);
+  });
+});
+
+/**
+ * The episode moderation and preference verbs the suites above do not reach: the creator trash and
+ * its restore, plus the administrator "hold for review" preference read/write. Each asserts the
+ * three spec §3.2 properties — the permission gate (401/403/404), the input validation (400), and
+ * the audit row written on mutation.
+ */
+describe("episode trash, restore, and preference routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetEpisodeStoreForTesting();
+    resetContentAuditStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
+  });
+
+  async function createDraft(token: string) {
+    const response = await createEpisodeRoute(
+      jsonRequest("POST", { researchItemId: "p", title: "Draft", narrationLanguage: "en" }, token),
+    );
+
+    return (await response.json()) as EpisodePayload;
+  }
+
+  function preferenceContext(authorId: string) {
+    return { params: Promise.resolve({ authorId }) };
+  }
+
+  it("rejects an unauthenticated trash with 401", async () => {
+    const response = await trashEpisodeRoute(
+      jsonRequest("POST", undefined, undefined, `${CATALOG}/x/trash`),
+      episodeContext("x"),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_UNAUTHORIZED");
+  });
+
+  it("trashes the author's own episode and journals the removal", async () => {
+    const scholar = await provisionStaff(["scholar"]);
+    const created = await createDraft(scholar.tokens.accessToken);
+
+    const response = await trashEpisodeRoute(
+      jsonRequest("POST", undefined, scholar.tokens.accessToken, `${CATALOG}/${created.episode.id}/trash`),
+      episodeContext(created.episode.id),
+    );
+    const payload = (await response.json()) as EpisodePayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.episode.status).toBe("removed");
+    expect(getContentAuditStore().events.map((event) => event.action)).toContain("episode.removed");
+  });
+
+  it("resolves another scholar's episode to 404, not 403", async () => {
+    const owner = await provisionStaff(["scholar"], "01712345681");
+    const other = await provisionStaff(["scholar"], "01712345682");
+    const created = await createDraft(owner.tokens.accessToken);
+
+    const response = await trashEpisodeRoute(
+      jsonRequest("POST", undefined, other.tokens.accessToken, `${CATALOG}/${created.episode.id}/trash`),
+      episodeContext(created.episode.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(404);
+    expect(payload.error.code).toBe("EPISODE_NOT_FOUND");
+  });
+
+  it("refuses a staff principal the creator trash with 403", async () => {
+    const scholar = await provisionStaff(["scholar"]);
+    const created = await createDraft(scholar.tokens.accessToken);
+    const moderator = await provisionScopedStaff("moderation", "01712345677");
+
+    const response = await trashEpisodeRoute(
+      jsonRequest("POST", undefined, moderator.tokens.accessToken, `${CATALOG}/${created.episode.id}/trash`),
+      episodeContext(created.episode.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("EPISODE_FORBIDDEN");
+  });
+
+  it("restores the author's own trash back to draft and journals the retraction", async () => {
+    const scholar = await provisionStaff(["scholar"]);
+    const created = await createDraft(scholar.tokens.accessToken);
+    await trashEpisodeRoute(
+      jsonRequest("POST", undefined, scholar.tokens.accessToken, `${CATALOG}/${created.episode.id}/trash`),
+      episodeContext(created.episode.id),
+    );
+
+    const response = await restoreEpisodeRoute(
+      jsonRequest("POST", undefined, scholar.tokens.accessToken, `${CATALOG}/${created.episode.id}/restore`),
+      episodeContext(created.episode.id),
+    );
+    const payload = (await response.json()) as EpisodePayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.episode.status).toBe("draft");
+    expect(getContentAuditStore().events.map((event) => event.action)).toContain("episode.unpublished");
+  });
+
+  it("lets an author read their own publishing preference and denies a peer", async () => {
+    const author = await provisionStaff(["scholar"], "01712345683");
+    const peer = await provisionStaff(["scholar"], "01712345684");
+
+    const own = await getPreferenceRoute(
+      jsonRequest("GET", undefined, author.tokens.accessToken, `${CATALOG}/preferences/${author.user.id}`),
+      preferenceContext(author.user.id),
+    );
+    const ownPayload = (await own.json()) as { preference: { authorId: string; holdForReview: boolean } };
+
+    expect(own.status).toBe(200);
+    expect(ownPayload.preference).toEqual({ authorId: author.user.id, holdForReview: false });
+
+    const denied = await getPreferenceRoute(
+      jsonRequest("GET", undefined, peer.tokens.accessToken, `${CATALOG}/preferences/${author.user.id}`),
+      preferenceContext(author.user.id),
+    );
+    const deniedPayload = (await denied.json()) as ErrorPayload;
+
+    expect(denied.status).toBe(403);
+    expect(deniedPayload.error.code).toBe("EPISODE_FORBIDDEN");
+  });
+
+  it("lets an administrator set an author's publishing preference and validates the body", async () => {
+    const author = await provisionStaff(["scholar"], "01712345685");
+    const admin = await provisionScopedStaff("content-review", "01712345686");
+
+    const response = await setPreferenceRoute(
+      jsonRequest("PUT", { holdForReview: true }, admin.tokens.accessToken, `${CATALOG}/preferences/${author.user.id}`),
+      preferenceContext(author.user.id),
+    );
+    const payload = (await response.json()) as { preference: { authorId: string; holdForReview: boolean } };
+
+    expect(response.status).toBe(200);
+    expect(payload.preference).toMatchObject({ authorId: author.user.id, holdForReview: true });
+
+    const invalid = await setPreferenceRoute(
+      jsonRequest("PUT", { holdForReview: "yes" }, admin.tokens.accessToken, `${CATALOG}/preferences/${author.user.id}`),
+      preferenceContext(author.user.id),
+    );
+    const invalidPayload = (await invalid.json()) as ErrorPayload;
+
+    expect(invalid.status).toBe(400);
+    expect(invalidPayload.error.code).toBe("EPISODE_VALIDATION_FAILED");
+  });
+
+  it("refuses a scholar the preference write with 403", async () => {
+    const author = await provisionStaff(["scholar"], "01712345687");
+    const peer = await provisionStaff(["scholar"], "01712345688");
+
+    const response = await setPreferenceRoute(
+      jsonRequest("PUT", { holdForReview: true }, peer.tokens.accessToken, `${CATALOG}/preferences/${author.user.id}`),
+      preferenceContext(author.user.id),
+    );
+    const payload = (await response.json()) as ErrorPayload;
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("EPISODE_FORBIDDEN");
   });
 });

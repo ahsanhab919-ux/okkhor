@@ -13,6 +13,8 @@ import {
 import {
   listRevenueEntries,
   listScholarEarnings,
+  sumRevenueByStatus,
+  sumScholarEarningsByStatus,
 } from "@/src/modules/payments/application/payment-service";
 
 import { getLocale } from "../../../i18n-cookie";
@@ -39,9 +41,10 @@ export default async function WalletScreenPage() {
   const isAdmin = canManagePayouts(viewer.claims);
   const canRequest = canRequestPayout(viewer.claims);
 
-  const [ledger, payoutRequests] = await Promise.all([
+  const [ledger, payoutRequests, revenueTotals] = await Promise.all([
     isAdmin ? listRevenueEntries(actor) : listScholarEarnings(actor, viewer.user.id),
     listPayoutRequests(actor),
+    isAdmin ? sumRevenueByStatus(actor) : sumScholarEarningsByStatus(actor, viewer.user.id),
   ]);
 
   const entries: ScholarOsLedgerRow[] = ledger.map((row) => ({
@@ -53,16 +56,9 @@ export default async function WalletScreenPage() {
     recordedAt: row.recordedAt,
   }));
 
-  let availableBdt = 0;
-  let pendingBdt = 0;
-
-  for (const row of entries) {
-    if (row.status === "settled") {
-      availableBdt += row.amount;
-    } else {
-      pendingBdt += row.amount;
-    }
-  }
+  const totalsByStatus = new Map(revenueTotals.map((row) => [row.status, row.total]));
+  const availableBdt = totalsByStatus.get("settled") ?? 0;
+  const pendingBdt = totalsByStatus.get("pending") ?? 0;
 
   const requests: ScholarOsPayoutRow[] = payoutRequests.map((request) => ({
     id: request.id,

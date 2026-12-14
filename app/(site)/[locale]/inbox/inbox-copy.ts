@@ -133,6 +133,9 @@ export function inboxLabels(locale: Locale, unreadCount: number): ConsumerInboxL
     filterAll: t(locale, "library.inbox.filter.all"),
     filterUnread: t(locale, "library.inbox.filter.unread"),
     filterEmpty: t(locale, "library.inbox.filter.empty"),
+    loadMore: t(locale, "library.inbox.loadMore"),
+    loadingMore: t(locale, "library.inbox.loadingMore"),
+    dismiss: t(locale, "library.inbox.dismiss"),
     categoryLabels: {
       security: t(locale, "library.inbox.filter.security"),
       membership: t(locale, "library.inbox.filter.membership"),

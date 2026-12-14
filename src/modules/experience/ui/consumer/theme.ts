@@ -1,4 +1,9 @@
-export type ShellTheme = "dark" | "light";
+/**
+ * The archive theme. `"system"` defers to the OS `prefers-color-scheme`; both the pre-paint script
+ * and the shell resolve it to a concrete `dark`/`light` before touching `<html>`, so the class list
+ * never carries the literal string.
+ */
+export type ShellTheme = "dark" | "light" | "system";
 
 /** The non-httpOnly cookie the pre-paint script reads. A display preference, never a credential. */
 export const THEME_COOKIE = "okkhor_theme";
@@ -7,7 +12,7 @@ export const THEME_COOKIE = "okkhor_theme";
 export const GUEST_THEME_KEY = "okkhor_guest_theme";
 
 function normalize(value: string | undefined | null): ShellTheme | undefined {
-  return value === "light" || value === "dark" ? value : undefined;
+  return value === "light" || value === "dark" || value === "system" ? value : undefined;
 }
 
 /** Reads the theme cookie from `document.cookie` (client only). */
@@ -24,7 +29,21 @@ export function writeThemeCookie(theme: ShellTheme): void {
   document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=31536000; SameSite=Lax`;
 }
 
+/** Whether the OS currently asks for a dark scheme (client only; `false` on the server). */
+export function prefersDarkScheme(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Resolves a stored theme to the concrete `dark`/`light` that governs the `<html>` class. */
+export function resolveTheme(theme: ShellTheme, prefersDark: boolean): "dark" | "light" {
+  if (theme === "system") return prefersDark ? "dark" : "light";
+
+  return theme;
+}
+
 /** The class the pre-paint script applies to `<html>`, derived once so script and toggle agree. */
-export function themeClass(theme: ShellTheme): string {
-  return theme === "dark" ? "dark" : "";
+export function themeClass(theme: ShellTheme, prefersDark = false): string {
+  return resolveTheme(theme, prefersDark) === "dark" ? "dark" : "";
 }

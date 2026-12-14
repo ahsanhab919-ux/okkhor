@@ -10,6 +10,8 @@ import {
   ArchiveLandingScreen,
   type ArchiveCardItem,
 } from "@/src/modules/experience/ui/consumer";
+import type { ArchiveItemFacet } from "@/src/modules/experience/ui/consumer/catalog-types";
+import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {
   countVerifiedScholars,
   getUserProfilesByIds,
@@ -49,13 +51,24 @@ export default async function RootArchiveHomePage({
   params: Promise<{ locale: string }>;
 }) {
   const locale = await getLocaleFromParams(params);
-  const [publishedPage, episodeCount, scholarCount] = await Promise.all([
+  const [publishedPage, episodeCount, scholarCount, episodePage] = await Promise.all([
     listPublishedItems({ limit: 12 }),
     countPublishedItems(),
     countVerifiedScholars(),
+    listPublishedEpisodes({ limit: 12 }),
   ]);
 
   const published = publishedPage.items;
+
+  // The real access level (free / members-only) of each monograph's published episode, so the
+  // featured hero and every curated card carries its access marker (`US-1.1`). An item with no
+  // published episode has no facet and shows no marker.
+  const episodeFacetsByItemId = new Map<string, ArchiveItemFacet>(
+    episodePage.episodes.map((entry) => [
+      entry.researchItemId,
+      { discipline: entry.discipline, accessLevel: entry.accessLevel },
+    ]),
+  );
   const authorIds = published
     .map((item) => item.authorId)
     .filter((id): id is string => Boolean(id));
@@ -76,11 +89,12 @@ export default async function RootArchiveHomePage({
   }));
 
   return (
-    <ConsumerShellServer locale={locale}>
+    <ConsumerShellServer locale={locale} heroOverlay>
       <ArchiveLandingScreen
         items={items}
         labels={buildLandingLabels(locale)}
         stats={{ episodeCount, scholarCount }}
+        episodeFacetsByItemId={episodeFacetsByItemId}
       />
     </ConsumerShellServer>
   );

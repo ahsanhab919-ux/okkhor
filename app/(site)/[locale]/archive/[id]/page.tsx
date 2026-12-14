@@ -130,7 +130,9 @@ export default async function ArchiveTitlePage({
   const playback = episode
     ? resolvePlaybackAccess(episode, { hasActiveAccess: hasAccess, deviceAllowed })
     : undefined;
-  const canWatch = playback?.allowed ?? false;
+  // A monograph with no published episode has no playback decision to report, so `canWatch` stays
+  // unknown and the player falls back to its "not available yet" state instead of asserting a lock.
+  const canWatch = playback?.allowed;
 
   // Only an unfinished position is worth resuming; device-local storage still takes precedence in
   // the player, so this is the cross-device fallback rather than an override.
@@ -178,7 +180,7 @@ export default async function ArchiveTitlePage({
           discipline: item.tags[0] ?? "General",
           durationSeconds: episode?.durationSeconds,
           publishedAt: item.publishedAt ?? item.createdAt,
-          accessLevel: episode?.accessLevel ?? "free",
+          accessLevel: episode?.accessLevel,
           posterSrc: resolveResearchCover(item),
           captions,
           notesEn: episode?.notesEn ?? "",

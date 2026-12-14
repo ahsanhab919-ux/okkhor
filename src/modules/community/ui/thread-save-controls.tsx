@@ -58,7 +58,10 @@ export function ThreadSaveControls({
   if (!canSave) {
     return (
       <div className="discussion-card__save">
-        <Link className="discussion-card__save-button" href="/auth?next=/community">
+        <Link
+          className="discussion-card__save-button"
+          href={`/auth?next=${encodeURIComponent("/community")}`}
+        >
           {labels.signIn}
         </Link>
       </div>

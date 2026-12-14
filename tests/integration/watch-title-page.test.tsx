@@ -136,6 +136,19 @@ describe("watch title page", () => {
     expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
   });
 
+  it("shows neither an access badge nor a lock for a monograph with no published episode", () => {
+    renderTitle({
+      title: { ...TITLE, accessLevel: undefined },
+      canWatch: undefined,
+      playback: { kind: "unavailable" },
+    });
+
+    expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/This video is for members/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Free$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Members$/)).not.toBeInTheDocument();
+  });
+
   it("carries the reader's exports into the Paper tab", () => {
     renderTitle();
 

@@ -14,6 +14,7 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../src/modules/experience/ui";
+@source "../src/modules/identity/ui";
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -105,6 +106,46 @@
   --okkhor-outline-variant: #64748b;
 }
 
+/*
+ * The accessibility primitives the member's `screenReaderOptimized` preference switches on. The
+ * shell sets `data-okkhor-a11y="screen-reader"` on `<html>` (`viewer-preferences.ts`), so these
+ * overrides cascade to the whole surface instead of a second design system: a stronger focus ring,
+ * a higher-contrast text ramp in both schemes, and the same motion reductions the OS preference
+ * (`prefers-reduced-motion`) already grants — now also reachable from Settings rather than the OS
+ * alone. The preference previously did nothing; these are its real, perceivable effects.
+ */
+[data-okkhor-a11y="screen-reader"] {
+  --okkhor-outline: #64748b;
+  --okkhor-outline-variant: #94a3b8;
+}
+
+[data-okkhor-a11y="screen-reader"]:not(.dark) {
+  --okkhor-on-surface-variant: #334155;
+}
+
+[data-okkhor-a11y="screen-reader"].dark {
+  --okkhor-on-surface-variant: #e2e8f0;
+}
+
+[data-okkhor-a11y="screen-reader"] :focus-visible {
+  outline: 2px solid var(--okkhor-primary);
+  outline-offset: 2px;
+}
+
+[data-okkhor-a11y="screen-reader"] .okhor-route-enter,
+[data-okkhor-a11y="screen-reader"] .animate-okkhor-slide-up,
+[data-okkhor-a11y="screen-reader"] .animate-okkhor-fade-in,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-intro,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-intro-lockup,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-endcard,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-sting,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__mark,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__wordmark,
+[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__tagline {
+  animation: none;
+  transition: none;
+}
+
 @theme inline {
   --color-surface: var(--okkhor-surface);
   --color-background: var(--okkhor-surface);
@@ -148,6 +189,10 @@
 @layer base {
   html:has(.okhor-shell) {
     color-scheme: light;
+    /* The member's base font size. `viewer-preferences.ts` sets `--okkhor-font-scale` on `<html>`
+       from Settings; everything downstream is rem-based, so this single value scales the type and
+       the rhythm together (the slider's Compact→Spacious range) instead of a per-element hack. */
+    font-size: var(--okkhor-font-scale, 16px);
     background-color: #f4f6fb;
     color: var(--okkhor-on-surface);
     font-family: var(--font-inter), var(--font-bangla-family), sans-serif;

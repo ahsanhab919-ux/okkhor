@@ -85,6 +85,7 @@ export const marketingMessages = {
   "marketing.landing.heroTitleAccent": "Living Inquiry",
   "marketing.landing.heroLead":
     "Explore peer-curated audio monographs, multispectral manuscript studies, and interactive scientific briefs crafted for modern researchers and lifelong learners.",
+  "marketing.landing.heroPriceAnchor": "Free to browse · Premium from $14 / month. Cancel anytime.",
   "marketing.landing.exploreLibrary": "Explore Library",
   "marketing.landing.learnerDashboard": "Learner Dashboard",
   "marketing.landing.scholarOs": "Scholar OS",
@@ -170,6 +171,9 @@ export const marketingMessages = {
   "marketing.desk.statSessions": "Sessions",
   "marketing.desk.continueReading": "Continue Reading",
   "marketing.desk.viewAllSaved": "View All Saved →",
+  "marketing.desk.continueWatching": "Continue Watching",
+  "marketing.desk.continueWatchingAll": "Browse All →",
+  "marketing.desk.resume": "Resume",
   "marketing.desk.latestTitle": "Latest from Okkhor",
   "marketing.desk.fullCatalog": "Full Catalog →",
   "marketing.desk.latestEmpty": "No published research monographs yet.",

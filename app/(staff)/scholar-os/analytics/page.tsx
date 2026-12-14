@@ -15,7 +15,7 @@ import type {
   ScholarOsAnalyticsVideoRow,
 } from "@/src/modules/experience/ui/scholar-os/types";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
-import { listScholarEarnings } from "@/src/modules/payments/application/payment-service";
+import { sumScholarEarningsByStatus } from "@/src/modules/payments/application/payment-service";
 import { formatTaka } from "@/src/modules/payments/ui/payment-format";
 import {
   listWatchRetentionCohorts,
@@ -118,10 +118,10 @@ export default async function AnalyticsScreenPage() {
       : [];
   const episodeIds = episodes.map((episode) => episode.id);
 
-  const [ranges, cohortRecords, earnings] = await Promise.all([
+  const [ranges, cohortRecords, revenueTotals] = await Promise.all([
     loadAnalyticsRanges(episodeIds),
     listWatchRetentionCohorts({ episodeIds }),
-    listScholarEarnings(actor, viewer.user.id),
+    sumScholarEarningsByStatus(actor, viewer.user.id),
   ]);
 
   const cohorts: ScholarOsAnalyticsCohort[] = cohortRecords.map((cohort) => ({
@@ -145,22 +145,19 @@ export default async function AnalyticsScreenPage() {
       href: episode.status === "published" ? `/archive/${episode.researchItemId}` : undefined,
     }));
 
-  let settled = 0;
-  let pending = 0;
-
-  for (const entry of earnings) {
-    if (entry.status === "settled") {
-      settled += entry.amount;
-    } else {
-      pending += entry.amount;
-    }
-  }
+  const totalsByStatus = new Map(revenueTotals.map((row) => [row.status, row.total]));
+  const settled = totalsByStatus.get("settled") ?? 0;
+  const pending = revenueTotals.reduce(
+    (sum, row) => (row.status === "settled" ? sum : sum + row.total),
+    0,
+  );
+  const entryCount = revenueTotals.reduce((sum, row) => sum + row.count, 0);
 
   const income: ScholarOsAnalyticsIncome = {
     settled: formatTaka(settled, locale),
     pending: formatTaka(pending, locale),
     lifetime: formatTaka(settled + pending, locale),
-    entryCount: earnings.length,
+    entryCount,
   };
 
   const liveMetrics: ScholarOsAnalyticsLiveMetrics = {

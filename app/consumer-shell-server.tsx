@@ -15,18 +15,26 @@ import type { Locale } from "@/src/modules/platform/domain/locale";
  */
 export function ConsumerShellServer({
   locale,
+  heroOverlay = false,
   children,
 }: {
   locale: Locale;
+  /**
+   * Passed through to the shell's scroll-aware header: the marketing landing opts in so its bar is
+   * transparent over the hero and solidifies on scroll; every other page keeps the solid bar.
+   */
+  heroOverlay?: boolean;
   children: ReactNode;
 }) {
   return (
     <OkkhorConsumerShell
       labels={buildShellLabels(locale)}
       accountMenuLabels={buildAccountMenuLabels(locale)}
+      heroOverlay={heroOverlay}
       planLabels={{
         member: t(locale, "account.menu.planMember"),
         free: t(locale, "account.menu.planFree"),
+        premium: t(locale, "chrome.goPremium"),
       }}
     >
       {children}

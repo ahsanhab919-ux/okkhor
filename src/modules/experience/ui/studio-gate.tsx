@@ -45,7 +45,7 @@ export function StudioGateCard({ locale, signedIn }: StudioGateCardProps) {
             </Link>
           ) : (
             <Link
-              href="/auth?next=%2Fstudio"
+              href={`/auth?next=${encodeURIComponent("/studio")}`}
               className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
             >
               {t(locale, "chrome.signIn")}

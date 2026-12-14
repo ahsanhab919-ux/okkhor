@@ -95,7 +95,7 @@ describe("community pages", () => {
       "href",
       "/community/new",
     );
-    // The community nav link is auth-gated, so it only appears when a member is resolved.
+    // Community is a public destination, so its header link renders for guest and member alike.
     expect(screen.getByRole("link", { name: "Community" })).toHaveAttribute("href", "/community");
   });
 
@@ -144,7 +144,8 @@ describe("community pages", () => {
     expect(screen.getByText("Ahsan Habib")).toBeInTheDocument();
   });
 
-  it("renders a thread with its replies and a reply form", async () => {
+  it("renders a thread with its replies and a reply form for a signed-in member", async () => {
+    await signInAs();
     await seedThread("t1");
     await getMemoryCommunityRepository().createReply({
       id: "r1",
@@ -164,6 +165,22 @@ describe("community pages", () => {
     expect(screen.getByRole("button", { name: /Post reply/i })).toBeInTheDocument();
   });
 
+  it("asks a guest to sign in before replying, returning them to the thread", async () => {
+    await seedThread("t1");
+
+    await renderServer(
+      CommunityThreadPage({ params: Promise.resolve({ id: "t1", locale: "en" }) }),
+    );
+
+    // A guest reads the whole thread, but replying is a write — the single-door gate asks first.
+    expect(screen.getByRole("heading", { name: "Indus Valley thread" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Post reply/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Sign in to reply/i })).toHaveAttribute(
+      "href",
+      "/auth?next=%2Fcommunity%2Ft1",
+    );
+  });
+
   it("calls notFound for an unknown thread", async () => {
     await expect(
       CommunityThreadPage({ params: Promise.resolve({ id: "missing", locale: "en" }) }),
@@ -171,6 +188,7 @@ describe("community pages", () => {
   });
 
   it("renders the create-thread composer with the live category suggestions", async () => {
+    await signInAs();
     await seedThread("t1");
 
     await renderServer(CommunityNewThreadPage({ params: Promise.resolve({ locale: "en" }) }));
@@ -181,7 +199,22 @@ describe("community pages", () => {
     expect(screen.getByRole("button", { name: /Post thread/i })).toBeInTheDocument();
   });
 
+  it("gates the create-thread composer behind sign-in for a guest", async () => {
+    await seedThread("t1");
+
+    await renderServer(CommunityNewThreadPage({ params: Promise.resolve({ locale: "en" }) }));
+
+    // No composer for a guest — the single-door gate stands in its place, with a returning next.
+    expect(screen.queryByLabelText(/^Title$/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to start a thread" })).toBeInTheDocument();
+    const signInLinks = screen.getAllByRole("link", { name: "Sign In" });
+    expect(
+      signInLinks.some((link) => link.getAttribute("href") === "/auth?next=%2Fcommunity%2Fnew"),
+    ).toBe(true);
+  });
+
   it("surfaces a server validation error when the thread post fails", async () => {
+    await signInAs();
     await seedThread("t1");
 
     vi.stubGlobal(

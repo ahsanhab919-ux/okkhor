@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WatchPlayer } from "@/src/modules/experience/ui/consumer/watch-player";
@@ -97,5 +97,27 @@ describe("watch player recovery", () => {
     errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
 
     expect(loadSource).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies the account resume position only once the HLS manifest is seekable (US-5.1)", () => {
+    const { container } = render(
+      <WatchPlayer
+        id="ep-1"
+        title="Adaptive"
+        posterSrc="/images/archive-hero.webp"
+        source={{ kind: "hls", src: "/api/media/hls/ep-1/master.m3u8" }}
+        captions={[]}
+        episodeId="ep-1"
+        initialResumeSeconds={30}
+      />,
+    );
+    const video = container.querySelector("video") as HTMLVideoElement;
+
+    // A seek before the manifest attaches would be dropped by the browser, so the island waits.
+    expect(video.currentTime).toBe(0);
+
+    fireEvent.loadedMetadata(video);
+
+    expect(video.currentTime).toBe(30);
   });
 });

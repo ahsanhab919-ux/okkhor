@@ -22,8 +22,11 @@ type ViewerResponse = {
   membershipActive: boolean;
 };
 
-/** The two candidate plan labels, resolved server-side so the copy stays off the client boundary. */
-export type PlanLabels = { member: string; free: string };
+/**
+ * The plan/CTA copy, resolved server-side so it stays off the client boundary: the two membership
+ * badge labels plus the guest upgrade call-to-action.
+ */
+export type PlanLabels = { member: string; free: string; premium: string };
 
 /** The anonymous cluster the island renders before (and without) a member — no shift for a guest. */
 const ANONYMOUS_VIEWER: ViewerResponse = {
@@ -136,12 +139,22 @@ export function ViewerChrome({
           )}
         </>
       ) : (
-        <Link
-          href="/auth?next=%2Fhome"
-          className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-        >
-          Sign In
-        </Link>
+        <>
+          {/* The guest upgrade affordance: the plan surface redirects a signed-out visitor through
+              sign-in and back, so the call-to-action works whether or not a session exists. */}
+          <Link
+            href="/account/plan"
+            className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-xl border border-primary/40 text-primary text-xs font-bold hover:bg-primary/10 transition-colors"
+          >
+            {planLabels.premium}
+          </Link>
+          <Link
+            href={`/auth?next=${encodeURIComponent("/home")}`}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+          >
+            Sign In
+          </Link>
+        </>
       )}
     </div>
   );

@@ -86,6 +86,8 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.landing.heroTitleAccent": "জীবন্ত অনুসন্ধানের সঙ্গে",
   "marketing.landing.heroLead":
     "সহকর্মী-নির্বাচিত অডিও মোনোগ্রাফ, মাল্টিস্পেক্ট্রাল পাণ্ডুলিপি-অধ্যয়ন এবং আধুনিক গবেষক ও সারা জীবনের শিক্ষার্থীদের জন্য তৈরি ইন্টারঅ্যাকটিভ বৈজ্ঞানিক ব্রিফ ঘুরে দেখুন।",
+  "marketing.landing.heroPriceAnchor":
+    "ব্রাউজ করা ফ্রি · প্রিমিয়াম $১৪ / মাস থেকে। যেকোনো সময় বাতিল করুন।",
   "marketing.landing.exploreLibrary": "লাইব্রেরি ঘুরে দেখুন",
   "marketing.landing.learnerDashboard": "শিক্ষার্থীর ড্যাশবোর্ড",
   "marketing.landing.scholarOs": "স্কলার OS",
@@ -169,6 +171,9 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.desk.statSessions": "সেশন",
   "marketing.desk.continueReading": "পড়া চালিয়ে যান",
   "marketing.desk.viewAllSaved": "সব সংরক্ষিত দেখুন →",
+  "marketing.desk.continueWatching": "দেখা চালিয়ে যান",
+  "marketing.desk.continueWatchingAll": "সব দেখুন →",
+  "marketing.desk.resume": "পুনরায় শুরু করুন",
   "marketing.desk.latestTitle": "অক্ষরের সর্বশেষ",
   "marketing.desk.fullCatalog": "সম্পূর্ণ ক্যাটালগ →",
   "marketing.desk.latestEmpty": "এখনো কোনো প্রকাশিত গবেষণা মোনোগ্রাফ নেই।",

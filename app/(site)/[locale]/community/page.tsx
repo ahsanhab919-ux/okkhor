@@ -73,6 +73,7 @@ function buildCardLabels(locale: Locale): CommunityHubCardLabels {
     vote: {
       upvote: t(locale, "community.vote.upvote"),
       downvote: t(locale, "community.vote.downvote"),
+      signIn: t(locale, "community.vote.signIn"),
       error: t(locale, "community.vote.error"),
     },
   };

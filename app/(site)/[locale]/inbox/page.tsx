@@ -2,12 +2,16 @@ import { redirect } from "next/navigation";
 
 import { NotificationCenterScreen } from "@/src/modules/experience/ui/consumer";
 import { listNotifications } from "@/src/modules/notifications/application/notification-service";
+import { nextNotificationCursor } from "@/src/modules/notifications/domain/notification-pagination";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { getSettingsViewer } from "../../../settings-session";
 
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 import { inboxLabels, toInboxItems } from "./inbox-copy";
+
+/** The first page the SSR render hands the island; "Load more" fetches the next page at this size. */
+const INBOX_PAGE_SIZE = 20;
 
 export const dynamic = "force-dynamic";
 
@@ -32,15 +36,21 @@ export default async function InboxPage({ params }: { params: Promise<{ locale: 
 
   const [locale, stored] = await Promise.all([
     getLocaleFromParams(params),
-    listNotifications({ id: viewer.user.id }, { limit: 20 }),
+    listNotifications({ id: viewer.user.id }, { limit: INBOX_PAGE_SIZE }),
   ]);
 
   const items = toInboxItems(stored, locale);
   const unreadCount = items.filter((item) => !item.read).length;
+  const cursor = nextNotificationCursor(stored, INBOX_PAGE_SIZE);
 
   return (
     <ConsumerShellServer locale={locale}>
-      <NotificationCenterScreen items={items} labels={inboxLabels(locale, unreadCount)} />
+      <NotificationCenterScreen
+        items={items}
+        labels={inboxLabels(locale, unreadCount)}
+        cursor={cursor}
+        locale={locale}
+      />
     </ConsumerShellServer>
   );
 }
