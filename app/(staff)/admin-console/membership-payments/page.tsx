@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import React from "react";
 
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listMembershipPayments } from "@/src/modules/membership/application/membership-service";
 import { MembershipPaymentsConsole } from "@/src/modules/membership/ui/membership-payments-console";
@@ -36,18 +37,12 @@ export default async function AdminConsoleMembershipPaymentsPage() {
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Administration
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Membership Payments
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Every membership payment recorded by the checkout, with the gateway ids that let a refund be
-          issued deliberately. Access is revoked only by an explicit administrative decision.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Administration"
+        title="Membership Payments"
+        lead="Every membership payment recorded by the checkout, with the gateway ids that let a refund be issued deliberately. Access is revoked only by an explicit administrative decision."
+      />
 
       <MembershipPaymentsConsole payments={payments} />
     </>

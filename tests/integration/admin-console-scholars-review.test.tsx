@@ -101,6 +101,10 @@ describe("admin console scholar verification detail", () => {
     await renderDetail("s1");
 
     expect(await screen.findByRole("heading", { name: "Dr. Ariful Haque" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText(/University of Dhaka/)).toBeInTheDocument();
     expect(screen.getByText(/Barendra Research Museum/)).toBeInTheDocument();
     expect(screen.getByText("Archive Cities of the Bay (2024)")).toBeInTheDocument();

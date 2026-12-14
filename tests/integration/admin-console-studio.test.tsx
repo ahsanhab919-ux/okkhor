@@ -134,6 +134,10 @@ describe("admin console studio surfaces", () => {
     expect(
       await screen.findByRole("heading", { name: "Curriculum Control" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByRole("button", { name: /Add unit/i })).toBeInTheDocument();
     expect(screen.getByText("Force and Motion")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish Force and Motion" })).toBeInTheDocument();
@@ -150,6 +154,10 @@ describe("admin console studio surfaces", () => {
     await renderServer(AdminConsoleVideoPage());
 
     expect(await screen.findByRole("heading", { name: "Video Studio" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByRole("button", { name: /Create production/i })).toBeInTheDocument();
     expect(screen.getByText("Quantum states, explained")).toBeInTheDocument();
     expect(
@@ -166,6 +174,10 @@ describe("admin console studio surfaces", () => {
     expect(
       await screen.findByRole("heading", { name: "Membership Payments" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("BDT 299.00")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refund bkash-ref-1" })).toBeInTheDocument();
   });
@@ -176,6 +188,10 @@ describe("admin console studio surfaces", () => {
     await renderServer(AdminConsoleAiPage());
 
     expect(await screen.findByRole("heading", { name: "AI Summarization" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByRole("heading", { name: "Provider" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Summary coverage" })).toBeInTheDocument();
     expect(screen.getByText("Total items")).toBeInTheDocument();

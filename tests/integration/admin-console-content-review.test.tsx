@@ -101,6 +101,10 @@ describe("admin console content review detail", () => {
     await renderDetail("c1");
 
     expect(await screen.findByRole("heading", { name: "Delta salinity submission" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Abstract body")).toBeInTheDocument();
     expect(screen.getByText("climate")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the queue" })).toHaveAttribute(

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
 import { getItemForReview } from "@/src/modules/content/application/content-service";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import { ContentReviewDecisionForm, ContentTakedownForm } from "@/src/modules/content/ui/content-review";
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../../settings-session";
@@ -83,33 +83,22 @@ export default async function AdminConsoleContentDetailPage({
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-bold uppercase">
-              {item.status}
-            </span>
-            {item.submittedAt && (
+      <HeroFrame
+        className="mb-6"
+        eyebrow={item.status}
+        title={item.title}
+        lead="Review the source abstract beside the Bangla summary, then publish the item or request changes."
+        actions={
+          <>
+            {item.submittedAt ? (
               <span className="text-[11px] font-semibold text-on-surface-variant">
                 Submitted {formatStamp(item.submittedAt)}
               </span>
-            )}
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1.5">
-            {item.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Review the source abstract beside the Bangla summary, then publish the item or request
-            changes.
-          </p>
-        </div>
-        <Link
-          href="/admin-console/content"
-          className="text-xs font-bold text-primary hover:underline self-start md:self-auto"
-        >
-          Back to the queue
-        </Link>
-      </div>
+            ) : null}
+            <SecondaryAction href="/admin-console/content">Back to the queue</SecondaryAction>
+          </>
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">

@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import React from "react";
 
-import { listContentItems } from "@/src/modules/content/application/content-service";
+import { countItemsByStatus, countPublishedItemsWithSummary } from "@/src/modules/content/application/content-service";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import {
   resolveAiSummaryDriver,
@@ -69,34 +70,33 @@ export default async function AdminConsoleAiPage() {
     },
   ];
 
-  const items = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims });
-  const published = items.filter((item) => item.status === "published");
-  const summarized = published.filter((item) => item.summaryBn.trim().length > 0);
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
+  const [statusCounts, summarizedCount] = await Promise.all([
+    countItemsByStatus(actor),
+    countPublishedItemsWithSummary(actor),
+  ]);
+  const statusByKey = new Map(statusCounts.map((row) => [row.status, row.count]));
+  const totalItems = statusCounts.reduce((sum, row) => sum + row.count, 0);
+  const publishedCount = statusByKey.get("published") ?? 0;
   const coveragePercent =
-    published.length === 0 ? 0 : Math.round((summarized.length / published.length) * 100);
+    publishedCount === 0 ? 0 : Math.round((summarizedCount / publishedCount) * 100);
 
   const coverage = [
-    { label: "Total items", value: items.length },
-    { label: "Published", value: published.length },
-    { label: "Unpublished", value: items.length - published.length },
-    { label: "With Bangla summary", value: summarized.length },
-    { label: "Missing Bangla summary", value: published.length - summarized.length },
+    { label: "Total items", value: totalItems },
+    { label: "Published", value: publishedCount },
+    { label: "Unpublished", value: totalItems - publishedCount },
+    { label: "With Bangla summary", value: summarizedCount },
+    { label: "Missing Bangla summary", value: publishedCount - summarizedCount },
   ];
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Administration
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          AI Summarization
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          The summarization provider this process resolves — and how much of the archive carries a
-          Bangla summary. Every value is read from the running configuration and the records.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Administration"
+        title="AI Summarization"
+        lead="The summarization provider this process resolves — and how much of the archive carries a Bangla summary. Every value is read from the running configuration and the records."
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section
@@ -129,7 +129,7 @@ export default async function AdminConsoleAiPage() {
             <div className="h-full bg-primary" style={{ width: `${coveragePercent}%` }} />
           </div>
           <p className="text-xs text-on-surface-variant mt-2">
-            {summarized.length} of {published.length} published items carry a Bangla summary (
+            {summarizedCount} of {publishedCount} published items carry a Bangla summary (
             {coveragePercent}%).
           </p>
           <dl className="mt-3 space-y-2">
