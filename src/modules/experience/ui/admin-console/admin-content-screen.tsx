@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 export type AdminContentRow = {
@@ -145,35 +146,28 @@ export function AdminContentConsoleScreen({ initialItems }: { initialItems: Admi
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Editorial Pipeline
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Content Review & Publishing
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Claim submitted manuscripts, publish approved research to All Episodes, or send
-            items back for revisions.
-          </p>
-        </div>
-
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          aria-label="Filter content by status"
-          className="bg-surface-container border border-outline-variant/25 text-on-surface text-xs font-semibold rounded-xl px-3.5 py-2.5 self-start md:self-auto"
-        >
-          <option value="ALL">All Statuses ({items.length})</option>
-          <option value="submitted">Submitted</option>
-          <option value="under_review">Under Review</option>
-          <option value="published">Published</option>
-          <option value="changes_requested">Changes Requested</option>
-          <option value="draft">Draft</option>
-          <option value="removed">Removed</option>
-        </select>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Editorial Pipeline"
+        title="Content Review & Publishing"
+        lead="Claim submitted manuscripts, publish approved research to All Episodes, or send items back for revisions."
+        actions={
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter content by status"
+            className="bg-surface-container border border-outline-variant/25 text-on-surface text-xs font-semibold rounded-xl px-3.5 py-2.5"
+          >
+            <option value="ALL">All Statuses ({items.length})</option>
+            <option value="submitted">Submitted</option>
+            <option value="under_review">Under Review</option>
+            <option value="published">Published</option>
+            <option value="changes_requested">Changes Requested</option>
+            <option value="draft">Draft</option>
+            <option value="removed">Removed</option>
+          </select>
+        }
+      />
 
       {filtered.length === 0 ? (
         <section className="p-10 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 /** One editable episode row, already resolved to plain strings by the server page (`ADR-002`). */
@@ -414,31 +415,23 @@ export function AdminEpisodesConsoleScreen({
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Episode Studio
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Paper-backed episodes
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Link a source paper, add the owned video asset and captions, write the bilingual notes,
-            then publish it directly — or, when your account is held for review, submit it to an
-            administrator.
-          </p>
-        </div>
-
-        {canPrepare && (
-          <button
-            type="button"
-            onClick={() => setCreating((prev) => !prev)}
-            className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold self-start md:self-auto"
-          >
-            {creating ? "Cancel" : "New episode draft"}
-          </button>
-        )}
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Episode Studio"
+        title="Paper-backed episodes"
+        lead="Link a source paper, add the owned video asset and captions, write the bilingual notes, then publish it directly — or, when your account is held for review, submit it to an administrator."
+        actions={
+          canPrepare ? (
+            <button
+              type="button"
+              onClick={() => setCreating((prev) => !prev)}
+              className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
+            >
+              {creating ? "Cancel" : "New episode draft"}
+            </button>
+          ) : undefined
+        }
+      />
 
       {creating && canPrepare && (
         <form

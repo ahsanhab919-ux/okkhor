@@ -189,6 +189,10 @@ describe("admin episode studio page", () => {
     await renderServer(AdminConsoleLayout({ children: <AdminConsoleEpisodesPage /> }));
 
     expect(await screen.findByText(/Paper-backed episodes/i)).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+    ).toContain("border-b");
     expect(
       screen.getByText("Why did the deep Atlantic circulation weaken 115,000 years ago?"),
     ).toBeInTheDocument();
