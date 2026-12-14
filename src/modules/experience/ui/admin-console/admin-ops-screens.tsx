@@ -2,25 +2,18 @@
 
 import Link from "next/link";
 
+import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsMediaBatchRow } from "../scholar-os/types";
 
 export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaBatchRow[] }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Cloudflare R2 Ingestion (ADR-003)
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Bulk Media Upload
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Monitor presigned direct-to-R2 ingestion batches with server-verified size and MIME
-            controls.
-          </p>
-        </div>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Cloudflare R2 Ingestion (ADR-003)"
+        title="Bulk Media Upload"
+        lead="Monitor presigned direct-to-R2 ingestion batches with server-verified size and MIME controls."
+      />
 
       {batches.length === 0 ? (
         <section className="p-10 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">
@@ -86,18 +79,12 @@ export function AdminAnalyticsConsoleScreen({
 }) {
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Cross-Domain Telemetry
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Platform Analytics
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Live distributions across editorial content statuses, top research disciplines, community
-          categories, and scholar verification pipeline.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Cross-Domain Telemetry"
+        title="Platform Analytics"
+        lead="Live distributions across editorial content statuses, top research disciplines, community categories, and scholar verification pipeline."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
@@ -264,18 +251,12 @@ export function AdminSettingsConsoleScreen({
 }) {
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Runtime & Predictive Operations (ADR-008)
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          System Settings & Operational Readiness
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Inspect live platform configuration, session lifetimes, and regional demand calendar
-          readiness.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Runtime & Predictive Operations (ADR-008)"
+        title="System Settings & Operational Readiness"
+        lead="Inspect live platform configuration, session lifetimes, and regional demand calendar readiness."
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
@@ -342,26 +323,20 @@ export function AdminPermissionsConsoleScreen({
 }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-tertiary">
-            Access Control & Governance
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Permissions & RBAC Policy
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Role distribution across the member directory and service-enforced capability matrix.
-          </p>
-        </div>
-
-        <Link
-          href="/admin-console/users"
-          className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold self-start md:self-auto"
-        >
-          Manage Member Roles
-        </Link>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Access Control & Governance"
+        title="Permissions & RBAC Policy"
+        lead="Role distribution across the member directory and service-enforced capability matrix."
+        actions={
+          <Link
+            href="/admin-console/users"
+            className="px-4 py-2.5 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
+          >
+            Manage Member Roles
+          </Link>
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
