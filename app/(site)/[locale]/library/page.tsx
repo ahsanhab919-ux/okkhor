@@ -21,9 +21,7 @@ export const metadata = {
 /** Resolves the `My Library` copy (hero, count, grid, remove island) for the active locale. */
 function buildLabels(locale: Locale, count: number): LibraryScreenLabels {
   return {
-    crumbAria: t(locale, "library.breadcrumbAria"),
-    crumbPersonal: t(locale, "library.crumb.personal"),
-    crumbCurrent: t(locale, "library.crumb.current"),
+    eyebrow: t(locale, "layout.library.eyebrow"),
     title: t(locale, "library.hero.title"),
     lead: t(locale, "library.hero.lead"),
     count: t(locale, count === 1 ? "library.hero.count.one" : "library.hero.count.other", { count }),

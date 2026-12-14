@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+
+import { HeroFrame, ImmersiveSurface } from "../primitives";
+
 /** One saved research item, already reduced to the fields the card renders (`ADR-002`). */
 export type LibrarySavedItem = {
   id: string;
@@ -24,9 +28,7 @@ export type LibraryEntry = {
  * (`ADR-002`). `savedOn` keeps its `{date}` placeholder and is filled per card by the island.
  */
 export type LibraryScreenLabels = {
-  crumbAria: string;
-  crumbPersonal: string;
-  crumbCurrent: string;
+  eyebrow: string;
   title: string;
   lead: string;
   count: string;
@@ -108,14 +110,14 @@ function LibraryCard({ entry, labels }: { entry: LibraryEntry; labels: LibrarySc
   const { item, savedAt } = entry;
 
   return (
-    <article className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors flex flex-col gap-3">
+    <article className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 transition-colors hover:border-white/25">
       <div className="flex flex-wrap items-center gap-2">
         <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wide">
           {labels.badge}
         </span>
         {item.tags.slice(0, 2).map((tag) => (
           <span
-            className="px-2 py-0.5 rounded-full bg-surface-container-high text-[10px] font-semibold text-on-surface-variant"
+            className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-on-surface-variant"
             key={tag}
           >
             {tag}
@@ -133,8 +135,8 @@ function LibraryCard({ entry, labels }: { entry: LibraryEntry; labels: LibrarySc
         {item.summaryBn}
       </p>
 
-      <div className="mt-auto pt-3 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[11px] text-outline">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+        <span className="text-[11px] text-white/55">
           {item.sourceLanguage.toUpperCase()} · {labels.savedOn.replace("{date}", savedAt.slice(0, 10))}
         </span>
         <div className="flex items-center gap-4">
@@ -166,39 +168,37 @@ export function LibraryScreen({
   labels: LibraryScreenLabels;
 }) {
   return (
-    <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25">
-        <nav aria-label={labels.crumbAria} className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-outline">
-          <span>{labels.crumbPersonal}</span>
-          <span aria-hidden="true">›</span>
-          <span className="text-primary">{labels.crumbCurrent}</span>
-        </nav>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-2">
-          {labels.title}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{labels.lead}</p>
-        {entries.length > 0 ? (
-          <span className="inline-block mt-4 px-3 py-1 rounded-full bg-surface-container-high text-[11px] font-bold text-on-surface-variant">
-            {labels.count}
-          </span>
-        ) : null}
-      </section>
-
-      {entries.length === 0 ? (
-        <p className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant text-center">
-          {labels.emptyLead}{" "}
-          <Link className="text-primary hover:underline font-bold" href="/archive">
-            {labels.emptyLink}
-          </Link>{" "}
-          {labels.emptyTrail}
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-          {entries.map((entry) => (
-            <LibraryCard entry={entry} key={entry.item.id} labels={labels} />
-          ))}
-        </div>
-      )}
-    </div>
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      <HeroFrame
+        variant="immersive"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          entries.length > 0 ? (
+            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold text-white/80">
+              {labels.count}
+            </span>
+          ) : undefined
+        }
+      />
+      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
+        {entries.length === 0 ? (
+          <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
+            {labels.emptyLead}{" "}
+            <Link className="font-bold text-primary hover:underline" href="/archive">
+              {labels.emptyLink}
+            </Link>{" "}
+            {labels.emptyTrail}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {entries.map((entry) => (
+              <LibraryCard entry={entry} key={entry.item.id} labels={labels} />
+            ))}
+          </div>
+        )}
+      </div>
+    </ImmersiveSurface>
   );
 }
