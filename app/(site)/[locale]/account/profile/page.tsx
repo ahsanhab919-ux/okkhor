@@ -62,16 +62,8 @@ export default async function AccountProfilePage({
 
   return (
     <section className="max-w-4xl flex flex-col gap-6">
-      <header>
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.profile.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.profile.lead")}
-        </p>
-      </header>
-
       <ProfileHero
+        eyebrow={t(locale, "layout.profile.eyebrow")}
         isOwner
         labels={{
           memberSince: t(locale, "identity.profileCard.memberSince"),

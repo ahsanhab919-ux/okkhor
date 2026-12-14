@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
+import { HeroFrame, PrimaryAction } from "./primitives";
 
 export type ScholarDirectoryCard = {
   id: string;
@@ -55,27 +56,13 @@ export function ScholarsDirectoryScreen({ scholars }: { scholars: ScholarDirecto
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Verified Researchers & Editorial Fellows
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Scholars & Experts Directory
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Discover verified contributors authoring Bangla research comprehension guides across
-            South Asia.
-          </p>
-        </div>
-
-        <Link
-          href="/scholar-verify"
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 self-start md:self-auto"
-        >
-          Apply as Scholar
-        </Link>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Verified Researchers & Editorial Fellows"
+        lead="Discover verified contributors authoring Bangla research comprehension guides across South Asia."
+        title="Scholars & Experts Directory"
+        actions={<PrimaryAction href="/scholar-verify">Apply as Scholar</PrimaryAction>}
+      />
 
       {/* Search & Filter */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
