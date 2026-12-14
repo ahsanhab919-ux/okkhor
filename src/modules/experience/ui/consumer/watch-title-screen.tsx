@@ -4,10 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import type { ArchiveCardItem } from "./catalog-types";
+import { resolveResearchCover } from "./cover-art";
 import type { PlaybackSource } from "./playback-source";
+import { Badge, ImmersiveSurface, MetadataRow, PosterCard, TitleRail } from "./primitives";
 import {
   buildResearchBibtex,
   downloadResearchBibtex,
@@ -26,7 +30,8 @@ export type WatchTitleView = {
   discipline: string;
   durationSeconds?: number;
   publishedAt: string;
-  accessLevel: "free" | "members_only";
+  /** The published episode's access level; absent when the monograph has no published episode. */
+  accessLevel?: "free" | "members_only";
   posterSrc: string;
   captions: WatchPlayerTrack[];
   notesEn: string;
@@ -242,377 +247,376 @@ export function WatchTitleScreen({
   ];
 
   return (
-    <>
-      <div className="mb-5">
-        <Link
-          href="/archive"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
-        >
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          <span>{labels.backToWatch}</span>
-        </Link>
-      </div>
-
-      <section className="mb-8">
-        {locked ? (
-          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/25 bg-surface-container">
-            <Image
-              src={title.posterSrc}
-              alt={title.title}
-              fill
-              sizes="(max-width: 1400px) 100vw, 1336px"
-              className="object-cover opacity-30"
-            />
-            <div className="relative px-6 text-center">
-              <span className="material-symbols-outlined text-4xl text-on-surface-variant">
-                lock
-              </span>
-              <p className="mt-2 font-headline font-bold text-on-surface">
-                {labels.lockedTitle}
-              </p>
-              <Link
-                href={
-                  isAuthenticated
-                    ? "/account/plan"
-                    : `/auth?next=${encodeURIComponent(`/archive/${title.id}`)}`
-                }
-                className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary-container"
-              >
-                {isAuthenticated ? labels.upgradeToWatch : labels.signInToWatch}
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <WatchPlayer
-            id={title.id}
-            title={title.title}
-            posterSrc={title.posterSrc}
-            source={playback}
-            captions={title.captions}
-            nextUp={nextUp}
-            episodeId={episodeId}
-            isAuthenticated={isAuthenticated}
-            streamEpisodeId={streamEpisodeId}
-            initialResumeSeconds={initialResumeSeconds}
-            maxVideoHeight={maxVideoHeight}
-          />
-        )}
-
-        <div className="mt-5">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-              {title.discipline}
-            </span>
-            <span className="rounded-full bg-surface-container-high px-2.5 py-0.5 text-[11px] font-bold text-on-surface-variant">
-              {formatRuntime(title.durationSeconds)}
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                title.accessLevel === "free"
-                  ? "bg-primary text-on-primary-container"
-                  : "bg-surface-container-high text-on-surface"
-              }`}
-            >
-              {title.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers}
-            </span>
-          </div>
-
-          <h1 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-4xl">
-            {title.title}
-          </h1>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-on-surface-variant">
-              {labels.publishedByline
-                .replace("{author}", title.authorName)
-                .replace("{date}", title.publishedAt.slice(0, 10))}
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleToggleSave()}
-              disabled={saving}
-              aria-busy={saving}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
-                saved
-                  ? "border-primary bg-primary text-on-primary-container"
-                  : "border-outline-variant/25 bg-surface-container-high text-on-surface hover:border-primary"
-              }`}
-            >
-              <span className="material-symbols-outlined text-base">
-                {saved ? "bookmark_added" : "bookmark_add"}
-              </span>
-              <span>{saved ? labels.savedInLibrary : labels.save}</span>
-            </button>
-          </div>
-
-          {title.tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {title.tags.slice(0, 10).map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full bg-surface-container-high px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <div role="tablist" aria-label={labels.detailsAria} className="mb-6 inline-flex gap-1 rounded-xl bg-surface-container-low p-1">
-        {tabs.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
-              tab === value
-                ? "bg-primary text-on-primary-container"
-                : "text-on-surface-variant hover:text-on-surface"
-            }`}
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto w-full max-w-[1188px] px-6 py-10 lg:px-12">
+        <div className="mb-5">
+          <Link
+            href="/archive"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
           >
-            {label}
-          </button>
-        ))}
-      </div>
+            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <span>{labels.backToWatch}</span>
+          </Link>
+        </div>
 
-      {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <section className="space-y-6 xl:col-span-8">
-            <div className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
-              <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
-                {labels.synopsis}
-              </h2>
-              {title.description && (
-                <p className="mb-4 whitespace-pre-line text-lg font-medium leading-relaxed text-on-surface">
-                  {title.description}
+        <section className="mb-8">
+          {locked ? (
+            <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/5">
+              <Image
+                src={title.posterSrc}
+                alt={title.title}
+                fill
+                sizes="(max-width: 1400px) 100vw, 1336px"
+                className="object-cover opacity-30"
+              />
+              <div className="relative px-6 text-center">
+                <span className="material-symbols-outlined text-4xl text-on-surface-variant">
+                  lock
+                </span>
+                <p className="mt-2 font-headline font-bold text-on-surface">
+                  {labels.lockedTitle}
                 </p>
-              )}
-              <p
-                className={`whitespace-pre-line leading-relaxed ${
-                  title.description ? "text-sm text-on-surface-variant" : "text-base text-on-surface"
+                <Link
+                  href={
+                    isAuthenticated
+                      ? `/account/plan?next=${encodeURIComponent(`/archive/${title.id}`)}`
+                      : `/auth?next=${encodeURIComponent(`/archive/${title.id}`)}`
+                  }
+                  className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary"
+                >
+                  {isAuthenticated ? labels.upgradeToWatch : labels.signInToWatch}
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <WatchPlayer
+              id={title.id}
+              title={title.title}
+              posterSrc={title.posterSrc}
+              source={playback}
+              captions={title.captions}
+              nextUp={nextUp}
+              episodeId={episodeId}
+              isAuthenticated={isAuthenticated}
+              streamEpisodeId={streamEpisodeId}
+              initialResumeSeconds={initialResumeSeconds}
+              maxVideoHeight={maxVideoHeight}
+            />
+          )}
+
+          <div className="mt-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="accent">{title.discipline}</Badge>
+              {title.accessLevel ? (
+                <Badge tone="primary">
+                  {title.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers}
+                </Badge>
+              ) : null}
+            </div>
+
+            <MetadataRow
+              className="mt-3"
+              items={[formatRuntime(title.durationSeconds), title.publishedAt.slice(0, 10)]}
+            />
+
+            <h1 className="mt-3 font-headline text-3xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
+              {title.title}
+            </h1>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-on-surface-variant">
+                {labels.publishedByline
+                  .replace("{author}", title.authorName)
+                  .replace("{date}", title.publishedAt.slice(0, 10))}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleToggleSave()}
+                disabled={saving}
+                aria-busy={saving}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
+                  saved
+                    ? "border-primary bg-primary text-on-primary"
+                    : "border-white/25 bg-white/10 text-white hover:border-white/50"
                 }`}
               >
-                {title.abstract || title.summaryBn}
-              </p>
+                <span className="material-symbols-outlined text-base">
+                  {saved ? "bookmark_added" : "bookmark_add"}
+                </span>
+                <span>{saved ? labels.savedInLibrary : labels.save}</span>
+              </button>
             </div>
-          </section>
 
-          <aside className="xl:col-span-4">
-            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
-                <span className="material-symbols-outlined text-lg text-primary">menu_book</span>
-                {labels.sourcePaper}
-              </h2>
-              <p className="text-sm font-bold text-on-surface">{paper.title}</p>
-              <p className="mt-2 whitespace-pre-line text-xs text-on-surface-variant">
-                {paper.abstract}
-              </p>
-              {paper.sourceUrl ? (
-                <a
-                  href={paper.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-outline-variant/25 bg-surface-container-high px-4 py-2.5 text-xs font-bold text-primary transition-colors hover:border-primary"
-                >
-                  <span className="material-symbols-outlined text-base">open_in_new</span>
-                  <span>{labels.openOriginalPaper}</span>
-                </a>
-              ) : (
-                <p className="mt-3 text-[11px] text-on-surface-variant">
-                  {labels.paperLinkPending}
-                </p>
-              )}
-            </section>
-          </aside>
-        </div>
-      )}
-
-      {tab === "notes" && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="space-y-5 xl:col-span-8">
-            {title.notesBn && (
-              <section className="rounded-2xl border border-primary/25 bg-surface-container p-6">
-                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
-                  বাংলা নোট
-                </h2>
-                <p className="whitespace-pre-line font-bangla text-base leading-relaxed text-on-surface">
-                  {title.notesBn}
-                </p>
-              </section>
-            )}
-
-            {title.notesEn && (
-              <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
-                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
-                  English notes
-                </h2>
-                <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
-                  {title.notesEn}
-                </p>
-              </section>
-            )}
-          </div>
-
-          <aside className="xl:col-span-4">
-            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
-                  <span className="material-symbols-outlined text-lg text-primary">edit_note</span>
-                  {labels.studyNotes}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadResearchNotesMarkdown(exportable, notes);
-                    showToast(labels.toastExportedNotes, "success");
-                  }}
-                  className="text-xs font-bold text-primary hover:underline"
-                >
-                  {labels.exportMd}
-                </button>
+            {title.tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {title.tags.slice(0, 10).map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
+                  >
+                    #{tag}
+                  </span>
+                ))}
               </div>
-
-              <form onSubmit={handleAddNote} className="mb-4 space-y-2">
-                <textarea
-                  aria-label={labels.addNoteAria}
-                  id="study-note"
-                  name="study-note"
-                  rows={3}
-                  value={noteDraft}
-                  onChange={(event) => setNoteDraft(event.target.value)}
-                  placeholder={labels.notePlaceholder}
-                  className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-low p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="w-full rounded-xl border border-outline-variant/25 bg-surface-container-high py-2 text-xs font-bold text-on-surface transition-colors hover:border-primary"
-                >
-                  {labels.addNote}
-                </button>
-              </form>
-
-              {notes.length === 0 ? (
-                <p className="text-xs text-on-surface-variant">{labels.notesEmpty}</p>
-              ) : (
-                <ul className="space-y-2">
-                  {notes.map((note) => (
-                    <li
-                      key={note.id}
-                      className="rounded-xl border border-outline-variant/15 bg-surface-container-low p-3 text-xs text-on-surface"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="flex-1">{note.text}</p>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveNote(note.id)}
-                          aria-label={labels.deleteNoteAria}
-                          className="shrink-0 text-on-surface-variant transition-colors hover:text-error"
-                        >
-                          <span className="material-symbols-outlined text-base">delete</span>
-                        </button>
-                      </div>
-                      <span className="mt-1 block text-[10px] text-on-surface-variant">
-                        {note.createdAt.slice(11, 16)} UTC
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </aside>
-        </div>
-      )}
-
-      {tab === "paper" && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="space-y-5 xl:col-span-8">
-            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
-              <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
-                {labels.englishAbstract}
-              </h2>
-              <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
-                {paper.abstract}
-              </p>
-            </section>
-
-            {paper.summaryBn && (
-              <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-6">
-                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
-                  সারসংক্ষেপ
-                </h2>
-                <p className="whitespace-pre-line font-bangla text-sm leading-relaxed text-on-surface">
-                  {paper.summaryBn}
-                </p>
-              </section>
             )}
-          </div>
-
-          <aside className="xl:col-span-4">
-            <section className="rounded-2xl border border-outline-variant/20 bg-surface-container p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
-                <span className="material-symbols-outlined text-lg text-tertiary">download</span>
-                {labels.citeAndExport}
-              </h2>
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadResearchBibtex(exportable);
-                    showToast(labels.toastBibtex, "success");
-                  }}
-                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
-                >
-                  {labels.exportBibtex}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadResearchMonographHtml(exportable);
-                    showToast(labels.toastMonograph, "success");
-                  }}
-                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
-                >
-                  {labels.exportHtml}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(buildResearchBibtex(exportable));
-                    showToast(labels.toastCitationCopied, "info");
-                  }}
-                  className="rounded-xl border border-outline-variant/25 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-primary"
-                >
-                  {labels.copyCite}
-                </button>
-              </div>
-            </section>
-          </aside>
-        </div>
-      )}
-
-      {related.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3 font-headline text-sm font-bold text-on-surface">{labels.moreLikeThis}</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {related.map((entry) => (
-              <Link
-                key={entry.id}
-                href={`/archive/${entry.id}`}
-                className="block rounded-xl border border-outline-variant/15 bg-surface-container-low p-3 transition-colors hover:border-primary/40"
-              >
-                <div className="line-clamp-2 text-xs font-bold text-on-surface">{entry.title}</div>
-                <div className="mt-1 text-[11px] text-on-surface-variant">
-                  {entry.authorName} · {entry.tags.slice(0, 2).join(", ")}
-                </div>
-              </Link>
-            ))}
           </div>
         </section>
-      )}
-    </>
+
+        <div
+          role="tablist"
+          aria-label={labels.detailsAria}
+          className="mb-6 inline-flex gap-1 rounded-xl bg-white/5 p-1"
+        >
+          {tabs.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                tab === value
+                  ? "bg-primary text-on-primary"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "overview" && (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <section className="space-y-6 xl:col-span-8">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                  {labels.synopsis}
+                </h2>
+                {title.description && (
+                  <p className="mb-4 whitespace-pre-line text-lg font-medium leading-relaxed text-on-surface">
+                    {title.description}
+                  </p>
+                )}
+                <p
+                  className={`whitespace-pre-line leading-relaxed ${
+                    title.description
+                      ? "text-sm text-on-surface-variant"
+                      : "text-base text-on-surface"
+                  }`}
+                >
+                  {title.abstract || title.summaryBn}
+                </p>
+              </div>
+            </section>
+
+            <aside className="xl:col-span-4">
+              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                  <span className="material-symbols-outlined text-lg text-primary">menu_book</span>
+                  {labels.sourcePaper}
+                </h2>
+                <p className="text-sm font-bold text-on-surface">{paper.title}</p>
+                <p className="mt-2 whitespace-pre-line text-xs text-on-surface-variant">
+                  {paper.abstract}
+                </p>
+                {paper.sourceUrl ? (
+                  <a
+                    href={paper.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold text-white backdrop-blur transition-colors hover:border-white/50 hover:bg-white/20"
+                  >
+                    <span className="material-symbols-outlined text-base">open_in_new</span>
+                    <span>{labels.openOriginalPaper}</span>
+                  </a>
+                ) : (
+                  <p className="mt-3 text-[11px] text-on-surface-variant">
+                    {labels.paperLinkPending}
+                  </p>
+                )}
+              </section>
+            </aside>
+          </div>
+        )}
+
+        {tab === "notes" && (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <div className="space-y-5 xl:col-span-8">
+              {title.notesBn && (
+                <section className="rounded-2xl border border-primary/25 bg-white/5 p-6">
+                  <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
+                    বাংলা নোট
+                  </h2>
+                  <p className="whitespace-pre-line font-bangla text-base leading-relaxed text-on-surface">
+                    {title.notesBn}
+                  </p>
+                </section>
+              )}
+
+              {title.notesEn && (
+                <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                  <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                    English notes
+                  </h2>
+                  <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+                    {title.notesEn}
+                  </p>
+                </section>
+              )}
+            </div>
+
+            <aside className="xl:col-span-4">
+              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                    <span className="material-symbols-outlined text-lg text-primary">edit_note</span>
+                    {labels.studyNotes}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadResearchNotesMarkdown(exportable, notes);
+                      showToast(labels.toastExportedNotes, "success");
+                    }}
+                    className="text-xs font-bold text-primary hover:underline"
+                  >
+                    {labels.exportMd}
+                  </button>
+                </div>
+
+                <form onSubmit={handleAddNote} className="mb-4 space-y-2">
+                  <textarea
+                    aria-label={labels.addNoteAria}
+                    id="study-note"
+                    name="study-note"
+                    rows={3}
+                    value={noteDraft}
+                    onChange={(event) => setNoteDraft(event.target.value)}
+                    placeholder={labels.notePlaceholder}
+                    className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl border border-white/25 bg-white/10 py-2 text-xs font-bold text-white transition-colors hover:border-white/50"
+                  >
+                    {labels.addNote}
+                  </button>
+                </form>
+
+                {notes.length === 0 ? (
+                  <p className="text-xs text-on-surface-variant">{labels.notesEmpty}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {notes.map((note) => (
+                      <li
+                        key={note.id}
+                        className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-on-surface"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="flex-1">{note.text}</p>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveNote(note.id)}
+                            aria-label={labels.deleteNoteAria}
+                            className="shrink-0 text-on-surface-variant transition-colors hover:text-error"
+                          >
+                            <span className="material-symbols-outlined text-base">delete</span>
+                          </button>
+                        </div>
+                        <span className="mt-1 block text-[10px] text-on-surface-variant">
+                          {note.createdAt.slice(11, 16)} UTC
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </aside>
+          </div>
+        )}
+
+        {tab === "paper" && (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <div className="space-y-5 xl:col-span-8">
+              <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
+                  {labels.englishAbstract}
+                </h2>
+                <p className="whitespace-pre-line text-base leading-relaxed text-on-surface">
+                  {paper.abstract}
+                </p>
+              </section>
+
+              {paper.summaryBn && (
+                <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                  <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
+                    সারসংক্ষেপ
+                  </h2>
+                  <p className="whitespace-pre-line font-bangla text-sm leading-relaxed text-on-surface">
+                    {paper.summaryBn}
+                  </p>
+                </section>
+              )}
+            </div>
+
+            <aside className="xl:col-span-4">
+              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
+                  <span className="material-symbols-outlined text-lg text-tertiary">download</span>
+                  {labels.citeAndExport}
+                </h2>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadResearchBibtex(exportable);
+                      showToast(labels.toastBibtex, "success");
+                    }}
+                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                  >
+                    {labels.exportBibtex}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadResearchMonographHtml(exportable);
+                      showToast(labels.toastMonograph, "success");
+                    }}
+                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                  >
+                    {labels.exportHtml}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(buildResearchBibtex(exportable));
+                      showToast(labels.toastCitationCopied, "info");
+                    }}
+                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                  >
+                    {labels.copyCite}
+                  </button>
+                </div>
+              </section>
+            </aside>
+          </div>
+        )}
+
+        {related.length > 0 && (
+          <TitleRail className="mt-8" title={labels.moreLikeThis}>
+            {related.map((entry) => (
+              <PosterCard
+                key={entry.id}
+                href={`/archive/${entry.id}`}
+                title={entry.title}
+                imageSrc={resolveResearchCover(entry)}
+                meta={entry.authorName}
+                className="w-[82vw] shrink-0 sm:w-[46vw] xl:w-[25vw]"
+              />
+            ))}
+          </TitleRail>
+        )}
+      </div>
+    </ImmersiveSurface>
   );
 }
