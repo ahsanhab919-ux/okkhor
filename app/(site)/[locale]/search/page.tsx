@@ -140,6 +140,7 @@ export default async function SearchPage({ params, searchParams }: SearchPagePro
   const initial: ConsumerSearchFormValues = { q, kind, tag, category, author, sort };
 
   const labels: SearchScreenLabels = {
+    eyebrow: t(locale, "layout.search.eyebrow"),
     title: t(locale, "search.hero.title"),
     lead: t(locale, "search.hero.lead"),
     form: buildFormLabels(locale),

@@ -8,6 +8,7 @@ import {
   type ConsumerSearchFormLabels,
   type ConsumerSearchFormValues,
 } from "./search-form";
+import { HeroFrame } from "../primitives";
 
 /** One ranked result, already reduced to the fields the card renders (`ADR-002`). */
 export type SearchScreenHit = {
@@ -24,6 +25,7 @@ export type SearchScreenHit = {
 
 /** The resolved copy the discovery screen renders, built server-side (`ADR-002`). */
 export type SearchScreenLabels = {
+  eyebrow: string;
   title: string;
   lead: string;
   form: ConsumerSearchFormLabels;
@@ -102,12 +104,7 @@ export function SearchScreen({
 }) {
   return (
     <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25">
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-          {labels.title}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{labels.lead}</p>
-      </section>
+      <HeroFrame eyebrow={labels.eyebrow} title={labels.title} lead={labels.lead} />
 
       <ConsumerSearchForm authors={authors} initial={initial} labels={labels.form} />
 
