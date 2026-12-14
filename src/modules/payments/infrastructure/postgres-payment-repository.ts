@@ -5,6 +5,7 @@ import type {
   RevenueRepository,
   RevenueSource,
   RevenueStatus,
+  RevenueStatusTotal,
 } from "@/src/modules/payments/domain/payment-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
@@ -50,6 +51,13 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/**
+ * Ceiling for the ledger reads. The console and wallet render a screen of entries, and their
+ * revenue totals now come from `sumEntriesByStatus` rather than the list, so a limit can no longer
+ * understate a figure (audit D7).
+ */
+const ENTRY_LIST_LIMIT = 200;
+
 function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
   return {
     async createEntry(entry) {
@@ -80,7 +88,9 @@ function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
           SELECT ${ENTRY_COLUMNS}
           FROM revenue_entries
           ORDER BY recorded_at DESC, id DESC
+          LIMIT $1
         `,
+        [ENTRY_LIST_LIMIT],
       );
 
       return result.rows.map(mapEntryRow);
@@ -92,11 +102,39 @@ function createPostgresRevenueRepository(pool: Pool): RevenueRepository {
           FROM revenue_entries
           WHERE attributed_scholar_id = $1
           ORDER BY recorded_at DESC, id DESC
+          LIMIT $2
         `,
-        [scholarId],
+        [scholarId, ENTRY_LIST_LIMIT],
       );
 
       return result.rows.map(mapEntryRow);
+    },
+    async sumEntriesByStatus(scholarId) {
+      const result = scholarId
+        ? await pool.query<{ status: string; total: string; count: string }>(
+            `
+              SELECT status, SUM(amount)::text AS total, COUNT(*)::text AS count
+              FROM revenue_entries
+              WHERE attributed_scholar_id = $1
+              GROUP BY status
+            `,
+            [scholarId],
+          )
+        : await pool.query<{ status: string; total: string; count: string }>(
+            `
+              SELECT status, SUM(amount)::text AS total, COUNT(*)::text AS count
+              FROM revenue_entries
+              GROUP BY status
+            `,
+          );
+
+      return result.rows.map(
+        (row): RevenueStatusTotal => ({
+          status: row.status as RevenueStatus,
+          total: Number(row.total),
+          count: Number(row.count),
+        }),
+      );
     },
     async updateEntryStatus(id, status, updatedAt) {
       const result = await pool.query<PostgresRevenueEntryRow>(

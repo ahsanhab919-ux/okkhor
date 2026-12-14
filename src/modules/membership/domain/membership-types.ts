@@ -16,6 +16,12 @@ export type MembershipRecord = {
   tier?: MembershipTier;
   planCode?: string;
   revokedAt?: string;
+  /**
+   * The member asked to stop at the end of the current window. Access still runs to `accessEndsAt`;
+   * the flag only records the intent, so the membership is not renewed. A fresh payment writes a
+   * new window without the flag and thereby clears a pending cancellation.
+   */
+  cancelAtPeriodEnd?: boolean;
   updatedAt: string;
 };
 
@@ -60,7 +66,15 @@ export type MembershipState = {
   tier?: MembershipTier;
   /** When the current window ends — the natural renewal date (`§4.4`). */
   renewalAt?: string;
+  /** Set while the member has asked to stop at the end of the current window. */
+  cancelAtPeriodEnd?: boolean;
 };
+
+/**
+ * Keyset cursor over a member's payment history: newest-first by `createdAt`, `id` breaking ties.
+ * A payment "after" the cursor is strictly older, so paging never skips or repeats a row.
+ */
+export type MembershipPaymentCursor = { createdAt: string; id: string };
 
 export type MembershipActor = { id: string; roles?: readonly string[]; claims: AccessClaims };
 
@@ -70,6 +84,15 @@ export interface MembershipRepository {
   getPaymentByReference(
     provider: string,
     providerReference: string,
+  ): Promise<MembershipPayment | undefined>;
+  /**
+   * The member's own most recent payment, optionally filtered by status — the receipt behind the
+   * post-checkout confirmation. Scoped by `user_id`, so it can never surface another member's
+   * payment.
+   */
+  getLatestPaymentForUser(
+    userId: string,
+    status?: MembershipPaymentStatus,
   ): Promise<MembershipPayment | undefined>;
   updatePayment(payment: MembershipPayment): Promise<void>;
   /**
@@ -147,10 +170,33 @@ export interface MembershipRepository {
     limit: number;
     status?: MembershipPaymentStatus;
   }): Promise<MembershipPayment[]>;
+  /**
+   * The member's own payments, most recent first — the billing-history list behind the Membership
+   * screen. Scoped by `user_id`, so a member only ever reads their own transactions.
+   */
+  listPaymentsForUser(
+    userId: string,
+    options?: {
+      limit?: number;
+      status?: MembershipPaymentStatus;
+      /** Return only payments strictly older than this cursor (the "Load more" page). */
+      before?: MembershipPaymentCursor;
+    },
+  ): Promise<MembershipPayment[]>;
   getMembership(userId: string): Promise<MembershipRecord | undefined>;
   /** Writes the member's access window; the optional `event` appends atomically (transactional outbox). */
   upsertMembership(record: MembershipRecord, event?: OutboxEventInput): Promise<void>;
   setMembershipRevoked(userId: string, revokedAt: string): Promise<void>;
+  /**
+   * Records (or clears) the member's intent to stop at the end of the current window. The access
+   * window itself is left untouched, so the member keeps what they paid for; only the renewal
+   * intent changes.
+   */
+  setMembershipCancelAtPeriodEnd(
+    userId: string,
+    cancelAtPeriodEnd: boolean,
+    updatedAt: string,
+  ): Promise<void>;
   /**
    * Memberships that are still active but expire within `withinDays` of `now` — the
    * `membership_expiring` sweep's input. Revoked memberships are excluded

@@ -3,10 +3,14 @@ import {
   activateFromProviderEvent,
   getMembershipState,
   refundMembershipPayment,
+  setMembershipCancellation,
   startCheckout,
 } from "@/src/modules/membership/application/membership-service";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
-import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
+import {
+  getPaymentProvider,
+  listOfferedPaymentProviders,
+} from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
 import { MembershipError } from "@/src/modules/membership/domain/membership-errors";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
@@ -123,6 +127,55 @@ describe("payment provider selector", () => {
     expect(() => getPaymentProvider("stripe")).toThrowError(
       expect.objectContaining({ code: "MEMBERSHIP_PROVIDER_INVALID" }),
     );
+  });
+});
+
+describe("offered payment methods", () => {
+  function clearProviderEnv() {
+    delete process.env.BKASH_USERNAME;
+    delete process.env.BKASH_PASSWORD;
+    delete process.env.BKASH_APP_KEY;
+    delete process.env.BKASH_APP_SECRET;
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.MEMBERSHIP_PAYMENT_PROVIDER;
+  }
+
+  afterEach(clearProviderEnv);
+
+  it("offers both methods when both are configured", () => {
+    process.env.BKASH_USERNAME = "u";
+    process.env.BKASH_PASSWORD = "p";
+    process.env.BKASH_APP_KEY = "k";
+    process.env.BKASH_APP_SECRET = "s";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_1";
+
+    expect(listOfferedPaymentProviders()).toEqual(["bkash", "stripe"]);
+  });
+
+  it("never offers a method whose credentials are missing", () => {
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_1";
+
+    expect(listOfferedPaymentProviders()).toEqual(["stripe"]);
+  });
+
+  it("falls back to the deployment default when nothing is configured", () => {
+    clearProviderEnv();
+    expect(listOfferedPaymentProviders()).toEqual(["bkash"]);
+
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    expect(listOfferedPaymentProviders()).toEqual(["stripe"]);
+  });
+
+  it("offers nothing when the deployment's default is not a selectable method", () => {
+    // sslcommerz is a supported provider but is not one the plan page can start, so the page must
+    // show no chooser and let checkout keep falling back to the configured provider.
+    clearProviderEnv();
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "sslcommerz";
+
+    expect(listOfferedPaymentProviders()).toEqual([]);
   });
 });
 
@@ -588,6 +641,86 @@ describe("membership refund service", () => {
         ? (rejected.reason as { code?: string }).code
         : undefined,
     ).toBe("MEMBERSHIP_REFUND_IN_PROGRESS");
+  });
+});
+
+describe("membership cancellation service", () => {
+  const ACTOR = { id: "user-1", roles: [], claims: memberClaims("user-1", []) };
+
+  beforeEach(() => {
+    resetMembershipStoreForTesting();
+  });
+
+  async function seedActive(userId = "user-1") {
+    await getMembershipRepository().upsertMembership({
+      userId,
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      tier: "standard",
+      planCode: "standard-monthly",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+  }
+
+  it("records the intent to stop without touching the access window", async () => {
+    await seedActive();
+    const state = await setMembershipCancellation(ACTOR, true);
+
+    expect(state.cancelAtPeriodEnd).toBe(true);
+    expect(state.status).toBe("active");
+    expect(state.accessEndsAt).toBe("2999-01-01T00:00:00.000Z");
+  });
+
+  it("is idempotent when the flag is set to the value it already holds", async () => {
+    await seedActive();
+    await setMembershipCancellation(ACTOR, true);
+    const again = await setMembershipCancellation(ACTOR, true);
+    expect(again.cancelAtPeriodEnd).toBe(true);
+  });
+
+  it("clears the flag when the member resumes", async () => {
+    await seedActive();
+    await setMembershipCancellation(ACTOR, true);
+    const resumed = await setMembershipCancellation(ACTOR, false);
+    expect(resumed.cancelAtPeriodEnd).toBeFalsy();
+  });
+
+  it("clears a pending cancellation when a fresh payment writes a new window", async () => {
+    await seedActive();
+    await setMembershipCancellation(ACTOR, true);
+
+    await getMembershipRepository().upsertMembership({
+      userId: "user-1",
+      accessStartsAt: "2026-02-01T00:00:00.000Z",
+      accessEndsAt: "2999-02-01T00:00:00.000Z",
+      tier: "standard",
+      planCode: "standard-monthly",
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    });
+
+    expect((await getMembershipState("user-1")).cancelAtPeriodEnd).toBeFalsy();
+  });
+
+  it("rejects a member with no membership", async () => {
+    await expect(setMembershipCancellation(ACTOR, true)).rejects.toMatchObject({
+      code: "MEMBERSHIP_NOT_FOUND",
+      status: 404,
+    });
+  });
+
+  it("rejects a membership that is no longer active", async () => {
+    await getMembershipRepository().upsertMembership({
+      userId: "user-1",
+      accessStartsAt: "2020-01-01T00:00:00.000Z",
+      accessEndsAt: "2020-02-01T00:00:00.000Z",
+      revokedAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    await expect(setMembershipCancellation(ACTOR, true)).rejects.toMatchObject({
+      code: "MEMBERSHIP_NOT_ACTIVE",
+      status: 409,
+    });
   });
 });
 

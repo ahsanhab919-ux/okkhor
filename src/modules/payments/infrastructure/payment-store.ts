@@ -1,4 +1,10 @@
-import type { RevenueEntry, RevenueRepository, RevenueStore } from "@/src/modules/payments/domain/payment-types";
+import type {
+  RevenueEntry,
+  RevenueRepository,
+  RevenueStatus,
+  RevenueStatusTotal,
+  RevenueStore,
+} from "@/src/modules/payments/domain/payment-types";
 
 declare global {
   var __okkhorRevenueStore: RevenueStore | undefined;
@@ -23,6 +29,22 @@ function createMemoryRevenueRepository(): RevenueRepository {
     },
     async listEntriesByScholar(scholarId) {
       return getRevenueStore().entries.filter((entry) => entry.attributedScholarId === scholarId);
+    },
+    async sumEntriesByStatus(scholarId) {
+      const totals = new Map<RevenueStatus, RevenueStatusTotal>();
+
+      for (const entry of getRevenueStore().entries) {
+        if (scholarId && entry.attributedScholarId !== scholarId) {
+          continue;
+        }
+
+        const current = totals.get(entry.status) ?? { status: entry.status, total: 0, count: 0 };
+        current.total += entry.amount;
+        current.count += 1;
+        totals.set(entry.status, current);
+      }
+
+      return Array.from(totals.values());
     },
     async updateEntryStatus(id, status, updatedAt) {
       const entry = getRevenueStore().entries.find((candidate) => candidate.id === id);

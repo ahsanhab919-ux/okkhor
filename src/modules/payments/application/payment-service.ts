@@ -15,6 +15,7 @@ import type {
   PaymentActor,
   RecordRevenueInput,
   RevenueEntry,
+  RevenueStatusTotal,
   SettleRevenueInput,
 } from "@/src/modules/payments/domain/payment-types";
 import { getRevenueRepository } from "@/src/modules/payments/infrastructure/payment-repository";
@@ -70,6 +71,32 @@ export async function listScholarEarnings(actor: PaymentActor, scholarId: string
   }
 
   return getRevenueRepository().listEntriesByScholar(scholarId);
+}
+
+/**
+ * The ledger's per-status totals — a `SUM(amount), COUNT(*) … GROUP BY status`. The console sums
+ * its revenue figures from this rather than adding up the (bounded) ledger in memory (audit D7).
+ * Administrator-only.
+ */
+export async function sumRevenueByStatus(actor: PaymentActor): Promise<RevenueStatusTotal[]> {
+  requirePaymentManager(actor);
+
+  return getRevenueRepository().sumEntriesByStatus();
+}
+
+/**
+ * A scholar's per-status earnings totals, scoped to the entries attributed to `scholarId`. Allowed
+ * for the scholar themselves or any administrator, mirroring `listScholarEarnings` (audit D7).
+ */
+export async function sumScholarEarningsByStatus(
+  actor: PaymentActor,
+  scholarId: string,
+): Promise<RevenueStatusTotal[]> {
+  if (actor.id !== scholarId && !canManagePayments(actor.claims)) {
+    throw new PaymentError("You can only view your own earnings.", "PAYMENT_FORBIDDEN", 403);
+  }
+
+  return getRevenueRepository().sumEntriesByStatus(scholarId);
 }
 
 /**

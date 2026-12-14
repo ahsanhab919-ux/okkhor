@@ -3337,7 +3337,8 @@ paths:
       description: >-
         Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to. The payment is
         recorded as `pending` before the gateway is contacted, so an unknown plan is a 404 even when the provider is not
-        configured.
+        configured. An optional `provider` selects the payment method (`bkash` or `stripe`); when omitted, or set to an
+        id the plan page cannot start, the deployment default (`MEMBERSHIP_PAYMENT_PROVIDER`) is used.
       operationId: postPaymentsCheckout
       requestBody:
         required: true
@@ -7215,6 +7216,17 @@ components:
         next:
           type: string
           maxLength: 500
+          description: >-
+            A safe, same-origin path to return the buyer to after a verified payment (e.g. the episode they started
+            from). An off-site value is ignored and the billing page is used instead.
+        provider:
+          type: string
+          enum:
+            - bkash
+            - stripe
+          description: >-
+            The payment method the member chose on the plan page. When omitted, or set to an id the plan page cannot
+            start, the deployment default (`MEMBERSHIP_PAYMENT_PROVIDER`, itself defaulting to `bkash`) is used.
     PaymentsCheckoutResponse:
       type: object
       required:

@@ -1,8 +1,18 @@
 import { z } from "zod";
 
+/**
+ * The payment methods a member may pick at checkout. Both ids are always valid inputs; the route
+ * falls back to the deployment's `MEMBERSHIP_PAYMENT_PROVIDER` when a request omits one, so older
+ * clients that only send `{ planCode }` keep working.
+ */
+export const SELECTABLE_PAYMENT_PROVIDERS = ["bkash", "stripe"] as const;
+
+export type SelectablePaymentProvider = (typeof SELECTABLE_PAYMENT_PROVIDERS)[number];
+
 export const checkoutSchema = z.object({
   planCode: z.string().trim().min(1, "A membership plan is required.").max(40),
   next: z.string().trim().max(500).optional(),
+  provider: z.enum(SELECTABLE_PAYMENT_PROVIDERS).optional(),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

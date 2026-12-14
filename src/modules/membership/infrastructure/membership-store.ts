@@ -41,6 +41,11 @@ export function getMemoryMembershipRepository(): MembershipRepository {
     async getPaymentByReference(provider, providerReference) {
       return paymentsByReference.get(paymentKey(provider, providerReference));
     },
+    async getLatestPaymentForUser(userId, status) {
+      return [...paymentsById.values()]
+        .filter((payment) => payment.userId === userId && (status ? payment.status === status : true))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    },
     async updatePayment(payment) {
       store(payment);
     },
@@ -132,6 +137,30 @@ export function getMemoryMembershipRepository(): MembershipRepository {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit);
     },
+    async listPaymentsForUser(userId, options = {}) {
+      const limit = options.limit ?? 50;
+      const before = options.before;
+      return [...paymentsById.values()]
+        .filter(
+          (payment) =>
+            payment.userId === userId && (options.status ? payment.status === options.status : true),
+        )
+        // Newest-first by `createdAt`, `id` breaking ties — mirrors the repository's ORDER BY.
+        .sort((a, b) => {
+          if (a.createdAt !== b.createdAt) {
+            return a.createdAt < b.createdAt ? 1 : -1;
+          }
+          return a.id < b.id ? 1 : -1;
+        })
+        // Keep only rows strictly older than the cursor, so paging never skips or repeats.
+        .filter((payment) =>
+          before
+            ? payment.createdAt < before.createdAt ||
+              (payment.createdAt === before.createdAt && payment.id < before.id)
+            : true,
+        )
+        .slice(0, limit);
+    },
     async getMembership(userId) {
       return memberships.get(userId);
     },
@@ -142,6 +171,16 @@ export function getMemoryMembershipRepository(): MembershipRepository {
       const record = memberships.get(userId);
       if (record) {
         memberships.set(userId, { ...record, revokedAt, updatedAt: new Date().toISOString() });
+      }
+    },
+    async setMembershipCancelAtPeriodEnd(userId, cancelAtPeriodEnd) {
+      const record = memberships.get(userId);
+      if (record) {
+        memberships.set(userId, {
+          ...record,
+          cancelAtPeriodEnd: cancelAtPeriodEnd || undefined,
+          updatedAt: new Date().toISOString(),
+        });
       }
     },
     async listExpiringMemberships(withinDays, now) {

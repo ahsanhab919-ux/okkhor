@@ -70,13 +70,13 @@ const REDIRECT_CALLBACK_PROVIDERS = new Set(["bkash"]);
 
 /**
  * The browser-redirect callback (bKash `callbackURL?paymentID=…&status=…`). The query string is
- * only a hint: the adapter confirms the payment with the provider before anything is applied. The
- * customer always lands on the billing page with the verified outcome.
+ * only a hint: the adapter confirms the payment with the provider before anything is applied. A
+ * confirmed payment lands on the Thank-You confirmation; a decline or a change of mind lands on the
+ * plan grid, which acknowledges the outcome.
  */
 export async function GET(request: NextRequest, context: { params: Promise<{ provider: string }> }) {
   const { provider: providerName } = await context.params;
   const url = new URL(request.url);
-  const billingUrl = new URL("/settings/billing", url.origin);
 
   if (!REDIRECT_CALLBACK_PROVIDERS.has(providerName)) {
     return membershipJson({ error: "Method not allowed" }, { status: 405 });
@@ -90,6 +90,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     status = "failed";
   }
 
-  billingUrl.searchParams.set("status", status);
-  return Response.redirect(billingUrl.toString(), 303);
+  const target = new URL(status === "success" ? "/account/welcome" : "/account/plan", url.origin);
+  target.searchParams.set("status", status);
+  return Response.redirect(target.toString(), 303);
 }

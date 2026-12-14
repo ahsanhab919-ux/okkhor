@@ -10,6 +10,7 @@ import { checkoutSchema } from "../domain/membership-schemas";
 import type {
   MembershipActor,
   MembershipPayment,
+  MembershipPaymentCursor,
   MembershipPaymentStatus,
   MembershipState,
 } from "../domain/membership-types";
@@ -327,7 +328,77 @@ export async function getMembershipState(userId: string): Promise<MembershipStat
     tier: record.tier,
     planCode: record.planCode,
     renewalAt: record.accessEndsAt,
+    cancelAtPeriodEnd: record.cancelAtPeriodEnd,
   };
+}
+
+/**
+ * Records (or clears) the member's request to stop at the end of the current window — the
+ * member-facing half of Netflix's "Cancel Membership". Access is left untouched: the member keeps
+ * the window they paid for and the membership simply does not renew. A money-back cancellation is a
+ * different, admin-only use case (`refundMembershipPayment`).
+ *
+ * Member-scoped: the actor is the member themself, so no admin scope is required and the caller can
+ * never address another member's membership. Idempotent: setting the flag to the value it already
+ * holds is a no-op that returns the current state.
+ */
+export async function setMembershipCancellation(
+  actor: MembershipActor,
+  cancelAtPeriodEnd: boolean,
+): Promise<MembershipState> {
+  const repository = getMembershipRepository();
+  const record = await repository.getMembership(actor.id);
+
+  if (!record) {
+    throw new MembershipError("There is no membership on this account.", "MEMBERSHIP_NOT_FOUND", 404);
+  }
+
+  if (record.revokedAt || new Date(record.accessEndsAt).getTime() <= Date.now()) {
+    throw new MembershipError("This membership is no longer active.", "MEMBERSHIP_NOT_ACTIVE", 409);
+  }
+
+  await repository.setMembershipCancelAtPeriodEnd(
+    actor.id,
+    cancelAtPeriodEnd,
+    new Date().toISOString(),
+  );
+
+  return getMembershipState(actor.id);
+}
+
+/**
+ * The member's most recent confirmed payment — the receipt behind the post-checkout confirmation.
+ * Scoped to the member's own `user_id`, so the confirmation can never show another member's
+ * transaction.
+ */
+export async function getLatestConfirmedPayment(
+  userId: string,
+): Promise<MembershipPayment | undefined> {
+  return getMembershipRepository().getLatestPaymentForUser(userId, "confirmed");
+}
+
+/** The page size for the Membership screen's payment history (first page and each "Load more"). */
+export const MEMBERSHIP_HISTORY_PAGE_SIZE = 25;
+
+/** The keyset cursor of a payment, so the next "Load more" page resumes strictly after it. */
+export function paymentCursorOf(payment: MembershipPayment): MembershipPaymentCursor {
+  return { createdAt: payment.createdAt, id: payment.id };
+}
+
+/**
+ * The member's own payment history, most recent first — the billing-history list on the Membership
+ * screen. Scoped to the member's `user_id` in the repository, so it can never surface another
+ * member's transactions, and read-only: no entitlement logic runs here. `before` pages strictly
+ * older than a cursor, so "Load more" never skips or repeats a row.
+ */
+export async function listMemberPayments(
+  userId: string,
+  options: { limit?: number; before?: MembershipPaymentCursor } = {},
+): Promise<MembershipPayment[]> {
+  return getMembershipRepository().listPaymentsForUser(userId, {
+    limit: options.limit ?? MEMBERSHIP_HISTORY_PAGE_SIZE,
+    before: options.before,
+  });
 }
 
 /** Guards the membership-operator surfaces (`membership-admin`, spec §6.1). */

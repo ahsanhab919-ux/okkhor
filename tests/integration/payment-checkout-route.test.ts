@@ -84,4 +84,87 @@ describe("payment checkout route", () => {
     expect(response.status).toBe(201);
     expect(payload.checkout.redirectUrl).toBe("https://checkout.stripe.com/cs_1");
   });
+
+  it("returns the buyer to their intended episode after a verified payment (US-3.3)", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    await checkoutRoute(checkoutRequest({ planCode: "annual", next: "/archive/abc" }, token));
+
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("http://localhost/archive/abc?status=success");
+  });
+
+  it("honors the chosen provider over the deployment default", async () => {
+    // The deployment default is bKash, but the member picked card on the plan page.
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "bkash";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_9", url: "https://checkout.stripe.com/cs_9" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    const response = await checkoutRoute(
+      checkoutRequest({ planCode: "annual", provider: "stripe" }, token),
+    );
+    const payload = (await response.json()) as { checkout: { redirectUrl: string } };
+
+    expect(response.status).toBe(201);
+    expect(payload.checkout.redirectUrl).toBe("https://checkout.stripe.com/cs_9");
+    // The gateway contacted is the chosen one (Stripe), not the env default (bKash).
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("api.stripe.com/v1/checkout/sessions");
+  });
+
+  it("refuses an off-site next path and keeps the confirmation return (US-3.3)", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    await checkoutRoute(
+      checkoutRequest({ planCode: "annual", next: "https://evil.example/phish" }, token),
+    );
+
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("http://localhost/account/welcome?status=success");
+    expect(body).not.toContain("evil.example");
+  });
+
+  it("sends a paid buyer to the confirmation and an abandoned one back to the plan grid", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    await checkoutRoute(checkoutRequest({ planCode: "annual" }, token));
+
+    // Stripe carries a success leg and a cancel leg (it has no separate failure URL parameter).
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("success_url=http://localhost/account/welcome?status=success");
+    expect(body).toContain("cancel_url=http://localhost/account/plan?status=cancelled");
+  });
 });

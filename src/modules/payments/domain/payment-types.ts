@@ -65,6 +65,18 @@ export type SettleRevenueInput = {
   status: RevenueStatus;
 };
 
+/**
+ * A revenue status with the summed inflow held under it (audit D7). Produced by a
+ * `SUM(amount) … GROUP BY status`, so the ledger's totals never depend on materialising the rows.
+ */
+export type RevenueStatusTotal = {
+  status: RevenueStatus;
+  /** The summed amounts in whole BDT taka. */
+  total: number;
+  /** How many entries hold this status. */
+  count: number;
+};
+
 export type RevenueRepository = {
   /** Persists an entry. Returns the stored record. */
   createEntry(entry: RevenueEntry): Promise<RevenueEntry>;
@@ -72,6 +84,12 @@ export type RevenueRepository = {
   listEntries(): Promise<RevenueEntry[]>;
   /** Lists the entries attributed to one scholar, newest first. The creator-scoped earnings read. */
   listEntriesByScholar(scholarId: string): Promise<RevenueEntry[]>;
+  /**
+   * The summed inflow and entry count per status — a `SUM(amount), COUNT(*) … GROUP BY status`.
+   * Scoped to one scholar when `scholarId` is given. The console's revenue totals come from this
+   * rather than adding up the (bounded) ledger in memory (audit D7).
+   */
+  sumEntriesByStatus(scholarId?: string): Promise<RevenueStatusTotal[]>;
   /** Advances an entry's status. Returns the stored record, or `undefined` when no such entry exists. */
   updateEntryStatus(id: string, status: RevenueStatus, updatedAt: string): Promise<RevenueEntry | undefined>;
 };
