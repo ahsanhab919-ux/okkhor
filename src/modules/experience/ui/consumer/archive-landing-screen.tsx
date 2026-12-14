@@ -1,13 +1,38 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import { resolveResearchCover } from "./cover-art";
-import type { ArchiveCardItem } from "./catalog-types";
+import type { ArchiveCardItem, ArchiveItemFacet } from "./catalog-types";
+import {
+  Badge,
+  HeroFrame,
+  ImmersiveSurface,
+  PosterCard,
+  PrimaryAction,
+  SecondaryAction,
+  TitleRail,
+} from "./primitives";
+
+/** Real per-item episode facets fallback, so the landing renders without a server-provided map. */
+const EMPTY_EPISODE_FACETS: ReadonlyMap<string, ArchiveItemFacet> = new Map();
+
+/** The access marker every landing episode carries (`US-1.1`): free or members-only. */
+function accessBadgeLabel(
+  facet: ArchiveItemFacet | undefined,
+  labels: Pick<LandingLabels, "badgeFree" | "badgeMembers">,
+): string | undefined {
+  if (!facet) {
+    return undefined;
+  }
+
+  return facet.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers;
+}
 
 /** Estimated reading time (minutes) for a monograph's title + abstract + Bangla summary. */
 function readMinutes(item: ArchiveCardItem): number {
@@ -28,6 +53,8 @@ export type LandingLabels = {
   heroTitleLead: string;
   heroTitleAccent: string;
   heroLead: string;
+  /** The one-line guest price/plan anchor under the hero CTAs (mirrors Netflix's "Starts at…"). */
+  heroPriceAnchor: string;
   exploreLibrary: string;
   learnerDashboard: string;
   scholarOs: string;
@@ -47,6 +74,10 @@ export type LandingLabels = {
   episodeLabel: string;
   cardMeta: string;
   tagFallback: string;
+  /** The access marker on each landing episode (`US-1.1`): free. */
+  badgeFree: string;
+  /** The access marker on each landing episode (`US-1.1`): members-only. */
+  badgeMembers: string;
   ecosystemEyebrow: string;
   ecosystemTitle: string;
   ecosystemLead: string;
@@ -104,10 +135,17 @@ export function ArchiveLandingScreen({
   items,
   stats,
   labels,
+  episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
 }: {
   items: ArchiveCardItem[];
   stats: { episodeCount: number; scholarCount: number };
   labels: LandingLabels;
+  /**
+   * The real per-item access level (free / members-only) from each monograph's published episode,
+   * so every featured and curated episode carries its access marker (`US-1.1`). An item with no
+   * published episode has no facet and shows no marker.
+   */
+  episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
 }) {
   const { showToast } = useScholarOsChrome();
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
@@ -149,230 +187,131 @@ export function ArchiveLandingScreen({
     }
   }
 
-  const featured = items[0];
-  const featuredCover = featured ? resolveResearchCover(featured) : "/images/archive-hero.webp";
-  const featuredMinutes = featured ? readMinutes(featured) : 12;
-  const episodeCards = items.slice(0, 8);
+  // The public shelf (Netflix's "Trending Now" analog): every published item the page fetched, so
+  // a signed-out visitor can browse real, clickable research without an account.
+  const episodeCards = items.slice(0, 12);
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface selection:bg-primary selection:text-on-primary">
-      {/* Hero Section */}
-      <section className="relative pt-16 pb-20 md:pt-24 md:pb-28 px-6 overflow-hidden editorial-grid">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 space-y-7">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline-variant/30 text-[11px] font-bold tracking-[0.2em] uppercase text-primary">
-              <span className="w-2 h-2 rounded-full bg-tertiary" />
-              {labels.badge}
-            </div>
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold font-headline tracking-tight leading-[1.06] text-on-surface">
-              {labels.heroTitleLead}{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-tertiary">
-                {labels.heroTitleAccent}
-              </span>
-            </h1>
-            <p className="text-base sm:text-lg text-on-surface-variant max-w-xl leading-relaxed">
-              {labels.heroLead}
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Link
-                href="/archive"
-                className="px-7 py-3.5 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary font-bold text-sm shadow-xl shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-2"
-              >
-                {labels.exploreLibrary}
-                <span className="material-symbols-outlined text-lg">arrow_forward</span>
-              </Link>
-              <Link
-                href="/home"
-                className="px-6 py-3.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-on-surface font-semibold text-sm hover:bg-surface-container-highest transition-colors flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-lg text-primary">school</span>
-                {labels.learnerDashboard}
-              </Link>
-              <Link
-                href="/scholar-os"
-                className="px-5 py-3.5 rounded-xl bg-primary/15 border border-primary/30 text-primary font-bold text-sm hover:bg-primary/25 transition-colors flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-lg">terminal</span>
-                {labels.scholarOs}
-              </Link>
-            </div>
-            <div className="pt-4 flex flex-wrap items-center gap-8 border-t border-outline-variant/20">
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">
-                  {numberFormat.format(stats.episodeCount)}
-                </p>
-                <p className="text-xs text-on-surface-variant">{labels.statEpisodes}</p>
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">
-                  {numberFormat.format(stats.scholarCount)}
-                </p>
-                <p className="text-xs text-on-surface-variant">{labels.statScholars}</p>
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">
-                  {labels.statBilingualPair}
-                </p>
-                <p className="text-xs text-on-surface-variant">{labels.statBilingual}</p>
-              </div>
-            </div>
-          </div>
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      {/* Billboard hero — the page's single `h1` and its single blue primary action. */}
+      <HeroFrame
+        variant="immersive"
+        eyebrow={labels.badge}
+        title={`${labels.heroTitleLead} ${labels.heroTitleAccent}`}
+        lead={labels.heroLead}
+        actions={
+          <>
+            <PrimaryAction href="/archive">{labels.exploreLibrary}</PrimaryAction>
+            <SecondaryAction href="/scholars" variant="immersive">
+              {labels.meetScholars}
+            </SecondaryAction>
+          </>
+        }
+      />
 
-          {/* Hero Visual Card */}
-          <div className="lg:col-span-6">
-            <div className="relative rounded-2xl overflow-hidden bg-surface-container-low border border-outline-variant/30 shadow-2xl">
-              <div className="aspect-[16/11] relative">
-                <Image
-                  src={featuredCover}
-                  alt=""
-                  aria-hidden
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#10141a] via-[#10141a]/45 to-transparent" />
-                <Link
-                  href={featured ? `/archive/${featured.id}` : "/archive"}
-                  aria-label={labels.playPreviewAria}
-                  className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-primary/90 text-on-primary flex items-center justify-center shadow-2xl hover:scale-105 transition-transform"
-                >
-                  <span className="material-symbols-outlined text-3xl">play_arrow</span>
-                </Link>
-                <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                  <div className="text-white">
-                    <span className="inline-block px-2.5 py-0.5 rounded bg-tertiary text-[#391800] text-[10px] font-bold uppercase tracking-widest mb-2">
-                      {labels.featuredMonograph}
-                    </span>
-                    <h2 className="font-headline font-bold text-lg sm:text-xl leading-snug">
-                      {featured ? featured.title : labels.featuredFallbackTitle}
-                    </h2>
-                    <p className="text-xs text-slate-300 mt-1">
-                      {labels.featuredMeta.replace("{minutes}", String(featuredMinutes))}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+      {/* Live archive figures + the guest price anchor, as a plain three-up band under the billboard. */}
+      <section className="border-y border-white/10 bg-white/5">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-1 gap-6 px-6 py-8 sm:grid-cols-3 lg:px-12">
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {numberFormat.format(stats.episodeCount)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statEpisodes}</p>
           </div>
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {numberFormat.format(stats.scholarCount)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statScholars}</p>
+          </div>
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {labels.statBilingualPair}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statBilingual}</p>
+          </div>
+        </div>
+        <div className="mx-auto w-full max-w-[1188px] px-6 pb-8 lg:px-12">
+          <p className="text-xs font-semibold text-on-surface-variant">{labels.heroPriceAnchor}</p>
         </div>
       </section>
 
-      {/* Curated Knowledge Pillars */}
-      <section className="py-20 px-6 bg-surface-container-low border-y border-outline-variant/20">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-tertiary">
-                {labels.curatedTracks}
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold font-headline tracking-tight mt-2">
-                {labels.featuredEpisodes}
-              </h2>
-            </div>
-            <Link
-              href="/archive"
-              className="text-sm font-semibold text-primary hover:underline flex items-center gap-1 self-start md:self-auto"
-            >
-              {labels.browseFullArchive}
-              <span className="material-symbols-outlined text-base">chevron_right</span>
-            </Link>
+      {/* Curated shelf — the landing's poster rail, replacing the old card grid. */}
+      <div className="mx-auto w-full max-w-[1400px] px-6 py-14 lg:px-12">
+        {episodeCards.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-10 text-center">
+            <span className="material-symbols-outlined text-4xl text-primary">auto_stories</span>
+            <h3 className="mt-2 font-headline text-base font-bold text-on-surface">
+              {labels.emptyTitle}
+            </h3>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.emptyLead}</p>
           </div>
+        ) : (
+          <TitleRail
+            title={labels.curatedTracks}
+            titleHref="/archive"
+            titleHrefLabel={labels.browseFullArchive}
+          >
+            {episodeCards.map((item, index) => {
+              const facet = episodeFacetsByItemId.get(item.id);
+              const accessLabel = accessBadgeLabel(facet, labels);
 
-          {episodeCards.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-surface-container border border-outline-variant/25 text-center">
-              <span className="material-symbols-outlined text-4xl text-primary">auto_stories</span>
-              <h3 className="font-headline text-base font-bold text-on-surface mt-2">
-                {labels.emptyTitle}
-              </h3>
-              <p className="text-xs text-on-surface-variant mt-1">{labels.emptyLead}</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {episodeCards.map((item, index) => (
-                <Link
+              return (
+                <PosterCard
                   key={item.id}
                   href={`/archive/${item.id}`}
-                  className="group rounded-2xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 transition-all shadow-lg flex flex-col"
-                >
-                  <div className="aspect-[16/10] overflow-hidden relative">
-                    <Image
-                      src={resolveResearchCover(item)}
-                      alt=""
-                      aria-hidden
-                      fill
-                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded bg-black/70 text-[10px] font-bold uppercase tracking-widest text-white">
-                      {labels.episodeLabel.replace(
-                        "{number}",
-                        String(index + 1).padStart(2, "0"),
-                      )}
-                    </span>
-                  </div>
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
-                    <div>
-                      <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-                        {labels.cardMeta
-                          .replace("{tag}", item.tags[0] ?? labels.tagFallback)
-                          .replace("{minutes}", String(readMinutes(item)))}
-                      </span>
-                      <h3 className="font-headline font-bold text-lg text-on-surface mt-1 group-hover:text-primary transition-colors line-clamp-2">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-on-surface-variant mt-2 line-clamp-2">
-                        {item.summaryBn || item.abstract}
-                      </p>
-                    </div>
-                    <div className="pt-3 border-t border-outline-variant/20 flex items-center justify-between text-xs text-on-surface-variant">
-                      <span className="truncate">{item.authorName}</span>
-                      <span className="material-symbols-outlined text-base text-primary shrink-0">
-                        arrow_forward
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+                  title={item.title}
+                  imageSrc={resolveResearchCover(item)}
+                  eyebrow={labels.episodeLabel.replace("{number}", String(index + 1).padStart(2, "0"))}
+                  meta={`${item.authorName} · ${labels.cardMeta
+                    .replace("{tag}", item.tags[0] ?? labels.tagFallback)
+                    .replace("{minutes}", String(readMinutes(item)))}`}
+                  action={
+                    accessLabel ? (
+                      <Badge tone={facet?.accessLevel === "free" ? "accent" : "primary"}>
+                        {accessLabel}
+                      </Badge>
+                    ) : undefined
+                  }
+                  className="w-[82vw] shrink-0 sm:w-[46vw] xl:w-[25vw]"
+                />
+              );
+            })}
+          </TitleRail>
+        )}
+      </div>
 
       {/* Scholarly Ecosystem + Bilingual Preservation */}
-      <section className="py-20 px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+      <section className="px-6 pb-20">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-1 items-center gap-12 lg:grid-cols-2 lg:px-6">
           <div className="space-y-6">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-tertiary">
+            <span className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
               {labels.ecosystemEyebrow}
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-headline tracking-tight">
+            <h2 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface sm:text-4xl">
               {labels.ecosystemTitle}
             </h2>
-            <p className="text-on-surface-variant leading-relaxed">{labels.ecosystemLead}</p>
-            <div className="p-5 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2">
-              <p className="text-sm font-bangla text-on-surface font-medium">
+            <p className="leading-relaxed text-on-surface-variant">{labels.ecosystemLead}</p>
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-5">
+              <p className="font-bangla text-sm font-medium text-on-surface">
                 “জ্ঞান ও গবেষণার চিরন্তন ধারাকে আধুনিক ডিজিটাল আর্কাইভে সংরক্ষণ করাই অক্ষরের মূল
                 লক্ষ্য।”
               </p>
               <p className="text-xs text-on-surface-variant">{labels.pullQuoteAttribution}</p>
             </div>
             <div className="flex flex-wrap gap-3 pt-2">
-              <Link
-                href="/scholars"
-                className="px-5 py-2.5 rounded-lg bg-surface-container-high border border-outline-variant/35 text-sm font-semibold hover:bg-surface-container-highest transition-colors"
-              >
+              <SecondaryAction href="/scholars" variant="immersive">
                 {labels.meetScholars}
-              </Link>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="px-5 py-2.5 rounded-lg bg-tertiary/15 border border-tertiary/30 text-tertiary text-sm font-semibold hover:bg-tertiary/25 transition-colors"
+              </SecondaryAction>
+              <SecondaryAction
+                href={`/auth?next=${encodeURIComponent("/home")}`}
+                variant="immersive"
               >
                 {labels.joinScholar}
-              </Link>
+              </SecondaryAction>
               <Link
-                href="/auth?next=%2Fhome"
-                className="px-5 py-2.5 rounded-lg text-sm font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
+                href={`/auth?next=${encodeURIComponent("/home")}`}
+                className="px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface"
               >
                 {labels.applyToTeach}
               </Link>
@@ -380,20 +319,22 @@ export function ArchiveLandingScreen({
           </div>
 
           {/* Pricing / Membership Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="p-6 rounded-2xl bg-surface-container border border-outline-variant/30 flex flex-col justify-between space-y-6">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div className="flex flex-col justify-between space-y-6 rounded-2xl border border-white/10 bg-white/5 p-6">
               <div className="space-y-3">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
                   {labels.learnerAccess}
                 </span>
-                <h3 className="text-2xl font-extrabold font-headline">{labels.openArchive}</h3>
-                <p className="text-3xl font-extrabold font-headline text-primary">
+                <h3 className="font-headline text-2xl font-extrabold text-on-surface">
+                  {labels.openArchive}
+                </h3>
+                <p className="font-headline text-3xl font-extrabold text-primary">
                   {labels.priceFree}{" "}
                   <span className="text-xs font-normal text-on-surface-variant">
                     {labels.perForever}
                   </span>
                 </p>
-                <ul className="space-y-2 text-xs text-on-surface-variant pt-2">
+                <ul className="space-y-2 pt-2 text-xs text-on-surface-variant">
                   <li className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-sm text-primary">check</span>
                     {labels.freeFeature1}
@@ -408,85 +349,86 @@ export function ArchiveLandingScreen({
                   </li>
                 </ul>
               </div>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="w-full py-2.5 rounded-lg bg-surface-container-high border border-outline-variant/35 text-sm font-bold hover:bg-surface-container-highest transition-colors text-center"
+              <SecondaryAction
+                href={`/auth?next=${encodeURIComponent("/home")}`}
+                variant="immersive"
+                className="w-full"
               >
                 {labels.startYourArchive}
-              </Link>
+              </SecondaryAction>
             </div>
 
-            <div className="p-6 rounded-2xl bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/40 shadow-xl flex flex-col justify-between space-y-6">
+            <div className="flex flex-col justify-between space-y-6 rounded-2xl border border-primary/40 bg-white/10 p-6 shadow-xl">
               <div className="space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-tertiary">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
                   {labels.scholarPro}
                 </span>
-                <h3 className="text-2xl font-extrabold font-headline">{labels.researchFellow}</h3>
-                <p className="text-3xl font-extrabold font-headline text-on-surface">
+                <h3 className="font-headline text-2xl font-extrabold text-on-surface">
+                  {labels.researchFellow}
+                </h3>
+                <p className="font-headline text-3xl font-extrabold text-on-surface">
                   {labels.pricePro}{" "}
                   <span className="text-xs font-normal text-on-surface-variant">
                     {labels.perMonth}
                   </span>
                 </p>
-                <ul className="space-y-2 text-xs text-on-surface-variant pt-2">
+                <ul className="space-y-2 pt-2 text-xs text-on-surface-variant">
                   <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
+                    <span className="material-symbols-outlined text-sm text-primary">check</span>
                     {labels.fellowFeature1.replace(
                       "{count}",
                       numberFormat.format(stats.episodeCount),
                     )}
                   </li>
                   <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
+                    <span className="material-symbols-outlined text-sm text-primary">check</span>
                     {labels.fellowFeature2}
                   </li>
                   <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
+                    <span className="material-symbols-outlined text-sm text-primary">check</span>
                     {labels.fellowFeature3}
                   </li>
                 </ul>
               </div>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="w-full py-2.5 rounded-lg bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity text-center"
+              <SecondaryAction
+                href={`/auth?next=${encodeURIComponent("/home")}`}
+                variant="immersive"
+                className="w-full border-primary/50"
               >
                 {labels.startYourJourney}
-              </Link>
+              </SecondaryAction>
             </div>
           </div>
         </div>
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="py-16 px-6 bg-surface-container-low border-t border-outline-variant/20">
-        <div className="max-w-5xl mx-auto rounded-2xl p-8 sm:p-12 bg-surface-container border border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6">
+      <section className="border-t border-white/10 bg-white/5 px-6 py-16">
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 rounded-2xl border border-white/10 bg-white/5 p-8 sm:p-12 md:flex-row">
           <div className="space-y-2 text-center md:text-left">
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-headline">
+            <h2 className="font-headline text-2xl font-extrabold text-on-surface sm:text-3xl">
               {labels.partnershipsTitle}
             </h2>
-            <p className="text-sm text-on-surface-variant max-w-xl">{labels.partnershipsLead}</p>
+            <p className="max-w-xl text-sm text-on-surface-variant">{labels.partnershipsLead}</p>
           </div>
-          <div className="flex flex-wrap gap-3 shrink-0 justify-center">
+          <div className="flex shrink-0 flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => setStrategistModalOpen(true)}
-              className="px-5 py-3 rounded-xl bg-surface-container-high border border-outline-variant/35 text-sm font-bold hover:bg-surface-container-highest transition-colors"
+              className="rounded-lg border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:border-white/50 hover:bg-white/20"
             >
               {labels.talkToStrategist}
             </button>
-            <Link
-              href="/archive"
-              className="px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:opacity-95 transition-opacity"
-            >
+            <SecondaryAction href="/archive" variant="immersive">
               {labels.browseCatalog}
-            </Link>
+            </SecondaryAction>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="py-10 px-6 border-t border-outline-variant/20 text-xs text-on-surface-variant">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="border-t border-white/10 px-6 py-10 text-xs text-on-surface-variant">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-4 sm:flex-row">
           <p className="font-headline font-bold text-on-surface">
             Okkhor{" "}
             <span className="font-normal text-on-surface-variant">{labels.footerTagline}</span>
@@ -510,10 +452,12 @@ export function ArchiveLandingScreen({
 
       {/* Strategist Inquiry Modal */}
       {strategistModalOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface-container border border-outline-variant/40 p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-white/15 bg-neutral-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-headline font-bold text-lg">{labels.institutionalDesk}</h3>
+              <h3 className="font-headline text-lg font-bold text-on-surface">
+                {labels.institutionalDesk}
+              </h3>
               <button
                 type="button"
                 onClick={() => setStrategistModalOpen(false)}
@@ -539,12 +483,12 @@ export function ArchiveLandingScreen({
                 value={strategistEmail}
                 onChange={(event) => setStrategistEmail(event.target.value)}
                 placeholder={labels.deskPlaceholder}
-                className="w-full px-4 py-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary"
+                className="w-full rounded-lg border border-white/15 bg-black/40 px-4 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={strategistSubmitting}
-                className="w-full py-2.5 rounded-lg bg-primary text-on-primary text-sm font-bold disabled:opacity-60"
+                className="w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-on-primary disabled:opacity-60"
               >
                 {strategistSubmitting ? labels.sending : labels.requestBriefing}
               </button>
@@ -552,6 +496,6 @@ export function ArchiveLandingScreen({
           </div>
         </div>
       )}
-    </div>
+    </ImmersiveSurface>
   );
 }
