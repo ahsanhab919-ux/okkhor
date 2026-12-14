@@ -31,64 +31,144 @@ async function verifyConnectivity(pool: Pool) {
   return result.rows[0];
 }
 
+/**
+ * Every `public` table the application role is expected to read *and* write. Kept exhaustive so the
+ * verifier cannot silently lag behind a new migration (audit F-3): adding a table without granting
+ * the role privileges is caught here rather than in production. Tables with narrower privileges live
+ * in the restricted tiers below, not in this list.
+ */
 const EXPECTED_TABLES = [
-  "auth_users",
+  "admin_tasks",
+  "analytics_events",
+  "announcements",
+  "auth_admin_audit",
+  "auth_devices",
+  "auth_recovery_codes",
   "auth_sessions",
+  "auth_staff_scope_grants",
+  "auth_totp_credentials",
+  "auth_users",
   "auth_verification_codes",
-  "content_items",
-  "content_audit_events",
-  "scholar_verifications",
-  "community_threads",
   "community_replies",
   "community_reports",
-  "community_thread_votes",
   "community_thread_saves",
-  "saved_items",
-  "notifications",
-  "journal_club_sessions",
-  "session_rsvps",
-  "media_batches",
-  "media_assets",
-  "member_preferences",
-  "feedback_submissions",
-  "institutional_inquiries",
+  "community_thread_votes",
+  "community_threads",
+  "content_items",
   "curriculum_units",
-  "revenue_entries",
-  "video_productions",
-  "announcements",
-  "operational_calendar_events",
-  "operational_calendar_actions",
-  "admin_tasks",
-  "episodes",
   "episode_caption_tracks",
   "episode_publishing_preferences",
-  "memberships",
+  "episodes",
+  "feedback_submissions",
+  "institutional_inquiries",
+  "journal_club_sessions",
+  "media_assets",
+  "media_batches",
+  "media_transcode_jobs",
+  "member_preferences",
   "membership_payments",
-  "watch_progress",
-  "scholar_waitlist",
+  "membership_webhook_events",
+  "memberships",
+  "notifications",
+  "operational_calendar_actions",
+  "operational_calendar_events",
   "outbox_events",
+  "payout_requests",
+  "playback_streams",
+  "qoe_rollup_hour",
+  "qoe_rollup_minute",
+  "qoe_sessions",
+  "revenue_entries",
+  "saved_items",
+  "scholar_verifications",
+  "scholar_waitlist",
+  "session_rsvps",
+  "video_productions",
+  "watch_progress",
 ] as const;
 
 /**
  * Append-only ledgers: the application role may `INSERT`/`SELECT` but never `UPDATE`/`DELETE`
- * (the migration explicitly revokes those). Presence is required, full CRUD is not.
+ * (the migration explicitly revokes those). The verifier asserts the absence of update/delete, not
+ * merely the presence of the two it needs.
  */
 const APPEND_ONLY_TABLES = ["content_audit_events"] as const;
 
+/**
+ * Read-only tables the application inspects but never writes — the retired-permission archive. Only
+ * `SELECT` is granted; insert/update/delete must be absent.
+ */
+const READ_ONLY_TABLES = ["episode_publishers_archive"] as const;
+
+/**
+ * Internal operations tables owned by the migration role. The application role must hold no
+ * privilege on them at all.
+ */
+const NO_ACCESS_TABLES = ["maintenance_reports"] as const;
+
+/**
+ * The four privilege tiers must partition cleanly: a table belongs to exactly one. A typo that put a
+ * table in both the default (full-CRUD) set and a restricted tier would otherwise be silently
+ * resolved by whichever branch runs first, so this is asserted at module load (audit F-3).
+ */
+const RESTRICTED_TABLES = new Set<string>([
+  ...APPEND_ONLY_TABLES,
+  ...READ_ONLY_TABLES,
+  ...NO_ACCESS_TABLES,
+]);
+const TIER_OVERLAP = EXPECTED_TABLES.filter((tableName) => RESTRICTED_TABLES.has(tableName));
+
+if (TIER_OVERLAP.length > 0) {
+  throw new Error(
+    `Verifier misconfigured: ${TIER_OVERLAP.join(", ")} appear in both the full-CRUD set and a restricted tier.`,
+  );
+}
+
+const ALL_VERIFIED_TABLES = [...EXPECTED_TABLES, ...APPEND_ONLY_TABLES, ...READ_ONLY_TABLES, ...NO_ACCESS_TABLES];
+
+type PrivilegeExpectation = {
+  select: boolean;
+  insert: boolean;
+  update: boolean;
+  delete: boolean;
+};
+
+/**
+ * Expected privileges for one table, keyed by tier. Anything not in a restricted tier is expected to
+ * be fully writable by the application role.
+ */
+function expectedPrivilegesFor(tableName: string): PrivilegeExpectation {
+  if ((NO_ACCESS_TABLES as readonly string[]).includes(tableName)) {
+    return { select: false, insert: false, update: false, delete: false };
+  }
+
+  if ((APPEND_ONLY_TABLES as readonly string[]).includes(tableName)) {
+    return { select: true, insert: true, update: false, delete: false };
+  }
+
+  if ((READ_ONLY_TABLES as readonly string[]).includes(tableName)) {
+    return { select: true, insert: false, update: false, delete: false };
+  }
+
+  return { select: true, insert: true, update: true, delete: true };
+}
+
 async function verifySchemaPresence(pool: Pool) {
+  // `pg_tables` (not `information_schema.tables`) because the latter hides tables the current role
+  // holds no privilege on — exactly the `NO_ACCESS_TABLES` we must confirm exist.
   const result = await pool.query<{ table_name: string }>(
     `
-      SELECT table_name
-      FROM information_schema.tables
-      WHERE table_schema = 'public'
-        AND table_name = ANY($1::text[])
-      ORDER BY table_name ASC
+      SELECT tablename AS table_name
+      FROM pg_tables
+      WHERE schemaname = 'public'
+        AND tablename = ANY($1::text[])
+      ORDER BY tablename ASC
     `,
-    [[...EXPECTED_TABLES]],
+    [ALL_VERIFIED_TABLES],
   );
 
   const discoveredTables = new Set(result.rows.map((row) => row.table_name));
-  const missing = EXPECTED_TABLES.filter((tableName) => !discoveredTables.has(tableName));
+  const missing = ALL_VERIFIED_TABLES.filter((tableName) => !discoveredTables.has(tableName));
 
   if (missing.length > 0) {
     throw new Error(
@@ -96,7 +176,7 @@ async function verifySchemaPresence(pool: Pool) {
     );
   }
 
-  return [...EXPECTED_TABLES].sort();
+  return [...ALL_VERIFIED_TABLES].sort();
 }
 
 async function verifyPrivileges(pool: Pool) {
@@ -110,21 +190,35 @@ async function verifyPrivileges(pool: Pool) {
         has_table_privilege(current_user, format('public.%I', table_name), 'DELETE') AS can_delete
       FROM unnest($1::text[]) AS required_tables(table_name)
     `,
-    [[...EXPECTED_TABLES]],
+    [ALL_VERIFIED_TABLES],
   );
 
-  const insufficient = result.rows.filter((row) => {
-    if (!row.can_select || !row.can_insert) {
-      return true;
+  const violations: string[] = [];
+
+  for (const row of result.rows) {
+    const expected = expectedPrivilegesFor(row.table_name);
+    const mismatches: string[] = [];
+
+    if (row.can_select !== expected.select) {
+      mismatches.push(`SELECT should be ${expected.select}`);
+    }
+    if (row.can_insert !== expected.insert) {
+      mismatches.push(`INSERT should be ${expected.insert}`);
+    }
+    if (row.can_update !== expected.update) {
+      mismatches.push(`UPDATE should be ${expected.update}`);
+    }
+    if (row.can_delete !== expected.delete) {
+      mismatches.push(`DELETE should be ${expected.delete}`);
     }
 
-    return !APPEND_ONLY_TABLES.includes(row.table_name as (typeof APPEND_ONLY_TABLES)[number])
-      ? !row.can_update || !row.can_delete
-      : false;
-  });
+    if (mismatches.length > 0) {
+      violations.push(`${row.table_name} (${mismatches.join(", ")})`);
+    }
+  }
 
-  if (insufficient.length > 0) {
-    throw new Error(`Insufficient table privileges detected for: ${insufficient.map((row) => row.table_name).join(", ")}`);
+  if (violations.length > 0) {
+    throw new Error(`Privilege mismatches detected for: ${violations.join("; ")}`);
   }
 
   return result.rows;

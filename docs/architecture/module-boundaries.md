@@ -85,6 +85,8 @@ src/modules/identity/
   ui/             auth-page-shell.tsx, credential-auth-panel.tsx,
                   protected-workspace-shell.tsx,
                   profile-card.tsx      (server-safe member header)
+                  profile-hero.tsx      (the one profile identity header, /account/profile + /u/[id])
+                  member-avatar.ts      (the generated, deterministic avatar mark — shared with the chrome)
                   email-settings-form.tsx (owner-only account-email island on /profile)
                   security-workbench.tsx (the active-sessions + change-password island on /settings/security)
 ```
@@ -455,6 +457,13 @@ The acting member is resolved in the composition root (`app/api/settings/setting
 (display name + email) is not this module's: it is a widening of identity's existing
 `PATCH /api/auth/profile` route through a new `updateProfile` use case, so the two surfaces join in
 `app/**` and `settings` imports no other domain module ([settings-slice.md](settings-slice.md) §7, §8).
+
+The **preferences-rendering pass** adds one **presentation** import: `settings/ui/settings-workbench.tsx`
+imports `experience/ui/consumer/{theme,viewer-preferences}.ts` so the island and the consumer shell
+apply a `theme`/`fontScale`/`screenReaderOptimized` choice through one shared vocabulary. The edge is
+one-way (`settings → experience`), sits on the same axis the app already uses (`experience → identity`/
+`platform`), adds no behaviour dependency and no cycle, and is recorded in
+[settings-slice.md](settings-slice.md) §4/§8.
 
 The **weekly-roundups producer (W1.1)** adds one public read to this module —
 `listWeeklyRoundupRecipients()`, returning the members whose stored `weeklyRoundups` is `true` with

@@ -22,7 +22,7 @@ At the current stage the deployed product is intentionally narrow:
 
 - a public landing experience (`/`)
 - a phone-first authentication surface (`/auth`)
-- two protected placeholders (`/community`, `/scholar-verify`)
+- two view-open surfaces (`/community`, `/scholar-verify`) whose write actions stay gated at the API edge
 - a public research-comprehension read path (`/content`, `/content/[id]`)
 - a per-member "My Library" (`/library`) over saved research items
 - a per-member notifications inbox (`/notifications`) over moderation, report, reply, and
@@ -350,10 +350,13 @@ a figure ([weekly-roundups-slice.md](weekly-roundups-slice.md) §4, §8, §14).
 ## 6. Request Lifecycle
 
 1. **Edge middleware** (`middleware.ts`) runs for the protected matchers
-   (`/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/admin/:path*`,
-   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`, `/feedback/:path*`). It
-   verifies the access-token cookie at the edge and redirects to `/auth?next=…` when the token
-   is missing or invalid.
+   (`/search/:path*`, `/sessions/:path*`, `/studio/:path*`, `/admin/:path*`,
+   `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`,
+   `/feedback/:path*`). It verifies the access-token cookie at the edge and redirects to
+   `/auth?next=…` when the token is missing or invalid. `/community`, `/categories`, and
+   `/scholar-verify` are intentionally **view-open** — the edge rewrites them to their default
+   locale and lets an anonymous visitor through — while their write actions stay gated at the API
+   edge (`resolveCommunityActor`, `resolveVerificationActor` → 401).
 2. **Route handler** (`app/api/**/route.ts`) or **server component** (`app/**/page.tsx`)
    runs on the Node.js runtime.
 3. The handler/page calls into a **module's public surface** (for example

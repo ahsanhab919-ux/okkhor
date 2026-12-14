@@ -427,7 +427,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 
 - supported values: `bkash` (default), `sslcommerz`, `stripe`
 - `bkash` uses bKash Tokenized Checkout and requires `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`
-- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/settings/billing?status=success|failed|cancelled`
+- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/account/welcome?status=success` (confirmed) or `/account/plan?status=failed|cancelled`
 
 ### `BKASH_BASE_URL`
 

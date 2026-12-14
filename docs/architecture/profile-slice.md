@@ -98,7 +98,11 @@ Acceptance criteria:
 
 **Explicitly out of scope (deferred):**
 
-- avatar uploads / media — the avatar is generated initials (no `ADR-003` / R2).
+- avatar uploads / media — no `ADR-003` / R2: there is no avatar field and no upload. The avatar is
+  not plain initials either, though: it is a **generated** mark — the member's initials over one of a
+  curated set of brand-adjacent hues, picked deterministically from the member's own `id` by
+  `identity/ui/member-avatar.ts`, shared with the account chrome's `ScholarAvatar`. No picker, no
+  column, no storage (§13 decision 10).
 - editing locale, email, or phone from the profile page (email/phone move to Security; locale is a
   preference).
 - a member directory, follows, or reputation beyond the existing roles.
@@ -219,7 +223,7 @@ or query-plan change.
 
 ## 10. What This Does Not Trigger
 
-- **`ADR-003` (R2)** — no avatar uploads; the avatar is generated initials.
+- **`ADR-003` (R2)** — no avatar uploads; the avatar is a generated mark (initials over a curated hue).
 - **`ADR-005` (Redis)** — no caching; the pages are dynamic server renders.
 - **`ADR-006` (Qdrant)** — no semantic discovery.
 - **`ADR-007` (offline)** — profiles are online-only.
@@ -237,7 +241,9 @@ verification modules.
   clobbering `displayName`; an unapproved application yields no `scholar` block.
 - **Unit — components:** `tests/unit/profile-hero.test.tsx` covers the badge + degrees for an
   approved scholar, no badge otherwise, locale hidden when `isOwner=false` and shown when owner, the
-  owner-only empty-bio hint, and the stats cells (including their omission when a value is absent).
+  owner-only empty-bio hint, the deterministic initials avatar mark, and the stats cells (including
+  their omission when a value is absent). `tests/unit/member-avatar.test.ts` covers the avatar
+  derivation itself (determinism, spread across the curated set, initials).
 - **Integration — routes:** `tests/integration/auth-routes.test.ts` covers `PATCH
   /api/auth/profile` with `bio` and rejects a 281-character bio.
 - **Integration — pages:** `tests/integration/member-profile-pages.test.tsx` covers the owner page
@@ -279,6 +285,12 @@ verification modules.
 8. **The legacy `app/profile/page.tsx` is deleted.** The edge redirect to `/account/profile` remains.
 9. **No new HTTP endpoint and no new infrastructure.** One additive column, one extended PATCH body,
    and presentational components.
+10. **The avatar is a generated mark, not an upload and not bare initials.** `UserProfile`/
+   `PublicProfile` carry no image, so `identity/ui/member-avatar.ts` derives a stable mark from the
+   member's own `id`/`displayName`: the monogram over one of a curated set of brand-adjacent
+   gradients (FNV-1a hash → index). It is pure and framework-free, so `ProfileHero` and the account
+   chrome's `ScholarAvatar` render the same mark; there is no picker, no avatar column, no object
+   storage, and no migration.
 
 ## 14. Definition of Done (`§7.3`)
 

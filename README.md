@@ -34,7 +34,9 @@ Open `http://localhost:3000` and verify readiness at `http://localhost:3000/api/
 - `/scholars` & `/u/[id]` - verified Scholars & Experts directory and public researcher profiles
 - `/scholar-os/*` - verified Scholar OS workspace (`analytics`, `creator-studio`, `repository`, `revenue`, `wallet`, `permissions`)
 - `/admin-console/*` - unified Administrator Governance Console (11 screens including `users`, `scholars`, `content`, `upload`, `payments`, `analytics`, `communications`, `tasks`, `permissions`, `settings`)
-- `/community`, `/sessions`, `/library`, `/notifications`, `/profile`, `/settings`, `/scholar-verify`, `/auth` - member workflows
+- `/community` & `/categories` - view-open community browser (threads, topics, replies); posting, commenting, voting, and saving require sign-in
+- `/scholar-verify` - view-open Scholar-access request page; submitting an application requires sign-in
+- `/sessions`, `/library`, `/notifications`, `/profile`, `/settings`, `/auth` - member workflows
 - `/api/health` - runtime health endpoint
 
 ## Authentication Slice

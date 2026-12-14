@@ -15,11 +15,14 @@ import {
  */
 function fakePool(claimed: ClaimedOutboxEvent[], transitionRowCount = 1) {
   const queries: string[] = [];
+  const params: unknown[][] = [];
 
   return {
     queries,
-    query: async (sql: string): Promise<{ rows: unknown[]; rowCount: number }> => {
+    params,
+    query: async (sql: string, values: unknown[] = []): Promise<{ rows: unknown[]; rowCount: number }> => {
       queries.push(sql.trim());
+      params.push(values);
 
       if (sql.includes("WITH claimed AS")) {
         return { rows: claimed, rowCount: claimed.length };
@@ -147,5 +150,35 @@ describe("runOutboxRelayOnce", () => {
 
     const { counters } = renderMetrics();
     expect(counters).toContainEqual({ name: "outbox.stale_claims", labels: {}, value: 1 });
+  });
+
+  it("bounds the persisted last_error so a huge message cannot bloat the row", async () => {
+    // `outbox_events.last_error` is unbounded text; the relay must cap what it writes (audit F-4).
+    const handler = vi.fn(async () => {
+      throw new Error("x".repeat(50_000));
+    });
+    const { pool, summary } = await run([claimedEvent({ attempts: 8 })], { [TYPE]: handler }, {
+      maxAttempts: 8,
+    });
+
+    expect(summary).toEqual({ claimed: 1, published: 0, retried: 0, failed: 1 });
+
+    // The dead-letter write's third parameter is `lastError` (id, claimToken, lastError).
+    const deadLetterIndex = pool.queries.findIndex((sql) => sql.includes("status = 'failed'"));
+    const lastError = pool.params[deadLetterIndex]?.[2] as string;
+
+    expect(lastError.length).toBe(2_001);
+    expect(lastError.endsWith("…")).toBe(true);
+  });
+
+  it("leaves a short last_error intact", async () => {
+    const handler = vi.fn(async () => {
+      throw new Error("network");
+    });
+    const { pool } = await run([claimedEvent({ attempts: 2 })], { [TYPE]: handler });
+
+    // The reschedule write's fourth parameter is `lastError` (id, claimToken, availableAt, lastError).
+    const rescheduleIndex = pool.queries.findIndex((sql) => sql.includes("SET status = 'pending'"));
+    expect(pool.params[rescheduleIndex]?.[3]).toBe("network");
   });
 });

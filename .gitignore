@@ -17,6 +17,10 @@ coverage/
 .turbo/
 tsconfig.tsbuildinfo
 
+# Cloudflare Workers toolchain (vite-plugin miniflare persist state + `cf build` output; regenerated)
+.cloudflare/
+.wrangler/
+
 # Environment and secrets
 .env
 .env.*
@@ -84,5 +88,8 @@ reference/
 # Local design references (source mockups; not part of the shipped app)
 design-screens/
 STITCH_ADOPTION_REPORT.md
-testsprite_tests/tmp/
+testsprite_tests/
 testsprite_tests/tmp/config.json
+
+# Agent-local MCP server config (personal, not a shared project artifact)
+.mcp.json

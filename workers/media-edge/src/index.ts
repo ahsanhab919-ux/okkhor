@@ -23,12 +23,49 @@ import {
   verifyViewerCookie,
 } from "./media-token";
 
-interface Env {
-  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
-  MEDIA_BUCKET: R2Bucket;
-  /** Shared secret; the same value the HLS broker signs with (`MEDIA_CDN_TOKEN_SECRET`). */
-  MEDIA_CDN_TOKEN_SECRET: string;
+/**
+ * The private R2 object the edge reads. Structural — not the ambient `R2Bucket` from
+ * `@cloudflare/workers-types` — so this module also type-checks under the application's `tsconfig`,
+ * which deliberately excludes `workers/**` (`tsconfig.json`). That keeps the `fetch` handler
+ * directly unit-testable from `tests/` without leaking Cloudflare runtime globals into the app
+ * program.
+ */
+export interface MediaBucketObject {
+  body: ReadableStream | null;
+  size: number;
+  httpEtag: string;
+  httpMetadata?: { contentType?: string };
 }
+
+/** A single-range request, exactly as R2's `get` accepts it. */
+export type MediaBucketRange = { offset: number; length?: number } | { suffix: number };
+
+export interface MediaBucket {
+  get(key: string, options?: { range?: MediaBucketRange }): Promise<MediaBucketObject | null>;
+}
+
+/** The subset of the Workers Cache API (`caches.default`) the edge uses. */
+export interface MediaEdgeCache {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+/** The Worker execution context; only the member the edge uses. */
+export interface MediaEdgeContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+export interface MediaEdgeEnv {
+  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
+  MEDIA_BUCKET: MediaBucket;
+  /** Shared secret; the same value the HLS broker signs with (`MEDIA_CDN_TOKEN_SECRET`). Absent or
+   * blank means the edge is unconfigured and refuses every request (503). */
+  MEDIA_CDN_TOKEN_SECRET?: string;
+}
+
+/** The Workers runtime exposes the Cache API as a global; declared locally so this module
+ * type-checks with or without `@cloudflare/workers-types` in the program. */
+declare const caches: { default: MediaEdgeCache };
 
 const HARDENING_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
@@ -103,8 +140,8 @@ function parseRange(header: string | null): RangeSpec | undefined {
   return { offset, length: end - offset + 1 };
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+const worker = {
+  async fetch(request: Request, env: MediaEdgeEnv, ctx: MediaEdgeContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
@@ -150,19 +187,33 @@ export default {
       return deny(403, "Forbidden", request);
     }
 
-    // Cache key is the path only (token stripped), so every viewer of a segment shares one copy.
+    // The shared edge copy holds the whole object and is keyed on the path only (token stripped), so
+    // every viewer of a segment shares one copy. A ranged read is served from R2 instead — the Cache
+    // API cannot slice a stored body, so serving the full cached object to a `Range` request would
+    // answer 200 where the client asked for a 206.
+    const range = parseRange(request.headers.get("Range"));
     const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: "GET" });
     const cache = caches.default;
 
-    const cached = await cache.match(cacheKey);
-    if (cached !== undefined) {
-      return new Response(cached.body, {
-        status: cached.status,
-        headers: { ...Object.fromEntries(cached.headers), ...corsHeaders(request) },
-      });
+    if (range === undefined) {
+      const cached = await cache.match(cacheKey);
+      if (cached !== undefined) {
+        // The cached copy is shared across viewers and origins, so CORS is recomputed for this request
+        // rather than inherited: a stored `Access-Control-Allow-Origin` for one origin must not leak to
+        // a request from another.
+        const headers = new Headers(cached.headers);
+        for (const name of [...headers.keys()]) {
+          if (name.startsWith("access-control-") || name === "vary") {
+            headers.delete(name);
+          }
+        }
+        for (const [name, value] of Object.entries(corsHeaders(request))) {
+          headers.set(name, value);
+        }
+        return new Response(cached.body, { status: cached.status, headers });
+      }
     }
 
-    const range = parseRange(request.headers.get("Range"));
     const object = await env.MEDIA_BUCKET.get(rawKey, range === undefined ? undefined : { range });
 
     if (object === null) {
@@ -206,3 +257,11 @@ export default {
     return response;
   },
 };
+
+/**
+ * The edge request handler, exported by name so `tests/` can drive it directly with a fake bucket,
+ * a fake `caches.default`, and a `waitUntil` spy — no Cloudflare runtime required.
+ */
+export const handleRequest = worker.fetch;
+
+export default worker;

@@ -91,11 +91,15 @@ Acceptance criteria:
 - the live Analytics types in `scholar-os/types.ts` (`ScholarOsAnalyticsRangeMetrics`,
   `ScholarOsAnalyticsCohort`, and the `ranges`/`cohorts` fields on `ScholarOsAnalyticsLiveMetrics`)
 
+**Shipped since this slice (the follow-up the rail was reserved for):**
+
+- **a continue-watching rail.** `listResumable` and `listResumableWatchProgress` are now rendered on
+  the signed-in learner desk (`app/(site)/[locale]/home`): each unfinished episode is hydrated to its
+  linked research item and shown as a card that deep-links to `/archive/{researchItemId}`, where the
+  title page's account resume is the shipped playback surface.
+
 **Explicitly out of scope (honest omissions, `ADR-001`):**
 
-- **a continue-watching rail.** `listResumable` and `listResumableWatchProgress` are built and tested,
-  but no consumer page renders the rail yet — the account resume on the title page is the shipped
-  surface.
 - **paid membership / entitlements.** `memberships` and `membership_payments` exist; no checkout or
   entitlement is wired (`episodes-slice.md` §13 decision 5 still holds for that half).
 - **distinct-event funnel and vitality sources.** The completion funnel and the platform-vitality
@@ -283,5 +287,5 @@ Analytics shells).
 7. Add the unit and integration tests.
 8. Update this note, the two predecessor notes, and the architecture index; run the gate, then ship.
 
-**Next:** a continue-watching rail over `listResumable`, and the paid-membership slice that
-`episodes-slice.md` §13 decision 5 still leaves open.
+**Next:** the paid-membership slice that `episodes-slice.md` §13 decision 5 still leaves open. The
+continue-watching rail over `listResumable` now ships on `/home`.
