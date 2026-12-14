@@ -297,14 +297,17 @@ describe("auth routes", () => {
     );
 
     expect(registerResponse.status).toBe(200);
+    const accessCookie = String(registerResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
     const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
 
     const sessionRequest = new NextRequest("http://localhost/api/auth/session");
-    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, String(registerResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value));
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, accessCookie);
     const sessionPayload = (await (await session(sessionRequest)).json()) as { user: { email: string } };
     expect(sessionPayload.user.email).toBe(MEMBER_EMAIL);
 
-    // Sign-in succeeds with a different case variation of the registered address.
+    // Sign-up is born proven (Netflix-shaped: no confirmation code interrupts account creation), so
+    // the new credential is usable immediately and the case-variant sign-in reaches `authenticated`
+    // with no email-verification step in between (2b §6.5 now waits for an *email change*).
     const loginResponse = await login(
       withCookie(
         jsonRequest("http://localhost/api/auth/login", {

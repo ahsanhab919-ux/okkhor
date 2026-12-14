@@ -1,5 +1,8 @@
 // src/modules/gateway/filters/auth-gate-filter.ts
-import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import {
+  ACCESS_TOKEN_COOKIE,
+  OWNER_ACCESS_TOKEN_COOKIE,
+} from "@/src/modules/identity/domain/auth-config";
 import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
 import type { AccessClaims, AccountKind } from "@/src/modules/identity/domain/auth-types";
 import { LOCALE_COOKIE } from "@/src/modules/platform/domain/locale";
@@ -11,15 +14,18 @@ import type { EdgeFilter } from "../domain/edge-filter";
  * The sections behind the access-token → email-verified → audience gates (SP4 §6.1, D-9). Moved
  * verbatim from middleware.ts (L19–36); `/owner` joins the list with the owner console — it was never
  * a member path (spec §4.2, §4.5).
+ *
+ * Two *reading* surfaces are deliberately absent. `/community` (with `/categories`) is view-open so an
+ * anonymous visitor can browse discussions. `/scholar-verify` is view-open so a guest can read the
+ * request-access page and its sign-in gate card. The write actions on both stay gated independently at
+ * the API edge — `resolveCommunityActor` and `resolveVerificationActor` each reject a missing session
+ * (401) — so only posting, commenting, voting, saving, and submitting an application require a login.
  */
 const PROTECTED_PATH_PREFIXES = [
   "/home",
   "/inbox",
   "/search",
-  "/community",
   "/sessions",
-  "/categories",
-  "/scholar-verify",
   "/studio",
   "/admin",
   "/admin-console",
@@ -197,7 +203,18 @@ export const authGateFilter: EdgeFilter = {
   order: 30,
   match: (ctx) => isProtectedPath(ctx.pathname),
   async run(ctx) {
-    const accessToken = readCookie(ctx.headers.get("cookie"), ACCESS_TOKEN_COOKIE);
+    const path = stripLocale(ctx.pathname);
+    const required = requiredAudience(path);
+
+    // The owner session writes a distinct cookie class from members and admins (spec §4.3, §4.5), so an
+    // owner-only path reads the owner cookie first and every other protected path the member/admin one.
+    // Each falls back to the other class, and the verified token still carries its own `aud`, so
+    // `admits` stays the final authority: a member token on an owner path, or an owner token on a member
+    // path, is bounced to that session's own home rather than looping back through `/auth`.
+    const cookieHeader = ctx.headers.get("cookie");
+    const ownerToken = readCookie(cookieHeader, OWNER_ACCESS_TOKEN_COOKIE);
+    const memberToken = readCookie(cookieHeader, ACCESS_TOKEN_COOKIE);
+    const accessToken = required.ownerOnly === true ? (ownerToken ?? memberToken) : (memberToken ?? ownerToken);
 
     if (!accessToken) {
       return redirectToAuth(ctx);
@@ -217,9 +234,7 @@ export const authGateFilter: EdgeFilter = {
       // stamped at mint and cannot change during a token's life. A *scope* can be revoked inside the
       // access-token TTL, so the edge deliberately does not consult it — the server-side scope checks
       // stay authoritative (ADR-011).
-      const path = stripLocale(ctx.pathname);
-
-      if (!admits(claims, requiredAudience(path))) {
+      if (!admits(claims, required)) {
         return redirectHome(ctx, homeFor(claims, ctx.pathname));
       }
 

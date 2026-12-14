@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { ACCESS_TOKEN_COOKIE, OWNER_ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { signAccessToken } from "@/src/modules/identity/domain/auth-jwt";
 import type { AccountKind, UserProfile } from "@/src/modules/identity/domain/auth-types";
 import type { EdgeContext } from "@/src/modules/gateway/domain/edge-context";
@@ -61,6 +61,24 @@ async function signedIn(
   });
 }
 
+/**
+ * A signed-in owner request: the owner session writes a distinct cookie class (spec §4.3,
+ * `okkhor_owner_access`), never the member/admin `okkhor_access`. The gate must honour it, or an
+ * owner is seen as signed-out at `/owner` and bounced to the member sign-in.
+ */
+async function signedInViaOwnerCookie(
+  pathname: string,
+  user: UserProfile,
+  audience: AccountKind,
+  scopes: string[] = [],
+): Promise<EdgeContext> {
+  const token = await signAccessToken(user, "session-1", audience, scopes);
+
+  return makeContext(pathname, {
+    headers: new Map([["cookie", `${OWNER_ACCESS_TOKEN_COOKIE}=${token}`]]),
+  });
+}
+
 /** Where the gate sent the request, or `undefined` when it let it through. */
 async function destinationOf(ctx: EdgeContext): Promise<string | undefined> {
   const outcome = await authGateFilter.run(ctx);
@@ -79,15 +97,33 @@ describe("authGateFilter", () => {
   });
 
   it("preserves a locale-prefixed path's locale in the okkhor_locale cookie (Q3)", async () => {
-    const outcome = await authGateFilter.run(makeContext("/bn/community"));
+    const outcome = await authGateFilter.run(makeContext("/bn/search"));
 
     expect(outcome).toMatchObject({
       kind: "respond",
       response: {
-        redirectTo: "https://okkhor.io/auth?next=%2Fbn%2Fcommunity",
+        redirectTo: "https://okkhor.io/auth?next=%2Fbn%2Fsearch",
         headers: { "Set-Cookie": expect.stringContaining("okkhor_locale=bn") },
       },
     });
+  });
+
+  it("leaves the community, category, and scholar-verify surfaces open to an anonymous reader", () => {
+    // Reading is view-open; the edge `match` is what decides whether the gate applies at all. Writes
+    // stay gated independently at the API edge — `resolveCommunityActor` (post/comment/vote/save) and
+    // `resolveVerificationActor` (submit an application) each reject a missing session (401).
+    for (const pathname of [
+      "/en/community",
+      "/community/t1",
+      "/bn/categories/History%20of%20Science",
+      "/en/scholar-verify",
+      "/scholar-verify",
+    ]) {
+      expect(authGateFilter.match(makeContext(pathname))).toBe(false);
+    }
+
+    // A genuinely protected path still matches, so the gate has not been widened.
+    expect(authGateFilter.match(makeContext("/en/home"))).toBe(true);
   });
 
   it("leaves the visitor's language choice untouched for an unprefixed path", async () => {
@@ -134,6 +170,30 @@ describe("authGateFilter", () => {
       await expect(
         authGateFilter.run(await signedIn("/admin-console", owner(), "staff")),
       ).resolves.toBeUndefined();
+    });
+
+    it("admits the owner to /owner when the session sits in the owner cookie class (spec §4.3)", async () => {
+      await expect(
+        authGateFilter.run(await signedInViaOwnerCookie("/owner", owner(), "staff")),
+      ).resolves.toBeUndefined();
+    });
+
+    it("admits the owner to the console from the owner cookie class too", async () => {
+      await expect(
+        authGateFilter.run(await signedInViaOwnerCookie("/admin-console", owner(), "staff")),
+      ).resolves.toBeUndefined();
+    });
+
+    it("sends an owner whose session is the owner cookie class off a member route to /owner", async () => {
+      expect(await destinationOf(await signedInViaOwnerCookie("/home", owner(), "staff"))).toBe(
+        "https://okkhor.io/owner",
+      );
+    });
+
+    it("does not widen access: a member cookie presented at /owner still goes to /home", async () => {
+      expect(await destinationOf(await signedInViaOwnerCookie("/owner", member(), "member"))).toBe(
+        "https://okkhor.io/home",
+      );
     });
 
     it("sends a member session at the console to /home", async () => {

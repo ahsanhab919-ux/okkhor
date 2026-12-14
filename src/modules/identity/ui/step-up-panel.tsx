@@ -76,9 +76,15 @@ export function StepUpPanel({
     setSubmitting(true);
 
     try {
-      await confirmLoginStepUp(code.trim());
+      const result = await confirmLoginStepUp(code.trim());
       markSignInSting();
-      router.replace(nextPath);
+      // A confirmed device with no active plan is sent to the plan chooser, exactly like the
+      // credential screen — the returning member meets the same first decision on either path.
+      router.replace(
+        result.nextAction === "choose_plan"
+          ? `/account/plan?next=${encodeURIComponent(nextPath)}`
+          : nextPath,
+      );
       router.refresh();
     } catch (error) {
       setStatusTone("error");

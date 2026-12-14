@@ -20,6 +20,7 @@ import {
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as confirmStepUp } from "@/app/api/auth/login/step-up/route";
 import { POST as requestStepUp } from "@/app/api/auth/login/step-up/request/route";
+import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
 import { POST as register } from "@/app/api/auth/register/route";
 
 const MEMBER_EMAIL = "member@example.com";
@@ -28,6 +29,20 @@ const MEMBER_PASSWORD = "Okkhor2026";
 function jsonRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
   const request = new NextRequest(url, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  for (const [name, value] of Object.entries(cookies)) {
+    request.cookies.set(name, value);
+  }
+
+  return request;
+}
+
+function patchRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
+  const request = new NextRequest(url, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -63,6 +78,21 @@ function codeFromNotification() {
   return /(\d{6})/.exec(getLastNotificationMessageForTesting()?.body ?? "")?.[1] ?? "";
 }
 
+/**
+ * A verified member. `provisionUser` stamps the address proven at creation — the same state
+ * self-service registration now reaches (Netflix-shaped sign-up asks for no confirmation code) — so
+ * a step-up subject needs no separate verification step.
+ */
+async function provisionMember() {
+  await provisionUser({
+    email: MEMBER_EMAIL,
+    displayName: "Ahsan Habib",
+    password: MEMBER_PASSWORD,
+    locale: "bn-BD",
+    roles: ["learner"],
+  });
+}
+
 describe("login step-up routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -75,8 +105,33 @@ describe("login step-up routes", () => {
     vi.unstubAllEnvs();
   });
 
+  it("routes a member with an unproven address to the email-verification branch", async () => {
+    const registered = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const accessCookie = String(cookieValue(registered, ACCESS_TOKEN_COOKIE));
+
+    // Sign-up is born proven, so the address is *changed* to reach the gate (2b §6.5).
+    await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { email: "moved@example.com" }, {
+        [ACCESS_TOKEN_COOKIE]: accessCookie,
+      }),
+    );
+
+    const response = await login(
+      jsonRequest("http://localhost/api/auth/login", { email: "moved@example.com", password: MEMBER_PASSWORD }),
+    );
+    const payload = (await response.json()) as { status: string };
+
+    expect(response.status).toBe(200);
+    expect(payload.status).toBe("email_unverified");
+    // The session is minted so the verification screen and its resend endpoint have an actor, but no
+    // device-step-up handle is issued: the wall is the address, not the device (2b §6.5).
+    expect(cookieValue(response, ACCESS_TOKEN_COOKIE)).toBeTruthy();
+    expect(cookieValue(response, REFRESH_TOKEN_COOKIE)).toBeTruthy();
+    expect(cookieValue(response, STEPUP_TOKEN_COOKIE)).toBeFalsy();
+  });
+
   it("steps up an unknown device, then trusts that device on the next sign-in", async () => {
-    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    await provisionMember();
 
     const loginResponse = await login(
       jsonRequest("http://localhost/api/auth/login", loginBody()),
@@ -123,7 +178,7 @@ describe("login step-up routes", () => {
   });
 
   it("resends a fresh code through the step-up request endpoint", async () => {
-    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    await provisionMember();
     const loginResponse = await login(
       jsonRequest("http://localhost/api/auth/login", loginBody()),
     );
@@ -171,7 +226,7 @@ describe("login step-up routes", () => {
   });
 
   it("rejects a wrong code and burns the handle after five failed confirms", async () => {
-    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    await provisionMember();
     const loginResponse = await login(
       jsonRequest("http://localhost/api/auth/login", loginBody()),
     );

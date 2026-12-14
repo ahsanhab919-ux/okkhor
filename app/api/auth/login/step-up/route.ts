@@ -18,7 +18,7 @@ import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE, STEPUP_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
-import { resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
+import { resolveDeviceLimitForUser, hasActiveAccess } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
 
@@ -56,12 +56,14 @@ export async function POST(request: NextRequest) {
             lastIp: getClientIdentifier(request),
           },
           resolveDeviceLimit: resolveDeviceLimitForUser,
+          resolveHasActivePlan: hasActiveAccess,
         },
       );
 
       const response = authJson({
         status: "authenticated",
         user: result.user,
+        nextAction: result.nextAction,
         tokenMeta: {
           accessExpiresAt: result.tokens.accessExpiresAt,
           refreshExpiresAt: result.tokens.refreshExpiresAt,

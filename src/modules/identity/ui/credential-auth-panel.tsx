@@ -10,14 +10,17 @@ import {
   getUserInitials,
   login,
   logoutSession,
+  requestEmailVerification,
   type SessionPayload,
 } from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { PASSWORD_RESET_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
-type CredentialMode = "login" | "register" | "reset";
+type CredentialMode = "login" | "signup" | "reset" | "unverified";
 type ResetStep = "identify" | "verify" | "renew" | "done";
+/** The sign-up funnel's stages: Netflix's reassurance interstitial → the plan grid → the account form. */
+type SignupStage = "reassure" | "planGrid" | "account";
 
 type ApiErrorShape = {
   error?: {
@@ -25,15 +28,56 @@ type ApiErrorShape = {
   };
 };
 
-const INPUT_CLASSES =
-  "w-full px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/35 text-sm text-on-surface focus:outline-none focus:border-primary";
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
+  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
-  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50";
-const TAB_CLASSES = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors";
+  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+/**
+ * The funnel's input treatment: the label rests inside the field and floats to its top edge on
+ * focus or once the field holds a value, so a filled field never loses its label — the pattern
+ * Netflix uses across sign-in and sign-up. The label stays a real `<label htmlFor>`, so every
+ * control keeps its accessible name and tests keep resolving it by label text.
+ */
+const FLOATING_INPUT_CLASSES =
+  "peer w-full rounded-xl bg-surface-container-low border border-outline-variant/35 px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/35";
+const FLOATING_LABEL_CLASSES =
+  "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary";
+
+/** One labelled input on the credential screens; its label floats rather than sitting as a placeholder. */
+function FloatingField({
+  id,
+  label,
+  ...inputProps
+}: { id: string; label: string } & Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "className" | "id" | "name" | "placeholder"
+>) {
+  return (
+    <div className="relative">
+      <input {...inputProps} className={FLOATING_INPUT_CLASSES} id={id} name={id} placeholder=" " />
+      <label className={FLOATING_LABEL_CLASSES} htmlFor={id}>
+        {label}
+      </label>
+    </div>
+  );
+}
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_POLICY = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+/**
+ * The plan-grid header bands. Netflix paints each column's header with one radial gradient that
+ * shares a single muted purple base, so the row reads as a blue → violet → red family rather than
+ * three separate, saturated colours. These are Netflix's exact stops; `mobile` takes the blue head,
+ * `premium` the red, and `standard` the violet between them.
+ */
+const TIER_GRADIENT: Record<"mobile" | "standard" | "premium", string> = {
+  mobile:
+    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(33, 114, 227) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
+  standard:
+    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(176, 56, 220) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
+  premium:
+    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(229, 9, 20) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
+};
 
 type PasswordStrength = "weak" | "fair" | "strong" | "";
 
@@ -67,21 +111,35 @@ function passwordStrength(password: string): PasswordStrength {
   return score === 2 ? "fair" : "strong";
 }
 
+/**
+ * One plan the sign-up funnel offers. Names, prices, and limit rows arrive pre-resolved
+ * (`ADR-002`), so this island never reaches into the membership catalog or its policy objects.
+ */
+export type SignupPlanOption = {
+  tier: "mobile" | "standard" | "premium";
+  name: string;
+  /** The monthly plan code this card buys; the term is changeable later on the plan page. */
+  code: string;
+  /** The pre-formatted monthly price, e.g. `"৳549 / Monthly"`. */
+  price: string;
+  /** The comparison rows — same set, same order, on every card, exactly as the plan page lists them. */
+  rows: { label: string; value: string }[];
+};
+
 /** The localized copy the credential island needs, resolved server-side (`ADR-002`). */
 export type CredentialAuthPanelLabels = {
   heading: string;
   lead: string;
+  signUpTitle: string;
   forgotPassword: string;
+  getHelp: string;
   orContinueWith: string;
-  federatedUnavailable: string;
-  federatedSoon: string;
+  useSignInCode: string;
+  codeLead: string;
   newToArchive: string;
   createAccount: string;
+  haveAccount: string;
   requestFailed: string;
-  tabAria: string;
-  tabLogin: string;
-  tabRegister: string;
-  tabReset: string;
   statusInitial: string;
   sessionRestored: string;
   sessionFound: string;
@@ -100,6 +158,44 @@ export type CredentialAuthPanelLabels = {
   loginContinue: string;
   creatingAccount: string;
   registerContinue: string;
+  /** Shown in the register sub-view, before the remaining fields are revealed. */
+  emailStepHint: string;
+  /**
+   * The sign-up funnel. Netflix puts the plan chooser *before* the account form, so a new member
+   * meets `Step 1` (plan), `Step 2` (account), and pays on `Step 3` (the plan page).
+   */
+  signup: {
+    /** Contains `{current}` and `{total}`. */
+    step: string;
+    /** The reassurance interstitial's heading. */
+    planTitle: string;
+    /** The comparison grid's heading. */
+    planGridTitle: string;
+    /** The single advancing CTA on both plan screens. */
+    next: string;
+    /** Returns from the grid to the interstitial, and from the account step to the grid. */
+    back: string;
+    /** Names the plan the member is about to buy, on the account step. */
+    selectedPlan: string;
+    /** Returns from the account step to the grid. */
+    changePlan: string;
+    /** The reassurance bullets on the interstitial, reused from the plan page's copy. */
+    reassure: string[];
+    /** The ribbon on the recommended column. */
+    mostPopular: string;
+  };
+  /**
+   * The branch a returning member meets when their password is right but their address is still
+   * unproven: two ways out — prove the address, or set a new password.
+   */
+  unverified: {
+    title: string;
+    /** Contains `{email}`. */
+    lead: string;
+    verify: string;
+    createPassword: string;
+    back: string;
+  };
   reset: {
     title: string;
     step1Lead: string;
@@ -155,21 +251,58 @@ async function postJson(url: string, body: unknown, fallbackMessage: string) {
 
 const FIELD_ERROR_CLASSES = "text-[11px] leading-relaxed text-error";
 
+type StatusTone = "neutral" | "success" | "error";
+
 /**
- * The form column of the ported `okhor-new` sign-in card (`lg:col-span-7 p-8 sm:p-10`) with the
- * app's real credential authentication underneath: login, registration, and a production-grade
- * three-screen password-reset wizard (email → code → new password → done). The wizard shows one
- * decision per screen, keeps account-enumeration-safe copy, never echoes a reset-token preview, and
- * never pre-fills the new password into the sign-in form.
+ * The one region every message funnels through, so a failure never appears as a stray line of red
+ * text: neutral hints, success confirmations, and errors all share one shape and icon. `role="alert"`
+ * is reserved for failures so a screen reader only interrupts for something that went wrong.
+ */
+function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
+  if (!message) {
+    return null;
+  }
+
+  const toneClasses =
+    tone === "error"
+      ? "border-error/40 bg-error/5 text-error"
+      : tone === "success"
+        ? "border-primary/40 bg-primary/5 text-primary"
+        : "border-outline-variant/35 bg-surface-container-low text-on-surface-variant";
+  const icon = tone === "error" ? "error" : tone === "success" ? "check_circle" : "info";
+
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${toneClasses}`}
+      role={tone === "error" ? "alert" : "status"}
+    >
+      <span aria-hidden className="material-symbols-outlined text-base leading-none">
+        {icon}
+      </span>
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/**
+ * The Netflix-shaped sign-in card with the app's real credential authentication underneath: one
+ * card, no tab strip — email and password on one screen, a "Get Help" disclosure holding the
+ * recovery paths ("Forgot password?" and the app's real emailed-code flow), and a "New to Okkhor?
+ * Sign up" footer. Register and the three-screen password-reset wizard (email → code → new password
+ * → done) are their own linked sub-views. The wizard keeps account-enumeration-safe copy, never
+ * echoes a reset-token preview, and never pre-fills the new password into the sign-in form.
  */
 export function CredentialAuthPanel({
   initialPhoneNumber,
   panelId,
   labels,
+  plans,
 }: {
   initialPhoneNumber?: string;
   panelId?: string;
   labels: CredentialAuthPanelLabels;
+  /** The plan columns the sign-up funnel compares, resolved server-side (`ADR-002`). */
+  plans: SignupPlanOption[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -182,10 +315,16 @@ export function CredentialAuthPanel({
   const [displayName, setDisplayName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
-  const [statusMessage, setStatusMessage] = useState(labels.statusInitial);
-  const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [loading, setLoading] = useState(false);
   const [activeSession, setActiveSession] = useState<SessionPayload | null>(null);
+  // Netflix-style "Get Help" disclosure: the recovery paths stay collapsed behind one quiet toggle.
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  // Sign-up funnel: the plan chooser is `Step 1`, the account form `Step 2`, and payment `Step 3`.
+  const [signupStage, setSignupStage] = useState<SignupStage>("reassure");
+  const [selectedPlanCode, setSelectedPlanCode] = useState("");
 
   // Reset wizard.
   const [resetStep, setResetStep] = useState<ResetStep>("identify");
@@ -198,11 +337,28 @@ export function CredentialAuthPanel({
 
   function setMode(mode: CredentialMode) {
     setModeRaw(mode);
+    setSignupStage("reassure");
     setResetStep("identify");
     setEmailError("");
     setStatusTone("neutral");
-    setStatusMessage(mode === "reset" ? labels.reset.step1Lead : labels.statusInitial);
+    // The reset wizard's first screen carries its own lead copy, and the sign-in screen carries none
+    // (Netflix shows no standing status line), so the shared region only reports a real event.
+    setStatusMessage("");
   }
+
+  // The recommended column is pre-selected the way Netflix pre-selects its "Most Popular" plan, so a
+  // new member can advance without first hunting for the choice; they can still change it on the grid.
+  const defaultPlanCode = useMemo(() => {
+    const recommended = plans.find((plan) => plan.tier === "premium");
+    return recommended?.code ?? plans[0]?.code ?? "";
+  }, [plans]);
+  const selectedPlan = plans.find((plan) => plan.code === selectedPlanCode) ?? null;
+
+  useEffect(() => {
+    if (mode === "signup" && !selectedPlanCode) {
+      setSelectedPlanCode(defaultPlanCode);
+    }
+  }, [mode, selectedPlanCode, defaultPlanCode]);
 
   useEffect(() => {
     if (initialPhoneNumber) {
@@ -286,6 +442,24 @@ export function CredentialAuthPanel({
         return;
       }
 
+      if (result.status === "email_unverified") {
+        // The password is right but the address is unproven (2b §6.5). Instead of sending the
+        // member to a destination their session cannot open, the card offers the two ways out.
+        setMode("unverified");
+        return;
+      }
+
+      if (result.nextAction === "choose_plan") {
+        // Signed in, but no active plan: the member meets the plan chooser first, carrying their
+        // intended destination so a successful checkout returns them to it.
+        setStatusTone("success");
+        setStatusMessage(labels.loginSuccess);
+        markSignInSting();
+        router.replace(`/account/plan?next=${encodeURIComponent(nextPath)}`);
+        router.refresh();
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage(labels.loginSuccess);
       markSignInSting();
@@ -299,7 +473,31 @@ export function CredentialAuthPanel({
     }
   }
 
+  /**
+   * The unproven-address branch's primary action: re-send the confirmation code to the address on
+   * file. The session minted during the sign-in attempt is the actor, so `/api/auth/verify-email`
+   * resolves it with the unverified allowance (2b §6.5).
+   */
+  async function handleResendVerification() {
+    setLoading(true);
+
+    try {
+      await requestEmailVerification();
+      setStatusTone("success");
+      setStatusMessage(labels.reset.resent);
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : labels.requestFailed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleRegister() {
+    if (!PASSWORD_POLICY.test(password)) {
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -318,7 +516,10 @@ export function CredentialAuthPanel({
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
       markSignInSting();
-      router.replace(`/auth/verify?next=${encodeURIComponent(nextPath)}`);
+      // The account is born with the address already proven (registration stamps `emailVerifiedAt`),
+      // so there is no code to enter. A new member has no plan, so they continue to `Step 3` — the
+      // plan page's payment step — exactly where a no-plan returning member lands.
+      router.replace(`/account/plan?next=${encodeURIComponent(nextPath)}`);
       router.refresh();
     } catch (error) {
       setStatusTone("error");
@@ -411,18 +612,10 @@ export function CredentialAuthPanel({
     setMode("login");
   }
 
-  const statusToneClass =
-    statusTone === "error"
-      ? "text-error"
-      : statusTone === "success"
-        ? "text-primary"
-        : "text-on-surface-variant";
-
-  const tabs: { value: CredentialMode; label: string }[] = [
-    { value: "login", label: labels.tabLogin },
-    { value: "register", label: labels.tabRegister },
-    { value: "reset", label: labels.tabReset },
-  ];
+  // Email-first progressive disclosure (Netflix sign-up): in the register sub-view the remaining
+  // fields stay hidden until the identifier looks like an address, so the form shows one decision at
+  // a time. The sign-in view keeps both fields in view, exactly like Netflix.
+  const emailLooksValid = EMAIL_PATTERN.test(email.trim());
 
   const strength = passwordStrength(newPassword);
   const strengthLabel =
@@ -440,46 +633,605 @@ export function CredentialAuthPanel({
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
   const canSubmitRenew = passwordValid && passwordsMatch;
 
-  return (
-    <section className="lg:col-span-7 p-8 sm:p-10 space-y-6" id={panelId}>
-      <div>
-        <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-on-surface">
-          {labels.heading}
-        </h1>
-        <p className="text-xs text-on-surface-variant mt-1">{labels.lead}</p>
-      </div>
+  // The register form hardens the new password the same way the reset wizard does.
+  const registerStrength = passwordStrength(password);
+  const registerStrengthLabel =
+    registerStrength === "weak"
+      ? labels.reset.strengthWeak
+      : registerStrength === "fair"
+        ? labels.reset.strengthFair
+        : registerStrength === "strong"
+          ? labels.reset.strengthStrong
+          : "";
+  const registerStrengthWidth =
+    registerStrength === "weak" ? "33%" : registerStrength === "fair" ? "66%" : "100%";
+  const registerStrengthColor =
+    registerStrength === "weak" ? "bg-error" : registerStrength === "fair" ? "bg-primary/60" : "bg-primary";
+  const registerPasswordValid = PASSWORD_POLICY.test(password);
 
-      <div
-        className="inline-flex gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant/35"
-        role="tablist"
-        aria-label={labels.tabAria}
-      >
-        {tabs.map((tab) => (
+  /** Netflix's `Step X of Y` marker: the plan chooser (both its screens) is 1, the account form 2. */
+  const signupStepLabel = (current: number) =>
+    labels.signup.step.replace("{current}", String(current)).replace("{total}", "3");
+
+  if (mode === "reset") {
+    return (
+      <section className="space-y-6" id={panelId}>
+        {resetStep !== "done" ? <StatusAlert message={statusMessage} tone={statusTone} /> : null}
+
+        {resetStep === "identify" ? (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleResetIdentify();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.reset.title}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step1Lead}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="email"
+                id="reset-email"
+                label={labels.fieldEmail}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                value={email}
+              />
+              {emailError ? (
+                <p className={FIELD_ERROR_CLASSES} role="alert">
+                  {emailError}
+                </p>
+              ) : null}
+            </div>
+
+            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+              {loading ? labels.reset.sending : labels.reset.sendCode}
+            </button>
+
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={backToSignIn}
+                type="button"
+              >
+                {labels.reset.doneCta}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {resetStep === "verify" ? (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleResetVerify();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.reset.step2Title}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step2Lead}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="reset-code">
+                {labels.reset.fieldCode}
+              </label>
+              <CodeInput
+                ariaLabel={labels.reset.fieldCode}
+                autoFocus
+                disabled={loading}
+                id="reset-code"
+                onChange={setResetCode}
+                value={resetCode}
+              />
+            </div>
+
+            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading || resetCode.length !== 6} type="submit">
+              {labels.continue}
+            </button>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                className="font-semibold text-primary hover:underline disabled:opacity-50"
+                disabled={loading || secondsLeft > 0}
+                onClick={() => void requestResetCode(true)}
+                type="button"
+              >
+                {secondsLeft > 0
+                  ? labels.reset.resendIn.replace("{seconds}", String(secondsLeft))
+                  : labels.reset.resend}
+              </button>
+              <button
+                className="font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => {
+                  setResetStep("identify");
+                  setStatusTone("neutral");
+                  setStatusMessage("");
+                }}
+                type="button"
+              >
+                {labels.reset.changeEmail}
+              </button>
+            </div>
+
+            <button
+              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+              onClick={() => setResetStep("identify")}
+              type="button"
+            >
+              {labels.reset.back}
+            </button>
+          </form>
+        ) : null}
+
+        {resetStep === "renew" ? (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleResetConfirm();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.reset.step3Title}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step3Lead}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="new-password"
+                id="new-password"
+                label={labels.reset.fieldNewPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                type={showPassword ? "text" : "password"}
+                value={newPassword}
+              />
+              {newPassword ? (
+                <div className="space-y-1">
+                  <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${strengthColor}`}
+                      style={{ width: strengthWidth }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-on-surface-variant">{strengthLabel}</p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
+              )}
+              {newPassword && !passwordValid ? (
+                <p className={FIELD_ERROR_CLASSES} role="alert">
+                  {labels.reset.strengthHint}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <FloatingField
+                    autoComplete="new-password"
+                    id="confirm-password"
+                    label={labels.reset.fieldConfirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    type={showPassword ? "text" : "password"}
+                    value={confirmPassword}
+                  />
+                </div>
+                <button
+                  className="shrink-0 px-3 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors"
+                  onClick={() => setShowPassword((value) => !value)}
+                  type="button"
+                >
+                  {showPassword ? labels.reset.hide : labels.reset.show}
+                </button>
+              </div>
+              {confirmPassword && !passwordsMatch ? (
+                <p className={FIELD_ERROR_CLASSES} role="alert">
+                  {labels.reset.mismatch}
+                </p>
+              ) : null}
+            </div>
+
+            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading || !canSubmitRenew} type="submit">
+              {loading ? labels.reset.updating : labels.reset.submit}
+            </button>
+
+            <button
+              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+              onClick={() => setResetStep("verify")}
+              type="button"
+            >
+              {labels.reset.back}
+            </button>
+          </form>
+        ) : null}
+
+        {resetStep === "done" ? (
+          <div className="space-y-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <span className="material-symbols-outlined">check</span>
+            </div>
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.reset.doneTitle}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.reset.doneLead}</p>
+            </div>
+            <button className={PRIMARY_BUTTON_CLASSES} onClick={backToSignIn} type="button">
+              {labels.reset.doneCta}
+            </button>
+          </div>
+        ) : null}
+      </section>
+    );
+  }
+
+  if (mode === "unverified") {
+    // The password checked out but the address is still unproven (2b §6.5): the card names what was
+    // sent and offers the two ways out — resend the confirmation, or set a new password instead.
+    return (
+      <section className="space-y-6" id={panelId}>
+        <div className="space-y-2">
+          <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+            {labels.unverified.title}
+          </h1>
+          <p className="text-sm text-on-surface-variant">
+            {labels.unverified.lead.replace("{email}", email)}
+          </p>
+        </div>
+
+        <StatusAlert message={statusMessage} tone={statusTone} />
+
+        <div className="space-y-3">
           <button
-            key={tab.value}
-            aria-selected={mode === tab.value}
-            className={`${TAB_CLASSES}${
-              mode === tab.value
-                ? " bg-surface-container-high text-on-surface"
-                : " text-on-surface-variant hover:text-on-surface"
-            }`}
-            onClick={() => setMode(tab.value)}
-            role="tab"
+            className={PRIMARY_BUTTON_CLASSES}
+            disabled={loading}
+            onClick={() => void handleResendVerification()}
             type="button"
           >
-            {tab.label}
+            {loading ? labels.reset.sending : labels.unverified.verify}
           </button>
-        ))}
+
+          <button
+            className={SECONDARY_BUTTON_CLASSES}
+            onClick={() => setMode("reset")}
+            type="button"
+          >
+            {labels.unverified.createPassword}
+          </button>
+
+          <div className="text-center">
+            <button
+              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+              onClick={() => setMode("login")}
+              type="button"
+            >
+              {labels.unverified.back}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (mode === "signup") {
+    // `Step 1` — the reassurance interstitial: the same promises the plan page leads with, and one
+    // `Next` to the grid, exactly the way Netflix opens sign-up on "Choose your plan".
+    if (signupStage === "reassure") {
+      return (
+        <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
+          {/* Netflix opens sign-up under a circled check — the reassurance that precedes the plan
+              ask — with the step marker and the heading beneath it. */}
+          <span
+            aria-hidden
+            className="material-symbols-outlined block text-[2.5rem] leading-none text-primary"
+          >
+            check_circle
+          </span>
+
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
+            <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+              {labels.signup.planTitle}
+            </h1>
+          </div>
+
+          <ul className="space-y-3">
+            {labels.signup.reassure.map((line) => (
+              <li key={line} className="flex items-start gap-3 text-sm text-on-surface-variant">
+                <span
+                  aria-hidden
+                  className="material-symbols-outlined text-lg leading-none text-primary"
+                >
+                  check
+                </span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <button
+            className={PRIMARY_BUTTON_CLASSES}
+            onClick={() => setSignupStage("planGrid")}
+            type="button"
+          >
+            {labels.signup.next}
+          </button>
+
+          <p className="text-center text-xs text-on-surface-variant">
+            {labels.haveAccount}{" "}
+            <button
+              className="font-bold text-primary hover:underline"
+              onClick={() => setMode("login")}
+              type="button"
+            >
+              {labels.loginContinue}
+            </button>
+          </p>
+        </section>
+      );
+    }
+
+    // `Step 1` — the comparison grid. Netflix marks each column with a gradient header, pre-selects
+    // its recommended plan, and advances with one shared `Next`.
+    if (signupStage === "planGrid") {
+      return (
+        <section className="space-y-6" id={panelId}>
+          {/* The heading rides the *same* `46rem` escape as the grid it introduces. Boxed at a
+              phone width it wrapped into a cramped rag that the wider grid below made look wrong. */}
+          <div className="space-y-2 text-center md:relative md:left-1/2 md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2">
+            <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
+            <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+              {labels.signup.planGridTitle}
+            </h1>
+          </div>
+
+          {/* Three columns cannot live in a phone-width column, so the grid steps outside it *itself*
+              on `md`+ rather than forcing every other step of the funnel to be wide. */}
+          <div className="md:relative md:left-1/2 md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2">
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {plans.map((plan) => {
+                const isSelected = plan.code === selectedPlanCode;
+
+                return (
+                  <li key={plan.code}>
+                    <label
+                      className={`flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest transition-all duration-150 ${
+                        isSelected
+                          ? "border-primary ring-2 ring-primary/70 shadow-lg shadow-primary/20"
+                          : "border-outline-variant/25 hover:-translate-y-0.5 hover:border-outline-variant/60"
+                      }`}
+                    >
+                      <input
+                        checked={isSelected}
+                        className="sr-only"
+                        name="signup-plan"
+                        onChange={() => setSelectedPlanCode(plan.code)}
+                        type="radio"
+                        value={plan.code}
+                      />
+                      {/* Netflix's plan cards lead with a gradient header that carries the plan name
+                          itself, with the price and the comparison rows beneath it on the card body. */}
+                      <div
+                        className="flex min-h-[3.25rem] items-center justify-between gap-2 px-5 py-3"
+                        style={{ backgroundImage: TIER_GRADIENT[plan.tier] }}
+                      >
+                        <strong className="font-headline text-base font-bold text-white">
+                          {plan.name}
+                        </strong>
+                        {plan.tier === "premium" ? (
+                          <span className="rounded-full bg-white/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                            {labels.signup.mostPopular}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="flex items-start justify-between gap-3 border-b border-outline-variant/20 px-5 py-4">
+                        <p className="font-headline text-lg font-bold text-on-surface">{plan.price}</p>
+                        <span
+                          aria-hidden
+                          className={`mt-1.5 h-4 w-4 shrink-0 rounded-full border ${
+                            isSelected ? "border-primary bg-primary" : "border-outline-variant"
+                          }`}
+                        />
+                      </div>
+                      <dl className="flex flex-1 flex-col gap-1.5 px-5 py-4 text-xs text-on-surface-variant">
+                        {plan.rows.map((row) => (
+                          <div key={row.label} className="flex items-start justify-between gap-3">
+                            <dt>{row.label}</dt>
+                            <dd className="text-right font-semibold text-on-surface">{row.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+            <button
+              className={PRIMARY_BUTTON_CLASSES}
+              disabled={!selectedPlan}
+              onClick={() => setSignupStage("account")}
+              type="button"
+            >
+              {labels.signup.next}
+            </button>
+            <button
+              className="text-center text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+              onClick={() => setSignupStage("reassure")}
+              type="button"
+            >
+              {labels.signup.back}
+            </button>
+          </div>
+        </section>
+      );
+    }
+
+    // `Step 2` — the account form, carrying the chosen plan so `Step 3` (payment) is never a surprise.
+    return (
+      <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p>
+          <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+            {labels.signUpTitle}
+          </h1>
+        </div>
+
+        {selectedPlan ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-3">
+            <div className="flex flex-col">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                {labels.signup.selectedPlan}
+              </span>
+              <strong className="text-sm font-bold text-on-surface">
+                {selectedPlan.name} · {selectedPlan.price}
+              </strong>
+            </div>
+            <button
+              className="text-xs font-bold text-primary hover:underline"
+              onClick={() => setSignupStage("planGrid")}
+              type="button"
+            >
+              {labels.signup.changePlan}
+            </button>
+          </div>
+        ) : null}
+
+        <StatusAlert message={statusMessage} tone={statusTone} />
+
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleRegister();
+          }}
+        >
+          <div className="space-y-1.5">
+            <FloatingField
+              autoComplete="email"
+              id="register-email"
+              label={labels.fieldEmail}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+            {!emailLooksValid ? (
+              <p className="text-[11px] leading-relaxed text-on-surface-variant">
+                {labels.emailStepHint}
+              </p>
+            ) : null}
+          </div>
+
+          {emailLooksValid ? (
+            <>
+              <div className="space-y-1.5">
+                <FloatingField
+                  id="display-name"
+                  label={labels.fieldDisplayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  value={displayName}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <FloatingField
+                  autoComplete="tel"
+                  id="register-phone"
+                  label={labels.fieldPhoneOptional}
+                  onChange={(event) => setPhoneNumber(event.target.value)}
+                  value={phoneNumber}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <FloatingField
+                  autoComplete="new-password"
+                  id="register-password"
+                  label={labels.fieldPassword}
+                  onChange={(event) => setPassword(event.target.value)}
+                  type="password"
+                  value={password}
+                />
+                {password ? (
+                  <div className="space-y-1">
+                    <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${registerStrengthColor}`}
+                        style={{ width: registerStrengthWidth }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant">{registerStrengthLabel}</p>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
+                )}
+                {password && !registerPasswordValid ? (
+                  <p className={FIELD_ERROR_CLASSES} role="alert">
+                    {labels.reset.strengthHint}
+                  </p>
+                ) : null}
+              </div>
+
+              <button
+                className={PRIMARY_BUTTON_CLASSES}
+                disabled={loading || !registerPasswordValid}
+                type="submit"
+              >
+                {loading ? labels.creatingAccount : labels.registerContinue}
+              </button>
+            </>
+          ) : null}
+        </form>
+
+        <p className="text-center text-xs text-on-surface-variant">
+          {labels.haveAccount}{" "}
+          <button
+            className="font-bold text-primary hover:underline"
+            onClick={() => setMode("login")}
+            type="button"
+          >
+            {labels.loginContinue}
+          </button>
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-6" id={panelId}>
+      <div className="space-y-2">
+        <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+          {labels.heading}
+        </h1>
+        {/* Netflix places the "get started with a new account" prompt directly under the title. */}
+        <p className="text-sm text-on-surface-variant">
+          {labels.newToArchive}{" "}
+          <button
+            className="font-semibold text-on-surface underline hover:text-primary"
+            onClick={() => setMode("signup")}
+            type="button"
+          >
+            {labels.createAccount}
+          </button>
+        </p>
       </div>
 
-      {mode !== "reset" || resetStep !== "done" ? (
-        <p
-          className={`text-xs leading-relaxed ${statusToneClass}`}
-          role={statusTone === "error" ? "alert" : "status"}
-        >
-          {statusMessage}
-        </p>
-      ) : null}
+      <StatusAlert message={statusMessage} tone={statusTone} />
 
       {activeSession ? (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-surface-container-low border border-primary/40">
@@ -517,382 +1269,81 @@ export function CredentialAuthPanel({
         </div>
       ) : null}
 
-      {mode === "login" ? (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleLogin();
-          }}
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleLogin();
+        }}
+      >
+        <FloatingField
+          autoComplete="email"
+          id="credential-email"
+          label={labels.fieldEmail}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+          type="email"
+          value={email}
+        />
+
+        <FloatingField
+          autoComplete="current-password"
+          id="credential-password"
+          label={labels.fieldPassword}
+          onChange={(event) => setPassword(event.target.value)}
+          type="password"
+          value={password}
+        />
+
+        <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+          {loading ? labels.signingIn : labels.loginContinue}
+        </button>
+      </form>
+
+      {/* Netflix-style "Get Help": a bare text toggle (no card) that reveals plain underlined links,
+          so recovery stays one quiet step away from the single primary action. */}
+      <div className="space-y-2">
+        <button
+          aria-controls="credential-help"
+          aria-expanded={helpOpen}
+          className="inline-flex items-center gap-1.5 text-sm font-bold text-on-surface hover:opacity-80"
+          onClick={() => setHelpOpen((value) => !value)}
+          type="button"
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-email">
-              {labels.fieldEmail}
-            </label>
-            <input
-              autoComplete="email"
-              className={INPUT_CLASSES}
-              id="credential-email"
-              name="credential-email"
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="credential-password">
-                {labels.fieldPassword}
-              </label>
-              <button
-                className="text-xs font-semibold text-primary hover:underline"
-                onClick={() => setMode("reset")}
-                type="button"
-              >
-                {labels.forgotPassword}
-              </button>
-            </div>
-            <input
-              autoComplete="current-password"
-              className={INPUT_CLASSES}
-              id="credential-password"
-              name="credential-password"
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              value={password}
-            />
-          </div>
-
-          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} onClick={handleLogin} type="button">
-            {loading ? labels.signingIn : labels.loginContinue}
-          </button>
-
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-outline-variant/25" />
-            </div>
-            <div className="relative flex justify-center text-[11px] uppercase tracking-widest">
-              <span className="px-3 bg-surface-container text-outline">{labels.orContinueWith}</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              aria-disabled="true"
-              className={SECONDARY_BUTTON_CLASSES}
-              disabled
-              type="button"
-            >
-              Google · {labels.federatedSoon}
-            </button>
-            <button
-              aria-disabled="true"
-              className={SECONDARY_BUTTON_CLASSES}
-              disabled
-              type="button"
-            >
-              Apple · {labels.federatedSoon}
-            </button>
-          </div>
-
-          <p className="text-center text-[11px] leading-relaxed text-on-surface-variant">
-            {labels.federatedUnavailable}
-          </p>
-
-          <p className="text-center text-xs text-on-surface-variant">
-            {labels.newToArchive}{" "}
-            <button
-              className="font-bold text-primary hover:underline"
-              onClick={() => setMode("register")}
-              type="button"
-            >
-              {labels.createAccount}
-            </button>
-          </p>
-        </form>
-      ) : null}
-
-      {mode === "register" ? (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleRegister();
-          }}
-        >
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-email">
-              {labels.fieldEmail}
-            </label>
-            <input
-              autoComplete="email"
-              className={INPUT_CLASSES}
-              id="register-email"
-              name="register-email"
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="display-name">
-              {labels.fieldDisplayName}
-            </label>
-            <input
-              className={INPUT_CLASSES}
-              id="display-name"
-              name="display-name"
-              onChange={(event) => setDisplayName(event.target.value)}
-              value={displayName}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-phone">
-              {labels.fieldPhoneOptional}
-            </label>
-            <input
-              autoComplete="tel"
-              className={INPUT_CLASSES}
-              id="register-phone"
-              name="register-phone"
-              onChange={(event) => setPhoneNumber(event.target.value)}
-              value={phoneNumber}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="register-password">
-              {labels.fieldPassword}
-            </label>
-            <input
-              autoComplete="new-password"
-              className={INPUT_CLASSES}
-              id="register-password"
-              name="register-password"
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              value={password}
-            />
-          </div>
-
-          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} onClick={handleRegister} type="button">
-            {loading ? labels.creatingAccount : labels.registerContinue}
-          </button>
-        </form>
-      ) : null}
-
-      {mode === "reset" && resetStep === "identify" ? (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            handleResetIdentify();
-          }}
-        >
-          <div>
-            <h2 className="font-headline font-bold text-lg text-on-surface">{labels.reset.title}</h2>
-            <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step1Lead}</p>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="reset-email">
-              {labels.fieldEmail}
-            </label>
-            <input
-              autoComplete="email"
-              className={INPUT_CLASSES}
-              id="reset-email"
-              name="reset-email"
-              onChange={(event) => setEmail(event.target.value)}
-              type="email"
-              value={email}
-            />
-            {emailError ? (
-              <p className={FIELD_ERROR_CLASSES} role="alert">
-                {emailError}
-              </p>
-            ) : null}
-          </div>
-
-          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
-            {loading ? labels.reset.sending : labels.reset.sendCode}
-          </button>
-        </form>
-      ) : null}
-
-      {mode === "reset" && resetStep === "verify" ? (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            handleResetVerify();
-          }}
-        >
-          <div>
-            <h2 className="font-headline font-bold text-lg text-on-surface">{labels.reset.step2Title}</h2>
-            <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step2Lead}</p>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="reset-code">
-              {labels.reset.fieldCode}
-            </label>
-            <CodeInput
-              ariaLabel={labels.reset.fieldCode}
-              autoFocus
-              disabled={loading}
-              id="reset-code"
-              onChange={setResetCode}
-              value={resetCode}
-            />
-          </div>
-
-          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading || resetCode.length !== 6} type="submit">
-            {labels.continue}
-          </button>
-
-          <div className="flex items-center justify-between text-xs">
-            <button
-              className="font-semibold text-primary hover:underline disabled:opacity-50"
-              disabled={loading || secondsLeft > 0}
-              onClick={() => void requestResetCode(true)}
-              type="button"
-            >
-              {secondsLeft > 0
-                ? labels.reset.resendIn.replace("{seconds}", String(secondsLeft))
-                : labels.reset.resend}
-            </button>
-            <button
-              className="font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => {
-                setResetStep("identify");
-                setStatusTone("neutral");
-                setStatusMessage(labels.reset.step1Lead);
-              }}
-              type="button"
-            >
-              {labels.reset.changeEmail}
-            </button>
-          </div>
-
-          <button
-            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-            onClick={() => setResetStep("identify")}
-            type="button"
+          {labels.getHelp}
+          <svg
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 transition-transform ${helpOpen ? "rotate-180" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2.5"
+            viewBox="0 0 24 24"
           >
-            {labels.reset.back}
-          </button>
-        </form>
-      ) : null}
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
 
-      {mode === "reset" && resetStep === "renew" ? (
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleResetConfirm();
-          }}
-        >
-          <div>
-            <h2 className="font-headline font-bold text-lg text-on-surface">{labels.reset.step3Title}</h2>
-            <p className="text-xs text-on-surface-variant mt-1">{labels.reset.step3Lead}</p>
+        {helpOpen ? (
+          <div className="flex flex-col items-start gap-2" id="credential-help">
+            <button
+              className="text-sm text-on-surface-variant underline hover:text-on-surface"
+              onClick={() => setMode("reset")}
+              type="button"
+            >
+              {labels.forgotPassword}
+            </button>
+            <button
+              className="text-sm text-on-surface-variant underline hover:text-on-surface"
+              onClick={() => setMode("reset")}
+              type="button"
+            >
+              {labels.useSignInCode}
+            </button>
           </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="new-password">
-              {labels.reset.fieldNewPassword}
-            </label>
-            <input
-              autoComplete="new-password"
-              className={INPUT_CLASSES}
-              id="new-password"
-              name="new-password"
-              onChange={(event) => setNewPassword(event.target.value)}
-              type={showPassword ? "text" : "password"}
-              value={newPassword}
-            />
-            {newPassword ? (
-              <div className="space-y-1">
-                <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${strengthColor}`}
-                    style={{ width: strengthWidth }}
-                  />
-                </div>
-                <p className="text-[11px] text-on-surface-variant">{strengthLabel}</p>
-              </div>
-            ) : (
-              <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
-            )}
-            {newPassword && !passwordValid ? (
-              <p className={FIELD_ERROR_CLASSES} role="alert">
-                {labels.reset.strengthHint}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="confirm-password">
-              {labels.reset.fieldConfirmPassword}
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                autoComplete="new-password"
-                className={INPUT_CLASSES}
-                id="confirm-password"
-                name="confirm-password"
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                type={showPassword ? "text" : "password"}
-                value={confirmPassword}
-              />
-              <button
-                className="shrink-0 px-3 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors"
-                onClick={() => setShowPassword((value) => !value)}
-                type="button"
-              >
-                {showPassword ? labels.reset.hide : labels.reset.show}
-              </button>
-            </div>
-            {confirmPassword && !passwordsMatch ? (
-              <p className={FIELD_ERROR_CLASSES} role="alert">
-                {labels.reset.mismatch}
-              </p>
-            ) : null}
-          </div>
-
-          <button className={PRIMARY_BUTTON_CLASSES} disabled={loading || !canSubmitRenew} type="submit">
-            {loading ? labels.reset.updating : labels.reset.submit}
-          </button>
-
-          <button
-            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-            onClick={() => setResetStep("verify")}
-            type="button"
-          >
-            {labels.reset.back}
-          </button>
-        </form>
-      ) : null}
-
-      {mode === "reset" && resetStep === "done" ? (
-        <div className="space-y-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <span className="material-symbols-outlined">check</span>
-          </div>
-          <div>
-            <h2 className="font-headline font-bold text-lg text-on-surface">{labels.reset.doneTitle}</h2>
-            <p className="text-xs text-on-surface-variant mt-1">{labels.reset.doneLead}</p>
-          </div>
-          <button className={PRIMARY_BUTTON_CLASSES} onClick={backToSignIn} type="button">
-            {labels.reset.doneCta}
-          </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </section>
   );
 }

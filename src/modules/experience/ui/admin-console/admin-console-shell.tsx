@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
+import { ADMIN_CONSOLE_NAV, type ConsoleNavItem } from "./console-nav";
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
@@ -11,29 +12,6 @@ import {
   type ScholarOsToast,
   type ScholarOsToastTone,
 } from "../scholar-os/toast-container";
-
-export const ADMIN_CONSOLE_NAV = [
-  { href: "/admin-console", label: "Overview", icon: "dashboard", exact: true },
-  { href: "/admin-console/users", label: "Users & Roles", icon: "group", exact: false },
-  { href: "/admin-console/scholars", label: "Scholars", icon: "verified_user", exact: false },
-  { href: "/admin-console/content", label: "Content Review", icon: "fact_check", exact: false },
-  { href: "/admin-console/community", label: "Community", icon: "forum", exact: false },
-  { href: "/admin-console/episodes", label: "Episodes", icon: "play_circle", exact: false },
-  { href: "/admin-console/video", label: "Video Studio", icon: "movie", exact: false },
-  { href: "/admin-console/curriculum", label: "Curriculum", icon: "menu_book", exact: false },
-  { href: "/admin-console/upload", label: "Bulk Upload (R2)", icon: "cloud_upload", exact: false },
-  { href: "/admin-console/payments", label: "Payments Ledger", icon: "payments", exact: false },
-  { href: "/admin-console/membership-payments", label: "Membership Payments", icon: "credit_card", exact: false },
-  { href: "/admin-console/analytics", label: "Analytics", icon: "analytics", exact: false },
-  { href: "/admin-console/communications", label: "Communications", icon: "campaign", exact: false },
-  { href: "/admin-console/ai", label: "AI Summaries", icon: "auto_awesome", exact: false },
-  { href: "/admin-console/tasks", label: "Task Delegation", icon: "task_alt", exact: false },
-  { href: "/admin-console/permissions", label: "Permissions & RBAC", icon: "admin_panel_settings", exact: false },
-  { href: "/admin-console/settings", label: "System Settings", icon: "settings", exact: false },
-] as const;
-
-/** One console nav entry. The shell renders whichever ones the session's scopes permit (spec §6.5). */
-export type ConsoleNavItem = (typeof ADMIN_CONSOLE_NAV)[number];
 
 const TOAST_DURATION_MS = 4000;
 

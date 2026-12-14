@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import React from "react";
 
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
+import { AuthCanvas } from "@/src/modules/identity/ui/auth-canvas";
 import { StepUpPanel, type StepUpPanelLabels } from "@/src/modules/identity/ui/step-up-panel";
 import { t } from "@/src/modules/experience/i18n";
 
@@ -42,48 +42,21 @@ export default async function LoginStepUpPage({
   };
 
   return (
-    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col justify-between editorial-grid">
-      <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-outline-variant/20 bg-surface/80 backdrop-blur-md">
-        <Link
-          href="/"
-          className="text-2xl font-extrabold font-headline tracking-tight text-on-surface"
-        >
-          Okkhor
-        </Link>
-        <div className="flex items-center gap-4">
-          <Link
-            href="/"
-            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
-          >
-            {t(locale, "identity.auth.landingLink")}
-          </Link>
-          <span className="px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-base text-primary">language</span>
-            {t(locale, "identity.auth.language")}
-          </span>
+    <AuthCanvas>
+      <section className="space-y-6">
+        <div>
+          <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-on-surface">
+            {t(locale, "identity.stepUp.title")}
+          </h1>
         </div>
-      </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <section className="w-full max-w-md p-8 sm:p-10 space-y-6">
-          <div>
-            <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-on-surface">
-              {t(locale, "identity.stepUp.title")}
-            </h1>
-          </div>
-
-          <StepUpPanel
-            labels={stepUpLabels}
-            nextPath={resolveSafeNextPath(params.next)}
-            sentTo={params.to}
-            sentToPhone={params.also === "phone"}
-          />
-        </section>
-      </main>
-
-      <footer className="py-5 px-6 text-center text-[11px] text-outline">
-        {t(locale, "identity.auth.federatedNote")}
-      </footer>
-    </div>
+        <StepUpPanel
+          labels={stepUpLabels}
+          nextPath={resolveSafeNextPath(params.next)}
+          sentTo={params.to}
+          sentToPhone={params.also === "phone"}
+        />
+      </section>
+    </AuthCanvas>
   );
 }

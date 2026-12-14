@@ -15,7 +15,7 @@ test.describe("O-7 · A wrong password is rejected at sign-in", () => {
 
     await page.locator("#credential-email").fill("miriam.gault@demo.okkhor.io");
     await page.locator("#credential-password").fill("definitely-the-wrong-password");
-    await page.getByRole("button", { name: "Login and Continue" }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
 
     await expect(page.getByText("Invalid email or password.")).toBeVisible();
     await expect(page).toHaveURL(/\/auth(\?|$)/);

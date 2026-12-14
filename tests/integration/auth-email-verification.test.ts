@@ -76,6 +76,21 @@ async function registerLearner() {
   return { response, accessCookie };
 }
 
+/**
+ * Register, then *change* the address. Sign-up is born proven — Netflix-shaped, no confirmation code
+ * interrupts account creation — so the only way a member reaches the email gate is by editing their
+ * email: `updateProfile` clears the stamp and delivers a fresh code.
+ */
+async function registerUnverified(email = "moved@example.com") {
+  const { response, accessCookie } = await registerLearner();
+
+  await updateProfile(
+    patchRequest("http://localhost/api/auth/profile", { email }, `${ACCESS_TOKEN_COOKIE}=${accessCookie}`),
+  );
+
+  return { response, accessCookie, email };
+}
+
 describe("email verification routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -88,7 +103,7 @@ describe("email verification routes", () => {
     vi.unstubAllEnvs();
   });
 
-  it("registers email-first and lets the unverified member read their own session", async () => {
+  it("registers email-first and lets the member read their own session", async () => {
     const { response, accessCookie } = await registerLearner();
 
     expect(response.status).toBe(200);
@@ -103,7 +118,7 @@ describe("email verification routes", () => {
   });
 
   it("refuses a gated action for an unverified member", async () => {
-    const { accessCookie } = await registerLearner();
+    const { accessCookie } = await registerUnverified();
 
     const response = await updateProfile(
       patchRequest("http://localhost/api/auth/profile", { displayName: "New Name" }, `${ACCESS_TOKEN_COOKIE}=${accessCookie}`),
@@ -114,7 +129,7 @@ describe("email verification routes", () => {
   });
 
   it("re-sends the verification code", async () => {
-    const { accessCookie } = await registerLearner();
+    const { accessCookie } = await registerUnverified();
 
     const response = await requestVerification(
       jsonRequest("http://localhost/api/auth/verify-email", {}, `${ACCESS_TOKEN_COOKIE}=${accessCookie}`),
@@ -125,7 +140,7 @@ describe("email verification routes", () => {
   });
 
   it("confirms the code, re-mints cookies, and opens the gate", async () => {
-    const { accessCookie } = await registerLearner();
+    const { accessCookie } = await registerUnverified();
     const code = lastDeliveredCode();
 
     const response = await confirmVerification(
@@ -145,7 +160,7 @@ describe("email verification routes", () => {
   });
 
   it("rejects a wrong verification code", async () => {
-    const { accessCookie } = await registerLearner();
+    const { accessCookie } = await registerUnverified();
 
     const response = await confirmVerification(
       jsonRequest("http://localhost/api/auth/verify-email/confirm", { code: "000000" }, `${ACCESS_TOKEN_COOKIE}=${accessCookie}`),

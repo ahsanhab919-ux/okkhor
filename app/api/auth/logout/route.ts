@@ -9,13 +9,17 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
 
-  await logoutUser(refreshToken);
-
   const response = authJson({
     success: true,
   });
 
-  clearAuthCookies(response);
+  try {
+    await logoutUser(refreshToken);
+  } finally {
+    // Clear the cookies unconditionally: a failed server-side revoke must not leave the client
+    // signed in after a "logout" (audit F-6 / backend-audit F-8).
+    clearAuthCookies(response);
+  }
 
   return response;
 }

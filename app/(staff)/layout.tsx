@@ -59,6 +59,15 @@ export default async function StaffLayout({ children }: { children: ReactNode })
       <body>
         {/* Context7 Ask: the hidden, server-rendered note at the top of <body> (`context7-ask.ts`). */}
         <Context7AskNote className="sr-only" />
+        {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. The staff
+            shell renders the auth funnel, which is built from those screens, so it needs the same
+            stylesheet the site layout links. */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font -- next/font has no Material Symbols entry, so the stylesheet is linked directly; that rule only targets a Pages Router _document.js. */}
+        <link
+          rel="stylesheet"
+          precedence="default"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        />
         {children}
       </body>
     </html>

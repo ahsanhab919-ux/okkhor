@@ -10,11 +10,15 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const refreshToken = request.cookies.get(OWNER_REFRESH_TOKEN_COOKIE)?.value;
 
-  await logoutUser(refreshToken);
-
   const response = authJson({ success: true });
 
-  clearOwnerAuthCookies(response);
+  try {
+    await logoutUser(refreshToken);
+  } finally {
+    // Clear the owner cookie class unconditionally: a failed server-side revoke must not leave the
+    // owner signed in after a "logout" (audit F-6 / backend-audit F-8).
+    clearOwnerAuthCookies(response);
+  }
 
   return response;
 }

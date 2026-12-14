@@ -1,4 +1,6 @@
-export { AdminConsoleShell, ADMIN_CONSOLE_NAV } from "./admin-console-shell";
+export { AdminConsoleShell } from "./admin-console-shell";
+export { ADMIN_CONSOLE_NAV } from "./console-nav";
+export type { ConsoleNavItem } from "./console-nav";
 export { AdminOverviewConsoleScreen } from "./admin-overview-screen";
 export type { AdminOverviewMetrics } from "./admin-overview-screen";
 export { AdminUsersConsoleScreen } from "./admin-users-screen";

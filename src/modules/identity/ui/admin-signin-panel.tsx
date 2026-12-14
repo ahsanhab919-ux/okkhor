@@ -142,7 +142,16 @@ export function AdminSigninPanel({
         return;
       }
 
-      // `authenticated`/`step_up_required` means the account is not an admin.
+      if (result.status === "authenticated") {
+        // The dev-only `ADMIN_TOTP_BYPASS` signs an admin in on the first factor, so an
+        // `authenticated` result from the admin portal is a completed sign-in. `assertPortal`
+        // answers a member or owner credential with a 401, never this body, so no non-admin can
+        // reach here. In production the bypass is inert and an admin always gets `totp_required`.
+        finishSignIn();
+        return;
+      }
+
+      // `step_up_required` means the account is a member, not an administrator.
       setStep("notAdmin");
     } catch (error) {
       setStatusTone("error");

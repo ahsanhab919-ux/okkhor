@@ -80,12 +80,16 @@ export async function logoutSession() {
 
 /**
  * The login branches the credential islands act on. A member on a new device returns
- * `step_up_required` with the masked destinations the screen names (2d §6.5); an admin returns
- * `totp_required` (WP-C, C3/C11) or `totp_enroll_required` (WP-C, C4) with the pending secret — the
- * second-factor handle travels in the `okkhor_admin_totp` cookie, never this body.
+ * `step_up_required` with the masked destinations the screen names (2d §6.5); an unproven address
+ * returns `email_unverified`, so the screen offers verification (or a password reset) instead of
+ * sending the member onward; a proven member with no active plan returns `authenticated` carrying
+ * `nextAction: "choose_plan"`. An admin returns `totp_required` (WP-C, C3/C11) or
+ * `totp_enroll_required` (WP-C, C4) with the pending secret — the second-factor handle travels in
+ * the `okkhor_admin_totp` cookie, never this body.
  */
 export type CredentialLoginResult =
-  | { status: "authenticated"; user: UserProfile }
+  | { status: "authenticated"; user: UserProfile; nextAction?: "choose_plan" }
+  | { status: "email_unverified" }
   | {
       status: "step_up_required";
       destinations: { email: string; phoneNumber?: string };
@@ -94,11 +98,12 @@ export type CredentialLoginResult =
   | { status: "totp_enroll_required"; secret: string; otpAuthUri: string };
 
 /**
- * Signs a user in. A known member device returns `authenticated`; an unrecognised device returns
- * `step_up_required` with the masked destinations (`2d` §6.5, D-14); an admin is routed to the
- * authenticator second factor (WP-C, C3) — every branch is a 200 from the route, never an error.
- * Only a confirmed factor mints a session. `portal` tells the shared `/api/auth/login` route which
- * portal the credential belongs to (spec §4.1); the member screen keeps the `member` default.
+ * Signs a user in. A known member device returns `authenticated`; an unproven address returns
+ * `email_unverified`; an unrecognised device returns `step_up_required` with the masked destinations
+ * (`2d` §6.5, D-14); an admin is routed to the authenticator second factor (WP-C, C3) — every branch
+ * is a 200 from the route, never an error. Only a confirmed factor mints a session. `portal` tells
+ * the shared `/api/auth/login` route which portal the credential belongs to (spec §4.1); the member
+ * screen keeps the `member` default.
  */
 export async function login(
   email: string,
@@ -108,10 +113,15 @@ export async function login(
   const payload = await postAuthJson<{
     status?: string;
     user?: UserProfile;
+    nextAction?: string;
     destinations?: { email: string; phoneNumber?: string };
     secret?: string;
     otpAuthUri?: string;
   }>("/api/auth/login", { email, password, portal });
+
+  if (payload.status === "email_unverified") {
+    return { status: "email_unverified" };
+  }
 
   if (payload.status === "step_up_required" && payload.destinations) {
     return { status: "step_up_required", destinations: payload.destinations };
@@ -129,14 +139,28 @@ export async function login(
     throw new Error("Authentication request failed.");
   }
 
+  if (payload.nextAction === "choose_plan") {
+    return { status: "authenticated", user: payload.user, nextAction: "choose_plan" };
+  }
+
   return { status: "authenticated", user: payload.user };
 }
 
-/** Confirms the emailed/SMS `login_stepup` code and returns the now-authenticated member (2d §6.5). */
-export async function confirmLoginStepUp(code: string): Promise<UserProfile> {
-  const payload = await postAuthJson<{ user: UserProfile }>("/api/auth/login/step-up", { code });
+/**
+ * Confirms the emailed/SMS `login_stepup` code and returns the now-authenticated member (2d §6.5),
+ * carrying the same post-sign-in plan nudge the credential screen acts on.
+ */
+export async function confirmLoginStepUp(
+  code: string,
+): Promise<{ user: UserProfile; nextAction?: "choose_plan" }> {
+  const payload = await postAuthJson<{ user: UserProfile; nextAction?: string }>(
+    "/api/auth/login/step-up",
+    { code },
+  );
 
-  return payload.user;
+  return payload.nextAction === "choose_plan"
+    ? { user: payload.user, nextAction: "choose_plan" }
+    : { user: payload.user };
 }
 
 /**

@@ -32,25 +32,25 @@ describe("auth middleware", () => {
   });
 
   it("redirects unauthenticated requests to /auth", async () => {
-    const response = await middleware(new NextRequest("http://localhost/community"));
+    const response = await middleware(new NextRequest("http://localhost/library"));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth");
   });
 
   it("sends a cross-site deep link to the same-site bounce hop, not straight to /auth", async () => {
-    const request = new NextRequest("http://localhost/community", {
+    const request = new NextRequest("http://localhost/library", {
       headers: { "sec-fetch-site": "cross-site" },
     });
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth/bounce");
-    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/library")}`);
   });
 
   it("allows authenticated requests through", async () => {
-    const request = new NextRequest("http://localhost/community");
+    const request = new NextRequest("http://localhost/library");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
@@ -58,13 +58,13 @@ describe("auth middleware", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
-  it("guards the members-only category browse route at the edge", async () => {
+  it("leaves the community category browse route open to an anonymous reader", async () => {
+    // Reading is view-open (the write actions stay gated at the API edge), so the edge rewrites the
+    // path to its default locale and lets it through rather than redirecting to /auth.
     const response = await middleware(new NextRequest("http://localhost/categories/General"));
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain(
-      `next=${encodeURIComponent("/categories/General")}`,
-    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
   });
 
   it("redirects an unverified member to /auth/verify with the original destination", async () => {
@@ -160,7 +160,7 @@ describe("edge-IP gate (L3)", () => {
   it("admits a request carrying the edge IP", async () => {
     vi.stubEnv("NODE_ENV", "production");
 
-    const request = new NextRequest("http://localhost/community", {
+    const request = new NextRequest("http://localhost/library", {
       headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
     });
 

@@ -191,9 +191,15 @@ export type AuthSessionGrant = AuthSuccess & {
  * `step_up_required` branch; administrators (WP-C, C2/C4) get `totp_required` when their authenticator
  * is confirmed, or `totp_enroll_required` — carrying the fresh secret and a copyable `otpauth://` URI
  * — on the first sign-in or while enrolment is pending.
+ *
+ * Two member branches still mint a session but ask the sign-in screen to do something before it sends
+ * the member onward: `email_unverified` (the address is unproven, so the screen offers verification or
+ * a password reset instead of the destination) and `authenticated` with `nextAction: "choose_plan"`
+ * (the member is proven but holds no active plan, so the screen routes to the plan chooser).
  */
 export type LoginResult =
-  | (AuthSessionGrant & { status: "authenticated" })
+  | (AuthSessionGrant & { status: "authenticated"; nextAction?: "choose_plan" })
+  | (AuthSessionGrant & { status: "email_unverified" })
   | {
       status: "step_up_required";
       stepUpToken: string;
@@ -217,6 +223,12 @@ export type DeviceSignInOptions = {
    * `identity` never imports `membership` (module-boundaries rule).
    */
   resolveDeviceLimit?: (userId: string) => Promise<number | undefined>;
+  /**
+   * Composition-root port: whether the member already holds an active plan. Injected for the same
+   * reason as `resolveDeviceLimit`, so `identity` never imports `membership`. Absent → the sign-in
+   * carries no plan nudge (a portal that has no plans to sell simply omits the port).
+   */
+  resolveHasActivePlan?: (userId: string) => Promise<boolean>;
 };
 
 type SessionLineage = {
@@ -1091,7 +1103,6 @@ async function createUserWithRoles(
   parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
   options: DeviceSignInOptions & {
-    verified: boolean;
     /** `staff` only for a provisioned staff account (spec §3.1); a registration is always a member. */
     accountKind?: AccountKind;
     staffTier?: StaffTier;
@@ -1121,19 +1132,24 @@ async function createUserWithRoles(
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash: await hash(parsed.password, PASSWORD_SALT_ROUNDS),
-    ...(options.verified ? { emailVerifiedAt: now } : {}),
+    // A new account is born proven, exactly like Netflix's sign-up: the funnel never asks for a
+    // confirmation code, so the address is stamped verified on creation. Ownership is re-proven only
+    // when the address actually changes (`applyEmailChange`), which clears the stamp and re-issues a
+    // code.
+    emailVerifiedAt: now,
   };
 
   await repository.createUser(user);
 
-  if (!options.verified) {
-    await issueAndDeliverEmailVerification(user);
-  }
-
   return birthSessionFamily(user, options);
 }
 
-/** Self-service registration. Always creates a `learner` and leaves the email unverified. */
+/**
+ * Self-service registration. Always creates a `learner`. The sign-up funnel mirrors Netflix — a plan
+ * is chosen first and no email-confirmation code interrupts account creation — so the account is
+ * verified on creation rather than left behind an email gate (2b §6.5 is now reached only by an
+ * email change).
+ */
 export async function registerUser(
   input: RegistrationInput,
   options?: DeviceSignInOptions,
@@ -1141,14 +1157,13 @@ export async function registerUser(
   const parsed = parseSchema(registrationSchema, input);
   await assertPasswordNotBreached(parsed.password);
 
-  return createUserWithRoles(parsed, ["learner"], { verified: false, ...options });
+  return createUserWithRoles(parsed, ["learner"], { ...options });
 }
 
 /**
- * Trusted provisioning — the only creator that accepts explicit roles and the only creator whose
- * email is verified on creation (spec §6.2, §6.3). Also the only creator that may produce a `staff`
- * account (`accountKind`/`staffTier`), which carries no member role (spec §3.1). Not exposed on any
- * route; used by seeds and tests.
+ * Trusted provisioning — the only creator that accepts explicit roles (spec §6.2, §6.3). Also the
+ * only creator that may produce a `staff` account (`accountKind`/`staffTier`), which carries no
+ * member role (spec §3.1). Not exposed on any route; used by seeds and tests.
  */
 export async function provisionUser(
   input: ProvisionUserInput,
@@ -1157,7 +1172,6 @@ export async function provisionUser(
   const parsed = parseSchema(provisionUserSchema, input);
 
   return createUserWithRoles(parsed, parsed.roles, {
-    verified: true,
     accountKind: parsed.accountKind,
     ...(parsed.staffTier ? { staffTier: parsed.staffTier } : {}),
     ...options,
@@ -1197,17 +1211,45 @@ function assertPortal(portal: SignInPortal, user: UserRecord): void {
 }
 
 /**
- * The post-password member sign-in: a known device is trusted straight away, an unknown one is gated
- * and sent a step-up code. Extracted so the member branch of `loginUser` reads as one call.
+ * The post-sign-in plan nudge: a proven member with no active plan is sent to the plan chooser
+ * instead of their destination. Resolved through the composition-root port, so an unset port (or an
+ * active plan) adds nothing to the result.
+ */
+async function resolvePlanAction(
+  user: UserRecord,
+  options?: DeviceSignInOptions,
+): Promise<{ nextAction?: "choose_plan" }> {
+  if (!options?.resolveHasActivePlan) {
+    return {};
+  }
+
+  return (await options.resolveHasActivePlan(user.id)) ? {} : { nextAction: "choose_plan" };
+}
+
+/**
+ * The post-password member sign-in: an unproven address is answered with the verification branch, a
+ * known device is trusted straight away, and an unknown one is gated and sent a step-up code.
+ * Extracted so the member branch of `loginUser` reads as one call.
  */
 async function beginSignIn(user: UserRecord, options?: DeviceSignInOptions): Promise<LoginResult> {
   const known = options?.deviceHash
     ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
     : undefined;
 
+  // An unproven address never reaches device gating or the plan nudge — the wall is the email
+  // itself (2b §6.5). The session is still minted so the verification screen and its resend
+  // endpoint have an actor to bind to; every protected route stays shut behind the session gate
+  // until the code is confirmed.
+  if (!user.emailVerifiedAt) {
+    const grant = await birthSessionFamily(user, known ? { deviceId: known.id } : undefined);
+
+    return { status: "email_unverified", ...grant };
+  }
+
   if (known) {
     const grant = await birthSessionFamily(user, { deviceId: known.id });
-    return { status: "authenticated", ...grant };
+
+    return { status: "authenticated", ...grant, ...(await resolvePlanAction(user, options)) };
   }
 
   // A new, unrecognised device is gated before the step-up code is sent, so a member at their cap
@@ -1256,7 +1298,7 @@ export async function confirmLoginStepUp(
   stepUpToken: string,
   input: LoginStepUpConfirmInput,
   options?: DeviceSignInOptions,
-): Promise<AuthSessionGrant & { status: "authenticated" }> {
+): Promise<AuthSessionGrant & { status: "authenticated"; nextAction?: "choose_plan" }> {
   const parsed = parseSchema(loginStepUpConfirmSchema, input);
   const { userId } = await verifyStepUpToken(stepUpToken);
   const repository = getAuthRepository();
@@ -1287,7 +1329,7 @@ export async function confirmLoginStepUp(
   // path — and `deviceContext` is what captures the UA/IP for the stored device (device-limit race).
   const grant = await birthSessionFamily(user, options);
 
-  return { status: "authenticated", ...grant };
+  return { status: "authenticated", ...grant, ...(await resolvePlanAction(user, options)) };
 }
 
 /** Re-issues and re-delivers the `login_stepup` code behind a fresh resend (`2d §6.5`). */

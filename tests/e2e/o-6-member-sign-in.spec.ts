@@ -34,7 +34,7 @@ test.describe("O-6 · A member signs in with email and password @member", () => 
     await password.fill(MEMBER_PASSWORD);
     await expect(password).toHaveAttribute("type", "password");
 
-    await page.getByRole("button", { name: "Login and Continue" }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
 
     await expect(
       page.getByText("Login successful. Redirecting to your protected destination."),

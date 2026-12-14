@@ -74,6 +74,18 @@ function lastDeliveredCode(): string {
   return match[0];
 }
 
+/**
+ * A member whose address is unproven. Registration is now born proven — the sign-up funnel mirrors
+ * Netflix and never asks for a confirmation code — so the only way an account reaches the gate is by
+ * *changing* its address: `setEmail` clears the verified stamp and re-issues a code.
+ */
+async function unverifiedMember(email = "moved@example.com") {
+  const registered = await registerUser({ ...LEARNER });
+  await setEmail({ id: registered.user.id }, { email });
+
+  return registered;
+}
+
 describe("auth service", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -86,7 +98,7 @@ describe("auth service", () => {
     vi.restoreAllMocks();
   });
 
-  it("registers an email-first account, hashes the password, and opens an unverified session", async () => {
+  it("registers an email-first account, hashes the password, and opens a proven session", async () => {
     const result = await registerUser({ ...LEARNER });
 
     expect(result.user.email).toBe("member@example.com");
@@ -98,22 +110,21 @@ describe("auth service", () => {
 
     expect(storedUser.passwordHash).not.toBe("Okkhor2026");
     expect(await compare("Okkhor2026", storedUser.passwordHash)).toBe(true);
-    expect(storedUser.emailVerifiedAt).toBeUndefined();
+    // Netflix-shaped sign-up: the account is born proven, so the session opens with no code wall.
+    expect(storedUser.emailVerifiedAt).toBeTruthy();
+    await expect(getSessionFromAccessToken(result.tokens.accessToken)).resolves.toBeTruthy();
   });
 
-  it("delivers a 6-digit email-verification code on registration", async () => {
+  it("does not interrupt registration with a confirmation code", async () => {
     await registerUser({ ...LEARNER });
 
-    expect(lastDeliveredCode()).toMatch(/^\d{6}$/);
-    expect(getLastNotificationMessageForTesting()?.destination).toEqual({ email: "member@example.com" });
-
-    const codes = Array.from(getAuthStore().verificationCodeById.values());
-    expect(codes).toHaveLength(1);
-    expect(codes[0].purpose).toBe("email_verify");
+    // The funnel never asks for a 6-digit code on sign-up: nothing is delivered and no code is issued.
+    expect(getLastNotificationMessageForTesting()).toBeUndefined();
+    expect(Array.from(getAuthStore().verificationCodeById.values())).toHaveLength(0);
   });
 
-  it("gates an unverified session and opens it once allowed", async () => {
-    const registered = await registerUser({ ...LEARNER });
+  it("gates a session whose address changed, and opens it once allowed", async () => {
+    const registered = await unverifiedMember();
 
     await expect(getSessionFromAccessToken(registered.tokens.accessToken)).rejects.toMatchObject({
       code: "AUTH_EMAIL_UNVERIFIED",
@@ -121,7 +132,7 @@ describe("auth service", () => {
     });
 
     const session = await getSessionFromAccessToken(registered.tokens.accessToken, { allowUnverified: true });
-    expect(session.user.email).toBe("member@example.com");
+    expect(session.user.email).toBe("moved@example.com");
   });
 
   it("provisions a verified account whose session opens without the gate", async () => {
@@ -176,7 +187,7 @@ describe("auth service", () => {
   });
 
   it("re-issues the email-verification code and delivers it", async () => {
-    const registered = await registerUser({ ...LEARNER });
+    const registered = await unverifiedMember();
     const firstCode = lastDeliveredCode();
 
     await requestEmailVerification({ id: registered.user.id });
@@ -188,7 +199,7 @@ describe("auth service", () => {
   });
 
   it("redeems the email-verification code and re-mints a verified session", async () => {
-    const registered = await registerUser({ ...LEARNER });
+    const registered = await unverifiedMember();
     const code = lastDeliveredCode();
 
     const sessionId = Array.from(getAuthStore().sessionsById.values())[0].id;
@@ -202,7 +213,7 @@ describe("auth service", () => {
   });
 
   it("rejects an unknown or already-used email-verification code", async () => {
-    const registered = await registerUser({ ...LEARNER });
+    const registered = await unverifiedMember();
     const sessionId = Array.from(getAuthStore().sessionsById.values())[0].id;
 
     await expect(

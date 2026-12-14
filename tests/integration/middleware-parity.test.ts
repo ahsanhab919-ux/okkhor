@@ -68,16 +68,16 @@ describe("edge pipeline parity matrix", () => {
 
   it("keeps the same-site bounce hop for a cross-site protected deep link", async () => {
     const response = await middleware(
-      new NextRequest("http://localhost/community", { headers: { "sec-fetch-site": "cross-site" } }),
+      new NextRequest("http://localhost/library", { headers: { "sec-fetch-site": "cross-site" } }),
     );
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth/bounce");
-    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/library")}`);
   });
 
   it("admits an authenticated member to a protected path with 200", async () => {
-    const response = await middleware(authed("http://localhost/community"));
+    const response = await middleware(authed("http://localhost/library"));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();

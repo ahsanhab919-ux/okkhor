@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_CONSOLE_NAV } from "@/src/modules/experience/ui/admin-console/admin-console-shell";
+import { ADMIN_CONSOLE_NAV } from "@/src/modules/experience/ui/admin-console/console-nav";
 import {
   CONSOLE_NAV_SCOPES,
   OWNER_ONLY_NAV,
