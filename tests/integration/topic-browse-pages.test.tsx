@@ -119,6 +119,9 @@ describe("topic browse pages", () => {
     await renderServer(TopicsPage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(screen.getByRole("heading", { name: "Topics" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Topics" }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByRole("link", { name: "ai" })).toHaveAttribute("href", "/tags/ai");
     expect(screen.getByText("2 items")).toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
@@ -142,6 +145,9 @@ describe("topic browse pages", () => {
     expect(await screen.findByRole("link", { name: "General" })).toHaveAttribute(
       "href",
       "/categories/General",
+    );
+    expect(screen.getByRole("heading", { name: "Categories" }).closest("section")?.className).toContain(
+      "border-b",
     );
     expect(screen.getByText("2 threads")).toBeInTheDocument();
     expect(screen.getByText("1 thread")).toBeInTheDocument();
