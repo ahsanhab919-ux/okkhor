@@ -1,0 +1,12 @@
+/**
+ * The seven design primitives every surface is assembled from (spec §3.2). Built from
+ * `app/theme.css` plus the immersive-canvas idiom from `auth-canvas.tsx` — no new token family and
+ * no new runtime dependency.
+ */
+export { ImmersiveSurface, IMMERSIVE_PRIMARY_OVERRIDES } from "./surface-canvas";
+export { HeroFrame } from "./hero";
+export { TitleRail } from "./rail";
+export { PosterCard } from "./card";
+export { Badge, MetadataRow } from "./meta";
+export { PrimaryAction, SecondaryAction } from "./action";
+export { ChromeBar } from "./chrome";
