@@ -1,0 +1,45 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { buildAccountMembershipLabels } from "@/src/modules/experience/localize";
+import { AccountMembershipScreen } from "@/src/modules/experience/ui/consumer/account/account-membership-screen";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+const VIEW = {
+  hasPlan: true,
+  planName: "Standard · Quarterly",
+  entitlementRows: [{ label: "Screens at once", value: "2" }],
+  nextPayment: "৳939 on 2026-06-02",
+  methodName: "bKash",
+  cancelAtPeriodEnd: false,
+  expiresOn: "2026-06-02",
+  history: [],
+};
+
+describe("membership immersive head", () => {
+  it("paints the black canvas, one h1, one blue primary and a red Cancel Membership", () => {
+    const { container } = render(
+      <AccountMembershipScreen
+        title="Membership"
+        lead="Your plan details, payment method, and billing history."
+        view={VIEW}
+        labels={buildAccountMembershipLabels("en")}
+        locale="en"
+        historyCursor={null}
+        planHref="/account/plan"
+      />,
+    );
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("bg-black");
+    expect(root.className).toContain("okhor-shell");
+    expect(screen.getByRole("heading", { level: 1, name: "Membership" })).toBeTruthy();
+    expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
+
+    const cancel = screen.getByRole("button", { name: "Cancel Membership" });
+    expect(cancel.className).toContain("text-error");
+  });
+});
