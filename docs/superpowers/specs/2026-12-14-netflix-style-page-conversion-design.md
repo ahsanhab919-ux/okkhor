@@ -104,6 +104,26 @@ Five rules, applied per family:
 | Forms | `/scholar-verify` (3-step), `/feedback` | Field rows + Back/Continue, step indicator |
 | Composer | `/community/new` (gated 200 `SignInGateCard` for guests) | Composer panel + category rail |
 
+### 6.1 The Account Hub — coverage & file inventory
+
+Every `/account/*` page renders inside `app/(site)/[locale]/account/layout.tsx` → `ConsumerShellServer`
+plus the shared `AccountNav`. **Billing has no page of its own** — its depth lives in
+`/account/membership` (plan, renewal, payment history, cancel). **No `/account/billing` route is created.**
+
+| Surface | Wave | Treatment | Files (presentation) |
+|---|---|---|---|
+| Account hub nav | 4 | dense | `experience/ui/consumer/account/account-nav.tsx`, `account-menu.tsx` |
+| `/account/profile` | 4 | dense | `identity/ui/profile-hero.tsx`, `profile-stats.tsx`, `profile-details-form.tsx`, `identity/ui/member-avatar.ts` |
+| `/account/preferences` | 4 | dense | `settings/ui/settings-workbench.tsx` |
+| `/account/security` — password change · active sessions · email/phone | 4 | dense | `identity/ui/security-workbench.tsx`, `email-settings-form.tsx`, `phone-enrollment-form.tsx` |
+| `/account/devices` — devices · login history | 4 | dense | `experience/ui/consumer/account/account-devices-screen.tsx` |
+| `/account/notifications` | 4 | dense | `experience/ui/consumer/notification-center-screen.tsx` |
+| `/account/plan` | 2 | immersive | `experience/ui/consumer/account/account-plan-screen.tsx` |
+| `/account/membership` — **billing**: plan · renewal · payment history · cancel | 2 | immersive | `experience/ui/consumer/account/account-membership-screen.tsx`, `account-sections.ts` |
+| `/account/welcome` | 2 | immersive | `experience/ui/consumer/account/account-welcome-screen.tsx` |
+
+Presentation only on every row: no route, data, service, or gating change.
+
 ## 7. Console anatomy
 
 Same dense-adapted language so the whole product coheres: fixed sidebar, compressed hero band,
