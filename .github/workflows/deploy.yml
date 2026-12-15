@@ -87,9 +87,21 @@ jobs:
         run: |
           set -euo pipefail
           url=$([[ "$SERVER_ENV" == prod ]] && echo https://okkhor.io || echo https://qa.okkhor.io)
+          # Wait for the readiness probe to go green. `/api/health/ready` is exempt from the edge
+          # client-IP gate, so on its own it proves nothing about pages rendering through the edge.
+          code=""
           for i in $(seq 1 10); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health/ready" || true)
-            [[ "$code" == 200 ]] && { echo "$url is healthy"; exit 0; }
+            [[ "$code" == 200 ]] && break
             sleep 6
           done
-          echo "$url/api/health/ready did not return 200"; exit 1
+          [[ "$code" == 200 ]] || { echo "$url/api/health/ready did not return 200 (got ${code:-none})"; exit 1; }
+          # Assert a representative page and API route reach 200 through the full path
+          # (Cloudflare -> Caddy -> app). A closed edge answers 403 EDGE_UNTRUSTED, which must fail
+          # the deploy rather than pass it.
+          for path in "/" "/api/episodes?limit=1"; do
+            page_code=$(curl -s -o /dev/null -w '%{http_code}' "$url$path" || true)
+            [[ "$page_code" == 200 ]] || { echo "$url$path returned $page_code (expected 200)"; exit 1; }
+            echo "$url$path -> $page_code"
+          done
+          echo "$url is healthy"

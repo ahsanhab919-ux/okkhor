@@ -3,9 +3,13 @@
 # Trust model: browser -> Cloudflare edge -> Caddy -> Next app. Caddy sits *behind* Cloudflare, so
 # only Cloudflare's published edge ranges (plus loopback) may present proxy/edge headers.
 # `trusted_proxies` makes Caddy accept and derive the real client IP only from those peers, and
-# `client_ip_headers` tells it which inbound header carries that IP. `{http.request.client_ip}`
-# below is therefore the last hop Caddy *verified* and cannot be forged by a direct client; Caddy
-# also overwrites the incoming `X-Real-IP` with it, which is why the app may read `X-Real-IP`.
+# `client_ip_headers` tells it which inbound header carries that IP. Caddy rewrites the incoming
+# `X-Real-IP` to the immediate TCP peer it observed (`{http.request.remote.host}`) — an address a
+# direct client cannot forge — and the app then applies the trust decision: it reads `X-Real-IP`
+# and only when that peer is a verified Cloudflare range does it prefer the edge-injected
+# `CF-Connecting-IP` (see src/modules/gateway/domain/client-ip.ts). Note: `{http.request.client_ip}`
+# is NOT a real Caddy placeholder — using it sets `X-Real-IP` to the literal string
+# `{http.request.client_ip}`, which the app rejects as a non-IP and the edge gate then answers 403.
 # Keep the Cloudflare CIDRs in sync with https://www.cloudflare.com/ips-v4 and /ips-v6 (and with
 # src/modules/gateway/domain/client-ip.ts, which applies the same trust decision in the app).
 #
@@ -26,7 +30,7 @@
 okkhor.io {
 	encode zstd gzip
 	reverse_proxy app:3000 {
-		header_up X-Real-IP {http.request.client_ip}
+		header_up X-Real-IP {http.request.remote.host}
 	}
 	log {
 		output stdout
