@@ -40,7 +40,8 @@ function purgeCutoff(now: Date): string {
 export async function runContentTrashPurge(deps: ContentTrashPurgeDeps = {}): Promise<number> {
   const repository = deps.repository ?? getContentRepository();
   const now = deps.now ? deps.now() : new Date();
-  const expired: ResearchItem[] = await repository.listExpiredTrash(purgeCutoff(now));
+  const cutoff = purgeCutoff(now);
+  const expired: ResearchItem[] = await repository.listExpiredTrash(cutoff);
   let purged = 0;
 
   for (const item of expired) {
@@ -49,7 +50,10 @@ export async function runContentTrashPurge(deps: ContentTrashPurgeDeps = {}): Pr
       continue;
     }
 
-    if (await repository.purgeItem(item.id)) {
+    // The cutoff rides along so the delete re-checks the retention predicate itself: the worklist
+    // was read a moment ago, and an item the author restored (or re-trashed into the window) in the
+    // gap must not be destroyed on stale evidence.
+    if (await repository.purgeItem(item.id, cutoff)) {
       purged += 1;
     }
   }

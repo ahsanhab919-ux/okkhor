@@ -129,14 +129,6 @@ function orderByClause(sort: "newest" | "oldest" | "title"): string {
   return "published_at DESC, id DESC";
 }
 
-/**
- * Ceiling for an authoring list read (`listItems`) — the author's-own path and the administrator's
- * all-items path. The administrator review console renders at most this many rows; its per-status
- * headline figures come from `countItemsByStatus`, a SQL `COUNT(*) … GROUP BY`, so the cap never
- * understates a displayed count (audit D7).
- */
-const ITEM_LIST_LIMIT = 200;
-
 function createPostgresContentRepository(pool: Pool): ContentRepository {
   return {
     async listPublishedItems({ limit, cursor, query, discipline, sort = "newest" }) {
@@ -207,16 +199,15 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
     async listItems(scope) {
       if (scope.kind === "author") {
         const result = await pool.query<PostgresContentItemRow>(
-          "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2",
-          [scope.authorId, ITEM_LIST_LIMIT],
+          "SELECT * FROM content_items WHERE author_id = $1 ORDER BY updated_at DESC, id DESC",
+          [scope.authorId],
         );
 
         return result.rows.map(mapContentItemRow);
       }
 
       const result = await pool.query<PostgresContentItemRow>(
-        "SELECT * FROM content_items ORDER BY updated_at DESC, id DESC LIMIT $1",
-        [ITEM_LIST_LIMIT],
+        "SELECT * FROM content_items ORDER BY updated_at DESC, id DESC",
       );
 
       return result.rows.map(mapContentItemRow);
@@ -495,14 +486,17 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
 
       return result.rows.map(mapContentItemRow);
     },
-    async purgeItem(id) {
+    async purgeItem(id, cutoff) {
       const result = await pool.query(
         `
           DELETE FROM content_items
           WHERE id = $1
+            AND status = 'removed'
+            AND removed_by = author_id
+            AND removed_at <= $2
             AND NOT EXISTS (SELECT 1 FROM episodes WHERE research_item_id = content_items.id)
         `,
-        [id],
+        [id, cutoff],
       );
 
       return (result.rowCount ?? 0) > 0;

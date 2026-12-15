@@ -277,12 +277,15 @@ export type ContentRepository = {
    */
   listExpiredTrash(cutoff: string): Promise<ResearchItem[]>;
   /**
-   * Hard-deletes an item, but only when nothing still references it. `episodes.research_item_id` is
-   * a `NO ACTION` foreign key, so purging a linked item would abort and could orphan an episode.
-   * Returns `false` when the row was left in place — it is gone already, or an episode still points
-   * at it.
+   * Hard-deletes an expired piece of creator trash, but only when nothing still references it.
+   * `episodes.research_item_id` is a `NO ACTION` foreign key, so purging a linked item would abort
+   * and could orphan an episode. The predicate is re-applied here rather than trusted from the
+   * worklist: between `listExpiredTrash` listing an item and this delete the author may have
+   * restored it (or staff escalated it) — so the row is deleted only when it is still a `removed`
+   * author-trash whose `removedAt` is at or below `cutoff`. Returns `false` when the row was left in
+   * place — it is gone already, no longer qualifies, or an episode still points at it.
    */
-  purgeItem(id: string): Promise<boolean>;
+  purgeItem(id: string, cutoff: string): Promise<boolean>;
 };
 
 export type ContentStore = {

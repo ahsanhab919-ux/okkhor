@@ -628,7 +628,12 @@ export async function removeContentItem(
     throw new ContentError("Research item not found.", "CONTENT_ITEM_NOT_FOUND", 404);
   }
 
-  if (existing.status === "removed") {
+  // Only an item that is *already* a staff takedown is refused. An item sitting in the author's own
+  // trash is still fair game: escalating it to a permanent takedown is exactly the moderator's job,
+  // and refusing it would let the author's (restorable) trash shield content from a policy removal.
+  // Re-stamping `removedBy` with the moderator's id is what flips `resolveRemovalKind` to
+  // `staff_takedown`, closing the restore window.
+  if (resolveRemovalKind(existing) === "staff_takedown") {
     throw conflict("This item has already been taken down.");
   }
 

@@ -16,7 +16,7 @@ import {
   canReviewContent,
 } from "@/src/modules/content/domain/content-authorization";
 import { resolveRemovalKind } from "@/src/modules/content/domain/content-state";
-import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
+import type { ContentAuthor, ContentRepository } from "@/src/modules/content/domain/content-types";
 import {
   createContentItem,
   removeContentItem,
@@ -25,6 +25,7 @@ import {
 } from "@/src/modules/content/application/content-service";
 import {
   getContentStore,
+  getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
 import {
@@ -143,6 +144,35 @@ describe("the staff takedown needs the moderation scope (spec §5.4 row 3, §6.1
     await expect(removeContentItem(moderator, item.id, { reason: "Policy" })).resolves.toMatchObject({
       status: "removed",
       removalReason: "Policy",
+    });
+  });
+
+  it("escalates an item in the author's own trash to a permanent takedown", async () => {
+    const author = scholar();
+    const item = await createContentItem(author, { title: "T", abstract: "A", summaryBn: "S" });
+    await trashContentItem(author, item.id);
+
+    // An author's (restorable) trash must not shield an item from a policy removal — the moderator
+    // can escalate it, and the re-stamped `removedBy` closes the restore window.
+    const taken = await removeContentItem(moderator, item.id, { reason: "Policy" });
+
+    expect(taken.status).toBe("removed");
+    expect(taken.removedBy).toBe(moderator.id);
+    expect(resolveRemovalKind(taken)).toBe("staff_takedown");
+    await expect(restoreContentItem(author, item.id)).rejects.toMatchObject({
+      code: "CONTENT_CONFLICT",
+      status: 409,
+    });
+  });
+
+  it("refuses a second takedown of an item staff already removed", async () => {
+    const item = await createContentItem(scholar(), { title: "T", abstract: "A", summaryBn: "S" });
+
+    await removeContentItem(moderator, item.id, { reason: "Policy" });
+
+    await expect(removeContentItem(moderator, item.id, { reason: "Again" })).rejects.toMatchObject({
+      code: "CONTENT_CONFLICT",
+      status: 409,
     });
   });
 });
@@ -274,6 +304,28 @@ describe("the content-trash purge job (spec §5.4)", () => {
     });
 
     expect(await runContentTrashPurge({ now: () => NOW })).toBe(0);
+    expect(getContentStore().items.has(item.id)).toBe(true);
+  });
+
+  it("leaves an item the author restored after the worklist was built", async () => {
+    const author = scholar();
+    const item = await createContentItem(author, { title: "T", abstract: "A", summaryBn: "S" });
+    await trashContentItem(author, item.id);
+    ageTakedown(item.id, new Date(NOW.getTime() - 31 * DAY_MS).toISOString());
+
+    const base = getMemoryContentRepository();
+    const racing: ContentRepository = {
+      ...base,
+      async purgeItem(id, cutoff) {
+        // The author restores the item in the gap between the worklist read and the delete, so the
+        // delete must re-check the predicate itself instead of trusting the stale listing.
+        await restoreContentItem(author, id);
+
+        return base.purgeItem(id, cutoff);
+      },
+    };
+
+    expect(await runContentTrashPurge({ now: () => NOW, repository: racing })).toBe(0);
     expect(getContentStore().items.has(item.id)).toBe(true);
   });
 

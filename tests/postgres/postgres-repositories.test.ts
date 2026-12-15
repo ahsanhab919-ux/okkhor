@@ -24,8 +24,9 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const adminEmail = `admin-${suffix}@pg.example.com`;
   const scholarPhone = `+8801712${suffix}`;
   const adminPhone = `+8801812${suffix}`;
-  // Rows for the list-cap test. Each seeded list gets one row more than the 200-row ceiling, so the
-  // last (oldest) row is the one the cap must drop, and a `LIKE` prefix keeps cleanup scoped.
+  // Rows for the list-ceiling test. Each seeded list gets one row more than the 200-row ceiling, so
+  // the last (oldest) row is the one a bounded read must drop — the episode and announcement lists
+  // are bounded, the content lists are not. A `LIKE` prefix keeps cleanup scoped.
   const capRun = randomUUID();
   const capAuthorId = `pg-cap-author-${capRun}`;
   const capIdPrefix = `pg-cap-${capRun}-`;
@@ -308,14 +309,14 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(await repository.getDeviceById("pg-device-1")).toBeUndefined();
   });
 
-  it("caps the author, admin, episode, and announcement list reads at 200", async () => {
+  it("caps the episode and announcement list reads at 200, but never the content lists", async () => {
     const contentRepo = getPostgresContentRepository();
     const episodeRepo = getPostgresEpisodeRepository();
     const announcementRepo = getPostgresAnnouncementRepository();
     const pool = getSharedPostgresPool();
 
-    // One row per minute, newest first: row 1 is the newest and row 201 the oldest, so the cap keeps
-    // rows 1..200 and row 201 is the row that must drop out of the bounded reads.
+    // One row per minute, newest first: row 1 is the newest and row 201 the oldest, so an unbounded
+    // read keeps every row while a 200-row ceiling would drop row 201.
     await pool.query(
       `
         INSERT INTO content_items (id, title, abstract, summary_bn, status, author_id, created_at, updated_at)
@@ -349,18 +350,17 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
       [capIdPrefix, capAuthorId, CAP_ROWS],
     );
 
+    // The content lists are deliberately unbounded: bounding the newest 200 rows *before* the review
+    // console's status filter runs would silently hide an older pending submission, and the author's
+    // own list plus the Scholar OS analytics view need every row. The console's headline figures
+    // still come from the SQL aggregates (`countItemsByStatus` / `countPublishedItemsWithSummary`).
     const authorItems = await contentRepo.listItems({ kind: "author", authorId: capAuthorId });
-    expect(authorItems).toHaveLength(200);
+    expect(authorItems).toHaveLength(CAP_ROWS);
     expect(authorItems[0]?.id).toBe(newestContentId);
-    expect(authorItems[authorItems.length - 1]?.id).toBe(`${capIdPrefix}item-200`);
-    expect(authorItems.some((item) => item.id === oldestContentId)).toBe(false);
+    expect(authorItems[authorItems.length - 1]?.id).toBe(oldestContentId);
 
-    // The admin branch is now bounded to the same 200-row ceiling (audit D7). The review console and
-    // the AI-coverage view take their figures from `countItemsByStatus` / `countPublishedItemsWithSummary`
-    // — SQL aggregates — so a bounded list no longer understates a displayed count.
     const adminItems = await contentRepo.listItems({ kind: "all" });
-    expect(adminItems).toHaveLength(200);
-    expect(adminItems.some((item) => item.id === oldestContentId)).toBe(false);
+    expect(adminItems.some((item) => item.id === oldestContentId)).toBe(true);
 
     // The suite's other episode is also in the table, so exactly 200 is only reachable when bounded.
     expect(await episodeRepo.listEpisodes()).toHaveLength(200);

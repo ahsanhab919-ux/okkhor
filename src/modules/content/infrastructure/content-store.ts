@@ -200,10 +200,20 @@ function createMemoryContentRepository(): ContentRepository {
         )
         .sort((left, right) => (left.removedAt ?? "").localeCompare(right.removedAt ?? ""));
     },
-    async purgeItem(id) {
+    async purgeItem(id, cutoff) {
       const store = getContentStore();
+      const item = store.items.get(id);
 
-      if (!store.items.has(id)) {
+      // Re-apply the purge predicate instead of trusting the worklist: between `listExpiredTrash`
+      // listing the item and this call the author may have restored it (status back to `draft`,
+      // `removedBy` cleared) or staff escalated it to a permanent takedown. Either way the row no
+      // longer qualifies, so a bare delete-by-id would destroy live content.
+      if (
+        !item ||
+        item.status !== "removed" ||
+        resolveRemovalKind(item) !== "author_trash" ||
+        (item.removedAt ?? "") > cutoff
+      ) {
         return false;
       }
 
