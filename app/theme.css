@@ -135,15 +135,23 @@
 [data-okkhor-a11y="screen-reader"] .okhor-route-enter,
 [data-okkhor-a11y="screen-reader"] .animate-okkhor-slide-up,
 [data-okkhor-a11y="screen-reader"] .animate-okkhor-fade-in,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-intro,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-intro-lockup,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-endcard,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-sting,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__mark,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__wordmark,
-[data-okkhor-a11y="screen-reader"] .okhor-brand-sting__tagline {
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-intro,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-intro-lockup,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-endcard,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__mark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__wordmark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__tagline {
   animation: none;
   transition: none;
+}
+
+/* The sting's rising elements start at `opacity: 0` and reach 1 only through their (now disabled)
+   animation, so `animation: none` would leave the whole sting blank. Pin them visible instead. */
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__mark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__wordmark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__tagline {
+  opacity: 1;
 }
 
 @theme inline {

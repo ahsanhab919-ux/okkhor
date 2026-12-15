@@ -170,10 +170,13 @@ export function AccountMembershipScreen({
           {labels.manageMethod}
         </SecondaryAction>
 
-        {view.cancelAtPeriodEnd ? (
+        {/* Resume only makes sense while the window is still running: `expiresOn` is `null` once
+            the membership has lapsed, so a cancellation flagged on an expired window offers
+            neither Resume (nothing left to reinstate) nor Cancel (nothing left to stop). */}
+        {view.cancelAtPeriodEnd && view.expiresOn ? (
           <div className="mt-4 rounded-xl border border-outline-variant/20 bg-surface-container-high p-4">
             <p className="text-sm text-on-surface">
-              {labels.cancelledUntil.replace("{date}", view.expiresOn ?? "")}
+              {labels.cancelledUntil.replace("{date}", view.expiresOn)}
             </p>
             <button
               type="button"

@@ -58,7 +58,8 @@ export type OwnerStaffScreenLabels = {
  *
  * One "current authenticator code" field serves the whole screen: every mutation must carry a
  * `freshTotp` (§6.4), and asking for it once per action would be unusable. The server re-checks it on
- * every call, so this is ergonomics, not a weakening.
+ * every call, so this is ergonomics, not a weakening — and because a TOTP step is single-use, the
+ * field is cleared after each successful mutation (`assertOwnerSecondFactor` rejects a replay).
  */
 export function OwnerStaffScreen({
   staff,
@@ -87,6 +88,9 @@ export function OwnerStaffScreen({
 
     try {
       await run();
+      // A TOTP step can only be spent once, so a code that just authorized a mutation cannot
+      // authorize the next one — keep it out of the field so the server is not handed a replay.
+      setFreshTotp("");
       setTone("success");
       setMessage(done);
       router.refresh();
