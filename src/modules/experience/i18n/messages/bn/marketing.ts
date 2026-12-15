@@ -82,12 +82,12 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
 
   // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
   "marketing.landing.badge": "আলোকিত গবেষণা আর্কাইভ",
-  "marketing.landing.heroTitleLead": "যেখানে পাণ্ডিত্যের গভীরতা মিলিত হয়",
-  "marketing.landing.heroTitleAccent": "জীবন্ত অনুসন্ধানের সঙ্গে",
-  "marketing.landing.heroLead":
-    "সহকর্মী-নির্বাচিত অডিও মোনোগ্রাফ, মাল্টিস্পেক্ট্রাল পাণ্ডুলিপি-অধ্যয়ন এবং আধুনিক গবেষক ও সারা জীবনের শিক্ষার্থীদের জন্য তৈরি ইন্টারঅ্যাকটিভ বৈজ্ঞানিক ব্রিফ ঘুরে দেখুন।",
-  "marketing.landing.heroPriceAnchor":
-    "ব্রাউজ করা ফ্রি · প্রিমিয়াম $১৪ / মাস থেকে। যেকোনো সময় বাতিল করুন।",
+  "marketing.landing.heroTitleLead": "সর্বশেষ গবেষণা,",
+  "marketing.landing.heroTitleAccent": "সহজ ইংরেজি ও বাংলায় ব্যাখ্যা।",
+  "marketing.landing.heroPriceAnchor": "৳১৪৯ / মাস থেকে শুরু। যেকোনো সময় বাতিল করুন।",
+  "marketing.landing.heroPrompt": "পড়তে প্রস্তুত? আপনার ফ্রি আর্কাইভ খুলতে ইমেইল দিন।",
+  "marketing.landing.heroEmailPlaceholder": "ইমেইল ঠিকানা",
+  "marketing.landing.heroGetStarted": "শুরু করুন",
   "marketing.landing.exploreLibrary": "লাইব্রেরি ঘুরে দেখুন",
   "marketing.landing.learnerDashboard": "শিক্ষার্থীর ড্যাশবোর্ড",
   "marketing.landing.scholarOs": "স্কলার OS",
@@ -99,7 +99,8 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.landing.featuredMonograph": "নির্বাচিত মোনোগ্রাফ",
   "marketing.landing.featuredFallbackTitle": "Learn Create Impact",
   "marketing.landing.featuredMeta": "{minutes} মিনিট সংক্ষিপ্ত বিবরণ • দ্বিভাষিক বাংলা ও ইংরেজি টীকা",
-  "marketing.landing.curatedTracks": "নির্বাচিত ট্র্যাক",
+  "marketing.landing.trendingTitle": "এখন ট্রেন্ডিং",
+  "marketing.landing.ctaBandTitle": "আজই ফ্রি পড়া শুরু করুন",
   "marketing.landing.featuredEpisodes": "নির্বাচিত গবেষণা পর্ব",
   "marketing.landing.browseFullArchive": "সম্পূর্ণ আর্কাইভ ব্রাউজ করুন",
   "marketing.landing.emptyTitle": "আর্কাইভ প্রস্তুত করা হচ্ছে",
@@ -108,35 +109,44 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.landing.cardMeta": "{tag} • {minutes} মি",
   "marketing.landing.tagFallback": "সাধারণ",
   "marketing.landing.ecosystemEyebrow": "একাডেমিক নিষ্ঠা ও ঐতিহ্য",
-  "marketing.landing.ecosystemTitle":
-    "ক্রায়োজেনিক কোয়ান্টাম ল্যাব থেকে মধ্যযুগীয় বাংলা ভেলাম পর্যন্ত",
+  "marketing.landing.ecosystemTitle": "নতুন বিজ্ঞান থেকে পুরোনো পাণ্ডুলিপি পর্যন্ত।",
   "marketing.landing.ecosystemLead":
-    "অক্ষর একটি আলোকিত কর্মক্ষেত্রে প্রান্তিক বিজ্ঞান ও সাংস্কৃতিক ভাষাতত্ত্বকে সেতুবন্ধনে যুক্ত করে। সিঙ্ক্রোনাইজড পাণ্ডুলিপি পড়ুন, লসলেস পণ্ডিত-বর্ণনা শুনুন, এবং যাচাইকৃত ফেলোদের সঙ্গে সরাসরি উদ্ধৃতি টীকা করুন।",
+    "অক্ষর নতুন বিজ্ঞান আর পুরোনো বাংলা লেখাকে এক জায়গায় আনে। প্রতিটি গবেষণা ইংরেজি ও বাংলায় পড়ুন, গবেষকের ব্যাখ্যা শুনুন, আর যে উদ্ধৃতি দরকার তা সংরক্ষণ করুন।",
   "marketing.landing.pullQuoteAttribution": "— অক্ষর সম্পাদকীয় বোর্ড, ঢাকা ও জুরিখ",
   "marketing.landing.meetScholars": "আমাদের পণ্ডিতদের সঙ্গে পরিচিত হন",
   "marketing.landing.joinScholar": "পণ্ডিত হিসেবে যোগ দিন",
   "marketing.landing.applyToTeach": "শেখানোর জন্য আবেদন করুন",
-  "marketing.landing.learnerAccess": "শিক্ষার্থী অ্যাক্সেস",
-  "marketing.landing.openArchive": "খোলা আর্কাইভ",
-  "marketing.landing.priceFree": "$0",
-  "marketing.landing.perForever": "/ চিরকাল",
-  "marketing.landing.freeFeature1": "বিনামূল্যে নির্বাচিত নমুনা মোনোগ্রাফ",
-  "marketing.landing.freeFeature2": "সিঙ্ক করা কমিউনিটি হাব অংশগ্রহণ",
-  "marketing.landing.freeFeature3": "দ্বিভাষিক বাংলা ও ইংরেজি নোট",
-  "marketing.landing.startYourArchive": "আপনার আর্কাইভ শুরু করুন",
-  "marketing.landing.scholarPro": "স্কলার প্রো",
-  "marketing.landing.researchFellow": "রিসার্চ ফেলো",
-  "marketing.landing.pricePro": "$14",
-  "marketing.landing.perMonth": "/ মাস",
-  "marketing.landing.fellowFeature1": "সম্পূর্ণ {count} পর্বের ডসিয়ার লাইব্রেরি",
-  "marketing.landing.fellowFeature2": "অফলাইন PDF ও লসলেস অডিও ব্রিফিং",
-  "marketing.landing.fellowFeature3": "ফ্যাকাল্টি লিডদের সঙ্গে সরাসরি পিয়ার থ্রেড",
-  "marketing.landing.startYourJourney": "আপনার যাত্রা শুরু করুন",
   "marketing.landing.partnershipsTitle": "প্রাতিষ্ঠানিক ও বিশ্ববিদ্যালয় অংশীদারিত্ব",
   "marketing.landing.partnershipsLead":
     "আপনার বিভাগ বা ল্যাবরেটরিকে ফেডারেটেড পাণ্ডুলিপি ইনডেক্সিং ও যাচাইকৃত ফেলোশিপ আসন দিয়ে সজ্জিত করুন।",
   "marketing.landing.talkToStrategist": "কৌশলীর সঙ্গে কথা বলুন",
   "marketing.landing.browseCatalog": "ক্যাটালগ ব্রাউজ করুন",
+  "marketing.landing.reasonsTitle": "যোগ দেওয়ার আরও কারণ",
+  "marketing.landing.reason1Title": "দ্বিভাষিক পাঠের জন্য তৈরি",
+  "marketing.landing.reason1Body":
+    "প্রতিটি মোনোগ্রাফ ইংরেজি ও বাংলায় পাশাপাশি পড়ুন, সিঙ্ক্রোনাইজড পণ্ডিত-টীকাসহ।",
+  "marketing.landing.reason2Title": "যেকোনো জায়গায়, অফলাইনে পড়ুন",
+  "marketing.landing.reason2Body":
+    "PDF ও লসলেস পণ্ডিত-বর্ণনা ডাউনলোড করে আপনার গবেষণা প্রতিটি ডিভাইসে সঙ্গে রাখুন।",
+  "marketing.landing.reason3Title": "যাচাইকৃত ফেলোদের কাছ থেকে শিখুন",
+  "marketing.landing.reason3Body":
+    "প্রতিটি পর্ব যাচাইকৃত গবেষক প্রস্তুত করেন, সরাসরি উদ্ধৃত করার মতো সূত্রসহ।",
+  "marketing.landing.reason4Title": "ফ্রি শুরু করুন, পড়ার সঙ্গে বাড়ান",
+  "marketing.landing.reason4Body":
+    "সম্পূর্ণ পাবলিক আর্কাইভ বিনামূল্যে ব্রাউজ করুন। সম্পূর্ণ ডসিয়ার লাইব্রেরির জন্য আপগ্রেড করুন।",
+  "marketing.landing.faqTitle": "প্রায়শই জিজ্ঞাসিত প্রশ্ন",
+  "marketing.landing.faq1Question": "অক্ষর কী?",
+  "marketing.landing.faq1Answer":
+    "অক্ষর একটি দ্বিভাষিক গবেষণা আর্কাইভ, যা সর্বশেষ গবেষণা সহজ ইংরেজি ও বাংলায় ব্যাখ্যা করে, যাতে যে কেউ মূল গবেষণা পড়তে পারেন।",
+  "marketing.landing.faq2Question": "অক্ষরের খরচ কত?",
+  "marketing.landing.faq2Answer":
+    "ব্রাউজিং ফ্রি। মোবাইল ৳১৪৯ / মাস থেকে শুরু, স্ট্যান্ডার্ড ৳৩৪৯, আর প্রিমিয়াম ৳৫৪৯। যেকোনো সময় বাতিল করুন।",
+  "marketing.landing.faq3Question": "অক্ষর কোথায় পড়তে পারব?",
+  "marketing.landing.faq3Answer":
+    "যেকোনো ডিভাইসে — ফোন, ট্যাবলেট বা ডেস্কটপ। একবার সাইন ইন করুন, আপনার লাইব্রেরি, নোট ও অগ্রগতি সব জায়গায় সঙ্গে থাকবে।",
+  "marketing.landing.faq4Question": "কীভাবে বাতিল করব?",
+  "marketing.landing.faq4Answer":
+    "অ্যাকাউন্ট, তারপর মেম্বারশিপ খুলে এক ট্যাপে বাতিল করুন। আপনি যে সময়ের জন্য ইতিমধ্যে পরিশোধ করেছেন, সেই সময় শেষ পর্যন্ত অ্যাক্সেস থাকবে।",
   "marketing.landing.footerTagline": "— Learn Create Impact",
   "marketing.landing.footerWatch": "দেখুন",
   "marketing.landing.footerScholars": "পণ্ডিত",

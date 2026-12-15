@@ -36,6 +36,11 @@ export type AccountPlanScreenProps = {
    */
   next?: string;
   /**
+   * The active locale, forwarded to the checkout API so the gateway's return legs land on the same
+   * language the member paid in instead of the `en` the edge defaults an un-prefixed path to.
+   */
+  locale: string;
+  /**
    * The outcome a non-success gateway return carried (`?status=`). Rendered as an alert above the
    * grid and cleared from the URL once acknowledged.
    */
@@ -62,6 +67,7 @@ export function AccountPlanScreen({
   labels,
   providers,
   next,
+  locale,
   status,
 }: AccountPlanScreenProps) {
   const [term, setTerm] = useState<PlanTermCode>("monthly");
@@ -85,9 +91,10 @@ export function AccountPlanScreen({
     setError(null);
 
     try {
-      const body: { planCode: string; provider: PaymentMethodId; next?: string } = {
+      const body: { planCode: string; provider: PaymentMethodId; next?: string; locale: string } = {
         planCode,
         provider,
+        locale,
       };
       if (next) body.next = next;
 
@@ -198,7 +205,7 @@ export function AccountPlanScreen({
           <div
             role="group"
             aria-label={labels.termAria}
-            className="inline-flex rounded-xl border border-outline-variant/30 bg-white/5 p-1"
+            className="inline-flex rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-1"
           >
             {TERM_ORDER.map((value) => (
               <button
@@ -235,7 +242,7 @@ export function AccountPlanScreen({
                   </div>
                 )}
 
-                <div className="border-b border-outline-variant/20 bg-white/5 px-5 py-4">
+                <div className="border-b border-outline-variant/20 bg-surface-container-lowest px-5 py-4">
                   <strong className="font-headline text-base font-bold text-on-surface">
                     {card.name}
                   </strong>
@@ -292,12 +299,12 @@ export function AccountPlanScreen({
             role="dialog"
             aria-modal="true"
             aria-label={labels.methodTitle}
-            className="w-full max-w-sm rounded-2xl border border-outline-variant/25 bg-white/5 p-5"
+            className="w-full max-w-sm rounded-2xl border border-outline-variant/25 bg-surface-container-highest p-5"
           >
             <h2 className="font-headline text-base font-bold text-on-surface">{labels.methodTitle}</h2>
             <p className="mt-1 text-sm text-on-surface-variant">{labels.methodLead}</p>
 
-            <div className="mt-4 rounded-xl border border-outline-variant/20 bg-white/5 p-3">
+            <div className="mt-4 rounded-xl border border-outline-variant/20 bg-surface-container-high p-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
                 {labels.methodPlanLabel}
               </p>

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
  */
 export function ChromeBar({
   overlay = false,
+  immersive = false,
   leading,
   brand,
   nav,
@@ -14,6 +15,11 @@ export function ChromeBar({
   className = "",
 }: {
   overlay?: boolean;
+  /**
+   * The bar sits on an immersive (black) surface, so its solid state is the dark scrim rather than
+   * the theme surface — the marketing landing's scroll-aware bar (Netflix's black bar over the rows).
+   */
+  immersive?: boolean;
   leading?: ReactNode;
   brand: ReactNode;
   nav?: ReactNode;
@@ -22,7 +28,9 @@ export function ChromeBar({
 }) {
   const tone = overlay
     ? "border-b border-transparent bg-transparent"
-    : "border-b border-outline-variant/20 bg-surface/90 shadow-sm backdrop-blur-md";
+    : immersive
+      ? "border-b border-white/10 bg-black/85 shadow-sm backdrop-blur-md"
+      : "border-b border-outline-variant/20 bg-surface/90 shadow-sm backdrop-blur-md";
 
   return (
     <header

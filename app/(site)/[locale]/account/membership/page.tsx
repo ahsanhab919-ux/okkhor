@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
@@ -13,13 +14,22 @@ import {
   MEMBERSHIP_HISTORY_PAGE_SIZE,
   paymentCursorOf,
 } from "@/src/modules/membership/application/membership-service";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { getSettingsViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Membership · Okkhor" };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return { title: `${t(locale, "account.page.membership.title")} · Okkhor` };
+}
 
 /**
  * The Hub Membership tab (`/account/membership`) — Netflix's Membership screen, adapted: plan
@@ -33,13 +43,14 @@ export default async function AccountMembershipPage({
 }: {
   params: Promise<{ locale: string }>;
 }) {
+  const locale = await getLocaleFromParams(params);
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Faccount%2Fmembership");
+    // Carry the *locale-prefixed* membership path into `next`, so signing in returns the member to
+    // the same language they left — the edge would otherwise default the un-prefixed path to `en`.
+    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/account/membership"))}`);
   }
-
-  const locale = await getLocaleFromParams(params);
 
   // Read the three facts the screen needs in one round: the access state, the receipt behind the
   // payment-method line, and the first page of the member's own payment history. A full first page

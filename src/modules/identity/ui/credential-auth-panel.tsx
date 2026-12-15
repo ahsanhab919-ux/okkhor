@@ -16,6 +16,8 @@ import {
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { PASSWORD_RESET_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
+import type { Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 type CredentialMode = "login" | "signup" | "reset" | "unverified";
 type ResetStep = "identify" | "verify" | "renew" | "done";
@@ -297,17 +299,22 @@ export function CredentialAuthPanel({
   panelId,
   labels,
   plans,
+  locale,
 }: {
   initialPhoneNumber?: string;
   panelId?: string;
   labels: CredentialAuthPanelLabels;
   /** The plan columns the sign-up funnel compares, resolved server-side (`ADR-002`). */
   plans: SignupPlanOption[];
+  /** The active locale, so the funnel's hand-off to the plan page keeps the member's language. */
+  locale: Locale;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedNextPath = searchParams.get("next");
   const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
+  /** The locale-prefixed plan page `Step 3` hands off to; without it the edge would fall back to `en`. */
+  const planPath = localizePath(locale, "/account/plan");
 
   const isProd = process.env.NODE_ENV === "production";
   const [mode, setModeRaw] = useState<CredentialMode>("login");
@@ -455,7 +462,7 @@ export function CredentialAuthPanel({
         setStatusTone("success");
         setStatusMessage(labels.loginSuccess);
         markSignInSting();
-        router.replace(`/account/plan?next=${encodeURIComponent(nextPath)}`);
+        router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
         router.refresh();
         return;
       }
@@ -519,7 +526,7 @@ export function CredentialAuthPanel({
       // The account is born with the address already proven (registration stamps `emailVerifiedAt`),
       // so there is no code to enter. A new member has no plan, so they continue to `Step 3` — the
       // plan page's payment step — exactly where a no-plan returning member lands.
-      router.replace(`/account/plan?next=${encodeURIComponent(nextPath)}`);
+      router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
       router.refresh();
     } catch (error) {
       setStatusTone("error");

@@ -5,6 +5,7 @@ import {
   type CredentialAuthPanelLabels,
   type SignupPlanOption,
 } from "./credential-auth-panel";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**
  * The sign-in card. The former phone-OTP demo island was removed (audit M4, spec §6.8); the
@@ -17,11 +18,18 @@ import {
 export function AuthPageShell({
   credentialLabels,
   plans,
+  locale,
 }: {
   credentialLabels: CredentialAuthPanelLabels;
   plans: SignupPlanOption[];
+  locale: Locale;
 }) {
   return (
-    <CredentialAuthPanel labels={credentialLabels} panelId="credential-auth-panel" plans={plans} />
+    <CredentialAuthPanel
+      labels={credentialLabels}
+      locale={locale}
+      panelId="credential-auth-panel"
+      plans={plans}
+    />
   );
 }

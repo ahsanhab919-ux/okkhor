@@ -69,7 +69,8 @@ describe("payment webhook browser redirect", () => {
     const response = await webhookGet(bkashCallback("paymentID=P1&status=success"), context("bkash"));
 
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost/account/welcome?status=success");
+    // No `okkhor_locale` cookie on this callback, so the return leg falls back to the default locale.
+    expect(response.headers.get("location")).toBe("http://localhost/en/account/welcome?status=success");
   });
 
   it("redirects a cancelled bKash callback back to the plan grid", async () => {
@@ -87,7 +88,27 @@ describe("payment webhook browser redirect", () => {
     const response = await webhookGet(bkashCallback("paymentID=P1&status=cancel"), context("bkash"));
 
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost/account/plan?status=cancelled");
+    expect(response.headers.get("location")).toBe("http://localhost/en/account/plan?status=cancelled");
+  });
+
+  it("keeps a Bangla buyer in Bangla on the browser callback (locale continuity)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = String(input).replace(`${BASE}/tokenized/checkout`, "");
+      if (path === "/token/grant") {
+        return jsonResponse({ statusCode: "0000", id_token: "tok", expires_in: 3600 });
+      }
+      if (path === "/execute") {
+        return jsonResponse(COMPLETED);
+      }
+      return jsonResponse({ statusCode: "9999" }, 404);
+    });
+
+    const request = bkashCallback("paymentID=P1&status=success");
+    request.cookies.set("okkhor_locale", "bn");
+    const response = await webhookGet(request, context("bkash"));
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("http://localhost/bn/account/welcome?status=success");
   });
 
   it("refuses the redirect callback for a provider that does not use it", async () => {

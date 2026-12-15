@@ -30,6 +30,7 @@ describe("plan immersive head", () => {
         tiers={TIERS}
         labels={buildAccountPlanLabels("en")}
         providers={["bkash", "stripe"]}
+        locale="en"
       />,
     );
 

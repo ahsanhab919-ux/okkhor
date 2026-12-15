@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
@@ -8,6 +9,7 @@ import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigati
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
 import { listOfferedPaymentProviders } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import { countActiveStreams } from "@/src/modules/playback-streams/application/playback-stream-service";
 
 import { getLocaleFromParams } from "../../../../i18n";
@@ -15,7 +17,15 @@ import { getSettingsViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Plan & billing · Okkhor" };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return { title: `${t(locale, "account.page.plan.title")} · Okkhor` };
+}
 
 /** The Hub Plan & billing tab: current tier, live usage, and the tier comparison (§4.6). */
 export default async function AccountPlanPage({
@@ -33,13 +43,15 @@ export default async function AccountPlanPage({
   // A failed or cancelled gateway return lands here with `?status=`; anything else is ignored so a
   // hand-typed query cannot fake an alert.
   const returnStatus = status === "failed" || status === "cancelled" ? status : undefined;
+  const locale = await getLocaleFromParams(params);
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Faccount%2Fplan");
+    // Carry the *locale-prefixed* plan path into `next`, so signing in returns the member to the
+    // same language they left — the edge would otherwise default the un-prefixed path to `en`.
+    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/account/plan"))}`);
   }
 
-  const locale = await getLocaleFromParams(params);
   const state = await getMembershipState(viewer.user.id);
   const tier = state.status === "active" ? state.tier : undefined;
   const policy = resolveTierPolicy(tier);
@@ -64,6 +76,7 @@ export default async function AccountPlanPage({
       labels={buildAccountPlanLabels(locale)}
       providers={listOfferedPaymentProviders()}
       next={returnPath || undefined}
+      locale={locale}
       status={returnStatus}
     />
   );

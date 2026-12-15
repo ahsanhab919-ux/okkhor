@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -161,7 +161,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" plans={plans} />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -204,7 +204,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" plans={plans} />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -272,7 +272,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" plans={plans} />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -300,7 +300,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     // No email-verification code: sign-up ends at the plan page's payment step.
     await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith("/account/plan?next=%2Fscholar-verify");
+      expect(router.replace).toHaveBeenCalledWith("/en/account/plan?next=%2Fscholar-verify");
     });
   });
 
@@ -315,7 +315,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" plans={plans} />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -366,7 +366,7 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" plans={plans} />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -379,7 +379,7 @@ describe("CredentialAuthPanel reset wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
 
     await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith("/account/plan?next=%2Flibrary");
+      expect(router.replace).toHaveBeenCalledWith("/en/account/plan?next=%2Flibrary");
     });
   });
 });

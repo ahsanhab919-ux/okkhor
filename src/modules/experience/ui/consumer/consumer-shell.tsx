@@ -311,19 +311,28 @@ function ConsumerShellBody({
   }
 
   return (
-    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col">
+    <div
+      className={`okhor-shell min-h-screen text-on-surface flex flex-col ${
+        heroOverlay ? "dark bg-black" : "bg-surface"
+      }`}
+    >
       {/* Top Glassmorphic Bar */}
       <ChromeBar
         overlay={heroOverlay && !scrolled}
+        immersive={heroOverlay}
         leading={
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Open navigation menu"
-            className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
-          >
-            <span className="material-symbols-outlined">menu</span>
-          </button>
+          // The marketing landing drops the mobile menu entirely (its nav is removed below), so the
+          // bar is just the brand + Sign In, as Netflix's signed-out billboard is.
+          heroOverlay ? undefined : (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+            >
+              <span className="material-symbols-outlined">menu</span>
+            </button>
+          )
         }
         brand={
           <Link href="/" className="flex items-center shrink-0" aria-label="Okkhor — home">
@@ -331,62 +340,72 @@ function ConsumerShellBody({
           </Link>
         }
         nav={
-          <>
-            {navLinks.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center min-h-6 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-primary/15 text-primary"
-                      : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
-                  }`}
-                >
-                  {labels[item.labelKey]}
-                </Link>
-              );
-            })}
-          </>
+          // The marketing landing carries no header nav — the hero and the ranked shelf do the way-
+          // finding, so the bar stays as quiet as Netflix's signed-out billboard.
+          heroOverlay ? undefined : (
+            <>
+              {navLinks.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`inline-flex items-center min-h-6 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-primary/15 text-primary"
+                        : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+                    }`}
+                  >
+                    {labels[item.labelKey]}
+                  </Link>
+                );
+              })}
+            </>
+          )
         }
         actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
-              aria-label="Open global search"
-            >
-              <span className="material-symbols-outlined text-base">search</span>
-              <span className="hidden md:inline">Search archive…</span>
-              <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
-                ⌘K
-              </kbd>
-            </button>
+          // The marketing landing keeps only the viewer cluster (Sign In / account) — no search,
+          // keyboard-shortcuts, or theme toggle, and `minimal` drops the "Go Premium" link too.
+          heroOverlay ? (
+            <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
+                aria-label="Open global search"
+              >
+                <span className="material-symbols-outlined text-base">search</span>
+                <span className="hidden md:inline">Search archive…</span>
+                <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
+                  ⌘K
+                </kbd>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              aria-label="Keyboard shortcuts"
-              className="hidden md:inline-flex p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
-            >
-              <span className="material-symbols-outlined text-xl">keyboard</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                aria-label="Keyboard shortcuts"
+                className="hidden md:inline-flex p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+              >
+                <span className="material-symbols-outlined text-xl">keyboard</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle archive theme"
-              className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
-            >
-              <span className="material-symbols-outlined text-xl">
-                {theme === "dark" ? "light_mode" : "dark_mode"}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle archive theme"
+                className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+              >
+                <span className="material-symbols-outlined text-xl">
+                  {theme === "dark" ? "light_mode" : "dark_mode"}
+                </span>
+              </button>
 
-            <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} />
-          </>
+              <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} />
+            </>
+          )
         }
       />
 
@@ -426,8 +445,15 @@ function ConsumerShellBody({
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      {/* Main Content — the marketing landing is edge-to-edge (the dark canvas runs to the frame,
+          Netflix-style); every other surface keeps the inset, readable column. */}
+      <main
+        className={
+          heroOverlay
+            ? "flex-1 w-full"
+            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+        }
+      >
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 

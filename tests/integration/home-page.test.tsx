@@ -158,7 +158,8 @@ describe("RootArchiveHomePage (/)", () => {
 
     expect(screen.getAllByText(/The Quantum Revolution in Bengali Computation/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Sign In/i })).toHaveAttribute("href", "/auth?next=%2Fhome");
-    expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
+    // The landing's quiet bar (no search / theme / nav affordances) still renders the shared shell.
+    expect(screen.getByRole("banner")).toBeInTheDocument();
   });
 
   it("renders a viewer-free artifact for a signed-in visitor (the edge Worker owns the redirect)", async () => {
@@ -177,6 +178,6 @@ describe("RootArchiveHomePage (/)", () => {
     await renderServer(RootArchiveHomePage({ params: Promise.resolve({ locale: "en" }) }));
 
     expect(state.replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /Open global search/i })).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toBeInTheDocument();
   });
 });

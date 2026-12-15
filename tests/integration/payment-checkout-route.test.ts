@@ -144,7 +144,7 @@ describe("payment checkout route", () => {
     );
 
     const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
-    expect(body).toContain("http://localhost/account/welcome?status=success");
+    expect(body).toContain("http://localhost/en/account/welcome?status=success");
     expect(body).not.toContain("evil.example");
   });
 
@@ -164,7 +164,30 @@ describe("payment checkout route", () => {
 
     // Stripe carries a success leg and a cancel leg (it has no separate failure URL parameter).
     const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
-    expect(body).toContain("success_url=http://localhost/account/welcome?status=success");
-    expect(body).toContain("cancel_url=http://localhost/account/plan?status=cancelled");
+    expect(body).toContain("success_url=http://localhost/en/account/welcome?status=success");
+    expect(body).toContain("cancel_url=http://localhost/en/account/plan?status=cancelled");
+  });
+
+  it("keeps a Bangla buyer in Bangla on the return legs (locale continuity)", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    const response = await checkoutRoute(
+      checkoutRequest({ planCode: "annual", locale: "bn" }, token),
+    );
+
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("success_url=http://localhost/bn/account/welcome?status=success");
+    expect(body).toContain("cancel_url=http://localhost/bn/account/plan?status=cancelled");
+    // The bKash browser callback only sees `ipnUrl`, so the language rides across in this cookie.
+    expect(response.headers.get("set-cookie")).toContain("okkhor_locale=bn");
   });
 });

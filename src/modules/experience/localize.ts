@@ -20,6 +20,7 @@ import {
   MEMBERSHIP_TIERS,
   resolveTierPolicy,
   type MembershipTier,
+  type MembershipTierPolicy,
 } from "@/src/modules/membership/domain/membership-tiers";
 import {
   MEMBERSHIP_PLANS,
@@ -126,16 +127,18 @@ export function localizeTrustHighlights(locale: Locale): string[] {
 
 /**
  * The public landing copy for a locale. Called by the root entry page at the composition root. The
- * four templated values (`featuredMeta`, `episodeLabel`, `cardMeta`, `fellowFeature1`) are passed
- * verbatim — the island interpolates them, since the values are per-item or per-count.
+ * three templated values (`featuredMeta`, `episodeLabel`, `cardMeta`) are passed verbatim — the
+ * island interpolates them, since the values are per-item.
  */
 export function buildLandingLabels(locale: Locale): LandingLabels {
   return {
     badge: t(locale, "marketing.landing.badge"),
     heroTitleLead: t(locale, "marketing.landing.heroTitleLead"),
     heroTitleAccent: t(locale, "marketing.landing.heroTitleAccent"),
-    heroLead: t(locale, "marketing.landing.heroLead"),
     heroPriceAnchor: t(locale, "marketing.landing.heroPriceAnchor"),
+    heroPrompt: t(locale, "marketing.landing.heroPrompt"),
+    heroEmailPlaceholder: t(locale, "marketing.landing.heroEmailPlaceholder"),
+    heroGetStarted: t(locale, "marketing.landing.heroGetStarted"),
     exploreLibrary: t(locale, "marketing.landing.exploreLibrary"),
     learnerDashboard: t(locale, "marketing.landing.learnerDashboard"),
     scholarOs: t(locale, "marketing.landing.scholarOs"),
@@ -147,7 +150,8 @@ export function buildLandingLabels(locale: Locale): LandingLabels {
     featuredMonograph: t(locale, "marketing.landing.featuredMonograph"),
     featuredFallbackTitle: t(locale, "marketing.landing.featuredFallbackTitle"),
     featuredMeta: t(locale, "marketing.landing.featuredMeta"),
-    curatedTracks: t(locale, "marketing.landing.curatedTracks"),
+    trendingTitle: t(locale, "marketing.landing.trendingTitle"),
+    ctaBandTitle: t(locale, "marketing.landing.ctaBandTitle"),
     featuredEpisodes: t(locale, "marketing.landing.featuredEpisodes"),
     browseFullArchive: t(locale, "marketing.landing.browseFullArchive"),
     emptyTitle: t(locale, "marketing.landing.emptyTitle"),
@@ -164,26 +168,28 @@ export function buildLandingLabels(locale: Locale): LandingLabels {
     meetScholars: t(locale, "marketing.landing.meetScholars"),
     joinScholar: t(locale, "marketing.landing.joinScholar"),
     applyToTeach: t(locale, "marketing.landing.applyToTeach"),
-    learnerAccess: t(locale, "marketing.landing.learnerAccess"),
-    openArchive: t(locale, "marketing.landing.openArchive"),
-    priceFree: t(locale, "marketing.landing.priceFree"),
-    perForever: t(locale, "marketing.landing.perForever"),
-    freeFeature1: t(locale, "marketing.landing.freeFeature1"),
-    freeFeature2: t(locale, "marketing.landing.freeFeature2"),
-    freeFeature3: t(locale, "marketing.landing.freeFeature3"),
-    startYourArchive: t(locale, "marketing.landing.startYourArchive"),
-    scholarPro: t(locale, "marketing.landing.scholarPro"),
-    researchFellow: t(locale, "marketing.landing.researchFellow"),
-    pricePro: t(locale, "marketing.landing.pricePro"),
-    perMonth: t(locale, "marketing.landing.perMonth"),
-    fellowFeature1: t(locale, "marketing.landing.fellowFeature1"),
-    fellowFeature2: t(locale, "marketing.landing.fellowFeature2"),
-    fellowFeature3: t(locale, "marketing.landing.fellowFeature3"),
-    startYourJourney: t(locale, "marketing.landing.startYourJourney"),
     partnershipsTitle: t(locale, "marketing.landing.partnershipsTitle"),
     partnershipsLead: t(locale, "marketing.landing.partnershipsLead"),
     talkToStrategist: t(locale, "marketing.landing.talkToStrategist"),
     browseCatalog: t(locale, "marketing.landing.browseCatalog"),
+    reasonsTitle: t(locale, "marketing.landing.reasonsTitle"),
+    reason1Title: t(locale, "marketing.landing.reason1Title"),
+    reason1Body: t(locale, "marketing.landing.reason1Body"),
+    reason2Title: t(locale, "marketing.landing.reason2Title"),
+    reason2Body: t(locale, "marketing.landing.reason2Body"),
+    reason3Title: t(locale, "marketing.landing.reason3Title"),
+    reason3Body: t(locale, "marketing.landing.reason3Body"),
+    reason4Title: t(locale, "marketing.landing.reason4Title"),
+    reason4Body: t(locale, "marketing.landing.reason4Body"),
+    faqTitle: t(locale, "marketing.landing.faqTitle"),
+    faq1Question: t(locale, "marketing.landing.faq1Question"),
+    faq1Answer: t(locale, "marketing.landing.faq1Answer"),
+    faq2Question: t(locale, "marketing.landing.faq2Question"),
+    faq2Answer: t(locale, "marketing.landing.faq2Answer"),
+    faq3Question: t(locale, "marketing.landing.faq3Question"),
+    faq3Answer: t(locale, "marketing.landing.faq3Answer"),
+    faq4Question: t(locale, "marketing.landing.faq4Question"),
+    faq4Answer: t(locale, "marketing.landing.faq4Answer"),
     footerTagline: t(locale, "marketing.landing.footerTagline"),
     footerWatch: t(locale, "marketing.landing.footerWatch"),
     footerScholars: t(locale, "marketing.landing.footerScholars"),
@@ -416,6 +422,18 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
 }
 
 /**
+ * The device-type names a plan advertises. `other` is the fail-open bucket for a device the
+ * classifier cannot name (`membership-tiers.ts`) — never a purchasable benefit — so it is dropped
+ * from every plan row rather than shown to a customer as "Unknown device".
+ */
+function planDeviceTypeNames(
+  allowed: MembershipTierPolicy["allowedDeviceTypes"],
+  names: AccountPlanLabels["deviceTypeNames"],
+): string[] {
+  return allowed.filter((type) => type !== "other").map((type) => names[type]);
+}
+
+/**
  * The three tier comparison cards, fully resolved for the client: policy numbers, device-type names,
  * and per-term prices as display strings (§4.1, §4.6). `locale` localizes; `currentTier` marks the
  * member's own card.
@@ -434,7 +452,7 @@ export function buildTierCards(locale: Locale, currentTier?: MembershipTier): Ti
       maxConcurrentStreams: policy.maxConcurrentStreams,
       maxDownloads: policy.maxDownloads,
       maxVideoHeight: policy.maxVideoHeight,
-      allowedDeviceTypes: policy.allowedDeviceTypes.map((type) => labels.deviceTypeNames[type]),
+      allowedDeviceTypes: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames),
       plans: MEMBERSHIP_PLANS.filter((plan: MembershipPlan) => plan.tier === tier)
         .sort((a, b) => PLAN_TERMS.indexOf(a.term) - PLAN_TERMS.indexOf(b.term))
         .map((plan) => ({
@@ -477,7 +495,7 @@ export function buildSignupPlans(locale: Locale): SignupPlanOption[] {
         { label: labels.limitQuality, value: `${policy.maxVideoHeight}p` },
         {
           label: labels.limitDeviceTypes,
-          value: policy.allowedDeviceTypes.map((type) => labels.deviceTypeNames[type]).join(", "),
+          value: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames).join(", "),
         },
       ],
     };
@@ -666,9 +684,9 @@ export function buildAccountMembershipView(
         { label: planLabels.limitDownloads, value: String(policy.maxDownloads) },
         {
           label: planLabels.limitDeviceTypes,
-          value: policy.allowedDeviceTypes
-            .map((type) => planLabels.deviceTypeNames[type])
-            .join(", "),
+          value: planDeviceTypeNames(policy.allowedDeviceTypes, planLabels.deviceTypeNames).join(
+            ", ",
+          ),
         },
       ]
     : [];

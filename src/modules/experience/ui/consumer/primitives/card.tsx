@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 
 /**
  * The poster tile — one link wrapping the cover, an optional corner badge, an optional corner
- * action, the title, one meta line, and either a resume bar (`progress`) or a fallback label.
+ * action, an optional rank numeral (Netflix's "Trending Now"), the title, one meta line, and either
+ * a resume bar (`progress`) or a fallback label.
  *
  * `progress` and `fallbackLabel` are mutually exclusive by construction: when a runtime is known the
  * card draws the bar and no label; when it is not, it draws the label and no bar. `/home`'s Continue
@@ -17,6 +18,7 @@ export function PosterCard({
   imageAlt,
   eyebrow,
   meta,
+  rank,
   progress,
   fallbackLabel,
   action,
@@ -28,6 +30,8 @@ export function PosterCard({
   imageAlt?: string;
   eyebrow?: string;
   meta?: string;
+  /** 1-based shelf position; renders the large overlaid rank numeral when defined. */
+  rank?: number;
   /** Resume position, 0-100. Renders the bar when defined. */
   progress?: number;
   /** Shown when `progress` is undefined — the "Resume" affordance for items with no known runtime. */
@@ -40,9 +44,9 @@ export function PosterCard({
   return (
     <Link
       href={href}
-      className={`group relative block overflow-hidden rounded-2xl border border-white/10 bg-white/5 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim()}
+      className={`group relative block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim()}
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-black/40">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
         <Image
           src={imageSrc}
           alt={imageAlt ?? title}
@@ -57,9 +61,19 @@ export function PosterCard({
           </span>
         ) : null}
         {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
+        {typeof rank === "number" ? (
+          /* Netflix's "Trending Now" numeral: a large hollow (outlined) digit sitting over the
+             bottom-left of the cover, so the shelf reads as a ranked Top-10 list. */
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-0 left-1.5 font-headline text-6xl font-black leading-none text-transparent [-webkit-text-stroke:3px_rgba(255,255,255,0.92)] [filter:drop-shadow(0_2px_4px_rgba(0,0,0,0.85))] sm:text-7xl"
+          >
+            {rank}
+          </span>
+        ) : null}
       </div>
 
-      <div className="space-y-1.5 p-4">
+      <div className="space-y-1.5 pt-3">
         <h3 className="font-headline text-sm font-bold leading-snug text-on-surface transition-colors group-hover:text-primary">
           {title}
         </h3>

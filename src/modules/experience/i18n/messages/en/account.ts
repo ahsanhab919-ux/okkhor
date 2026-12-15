@@ -29,6 +29,7 @@ export const accountMessages = {
   "account.page.profile.lead": "How you appear across the archive and community.",
   "account.page.plan.title": "Plan & billing",
   "account.page.plan.lead": "Your membership, limits, and upgrade options.",
+  "account.page.welcome.title": "Welcome",
   "account.page.membership.title": "Membership",
   "account.page.membership.lead": "Your plan details, payment method, and billing history.",
   "account.page.devices.title": "Manage access & devices",

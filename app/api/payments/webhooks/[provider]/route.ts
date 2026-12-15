@@ -6,6 +6,8 @@ import { membershipErrorResponse, membershipJson } from "@/src/modules/membershi
 import { activateFromProviderEvent } from "@/src/modules/membership/application/membership-service";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 export const runtime = "nodejs";
 
@@ -90,7 +92,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     status = "failed";
   }
 
-  const target = new URL(status === "success" ? "/account/welcome" : "/account/plan", url.origin);
+  // The gateway returns the browser here without a locale of its own, so the member's language rides
+  // in on the `okkhor_locale` cookie the checkout route set — `SameSite=Lax` survives this
+  // top-level navigation back from the provider. A confirmed payment lands on the Thank-You
+  // confirmation; a decline or a change of mind lands on the plan grid, which acknowledges the
+  // outcome.
+  const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
+  const locale = isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
+
+  const target = new URL(
+    localizePath(locale, status === "success" ? "/account/welcome" : "/account/plan"),
+    url.origin,
+  );
   target.searchParams.set("status", status);
   return Response.redirect(target.toString(), 303);
 }

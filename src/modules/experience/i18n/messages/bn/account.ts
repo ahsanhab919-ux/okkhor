@@ -30,6 +30,7 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.page.profile.lead": "আর্কাইভ ও কমিউনিটিতে আপনি যেভাবে দেখা যান।",
   "account.page.plan.title": "প্ল্যান ও বিলিং",
   "account.page.plan.lead": "আপনার সদস্যপদ, সীমা এবং আপগ্রেডের সুযোগ।",
+  "account.page.welcome.title": "স্বাগতম",
   "account.page.membership.title": "সদস্যপদ",
   "account.page.membership.lead": "আপনার প্ল্যানের বিবরণ, পেমেন্ট পদ্ধতি এবং বিলিং ইতিহাস।",
   "account.page.devices.title": "অ্যাক্সেস ও ডিভাইস পরিচালনা",

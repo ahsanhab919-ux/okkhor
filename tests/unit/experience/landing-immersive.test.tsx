@@ -1,9 +1,14 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildLandingLabels } from "@/src/modules/experience/localize";
 import { ArchiveLandingScreen } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
 import { ScholarOsChromeProvider } from "@/src/modules/experience/ui/scholar-os/scholar-os-chrome";
+
+// The hero email capture hands off through the App Router; jsdom has no router mounted.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+}));
 
 const item = {
   id: "m-1",
@@ -32,7 +37,9 @@ describe("landing immersive head", () => {
     expect(container.querySelector(".bg-black")).not.toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
 
-    const primaries = container.querySelectorAll('a[class*="bg-primary"]');
+    const primaries = container.querySelectorAll(
+      'a[class*="bg-primary"], button[class*="bg-primary"]',
+    );
     expect(primaries.length).toBe(1);
   });
 });

@@ -138,7 +138,7 @@ export function AccountMembershipScreen({
         </p>
       )}
 
-      <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+      <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-headline text-sm font-bold text-on-surface">{labels.planTitle}</h2>
@@ -152,7 +152,7 @@ export function AccountMembershipScreen({
         </div>
 
         {view.entitlementRows.length > 0 && (
-          <dl className="mt-4 divide-y divide-white/10">
+          <dl className="mt-4 divide-y divide-outline-variant/20">
             {view.entitlementRows.map((row) => (
               <DetailRow key={row.label} label={row.label} value={row.value} />
             ))}
@@ -160,9 +160,9 @@ export function AccountMembershipScreen({
         )}
       </section>
 
-      <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+      <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <h2 className="font-headline text-sm font-bold text-on-surface">{labels.paymentTitle}</h2>
-        <dl className="mt-3 divide-y divide-white/10">
+        <dl className="mt-3 divide-y divide-outline-variant/20">
           <DetailRow label={labels.nextPaymentLabel} value={view.nextPayment} />
           <DetailRow label={labels.methodLabel} value={view.methodName ?? labels.noMethod} />
         </dl>
@@ -171,7 +171,7 @@ export function AccountMembershipScreen({
         </SecondaryAction>
 
         {view.cancelAtPeriodEnd ? (
-          <div className="mt-4 rounded-xl border border-outline-variant/30 bg-white/5 p-4">
+          <div className="mt-4 rounded-xl border border-outline-variant/20 bg-surface-container-high p-4">
             <p className="text-sm text-on-surface">
               {labels.cancelledUntil.replace("{date}", view.expiresOn ?? "")}
             </p>
@@ -220,14 +220,14 @@ export function AccountMembershipScreen({
         ) : null}
       </section>
 
-      <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+      <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <h2 className="font-headline text-sm font-bold text-on-surface">{labels.historyTitle}</h2>
 
         {rows.length === 0 ? (
           <p className="mt-3 text-sm text-on-surface-variant">{labels.historyEmpty}</p>
         ) : (
           <>
-            <ul className="mt-2 divide-y divide-white/10">
+            <ul className="mt-2 divide-y divide-outline-variant/20">
               {rows.map((row) => (
                 <li key={row.id} className="py-3">
                   <div className="flex items-center justify-between gap-4">
@@ -256,7 +256,7 @@ export function AccountMembershipScreen({
                   </button>
 
                   {expandedId === row.id && (
-                    <dl className="mt-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                    <dl className="mt-2 rounded-xl border border-outline-variant/20 bg-surface-container-high px-3 py-2">
                       <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-on-surface-variant">
                         {labels.detailTitle}
                       </p>

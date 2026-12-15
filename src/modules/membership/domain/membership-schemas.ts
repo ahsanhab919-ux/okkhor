@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LOCALES } from "@/src/modules/platform/domain/locale";
+
 /**
  * The payment methods a member may pick at checkout. Both ids are always valid inputs; the route
  * falls back to the deployment's `MEMBERSHIP_PAYMENT_PROVIDER` when a request omits one, so older
@@ -13,6 +15,13 @@ export const checkoutSchema = z.object({
   planCode: z.string().trim().min(1, "A membership plan is required.").max(40),
   next: z.string().trim().max(500).optional(),
   provider: z.enum(SELECTABLE_PAYMENT_PROVIDERS).optional(),
+  /**
+   * The buyer's active locale. The route threads it into the gateway's success/fail/cancel legs and
+   * into the browser-callback redirect, so a member who paid in Bangla is returned to the same
+   * language instead of the `en` the edge would otherwise default an un-prefixed path to. Optional:
+   * a client that omits it keeps the deployment default locale.
+   */
+  locale: z.enum(LOCALES).optional(),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

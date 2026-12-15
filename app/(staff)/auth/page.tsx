@@ -120,7 +120,11 @@ export default async function AuthPage() {
   return (
     <AuthCanvas>
       <Suspense fallback={null}>
-        <AuthPageShell credentialLabels={credentialLabels} plans={buildSignupPlans(locale)} />
+        <AuthPageShell
+          credentialLabels={credentialLabels}
+          locale={locale}
+          plans={buildSignupPlans(locale)}
+        />
       </Suspense>
     </AuthCanvas>
   );

@@ -63,7 +63,7 @@ export function AccountWelcomeScreen({
       />
       <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
         <div className="flex flex-col gap-6">
-          <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+          <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
             <h3 className="font-headline text-sm font-bold text-on-surface">{labels.receiptTitle}</h3>
             <dl className="mt-3 divide-y divide-outline-variant/20">
               <ReceiptRow label={labels.receiptPlan} value={receipt.planName} />
