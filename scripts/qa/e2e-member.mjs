@@ -34,6 +34,18 @@ if (!forwardedArgs.some((arg) => arg === "--grep" || arg.startsWith("--grep=")))
 const { client, label } = await connect();
 const deviceId = randomUUID();
 let token;
+let child;
+let interruptedBy;
+
+// An interrupted run must still revoke the device row it minted: Node's default SIGINT/SIGTERM
+// handlers exit immediately, which skips the `finally` below. Intercept both, stop the Playwright
+// child, and let the awaited run unwind into that `finally` before the process exits.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    interruptedBy = signal;
+    child?.kill(signal);
+  });
+}
 
 try {
   const { rows } = await client.query("SELECT id FROM auth_users WHERE email = $1", [EMAIL]);
@@ -57,7 +69,7 @@ try {
   console.log(`[e2e:member] minted ephemeral trusted device ${deviceId} for ${EMAIL} on ${label}`);
 
   const exitCode = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [PLAYWRIGHT_CLI, ...args], {
+    child = spawn(process.execPath, [PLAYWRIGHT_CLI, ...args], {
       stdio: "inherit",
       env: { ...process.env, MEMBER_DEVICE_TOKEN: token },
     });
@@ -74,4 +86,9 @@ try {
   await client.query("DELETE FROM auth_devices WHERE id = $1", [deviceId]);
   console.log(`[e2e:member] revoked ephemeral trusted device ${deviceId}`);
   await client.end();
+}
+
+if (interruptedBy) {
+  // 128 + signo (SIGINT 2, SIGTERM 15) is the shell's convention for a signal-terminated exit.
+  process.exitCode = 128 + (interruptedBy === "SIGINT" ? 2 : 15);
 }

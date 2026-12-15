@@ -156,8 +156,14 @@ for (const fixture of FIXTURES) {
 
 // A member at their device cap cannot sign in on a new device; the mobile tier's cap is 1, so the
 // mobile fixture accumulates blocks fastest. Clearing its device rows restores a clean sign-in.
+// The lookup is restricted to the member row and matched case-insensitively: a staff fixture can
+// share the same address, and the bare scalar subquery would then raise `more than one row` and
+// abort before the member's stale devices are cleared.
 const { rowCount: clearedDevices } = await client.query(
-  `DELETE FROM auth_devices WHERE user_id = (SELECT id FROM auth_users WHERE email = $1)`,
+  `DELETE FROM auth_devices
+    WHERE user_id = (
+      SELECT id FROM auth_users WHERE lower(email) = lower($1) AND account_kind = 'member'
+    )`,
   [MOBILE_TIER_EMAIL],
 );
 

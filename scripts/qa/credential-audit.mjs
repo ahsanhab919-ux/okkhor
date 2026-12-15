@@ -32,6 +32,8 @@ const { rows } = await client.query(`
     u.roles,
     u.display_name,
     u.locale,
+    u.account_kind,
+    u.staff_tier,
     (u.email_verified_at IS NOT NULL) AS email_verified,
     (SELECT m.tier            FROM memberships           m WHERE m.user_id = u.id ORDER BY m.updated_at DESC LIMIT 1) AS tier,
     (SELECT m.access_ends_at  FROM memberships           m WHERE m.user_id = u.id ORDER BY m.updated_at DESC LIMIT 1) AS access_ends_at,
@@ -61,6 +63,17 @@ function passwordFor(email) {
   return undefined;
 }
 
+// Staff credentials belong to a different portal than the member screen: an admin presents to
+// `POST /api/auth/login` with `portal: "admin"`, and the owner to its own `POST /api/auth/owner/login`.
+// Probing them through the member flow would answer `AUTH_INVALID_CREDENTIALS` for a *correct*
+// password (`assertPortal`), reporting a false failure.
+function portalFor(row) {
+  if (row.account_kind === "staff") {
+    return row.staff_tier === "owner" ? "owner" : "admin";
+  }
+  return "member";
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The sign-in route is throttled per client IP and per account (10 attempts / 300s, fail-closed —
@@ -72,8 +85,11 @@ const RATE_LIMIT_WINDOW_MS = 300_000;
 const RATE_LIMIT_BACKOFF_MS = 60_000;
 const MAX_429_RETRIES = Math.ceil((RATE_LIMIT_WINDOW_MS + RATE_LIMIT_BACKOFF_MS) / RATE_LIMIT_BACKOFF_MS);
 
-async function postLogin(email, password) {
-  const res = await fetch(`${BASE}/api/auth/login`, {
+async function postLogin(email, password, portal) {
+  const endpoint = portal === "owner" ? `${BASE}/api/auth/owner/login` : `${BASE}/api/auth/login`;
+  const body = portal === "admin" ? { email, password, portal: "admin" } : { email, password };
+
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -81,7 +97,7 @@ async function postLogin(email, password) {
       origin: BASE,
       "sec-fetch-site": "same-origin",
     },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(body),
     redirect: "manual",
   });
 
@@ -96,9 +112,9 @@ async function postLogin(email, password) {
   return { status: res.status, body: json };
 }
 
-async function probeLogin(email, password) {
+async function probeLogin(email, password, portal) {
   for (let attempt = 0; ; attempt += 1) {
-    const out = await postLogin(email, password);
+    const out = await postLogin(email, password, portal);
 
     if (out.status !== 429 || attempt >= MAX_429_RETRIES) {
       return out;
@@ -121,14 +137,21 @@ let probed = 0;
 
 for (const r of rows) {
   const roles = Array.isArray(r.roles) ? r.roles : [];
+  // A tier row alone does not mean access: the window can have lapsed (`access_ends_at` in the
+  // past) even while the row stands, so an expired fixture must not read as `active`.
+  const expired = r.access_ends_at ? new Date(r.access_ends_at).getTime() <= Date.now() : false;
   const membership = r.membership_revoked
     ? "revoked"
     : r.tier
-      ? `active(${r.tier})`
+      ? expired
+        ? `expired(${r.tier})`
+        : `active(${r.tier})`
       : "none";
 
+  const portal = portalFor(r);
+
   console.log(`• ${r.email}`);
-  console.log(`    roles=[${roles.join(", ")}]  membership=${membership}  scholar=${r.scholar_status ?? "-"}  totp=${r.totp_enrolled ? "enrolled" : "none"}  verified=${r.email_verified ? "yes" : "NO"}  devices=${r.device_count}`);
+  console.log(`    account=${r.account_kind ?? "member"}${r.staff_tier ? "/" + r.staff_tier : ""}  portal=${portal}  roles=[${roles.join(", ")}]  membership=${membership}  scholar=${r.scholar_status ?? "-"}  totp=${r.totp_enrolled ? "enrolled" : "none"}  verified=${r.email_verified ? "yes" : "NO"}  devices=${r.device_count}`);
 
   const password = passwordFor(r.email);
 
@@ -142,7 +165,7 @@ for (const r of rows) {
     await sleep(PROBE_GAP_MS);
   }
 
-  const out = await probeLogin(r.email, password);
+  const out = await probeLogin(r.email, password, portal);
   probed += 1;
 
   // A 429 means the throttle refused the attempt, so sign-in was never evaluated — it is an
