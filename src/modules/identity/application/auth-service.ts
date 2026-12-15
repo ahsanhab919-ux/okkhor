@@ -751,6 +751,20 @@ async function requireOwner(userId: string): Promise<UserRecord> {
 }
 
 /**
+ * Reports whether a signed `admin_totp` handle belongs to the staff owner, without verifying a code,
+ * consuming a replay step, or minting a session. The admin portal refuses the owner (§4.4), but
+ * `confirmAdminTotp` neither gates on the tier nor otherwise knows it — so the caller must ask this
+ * *before* confirming. Checking afterwards leaves the single-use code step spent and a session family
+ * born for a portal the owner never signs in to.
+ */
+export async function isOwnerTotpHandle(adminToken: string): Promise<boolean> {
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const user = await getAuthRepository().getUserById(userId);
+
+  return user?.accountKind === "staff" && user.staffTier === "owner";
+}
+
+/**
  * Verifies a fresh second factor for an owner (spec §4.4). A `code` is checked against the account's
  * confirmed authenticator with the replay guard `confirmAdminTotp` applies; a `recoveryCode` is
  * consumed single-use exactly as `confirmAdminRecovery` does. Either a valid code or a valid recovery

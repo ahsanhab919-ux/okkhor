@@ -217,6 +217,36 @@ export async function recordAdminTotpFailure(adminToken: string): Promise<boolea
 }
 
 /**
+ * Refuses a burned admin/owner TOTP handle before its code is verified or a session family is born.
+ *
+ * The five confirm routes can only *clear the cookie* when a handle burns, so the signed handle stays
+ * valid server-side: a client that retained `adminToken`/`ownerToken` could keep submitting, and from
+ * another address it would not even meet the per-client throttle. Reading the recorded count and
+ * refusing the handle closes that hole — the fifth miss is what burns it, and every later request for
+ * the same handle is rejected regardless of origin. Fails closed on a store outage, like the confirm
+ * scopes above: an unavailable store must not un-burn a handle.
+ */
+export async function assertTotpHandleNotBurned(adminToken: string) {
+  let count: number;
+
+  try {
+    count = await getEphemeralStore().read(buildKey("okkhor:auth:admin-totp-fail", adminToken));
+  } catch (error) {
+    console.error("[auth] Rate-limit store unavailable while checking a TOTP handle.", error);
+
+    throw new AuthError(AUTH_STORE_FAILURE_MESSAGE, "AUTH_RATE_LIMITED", 429);
+  }
+
+  if (count >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS) {
+    throw new AuthError(
+      "The sign-in cannot be completed. Please sign in again.",
+      "AUTH_VERIFICATION_INVALID",
+      401,
+    );
+  }
+}
+
+/**
  * Counts a failed `password_reset` confirm against one *account* (the reset-collision fix). Once
  * `PASSWORD_RESET_MAX_FAILED_ATTEMPTS` misses accumulate, the account's active reset code is burned
  * and the caller must request a fresh one — so the 6-digit space cannot be ground against a single

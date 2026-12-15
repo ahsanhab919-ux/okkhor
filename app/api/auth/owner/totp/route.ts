@@ -10,6 +10,7 @@ import {
   setOwnerAuthCookies,
 } from "@/src/modules/identity/api/auth-http";
 import {
+  assertTotpHandleNotBurned,
   enforceAuthRateLimit,
   recordAdminTotpFailure,
 } from "@/src/modules/identity/application/auth-rate-limit";
@@ -42,6 +43,10 @@ export async function POST(request: NextRequest) {
         401,
       );
     }
+
+    // A handle that already burned its five misses is refused up front — clearing the response cookie
+    // is not enough, since a retained handle would otherwise stay redeemable from any address.
+    await assertTotpHandleNotBurned(ownerToken);
 
     const body = await request.json();
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;

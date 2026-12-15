@@ -24,6 +24,7 @@ import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastruc
 import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
 import { POST as login } from "@/app/api/auth/login/route";
+import { POST as adminTotp } from "@/app/api/auth/admin/totp/route";
 import { POST as ownerLogin } from "@/app/api/auth/owner/login/route";
 import { POST as ownerEnroll } from "@/app/api/auth/owner/totp/enroll/route";
 import { POST as ownerTotp } from "@/app/api/auth/owner/totp/route";
@@ -182,6 +183,38 @@ describe("the owner auth routes", () => {
     expect(response.status).toBe(403);
   });
 
+  it("refuses the owner's own handle at the admin confirm, before the code is spent", async () => {
+    const { secret, ownerToken } = await beginOwnerEnrolment();
+
+    // The owner's handle is the same signed class the admin portal issues, so presenting it at the
+    // admin confirm must be refused on the tier — *before* the single-use code is verified, or the
+    // step would be spent and a session family born for a portal the owner never signs in to.
+    const refused = await adminTotp(
+      jsonRequest(
+        "http://localhost/api/auth/admin/totp",
+        { code: generateTotpCode(secret) },
+        { [ADMIN_TOTP_TOKEN_COOKIE]: ownerToken },
+      ),
+    );
+    const payload = (await refused.json()) as { error: { code: string } };
+
+    expect(refused.status).toBe(403);
+    expect(payload.error.code).toBe("AUTH_FORBIDDEN");
+    expect(cookieValue(refused, ACCESS_TOKEN_COOKIE)).toBeUndefined();
+
+    // The code step is untouched: the same handle still enrols the owner with the same code.
+    const enrolled = await ownerEnroll(
+      jsonRequest(
+        "http://localhost/api/auth/owner/totp/enroll",
+        { code: generateTotpCode(secret) },
+        { [OWNER_TOTP_TOKEN_COOKIE]: ownerToken },
+      ),
+    );
+
+    expect(enrolled.status).toBe(200);
+    expect(cookieValue(enrolled, OWNER_ACCESS_TOKEN_COOKIE)).toBeTruthy();
+  });
+
   it("rejects an owner confirm with no owner handle", async () => {
     const response = await ownerTotp(
       jsonRequest("http://localhost/api/auth/owner/totp", { code: "123456" }),
@@ -337,6 +370,30 @@ describe("the owner's staff-management routes", () => {
 
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("AUTH_VERIFICATION_INVALID");
+  });
+
+  it("refuses an unknown scope without signing the target out", async () => {
+    const secret = await seedOwnerAuthenticator();
+    const target = await provisionAdmin();
+
+    const response = await grantScope(
+      jsonRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scope: "not-a-real-scope", freshTotp: generateTotpCode(secret) },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+
+    // A misspelled scope must not reach the write: the grant would insert nothing yet still revoke
+    // the target's sessions, leaving the account signed out with no matching scope.
+    expect(await getStaffScopeRepository().listScopesByUserId(target.user.id)).toHaveLength(0);
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(target.user.id);
+    expect(sessions.every((session) => session.revokedAt === undefined)).toBe(true);
   });
 
   it("grants a curated scope and revokes the target's live sessions", async () => {

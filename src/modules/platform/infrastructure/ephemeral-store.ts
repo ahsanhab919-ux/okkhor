@@ -11,6 +11,12 @@ export type EphemeralStore = {
    * The returned value is the count after incrementing.
    */
   increment(key: string, windowSeconds: number): Promise<number>;
+  /**
+   * Reads a counter without changing it: the current count, or `0` when the key is absent or its
+   * window has lapsed. Used to *enforce* an already-recorded limit (a burned handle) rather than to
+   * spend a new attempt.
+   */
+  read(key: string): Promise<number>;
 };
 
 type EphemeralStorageDriver = "auto" | "memory" | "redis";
@@ -67,6 +73,15 @@ function createMemoryCounterStore(): EphemeralStore {
       }
 
       existing.count += 1;
+
+      return existing.count;
+    },
+    async read(key) {
+      const existing = counters.get(key);
+
+      if (!existing || existing.expiresAt <= Date.now()) {
+        return 0;
+      }
 
       return existing.count;
     },
@@ -136,6 +151,14 @@ function createRedisEphemeralStore(): EphemeralStore {
       });
 
       return Number(count);
+    },
+    async read(key) {
+      const client = await getRedisClient();
+      const value = await client.get(key);
+      const count = Number(value);
+
+      // `GET` on a missing key yields `null` -> `0`; a lapsed window has already been evicted by Redis.
+      return Number.isFinite(count) ? count : 0;
     },
   };
 }

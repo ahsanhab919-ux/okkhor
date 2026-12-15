@@ -199,6 +199,44 @@ describe("admin auth routes", () => {
     }
   });
 
+  it("refuses a burned handle even when a correct code is later presented", async () => {
+    const { secret, adminToken } = await beginEnrolment();
+    await confirmEnrolment(
+      jsonRequest(
+        "http://localhost/api/auth/admin/totp/enroll",
+        { code: generateTotpCode(secret) },
+        { [ADMIN_TOTP_TOKEN_COOKIE]: adminToken },
+      ),
+    );
+
+    const challenge = await beginEnrolment();
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await confirmTotp(
+        jsonRequest(
+          "http://localhost/api/auth/admin/totp",
+          { code: "000000" },
+          { [ADMIN_TOTP_TOKEN_COOKIE]: challenge.adminToken },
+        ),
+      );
+    }
+
+    // Clearing the response cookie is not enough: a client that retained the handle and now presents
+    // the *correct* code must still be refused, because the handle itself is burned server-side.
+    const response = await confirmTotp(
+      jsonRequest(
+        "http://localhost/api/auth/admin/totp",
+        { code: generateTotpCode(secret) },
+        { [ADMIN_TOTP_TOKEN_COOKIE]: challenge.adminToken },
+      ),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_VERIFICATION_INVALID");
+    expect(cookieValue(response, ACCESS_TOKEN_COOKIE)).toBeUndefined();
+  });
+
   it("rejects a confirm with no admin handle", async () => {
     const response = await confirmTotp(
       jsonRequest("http://localhost/api/auth/admin/totp", { code: "123456" }),

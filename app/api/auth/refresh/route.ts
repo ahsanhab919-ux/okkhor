@@ -34,13 +34,26 @@ export async function POST(request: NextRequest) {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
     });
 
-    // The session the token points at carries the audience (Task 6). This route mints only the
-    // member cookie class, so a staff session presented here is refused — the audience match is
-    // what keeps a leaked owner refresh token from being redeemed into a member session.
-    const session = await getAuthRepository().getSessionById(payload.sessionId);
+    // The session the token points at carries the audience (Task 6). This route mints the member
+    // cookie class (`okkhor_access`), which is also the class an **administrator** signs in on — so a
+    // staff session is accepted unless it belongs to the **owner**, who holds its own cookie class
+    // and refresh route. Refusing the owner here is what keeps a leaked owner refresh token from
+    // being redeemed into a member session.
+    const repository = getAuthRepository();
+    const session = await repository.getSessionById(payload.sessionId);
 
-    if (!session || session.audience !== "member") {
+    if (!session) {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+
+    if (session.audience === "staff") {
+      const owner = await repository
+        .getUserById(session.userId)
+        .then((user) => user?.staffTier === "owner");
+
+      if (owner) {
+        throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+      }
     }
 
     await enforceAuthRateLimit("refresh", payload.sessionId);
