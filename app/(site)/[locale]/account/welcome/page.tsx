@@ -54,9 +54,25 @@ export default async function AccountWelcomePage({
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    // Carry the *locale-prefixed* welcome path into `next`, so signing in returns the buyer to the
-    // same language they paid in — the edge would otherwise default the un-prefixed path to `en`.
-    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/account/welcome"))}`);
+    // Carry the *whole* welcome URL into `next` — not just the path — so signing in returns the
+    // buyer to this checkout's own outcome. Dropping `status`/`payment` would land them on a bare
+    // welcome page, which falls back to the newest confirmed payment and could show an older receipt
+    // for a checkout that is actually still pending (or one that failed). The path stays
+    // locale-prefixed so the edge does not default it back to `en`.
+    const carried = new URLSearchParams();
+
+    if (status) {
+      carried.set("status", status);
+    }
+
+    if (paymentId) {
+      carried.set("payment", paymentId);
+    }
+
+    const query = carried.toString();
+    const next = `${localizePath(locale, "/account/welcome")}${query ? `?${query}` : ""}`;
+
+    redirect(`/auth?next=${encodeURIComponent(next)}`);
   }
 
   // A decline never shows a receipt, so the read is skipped. Otherwise the correlated checkout's own
