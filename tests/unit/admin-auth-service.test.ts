@@ -9,6 +9,7 @@ import {
   loginUser,
   provisionUser,
 } from "@/src/modules/identity/application/auth-service";
+import { decryptTotpSecret } from "@/src/modules/identity/domain/admin-totp";
 import { isAdminTotpBypassEnabled } from "@/src/modules/identity/domain/auth-config";
 import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { generateTotpCode } from "@/src/modules/identity/domain/totp";
@@ -133,6 +134,61 @@ describe("admin auth service", () => {
     const credential = await getMemoryAuthRepository().getTotpCredential(user.id);
     expect(credential?.confirmedAt).toBeUndefined();
     expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("totp_failure");
+  });
+
+  it("stores one pending secret when two first-time sign-ins race", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const repository = getMemoryAuthRepository();
+    const readCredential = repository.getTotpCredential.bind(repository);
+    let reads = 0;
+
+    // Recreate the race window: both callers read "no credential" before either write lands, so an
+    // unconditional upsert would let each mint its own secret and the later write would win.
+    vi.spyOn(repository, "getTotpCredential").mockImplementation(async (userId) => {
+      reads += 1;
+
+      return reads <= 2 ? undefined : readCredential(userId);
+    });
+
+    const [first, second] = await Promise.all([beginEnrolment(), beginEnrolment()]);
+
+    // The loser is handed the secret the account actually holds, never its own discarded mint.
+    expect(first.secret).toBe(second.secret);
+    const stored = await readCredential(firstUserId());
+    expect(decryptTotpSecret(stored!.secretCiphertext)).toBe(first.secret);
+  });
+
+  it("lets only one of two concurrent enrolment confirmations win", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const repository = getMemoryAuthRepository();
+    const pending = await beginEnrolment();
+    const code = generateTotpCode(pending.secret);
+
+    // Freeze the pending credential so both callers observe an unclaimed enrolment, exactly as they
+    // would in the race the conditional claim guards.
+    const pendingCredential = await repository.getTotpCredential(firstUserId());
+    vi.spyOn(repository, "getTotpCredential").mockResolvedValue(pendingCredential);
+
+    const outcomes = await Promise.all([
+      confirmTotpEnrollment(pending.adminToken, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+      confirmTotpEnrollment(pending.adminToken, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome === "granted")).toHaveLength(1);
+    expect(outcomes.find((outcome) => outcome !== "granted")).toMatchObject({
+      code: "AUTH_UNAUTHORIZED",
+      status: 401,
+    });
+
+    // Exactly one recovery-code batch survives: the winner's ten codes, not two overlapping sets.
+    const stored = await getMemoryAuthRepository().getRecoveryCodesByUserId(firstUserId());
+    expect(stored).toHaveLength(10);
   });
 
   it("routes a confirmed admin to the authenticator challenge", async () => {

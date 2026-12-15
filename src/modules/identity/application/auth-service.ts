@@ -97,6 +97,7 @@ import type {
   PublicProfile,
   StaffDirectoryEntry,
   StaffTier,
+  TotpCredentialRecord,
   UserProfile,
   UserProfileLabel,
   UserRecord,
@@ -625,6 +626,43 @@ async function recordAdminAudit(
 }
 
 /**
+ * Mints and stores a first-time pending authenticator credential with an insert-if-absent write,
+ * returning the credential that is *persisted* afterwards. Two concurrent first-time sign-ins would
+ * otherwise each mint a secret through `upsertTotpCredential` and the later write would win, so one
+ * caller would show a secret the account does not hold — and a delayed write could even clear an
+ * enrolment another call had already confirmed. Returns `undefined` when the credential is now
+ * confirmed, so the caller prompts for a code from the authenticator that won the race instead of
+ * serving a secret this account does not hold.
+ */
+async function beginPendingTotpEnrollment(
+  userId: string,
+  now: string,
+  auditContext: { userAgent?: string; ip?: string },
+): Promise<TotpCredentialRecord | undefined> {
+  const repository = getAuthRepository();
+  const secretCiphertext = encryptTotpSecret(generateTotpSecret());
+  const created = await repository.initializeTotpCredential({
+    userId,
+    secretCiphertext,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (created) {
+    await recordAdminAudit("totp_enroll_started", { userId, ...auditContext });
+
+    return { userId, secretCiphertext, createdAt: now, updatedAt: now };
+  }
+
+  // A concurrent sign-in stored a credential first. Hand back *its* pending secret so this caller
+  // enrols the authenticator the account actually holds; if that sign-in has already confirmed it,
+  // there is nothing to enrol and the caller prompts for a code.
+  const existing = await repository.getTotpCredential(userId);
+
+  return existing && !existing.confirmedAt ? existing : undefined;
+}
+
+/**
  * The admin second-factor entry (WP-C, C2/C3/C4): an administrator never receives an email/SMS
  * `login_stepup` code. A confirmed authenticator routes to `totp_required`; a first sign-in — or one
  * whose enrolment was started but never confirmed — forces enrolment and returns the secret plus a
@@ -650,20 +688,18 @@ async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions)
     return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
   }
 
-  const now = new Date().toISOString();
   // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
-  // brand-new enrolment mints (and audits) a fresh secret.
-  const secret = credential ? decryptTotpSecret(credential.secretCiphertext) : generateTotpSecret();
+  // brand-new enrolment mints (and audits) a fresh secret, stored insert-if-absent.
+  const now = new Date().toISOString();
+  const pending = credential ?? (await beginPendingTotpEnrollment(user.id, now, adminAuditContext(options)));
 
-  if (!credential) {
-    await repository.upsertTotpCredential({
-      userId: user.id,
-      secretCiphertext: encryptTotpSecret(secret),
-      createdAt: now,
-      updatedAt: now,
-    });
-    await recordAdminAudit("totp_enroll_started", { userId: user.id, ...adminAuditContext(options) });
+  if (!pending) {
+    // A concurrent sign-in confirmed the authenticator in the gap, so there is no pending secret to
+    // hand back; prompt for a code from the authenticator that sign-in finished setting up.
+    return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
   }
+
+  const secret = decryptTotpSecret(pending.secretCiphertext);
 
   return {
     status: "totp_enroll_required",
@@ -695,18 +731,19 @@ async function issueOwnerTotpPending(user: UserRecord): Promise<OwnerSecondFacto
     return { status: "totp_required", totpHandle: await signAdminTotpToken(user.id) };
   }
 
+  // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
+  // first-time enrolment mints one, stored insert-if-absent so two concurrent sign-ins cannot each
+  // mint a secret and leave one caller showing a secret the account does not hold.
   const now = new Date().toISOString();
-  const secret = credential ? decryptTotpSecret(credential.secretCiphertext) : generateTotpSecret();
+  const pending = credential ?? (await beginPendingTotpEnrollment(user.id, now, {}));
 
-  if (!credential) {
-    await repository.upsertTotpCredential({
-      userId: user.id,
-      secretCiphertext: encryptTotpSecret(secret),
-      createdAt: now,
-      updatedAt: now,
-    });
-    await recordAdminAudit("totp_enroll_started", { userId: user.id });
+  if (!pending) {
+    // A concurrent sign-in confirmed the authenticator in the gap; prompt for a code from it rather
+    // than serve a secret this account does not hold.
+    return { status: "totp_required", totpHandle: await signAdminTotpToken(user.id) };
   }
+
+  const secret = decryptTotpSecret(pending.secretCiphertext);
 
   return {
     status: "totp_enroll_required",
@@ -880,6 +917,26 @@ async function confirmOwnerPendingSecret(
   }
 
   const now = new Date().toISOString();
+
+  // Claim the enrolment before writing anything: only the request that flips `confirmed_at` from NULL
+  // mints the recovery codes and continues to a session. The read-then-`upsertTotpCredential` this
+  // replaces let two concurrent confirmations both observe a pending credential, each replace the
+  // other's recovery-code batch, and both return a session. The spent step rides along with the claim,
+  // so proving the pending secret still burns that code — it cannot then be replayed to authorize an
+  // immediate sign-in or mutation (the single-use guarantee the steady-state confirm applies).
+  const claimed = await repository.claimTotpEnrollment(userId, result.step, now);
+
+  if (!claimed) {
+    // Another confirmation already spent this pending enrolment; refuse rather than mint a second
+    // session or replace its recovery-code batch.
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { stage: "enrol", reason: "claimed" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
   const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
 
   await repository.deleteRecoveryCodesByUserId(userId);
@@ -891,15 +948,6 @@ async function confirmOwnerPendingSecret(
       createdAt: now,
     })),
   );
-  // The verified step is recorded as well as `confirmedAt`: proving the pending secret spends that
-  // code, so it cannot then be replayed to authorize an immediate sign-in or mutation (the same
-  // single-use guarantee the steady-state confirm applies).
-  await repository.upsertTotpCredential({
-    ...credential,
-    confirmedAt: now,
-    lastUsedStep: result.step,
-    updatedAt: now,
-  });
   await recordAdminAudit("totp_enrolled", { userId, ...adminAuditContext(options) });
 
   return recoveryCodes;
@@ -1301,7 +1349,11 @@ async function beginSignIn(user: UserRecord, options?: DeviceSignInOptions): Pro
   // endpoint have an actor to bind to; every protected route stays shut behind the session gate
   // until the code is confirmed.
   if (!user.emailVerifiedAt) {
-    const grant = await birthSessionFamily(user, known ? { deviceId: known.id } : undefined);
+    // The full options ride along, not just the device id: `resolveDeviceLimit` must reach
+    // `createDeviceWithinLimit` or an unverified member could exceed their device cap on this — the
+    // first sign-in from a new browser — and `deviceContext` is what captures the UA/IP for the
+    // stored device (device-limit race).
+    const grant = await birthSessionFamily(user, known ? { ...options, deviceId: known.id } : options);
 
     return { status: "email_unverified", ...grant };
   }
@@ -1515,6 +1567,23 @@ export async function confirmTotpEnrollment(
   }
 
   const now = new Date().toISOString();
+
+  // Claim the enrolment before writing anything: only the request that flips `confirmed_at` from NULL
+  // mints the recovery codes and continues to a session. The read-then-`upsertTotpCredential` this
+  // replaces let two concurrent confirmations both observe a pending credential, each replace the
+  // other's recovery-code batch, and both return a session. Recording the step with the claim spends
+  // the enrolment code, so it cannot be replayed for an immediate sign-in or mutation.
+  const claimed = await repository.claimTotpEnrollment(user.id, result.step, now);
+
+  if (!claimed) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { stage: "enrol", reason: "claimed" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
   const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
 
   await repository.deleteRecoveryCodesByUserId(user.id);
@@ -1526,14 +1595,6 @@ export async function confirmTotpEnrollment(
       createdAt: now,
     })),
   );
-  // Recording the verified step spends the enrolment code, so it cannot be replayed for an immediate
-  // sign-in or mutation (finding: enrolment left `lastUsedStep` untouched).
-  await repository.upsertTotpCredential({
-    ...credential,
-    confirmedAt: now,
-    lastUsedStep: result.step,
-    updatedAt: now,
-  });
   await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
 
   const grant = await birthSessionFamily(user, options);

@@ -411,6 +411,22 @@ export type AuthRepository = {
   /** Insert or replace the admin authenticator credential for a user (WP-C). */
   upsertTotpCredential(record: TotpCredentialRecord): Promise<void>;
   /**
+   * Stores a *pending* authenticator credential only when the account holds none, returning whether
+   * this call stored one. Unlike `upsertTotpCredential` it never replaces an existing row: two
+   * concurrent first-time sign-ins would otherwise each mint a secret and the later write would win,
+   * so one caller would show a secret the account does not hold — and a delayed write could even clear
+   * an enrolment another call had already confirmed (WP-C, enrolment-overwrite race).
+   */
+  initializeTotpCredential(record: TotpCredentialRecord): Promise<boolean>;
+  /**
+   * Claims a pending authenticator enrolment in one conditional write: stamps `confirmed_at` and the
+   * spent `step` **only while the credential is still unconfirmed**, returning whether this call
+   * claimed it. The read-then-`upsertTotpCredential` it replaces let two concurrent confirmations both
+   * observe a pending credential, each replace the other's recovery-code batch, and both return a
+   * session (WP-C, enrolment-confirmation race).
+   */
+  claimTotpEnrollment(userId: string, step: number | undefined, confirmedAt: string): Promise<boolean>;
+  /**
    * Advance the authenticator replay guard to `step` in one conditional write, returning whether it
    * moved. The guard is monotonic: it only advances when `step` is above the stored value, so two
    * requests holding the same code resolve through the store rather than a read-then-write race, and

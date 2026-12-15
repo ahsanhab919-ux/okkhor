@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   beginOwnerSignIn,
+  confirmOwnerEnrollment,
   confirmOwnerTotp,
   deactivateStaffAccount,
   grantStaffScope,
@@ -127,6 +128,40 @@ describe("the owner sign-in", () => {
     expect(confirmed.user.accountKind).toBe("staff");
     expect(confirmed.user.staffTier).toBe("owner");
     expect(confirmed.tokens.accessToken).toMatch(/\./);
+  });
+
+  it("lets only one of two concurrent owner enrolments confirm", async () => {
+    const grant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+    if (started.status !== "totp_enroll_required") throw new Error("expected enrolment");
+
+    const repository = getMemoryAuthRepository();
+    // Freeze the pending credential so both callers observe an unclaimed enrolment, exactly as they
+    // would in the race the conditional claim guards: the read-then-write path let both confirm, each
+    // replacing the other's recovery-code batch and both returning a session.
+    const pendingCredential = await repository.getTotpCredential(grant.user.id);
+    vi.spyOn(repository, "getTotpCredential").mockResolvedValue(pendingCredential);
+    const code = generateTotpCode(started.secret);
+
+    const outcomes = await Promise.all([
+      confirmOwnerEnrollment(started.totpHandle, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+      confirmOwnerEnrollment(started.totpHandle, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome === "granted")).toHaveLength(1);
+    expect(outcomes.find((outcome) => outcome !== "granted")).toMatchObject({
+      code: "AUTH_UNAUTHORIZED",
+      status: 401,
+    });
+
+    // Exactly one recovery-code batch survives: the winner's ten codes, not two overlapping sets.
+    expect(await repository.getRecoveryCodesByUserId(grant.user.id)).toHaveLength(10);
   });
 });
 

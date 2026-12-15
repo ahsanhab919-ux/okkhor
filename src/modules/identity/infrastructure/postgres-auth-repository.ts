@@ -707,6 +707,48 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         ],
       );
     },
+    async initializeTotpCredential(record) {
+      // `DO NOTHING` rather than `DO UPDATE`: this write only ever *creates* the pending credential, so
+      // a concurrent first-time sign-in that already stored one keeps its secret and the caller is
+      // told (via the returned flag) to serve the persisted one instead.
+      const result = await pool.query(
+        `
+          INSERT INTO auth_totp_credentials (
+            user_id,
+            secret_ciphertext,
+            confirmed_at,
+            last_used_step,
+            created_at,
+            updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (user_id) DO NOTHING
+        `,
+        [
+          record.userId,
+          record.secretCiphertext,
+          record.confirmedAt ?? null,
+          record.lastUsedStep ?? null,
+          record.createdAt,
+          record.updatedAt,
+        ],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    async claimTotpEnrollment(userId, step, confirmedAt) {
+      // `confirmed_at IS NULL` is the whole claim: only the request that flips the pending credential
+      // to confirmed may write the recovery codes and mint a session, so two concurrent confirmations
+      // cannot both proceed (the loser sees no row affected and is refused).
+      const result = await pool.query(
+        `UPDATE auth_totp_credentials
+            SET confirmed_at = $3, last_used_step = $2, updated_at = $3
+          WHERE user_id = $1
+            AND confirmed_at IS NULL`,
+        [userId, step ?? null, confirmedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
     async consumeTotpStep(userId, step, updatedAt) {
       // `last_used_step < $2` is the whole guard: the compare-and-set both rejects a replay (a step at
       // or below the highest already spent) and serializes two concurrent requests holding the same

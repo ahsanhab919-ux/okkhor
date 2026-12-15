@@ -250,6 +250,38 @@ function createMemoryAuthRepository(): AuthRepository {
     async upsertTotpCredential(record) {
       getAuthStore().totpCredentialsByUserId.set(record.userId, { ...record });
     },
+    async initializeTotpCredential(record) {
+      const store = getAuthStore();
+
+      // Mirrors the Postgres `ON CONFLICT DO NOTHING`: an existing pending or confirmed credential is
+      // left untouched and the caller is told so by the `false` return.
+      if (store.totpCredentialsByUserId.has(record.userId)) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(record.userId, { ...record });
+
+      return true;
+    },
+    async claimTotpEnrollment(userId, step, confirmedAt) {
+      const store = getAuthStore();
+      const credential = store.totpCredentialsByUserId.get(userId);
+
+      // Mirrors the Postgres conditional update: only one caller can flip a pending credential to
+      // confirmed, so the loser is refused rather than allowed to mint a second session.
+      if (!credential || credential.confirmedAt) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(userId, {
+        ...credential,
+        confirmedAt,
+        lastUsedStep: step,
+        updatedAt: confirmedAt,
+      });
+
+      return true;
+    },
     async consumeTotpStep(userId, step, updatedAt) {
       const store = getAuthStore();
       const credential = store.totpCredentialsByUserId.get(userId);

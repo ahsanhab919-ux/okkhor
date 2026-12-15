@@ -7,7 +7,7 @@ import {
 } from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
-import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { getAuthStore, resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import {
   getLastNotificationMessageForTesting,
   resetLogNotificationChannelForTesting,
@@ -69,6 +69,39 @@ describe("sign-in device rules", () => {
         },
       ),
     ).rejects.toMatchObject({ code: "AUTH_DEVICE_LIMIT_REACHED" });
+  });
+
+  it("enforces the device cap on the first sign-in of an unverified member", async () => {
+    const provisioned = await provisionUser(CREDENTIALS, { deviceHash: hashDeviceId("token-1") });
+    // An email change clears the stamp (2b §6.5), the only way an existing member is unverified; the
+    // branch that mints the session must still carry `resolveDeviceLimit` or the cap is bypassed here.
+    getAuthStore().usersById.get(provisioned.user.id)!.emailVerifiedAt = undefined;
+
+    await expect(
+      loginUser(
+        { email: CREDENTIALS.email, password: CREDENTIALS.password },
+        { deviceHash: hashDeviceId("token-2"), resolveDeviceLimit: async () => 1 },
+      ),
+    ).rejects.toMatchObject({ code: "AUTH_DEVICE_LIMIT_REACHED" });
+  });
+
+  it("captures the UA and IP for a device trusted on an unverified member's sign-in", async () => {
+    const provisioned = await provisionUser(CREDENTIALS, { deviceHash: hashDeviceId("token-1") });
+    getAuthStore().usersById.get(provisioned.user.id)!.emailVerifiedAt = undefined;
+
+    const result = await loginUser(
+      { email: CREDENTIALS.email, password: CREDENTIALS.password },
+      {
+        deviceHash: hashDeviceId("token-2"),
+        deviceContext: { userAgent: IPHONE, lastIp: "103.230.45.67" },
+        resolveDeviceLimit: async () => 5,
+      },
+    );
+
+    expect(result.status).toBe("email_unverified");
+    const devices = await getAuthRepository().listDevicesByUserId(provisioned.user.id);
+    const fresh = devices.find((device) => device.deviceHash === hashDeviceId("token-2"));
+    expect(fresh).toMatchObject({ userAgent: IPHONE, lastIp: "103.230.45.67" });
   });
 
   it("always lets an already-remembered device sign in (OD4 grandfathering)", async () => {
