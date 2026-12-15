@@ -159,7 +159,17 @@ jobs:
       - name: Verify migrations are idempotent (re-run is a no-op)
         run: npm run db:migrate
 
+      # The service's `okkhor_ci` user is the cluster superuser, so `has_table_privilege` would
+      # report every privilege as granted and the restricted tiers (append-only audit ledger,
+      # read-only archive, no-access ops tables) could never be proven. Mint the least-privilege
+      # `okkhor_app` role the runtime actually uses — the migration created it with LOGIN but no
+      # password — and verify through it, exactly as local/QA/Prod do.
+      - name: Mint the app-role password for verification
+        run: npm run db:role:local
+
       - name: Verify PostgreSQL tables, privileges, pool reuse & transactions
+        env:
+          DATABASE_URL: postgres://okkhor_app:okkhor_app@127.0.0.1:5432/okkhor_ci
         run: npm run db:verify:postgres
 
       - name: Verify idempotent initial admin bootstrap
