@@ -44,17 +44,31 @@ export async function POST(request: NextRequest) {
     // `US-3.3`: a buyer who began checkout from an episode is returned to it after a verified
     // payment, not the generic confirmation page. Only a safe, same-origin internal path is honoured
     // (an open-redirect guard), and the provider's success URL is the only channel that survives
-    // the gateway round-trip.
-    const returnPath = resolveSafeNextPath(body.next, "");
+    // the gateway round-trip. `next` is a return-path *hint*, never a payment input, and a JSON body
+    // can carry any type under it — so a non-string value is dropped here rather than handed to the
+    // path guard (which trims its argument) or to the checkout schema (which would reject the whole
+    // payment over a junk hint).
+    const requestedNext = typeof body.next === "string" ? body.next : undefined;
+    const returnPath = resolveSafeNextPath(requestedNext, "");
+    const input = { ...body, next: requestedNext };
     // The success leg is built lazily: `startCheckout` mints the payment id, so only then can the
     // confirmation page be told *which* checkout it is receiving — otherwise it would have to guess
     // from the member's latest payment. The episode return (US-3.3) keeps its own path.
-    const successUrl = ({ paymentId }: { paymentId: string }) =>
-      returnPath
-        ? `${origin}${returnPath}${returnPath.includes("?") ? "&" : "?"}status=success`
-        : `${origin}${localizePath(locale, "/account/welcome")}?status=success&payment=${paymentId}`;
+    const successUrl = ({ paymentId }: { paymentId: string }) => {
+      if (!returnPath) {
+        return `${origin}${localizePath(locale, "/account/welcome")}?status=success&payment=${paymentId}`;
+      }
 
-    const session = await startCheckout(actor, body, {
+      // Merge `status=success` through `URL` rather than concatenating it: a `#fragment` in the
+      // return path would otherwise swallow everything appended after it, so the confirmation page
+      // would never see the outcome.
+      const url = new URL(returnPath, origin);
+      url.searchParams.set("status", "success");
+
+      return url.toString();
+    };
+
+    const session = await startCheckout(actor, input, {
       // Resolved lazily: `startCheckout` validates the plan and records the pending payment before
       // the gateway is contacted, so an unknown plan reports 404 even when the provider is not
       // configured yet.

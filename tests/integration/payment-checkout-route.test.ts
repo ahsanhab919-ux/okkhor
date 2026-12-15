@@ -128,6 +128,47 @@ describe("payment checkout route", () => {
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("api.stripe.com/v1/checkout/sessions");
   });
 
+  it("ignores a non-string next instead of failing the checkout", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    // A JSON body can carry any type for `next`; the route must not hand a non-string to the path
+    // guard (which trims its argument), and must still start the checkout on the confirmation leg.
+    const response = await checkoutRoute(checkoutRequest({ planCode: "annual", next: 123 }, token));
+
+    expect(response.status).toBe(201);
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("success_url=http://localhost/en/account/welcome?status=success");
+  });
+
+  it("keeps status=success in the query even when the return path carries a fragment (US-3.3)", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    await checkoutRoute(checkoutRequest({ planCode: "annual", next: "/archive/abc#notes" }, token));
+
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    // Concatenating `?status=success` onto a fragment would bury it inside the fragment; the outcome
+    // must sit in the query so the confirmation page can read it.
+    expect(body).toContain("http://localhost/archive/abc?status=success#notes");
+  });
+
   it("refuses an off-site next path and keeps the confirmation return (US-3.3)", async () => {
     process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
     process.env.STRIPE_SECRET_KEY = "sk_test_1";
