@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
 import { GET as webhookGet } from "@/app/api/payments/webhooks/[provider]/route";
+import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
 import { resetBkashTokenCacheForTesting } from "@/src/modules/membership/infrastructure/providers/bkash-provider";
 import { resetBulkheads } from "@/src/modules/platform/resilience/application/bulkhead";
@@ -115,5 +116,41 @@ describe("payment webhook browser redirect", () => {
     const response = await webhookGet(bkashCallback("paymentID=P1&status=success"), context("stripe"));
 
     expect(response.status).toBe(405);
+  });
+
+  it("carries the confirmed payment's id so the receipt is this checkout's", async () => {
+    await getMembershipRepository().createPayment({
+      id: "pay-bkash-1",
+      userId: "user-bkash-1",
+      provider: "bkash",
+      providerReference: "ref-1",
+      planCode: "annual",
+      amountMinor: 93900,
+      currency: "BDT",
+      accessDays: 365,
+      status: "pending",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = String(input).replace(`${BASE}/tokenized/checkout`, "");
+      if (path === "/token/grant") {
+        return jsonResponse({ statusCode: "0000", id_token: "tok", expires_in: 3600 });
+      }
+      if (path === "/execute") {
+        return jsonResponse(COMPLETED);
+      }
+      return jsonResponse({ statusCode: "9999" }, 404);
+    });
+
+    const response = await webhookGet(bkashCallback("paymentID=P1&status=success"), context("bkash"));
+
+    expect(response.status).toBe(303);
+    // The callback names the payment it just confirmed, so the confirmation page shows *this*
+    // receipt rather than whichever payment happens to be newest on the account.
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/en/account/welcome?status=success&payment=pay-bkash-1",
+    );
   });
 });

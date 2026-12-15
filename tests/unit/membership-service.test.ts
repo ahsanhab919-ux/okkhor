@@ -1,6 +1,8 @@
 import { hasActiveAccess } from "@/src/modules/membership/application/access-service";
 import {
   activateFromProviderEvent,
+  getLatestConfirmedPayment,
+  getMemberPaymentById,
   getMembershipState,
   refundMembershipPayment,
   setMembershipCancellation,
@@ -43,7 +45,7 @@ const FAKE_PROVIDER: PaymentProvider = {
 const CHECKOUT_CONTEXT = {
   provider: FAKE_PROVIDER,
   urls: {
-    successUrl: "https://okkhor.io/ok",
+    successUrl: () => "https://okkhor.io/ok",
     failUrl: "https://okkhor.io/fail",
     cancelUrl: "https://okkhor.io/cancel",
     ipnUrl: "https://okkhor.io/ipn",
@@ -762,5 +764,53 @@ describe("membership access service", () => {
 
   it("is false when no membership exists", async () => {
     expect(await hasActiveAccess("user-4")).toBe(false);
+  });
+});
+
+describe("confirmation receipt lookup", () => {
+  beforeEach(() => {
+    resetMembershipStoreForTesting();
+  });
+
+  it("returns the addressed payment even while it is still pending, so the confirmation can settle", async () => {
+    await getMembershipRepository().createPayment({ ...PAYMENT, status: "pending" });
+
+    const found = await getMemberPaymentById("user-1", "pay-1");
+
+    // A still-pending row is returned (not filtered to `confirmed`): the page reads its status and
+    // renders the "confirming" state until the webhook lands, rather than borrowing an older receipt.
+    expect(found?.status).toBe("pending");
+  });
+
+  it("refuses a payment that belongs to another member", async () => {
+    await getMembershipRepository().createPayment({ ...PAYMENT, userId: "user-2" });
+
+    // A crafted `?payment=` must not surface another member's transaction.
+    expect(await getMemberPaymentById("user-1", "pay-1")).toBeUndefined();
+  });
+
+  it("returns undefined for an unknown payment id", async () => {
+    expect(await getMemberPaymentById("user-1", "missing")).toBeUndefined();
+  });
+
+  it("falls back to the member's latest confirmed payment when no id is named", async () => {
+    await getMembershipRepository().createPayment({
+      ...PAYMENT,
+      id: "pay-old",
+      status: "confirmed",
+      confirmedAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await getMembershipRepository().createPayment({
+      ...PAYMENT,
+      id: "pay-new",
+      status: "confirmed",
+      confirmedAt: "2026-02-01T00:00:00.000Z",
+      createdAt: "2026-02-01T00:00:00.000Z",
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    });
+
+    expect((await getLatestConfirmedPayment("user-1"))?.id).toBe("pay-new");
   });
 });

@@ -46,9 +46,13 @@ export async function POST(request: NextRequest) {
     // (an open-redirect guard), and the provider's success URL is the only channel that survives
     // the gateway round-trip.
     const returnPath = resolveSafeNextPath(body.next, "");
-    const successUrl = returnPath
-      ? `${origin}${returnPath}${returnPath.includes("?") ? "&" : "?"}status=success`
-      : `${origin}${localizePath(locale, "/account/welcome")}?status=success`;
+    // The success leg is built lazily: `startCheckout` mints the payment id, so only then can the
+    // confirmation page be told *which* checkout it is receiving — otherwise it would have to guess
+    // from the member's latest payment. The episode return (US-3.3) keeps its own path.
+    const successUrl = ({ paymentId }: { paymentId: string }) =>
+      returnPath
+        ? `${origin}${returnPath}${returnPath.includes("?") ? "&" : "?"}status=success`
+        : `${origin}${localizePath(locale, "/account/welcome")}?status=success&payment=${paymentId}`;
 
     const session = await startCheckout(actor, body, {
       // Resolved lazily: `startCheckout` validates the plan and records the pending payment before

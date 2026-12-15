@@ -33,7 +33,13 @@ function parseInput<T>(schema: { parse: (value: unknown) => T }, value: unknown)
 }
 
 export type CheckoutUrls = {
-  successUrl: string;
+  /**
+   * The return leg after a confirmed payment. Resolved with the freshly minted payment id and
+   * provider reference: neither exists until `startCheckout` records the pending payment, so a
+   * caller that wants the confirmation page to address *this* checkout — instead of guessing from
+   * the member's latest payment — must build the URL here.
+   */
+  successUrl: (input: { paymentId: string; providerReference: string }) => string;
   failUrl: string;
   cancelUrl: string;
   ipnUrl: string;
@@ -97,7 +103,7 @@ export async function startCheckout(
     amountMinor: plan.amountMinor,
     currency: plan.currency,
     planLabel: plan.label,
-    successUrl: context.urls.successUrl,
+    successUrl: context.urls.successUrl({ paymentId, providerReference }),
     failUrl: context.urls.failUrl,
     cancelUrl: context.urls.cancelUrl,
     ipnUrl: context.urls.ipnUrl,
@@ -375,6 +381,21 @@ export async function getLatestConfirmedPayment(
   userId: string,
 ): Promise<MembershipPayment | undefined> {
   return getMembershipRepository().getLatestPaymentForUser(userId, "confirmed");
+}
+
+/**
+ * One of the member's own payments, addressed by id — the receipt behind the post-checkout
+ * confirmation when the returning checkout carried its payment id. Scoped to `userId`, so a crafted
+ * `?payment=` cannot surface another member's transaction; returns `undefined` for an unknown id or
+ * one that belongs to someone else.
+ */
+export async function getMemberPaymentById(
+  userId: string,
+  paymentId: string,
+): Promise<MembershipPayment | undefined> {
+  const payment = await getMembershipRepository().getPaymentById(paymentId);
+
+  return payment && payment.userId === userId ? payment : undefined;
 }
 
 /** The page size for the Membership screen's payment history (first page and each "Load more"). */

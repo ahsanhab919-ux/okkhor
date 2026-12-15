@@ -5,6 +5,7 @@ import { POST as checkoutRoute } from "@/app/api/payments/checkout/route";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
 
 const CHECKOUT = "http://localhost/api/payments/checkout";
@@ -189,5 +190,29 @@ describe("payment checkout route", () => {
     expect(body).toContain("cancel_url=http://localhost/bn/account/plan?status=cancelled");
     // The bKash browser callback only sees `ipnUrl`, so the language rides across in this cookie.
     expect(response.headers.get("set-cookie")).toContain("okkhor_locale=bn");
+  });
+
+  it("names the checkout it just started on the confirmation leg, so the receipt is this one's", async () => {
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    await checkoutRoute(checkoutRequest({ planCode: "annual" }, token));
+
+    const payment = (await getMembershipRepository().listPayments({ limit: 10 }))[0];
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+
+    // The gateway leg is the only channel that survives the round-trip, so the freshly minted
+    // payment id rides on it; without it the confirmation page could only guess from whichever
+    // payment is newest on the account.
+    expect(payment).toBeDefined();
+    expect(body).toContain(`success_url=http://localhost/en/account/welcome?status=success&payment=${payment?.id}`);
   });
 });

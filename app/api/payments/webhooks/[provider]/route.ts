@@ -85,9 +85,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
   }
 
   let status: "success" | "failed" | "cancelled" = "failed";
+  let paymentId: string | undefined;
   try {
     const { event } = await processProviderEvent(providerName, url.searchParams.toString(), {});
     status = event.status === "confirmed" ? "success" : event.status === "cancelled" ? "cancelled" : "failed";
+
+    if (status === "success") {
+      // Carry the confirmed payment's id into the confirmation page so its receipt is *this*
+      // checkout's, not whatever payment happens to be newest on the account.
+      paymentId = (
+        await getMembershipRepository().getPaymentByReference(providerName, event.providerReference)
+      )?.id;
+    }
   } catch {
     status = "failed";
   }
@@ -105,5 +114,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     url.origin,
   );
   target.searchParams.set("status", status);
+
+  if (paymentId) {
+    target.searchParams.set("payment", paymentId);
+  }
+
   return Response.redirect(target.toString(), 303);
 }
