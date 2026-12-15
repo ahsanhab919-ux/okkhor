@@ -38,6 +38,8 @@ jobs:
     concurrency:
       group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
       cancel-in-progress: false
+    outputs:
+      server_env: ${{ steps.target.outputs.server_env }}
     steps:
       - name: Resolve target and commit
         id: target
@@ -105,3 +107,44 @@ jobs:
             echo "$url$path -> $page_code"
           done
           echo "$url is healthy"
+
+  # The public E2E suite asserts live catalogue copy ("Research-paper-backed video explainers", the
+  # archive index) that only exists on a *deployed, seeded* environment, so it cannot gate an incoming
+  # release from inside CI: at that point the new commit is not deployed yet and the job would be
+  # testing the previous release — and its failure would block the very deploy it is meant to verify.
+  # Running it here, after a successful deploy, makes it a genuine post-deploy smoke check.
+  smoke:
+    name: smoke-public
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OKKHOR_BASE_URL: ${{ needs.deploy.outputs.server_env == 'prod' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run public E2E smoke suite
+        run: npm run test:e2e:public
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
