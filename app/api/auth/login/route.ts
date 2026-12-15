@@ -25,7 +25,9 @@ export async function POST(request: NextRequest) {
 
     const body = (await request.json()) as { email?: unknown; portal?: unknown };
     if (typeof body?.email === "string" && body.email.trim()) {
-      await enforceAuthRateLimit("loginAccount", body.email.trim());
+      // Lowercased so the key matches the case-insensitive account lookup: without it,
+      // `Foo@x.com` and `foo@x.com` resolve to one account but spend two separate budgets.
+      await enforceAuthRateLimit("loginAccount", body.email.trim().toLowerCase());
     }
 
     // The portal the credential is being presented to (spec §4.1). `member` is the default so the

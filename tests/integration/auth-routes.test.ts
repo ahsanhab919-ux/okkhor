@@ -55,6 +55,18 @@ function patchRequest(url: string, body: unknown, cookie?: string) {
   );
 }
 
+/** A login request that presents a chosen client IP, so a test can isolate the per-account budget. */
+function loginRequestFromIp(email: string, ip: string) {
+  return new NextRequest("http://localhost/api/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-real-ip": ip,
+    },
+    body: JSON.stringify({ email, password: MEMBER_PASSWORD }),
+  });
+}
+
 function withCookie(request: NextRequest, name: string, value: string) {
   request.cookies.set(name, value);
   return request;
@@ -242,6 +254,26 @@ describe("auth routes", () => {
     const blockedPayload = (await blockedResponse.json()) as {
       error: { code: string };
     };
+
+    expect(blockedResponse.status).toBe(429);
+    expect(blockedPayload.error.code).toBe("AUTH_RATE_LIMITED");
+  });
+
+  it("spends one per-account login budget across email case variants", async () => {
+    const { limit } = AUTH_RATE_LIMITS.loginAccount;
+
+    // A fresh client IP per attempt keeps the per-client `login` scope from tripping first, so this
+    // isolates the per-account budget; alternating the case of one address would otherwise spend two
+    // separate budgets and let the caller past the throttle.
+    for (let attempt = 0; attempt < limit; attempt += 1) {
+      const email = attempt % 2 === 0 ? MEMBER_EMAIL : MEMBER_EMAIL.toUpperCase();
+      const response = await login(loginRequestFromIp(email, `203.0.113.${attempt + 1}`));
+
+      expect(response.status).not.toBe(429);
+    }
+
+    const blockedResponse = await login(loginRequestFromIp(MEMBER_EMAIL, "203.0.113.200"));
+    const blockedPayload = (await blockedResponse.json()) as { error: { code: string } };
 
     expect(blockedResponse.status).toBe(429);
     expect(blockedPayload.error.code).toBe("AUTH_RATE_LIMITED");
