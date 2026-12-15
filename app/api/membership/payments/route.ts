@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     const requestedLimit = Number(params.get("limit"));
     const limit =
       Number.isFinite(requestedLimit) && requestedLimit > 0
-        ? Math.min(Math.floor(requestedLimit), MAX_PAGE_SIZE)
+        ? Math.max(1, Math.min(Math.floor(requestedLimit), MAX_PAGE_SIZE))
         : MEMBERSHIP_HISTORY_PAGE_SIZE;
 
     const beforeCreatedAt = params.get("beforeCreatedAt");

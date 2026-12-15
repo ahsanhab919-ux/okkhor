@@ -96,4 +96,23 @@ describe("membership payments route", () => {
     expect(payload.rows.map((row) => row.id)).toEqual(["pay-1"]);
     expect(payload.nextCursor).toBeNull();
   });
+
+  it("clamps a fractional limit up to one row so the cursor never reads an empty page", async () => {
+    const session = await learner();
+    const repo = getMembershipRepository();
+    await repo.createPayment(payment(session.user.id, 1));
+    await repo.createPayment(payment(session.user.id, 2));
+
+    const response = await membershipPaymentsRoute(
+      paymentsRequest("limit=0.5&locale=en", session.tokens.accessToken),
+    );
+    const payload = (await response.json()) as {
+      rows: { id: string }[];
+      nextCursor: { createdAt: string; id: string } | null;
+    };
+
+    expect(response.status).toBe(200);
+    expect(payload.rows.map((row) => row.id)).toEqual(["pay-2"]);
+    expect(payload.nextCursor).toEqual({ createdAt: "2026-03-02T09:59:00.000Z", id: "pay-2" });
+  });
 });
