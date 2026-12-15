@@ -1,3 +1,4 @@
+import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
 import { isWithinScope } from "@/src/modules/content/domain/content-access";
 import {
   compareItemsByPublishedDesc,
@@ -167,7 +168,7 @@ function createMemoryContentRepository(): ContentRepository {
     async createItem(item) {
       getContentStore().items.set(item.id, item);
     },
-    async updateItemIfUnchanged(item, expectedUpdatedAt) {
+    async updateItemIfUnchanged(item, expectedUpdatedAt, _event, audit) {
       const existing = getContentStore().items.get(item.id);
 
       if (!existing || existing.updatedAt !== expectedUpdatedAt) {
@@ -175,6 +176,17 @@ function createMemoryContentRepository(): ContentRepository {
       }
 
       getContentStore().items.set(item.id, item);
+
+      // The ledger entry commits with the item, mirroring the Postgres transaction: a failed append
+      // restores the prior row so the status change and its record never diverge.
+      if (audit) {
+        try {
+          getContentAuditStore().events.push(audit);
+        } catch (error) {
+          getContentStore().items.set(item.id, existing);
+          throw error;
+        }
+      }
 
       return true;
     },

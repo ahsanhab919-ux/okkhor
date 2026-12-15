@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { appendContentAudit } from "@/src/modules/audit/application/audit-service";
+import { createContentAuditRecord } from "@/src/modules/audit/application/audit-service";
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
 import { canAuthor, canModerateContent, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
@@ -68,17 +69,19 @@ function assertCanModerate(actor: ContentAuthor) {
 }
 
 /**
- * Appends one immutable ledger entry for a publish, unpublish, or takedown of a research item. The
+ * Builds one immutable ledger entry for a publish, unpublish, or takedown of a research item. The
  * ledger is the accountability record that survives the removal of manual review, so every state
- * transition that changes public availability is journalled here.
+ * transition that changes public availability is journalled here. The record is minted here but
+ * written by `updateItemIfUnchanged` inside the status change's transaction, so the two commit
+ * together and a failed ledger insert rolls the transition back.
  */
-async function auditContentItemAction(
+function buildContentItemAudit(
   action: "content_item.published" | "content_item.unpublished" | "content_item.removed",
   actor: ContentAuthor,
   item: ResearchItem,
   reason?: string,
-): Promise<void> {
-  await appendContentAudit({
+): ContentAuditRecord {
+  return createContentAuditRecord({
     entityType: "content_item",
     entityId: item.id,
     action,
@@ -539,7 +542,8 @@ export async function reviewContentItem(
   assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
   // Only a publish or a change-request reaches the author; an in-progress `under_review` claim
-  // queues no event (transactional outbox, §8).
+  // queues no event (transactional outbox, §8). A publish also mints its ledger entry here, so the
+  // status change and its accountability record commit in one transaction.
   const written = await repository.updateItemIfUnchanged(
     updated,
     existing.updatedAt,
@@ -550,14 +554,13 @@ export async function reviewContentItem(
           dedupeKey: `${updated.status === "published" ? "content_approved" : "content_changes_requested"}:${updated.id}:${updated.reviewedAt}`,
         }
       : undefined,
+    updated.status === "published"
+      ? buildContentItemAudit("content_item.published", actor, updated)
+      : undefined,
   );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
-  }
-
-  if (updated.status === "published") {
-    await auditContentItemAction("content_item.published", actor, updated);
   }
 
   return updated;
@@ -586,13 +589,16 @@ export async function unpublishContentItem(actor: ContentAuthor, id: string): Pr
     updatedAt: now,
   };
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.unpublished", actor, updated),
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
-
-  await auditContentItemAction("content_item.unpublished", actor, updated);
 
   return updated;
 }
@@ -637,13 +643,16 @@ export async function removeContentItem(
     updatedAt: now,
   };
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.removed", actor, updated, parsed.reason),
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
-
-  await auditContentItemAction("content_item.removed", actor, updated, parsed.reason);
 
   return updated;
 }
@@ -675,13 +684,16 @@ export async function trashContentItem(actor: ContentAuthor, id: string): Promis
     updatedAt: now,
   };
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.removed", actor, updated),
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
-
-  await auditContentItemAction("content_item.removed", actor, updated);
 
   return updated;
 }
@@ -717,13 +729,16 @@ export async function restoreContentItem(actor: ContentAuthor, id: string): Prom
     updatedAt: now,
   };
 
-  const written = await repository.updateItemIfUnchanged(updated, existing.updatedAt);
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.unpublished", actor, updated),
+  );
 
   if (!written) {
     throw conflict("The item was changed elsewhere. Reload it and try again.");
   }
-
-  await auditContentItemAction("content_item.unpublished", actor, updated);
 
   return updated;
 }

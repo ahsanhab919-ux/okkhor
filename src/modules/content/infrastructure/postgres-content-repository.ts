@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 
+import { insertContentAuditEvent } from "@/src/modules/audit/infrastructure/postgres-audit-repository";
 import { getItemCursor } from "@/src/modules/content/domain/content-pagination";
 import {
   RESEARCH_ITEM_STATUSES,
@@ -395,7 +396,7 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
         ],
       );
     },
-    async updateItemIfUnchanged(item, expectedUpdatedAt, event) {
+    async updateItemIfUnchanged(item, expectedUpdatedAt, event, audit) {
       return withTransaction(async (client) => {
         const result = await client.query(
           `
@@ -469,6 +470,12 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
         // (`transactional-outbox-design.md` §5, §8).
         if (written && event) {
           await appendOutboxEvent(client, event);
+        }
+
+        // The accountability record joins the status change's transaction, so a failed ledger insert
+        // rolls the write back rather than leaving a published item with no publish entry.
+        if (written && audit) {
+          await insertContentAuditEvent(client, audit);
         }
 
         return written;

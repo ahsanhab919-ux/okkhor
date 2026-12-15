@@ -1,3 +1,4 @@
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import type { ContentScope } from "@/src/modules/content/domain/content-access";
 import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
@@ -261,12 +262,14 @@ export type ContentRepository = {
    * Returns `false` when another writer changed the row first. When supplied, `event` is appended to
    * the outbox **inside the same transaction**, and only when the write actually lands — so a lost
    * optimistic-concurrency race never queues a notification for a decision that did not happen
-   * (transactional outbox).
+   * (transactional outbox). When `audit` is set, that ledger row is written in the same transaction
+   * as the item, so the status change and its accountability record commit or roll back together.
    */
   updateItemIfUnchanged(
     item: ResearchItem,
     expectedUpdatedAt: string,
     event?: OutboxEventInput,
+    audit?: ContentAuditRecord,
   ): Promise<boolean>;
   /**
    * The author-trashed items whose takedown predates `cutoff` (an ISO instant) — the purge job's
