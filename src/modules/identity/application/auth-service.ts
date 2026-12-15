@@ -242,6 +242,12 @@ type SessionLineage = {
  * Every family has exactly one live row; a rotation creates a successor with `parentSessionId` set.
  */
 async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<AuthSuccess> {
+  // A deactivated account must never receive a session again, whatever path reached here (sign-in,
+  // step-up, second-factor confirm, refresh). `deactivateStaffAccount` marks the account and revokes
+  // its live families, but without this guard the account could simply sign in once more and mint a
+  // fresh family — so the marker is enforced at issuance, not only at deactivation time.
+  assertAccountActive(user);
+
   const repository = getAuthRepository();
   const sessionId = randomUUID();
   const now = new Date().toISOString();
@@ -736,6 +742,10 @@ export async function beginOwnerSignIn(input: {
 
   assertPortal("owner", user);
 
+  // The owner path has no session yet — refuse a deactivated owner here rather than after the
+  // second factor, so a disabled owner never even receives a TOTP prompt.
+  assertAccountActive(user);
+
   return issueOwnerTotpPending(user);
 }
 
@@ -806,9 +816,14 @@ async function assertOwnerSecondFactor(
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
   const result = verifyTotpCode(secret, input.code);
-  const replay = result.valid && result.step === credential.lastUsedStep;
+  const step = result.valid ? result.step : undefined;
+  // The guard is monotonic, not equality: with a ±1 verifier window, a code for step N is still
+  // accepted after step N+1 was spent, so testing equality with `lastUsedStep` would let the older
+  // code be redeemed a second time.
+  const replay =
+    step !== undefined && credential.lastUsedStep !== undefined && step <= credential.lastUsedStep;
 
-  if (!result.valid || replay) {
+  if (step === undefined || replay) {
     await recordAdminAudit("totp_failure", {
       userId,
       metadata: { reason: replay ? "replay" : "mismatch" },
@@ -817,11 +832,20 @@ async function assertOwnerSecondFactor(
     throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
   }
 
-  await repository.upsertTotpCredential({
-    ...credential,
-    lastUsedStep: result.step,
-    updatedAt: new Date().toISOString(),
-  });
+  // Consume the step as a compare-and-set: two requests holding the same code both read a stale
+  // `lastUsedStep` above, so the store — not the check — decides the winner. A request that loses is
+  // refused exactly as a replay would be.
+  const consumed = await repository.consumeTotpStep(userId, step, new Date().toISOString());
+
+  if (!consumed) {
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { reason: "replay" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
   await recordAdminAudit("totp_success", { userId, ...adminAuditContext(options) });
 }
 
@@ -844,8 +868,9 @@ async function confirmOwnerPendingSecret(
   }
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, code);
 
-  if (!verifyTotpCode(secret, code).valid) {
+  if (!result.valid) {
     await recordAdminAudit("totp_failure", {
       userId,
       metadata: { stage: "enrol" },
@@ -866,7 +891,15 @@ async function confirmOwnerPendingSecret(
       createdAt: now,
     })),
   );
-  await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
+  // The verified step is recorded as well as `confirmedAt`: proving the pending secret spends that
+  // code, so it cannot then be replayed to authorize an immediate sign-in or mutation (the same
+  // single-use guarantee the steady-state confirm applies).
+  await repository.upsertTotpCredential({
+    ...credential,
+    confirmedAt: now,
+    lastUsedStep: result.step,
+    updatedAt: now,
+  });
   await recordAdminAudit("totp_enrolled", { userId, ...adminAuditContext(options) });
 
   return recoveryCodes;
@@ -1225,6 +1258,19 @@ function assertPortal(portal: SignInPortal, user: UserRecord): void {
 }
 
 /**
+ * Refuses a deactivated account (spec §6.4 step 4). `deactivateStaffAccount` stamps `deactivatedAt`
+ * and strips scopes and live sessions, but that only ends the sessions already open — without this
+ * gate a still-known password could open a brand-new family, so deactivation must *also* be enforced
+ * where a credential is accepted. Applied after `assertPortal`, so a wrong-portal credential still
+ * collapses into the generic failure and this can never become an account-existence oracle.
+ */
+function assertAccountActive(user: UserRecord): void {
+  if (user.deactivatedAt) {
+    throw new AuthError("This account has been deactivated.", "AUTH_ACCOUNT_DISABLED", 403);
+  }
+}
+
+/**
  * The post-sign-in plan nudge: a proven member with no active plan is sent to the plan chooser
  * instead of their destination. Resolved through the composition-root port, so an unset port (or an
  * active plan) adds nothing to the result.
@@ -1296,6 +1342,10 @@ export async function loginUser(
   // A credential presented to the wrong portal is the same generic failure as a wrong password
   // (spec §4.1), so the member/staff split can never be used to enumerate accounts.
   assertPortal(portal, user);
+
+  // A deactivated account is refused here, before any second-factor prompt: `mintSession` would
+  // reject it too, but only after the TOTP step for a disabled admin had already been spent.
+  assertAccountActive(user);
 
   // `assertPortal` has already rejected an owner at this portal — the owner is only ever
   // `assertPortal("owner", …)` — so every staff credential that reaches here is an admin. An admin
@@ -1388,9 +1438,13 @@ export async function confirmAdminTotp(
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
   const result = verifyTotpCode(secret, parsed.code);
-  const replay = result.valid && result.step === credential.lastUsedStep;
+  const step = result.valid ? result.step : undefined;
+  // Monotonic rather than an equality check: the ±1 window still accepts the previous step's code
+  // after a newer one is spent, so only a strictly newer step may pass (finding: replay hole).
+  const replay =
+    step !== undefined && credential.lastUsedStep !== undefined && step <= credential.lastUsedStep;
 
-  if (!result.valid || replay) {
+  if (step === undefined || replay) {
     await recordAdminAudit("totp_failure", {
       userId: user.id,
       metadata: { reason: replay ? "replay" : "mismatch" },
@@ -1399,8 +1453,23 @@ export async function confirmAdminTotp(
     throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
   }
 
-  const now = new Date().toISOString();
-  await repository.upsertTotpCredential({ ...credential, lastUsedStep: result.step, updatedAt: now });
+  // The step is spent by a compare-and-set, so two concurrent requests with the same code cannot both
+  // pass the check above and each mint a session; the loser is refused as a replay.
+  const consumed = await getAuthRepository().consumeTotpStep(
+    user.id,
+    step,
+    new Date().toISOString(),
+  );
+
+  if (!consumed) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { reason: "replay" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
   await recordAdminAudit("totp_success", { userId: user.id, ...adminAuditContext(options) });
 
   const grant = await birthSessionFamily(user, options);
@@ -1434,8 +1503,9 @@ export async function confirmTotpEnrollment(
   }
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, parsed.code);
 
-  if (!verifyTotpCode(secret, parsed.code).valid) {
+  if (!result.valid) {
     await recordAdminAudit("totp_failure", {
       userId: user.id,
       metadata: { stage: "enrol" },
@@ -1456,7 +1526,14 @@ export async function confirmTotpEnrollment(
       createdAt: now,
     })),
   );
-  await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
+  // Recording the verified step spends the enrolment code, so it cannot be replayed for an immediate
+  // sign-in or mutation (finding: enrolment left `lastUsedStep` untouched).
+  await repository.upsertTotpCredential({
+    ...credential,
+    confirmedAt: now,
+    lastUsedStep: result.step,
+    updatedAt: now,
+  });
   await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
 
   const grant = await birthSessionFamily(user, options);

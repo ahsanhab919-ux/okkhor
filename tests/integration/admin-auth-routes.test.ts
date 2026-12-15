@@ -96,6 +96,7 @@ describe("admin auth routes", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it("enrols an admin and returns ten recovery codes on a valid authenticator code", async () => {
@@ -119,6 +120,11 @@ describe("admin auth routes", () => {
   });
 
   it("confirms a signed-in admin's authenticator code", async () => {
+    // Freeze `Date` before enrolment so the step it spends is deterministic, then advance one period:
+    // enrolment spends the code it verified, so the challenge needs the next step's code.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+
     const { secret, adminToken } = await beginEnrolment();
     await confirmEnrolment(
       jsonRequest(
@@ -127,6 +133,8 @@ describe("admin auth routes", () => {
         { [ADMIN_TOTP_TOKEN_COOKIE]: adminToken },
       ),
     );
+
+    vi.setSystemTime(new Date("2026-06-01T00:00:30.000Z"));
 
     // A confirmed admin has no enrolment secret; the same authenticator secret now drives the
     // challenge.

@@ -410,6 +410,13 @@ export type AuthRepository = {
   getTotpCredential(userId: string): Promise<TotpCredentialRecord | undefined>;
   /** Insert or replace the admin authenticator credential for a user (WP-C). */
   upsertTotpCredential(record: TotpCredentialRecord): Promise<void>;
+  /**
+   * Advance the authenticator replay guard to `step` in one conditional write, returning whether it
+   * moved. The guard is monotonic: it only advances when `step` is above the stored value, so two
+   * requests holding the same code resolve through the store rather than a read-then-write race, and
+   * a step at or below the highest consumed one is refused (WP-C, C11).
+   */
+  consumeTotpStep(userId: string, step: number, updatedAt: string): Promise<boolean>;
   /** Every recovery code a user holds, spent or not (WP-C). */
   getRecoveryCodesByUserId(userId: string): Promise<RecoveryCodeRecord[]>;
   /** Mint a fresh batch of recovery codes, replacing nothing on its own (WP-C). */

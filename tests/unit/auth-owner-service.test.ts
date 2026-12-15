@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   beginOwnerSignIn,
   confirmOwnerTotp,
+  deactivateStaffAccount,
   grantStaffScope,
   inviteStaffAccount,
   loginUser,
@@ -203,5 +204,36 @@ describe("the owner's staff management", () => {
         freshTotp: "",
       }),
     ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID" });
+  });
+
+  it("refuses a deactivated admin at sign-in, so deactivation cannot be undone by a fresh login", async () => {
+    const { actor, secret } = await seedOwner();
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const targetId = await userIdOf(ADMIN.email);
+
+    await deactivateStaffAccount(actor, {
+      userId: targetId,
+      freshTotp: generateTotpCode(secret),
+    });
+
+    // Revoking the live sessions is not enough: without the authentication guard the account could
+    // simply sign in again with its known password and mint a brand-new family.
+    await expect(
+      loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin"),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+  });
+
+  it("refuses a deactivated owner at the owner portal", async () => {
+    const { actor, secret } = await seedOwner();
+    const ownerId = actor.sub;
+
+    await deactivateStaffAccount(actor, {
+      userId: ownerId,
+      freshTotp: generateTotpCode(secret),
+    });
+
+    await expect(
+      beginOwnerSignIn({ email: OWNER.email, password: OWNER.password }),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
   });
 });

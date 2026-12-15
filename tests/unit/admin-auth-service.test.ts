@@ -180,11 +180,17 @@ describe("admin auth service", () => {
 
   it("confirms a valid authenticator code and mints a session", async () => {
     await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+
+    // Freeze `Date` so the enrolment step is deterministic, then advance one period: enrolment now
+    // spends the code it verified, so the sign-in must present the *next* step's code.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
     const { secret } = await enrolAdmin();
 
     const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
+    vi.setSystemTime(new Date("2026-06-01T00:00:30.000Z"));
     const grant = await confirmAdminTotp(challenge.adminToken, { code: generateTotpCode(secret) });
 
     expect(grant.status).toBe("authenticated");
@@ -192,16 +198,62 @@ describe("admin auth service", () => {
     expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("totp_success");
   });
 
-  it("rejects a replayed authenticator step", async () => {
+  it("spends the enrolment code so it cannot authorize an immediate sign-in", async () => {
     await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
-    const { secret } = await enrolAdmin();
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+
+    const pending = await beginEnrolment();
+    const code = generateTotpCode(pending.secret);
+    await confirmTotpEnrollment(pending.adminToken, { code });
+
+    // The same step, presented at the challenge seconds later, is the code enrolment just spent.
     const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
     if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
-    // Freeze time so both confirms land in the same 30-second step and the replay guard is exercised.
+    await expect(confirmAdminTotp(challenge.adminToken, { code })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+  });
+
+  it("refuses an older step once a newer one has been spent", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+    const { secret } = await enrolAdmin();
+
+    // The step enrolment just spent; still inside the ±1 window at the next step.
+    const spentStepCode = generateTotpCode(secret);
+
+    vi.setSystemTime(new Date("2026-06-01T00:00:30.000Z"));
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
+    await confirmAdminTotp(challenge.adminToken, { code: generateTotpCode(secret) });
+
+    // A newer step is now spent, so the older code is a replay even though the window still matches it.
+    const replay = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
+    if (replay.status !== "totp_required") throw new Error("expected totp_required");
+    await expect(confirmAdminTotp(replay.adminToken, { code: spentStepCode })).rejects.toMatchObject({
+      code: "AUTH_VERIFICATION_INVALID",
+      status: 400,
+    });
+  });
+
+  it("rejects a replayed authenticator step", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+
+    // Freeze time so the confirm and its replay land in the same 30-second step. The clock is set
+    // before enrolment so the step it spends is deterministic.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+    const { secret } = await enrolAdmin();
+
+    vi.setSystemTime(new Date("2026-06-01T00:00:30.000Z"));
+    const challenge = await loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin");
+    if (challenge.status !== "totp_required") throw new Error("expected totp_required");
 
     const code = generateTotpCode(secret);
     await confirmAdminTotp(challenge.adminToken, { code });

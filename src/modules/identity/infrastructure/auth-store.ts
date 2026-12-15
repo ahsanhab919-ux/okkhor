@@ -250,6 +250,20 @@ function createMemoryAuthRepository(): AuthRepository {
     async upsertTotpCredential(record) {
       getAuthStore().totpCredentialsByUserId.set(record.userId, { ...record });
     },
+    async consumeTotpStep(userId, step, updatedAt) {
+      const store = getAuthStore();
+      const credential = store.totpCredentialsByUserId.get(userId);
+
+      // Mirrors the Postgres compare-and-set: only a strictly newer step advances the guard, so a
+      // replay (step <= lastUsedStep) and a lost concurrent race both return false.
+      if (!credential || (credential.lastUsedStep !== undefined && credential.lastUsedStep >= step)) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(userId, { ...credential, lastUsedStep: step, updatedAt });
+
+      return true;
+    },
     async getRecoveryCodesByUserId(userId) {
       return [...(getAuthStore().recoveryCodesByUserId.get(userId) ?? [])];
     },

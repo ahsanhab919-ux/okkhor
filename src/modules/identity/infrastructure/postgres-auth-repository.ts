@@ -707,6 +707,20 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         ],
       );
     },
+    async consumeTotpStep(userId, step, updatedAt) {
+      // `last_used_step < $2` is the whole guard: the compare-and-set both rejects a replay (a step at
+      // or below the highest already spent) and serializes two concurrent requests holding the same
+      // code, so the loser never overwrites the winner's step.
+      const result = await pool.query(
+        `UPDATE auth_totp_credentials
+            SET last_used_step = $2, updated_at = $3
+          WHERE user_id = $1
+            AND (last_used_step IS NULL OR last_used_step < $2)`,
+        [userId, step, updatedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
     async getRecoveryCodesByUserId(userId) {
       const result = await pool.query<PostgresRecoveryCodeRow>(
         "SELECT * FROM auth_recovery_codes WHERE user_id = $1 ORDER BY created_at ASC",
