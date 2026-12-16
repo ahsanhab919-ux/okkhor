@@ -8,7 +8,7 @@ import {
   type NotificationCategory,
 } from "@/src/modules/notifications/domain/notification-types";
 
-import { HeroFrame } from "./primitives";
+import { AccountBanner, HeroFrame } from "./primitives";
 
 /** The recency bucket a notification is rendered under, resolved server-side from `createdAt`. */
 export type ConsumerInboxGroup = "today" | "earlierThisWeek" | "archiveUpdates";
@@ -307,11 +307,7 @@ export function NotificationCenterScreen({ items: initialItems, labels, cursor: 
         }
       />
 
-      {errorMessage ? (
-        <p role="alert" className="text-xs text-error">
-          {errorMessage}
-        </p>
-      ) : null}
+      {errorMessage ? <AccountBanner tone="error">{errorMessage}</AccountBanner> : null}
 
       {items.length === 0 && !filterActive ? (
         <div className="p-10 rounded-2xl bg-surface-container border border-outline-variant/25 text-center space-y-3">
