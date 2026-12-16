@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
 
+import { fetchWithSession } from "@/src/modules/identity/client/session-client";
+
 import type { AccountMenuLabels } from "./account/account-labels";
 import { AccountMenu } from "./account/account-menu";
 import { useLiveEvents } from "./use-live-events";
@@ -49,7 +51,9 @@ export function ViewerChromeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ViewerResponse>(ANONYMOUS_VIEWER);
 
   const load = useCallback(async (signal: AbortSignal) => {
-    const response = await fetch("/api/viewer", { credentials: "include", signal });
+    // `fetchWithSession` heals an access token that lapsed since the last navigation, so a member who
+    // is still signed in never sees the controls vanish into the anonymous cluster.
+    const response = await fetchWithSession("/api/viewer", { credentials: "include", signal });
     if (!response.ok) return;
     setState((await response.json()) as ViewerResponse);
   }, []);

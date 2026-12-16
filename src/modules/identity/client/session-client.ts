@@ -57,6 +57,27 @@ export async function refreshSession(): Promise<boolean> {
   return response.ok;
 }
 
+/**
+ * Fetches with the session and heals a lapsed access token once. The access cookie lives 15 minutes
+ * while the long-lived refresh cookie is scoped to `/api/auth`, so an island that mounted minutes ago
+ * can still hold a page whose every API read now answers `401` — this replays the request exactly once
+ * after a rotation instead of surfacing the failure. A second `401` is returned as-is: a genuinely
+ * signed-out visitor must not loop, and the route's own rotation grace already makes a concurrent
+ * refresh across islands safe.
+ */
+export async function fetchWithSession(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 401) return response;
+
+  const refreshed = await refreshSession();
+  if (!refreshed) return response;
+
+  return fetch(input, init);
+}
+
 export async function ensureSession(): Promise<SessionPayload> {
   try {
     return await fetchSession();

@@ -76,6 +76,18 @@ describe("edge pipeline parity matrix", () => {
     expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/library")}`);
   });
 
+  it("hops a lapsed document navigation through the silent refresh route", async () => {
+    vi.mocked(verifyAccessTokenEdge).mockRejectedValueOnce(new Error("expired"));
+
+    const response = await middleware(
+      authed("http://localhost/home", { "sec-fetch-dest": "document" }),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/api/auth/refresh?next=%2Fhome");
+    expect(response.headers.get("set-cookie")).toContain("okkhor_auth_hop=1");
+  });
+
   it("admits an authenticated member to a protected path with 200", async () => {
     const response = await middleware(authed("http://localhost/library"));
 

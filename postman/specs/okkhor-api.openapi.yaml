@@ -282,6 +282,29 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
+    get:
+      tags:
+        - Auth
+      summary: The silent refresh hop
+      description: >-
+        Rotates the pair on a document navigation. A lapsed `okkhor_access` cookie cannot be healed in place —
+        `okkhor_refresh` is scoped to `/api/auth`, so an ordinary page request never carries it — so the edge routes the
+        navigation here and redirects it onward (`session-refresh-filter.ts`). Success re-sets the session cookies and
+        continues to `next`; failure lands on `/auth?next=<next>` with the session cookies cleared, which is where an
+        expired 7-day token has always ended up.
+      operationId: getAuthRefresh
+      parameters:
+        - name: next
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Where to continue on success. Defaults to `/home`; an unsafe value falls back to it.
+      responses:
+        '307':
+          description: >-
+            A redirect to `next` on success, or to `/auth?next=<next>` when the pair could not be rotated. Session
+            cookies are re-set on success and cleared on failure.
   /api/auth/session:
     get:
       tags:

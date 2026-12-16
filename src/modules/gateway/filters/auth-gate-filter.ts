@@ -7,6 +7,7 @@ import { verifyAccessTokenEdge } from "@/src/modules/identity/domain/auth-jwt";
 import type { AccessClaims, AccountKind } from "@/src/modules/identity/domain/auth-types";
 import { LOCALE_COOKIE } from "@/src/modules/platform/domain/locale";
 import { parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
+import { readCookie } from "../domain/cookie";
 import type { EdgeContext, EdgeOutcome } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
 
@@ -64,23 +65,6 @@ function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PATH_PREFIXES.some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
-}
-
-/** Reads one cookie value out of a raw `Cookie` header (the pipeline's framework-free view). */
-function readCookie(cookieHeader: string | undefined, name: string): string | undefined {
-  if (!cookieHeader) {
-    return undefined;
-  }
-
-  for (const part of cookieHeader.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator === -1) continue;
-    if (part.slice(0, separator).trim() === name) {
-      return decodeURIComponent(part.slice(separator + 1).trim());
-    }
-  }
-
-  return undefined;
 }
 
 /** A top-level navigation that arrived from another site (2d §6.6) — its Strict cookies are absent. */

@@ -35,6 +35,15 @@ export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
 export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
 
 /**
+ * The one-shot marker the edge writes when it routes a document navigation through the silent
+ * refresh hop (`session-refresh-filter.ts`). Without it an access token the edge keeps rejecting
+ * would send the browser round the hop forever; with it, each navigation may refresh at most once.
+ * The window is only as long as the hop itself — the round trip is two requests, not two minutes.
+ */
+export const AUTH_HOP_COOKIE = "okkhor_auth_hop";
+export const AUTH_HOP_MAX_AGE_SECONDS = 30;
+
+/**
  * The admin second factor (WP-C, decision C8): a dedicated handle cookie and JWT type, separate from
  * the member `okkhor_stepup`, so an admin handle cannot be redeemed at the member step-up endpoint and
  * vice-versa. The handle lifetime matches the member step-up window, and five wrong codes burn it.

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { fetchWithSession } from "@/src/modules/identity/client/session-client";
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
@@ -105,7 +106,9 @@ export function AccountPlanScreen({
       };
       if (next) body.next = next;
 
-      const response = await fetch("/api/payments/checkout", {
+      // A lapsed access token would otherwise fail the checkout with a bare "could not start" — heal
+      // the session first so a signed-in member reaches the gateway.
+      const response = await fetchWithSession("/api/payments/checkout", {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },

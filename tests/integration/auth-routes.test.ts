@@ -16,7 +16,7 @@ import { POST as requestReset } from "@/app/api/auth/password-reset/request/rout
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
-import { POST as refresh } from "@/app/api/auth/refresh/route";
+import { POST as refresh, GET as refreshHop } from "@/app/api/auth/refresh/route";
 import { POST as register } from "@/app/api/auth/register/route";
 import { GET as session } from "@/app/api/auth/session/route";
 import { POST as requestVerification } from "@/app/api/auth/verify-email/route";
@@ -176,6 +176,34 @@ describe("auth routes", () => {
 
     expect(logoutResponse.status).toBe(200);
     expect(logoutResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
+  });
+
+  it("rotates the pair on a navigation hop and continues to the requested page", async () => {
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
+    );
+    const refreshCookie = registerResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+
+    const request = new NextRequest("http://localhost/api/auth/refresh?next=%2Fen%2Flibrary");
+    request.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    request.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const response = await refreshHop(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/en/library");
+    expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBeTruthy();
+    expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).not.toBe(refreshCookie);
+  });
+
+  it("lands on /auth with the same destination when the hop cannot rotate", async () => {
+    const response = await refreshHop(
+      new NextRequest("http://localhost/api/auth/refresh?next=%2Fen%2Flibrary"),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/auth?next=%2Fen%2Flibrary");
+    expect(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
   });
 
   it("keeps session cookies when sign-out fails so the same request can retry", async () => {
