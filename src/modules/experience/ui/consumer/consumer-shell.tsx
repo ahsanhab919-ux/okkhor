@@ -42,6 +42,15 @@ const DEFAULT_SHELL_LABELS: ConsumerShellLabels = {
   library: "Library",
 };
 
+/**
+ * The page field behind the consumer chrome. `"light"` (the default) is the light `bg-surface`
+ * paper every archive route reads on. `"product"` paints the Disney+ dark field — `bg-surface` under
+ * `.dark`, so `--okkhor-surface` resolves to `#040714` — which the account hub opts into: the nav,
+ * the sticky bar and the page content then read as one flat dark surface instead of a dark panel
+ * inset in a light page (`disney-surfaces-netflix-flow` design §3.3).
+ */
+export type ShellPalette = "light" | "product";
+
 /*
  * The header destinations, in display order. `requiresAuth` is the state gate: a guest sees only the
  * public links (`Watch`, `Community`), and the member-only links (`Home`, `Sessions`, `Library`)
@@ -115,6 +124,7 @@ export function OkkhorConsumerShell({
   planLabels,
   accountMenuLabels,
   heroOverlay = false,
+  palette = "light",
   children,
 }: {
   labels?: Partial<ConsumerShellLabels>;
@@ -125,6 +135,11 @@ export function OkkhorConsumerShell({
    * on scroll — the Netflix-style scroll-aware bar. Every other consumer page keeps the solid bar.
    */
   heroOverlay?: boolean;
+  /**
+   * The page field (see `ShellPalette`). The account hub passes `"product"` so its nav, sticky bar
+   * and content share one flat Disney+ dark surface instead of a dark panel inset in a light page.
+   */
+  palette?: ShellPalette;
   children: ReactNode;
 }) {
   return (
@@ -134,6 +149,7 @@ export function OkkhorConsumerShell({
         planLabels={planLabels}
         accountMenuLabels={accountMenuLabels}
         heroOverlay={heroOverlay}
+        palette={palette}
       >
         {children}
       </ConsumerShellBody>
@@ -146,12 +162,14 @@ function ConsumerShellBody({
   planLabels,
   accountMenuLabels,
   heroOverlay = false,
+  palette = "light",
   children,
 }: {
   labels?: Partial<ConsumerShellLabels>;
   planLabels: PlanLabels;
   accountMenuLabels?: AccountMenuLabels;
   heroOverlay?: boolean;
+  palette?: ShellPalette;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -310,12 +328,17 @@ function ConsumerShellBody({
     }
   }
 
+  // The page field: the landing's black canvas, the account hub's flat Disney+ dark field, or the
+  // default light paper. `palette="product"` pairs `.dark` with `bg-surface` so the whole page —
+  // bar, nav and content — is one continuous `#040714`.
+  const surfaceClass = heroOverlay
+    ? "dark bg-black"
+    : palette === "product"
+      ? "dark bg-surface"
+      : "bg-surface";
+
   return (
-    <div
-      className={`okhor-shell min-h-screen text-on-surface flex flex-col ${
-        heroOverlay ? "dark bg-black" : "bg-surface"
-      }`}
-    >
+    <div className={`okhor-shell min-h-screen text-on-surface flex flex-col ${surfaceClass}`}>
       {/* Top Glassmorphic Bar */}
       <ChromeBar
         overlay={heroOverlay && !scrolled}

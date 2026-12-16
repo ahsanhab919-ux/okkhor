@@ -1,4 +1,5 @@
 export { OkkhorConsumerShell } from "./consumer-shell";
+export type { ShellPalette } from "./consumer-shell";
 export { WatchScreen } from "./watch-screen";
 export type { WatchCatalogueLabels } from "./watch-screen";
 export { WatchTitleScreen } from "./watch-title-screen";

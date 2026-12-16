@@ -72,9 +72,9 @@ describe("buildAccountMembershipView", () => {
     expect(view.expiresOn).toBeNull();
   });
 
-  it("resolves the plan and history rows with their status labels and receipts", () => {
+  it("resolves the settled rows with their status labels and receipts", () => {
     const view = buildAccountMembershipView("en", ACTIVE, payment(), [
-      payment({ id: "p2", status: "pending", gatewayTrxId: undefined, accessDays: 30 }),
+      payment({ id: "p2", accessDays: 30 }),
       payment({ id: "p3", planCode: "mobile-monthly", amountMinor: 14900, status: "refunded" }),
     ]);
 
@@ -85,10 +85,10 @@ describe("buildAccountMembershipView", () => {
         planName: "Standard · Quarterly",
         amount: "৳939",
         method: "bKash",
-        status: "pending",
-        statusLabel: "Pending",
+        status: "confirmed",
+        statusLabel: "Paid",
         detail: {
-          transactionId: "ref-1",
+          transactionId: "TRX9",
           reference: "ref-1",
           paidOn: "2026-03-04",
           term: "30 days",
@@ -116,6 +116,15 @@ describe("buildAccountMembershipView", () => {
         },
       },
     ]);
+  });
+
+  it("hides abandoned checkout attempts, so a never-paying member sees an empty history", () => {
+    const view = buildAccountMembershipView("en", { status: "none" }, undefined, [
+      payment({ id: "p1", status: "pending", confirmedAt: undefined, gatewayTrxId: undefined }),
+      payment({ id: "p2", status: "cancelled", confirmedAt: undefined, gatewayTrxId: undefined }),
+    ]);
+
+    expect(view.history).toEqual([]);
   });
 
   it("carries a row's refund receipt when the payment was refunded", () => {

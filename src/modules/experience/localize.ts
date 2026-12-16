@@ -31,7 +31,11 @@ import {
   resolvePlanByCode,
   type MembershipPlan,
 } from "@/src/modules/membership/domain/membership-plans";
-import type { MembershipPayment, MembershipState } from "@/src/modules/membership/domain/membership-types";
+import type {
+  MembershipPayment,
+  MembershipPaymentStatus,
+  MembershipState,
+} from "@/src/modules/membership/domain/membership-types";
 import type { SignupPlanOption } from "@/src/modules/identity/ui/credential-auth-panel";
 import type { OnboardingLabels } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-labels";
 
@@ -692,9 +696,26 @@ function addDays(isoDate: string, days: number): string {
 }
 
 /**
+ * The statuses that earn a line in the member's payment history. An attempt that never settled — an
+ * in-flight `pending`, or a `cancelled` checkout the member abandoned — is not history: `startCheckout`
+ * records a `pending` row before the provider is ever reached, so a member who keeps retrying without
+ * paying would otherwise see one identical row per attempt. A settled payment is one a member can act
+ * on: `confirmed` (paid), `refunded`, or `failed`.
+ */
+const SETTLED_PAYMENT_STATUSES: ReadonlySet<MembershipPaymentStatus> = new Set([
+  "confirmed",
+  "refunded",
+  "failed",
+]);
+
+/**
  * Resolves a member's payments into client-safe history rows — the list behind the Membership
  * screen. Shared by the page (the first page) and the "Load more" route so both render identical
  * rows with each payment's receipt already resolved (`ADR-002`).
+ *
+ * Only settled payments are listed (`SETTLED_PAYMENT_STATUSES`): an abandoned checkout is not
+ * history. Filtering happens here, on the resolved rows, so the caller's raw-row keyset cursor is
+ * unaffected and "Load more" still pages the same payments.
  */
 export function buildAccountMembershipHistoryRows(
   locale: Locale,
@@ -702,8 +723,9 @@ export function buildAccountMembershipHistoryRows(
 ): AccountMembershipHistoryRow[] {
   const labels = buildAccountMembershipLabels(locale);
   const planLabels = buildAccountPlanLabels(locale);
+  const settled = payments.filter((payment) => SETTLED_PAYMENT_STATUSES.has(payment.status));
 
-  return payments.map((payment) => ({
+  return settled.map((payment) => ({
     id: payment.id,
     date: (payment.confirmedAt ?? payment.createdAt).slice(0, 10),
     planName: planDisplayName(planLabels, payment.planCode) ?? payment.planCode ?? "—",

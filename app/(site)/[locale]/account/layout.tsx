@@ -45,7 +45,7 @@ export default async function AccountLayout({
   }
 
   return (
-    <ConsumerShellServer locale={locale}>
+    <ConsumerShellServer locale={locale} palette="product">
       <AccountNav labels={buildAccountNavLabels(locale)} />
       {cancelBanner}
       {children}
