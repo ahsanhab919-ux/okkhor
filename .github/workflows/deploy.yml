@@ -31,7 +31,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment:
       name: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
       url: ${{ (github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa')) == 'production' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
@@ -80,11 +80,21 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The key is restricted server-side to: deploy <qa|prod> <sha>
-          # Retry transient connectivity failures: a single SSH connect timeout used to abort the
-          # run and silently leave the environment on the previous release. The remote `deploy`
+          #
+          # The remote call builds the image on the VPS, and that build is not always cached: a
+          # changed base image or a pruned layer cache invalidates it, and then `npm ci` runs twice
+          # plus a full `next build` for several minutes. Next prints *nothing* during its
+          # "Collecting page data" phase, so the client's default server-alive timeout
+          # (ServerAliveCountMax 3 × ServerAliveInterval 30s ≈ 90s) fired while the build was still
+          # running and killed it mid-flight, failing the deploy. Widen the tolerance to 10 minutes
+          # per attempt (15s × 40) so a slow build can finish.
+          #
+          # Retry transient connectivity failures too: a single SSH connect timeout used to abort
+          # the run and silently leave the environment on the previous release. The remote `deploy`
           # call is idempotent for a given SHA, so retrying is safe.
-          for attempt in 1 2 3 4 5; do
-            if ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
+          for attempt in 1 2 3; do
+            if ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes \
+                 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 \
                  -o ConnectTimeout=30 \
                  "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"; then
               exit 0
@@ -92,7 +102,7 @@ jobs:
             echo "deploy attempt $attempt failed; retrying in $((attempt * 15))s"
             sleep $((attempt * 15))
           done
-          echo "deploy to $SERVER_ENV failed after 5 attempts"
+          echo "deploy to $SERVER_ENV failed after 3 attempts"
           exit 1
 
       - name: Smoke test
