@@ -4210,6 +4210,26 @@ a.tab-row__tab--active {
   line-height: 1.6;
 }
 
+/* Notification groups — each fieldset is a titled cluster of toggle rows inside the card. The
+   reset removes the fieldset's default border/padding so the group reads as a labelled block. */
+.settings-group {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-group__legend {
+  padding: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
 .settings-field {
   display: grid;
   gap: 10px;

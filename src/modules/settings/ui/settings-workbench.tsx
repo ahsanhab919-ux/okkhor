@@ -32,6 +32,9 @@ export type SettingsWorkbenchLabels = {
   brandSoundDescription: string;
   brandSoundHint: string;
   notificationsTitle: string;
+  notificationsEmailTitle: string;
+  notificationsPushTitle: string;
+  notificationsAccountTitle: string;
   emailDispatchLabel: string;
   emailDispatchDescription: string;
   systemPushLabel: string;
@@ -83,6 +86,9 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   brandSoundDescription: "Play the Okkhor sonic logo after you sign in",
   brandSoundHint: "The sign-in sting still runs its animation; this only controls the sound.",
   notificationsTitle: "Notifications",
+  notificationsEmailTitle: "Email",
+  notificationsPushTitle: "Push notifications",
+  notificationsAccountTitle: "Your Account",
   emailDispatchLabel: "Email dispatch",
   emailDispatchDescription: "Activity reports & archive digests",
   systemPushLabel: "System push",
@@ -370,56 +376,65 @@ export function SettingsWorkbench({
         <section className="settings-section">
           <h3 className="settings-section__title">{labels.notificationsTitle}</h3>
           <div className="settings-card">
-            <ToggleRow
-              checked={emailDispatch}
-              description={labels.emailDispatchDescription}
-              label={labels.emailDispatchLabel}
-              onChange={setEmailDispatch}
-            />
-            <ToggleRow
-              checked={systemPush}
-              description={labels.systemPushDescription}
-              label={labels.systemPushLabel}
-              onChange={setSystemPush}
-            />
-            <ToggleRow
-              checked={weeklyRoundups}
-              description={labels.weeklyRoundupsDescription}
-              label={labels.weeklyRoundupsLabel}
-              onChange={setWeeklyRoundups}
-            />
-            <ToggleRow
-              checked={notifySecurity}
-              description={labels.notifySecurityDescription}
-              disabled
-              hint={labels.notifySecurityHint}
-              label={labels.notifySecurityLabel}
-              onChange={setNotifySecurity}
-            />
-            <ToggleRow
-              checked={notifyMembership}
-              description={labels.notifyMembershipDescription}
-              label={labels.notifyMembershipLabel}
-              onChange={setNotifyMembership}
-            />
-            <ToggleRow
-              checked={notifyContent}
-              description={labels.notifyContentDescription}
-              label={labels.notifyContentLabel}
-              onChange={setNotifyContent}
-            />
-            <ToggleRow
-              checked={notifyCommunity}
-              description={labels.notifyCommunityDescription}
-              label={labels.notifyCommunityLabel}
-              onChange={setNotifyCommunity}
-            />
-            <ToggleRow
-              checked={notifySessions}
-              description={labels.notifySessionsDescription}
-              label={labels.notifySessionsLabel}
-              onChange={setNotifySessions}
-            />
+            <fieldset className="settings-group">
+              <legend className="settings-group__legend">{labels.notificationsEmailTitle}</legend>
+              <ToggleRow
+                checked={emailDispatch}
+                description={labels.emailDispatchDescription}
+                label={labels.emailDispatchLabel}
+                onChange={setEmailDispatch}
+              />
+              <ToggleRow
+                checked={weeklyRoundups}
+                description={labels.weeklyRoundupsDescription}
+                label={labels.weeklyRoundupsLabel}
+                onChange={setWeeklyRoundups}
+              />
+            </fieldset>
+            <fieldset className="settings-group">
+              <legend className="settings-group__legend">{labels.notificationsPushTitle}</legend>
+              <ToggleRow
+                checked={systemPush}
+                description={labels.systemPushDescription}
+                label={labels.systemPushLabel}
+                onChange={setSystemPush}
+              />
+              <ToggleRow
+                checked={notifyMembership}
+                description={labels.notifyMembershipDescription}
+                label={labels.notifyMembershipLabel}
+                onChange={setNotifyMembership}
+              />
+              <ToggleRow
+                checked={notifyContent}
+                description={labels.notifyContentDescription}
+                label={labels.notifyContentLabel}
+                onChange={setNotifyContent}
+              />
+              <ToggleRow
+                checked={notifyCommunity}
+                description={labels.notifyCommunityDescription}
+                label={labels.notifyCommunityLabel}
+                onChange={setNotifyCommunity}
+              />
+              <ToggleRow
+                checked={notifySessions}
+                description={labels.notifySessionsDescription}
+                label={labels.notifySessionsLabel}
+                onChange={setNotifySessions}
+              />
+            </fieldset>
+            <fieldset className="settings-group">
+              <legend className="settings-group__legend">{labels.notificationsAccountTitle}</legend>
+              <ToggleRow
+                checked={notifySecurity}
+                description={labels.notifySecurityDescription}
+                disabled
+                hint={labels.notifySecurityHint}
+                label={labels.notifySecurityLabel}
+                onChange={setNotifySecurity}
+              />
+            </fieldset>
           </div>
         </section>
       </div>
