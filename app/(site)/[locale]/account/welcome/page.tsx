@@ -7,6 +7,7 @@ import {
   buildAccountWelcomeView,
 } from "@/src/modules/experience/localize";
 import { AccountWelcomeScreen } from "@/src/modules/experience/ui/consumer";
+import { ONBOARDING_PATH } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-steps";
 import {
   getLatestConfirmedPayment,
   getMemberPaymentById,
@@ -99,6 +100,9 @@ export default async function AccountWelcomePage({
         renewalDate: state.renewalAt ?? null,
       })}
       labels={buildAccountWelcomeLabels(locale)}
+      // The post-checkout CTA now starts the first-run sequence instead of dropping the new member
+      // on the catalogue. `/onboarding` carries its own steps; the member leaves it at `/home`.
+      startHref={localizePath(locale, ONBOARDING_PATH)}
     />
   );
 }
