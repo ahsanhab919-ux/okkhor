@@ -3,13 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * The post-sign-in brand sting (`2026-12-05-auth-reset-ux-design.md` §7, D8–D13): a full-viewport
- * overlay that mirrors `video/episode-intro` scene 1 — mark → wordmark → tagline — over the sonic
- * logo, played once immediately after an authentication completes.
+ * The shell's brand sting (`2026-12-05-auth-reset-ux-design.md` §7, D8–D13): a full-viewport overlay
+ * that mirrors `video/episode-intro` scene 1 — mark → wordmark → tagline — over the sonic logo. It
+ * plays on one of two moments, whichever comes first in a browser session:
  *
- * The trigger is a string contract with `identity` (see
- * `identity/ui/signin-sting.ts`): a `CustomEvent` for soft navigation and a `sessionStorage` flag
- * for hard navigation. `identity` never imports `experience`, so this component owns the listener.
+ *   1. **Post-sign-in** — a completed authentication. The trigger is a string contract with
+ *      `identity` (see `identity/ui/signin-sting.ts`): a `CustomEvent` for soft navigation and a
+ *      `sessionStorage` flag for hard navigation. `identity` never imports `experience`, so this
+ *      component owns the listener.
+ *   2. **App open** — the first page load of the session. This component owns the moment itself: the
+ *      mount effect claims a once-per-session flag and plays. There is no external dispatcher, so the
+ *      flag is private to this file, not a wire format.
+ *
+ * One overlay, one `<audio>`, one hold/fade timeline: the app-open moment is a second condition on
+ * the same owner, never a second island, so the two can never stack. `begin()` only advances from
+ * `idle`/`gone`, so a load that is both moments still plays exactly once.
  *
  * Deviations from the design's asset list, with cause (the design says it "mirrors
  * `video/episode-intro` scene 1", and the master is the authority):
@@ -25,6 +33,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const STING_EVENT = "okkhor:signin-sting";
 /** Mirrors `SIGNIN_STING_FLAG` in `identity/ui/signin-sting.ts`. */
 const STING_FLAG_KEY = "okkhor_signin_sting";
+/**
+ * The app-open moment's once-per-session dedup. Private to this file: unlike the sign-in flag, no
+ * other module writes it, so it is not a wire format.
+ */
+const APP_OPEN_FLAG_KEY = "okkhor_app_open_sting";
 /** Mirrors the settings workbench's mirror key; absent ⇒ sound on (`settings-workbench.tsx`). */
 const BRAND_SOUND_KEY = "okkhor_brand_sound";
 
@@ -80,12 +93,25 @@ export function BrandSignInSting({
   }, []);
 
   useEffect(() => {
+    // Moment 1 — post-sign-in (hard navigation): `identity` left the flag on the previous page.
     try {
       if (window.sessionStorage.getItem(STING_FLAG_KEY) === "1") {
         begin();
       }
     } catch {
       // No flag available; the live event still covers in-session navigation.
+    }
+
+    // Moment 2 — app open: the first load of this browser session. `begin()` is idempotent, so a
+    // first load that is also a post-sign-in landing still plays one sting. If sessionStorage is
+    // unreadable, skip the moment rather than replay it on every mount.
+    try {
+      if (window.sessionStorage.getItem(APP_OPEN_FLAG_KEY) !== "1") {
+        window.sessionStorage.setItem(APP_OPEN_FLAG_KEY, "1");
+        begin();
+      }
+    } catch {
+      // Private-mode storage: no app-open sting, by design.
     }
 
     window.addEventListener(STING_EVENT, begin);

@@ -43,6 +43,8 @@ describe("BrandSignInSting", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.sessionStorage.clear();
+    // Pretend the session has already opened once, so these cases exercise the sign-in path alone.
+    window.sessionStorage.setItem("okkhor_app_open_sting", "1");
     window.localStorage.clear();
     stubMatchMedia(false);
     // jsdom does not implement HTMLMediaElement.play; default it to a resolved no-op so only
@@ -129,5 +131,64 @@ describe("BrandSignInSting", () => {
     });
 
     expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
+  });
+});
+
+describe("BrandSignInSting app-open moment", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    stubMatchMedia(false);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("appears on the first mount of a session and claims the app-open flag", () => {
+    renderSting();
+
+    expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("okkhor_app_open_sting")).toBe("1");
+  });
+
+  it("does not appear again once the app-open flag is set", () => {
+    window.sessionStorage.setItem("okkhor_app_open_sting", "1");
+
+    renderSting();
+
+    expect(screen.queryByText("Research, in motion.")).not.toBeInTheDocument();
+  });
+
+  it("plays the sonic logo on app open when motion is allowed and sound is on", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+
+    renderSting();
+
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays visual-only under reduced motion on app open", () => {
+    stubMatchMedia(true);
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+
+    renderSting();
+
+    expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("plays exactly one sting when the session's first load is also a post-sign-in landing", () => {
+    window.sessionStorage.setItem(SIGNIN_STING_FLAG, "1");
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+
+    renderSting();
+
+    expect(screen.getAllByText("Research, in motion.")).toHaveLength(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem("okkhor_app_open_sting")).toBe("1");
   });
 });
