@@ -30,6 +30,7 @@ import {
 } from "@/src/modules/membership/domain/membership-plans";
 import type { MembershipPayment, MembershipState } from "@/src/modules/membership/domain/membership-types";
 import type { SignupPlanOption } from "@/src/modules/identity/ui/credential-auth-panel";
+import type { OnboardingLabels } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-labels";
 
 import {
   ARCHIVE_CARDS,
@@ -533,6 +534,38 @@ export function buildAccountWelcomeLabels(locale: Locale): AccountWelcomeLabels 
     failedTitle: t(locale, "account.welcome.failed.title"),
     failedLead: t(locale, "account.welcome.failed.lead"),
     back: t(locale, "account.welcome.back"),
+  };
+}
+
+/** The onboarding sequence's copy (`/onboarding`), resolved once and passed down as plain strings. */
+export function buildOnboardingLabels(locale: Locale): OnboardingLabels {
+  return {
+    eyebrow: t(locale, "account.onboarding.eyebrow"),
+    title: t(locale, "account.onboarding.title"),
+    language: {
+      title: t(locale, "account.onboarding.language.title"),
+      lead: t(locale, "account.onboarding.language.lead"),
+      continue: t(locale, "account.onboarding.language.continue"),
+    },
+    profile: {
+      title: t(locale, "account.onboarding.profile.title"),
+      lead: t(locale, "account.onboarding.profile.lead"),
+      displayName: t(locale, "account.onboarding.profile.displayName"),
+      bio: t(locale, "account.onboarding.profile.bio"),
+      continue: t(locale, "account.onboarding.profile.continue"),
+      skip: t(locale, "account.onboarding.skip"),
+    },
+    taste: {
+      title: t(locale, "account.onboarding.taste.title"),
+      lead: t(locale, "account.onboarding.taste.lead"),
+      hint: t(locale, "account.onboarding.taste.hint"),
+      selected: t(locale, "account.onboarding.taste.selected"),
+      continue: t(locale, "account.onboarding.taste.continue"),
+      skip: t(locale, "account.onboarding.skip"),
+      saved: t(locale, "account.onboarding.taste.saved"),
+      error: t(locale, "account.onboarding.taste.error"),
+      signIn: t(locale, "account.onboarding.taste.signIn"),
+    },
   };
 }
 
