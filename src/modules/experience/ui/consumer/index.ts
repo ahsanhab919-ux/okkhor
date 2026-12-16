@@ -105,6 +105,8 @@ export { TitleRail } from "./primitives/rail";
 export { PosterCard } from "./primitives/card";
 export { Badge, MetadataRow } from "./primitives/meta";
 export { PrimaryAction, SecondaryAction } from "./primitives/action";
+export { AccountBanner } from "./primitives/account-banner";
+export type { AccountBannerTone } from "./primitives/account-banner";
 export { ChromeBar } from "./primitives/chrome";
 export { ConfirmDialog } from "./primitives/confirm-dialog";
 export type { ConfirmDialogProps, ConfirmDialogTone } from "./primitives/confirm-dialog";

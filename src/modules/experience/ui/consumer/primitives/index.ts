@@ -12,3 +12,5 @@ export { PrimaryAction, SecondaryAction } from "./action";
 export { ChromeBar } from "./chrome";
 export { ConfirmDialog } from "./confirm-dialog";
 export type { ConfirmDialogProps, ConfirmDialogTone } from "./confirm-dialog";
+export { AccountBanner } from "./account-banner";
+export type { AccountBannerTone } from "./account-banner";

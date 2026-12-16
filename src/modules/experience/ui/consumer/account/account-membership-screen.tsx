@@ -7,6 +7,7 @@ import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { MembershipPaymentStatus } from "@/src/modules/membership/domain/membership-types";
 
 import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { AccountBanner } from "../primitives/account-banner";
 import type {
   AccountMembershipHistoryCursor,
   AccountMembershipHistoryRow,
@@ -129,14 +130,7 @@ export function AccountMembershipScreen({
     <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
       <HeroFrame variant="immersive" eyebrow={labels.planTitle} title={title} lead={lead} />
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
-      {status && (
-        <p
-          role={status.tone === "error" ? "alert" : "status"}
-          className={`text-sm ${status.tone === "success" ? "text-primary" : "text-error"}`}
-        >
-          {status.message}
-        </p>
-      )}
+      {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
