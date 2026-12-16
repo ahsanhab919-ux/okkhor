@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ConfirmDialog } from "@/src/modules/experience/ui/consumer/primitives/confirm-dialog";
@@ -38,5 +39,50 @@ describe("ConfirmDialog", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("traps Tab inside the dialog, wrapping from the last control back to the first", () => {
+    render(<ConfirmDialog {...BASE} open />);
+
+    const confirm = screen.getByRole("button", { name: "Cancel membership" });
+    const cancel = screen.getByRole("button", { name: "Keep my plan" });
+
+    expect(document.activeElement).toBe(confirm);
+
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(cancel);
+
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(confirm);
+  });
+
+  it("restores focus to the element that opened it, on close", () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+
+      return (
+        <>
+          <button data-testid="outside" type="button">
+            Outside
+          </button>
+          <button onClick={() => setOpen(true)} type="button">
+            Open the dialog
+          </button>
+          <ConfirmDialog {...BASE} open={open} onCancel={() => setOpen(false)} />
+        </>
+      );
+    }
+
+    render(<Harness />);
+
+    const outside = screen.getByTestId("outside");
+    outside.focus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open the dialog" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel membership" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep my plan" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(outside);
   });
 });
