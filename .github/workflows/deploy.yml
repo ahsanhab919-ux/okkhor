@@ -80,8 +80,20 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The key is restricted server-side to: deploy <qa|prod> <sha>
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
-            "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"
+          # Retry transient connectivity failures: a single SSH connect timeout used to abort the
+          # run and silently leave the environment on the previous release. The remote `deploy`
+          # call is idempotent for a given SHA, so retrying is safe.
+          for attempt in 1 2 3 4 5; do
+            if ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
+                 -o ConnectTimeout=30 \
+                 "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"; then
+              exit 0
+            fi
+            echo "deploy attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "deploy to $SERVER_ENV failed after 5 attempts"
+          exit 1
 
       - name: Smoke test
         env:
