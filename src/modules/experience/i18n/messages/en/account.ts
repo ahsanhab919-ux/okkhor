@@ -110,6 +110,15 @@ export const accountMessages = {
   "account.plan.method.selected": "Selected plan",
   "account.plan.method.total": "Total due today",
   "account.plan.method.continue": "Continue to payment",
+  // The sign-up funnel's Step 3 — the focused checkout step the funnel hands a plan-carrying signup
+  // to (`?step=payment` on `/account/plan`). Netflix's S4: plan summary, method, consent gate, one CTA.
+  "account.plan.checkoutStep": "Step {current} of {total}",
+  "account.plan.checkoutTitle": "Start your membership",
+  "account.plan.checkoutLead":
+    "You are one step from full access. Confirm your method and start streaming.",
+  "account.plan.consent": "I agree to the membership terms and to being charged today.",
+  "account.plan.consentRequired": "Please agree to the terms to continue.",
+  "account.plan.checkoutCta": "Start membership",
   "account.plan.method.cancel": "Change plan",
   "account.plan.method.name.bkash": "bKash",
   "account.plan.method.name.stripe": "Debit or credit card",

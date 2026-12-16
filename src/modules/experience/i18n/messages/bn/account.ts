@@ -109,6 +109,13 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.plan.method.selected": "নির্বাচিত প্ল্যান",
   "account.plan.method.total": "আজকের মোট মূল্য",
   "account.plan.method.continue": "পেমেন্টে যান",
+  "account.plan.checkoutStep": "ধাপ {current} / {total}",
+  "account.plan.checkoutTitle": "আপনার সদস্যপদ শুরু করুন",
+  "account.plan.checkoutLead":
+    "সম্পূর্ণ অ্যাক্সেস থেকে আপনি এক ধাপ দূরে। পেমেন্ট পদ্ধতি নিশ্চিত করে দেখা শুরু করুন।",
+  "account.plan.consent": "আমি সদস্যপদ শর্তাবলীতে এবং আজকের পেমেন্টে সম্মত।",
+  "account.plan.consentRequired": "চালিয়ে যেতে শর্তাবলীতে সম্মতি দিন।",
+  "account.plan.checkoutCta": "সদস্যপদ শুরু করুন",
   "account.plan.method.cancel": "প্ল্যান বদলান",
   "account.plan.method.name.bkash": "বিকাশ",
   "account.plan.method.name.stripe": "ডেবিট বা ক্রেডিট কার্ড",

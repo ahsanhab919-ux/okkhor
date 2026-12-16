@@ -108,6 +108,17 @@ export type AccountPlanLabels = {
   methodTotal: string;
   /** The primary CTA that leaves for the gateway. */
   methodContinue: string;
+  /** The `Step {current} of {total}` marker on the funnel's checkout step. */
+  checkoutStep: string;
+  /** The checkout step's heading and lede. */
+  checkoutTitle: string;
+  checkoutLead: string;
+  /** The legal consent paragraph; the box must be ticked before the CTA submits. */
+  consent: string;
+  /** The inline reason shown when the CTA is pressed without consent. */
+  consentRequired: string;
+  /** The checkout step's single primary CTA. */
+  checkoutCta: string;
   /** The secondary CTA that returns to the comparison. */
   methodCancel: string;
   /** The alert shown when the member returns from a declined payment. */
