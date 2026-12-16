@@ -99,12 +99,16 @@ and `output_destination: "doc"`. 17 canonical references were saved.
 | **N1** | Email-first capture (Email → Get Started) **before** the password | One combined `/auth` form asking email + password together | Adopt email-first progressive disclosure. Deferred (auth-flow change). |
 | **N2** | Dedicated "verify your email" step (Step 2 of 4, with Skip) | Verification is enforced at login (`email_unverified`), not as a flow step | Add a verify step to the sequence. Deferred. |
 | **N3** | Device-intent step ("What devices…?") | none | Skip — no analytical value for Okkhor. |
-| **N4** | Plan step inside signup | Plan lives at `/account/plan`; a member may continue free | **Intentional divergence (freemium) — keep.** |
+| **N4** | Plan step inside signup | Plan grid is the funnel's own Step 2; the funnel now hands the chosen plan to a focused `Step 3 of 3` checkout at `/account/plan?step=payment` | Adopted. The hub at `/account/plan` is unchanged for members who arrive there directly, and the freemium path survives on both (see below). |
 
 ## Deliberate divergences to keep
 
 - **Freemium path.** Okkhor lets a new member continue for free; Netflix gates everything behind a
-  plan. `account.plan.continueFree` is deliberate — do not remove.
+  plan. `account.plan.continueFree` is deliberate — do not remove. It renders on the plan surface,
+  in the hub's method dialog, and as the demoted secondary on the funnel's `Step 3 of 3` checkout
+  (`/account/plan?step=payment`). The sign-up funnel's *account* stage no longer carries its own
+  peer escape: a plan-carrying signup meets the real payment step, and the freemium choice lives one
+  screen later, so the primary action is never ambiguous. The key itself is unchanged.
 - **One deterministic avatar.** Netflix's profile picker has no Okkhor analogue: the avatar is a
   generated mark derived from the member id (`member-profile-slice.md`). No profile-switcher to add.
 - **Hub-wide chips, not a left rail (for now).** The horizontal `AccountNav` is shipped and tested;

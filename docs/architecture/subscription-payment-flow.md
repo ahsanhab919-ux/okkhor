@@ -85,7 +85,8 @@ refined three points and added the post-payment surface the funnel hands off to.
 |---------|----------------|-------|
 | Sign-up funnel (3 steps) | `/auth` — `credential-auth-panel` (+ `buildSignupPlans`) | Done |
 | Plan grid + term toggle | `/auth` funnel and `/account/plan` (`account-plan-screen`) | Done |
-| Method step | `/account/plan`, a modal over the grid (`plan → method`) | Done |
+| Method step (hub) | `/account/plan`, a modal over the grid (`plan → method`) | Done |
+| Method step (funnel) | `/account/plan?step=payment` — a focused `Step 3 of 3` checkout: plan summary, inline method, consent gate, one CTA | Done |
 | Checkout start | `POST /api/payments/checkout` → `startCheckout` → provider `createCheckout` | Done |
 | Gateways | bKash tokenized (`bkash`), Stripe hosted Checkout (`stripe`), SSLCommerz | Done |
 | Confirmation of payment | `POST /api/payments/webhooks/[provider]` (Stripe) and `GET` redirect (bKash) → `activateFromProviderEvent` | Done |
@@ -126,6 +127,15 @@ migration: `membership_payments.user_id` and its index already exist.
 
 **Transitions.** The plan CTA shows a `Starting…` state until the gateway redirect; the
 confirmation screen fades/slides in on mount; the return alert is dismissible without a reload.
+
+**Funnel hand-off.** The sign-up funnel's `handleRegister` forwards a plan-carrying signup to
+`/account/plan?plan=<code>&next=<path>&step=payment`. The `step=payment` marker makes
+`account-plan-screen` return its focused checkout step instead of the hub, so a member who has just
+verified their email meets the plan they chose, the term toggle, the inline method picker and a
+consent gate rather than the management surface with a dialog over it. The funnel's own `Continue
+for free` peer escape was removed from the `account` stage; the freemium path survives as the demoted
+secondary on the step (`account.plan.continueFree` is unchanged). The failure and cancel return legs
+still land on the hub — they are not part of the funnel, so they keep the hub's alert and grid.
 
 ## 5. Member-facing membership surface
 
