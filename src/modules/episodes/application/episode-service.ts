@@ -340,6 +340,16 @@ export async function listEpisodesByResearchItemIds(
 }
 
 /**
+ * The ids of the episodes linked to one research item — the member-safe read the watch-history
+ * removal composes. It deliberately takes **no actor** and returns ids only: it is the ungated
+ * sibling of `listEpisodesByResearchItemIds`, which is staff-only, and it discloses nothing beyond
+ * what the published surface already implies. An item with no episodes yields `[]`.
+ */
+export async function listEpisodeIdsByResearchItemId(researchItemId: string): Promise<string[]> {
+  return getEpisodeRepository().listEpisodeIdsByResearchItemId(researchItemId);
+}
+
+/**
  * The review queue: every episode regardless of status, newest-edited first, optionally narrowed to
  * a single status. Administrators only.
  */
