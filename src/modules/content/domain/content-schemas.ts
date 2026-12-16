@@ -136,3 +136,20 @@ export type UpdateItemPayload = z.infer<typeof updateItemSchema>;
 export type ReviewItemPayload = z.infer<typeof reviewItemSchema>;
 export type CorrectNotesPayload = z.infer<typeof correctNotesSchema>;
 export type RemoveItemPayload = z.infer<typeof removeItemSchema>;
+
+/** The public similar-items query: a required source id and a tightly capped, optional limit. */
+export const recommendationQuerySchema = z.object({
+  itemId: z
+    .string()
+    .trim()
+    .min(1, "A research item id is required.")
+    .max(100, "The research item id is too long."),
+  limit: z.coerce
+    .number()
+    .int()
+    .positive("The limit must be a positive integer.")
+    .max(20, "Too many recommendations were requested.")
+    .optional(),
+});
+
+export type RecommendationQueryPayload = z.infer<typeof recommendationQuerySchema>;

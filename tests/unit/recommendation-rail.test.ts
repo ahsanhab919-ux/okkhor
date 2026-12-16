@@ -1,4 +1,7 @@
-import { getRecommendationsForItem } from "@/src/modules/content/application/content-service";
+import {
+  getRecommendationsForItem,
+  parseRecommendationQuery,
+} from "@/src/modules/content/application/content-service";
 import type { ResearchItem } from "@/src/modules/content/domain/content-types";
 import {
   getMemoryContentRepository,
@@ -64,5 +67,25 @@ describe("recommendation rail", () => {
     const rail = await getRecommendationsForItem("source", { limit: 1 });
 
     expect(rail.map((entry) => entry.id)).toEqual(["b"]);
+  });
+});
+
+describe("recommendation query parsing", () => {
+  it("requires a non-blank item id", () => {
+    expect(() => parseRecommendationQuery({ itemId: "" })).toThrow(
+      expect.objectContaining({ code: "CONTENT_VALIDATION_FAILED", status: 400 }),
+    );
+    expect(() => parseRecommendationQuery({})).toThrow();
+  });
+
+  it("coerces a string limit and leaves an absent limit undefined", () => {
+    expect(parseRecommendationQuery({ itemId: "paper-1", limit: "12" }).limit).toBe(12);
+    expect(parseRecommendationQuery({ itemId: "paper-1" }).limit).toBeUndefined();
+  });
+
+  it("rejects a non-positive or oversized limit", () => {
+    expect(() => parseRecommendationQuery({ itemId: "paper-1", limit: "0" })).toThrow();
+    expect(() => parseRecommendationQuery({ itemId: "paper-1", limit: "-1" })).toThrow();
+    expect(() => parseRecommendationQuery({ itemId: "paper-1", limit: "21" })).toThrow();
   });
 });
