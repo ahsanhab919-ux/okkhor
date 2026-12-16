@@ -39,24 +39,46 @@ const SECONDARY_BUTTON_CLASSES =
  * focus or once the field holds a value, so a filled field never loses its label — the pattern
  * Netflix uses across sign-in and sign-up. The label stays a real `<label htmlFor>`, so every
  * control keeps its accessible name and tests keep resolving it by label text.
+ *
+ * The border is the field's only state signal: a hairline outline at rest, and a red one — set
+ * alongside an inline reason — when the field is rejected, exactly the way Netflix marks a bad
+ * field instead of leaving the reason in a detached alert.
  */
-const FLOATING_INPUT_CLASSES =
-  "peer w-full rounded-xl bg-surface-container-low border border-outline-variant/35 px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/35";
+const FLOATING_INPUT_BASE_CLASSES =
+  "peer w-full rounded-xl bg-surface-container-low border px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus-visible:ring-2";
+const FLOATING_INPUT_RESTING_CLASSES =
+  "border-outline-variant/35 focus:border-primary focus-visible:ring-primary/35";
+const FLOATING_INPUT_INVALID_CLASSES =
+  "border-error/60 focus:border-error focus-visible:ring-error/35";
 const FLOATING_LABEL_CLASSES =
   "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary";
 
-/** One labelled input on the credential screens; its label floats rather than sitting as a placeholder. */
+/**
+ * One labelled input on the credential screens; its label floats rather than sitting as a
+ * placeholder. `invalid` swaps the resting outline for the error tone and flags the control to
+ * assistive tech, so a rejected field reads as rejected whether or not the reason below is seen.
+ */
 function FloatingField({
   id,
   label,
+  invalid = false,
   ...inputProps
-}: { id: string; label: string } & Omit<
+}: { id: string; label: string; invalid?: boolean } & Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
   "className" | "id" | "name" | "placeholder"
 >) {
   return (
     <div className="relative">
-      <input {...inputProps} className={FLOATING_INPUT_CLASSES} id={id} name={id} placeholder=" " />
+      <input
+        {...inputProps}
+        aria-invalid={invalid || undefined}
+        className={`${FLOATING_INPUT_BASE_CLASSES} ${
+          invalid ? FLOATING_INPUT_INVALID_CLASSES : FLOATING_INPUT_RESTING_CLASSES
+        }`}
+        id={id}
+        name={id}
+        placeholder=" "
+      />
       <label className={FLOATING_LABEL_CLASSES} htmlFor={id}>
         {label}
       </label>
@@ -162,6 +184,16 @@ export type CredentialAuthPanelLabels = {
   registerContinue: string;
   /** Shown in the register sub-view, before the remaining fields are revealed. */
   emailStepHint: string;
+  /** The inline reason under the sign-in password field when it is left blank. */
+  passwordRequired: string;
+  /**
+   * The enriched failure line under the sign-in alert. Netflix names the account and the ways out
+   * ("Incorrect password for …"); this carries the address the member typed, since the server's own
+   * message stays deliberately account-agnostic. Contains `{email}`.
+   */
+  signInErrorAccount: string;
+  /** The "try again" action inside the enriched sign-in failure. */
+  signInRetry: string;
   /**
    * The sign-up funnel. Netflix puts the plan chooser *before* the account form, so a new member
    * meets `Step 1` (plan), `Step 2` (account), and pays on `Step 3` (the plan page).
@@ -343,6 +375,12 @@ export function CredentialAuthPanel({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  /**
+   * The sign-in form's own failure, held apart from the shared status line so the card can name the
+   * address that was tried and offer the recovery actions inline, the way Netflix's error panel does.
+   */
+  const [signInError, setSignInError] = useState<{ email: string; message: string } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   function setMode(mode: CredentialMode) {
@@ -350,6 +388,8 @@ export function CredentialAuthPanel({
     setSignupStage("reassure");
     setResetStep("identify");
     setEmailError("");
+    setPasswordError("");
+    setSignInError(null);
     setStatusTone("neutral");
     // The reset wizard's first screen carries its own lead copy, and the sign-in screen carries none
     // (Netflix shows no standing status line), so the shared region only reports a real event.
@@ -423,7 +463,34 @@ export function CredentialAuthPanel({
     };
   }, [nextPath, requestedNextPath, router, labels.sessionRestored, labels.sessionFound]);
 
+  /**
+   * The sign-in form's inline gate: an address that is not an address, or a blank password, is
+   * rejected in place — under its own field — before the request, mirroring Netflix's per-field
+   * validation, so the reason never arrives as a detached line far from the field it belongs to.
+   */
+  function validateCredentials(): boolean {
+    let valid = true;
+
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setEmailError(labels.reset.invalidEmail);
+      valid = false;
+    }
+
+    if (!password) {
+      setPasswordError(labels.passwordRequired);
+      valid = false;
+    }
+
+    return valid;
+  }
+
   async function handleLogin() {
+    setSignInError(null);
+
+    if (!validateCredentials()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -476,8 +543,13 @@ export function CredentialAuthPanel({
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
-      setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : labels.loginFailed);
+      // The server's message stays account-agnostic on purpose — it is the same for a wrong password
+      // and a wrong portal, so neither is an enumeration oracle — so the panel pairs it with the
+      // address the member typed and the ways out, rather than leaking a server-side verdict.
+      setSignInError({
+        email: email.trim(),
+        message: error instanceof Error ? error.message : labels.loginFailed,
+      });
     } finally {
       setLoading(false);
     }
@@ -801,6 +873,7 @@ export function CredentialAuthPanel({
               <FloatingField
                 autoComplete="new-password"
                 id="new-password"
+                invalid={Boolean(newPassword) && !passwordValid}
                 label={labels.reset.fieldNewPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 type={showPassword ? "text" : "password"}
@@ -1172,6 +1245,7 @@ export function CredentialAuthPanel({
                 <FloatingField
                   autoComplete="new-password"
                   id="register-password"
+                  invalid={Boolean(password) && !registerPasswordValid}
                   label={labels.fieldPassword}
                   onChange={(event) => setPassword(event.target.value)}
                   type="password"
@@ -1243,6 +1317,41 @@ export function CredentialAuthPanel({
 
       <StatusAlert message={statusMessage} tone={statusTone} />
 
+      {/* Netflix's enriched failure: the server's account-agnostic line up top, then the address that
+          was tried and the two ways out — reset the password, or clear it and try again. */}
+      {signInError ? (
+        <div
+          className="space-y-2 rounded-xl border border-error/40 bg-error/5 px-4 py-3 text-xs text-error"
+          role="alert"
+        >
+          <div className="flex items-start gap-2">
+            <span aria-hidden className="material-symbols-outlined text-base leading-none">
+              error
+            </span>
+            <span className="leading-relaxed">{signInError.message}</span>
+          </div>
+          <p className="pl-6 leading-relaxed text-on-surface-variant">
+            {labels.signInErrorAccount.replace("{email}", signInError.email)}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6">
+            <button
+              className="font-bold underline hover:text-error/80"
+              onClick={() => setMode("reset")}
+              type="button"
+            >
+              {labels.forgotPassword}
+            </button>
+            <button
+              className="font-bold underline hover:text-error/80"
+              onClick={() => setSignInError(null)}
+              type="button"
+            >
+              {labels.signInRetry}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {activeSession ? (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-surface-container-low border border-primary/40">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-container text-sm font-bold text-on-primary">
@@ -1281,29 +1390,54 @@ export function CredentialAuthPanel({
 
       <form
         className="space-y-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void handleLogin();
         }}
       >
-        <FloatingField
-          autoComplete="email"
-          id="credential-email"
-          label={labels.fieldEmail}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-          type="email"
-          value={email}
-        />
+        <div className="space-y-1.5">
+          <FloatingField
+            autoComplete="email"
+            id="credential-email"
+            invalid={Boolean(emailError)}
+            label={labels.fieldEmail}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setEmailError("");
+              setSignInError(null);
+            }}
+            required
+            type="email"
+            value={email}
+          />
+          {emailError ? (
+            <p className={FIELD_ERROR_CLASSES} role="alert">
+              {emailError}
+            </p>
+          ) : null}
+        </div>
 
-        <FloatingField
-          autoComplete="current-password"
-          id="credential-password"
-          label={labels.fieldPassword}
-          onChange={(event) => setPassword(event.target.value)}
-          type="password"
-          value={password}
-        />
+        <div className="space-y-1.5">
+          <FloatingField
+            autoComplete="current-password"
+            id="credential-password"
+            invalid={Boolean(passwordError)}
+            label={labels.fieldPassword}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setPasswordError("");
+              setSignInError(null);
+            }}
+            type="password"
+            value={password}
+          />
+          {passwordError ? (
+            <p className={FIELD_ERROR_CLASSES} role="alert">
+              {passwordError}
+            </p>
+          ) : null}
+        </div>
 
         <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
           {loading ? labels.signingIn : labels.loginContinue}

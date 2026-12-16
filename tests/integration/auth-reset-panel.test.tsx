@@ -53,6 +53,9 @@ const labels: CredentialAuthPanelLabels = {
   creatingAccount: "Creating Account...",
   registerContinue: "Register and Continue",
   emailStepHint: "Enter your email to continue.",
+  passwordRequired: "Enter your password.",
+  signInErrorAccount: "We couldn't sign in with {email}. Reset your password or try again.",
+  signInRetry: "Try again",
   signup: {
     step: "Step {current} of {total}",
     planTitle: "Choose your plan",
@@ -389,5 +392,82 @@ describe("CredentialAuthPanel reset wizard", () => {
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith("/en/account/plan?next=%2Flibrary");
     });
+  });
+
+  it("rejects a malformed address and a blank password in place, before any sign-in request", async () => {
+    const requested: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "not-an-address" } });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    // Both reasons sit under their own field, both fields read as invalid, and no credential
+    // request leaves the client.
+    expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByText("Enter your password.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(requested.some((url) => url.includes("/api/auth/login"))).toBe(false);
+
+    // Typing clears the reason and the invalid mark.
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    expect(screen.queryByText("Enter a valid email address.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("names the account and offers the recovery paths when the credentials are refused", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/login")) {
+        return new Response(JSON.stringify({ error: { message: "Invalid email or password." } }), {
+          status: 401,
+        });
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    // The server's own account-agnostic line is preserved verbatim…
+    await waitFor(() => {
+      expect(screen.getByText("Invalid email or password.")).toBeInTheDocument();
+    });
+    // …and the panel names the address that was tried and lists both ways out.
+    expect(
+      screen.getByText(
+        "We couldn't sign in with member@example.com. Reset your password or try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Forgot Password?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+
+    // "Try again" clears the failure so the same form is ready for another attempt.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("Invalid email or password.")).not.toBeInTheDocument();
   });
 });

@@ -53,6 +53,10 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.creatingAccount": "অ্যাকাউন্ট তৈরি হচ্ছে...",
   "identity.credential.registerContinue": "সাইন আপ করুন",
   "identity.credential.emailStepHint": "চালিয়ে যেতে আপনার ইমেইল দিন।",
+  "identity.credential.passwordRequired": "আপনার পাসওয়ার্ড দিন।",
+  "identity.credential.signInErrorAccount":
+    "{email} দিয়ে সাইন ইন করা যায়নি। আপনার পাসওয়ার্ড রিসেট করুন বা আবার চেষ্টা করুন।",
+  "identity.credential.signInRetry": "আবার চেষ্টা করুন",
 
   // credential-auth-panel.tsx — the sign-up funnel (Netflix-shaped: plan first, then account).
   "identity.credential.signup.step": "ধাপ {current} / {total}",

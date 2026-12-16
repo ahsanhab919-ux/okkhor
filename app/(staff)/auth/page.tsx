@@ -60,6 +60,9 @@ export default async function AuthPage() {
     creatingAccount: t(locale, "identity.credential.creatingAccount"),
     registerContinue: t(locale, "identity.credential.registerContinue"),
     emailStepHint: t(locale, "identity.credential.emailStepHint"),
+    passwordRequired: t(locale, "identity.credential.passwordRequired"),
+    signInErrorAccount: t(locale, "identity.credential.signInErrorAccount"),
+    signInRetry: t(locale, "identity.credential.signInRetry"),
     signup: {
       step: t(locale, "identity.credential.signup.step"),
       planTitle: t(locale, "identity.credential.signup.planTitle"),

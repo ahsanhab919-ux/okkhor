@@ -52,6 +52,10 @@ export const identityMessages = {
   "identity.credential.creatingAccount": "Creating Account...",
   "identity.credential.registerContinue": "Sign Up",
   "identity.credential.emailStepHint": "Enter your email to continue.",
+  "identity.credential.passwordRequired": "Enter your password.",
+  "identity.credential.signInErrorAccount":
+    "We couldn't sign in with {email}. Reset your password or try again.",
+  "identity.credential.signInRetry": "Try again",
 
   // credential-auth-panel.tsx — the sign-up funnel. Mirroring Netflix, sign-up opens on the plan
   // chooser (`Step 1`) and only then asks for the account (`Step 2`); payment is `Step 3` and runs on
