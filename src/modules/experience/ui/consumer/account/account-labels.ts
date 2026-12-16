@@ -335,3 +335,13 @@ export type AccountOverviewView = {
   membershipLine: string;
   quickLinks: AccountOverviewLink[];
 };
+
+/** The pre-resolved copy for the hub-wide cancellation banner. */
+export type AccountCancelBannerLabels = {
+  /** The notice body; carries the `{date}` access ends (`account.membership.cancelledUntil`). */
+  message: string;
+  /** The button that clears the pending cancellation. */
+  resume: string;
+  /** The notice shown when the resume request fails. */
+  resumeFailed: string;
+};

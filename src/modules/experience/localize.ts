@@ -5,6 +5,7 @@ import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-scree
 import type { SignedOutLabels } from "@/src/modules/experience/ui/consumer/signed-out-screen";
 import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
+  AccountCancelBannerLabels,
   AccountDeviceLabels,
   AccountHistoryLabels,
   AccountMembershipHistoryRow,
@@ -305,6 +306,18 @@ export function buildStepRailLabels(locale: Locale): StepRailLabels {
     currentProgress: t(locale, "stepRail.currentProgress"),
     progressAria: t(locale, "stepRail.progressAria"),
     progress: t(locale, "stepRail.progress"),
+  };
+}
+
+/**
+ * The hub-wide cancellation banner copy for a locale. Reuses the Membership tab's own strings, so a
+ * member reads the same sentence wherever the pending cancellation is surfaced (`ADR-002`).
+ */
+export function buildAccountCancelBannerLabels(locale: Locale): AccountCancelBannerLabels {
+  return {
+    message: t(locale, "account.membership.cancelledUntil"),
+    resume: t(locale, "account.membership.resume"),
+    resumeFailed: t(locale, "account.membership.cancelFailed"),
   };
 }
 
