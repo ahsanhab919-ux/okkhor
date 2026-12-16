@@ -79,6 +79,31 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
         .sort((a, b) => (a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1))
         .slice(0, limit);
     },
+    async removeProgressByEpisodeIds(userId, episodeIds) {
+      const scope = new Set(episodeIds);
+      let removed = 0;
+
+      for (const [key, record] of getWatchProgressStore().progress) {
+        if (record.userId === userId && scope.has(record.episodeId)) {
+          getWatchProgressStore().progress.delete(key);
+          removed += 1;
+        }
+      }
+
+      return removed;
+    },
+    async clearProgress(userId) {
+      let removed = 0;
+
+      for (const [key, record] of getWatchProgressStore().progress) {
+        if (record.userId === userId) {
+          getWatchProgressStore().progress.delete(key);
+          removed += 1;
+        }
+      }
+
+      return removed;
+    },
     async summarizeRange({ since, bucket, episodeIds }) {
       const sinceMs = Date.parse(since);
       const scope = episodeIds ? new Set(episodeIds) : undefined;

@@ -119,6 +119,23 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
 
       return result.rows.map(mapProgressRow);
     },
+    async removeProgressByEpisodeIds(userId, episodeIds) {
+      if (episodeIds.length === 0) {
+        return 0;
+      }
+
+      const result = await pool.query(
+        "DELETE FROM watch_progress WHERE user_id = $1 AND episode_id = ANY($2::uuid[])",
+        [userId, episodeIds],
+      );
+
+      return result.rowCount ?? 0;
+    },
+    async clearProgress(userId) {
+      const result = await pool.query("DELETE FROM watch_progress WHERE user_id = $1", [userId]);
+
+      return result.rowCount ?? 0;
+    },
     async summarizeRange({ since, bucket, episodeIds }) {
       const scoped = episodeIds !== undefined;
       const seriesParams: unknown[] = scoped ? [bucket, since, episodeIds] : [bucket, since];

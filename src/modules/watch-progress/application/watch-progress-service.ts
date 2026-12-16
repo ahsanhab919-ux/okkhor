@@ -2,7 +2,11 @@ import { ZodError } from "zod";
 
 import { getEventPublisher, userChannel } from "@/src/modules/platform/infrastructure/redis-pubsub";
 import { WatchProgressError } from "@/src/modules/watch-progress/domain/watch-progress-errors";
-import { recordWatchProgressSchema } from "@/src/modules/watch-progress/domain/watch-progress-schemas";
+import {
+  recordWatchProgressSchema,
+  removeWatchProgressQuerySchema,
+  type RemoveWatchProgressQuery,
+} from "@/src/modules/watch-progress/domain/watch-progress-schemas";
 import type {
   ListResumableOptions,
   RecordWatchProgressInput,
@@ -96,6 +100,28 @@ export async function listResumableWatchProgress(
   const options: ListResumableOptions = { limit: normalizeLimit(input.limit) };
 
   return getWatchProgressRepository().listResumable(actor.id, options);
+}
+
+/** Validates a history-removal query, converting a schema failure into a 400. */
+export function parseRemoveWatchProgressQuery(input: unknown): RemoveWatchProgressQuery {
+  return parseWatchProgressSchema(removeWatchProgressQuerySchema, input);
+}
+
+/**
+ * Removes the acting member's history for the given episodes. The service takes **episode ids, not an
+ * item id** — the item-to-episodes resolution stays at the composition root, exactly as the existing
+ * `POST` composes `getPublishedEpisode`. Returns how many rows were removed.
+ */
+export async function removeWatchProgress(
+  actor: WatchProgressActor,
+  input: { episodeIds: string[] },
+): Promise<number> {
+  return getWatchProgressRepository().removeProgressByEpisodeIds(actor.id, input.episodeIds);
+}
+
+/** Clears every row of the acting member's watch history, returning how many were removed. */
+export async function clearWatchProgress(actor: WatchProgressActor): Promise<number> {
+  return getWatchProgressRepository().clearProgress(actor.id);
 }
 
 /** Platform-wide watch rollup for one Analytics range preset. */
