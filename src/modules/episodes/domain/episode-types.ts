@@ -220,6 +220,13 @@ export type EpisodeRepository = {
    * nothing.
    */
   listEpisodesByResearchItemIds(researchItemIds: string[]): Promise<Episode[]>;
+  /**
+   * The ids of the episodes linked to one research item — the member-safe sibling of
+   * `listEpisodesByResearchItemIds`, which is staff-gated and therefore unusable on a member route.
+   * Returns **ids only** (no title, status, provider, reference, or author), so it discloses nothing
+   * a published-surface reader could not already infer. `[]` for an item with no episodes.
+   */
+  listEpisodeIdsByResearchItemId(researchItemId: string): Promise<string[]>;
   /** Any episode regardless of status. The editorial path. */
   getEpisodeById(id: string): Promise<Episode | undefined>;
   /** A published episode only. The public detail path. */

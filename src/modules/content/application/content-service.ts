@@ -10,10 +10,12 @@ import { ContentError } from "@/src/modules/content/domain/content-errors";
 import {
   correctNotesSchema,
   createItemSchema,
+  recommendationQuerySchema,
   removeItemSchema,
   reviewItemSchema,
   updateItemSchema,
 } from "@/src/modules/content/domain/content-schemas";
+import type { RecommendationQueryPayload } from "@/src/modules/content/domain/content-schemas";
 import { canAuthorEdit, canReviewStatus, resolveRemovalKind } from "@/src/modules/content/domain/content-state";
 import {
   RESEARCH_ITEM_STATUSES,
@@ -341,6 +343,11 @@ export async function getRecommendationsForItem(
     })
     .slice(0, limit)
     .map((entry) => entry.item);
+}
+
+/** Validates a similar-items query, converting a schema failure into a 400. */
+export function parseRecommendationQuery(input: unknown): RecommendationQueryPayload {
+  return parseContentSchema(recommendationQuerySchema, input);
 }
 
 /**

@@ -77,7 +77,9 @@ describe("account menu sign-out", () => {
   }
 
   it("clears the session then lands on the localized farewell page", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true })));
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ success: true })),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     renderMenu();
@@ -85,8 +87,11 @@ describe("account menu sign-out", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /sign out/i }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/en/signed-out"));
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/auth/logout");
-    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+
+    expect(url).toBe("/api/auth/logout");
+    expect(init).toMatchObject({ method: "POST" });
   });
 
   it("keeps the member in the locale they were browsing", async () => {

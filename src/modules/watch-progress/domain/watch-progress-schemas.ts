@@ -14,3 +14,14 @@ export const recordWatchProgressSchema = z.object({
 });
 
 export type RecordWatchProgressPayload = z.infer<typeof recordWatchProgressSchema>;
+
+/** The member's request to remove one research item's history from the latest resume rail. */
+export const removeWatchProgressQuerySchema = z.object({
+  itemId: z
+    .string()
+    .trim()
+    .min(1, "A research item id is required.")
+    .max(100, "The research item id is too long."),
+});
+
+export type RemoveWatchProgressQuery = z.infer<typeof removeWatchProgressQuerySchema>;
