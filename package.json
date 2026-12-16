@@ -42,6 +42,7 @@
     "docs:check": "node scripts/check-docs.mjs",
     "spec:build": "node scripts/build-openapi-spec.mjs",
     "spec:check": "node scripts/check-api-coverage.mjs",
+    "api:tree": "node scripts/build-api-tree.mjs",
     "env:check": "node scripts/check-env-parity.mjs",
     "render:check": "node scripts/check-rendering.mjs",
     "qa:edge": "node scripts/qa-edge.mjs",

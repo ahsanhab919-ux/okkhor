@@ -1,0 +1,376 @@
+# API Tree
+
+- Status: `Active`
+- Related ADRs: `ADR-002`, `ADR-011`
+- Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
+- Source of truth: `postman/specs/okkhor-api.openapi.yaml`
+
+The Okkhor HTTP surface: **29 modules, 122 paths, 160 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+
+## Legend
+
+- **Auth** — `session` = a valid `okkhor_access` cookie is required; `public` = no session.
+- **Failures** — the declared 4xx/5xx status codes, for quick error-shape reference.
+
+## Health (2)
+
+Liveness and readiness probes. Public.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/health` | public | — | Liveness probe |
+| `GET` | `/api/health/ready` | public | 503 | Readiness probe |
+
+## Auth (28)
+
+Registration, sign-in, step-up, tokens, verification, and password lifecycle.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/auth/admin/recovery` | session | 400, 401, 403, 429, 500 | Redeem an administrator recovery code |
+| `POST` | `/api/auth/admin/totp` | session | 400, 401, 403, 429, 500 | Confirm an administrator authenticator code |
+| `POST` | `/api/auth/admin/totp/enroll` | session | 400, 401, 403, 429, 500 | Confirm a first-time administrator authenticator enrolment |
+| `POST` | `/api/auth/login` | public | 400, 401, 409, 429, 500 | Sign in |
+| `POST` | `/api/auth/login/step-up` | session | 400, 401, 429, 500 | Confirm a sign-in step-up code |
+| `POST` | `/api/auth/login/step-up/request` | public | 401, 429, 500 | Resend a sign-in step-up code |
+| `POST` | `/api/auth/logout` | session | 500 | Sign out |
+| `POST` | `/api/auth/owner/login` | public | 400, 401, 429, 500 | Begin an owner sign-in |
+| `POST` | `/api/auth/owner/logout` | session | 500 | Sign the owner out |
+| `POST` | `/api/auth/owner/refresh` | session | 401, 429, 500 | Rotate the owner refresh token |
+| `POST` | `/api/auth/owner/totp` | session | 400, 401, 429, 500 | Confirm an owner authenticator code |
+| `POST` | `/api/auth/owner/totp/enroll` | session | 400, 401, 429, 500 | Confirm a first-time owner authenticator enrolment |
+| `PATCH` | `/api/auth/password` | session | 400, 401, 429, 500 | Change the caller's password |
+| `POST` | `/api/auth/password-reset/confirm` | public | 400, 429, 500 | Confirm a password reset |
+| `POST` | `/api/auth/password-reset/request` | public | 400, 429, 500 | Request a password reset code |
+| `PATCH` | `/api/auth/profile` | session | 400, 401, 500 | Update the caller's profile |
+| `GET` | `/api/auth/refresh` | session | — | The silent refresh hop |
+| `POST` | `/api/auth/refresh` | session | 401, 429, 500 | Rotate the refresh token |
+| `POST` | `/api/auth/register` | public | 400, 409, 429, 500 | Register a new member |
+| `GET` | `/api/auth/session` | session | 401, 500 | Read the current session |
+| `GET` | `/api/auth/sessions` | session | 401, 500 | List the caller's active sessions |
+| `DELETE` | `/api/auth/sessions/{id}` | session | 401, 404, 500 | Revoke one of the caller's sessions |
+| `POST` | `/api/auth/sessions/revoke-all` | session | 401, 500 | Sign out every other device |
+| `POST` | `/api/auth/verify-email` | public | 401, 429, 500 | Resend the email-verification code |
+| `POST` | `/api/auth/verify-email/confirm` | public | 400, 401, 429, 500 | Confirm the email-verification code |
+| `POST` | `/api/auth/verify-phone` | public | 400, 401, 409, 429, 500 | Set the mobile number and send a code |
+| `DELETE` | `/api/auth/verify-phone` | public | 401, 500 | Remove the mobile number |
+| `POST` | `/api/auth/verify-phone/confirm` | public | 400, 401, 429, 500 | Confirm the phone-verification code |
+
+## Account (4)
+
+The caller's own sessions and remembered devices.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/account/devices` | session | 401, 500 | List the caller's devices |
+| `PATCH` | `/api/account/devices/{id}` | session | 400, 401, 404, 500 | Rename one of the caller's devices |
+| `DELETE` | `/api/account/devices/{id}` | session | 401, 404, 500 | Sign out one of the caller's devices |
+| `GET` | `/api/account/sessions` | session | 401, 500 | List the caller's sessions or activity history |
+
+## Content (13)
+
+Archive content items and reviews.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/content/items` | public | 400, 500 | List published research items |
+| `POST` | `/api/content/items` | session | 400, 401, 403, 409, 500 | Create a research item |
+| `GET` | `/api/content/items/{id}` | public | 404, 500 | Get a published research item |
+| `PATCH` | `/api/content/items/{id}` | session | 400, 401, 403, 404, 409, 500 | Edit a research item |
+| `PATCH` | `/api/content/items/{id}/notes` | session | 400, 401, 403, 404, 409, 500 | Correct the notes on a published item |
+| `POST` | `/api/content/items/{id}/restore` | session | 401, 403, 404, 409, 500 | Restore a trashed item |
+| `POST` | `/api/content/items/{id}/takedown` | session | 400, 401, 403, 404, 500 | Take a content item down |
+| `POST` | `/api/content/items/{id}/trash` | session | 401, 403, 404, 500 | Trash my item |
+| `POST` | `/api/content/items/{id}/unpublish` | session | 401, 403, 404, 409, 500 | Unpublish a content item |
+| `GET` | `/api/content/reviews` | session | 400, 401, 403, 500 | List research items for review |
+| `GET` | `/api/content/reviews/{id}` | session | 401, 403, 404, 500 | Get a research item for review |
+| `PATCH` | `/api/content/reviews/{id}` | session | 400, 401, 403, 404, 409, 500 | Review a research item |
+| `GET` | `/api/recommendations` | public | 400, 500 | Read similar items for a published item |
+
+## Episodes (15)
+
+Episode catalog, workspace, publishers, and reviews.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/episodes` | public | 400, 500 | List published episodes |
+| `POST` | `/api/episodes` | session | 400, 401, 403, 500 | Create an episode |
+| `GET` | `/api/episodes/{id}` | public | 404, 500 | Get a published episode |
+| `PATCH` | `/api/episodes/{id}` | session | 400, 401, 403, 404, 409, 500 | Edit an episode |
+| `POST` | `/api/episodes/{id}/publish` | session | 401, 403, 404, 409, 500 | Publish an episode |
+| `POST` | `/api/episodes/{id}/restore` | session | 401, 403, 404, 409, 500 | Restore a trashed episode |
+| `POST` | `/api/episodes/{id}/takedown` | session | 400, 401, 403, 404, 500 | Take an episode down |
+| `POST` | `/api/episodes/{id}/trash` | session | 401, 403, 404, 500 | Trash my episode |
+| `POST` | `/api/episodes/{id}/unpublish` | session | 401, 403, 404, 409, 500 | Unpublish an episode |
+| `GET` | `/api/episodes/preferences/{authorId}` | session | 401, 403, 404, 500 | Read an author's publishing preference |
+| `PUT` | `/api/episodes/preferences/{authorId}` | session | 400, 401, 403, 404, 500 | Set an author's publishing preference |
+| `GET` | `/api/episodes/reviews` | session | 400, 401, 403, 500 | List episodes for review |
+| `GET` | `/api/episodes/reviews/{id}` | session | 401, 403, 404, 500 | Get an episode for review |
+| `PATCH` | `/api/episodes/reviews/{id}` | session | 400, 401, 403, 404, 409, 500 | Review an episode |
+| `GET` | `/api/episodes/workspace` | session | 401, 403, 500 | List the episode workspace |
+
+## Archive (1)
+
+Archive search.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/archive/search` | public | 400, 500 | Search the public archive |
+
+## Search (1)
+
+Unified search.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/search` | session | 400, 401, 500 | Unified search |
+
+## Library (5)
+
+The member's personal library.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/library` | session | 401, 500 | List the member's library |
+| `GET` | `/api/library/items` | session | 401, 500 | List the member's saved item ids |
+| `POST` | `/api/library/items` | session | 400, 401, 404, 500 | Save a research item |
+| `GET` | `/api/library/items/{id}` | session | 401, 500 | Read whether an item is saved |
+| `DELETE` | `/api/library/items/{id}` | session | 401, 500 | Remove a saved item |
+
+## Media (10)
+
+Media batches, assets, and HLS manifests.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `PATCH` | `/api/media/assets/{id}` | session | 400, 401, 403, 404, 409, 500 | Correct a media asset mapping |
+| `POST` | `/api/media/assets/{id}/complete` | session | 400, 401, 403, 404, 409, 500 | Complete a media asset upload |
+| `POST` | `/api/media/assets/{id}/upload-url` | session | 401, 403, 404, 409, 500 | Re-issue an asset upload URL |
+| `GET` | `/api/media/batches` | session | 401, 403, 500 | List media batches |
+| `POST` | `/api/media/batches` | session | 400, 401, 403, 500 | Create a media batch |
+| `GET` | `/api/media/batches/{id}` | session | 401, 403, 404, 500 | Get a media batch |
+| `PATCH` | `/api/media/batches/{id}` | session | 400, 401, 403, 404, 409, 500 | Publish or discard a media batch |
+| `GET` | `/api/media/hls/{episodeId}/{rendition}/index.m3u8` | public | 403, 404, 503 | Get an HLS variant playlist |
+| `GET` | `/api/media/hls/{episodeId}/master.m3u8` | public | 403, 404, 503 | Get the HLS master playlist |
+| `POST` | `/api/media/stream/{episodeId}/token` | session | 403, 404, 503 | Mint a Stream playback token |
+
+## Playback (2)
+
+Playback session issuance.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/playback/stream` | session | 400, 401, 403, 404, 409, 500 | Open or heartbeat a playback stream |
+| `DELETE` | `/api/playback/stream/{id}` | session | 401, 500 | Release a playback stream |
+
+## Stream (1)
+
+Server-sent event stream.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/stream/events` | session | 401 | Subscribe to the member event stream |
+
+## Watch (2)
+
+Playback progress.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/watch/progress` | session | 400, 401, 404, 500 | Record watch progress |
+| `DELETE` | `/api/watch/progress` | session | 400, 401, 404, 500 | Remove watch history |
+
+## Community (14)
+
+Threads, replies, votes, saves, reports, and moderation.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/community/categories` | session | 401, 500 | List the community category index |
+| `POST` | `/api/community/moderation/replies/{id}` | session | 400, 401, 403, 404, 500 | Moderate a reply |
+| `GET` | `/api/community/moderation/reports` | session | 401, 403, 500 | List the report moderation queue |
+| `POST` | `/api/community/moderation/reports/{id}` | session | 400, 401, 403, 404, 500 | Resolve or dismiss a report |
+| `GET` | `/api/community/moderation/threads` | session | 401, 403, 500 | List the moderation thread queue |
+| `GET` | `/api/community/moderation/threads/{id}` | session | 401, 403, 404, 500 | Get a thread for moderation |
+| `POST` | `/api/community/moderation/threads/{id}` | session | 400, 401, 403, 404, 500 | Moderate a thread |
+| `POST` | `/api/community/reports` | session | 400, 401, 404, 500 | Report a thread or reply |
+| `GET` | `/api/community/threads` | session | 401, 500 | List community threads |
+| `POST` | `/api/community/threads` | session | 400, 401, 500 | Create a thread |
+| `GET` | `/api/community/threads/{id}` | session | 401, 404, 500 | Get a thread with its replies |
+| `POST` | `/api/community/threads/{id}/replies` | session | 400, 401, 404, 409, 500 | Reply to a thread |
+| `POST` | `/api/community/threads/{id}/save` | session | 400, 401, 404, 500 | Save or unsave a thread |
+| `POST` | `/api/community/threads/{id}/vote` | session | 400, 401, 404, 500 | Vote on a thread |
+
+## Communications (2)
+
+Direct communications.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/communications` | session | 400, 401, 403, 500 | Compose an announcement |
+| `PATCH` | `/api/communications` | session | 400, 401, 403, 404, 500 | Set an announcement's status |
+
+## Notifications (5)
+
+Member notifications.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/notifications` | session | 401, 500 | List the caller's notifications |
+| `DELETE` | `/api/notifications/{id}` | session | 401, 404, 500 | Dismiss a notification |
+| `POST` | `/api/notifications/{id}/read` | session | 401, 404, 500 | Mark a notification read |
+| `POST` | `/api/notifications/read-all` | session | 401, 500 | Mark all notifications read |
+| `GET` | `/api/notifications/unread-count` | session | 401, 500 | Get the unread count |
+
+## Feedback (1)
+
+Member feedback.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/feedback` | session | 400, 401, 500 | Submit feedback |
+
+## Analytics (1)
+
+Client analytics ingestion.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/analytics/events` | public | 400, 500 | Record an analytics event |
+
+## Institutional (1)
+
+Institutional inquiries.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
+
+## Admin (15)
+
+Administrator-only operations.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/admin/audit` | session | 401, 403, 500 | Read the admin authn audit trail |
+| `GET` | `/api/admin/content-audit` | session | 401, 403, 500 | Read the content audit ledger |
+| `POST` | `/api/admin/membership-payments/{id}/refund` | session | 400, 401, 403, 404, 409, 500 | Refund a membership payment |
+| `GET` | `/api/admin/tasks` | session | 401, 403, 500 | List admin tasks |
+| `POST` | `/api/admin/tasks` | session | 400, 401, 403, 500 | Create an admin task |
+| `PATCH` | `/api/admin/tasks` | session | 400, 401, 403, 404, 500 | Update an admin task |
+| `DELETE` | `/api/admin/tasks` | session | 400, 401, 403, 404, 500 | Delete an admin task |
+| `POST` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Grant a role to a user |
+| `DELETE` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Revoke a role from a user |
+| `GET` | `/api/metrics` | session | 401, 403, 500 | Read in-process counters and gauges |
+| `GET` | `/api/owner/staff` | session | 401, 403, 500 | List the scoped staff directory |
+| `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 500 | Invite a scoped staff account |
+| `POST` | `/api/owner/staff/{id}/deactivate` | session | 400, 401, 403, 404, 500 | Deactivate a staff account |
+| `POST` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Grant a staff scope |
+| `DELETE` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Revoke a staff scope |
+
+## Verification (6)
+
+Scholar verification applications.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/verification/application` | session | 401, 500 | Read my verification application |
+| `POST` | `/api/verification/application` | session | 400, 401, 409, 500 | Create my verification application |
+| `PATCH` | `/api/verification/application` | session | 400, 401, 404, 409, 500 | Save or submit my verification application |
+| `GET` | `/api/verification/applications` | session | 400, 401, 403, 500 | List verification applications for review |
+| `GET` | `/api/verification/applications/{id}` | session | 401, 403, 404, 500 | Read a verification application for review |
+| `PATCH` | `/api/verification/applications/{id}` | session | 400, 401, 403, 404, 409, 500 | Decide a verification application |
+
+## Sessions (6)
+
+Scheduled research sessions.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/sessions` | session | 401, 500 | List research sessions |
+| `POST` | `/api/sessions` | session | 400, 401, 403, 500 | Schedule a research session |
+| `GET` | `/api/sessions/{id}` | session | 401, 404, 500 | Read a research session |
+| `PATCH` | `/api/sessions/{id}` | session | 400, 401, 403, 404, 500 | Edit a research session |
+| `POST` | `/api/sessions/{id}/cancel` | session | 401, 403, 404, 500 | Cancel a research session |
+| `POST` | `/api/sessions/{id}/rsvp` | session | 400, 401, 404, 500 | Set my RSVP for a session |
+
+## OperationalCalendar (5)
+
+Operational calendar events, actions, and readiness.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/operational-calendar/actions` | session | 401, 403, 500 | List preparation actions for an event |
+| `POST` | `/api/operational-calendar/actions` | session | 400, 401, 403, 404, 500 | Record a preparation action |
+| `GET` | `/api/operational-calendar/events` | session | 401, 403, 500 | List calendar events |
+| `POST` | `/api/operational-calendar/events` | session | 400, 401, 403, 500 | Record a calendar event |
+| `GET` | `/api/operational-calendar/readiness` | session | 401, 403, 500 | Read the readiness view |
+
+## Payments (5)
+
+Membership payments and provider webhooks.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/payments` | session | 400, 401, 403, 500 | Record a revenue entry |
+| `PATCH` | `/api/payments` | session | 400, 401, 403, 404, 500 | Advance a revenue entry's status |
+| `POST` | `/api/payments/checkout` | session | 400, 401, 404, 500 | Start a membership checkout |
+| `GET` | `/api/payments/webhooks/{provider}` | public | 405 | Provider browser-redirect callback |
+| `POST` | `/api/payments/webhooks/{provider}` | public | 400, 409, 500 | Provider payment callback (webhook) |
+
+## Curriculum (2)
+
+Curricula.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/curriculum` | session | 400, 401, 403, 500 | Create a curriculum unit |
+| `PATCH` | `/api/curriculum` | session | 400, 401, 403, 404, 500 | Advance a curriculum unit's status |
+
+## Video (2)
+
+Video records.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/video` | session | 400, 401, 403, 500 | Compose a video production |
+| `PATCH` | `/api/video` | session | 400, 401, 403, 404, 500 | Advance a video production's status |
+
+## Membership (4)
+
+The caller's membership state.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/membership` | session | 401, 500 | Read my membership state |
+| `POST` | `/api/membership/cancel` | session | 401, 500 | Cancel my membership |
+| `DELETE` | `/api/membership/cancel` | session | 401, 500 | Resume my membership |
+| `GET` | `/api/membership/payments` | session | 401, 500 | List my payment history |
+
+## Settings (2)
+
+The caller's account preferences.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/settings` | session | 401, 500 | Read my account preferences |
+| `PATCH` | `/api/settings` | session | 400, 401, 500 | Update my account preferences |
+
+## Platform (2)
+
+Cross-cutting platform endpoints.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/csp-report` | public | — | Collect a CSP violation report |
+| `GET` | `/api/viewer` | public | 500 | Read the viewer cluster |
+
+## Payouts (3)
+
+Scholar withdrawal requests and the administrator payout queue.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/payouts` | session | 401, 500 | List payout requests |
+| `POST` | `/api/payouts` | session | 400, 401, 500 | Open a payout request |
+| `PATCH` | `/api/payouts/{id}` | session | 400, 401, 403, 404, 500 | Decide a payout request |
