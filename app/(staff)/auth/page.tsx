@@ -93,7 +93,6 @@ export default async function AuthPage() {
         annual: t(locale, "account.plan.term.annual"),
       },
       choosePlan: t(locale, "account.plan.reassure.cta"),
-      continueFree: t(locale, "account.plan.continueFree"),
     },
     unverified: {
       title: t(locale, "identity.credential.unverified.title"),

@@ -176,4 +176,47 @@ describe("AuthPage", () => {
     expect(primaries.length).toBe(1);
     expect(primaries[0].className).not.toContain("bg-gradient-to-br");
   });
+
+  it("hands a plan-carrying signup to the funnel's checkout step, not the plan hub", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("/api/auth/session")) throw new Error("No active session");
+      if (url.includes("/api/auth/register")) return new Response("{}", { status: 201 });
+      if (url.includes("/api/auth/verify-email")) {
+        return new Response(JSON.stringify({ sent: true }), { status: 200 });
+      }
+
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderServer(AuthPage());
+
+    // Sign up → plan grid (Next pre-selects the recommended plan) → account step.
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    fireEvent.change(screen.getByLabelText(/^Email address$/i), {
+      target: { value: "new.member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Display name$/i), {
+      target: { value: "New Member" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: "Str0ng-Passw0rd!" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign Up" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalled();
+    });
+
+    const destination = decodeURIComponent(String(router.replace.mock.calls.at(-1)?.[0] ?? ""));
+    expect(destination).toContain("/auth/verify?");
+    expect(destination).toContain("/account/plan?plan=");
+    expect(destination).toContain("step=payment");
+  });
 });

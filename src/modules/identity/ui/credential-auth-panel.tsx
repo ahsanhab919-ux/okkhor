@@ -214,7 +214,6 @@ export type CredentialAuthPanelLabels = {
     termAria: string;
     termNames: Record<BillingTerm, string>;
     choosePlan: string;
-    continueFree: string;
   };
   /**
    * The branch a returning member meets when their password is right but their address is still
@@ -603,7 +602,7 @@ export function CredentialAuthPanel({
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
       const destination = selectedPlan
-        ? `${planPath}?${new URLSearchParams({ plan: selectedPlan.code, next: nextPath })}`
+        ? `${planPath}?${new URLSearchParams({ plan: selectedPlan.code, next: nextPath, step: "payment" })}`
         : nextPath;
       // Account creation has succeeded even if delivery fails. The verification screen can retry.
       const delivery = await requestEmailVerification().catch(() => undefined);
@@ -1224,13 +1223,6 @@ export function CredentialAuthPanel({
                   {labels.signup.changePlan}
                 </button>
               </div>
-              <button
-                className="text-xs font-semibold text-on-surface-variant underline hover:text-primary"
-                onClick={() => setSelectedPlanCode("")}
-                type="button"
-              >
-                {labels.signup.continueFree}
-              </button>
             </div>
           ) : (
             <button

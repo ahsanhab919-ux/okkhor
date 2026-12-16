@@ -74,7 +74,6 @@ const labels: CredentialAuthPanelLabels = {
     termAria: "Billing term",
     termNames: { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" },
     choosePlan: "Choose a paid plan",
-    continueFree: "Continue for free",
   },
   unverified: {
     title: "Confirm your email to continue",
