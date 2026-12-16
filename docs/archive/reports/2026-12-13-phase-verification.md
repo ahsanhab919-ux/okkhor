@@ -150,7 +150,7 @@ period in which it was unusable in a browser.
 A smoke test that only exercises an exempt path gives false assurance. It should additionally assert
 a real, representative page and API route.
 
-## 5. Finding 3 (P2, repository) — the e2e suite has no local target
+## 5. Finding 3 (P2, repository) — the e2e suite has no local target (closed 2026-12-17)
 
 `playwright.config.ts` sets `BASE_URL = process.env.OKKHOR_BASE_URL ?? "https://qa.okkhor.io"` and
 declares no `webServer`. The public suite therefore always tests the hosted environment and can never
@@ -158,6 +158,13 @@ validate a local build without an externally started server.
 
 A prior green e2e run is consistent with `OKKHOR_BASE_URL` having pointed at a local server at the
 time, not with QA having been reachable through a browser.
+
+**Closed (2026-12-17).** `playwright.config.ts` now declares a `webServer` that Playwright starts
+**only** when `OKKHOR_BASE_URL` targets a local origin (`localhost` / `127.0.0.1` / `::1`); a hosted
+target — CI's post-deploy smoke run, or the QA default when the variable is unset — still starts
+nothing, so the deployed-environment behavior is unchanged. The local server defaults to `npm run dev`
+(the playbook's own server, no build required) and can be pointed at the built standalone with
+`PLAYWRIGHT_WEBSERVER_COMMAND="npm run start"`. See §9 for the live evidence.
 
 ## 6. Known audit findings — current state
 
@@ -364,7 +371,17 @@ Findings closed since the 2026-12-13 report:
 | F-8 | Member logout left the cookies set when the server-side revoke failed | Closed — `app/api/auth/logout` clears the member cookie class in a `finally`, matching the owner route; the retry test now asserts the cookies are cleared even on the 500 |
 | D7 (`content.listItems`) | The review-queue read stayed unbounded | Closed — the new `listItemsByStatus` filters `status` **in SQL** ahead of a 200-row cap, so a filtered view still surfaces an older submission; `listItems` stays whole for the authoring and search reads, and the Postgres list-cap regression test now covers the bounded queue read |
 
-F-5 / F-7 landed in `cacaa1a4`; the F-8 / D7 group landed alongside this amendment.
+F-5 / F-7 landed in `cacaa1a4`; the F-8 / D7 group landed in `90fb260e`.
+
+**Finding 3 (the verification report's own) — closed.** `playwright.config.ts` now starts a local
+server itself when `OKKHOR_BASE_URL` targets a local origin, and starts nothing for a hosted target
+(see §5). Verified live against the working tree:
+
+- hosted target → `webServer` is `undefined` (no server started);
+- local target → `webServer` is `{ command: "npm run dev", url, PORT-derived env, … }`;
+- `OKKHOR_BASE_URL=http://localhost:3100 npx playwright test tests/e2e/o-1-landing.spec.ts --workers=1`
+  → Playwright started `npm run dev` on 3100 by itself, the spec passed (`1 passed (22.7s)`), and the
+  server was torn down after the run.
 
 Deliberately left as-is:
 
@@ -376,9 +393,6 @@ Deliberately left as-is:
 
 Still open:
 
-- **Finding 3** — `playwright.config.ts` declares no `webServer`, so the public e2e suite still cannot
-  validate a local build without an externally started server (a build via `npm run build` first, per
-  `scripts/start-standalone.mjs`).
 - **Finding 1** — the QA `EDGE_UNTRUSTED` 403 remains an environment fix: a `qa.okkhor.io` Caddy site
   block with `header_up X-Real-IP {http.request.client_ip}` on the QA VPS. It is not authorable from
   this repository.
@@ -386,4 +400,5 @@ Still open:
 Gate (this amendment): `npm run typecheck` / `npm run lint` green; `tests/integration/auth-routes.test.ts`,
 `tests/unit/content-authoring.test.ts`, `tests/unit/content-scope-and-trash.test.ts` →
 65 tests passed; `tests/postgres/postgres-repositories.test.ts` → 7 tests passed against the live local
-Postgres.
+Postgres; the Finding 3 e2e check (`tests/e2e/o-1-landing.spec.ts` against a local target) → 1 passed,
+with the dev server started and torn down by Playwright itself.
