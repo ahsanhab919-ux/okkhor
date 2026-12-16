@@ -7,10 +7,15 @@ import { POST as moderateThreadRoute } from "@/app/api/community/moderation/thre
 import { POST as createReplyRoute } from "@/app/api/community/threads/[id]/replies/route";
 import { POST as createThreadRoute } from "@/app/api/community/threads/route";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 
 const THREADS_URL = "http://localhost/api/community/threads";
 const REPORTS_URL = "http://localhost/api/community/reports";
@@ -59,6 +64,33 @@ async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string, scopes: string[] = ["moderation"]) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Community Moderator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  for (const scope of scopes) {
+    await getStaffScopeRepository().grantScope({
+      userId: grant.user.id,
+      scope: scope as never,
+      grantedBy: grant.user.id,
+    });
+  }
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 async function createThreadFor(token: string, title = "A thread") {
   const response = await createThreadRoute(jsonRequest("POST", { title, body: "Body" }, token, THREADS_URL));
 
@@ -77,6 +109,7 @@ async function createReplyFor(token: string, threadId: string) {
 describe("community report routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetCommunityStoreForTesting();
   });
 
@@ -90,7 +123,7 @@ describe("community report routes", () => {
   });
 
   it("takes a member report through the queue and closes it", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Reported thread");
 
@@ -132,7 +165,7 @@ describe("community report routes", () => {
   });
 
   it("rejects a second decision on an already-closed report", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Reported thread");
 
@@ -181,7 +214,7 @@ describe("community report routes", () => {
   });
 
   it("returns 404 when the reported target is unknown or hidden", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
 
     const unknown = await reportsRoute(
@@ -224,7 +257,7 @@ describe("community report routes", () => {
   });
 
   it("rejects an unknown triage action with 400 and an unknown report id with 404", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
     const created = await reportsRoute(
@@ -250,7 +283,7 @@ describe("community report routes", () => {
   });
 
   it("queues a reply report with both the thread and the reply", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
     const replyId = await createReplyFor(member.token, threadId);

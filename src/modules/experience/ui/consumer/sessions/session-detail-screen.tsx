@@ -6,6 +6,8 @@ import { useState, type ReactNode } from "react";
 
 import type { RsvpStatus } from "@/src/modules/sessions/domain/session-types";
 
+import { HeroFrame, SecondaryAction } from "../primitives";
+
 /** The session the detail screen renders, already reduced to plain data by the page. */
 export type SessionDetailView = {
   id: string;
@@ -180,23 +182,12 @@ export function SessionDetailScreen({
 
   return (
     <div className="space-y-6">
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wide">
-            {cancelled ? labels.statusCancelled : labels.statusScheduled}
-          </span>
-          <span className="text-[11px] text-on-surface-variant">
-            {labels.scheduledAt.replace("{date}", session.scheduledAt.slice(0, 10))}
-          </span>
-        </div>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-3">
-          {session.title}
-        </h1>
-        <Link className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline mt-3" href="/sessions">
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          {labels.back}
-        </Link>
-      </section>
+      <HeroFrame
+        eyebrow={cancelled ? labels.statusCancelled : labels.statusScheduled}
+        lead={labels.scheduledAt.replace("{date}", session.scheduledAt.slice(0, 10))}
+        title={session.title}
+        actions={<SecondaryAction href="/sessions">{labels.back}</SecondaryAction>}
+      />
 
       <article className="p-5 sm:p-6 rounded-2xl bg-surface-container border border-outline-variant/20 space-y-4">
         <p className="text-sm text-on-surface-variant leading-relaxed">
@@ -235,13 +226,10 @@ export function SessionDetailScreen({
           role="status"
         >
           <span>{labels.signInToRsvp}</span>
-          <Link
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold"
-            href={`/auth?next=${encodeURIComponent(`/sessions/${session.id}`)}`}
-          >
+          <SecondaryAction href={`/auth?next=${encodeURIComponent(`/sessions/${session.id}`)}`}>
             <span className="material-symbols-outlined text-base">login</span>
             {labels.signInToRsvpCta}
-          </Link>
+          </SecondaryAction>
         </div>
       )}
     </div>

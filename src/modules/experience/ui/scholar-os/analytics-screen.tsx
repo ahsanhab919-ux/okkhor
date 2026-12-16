@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { downloadAnalyticsReportCsv } from "./analytics-report";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
@@ -203,53 +204,49 @@ export function ScholarOsAnalyticsScreen({
   return (
     <>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <>
+            <div className="inline-flex p-1 rounded-xl bg-surface-container border border-outline-variant/20">
+              {RANGE_ORDER.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRange(key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    range === key
+                      ? "bg-primary text-on-primary-container"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {labels.rangeLabels[key]}
+                </button>
+              ))}
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex p-1 rounded-xl bg-surface-container border border-outline-variant/20">
-            {RANGE_ORDER.map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setRange(key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  range === key
-                    ? "bg-primary text-on-primary-container"
-                    : "text-on-surface-variant hover:text-on-surface"
-                }`}
-              >
-                {labels.rangeLabels[key]}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              downloadAnalyticsReportCsv({
-                rangeLabel,
-                kpis: kpiCards.map((kpi) => ({ label: kpi.label, value: kpi.value, delta: "" })),
-                series: seriesPoints,
-                cohorts: cohortRows,
-              });
-              showToast(labels.exportedToastTemplate.replace("{range}", rangeLabel), "success");
-            }}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">download</span>
-            <span>{labels.exportReport}</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => {
+                downloadAnalyticsReportCsv({
+                  rangeLabel,
+                  kpis: kpiCards.map((kpi) => ({ label: kpi.label, value: kpi.value, delta: "" })),
+                  series: seriesPoints,
+                  cohorts: cohortRows,
+                });
+                showToast(labels.exportedToastTemplate.replace("{range}", rangeLabel), "success");
+              }}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">download</span>
+              <span>{labels.exportReport}</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Creator-scope disclaimer: every metric is scoped to the scholar's own channel */}
       <div className="mb-6 px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/20 flex items-center justify-between gap-2 text-xs text-on-surface-variant">

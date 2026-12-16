@@ -1,4 +1,9 @@
-import type { CurriculumRepository, CurriculumStore } from "@/src/modules/curriculum/domain/curriculum-types";
+import type {
+  CurriculumRepository,
+  CurriculumStatus,
+  CurriculumStatusCount,
+  CurriculumStore,
+} from "@/src/modules/curriculum/domain/curriculum-types";
 
 declare global {
   var __okkhorCurriculumStore: CurriculumStore | undefined;
@@ -20,6 +25,15 @@ function createMemoryCurriculumRepository(): CurriculumRepository {
     },
     async listUnits() {
       return [...getCurriculumStore().units];
+    },
+    async countUnitsByStatus() {
+      const counts = new Map<CurriculumStatus, number>();
+
+      for (const unit of getCurriculumStore().units) {
+        counts.set(unit.status, (counts.get(unit.status) ?? 0) + 1);
+      }
+
+      return Array.from(counts, ([status, count]): CurriculumStatusCount => ({ status, count }));
     },
     async updateUnitStatus(id, status, updatedAt) {
       const unit = getCurriculumStore().units.find((entry) => entry.id === id);

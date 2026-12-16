@@ -240,7 +240,8 @@ app/
   carries the applicant id and the decision time.
 - **No client island, no nav change, no middleware change.** The inbox list (`notification-list.tsx`)
   is type-agnostic and renders the new notifications unchanged; `/notifications` and its routes are
-  untouched. `/scholar-verify` is already a protected matcher and is only the notification's `href`.
+  untouched. `/scholar-verify` is the notification's `href` — a view-open destination the signed-in
+  applicant can reach, while submitting an application still requires a session at the API edge.
 - **The destination resolver is reused.** The helper calls identity's existing
   `getNotificationDestinationById` and passes the resolved `NotificationDestination` as delivery-only
   data, exactly as the shipped producers do.

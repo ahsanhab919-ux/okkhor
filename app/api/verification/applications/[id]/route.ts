@@ -39,7 +39,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // so if the grant fails after the decision commits a replayed PATCH re-drives it rather than
     // being rejected as an already-decided application.
     if (application.status === "approved") {
-      await grantUserRole({ id: actor.id, roles: actor.roles }, application.applicantId, "scholar");
+      await grantUserRole(
+        { id: actor.id, roles: actor.roles, claims: actor.claims },
+        application.applicantId,
+        "scholar",
+      );
     }
 
     // Composition root: the decision has committed, so best-effort notify the applicant.

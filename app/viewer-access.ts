@@ -9,7 +9,7 @@ import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE } from "@/src/modules/identity
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 import { hasActiveAccess } from "@/src/modules/membership/application/access-service";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
-import { canPlayOnDevice } from "@/src/modules/membership/domain/membership-tiers";
+import { canPlayOnDevice, resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
 
 /** Does the member's tier permit the device behind `rawDeviceToken`? Unknown → allowed (D4). */
 async function resolveDeviceAllowed(userId: string, rawDeviceToken?: string): Promise<boolean> {
@@ -30,9 +30,10 @@ async function resolveDeviceAllowed(userId: string, rawDeviceToken?: string): Pr
 
 /**
  * The viewer's access facts plus the resolved account id, when signed in. `userId` is what lets the
- * HLS broker bind a members-only playlist to the member's admitted playback stream (`§4.5-2`).
+ * HLS broker bind a members-only playlist to the member's admitted playback stream (`§4.5-2`);
+ * `maxVideoHeight` is the tier's video-quality ceiling (`M7`), present only for an active member.
  */
-export type ResolvedViewerAccess = ViewerAccess & { userId?: string };
+export type ResolvedViewerAccess = ViewerAccess & { userId?: string; maxVideoHeight?: number };
 
 /**
  * Composition-root helper: resolves the viewer's membership facts for read paths that do not
@@ -53,10 +54,16 @@ export async function resolveViewerAccess(request: NextRequest): Promise<Resolve
 
   try {
     const session = await getSessionFromAccessToken(accessToken);
+    const active = await hasActiveAccess(session.user.id);
 
     return {
       userId: session.user.id,
-      hasActiveAccess: await hasActiveAccess(session.user.id),
+      hasActiveAccess: active,
+      // The tier's quality ceiling (`M7`): resolved only for an active member, so a lapsed or
+      // signed-out viewer carries no plan cap (their members-only titles are denied anyway).
+      maxVideoHeight: active
+        ? resolveTierPolicy((await getMembershipState(session.user.id)).tier).maxVideoHeight
+        : undefined,
       deviceAllowed: await resolveDeviceAllowed(
         session.user.id,
         request.cookies.get(DEVICE_TOKEN_COOKIE)?.value,

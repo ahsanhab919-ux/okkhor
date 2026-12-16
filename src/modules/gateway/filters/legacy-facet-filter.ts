@@ -14,11 +14,14 @@ const FACET_SEGMENTS: Record<string, { prefix: string; param: string }[]> = {
 
 /**
  * Legacy IA path consolidations (`cacheable-public-surface.md` §4.1: *"the edge canonicalizes"*).
- * `/content` was a second public catalogue; IA consolidation (A9) made `/archive` the one canonical
- * surface. The old query is forwarded, so a bookmarked faceted link still lands on the right view.
+ * `/content` and `/episodes` were both second public catalogues; IA consolidation (A9) made
+ * `/archive` the one canonical surface. The old query is forwarded, so a bookmarked faceted link
+ * still lands on the right view. Only the two index paths are mapped: `/episodes/{id}` resolves an
+ * episode id, so its deep-link shim stays in the app (`app/(site)/[locale]/episodes/[id]/page.tsx`).
  */
 const LEGACY_PATH_TARGETS: Record<string, string> = {
   "/content": "/archive",
+  "/episodes": "/archive",
 };
 
 function stripLocale(pathname: string): string {

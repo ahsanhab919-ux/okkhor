@@ -82,7 +82,9 @@ Acceptance criteria:
 
 **Explicitly out of scope (deferred):**
 
-- editing a profile (display name, avatar, bio, locale) — this slice is read-only
+- editing a profile (display name, avatar, bio, locale) — this slice is read-only. The avatar is a
+  **generated** mark derived from the member's `id` (`identity/ui/member-avatar.ts`), not an upload:
+  no avatar field, no `ADR-003`/R2, no migration.
 - following, followers, or a member directory / roster
 - a reputation score, badges beyond the existing roles, or contribution counts beyond the library
 - showing *another* member's saved library or any private state

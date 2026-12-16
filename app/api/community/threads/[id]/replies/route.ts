@@ -4,6 +4,7 @@ import { communityErrorResponse, communityJson } from "@/src/modules/community/a
 import { createReply } from "@/src/modules/community/application/community-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
 
 import { resolveCommunityActor } from "../../../community-actor";
 import { notifyNewReply } from "../../../notify-producers";
@@ -13,6 +14,7 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const actor = await resolveCommunityActor(request);
+    await enforceApiRateLimit("write", actor.id);
     const { id } = await context.params;
     const body = await request.json();
     const reply = await createReply(actor, id, body);

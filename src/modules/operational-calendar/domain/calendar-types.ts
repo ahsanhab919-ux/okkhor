@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * How a calendar event repeats (`operational-calendar.md` §3). A known regional demand event is
@@ -66,13 +66,13 @@ export type CalendarEvent = {
 };
 
 /**
- * The acting administrator, passed into calendar use cases as plain data. The module treats it as
- * an opaque actor; the app layer resolves it from the identity module. The `admin` rule itself is
- * enforced by the calendar service (`operational-calendar.md` §7).
+ * The acting user, passed into calendar use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type OperationalCalendarActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The create-event payload as received; `id` is stamped by the service, never supplied. */
@@ -118,6 +118,11 @@ export type CalendarRepository = {
   createEvent(event: CalendarEvent): Promise<CalendarEvent>;
   /** Lists every event, ordered by `windowStart` ascending. */
   listEvents(): Promise<CalendarEvent[]>;
+  /**
+   * How many events exist — a `COUNT(*)`. The console's readiness tally comes from this rather than
+   * the (bounded) list length, so a limit can no longer understate the figure (audit D7).
+   */
+  countEvents(): Promise<number>;
   /** Finds one event by id, or `undefined` when no such event exists. */
   findEventById(id: string): Promise<CalendarEvent | undefined>;
   /** Persists a preparation action. Returns the stored record. */

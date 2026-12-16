@@ -8,6 +8,7 @@ import {
 } from "@/src/modules/community/application/community-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
 
 import { resolveCommunityActor } from "../community-actor";
 
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveCommunityActor(request);
+    await enforceApiRateLimit("write", actor.id);
     const body = await request.json();
     const thread = await createThread(actor, body);
 

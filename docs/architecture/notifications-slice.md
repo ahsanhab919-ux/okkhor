@@ -162,14 +162,16 @@ New module types in `src/modules/notifications/domain/notification-types.ts`:
 | `NotificationType` | `"content_hidden" \| "report_resolved" \| "report_dismissed" \| "reply_posted" \| "content_approved" \| "content_changes_requested" \| "verification_approved" \| "verification_rejected" \| "session_confirmed" \| "session_updated" \| "session_cancelled" \| "announcement"` — the slice's own three values plus those added by later slices ([reply-notifications-slice.md](reply-notifications-slice.md), [verification-notifications-slice.md](verification-notifications-slice.md), [journal-club-sessions-slice.md](journal-club-sessions-slice.md), [content-review-slice.md](content-review-slice.md), and [broadcast-center-slice.md](broadcast-center-slice.md), which adds the administrator-to-segment `announcement` type) |
 | `Notification` | `{ id; recipientId; type; title; body; href; dedupeKey; readAt?; createdAt }` |
 | `CreateNotificationInput` | `{ recipientId; type; title; body; href; dedupeKey; destination?: NotificationDestination }` — `destination` is used for outbound delivery only and is **not** persisted |
-| `ListNotificationsOptions` | `{ limit?: number }` |
+| `NotificationCursor` | `{ createdAt; id }` — the keyset position of the last row a page returned; the next page resumes strictly after it so a tie on `createdAt` never skips or repeats a row (§6.1) |
+| `ListNotificationsOptions` | `{ limit: number; cursor?: NotificationCursor; category?: NotificationCategory; unread?: boolean }` — `category`/`unread` narrow the page **server-side** (§6.1) |
 
 Repository additions (`NotificationRepository`):
 
 | Method | Contract |
 | --- | --- |
 | `createNotification(notification)` | Insert unless a notification already exists for `(recipientId, dedupeKey)`; return `{ notification, created }` — the stored row (new or pre-existing) and whether this call created it (idempotent, mirroring the community slice's `createReport`) |
-| `listNotifications(recipientId, options)` | The member's notifications, `createdAt` descending then `id` descending, truncated to `limit` |
+| `listNotifications(recipientId, options)` | The member's notifications, `createdAt` descending then `id` descending, narrowed by the optional `cursor`/`category`/`unread` and truncated to `limit` (owner-scoped on `recipientId`) |
+| `deleteNotification(id)` | Hard-delete the notification by id (per-item dismiss); returns whether a row was removed |
 | `getNotificationById(id)` | A single notification, or `undefined` |
 | `markNotificationRead(id, readAt)` | Persist `readAt` for an existing notification id (no-op if already read) |
 | `markAllNotificationsRead(recipientId, readAt)` | Persist `readAt` for every unread notification of the recipient; return the count updated |
@@ -202,7 +204,7 @@ Notes:
 ## 6. API Contracts
 
 Endpoints follow [api-contracts.md](api-contracts.md) conventions (Node runtime, JSON, the standard
-error envelope). All three notifications endpoints require **only an authenticated session** and are
+error envelope). All four notifications endpoints require **only an authenticated session** and are
 **owner-scoped** to that session's member. The two producers change the **behaviour** of existing admin
 endpoints without changing their request or response shapes.
 
@@ -211,12 +213,23 @@ endpoints without changing their request or response shapes.
 | `GET` | `/api/notifications` | The caller's inbox, newest first | session |
 | `POST` | `/api/notifications/[id]/read` | Mark one of the caller's notifications read | session |
 | `POST` | `/api/notifications/read-all` | Mark all the caller's notifications read | session |
+| `DELETE` | `/api/notifications/[id]` | Dismiss (hard-delete) one of the caller's notifications | session |
 
 ### 6.1 `GET /api/notifications`
 
-- **Query:** `limit` (default `20`, clamped to `[1, 50]` — the same clamp as the other lists).
-- **Success** `200`: `{ "notifications": [ { "…Notification…" } ] }` — the caller's notifications,
-  newest first.
+- **Query:**
+  - `limit` (default `20`, clamped to `[1, 50]` — the same clamp as the other lists).
+  - `beforeCreatedAt` + `beforeId` — the keyset cursor: the `(createdAt, id)` of the last row of the
+    previous page. The next page resumes **strictly after** it (newest first, tie-broken on `id`, so
+    "Load more" never skips or repeats a row); a missing or unparseable edge means "no cursor".
+  - `category` — one of the six `NotificationCategory` values (`security`, `membership`, `content`,
+    `community`, `sessions`, `announcement`); an unrecognized value is dropped (no filter).
+  - `unread` — `true`/`1` narrows the page to unread rows; absent or `false` returns every row.
+  - `locale` — the locale the resolved `items` are rendered in; defaults to the active locale.
+- **Success** `200`: `{ "notifications": [ { "…Notification…" } ], "items": [ { "…ConsumerInboxItem…" } ],
+  "nextCursor": { "createdAt": "…", "id": "…" } | null }` — the caller's notifications (newest first,
+  narrowed by the query above), the same rows resolved to client-safe `items` in `locale` for the
+  consumer inbox island (`ADR-002`), and `nextCursor` (`null` unless the page was full).
 - **Errors:** `AUTH_UNAUTHORIZED` (401), `NOTIFICATION_UNKNOWN` (500).
 
 ### 6.2 `POST /api/notifications/[id]/read`
@@ -245,7 +258,16 @@ endpoints without changing their request or response shapes.
   `resolve`/`dismiss` action the route additionally notifies the report's reporter. The response is
   **unchanged**.
 
-### 6.5 Error codes
+### 6.5 `DELETE /api/notifications/[id]`
+
+- **Request:** no body.
+- **Success** `200`: `{ "removed": true }` — the notification was hard-deleted (per-item dismiss; no
+  migration — the row is removed outright, so the inbox and its unread count shrink by one).
+- **Errors:** `AUTH_UNAUTHORIZED` (401), `NOTIFICATION_NOT_FOUND` (404) — an unknown id **or** a
+  notification that belongs to another member, so the path is not an existence oracle,
+  `NOTIFICATION_UNKNOWN` (500).
+
+### 6.6 Error codes
 
 New code, whose executable source of truth is
 `src/modules/notifications/domain/notification-errors.ts`:
@@ -309,7 +331,8 @@ src/modules/experience/
   ui.tsx                                       (change: + the "bell" icon)
 app/
   api/notifications/notification-actor.ts      (new: composition-root actor helper)
-  api/notifications/route.ts                   (new: GET — the inbox)
+  api/notifications/route.ts                   (new: GET — the inbox, keyset-paged + filtered)
+  api/notifications/[id]/route.ts              (new: DELETE — dismiss one)
   api/notifications/[id]/read/route.ts         (new: POST — mark one read)
   api/notifications/read-all/route.ts          (new: POST — mark all read)
   api/community/notify-moderation.ts           (new: composition-root helper — the producer wiring)
@@ -385,14 +408,18 @@ New migration `migrations/20261128200000_create_notifications.cjs` (kebab-case c
 - **Idempotent insert:** `insert … on conflict (recipient_id, dedupe_key) do nothing returning *`, then
   select the row for `(recipient_id, dedupe_key)` when the insert returned none — so the caller always
   gets the stored notification and learns whether it was newly created.
-- **Inbox:** `select … from notifications where recipient_id = $1 order by created_at desc, id desc
-  limit $2`.
+- **Inbox:** `select … from notifications where recipient_id = $1 [and category = $n] [and read_at is
+  null] [and (created_at, id) < ($n, $m)] order by created_at desc, id desc limit $n` — the keyset
+  cursor and the `category`/`unread` filters narrow the same scan, so one index serves every page.
+- **Dismiss one:** `delete from notifications where id = $1` (hard delete; the service settles
+  ownership before it runs).
 - **Mark one:** `update notifications set read_at = $1 where id = $2 and read_at is null`.
 - **Mark all:** `update notifications set read_at = $1 where recipient_id = $2 and read_at is null`.
 
-The in-memory path mirrors all four: `notifications: Map<string, Notification>` keyed by id, an
+The in-memory path mirrors each query: `notifications: Map<string, Notification>` keyed by id, an
 idempotent `createNotification` that scans for `(recipientId, dedupeKey)` before inserting, and
-`listNotifications`/`markNotificationRead`/`markAllNotificationsRead`.
+`listNotifications` (cursor + `category`/`unread`) / `deleteNotification` / `markNotificationRead` /
+`markAllNotificationsRead`.
 
 ### 9.2 Delivery semantics
 
@@ -445,13 +472,15 @@ Uses only `ADR-004` (PostgreSQL — one new table) and the already-built `platfo
   notification id raises `NOTIFICATION_NOT_FOUND`.
 - **Unit (memory store):** the idempotent `createNotification`, the recipient filter + ordering of
   `listNotifications`, and both read-marking methods.
-- **Integration (routes):** `401` unauthenticated on all three; the member happy path
+- **Integration (routes):** `401` unauthenticated on every endpoint; the member happy path
   (hide a member's reply as an admin → the author's `GET /api/notifications` shows the
   `content_hidden` item → the reporter's own inbox shows the report outcome after triage → mark one
   read → mark all read → `updated` counts); `404` for another member's notification id; `200` with the
-  same item on a duplicate read; the `log`-channel test double records the delivered message
-  (`getLastNotificationMessageForTesting`); the migration `up`/`down` against PostgreSQL, including the
-  unique key rejecting a duplicate insert.
+  same item on a duplicate read; `GET` paginates by the keyset cursor (`beforeCreatedAt`/`beforeId`,
+  strictly older, tie-broken on id) and narrows by `category`/`unread`; `DELETE` removes only the
+  caller's row and `404`s a foreign or unknown id; the `log`-channel test double records the delivered
+  message (`getLastNotificationMessageForTesting`); the migration `up`/`down` against PostgreSQL,
+  including the unique key rejecting a duplicate insert.
 - **Integration (producers):** a `hide` on a thread and on a reply each create one notification for the
   author; a `restore`/`unlock` creates none; a `resolve` and a `dismiss` each create one for the
   reporter; a repeated hide creates none; a moderation response is unchanged (and still succeeds) when
@@ -629,14 +658,22 @@ vacuum/analyze; the **in-process** recurring runner (`app/scheduler/scheduled-jo
 `membership_expiring:<user>:<accessEndsAt>` makes it **idempotent**, so the daily sweep never
 re-notifies for the same expiry.
 
-### 16.6 Inbox filters and refresh-on-focus
+### 16.6 Inbox filters, "Load more", and per-item dismiss
 
 The `okhor-new` Notification Center at `/inbox`
 (`src/modules/experience/ui/consumer/notification-center-screen.tsx`) renders a segmented
 **All / Unread** control and six **category chips** (Security, Membership, Content, Community,
-Sessions, Announcements). Filtering is client-side over the server-resolved items; clicking the active
-category chip clears the category filter, and an empty filter shows the "Nothing in this filter yet."
-copy. A `focus` listener calls `router.refresh()` so returning to the tab re-syncs the feed.
+Sessions, Announcements). The segmented control and the chips are **server-driven**: each selection
+re-`fetch`es `GET /api/notifications` with the `unread`/`category` (and the `locale`) query, so the
+server does the filtering and the island renders the page it returns — there is no client-side
+filtering of a preloaded list. Clicking the active category chip clears the category filter, and an
+empty filter shows the "Nothing in this filter yet." copy. When the SSR page's first page is full it
+hands the island a non-null `nextCursor`, so a **"Load more"** control fetches the next page with
+`beforeCreatedAt`/`beforeId`, appends it newest-first, and hides once the server returns `null`. Each
+row also carries a **dismiss** control that optimistically removes the row and `DELETE`s
+`/api/notifications/[id]` (hard delete), restoring the row if the request fails. The pre-existing
+"Mark all as read" and the row click (mark read, then follow the stored `href`) are unchanged. A
+`focus` listener calls `router.refresh()` so returning to the tab re-syncs the feed.
 
 ### 16.7 Configuration added by WP3
 

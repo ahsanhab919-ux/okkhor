@@ -1,4 +1,9 @@
-import { filterHlsVariants, rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
+import {
+  filterHlsVariants,
+  inferRenditionHeight,
+  parseHlsVariantHeights,
+  rewriteHlsPlaylist,
+} from "@/src/modules/media/application/hls-playlist";
 
 const sign = async (key: string) => `https://cdn.test/${key}?sig=abc`;
 
@@ -114,5 +119,46 @@ describe("filterHlsVariants", () => {
     const playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\n1080p/index.m3u8\n";
 
     expect(filterHlsVariants(playlist, 720).removed).toEqual([]);
+  });
+});
+
+describe("parseHlsVariantHeights", () => {
+  it("maps each variant token to its declared resolution height", () => {
+    const heights = parseHlsVariantHeights(MASTER_FULL);
+
+    expect(heights.get("360p")).toBe(360);
+    expect(heights.get("720p")).toBe(720);
+    expect(heights.get("1080p")).toBe(1080);
+  });
+
+  it("maps numeric variant tokens as the master broker rewrites them", () => {
+    const playlist = [
+      "#EXTM3U",
+      "#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=426x240",
+      "0/index.m3u8",
+      "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080",
+      "1/index.m3u8",
+      "",
+    ].join("\n");
+
+    expect(parseHlsVariantHeights(playlist).get("1")).toBe(1080);
+  });
+
+  it("omits a variant whose resolution cannot be read", () => {
+    const playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\n1080p/index.m3u8\n";
+
+    expect(parseHlsVariantHeights(playlist).size).toBe(0);
+  });
+});
+
+describe("inferRenditionHeight", () => {
+  it("reads the height a rendition token names, case-insensitively", () => {
+    expect(inferRenditionHeight("1080p")).toBe(1080);
+    expect(inferRenditionHeight("720P")).toBe(720);
+  });
+
+  it("returns undefined for a token that names no height", () => {
+    expect(inferRenditionHeight("0")).toBeUndefined();
+    expect(inferRenditionHeight("audio")).toBeUndefined();
   });
 });

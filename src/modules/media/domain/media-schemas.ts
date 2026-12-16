@@ -13,11 +13,22 @@ const tagsSchema = z
  * The declared metadata for one file. The application never sees the bytes; it stores this
  * metadata and issues a presigned upload. `sizeBytes` is the client's declared size, reconciled
  * against the stored object at verification time.
+ *
+ * `sizeBytes` carries a structural ceiling — a terabyte, far above any real upload — so an absurd
+ * declaration (a stray extra digit, a hostile payload) is rejected at the boundary. The *real*
+ * per-file ceiling is the ingestion policy, which the service enforces separately and can be tuned
+ * below this bound.
  */
+const MAX_DECLARED_FILE_BYTES = 1_099_511_627_776;
+
 const mediaFileSchema = z.object({
   filename: z.string().trim().min(1, "A file name is required.").max(255, "The file name is too long."),
   contentType: z.string().trim().min(1, "A content type is required.").max(255, "The content type is too long."),
-  sizeBytes: z.number().int().positive("The file size must be positive."),
+  sizeBytes: z
+    .number()
+    .int()
+    .positive("The file size must be positive.")
+    .max(MAX_DECLARED_FILE_BYTES, "The declared file size is implausibly large."),
 });
 
 /**

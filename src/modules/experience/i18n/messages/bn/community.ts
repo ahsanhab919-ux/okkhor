@@ -54,6 +54,7 @@ export const communityMessagesBn: Record<CommunityKey, string> = {
 
   "community.vote.upvote": "আপ-ভোট",
   "community.vote.downvote": "ডাউন-ভোট",
+  "community.vote.signIn": "ভোট দিতে সাইন ইন করুন",
   "community.vote.error": "আপনার ভোট নথিভুক্ত করা যায়নি।",
 
   "community.thread.started": "{date} তারিখে শুরু",
@@ -67,10 +68,16 @@ export const communityMessagesBn: Record<CommunityKey, string> = {
   "community.reply.label": "উত্তর",
   "community.reply.posting": "পোস্ট হচ্ছে...",
   "community.reply.post": "উত্তর পোস্ট করুন",
+  "community.reply.signIn": "উত্তর দিতে সাইন ইন করুন",
   "community.reply.error": "উত্তর পোস্ট করা যায়নি।",
 
   "community.new.title": "নতুন আলোচনা শুরু করুন",
   "community.new.lead": "অক্ষরে আপনার অন্তর্দৃষ্টি যোগ করুন।",
+
+  "community.gate.newThread.eyebrow": "শুধু সদস্যদের জন্য",
+  "community.gate.newThread.title": "থ্রেড শুরু করতে সাইন ইন করুন",
+  "community.gate.newThread.lead":
+    "নতুন আলোচনা শুরু করে অক্ষর সম্প্রদায়ের সঙ্গে ভাগ করে নিতে সাইন ইন করুন।",
 
   "community.form.title": "শিরোনাম",
   "community.form.titlePlaceholder": "যেমন: ব্রোঞ্জ যুগের পতন নিয়ে নতুন ভাবনা...",

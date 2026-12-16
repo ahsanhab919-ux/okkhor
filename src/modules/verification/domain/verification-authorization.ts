@@ -1,8 +1,7 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-const REVIEW_ROLES: readonly UserRole[] = ["admin"];
-
-/** Only administrators may list, read, or decide applications. */
-export function canReview(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => REVIEW_ROLES.includes(role));
+/** Only a holder of `scholar-review` may list, read, or decide applications (spec §6.1). */
+export function canReview(claims: AccessClaims): boolean {
+  return hasScope(claims, "scholar-review");
 }

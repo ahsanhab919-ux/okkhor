@@ -2,6 +2,32 @@ import { describe, expect, it } from "vitest";
 
 import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
 import type { ContentAuthor, ResearchItem } from "@/src/modules/content/domain/content-types";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+
+/** A member principal: the audience is `member`. */
+function memberClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "member",
+    roles: ["scholar"],
+    type: "access",
+  };
+}
+
+/** A staff principal: authority rides on the `content-review` scope (D5). */
+function reviewerClaims(sub: string): AccessClaims {
+  return {
+    sub,
+    sessionId: `s-${sub}`,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "admin",
+    scopes: ["content-review"],
+    type: "access",
+  };
+}
 
 function item(authorId?: string): ResearchItem {
   return {
@@ -18,8 +44,8 @@ function item(authorId?: string): ResearchItem {
   };
 }
 
-const scholar: ContentAuthor = { id: "u-scholar", roles: ["scholar"] };
-const admin: ContentAuthor = { id: "u-admin", roles: ["admin"] };
+const scholar: ContentAuthor = { id: "u-scholar", roles: ["scholar"], claims: memberClaims("u-scholar") };
+const admin: ContentAuthor = { id: "u-admin", roles: [], claims: reviewerClaims("u-admin") };
 
 describe("resolveContentScope", () => {
   it("gives an administrator the all-items scope", () => {

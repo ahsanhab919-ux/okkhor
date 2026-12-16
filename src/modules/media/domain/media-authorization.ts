@@ -1,26 +1,19 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const MEDIA_MANAGER_ROLES: readonly UserRole[] = ["admin"];
-
-/**
- * Roles that may open their *own* media batch: a scholar uploading a source asset from Creator
- * Studio, or an administrator. This is narrower than a manager — an author can only ever touch the
- * batches they own (enforced per-use-case against the batch's `ownerId`), never the shared register.
- */
-const MEDIA_AUTHOR_ROLES: readonly UserRole[] = ["scholar", "admin"];
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 
 /**
- * Only `admin` may manage the shared ingestion register: listing every batch, publishing or
- * discarding one, and correcting any batch's mapping. Mirrors `canReviewContent` and `canModerate`.
+ * Managing media ingestion — batches, asset metadata, upload troubleshooting — is the staff power
+ * `media-manager` (spec §6.1). The owner holds every scope implicitly (`hasScope`).
  */
-export function canManageMedia(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => MEDIA_MANAGER_ROLES.includes(role));
+export function canManageMedia(claims: AccessClaims): boolean {
+  return hasScope(claims, "media-manager");
 }
 
 /**
- * A `scholar` or `admin` may create a batch and drive its own uploads. The use cases still scope the
- * subsequent reads and writes to the batch's `ownerId`, so a scholar reaches only their own media.
+ * Uploading media is open to a member scholar (a creator uploads their own assets) and to a
+ * `media-manager`. The audience check keeps a staff principal out of the creator path unless the
+ * scope grants it (D5).
  */
-export function canUploadMedia(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => MEDIA_AUTHOR_ROLES.includes(role));
+export function canUploadMedia(claims: AccessClaims): boolean {
+  return (claims.aud === "member" && claims.roles.includes("scholar")) || canManageMedia(claims);
 }

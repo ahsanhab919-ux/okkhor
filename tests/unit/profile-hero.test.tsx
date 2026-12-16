@@ -36,6 +36,19 @@ describe("ProfileHero", () => {
     expect(screen.getByText("Member since 2026-01-01")).toBeInTheDocument();
   });
 
+  it("renders the deterministic initials avatar mark", () => {
+    const { container } = render(
+      <ProfileHero isOwner={false} labels={labels} locale={null} profile={buildProfile()} />,
+    );
+
+    const avatar = container.querySelector(".profile-hero__avatar");
+
+    expect(avatar).not.toBeNull();
+    expect(avatar?.textContent).toBe("AH");
+    expect(avatar?.getAttribute("aria-hidden")).toBe("true");
+    expect(avatar?.getAttribute("style")).toContain("linear-gradient(135deg");
+  });
+
   it("shows the verification badge and degrees for an approved scholar", () => {
     render(
       <ProfileHero

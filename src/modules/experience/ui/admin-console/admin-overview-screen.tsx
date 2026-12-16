@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { HeroFrame } from "../consumer/primitives";
+
 export type AdminOverviewMetrics = {
   totalUsers: number;
   verifiedScholars: number;
@@ -35,18 +37,12 @@ export function AdminOverviewConsoleScreen({ metrics }: { metrics: AdminOverview
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-tertiary">
-          Platform Command Center
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Admin Overview
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Live operational snapshot across Okkhor identity, editorial review, R2 media, community
-          moderation, BDT revenue ledger, and operational readiness.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Platform Command Center"
+        title="Admin Overview"
+        lead="Live operational snapshot across Okkhor identity, editorial review, R2 media, community moderation, BDT revenue ledger, and operational readiness."
+      />
 
       {/* 4 Primary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">

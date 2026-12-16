@@ -67,4 +67,9 @@ export type SearchResult = {
 
 export type SearchRepository = {
   searchDocuments(query: SearchQuery): Promise<SearchDocument[]>;
+  /**
+   * The exact number of documents matching the query's tokens and filters, ignoring `limit`. Used
+   * to report a truthful `total` that is not capped by the ranking candidate budget.
+   */
+  countDocuments(query: SearchQuery): Promise<number>;
 };

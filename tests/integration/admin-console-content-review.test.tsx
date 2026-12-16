@@ -8,8 +8,13 @@ import {
   getMemoryContentRepository,
   resetContentStoreForTesting,
 } from "@/src/modules/content/infrastructure/content-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { renderServer } from "@/tests/support/render-server";
 
 const cookieState = vi.hoisted(() => ({ accessToken: undefined as string | undefined }));
@@ -29,17 +34,34 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/**
+ * D5: the review read (`getItemForReview`) asserts `canReviewContent`, which reads the staff
+ * `content-review` scope, not a member role. The account is therefore provisioned as *staff*,
+ * granted the scope, and re-minted.
+ */
 async function signInAsAdmin(): Promise<void> {
-  const result = await provisionUser({
-    email: "member-01712345678@example.com",
+  const grant = await provisionUser({
+    email: "staff-01712345678@example.com",
     phoneNumber: "01712345678",
     displayName: "Ahsan Habib",
     password: "Okkhor2026",
     locale: "bn-BD",
-    roles: ["admin"],
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
   });
 
-  cookieState.accessToken = result.tokens.accessToken;
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "content-review",
+    grantedBy: grant.user.id,
+  });
+
+  const session = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  cookieState.accessToken = session.tokens.accessToken;
 }
 
 async function seedItem(id: string, status: ResearchItemStatus, summaryBn = "বাংলা সারসংক্ষেপ") {
@@ -68,6 +90,7 @@ describe("admin console content review detail", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     cookieState.accessToken = undefined;
   });
 
@@ -78,6 +101,10 @@ describe("admin console content review detail", () => {
     await renderDetail("c1");
 
     expect(await screen.findByRole("heading", { name: "Delta salinity submission" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Abstract body")).toBeInTheDocument();
     expect(screen.getByText("climate")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the queue" })).toHaveAttribute(

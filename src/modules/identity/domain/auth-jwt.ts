@@ -1,9 +1,10 @@
-import { SignJWT, importPKCS8, importSPKI, jwtVerify } from "jose";
+import { SignJWT, importPKCS8, importSPKI, jwtVerify, type JWTPayload } from "jose";
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   ADMIN_TOTP_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
+  OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
   getAuthPublicKey,
   getAuthSecretKey,
@@ -11,23 +12,42 @@ import {
   getAuthSigningPrivateKey,
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import type { AccessTokenClaims, RefreshTokenClaims, UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, AccountKind, RefreshTokenClaims, UserProfile } from "@/src/modules/identity/domain/auth-types";
 
 const ACCESS_TOKEN_CLAIM_TYPE = "access";
 
 /**
- * Signs the access token. With `AUTH_JWT_ALG=EdDSA` it uses the asymmetric path the edge can verify from
- * the published public key; otherwise it keeps the historical HS256 signature. The payload shape and the
- * TTL are identical on both paths.
+ * Signs the access token. The audience is stamped from the account kind and decides both the claim
+ * set and the TTL (spec §3.7, §4.4): a member token carries member roles, a staff token carries the
+ * tier and the granted scopes, and the owner's token expires sooner.
  */
-export async function signAccessToken(user: UserProfile, sessionId: string) {
-  const claims = {
-    phoneNumber: user.phoneNumber,
-    emailVerified: user.emailVerifiedAt !== undefined,
-    roles: user.roles,
-    sessionId,
-    type: ACCESS_TOKEN_CLAIM_TYPE,
-  } satisfies Omit<AccessTokenClaims, "sub">;
+export async function signAccessToken(
+  user: UserProfile,
+  sessionId: string,
+  audience: AccountKind,
+  scopes: string[] = [],
+) {
+  const claims =
+    audience === "staff"
+      ? {
+          aud: "staff" as const,
+          staffTier: user.staffTier ?? "admin",
+          scopes,
+          emailVerified: user.emailVerifiedAt !== undefined,
+          sessionId,
+          type: ACCESS_TOKEN_CLAIM_TYPE,
+        }
+      : {
+          aud: "member" as const,
+          phoneNumber: user.phoneNumber,
+          emailVerified: user.emailVerifiedAt !== undefined,
+          roles: user.roles,
+          sessionId,
+          type: ACCESS_TOKEN_CLAIM_TYPE,
+        };
+
+  const maxAge =
+    user.staffTier === "owner" ? OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS : ACCESS_TOKEN_MAX_AGE_SECONDS;
 
   if (getAuthSigningAlgorithm() === "EdDSA") {
     const privateKey = await importPKCS8(getAuthSigningPrivateKey(), "EdDSA");
@@ -36,7 +56,7 @@ export async function signAccessToken(user: UserProfile, sessionId: string) {
       .setProtectedHeader({ alg: "EdDSA" })
       .setSubject(user.id)
       .setIssuedAt()
-      .setExpirationTime(`${ACCESS_TOKEN_MAX_AGE_SECONDS}s`)
+      .setExpirationTime(`${maxAge}s`)
       .sign(privateKey);
   }
 
@@ -44,7 +64,7 @@ export async function signAccessToken(user: UserProfile, sessionId: string) {
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
-    .setExpirationTime(`${ACCESS_TOKEN_MAX_AGE_SECONDS}s`)
+    .setExpirationTime(`${maxAge}s`)
     .sign(await getAuthSecretKey());
 }
 
@@ -61,23 +81,42 @@ export async function signRefreshToken(
     .sign(await getAuthSecretKey());
 }
 
-/** Verifies an access token, accepting the EdDSA signature on both the origin and the edge. */
-export async function verifyAccessToken(token: string): Promise<AccessTokenClaims> {
-  try {
-    const payload = await verifyAccessTokenPayload(token);
+/**
+ * The one claim reader the origin and the edge share. An **absent** `aud` reads as `member` — that is
+ * what keeps a token minted before the deploy working until it expires (spec §3.7, §7).
+ */
+function toAccessClaims(payload: JWTPayload): AccessClaims {
+  if (payload.type !== ACCESS_TOKEN_CLAIM_TYPE || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
+    throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
 
-    if (payload.type !== ACCESS_TOKEN_CLAIM_TYPE || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
-      throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
-    }
-
+  if (payload.aud === "staff") {
     return {
       sub: payload.sub,
       sessionId: payload.sessionId,
-      phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
       emailVerified: payload.emailVerified === true,
-      roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
+      aud: "staff",
+      staffTier: payload.staffTier === "owner" ? "owner" : "admin",
+      scopes: Array.isArray(payload.scopes) ? (payload.scopes as string[]) : [],
       type: "access",
     };
+  }
+
+  return {
+    sub: payload.sub,
+    sessionId: payload.sessionId,
+    phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
+    emailVerified: payload.emailVerified === true,
+    aud: "member",
+    roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
+    type: "access",
+  };
+}
+
+/** Verifies an access token, accepting the EdDSA signature on both the origin and the edge. */
+export async function verifyAccessToken(token: string): Promise<AccessClaims> {
+  try {
+    return toAccessClaims(await verifyAccessTokenPayload(token));
   } catch {
     throw new AuthError("Access token is invalid or expired.", "AUTH_TOKEN_INVALID", 401);
   }
@@ -160,22 +199,9 @@ export async function verifyAdminTotpToken(token: string): Promise<{ userId: str
  * (hybrid spec §12), an in-flight HS256 token — so rotating the algorithm never invalidates a live
  * session. It is jose-only and imports no Node builtin, so the Edge-runtime middleware can call it.
  */
-export async function verifyAccessTokenEdge(token: string): Promise<AccessTokenClaims> {
+export async function verifyAccessTokenEdge(token: string): Promise<AccessClaims> {
   try {
-    const payload = await verifyAccessTokenPayload(token);
-
-    if (payload.type !== ACCESS_TOKEN_CLAIM_TYPE || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
-      throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
-    }
-
-    return {
-      sub: payload.sub,
-      sessionId: payload.sessionId,
-      phoneNumber: typeof payload.phoneNumber === "string" ? payload.phoneNumber : undefined,
-      emailVerified: payload.emailVerified === true,
-      roles: Array.isArray(payload.roles) ? (payload.roles as UserProfile["roles"]) : ["learner"],
-      type: "access",
-    };
+    return toAccessClaims(await verifyAccessTokenPayload(token));
   } catch {
     throw new AuthError("Access token is invalid or expired.", "AUTH_TOKEN_INVALID", 401);
   }

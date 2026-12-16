@@ -14,11 +14,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * The required account identifier email (2b §6.1). It is the key every login, reset, and uniqueness
- * check now uses, so it is required wherever the old phone number was.
+ * check now uses, so it is required wherever the old phone number was. Every address is lowercased
+ * at this boundary so `Rahim@Gmail.com` and `rahim@gmail.com` name the same account across
+ * registration, sign-in, and password reset.
  */
 const emailSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .min(1, "Enter your email address.")
   .max(160, "Email must be 160 characters or fewer.")
   .regex(EMAIL_PATTERN, "Enter a valid email address.");
@@ -40,11 +43,13 @@ const optionalPhoneSchema = z
 /**
  * An optional email used only by the profile-edit schemas. An empty string is treated as "no value",
  * so a PATCH can clear a soft field. It is validated only when present
- * (`password-reset-delivery-slice.md` §5, §6).
+ * (`password-reset-delivery-slice.md` §5, §6). Lowercased, like the required `emailSchema`, so an
+ * email change can never store a case-variant key.
  */
 const optionalEmailSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .max(160, "Email must be 160 characters or fewer.")
   .refine((value) => value.length === 0 || EMAIL_PATTERN.test(value), "Enter a valid email address.")
   .transform((value) => (value.length === 0 ? undefined : value));
@@ -59,22 +64,81 @@ export const registrationSchema = z.object({
 
 /**
  * The trusted provisioning schema — the only shape that may carry explicit roles. Not reachable from
- * any route handler; used by seeds and tests (spec §6.2, decision D4).
+ * any route handler; used by seeds and tests (spec §6.2, decision D4). A staff account (spec §3.1)
+ * carries no member role and must pair its tier — the `staffAccountSchema` invariant, applied here —
+ * while both fields default to the member shape so every existing seed keeps working.
  */
-export const provisionUserSchema = registrationSchema.extend({
-  roles: z.array(z.enum(["learner", "scholar", "admin", "super_admin"])).default(["learner"]),
-});
+export const provisionUserSchema = registrationSchema
+  .extend({
+    roles: z.array(z.enum(["learner", "scholar"])).default(["learner"]),
+    accountKind: z.enum(["member", "staff"]).default("member"),
+    staffTier: z.enum(["owner", "admin"]).nullable().default(null),
+  })
+  .refine((value) => (value.accountKind === "staff") === (value.staffTier !== null), {
+    message: "A staff account must carry a staff tier, and a member account must not.",
+    path: ["staffTier"],
+  });
+
+/** The member/staff pairing invariant of spec §3.1, applied to a user row. */
+export const staffAccountSchema = z
+  .object({
+    accountKind: z.enum(["member", "staff"]),
+    staffTier: z.enum(["owner", "admin"]).nullable(),
+    roles: z.array(z.enum(["learner", "scholar"])),
+  })
+  .refine((value) => (value.accountKind === "staff") === (value.staffTier !== null), {
+    message: "A staff account must carry a staff tier, and a member account must not.",
+    path: ["staffTier"],
+  });
+
+/**
+ * The access-token claim set as it arrives from the verifier (spec §3.7). An absent `aud` reads as
+ * `member`, which is what lets a token minted before the deploy keep working (§7, graceful window).
+ */
+export const accessClaimsSchema = z
+  .object({
+    sub: z.string().min(1),
+    sessionId: z.string().min(1),
+    phoneNumber: z.string().optional(),
+    emailVerified: z.boolean(),
+    aud: z.enum(["member", "staff"]).default("member"),
+    staffTier: z.enum(["owner", "admin"]).optional(),
+    scopes: z.array(z.string()).optional(),
+    roles: z.array(z.enum(["learner", "scholar"])).optional(),
+    type: z.literal("access"),
+  })
+  .transform((value) =>
+    value.aud === "staff"
+      ? {
+          ...value,
+          aud: "staff" as const,
+          staffTier: value.staffTier ?? "admin",
+          scopes: value.scopes ?? [],
+        }
+      : { ...value, aud: "member" as const, roles: value.roles ?? ["learner"] },
+  );
 
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),
+  // The portal the credential is being presented to (spec §4.1). Absent on every member request, so
+  // `undefined` stays legal and means `member`; the route maps anything but `admin` to `member`.
+  portal: z.enum(["member", "admin"]).optional(),
 });
 
 export const passwordResetRequestSchema = z.object({
   email: emailSchema,
 });
 
+/**
+ * The reset confirm behind `POST /api/auth/password-reset/confirm`. The account is named by the
+ * `email` the member submitted, so the code is only ever matched against *that* account's own
+ * active reset code — the confirm is session-less, so without the address a submitted code would be
+ * matchable against any account's code (the cross-account collision this closes). The address is
+ * validated with the same `emailSchema` the request uses, so the two ends agree on the account key.
+ */
 export const passwordResetConfirmSchema = z.object({
+  email: emailSchema,
   token: z
     .string()
     .trim()

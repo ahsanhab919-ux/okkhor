@@ -15,6 +15,19 @@ function createStore(): PayoutStore {
   };
 }
 
+/** Orders requests newest-first, with `id` breaking ties — the query contract. */
+function compareRequestsByRequestedDesc(left: PayoutRequest, right: PayoutRequest): number {
+  if (left.requestedAt !== right.requestedAt) {
+    return left.requestedAt < right.requestedAt ? 1 : -1;
+  }
+
+  if (left.id === right.id) {
+    return 0;
+  }
+
+  return left.id < right.id ? 1 : -1;
+}
+
 function createMemoryPayoutRepository(): PayoutRepository {
   return {
     async createRequest(request) {
@@ -22,11 +35,14 @@ function createMemoryPayoutRepository(): PayoutRepository {
 
       return request;
     },
-    async listRequests() {
-      return [...getPayoutStore().requests];
+    async listRequests(limit) {
+      return [...getPayoutStore().requests].sort(compareRequestsByRequestedDesc).slice(0, limit);
     },
-    async listRequestsByScholar(scholarId) {
-      return getPayoutStore().requests.filter((request) => request.scholarId === scholarId);
+    async listRequestsByScholar(scholarId, limit) {
+      return getPayoutStore()
+        .requests.filter((request) => request.scholarId === scholarId)
+        .sort(compareRequestsByRequestedDesc)
+        .slice(0, limit);
     },
     async updateRequestStatus(id, status, decidedBy, decidedAt, note) {
       const request = getPayoutStore().requests.find((candidate) => candidate.id === id);

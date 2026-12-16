@@ -150,7 +150,7 @@ describe("session client", () => {
       "/api/auth/login",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026" }),
+        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026", portal: "member" }),
       }),
     );
   });
@@ -170,6 +170,38 @@ describe("session client", () => {
     });
   });
 
+  it("surfaces the plan nudge for a verified member with no active plan", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: "authenticated",
+          nextAction: "choose_plan",
+          user: { id: "u-1" },
+          tokenMeta: {},
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(login("member@example.com", "Okkhor2026")).resolves.toEqual({
+      status: "authenticated",
+      user: { id: "u-1" },
+      nextAction: "choose_plan",
+    });
+  });
+
+  it("surfaces the unverified-address branch without a destination", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: "email_unverified" }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(login("member@example.com", "Okkhor2026")).resolves.toEqual({
+      status: "email_unverified",
+    });
+  });
+
   it("drives the step-up confirm and resend endpoints", async () => {
     const fetchMock = vi
       .fn()
@@ -177,7 +209,7 @@ describe("session client", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ sent: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    expect((await confirmLoginStepUp("123456")).id).toBe("u-1");
+    expect((await confirmLoginStepUp("123456")).user.id).toBe("u-1");
     await expect(requestLoginStepUp()).resolves.toEqual({ sent: true });
 
     expect(fetchMock).toHaveBeenNthCalledWith(

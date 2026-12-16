@@ -89,26 +89,29 @@ function createPostgresPayoutRepository(pool: Pool): PayoutRepository {
 
       return result.rows[0] ? mapRequestRow(result.rows[0]) : request;
     },
-    async listRequests() {
+    async listRequests(limit) {
       const result = await pool.query<PostgresPayoutRequestRow>(
         `
           SELECT ${REQUEST_COLUMNS}
           FROM payout_requests
           ORDER BY requested_at DESC, id DESC
+          LIMIT $1
         `,
+        [limit],
       );
 
       return result.rows.map(mapRequestRow);
     },
-    async listRequestsByScholar(scholarId) {
+    async listRequestsByScholar(scholarId, limit) {
       const result = await pool.query<PostgresPayoutRequestRow>(
         `
           SELECT ${REQUEST_COLUMNS}
           FROM payout_requests
           WHERE scholar_id = $1
           ORDER BY requested_at DESC, id DESC
+          LIMIT $2
         `,
-        [scholarId],
+        [scholarId, limit],
       );
 
       return result.rows.map(mapRequestRow);

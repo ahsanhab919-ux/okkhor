@@ -4,6 +4,10 @@ import React, { cache } from "react";
 
 import { AdminCommunityThreadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { getModerationThread } from "@/src/modules/community/application/community-service";
+import {
+  canManageCommunity,
+  canModerateCommunity,
+} from "@/src/modules/community/domain/community-authorization";
 import { CommunityError } from "@/src/modules/community/domain/community-errors";
 
 import { getSettingsViewer } from "../../../../settings-session";
@@ -27,13 +31,13 @@ export async function generateMetadata({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !canManageCommunity(viewer.claims)) {
     return { title: "Admin Console · Okkhor" };
   }
 
   try {
     const { thread } = await loadModerationThread(
-      { id: viewer.user.id, roles: viewer.user.roles },
+      { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
       id,
     );
     return { title: `${thread.title} · Admin Console` };
@@ -53,12 +57,18 @@ export default async function AdminConsoleCommunityThreadPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
+  if (!canManageCommunity(viewer.claims)) {
+    redirect("/admin-console");
+  }
+
+  const canModerate = canModerateCommunity(viewer.claims);
+
   const { thread, replies } = await loadModerationThread(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     id,
   ).catch((error: unknown) => {
     if (error instanceof CommunityError && error.code === "COMMUNITY_THREAD_NOT_FOUND") {
@@ -70,6 +80,7 @@ export default async function AdminConsoleCommunityThreadPage({
 
   return (
     <AdminCommunityThreadConsoleScreen
+      canModerate={canModerate}
       replies={replies.map((reply) => ({
         id: reply.id,
         body: reply.body,

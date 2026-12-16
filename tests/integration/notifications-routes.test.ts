@@ -7,6 +7,7 @@ import { POST as moderateThreadRoute } from "@/app/api/community/moderation/thre
 import { POST as reportsRoute } from "@/app/api/community/reports/route";
 import { POST as createReplyRoute } from "@/app/api/community/threads/[id]/replies/route";
 import { POST as createThreadRoute } from "@/app/api/community/threads/route";
+import { DELETE as deleteNotificationRoute } from "@/app/api/notifications/[id]/route";
 import { POST as markReadRoute } from "@/app/api/notifications/[id]/read/route";
 import { GET as listNotificationsRoute } from "@/app/api/notifications/route";
 import { POST as markAllReadRoute } from "@/app/api/notifications/read-all/route";
@@ -14,12 +15,20 @@ import { GET as unreadCountRoute } from "@/app/api/notifications/unread-count/ro
 import { PATCH as saveMyApplicationRoute, POST as createMyApplicationRoute } from "@/app/api/verification/application/route";
 import { PATCH as decideApplicationRoute } from "@/app/api/verification/applications/[id]/route";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
-import type { Notification } from "@/src/modules/notifications/domain/notification-types";
-import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
+import type { Notification, NotificationType } from "@/src/modules/notifications/domain/notification-types";
+import {
+  getMemoryNotificationRepository,
+  resetNotificationStoreForTesting,
+} from "@/src/modules/notifications/infrastructure/notification-store";
 import {
   getLastNotificationMessageForTesting,
   getLogNotificationChannel,
@@ -43,7 +52,12 @@ type ErrorPayload = {
 
 type NotificationListPayload = {
   notifications: Notification[];
+  nextCursor: { createdAt: string; id: string } | null;
 };
+
+function inboxUrl(query: string) {
+  return query ? `${NOTIFICATIONS_URL}?${query}` : NOTIFICATIONS_URL;
+}
 
 function jsonRequest(method: string, body?: unknown, token?: string, url: string = NOTIFICATIONS_URL) {
   const request = new NextRequest(url, {
@@ -74,6 +88,36 @@ async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   });
 
   return { token: result.tokens.accessToken, userId: result.user.id };
+}
+
+async function adminPersona(
+  phoneNumber: string,
+  scopes: string[] = ["moderation", "scholar-review"],
+) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Staff Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  for (const scope of scopes) {
+    await getStaffScopeRepository().grantScope({
+      userId: grant.user.id,
+      scope: scope as never,
+      grantedBy: grant.user.id,
+    });
+  }
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
 }
 
 /** Saves a member's notification preferences in the settings module's store. */
@@ -115,11 +159,38 @@ async function createReplyFor(token: string, threadId: string) {
   return ((await response.json()) as { reply: { id: string } }).reply.id;
 }
 
-async function listInbox(token: string) {
-  const response = await listNotificationsRoute(jsonRequest("GET", undefined, token));
+async function listInbox(token: string, query = "") {
+  const response = await listNotificationsRoute(jsonRequest("GET", undefined, token, inboxUrl(query)));
   const payload = (await response.json()) as NotificationListPayload;
 
-  return { status: response.status, notifications: payload.notifications };
+  return {
+    status: response.status,
+    notifications: payload.notifications,
+    nextCursor: payload.nextCursor,
+  };
+}
+
+/** Seeds a member's inbox directly through the memory repository the route/service read in tests. */
+async function seedNotification(
+  recipientId: string,
+  notification: {
+    id: string;
+    createdAt: string;
+    type?: NotificationType;
+    readAt?: string;
+  },
+) {
+  await getMemoryNotificationRepository().createNotification({
+    id: notification.id,
+    recipientId,
+    type: notification.type ?? "content_hidden",
+    title: "Seeded notification",
+    body: "Seeded body",
+    href: "/community",
+    dedupeKey: notification.id,
+    readAt: notification.readAt,
+    createdAt: notification.createdAt,
+  });
 }
 
 async function unreadCountFor(token: string) {
@@ -155,6 +226,7 @@ async function decideFor(token: string, applicationId: string, body: Record<stri
 describe("notification routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetCommunityStoreForTesting();
     resetNotificationStoreForTesting();
     resetLogNotificationChannelForTesting();
@@ -187,10 +259,15 @@ describe("notification routes", () => {
 
     expect(count.status).toBe(401);
     expect(((await count.json()) as ErrorPayload).error.code).toBe("AUTH_UNAUTHORIZED");
+
+    const dismiss = await deleteNotificationRoute(jsonRequest("DELETE"), idContext("n1"));
+
+    expect(dismiss.status).toBe(401);
+    expect(((await dismiss.json()) as ErrorPayload).error.code).toBe("AUTH_UNAUTHORIZED");
   });
 
   it("notifies a thread author when their thread is hidden, delivers it, and lets them read it", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Off-topic thread");
 
@@ -246,7 +323,7 @@ describe("notification routes", () => {
   });
 
   it("notifies a reply author when their reply is hidden", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
     const replyId = await createReplyFor(member.token, threadId);
@@ -266,7 +343,7 @@ describe("notification routes", () => {
   });
 
   it("notifies the reporter when their report is resolved", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Reported thread");
 
@@ -292,7 +369,7 @@ describe("notification routes", () => {
   });
 
   it("notifies the reporter when their report is dismissed", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Fine thread");
 
@@ -314,7 +391,7 @@ describe("notification routes", () => {
   });
 
   it("creates no notification for a non-hiding thread action", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -328,7 +405,7 @@ describe("notification routes", () => {
   });
 
   it("does not re-notify when the same thread is hidden again", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -342,7 +419,7 @@ describe("notification routes", () => {
   });
 
   it("suppresses the notification when the moderator is the author", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const threadId = await createThreadFor(admin.token, "Admin's own thread");
 
     await moderateThreadRoute(jsonRequest("POST", { action: "hide" }, admin.token), idContext(threadId));
@@ -353,7 +430,7 @@ describe("notification routes", () => {
   });
 
   it("marks all of a member's notifications read and reports the count", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
     const replyId = await createReplyFor(member.token, threadId);
@@ -376,7 +453,7 @@ describe("notification routes", () => {
   });
 
   it("reports the caller's unread count, decrementing as notifications are read", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
     const replyId = await createReplyFor(member.token, threadId);
@@ -407,7 +484,7 @@ describe("notification routes", () => {
   });
 
   it("scopes the unread count to the caller", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const other = await persona("01798765432");
     const threadId = await createThreadFor(member.token);
@@ -420,7 +497,7 @@ describe("notification routes", () => {
   });
 
   it("returns 404 when marking another member's notification or an unknown id read", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const other = await persona("01798765432");
     const threadId = await createThreadFor(member.token);
@@ -447,7 +524,7 @@ describe("notification routes", () => {
   });
 
   it("keeps the moderation response when notification delivery fails", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Resilient thread");
 
@@ -526,7 +603,7 @@ describe("notification routes", () => {
   });
 
   it("does not notify the author of a hidden prior reply", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const author = await persona("01710000002");
     const hiddenParticipant = await persona("01710000003");
     const replier = await persona("01710000004");
@@ -547,7 +624,7 @@ describe("notification routes", () => {
   });
 
   it("creates no reply notification when the reply is rejected", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const author = await persona("01710000002");
     const other = await persona("01710000003");
 
@@ -605,7 +682,7 @@ describe("notification routes", () => {
   });
 
   it("notifies the applicant when their scholar application is approved, leaving the response unchanged", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
     const applicationId = await submitApplicationFor(applicant.token);
 
@@ -632,7 +709,7 @@ describe("notification routes", () => {
   });
 
   it("notifies the applicant when their scholar application is rejected", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
     const applicationId = await submitApplicationFor(applicant.token);
 
@@ -652,7 +729,7 @@ describe("notification routes", () => {
   });
 
   it("notifies again when a rejected application is edited, resubmitted, then decided", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
     const applicationId = await submitApplicationFor(applicant.token);
 
@@ -677,7 +754,7 @@ describe("notification routes", () => {
   });
 
   it("creates no verification notification when a decision is refused", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
 
     // A draft cannot be decided → 409, so the producer never runs.
@@ -693,7 +770,7 @@ describe("notification routes", () => {
   });
 
   it("suppresses the verification notification when the reviewer is the applicant", async () => {
-    const adminApplicant = await persona("01710000001", ["admin"]);
+    const adminApplicant = await adminPersona("01710000001");
     const applicationId = await submitApplicationFor(adminApplicant.token);
 
     const response = await decideFor(adminApplicant.token, applicationId, { status: "approved" });
@@ -703,7 +780,7 @@ describe("notification routes", () => {
   });
 
   it("keeps the decision response when verification notification delivery fails", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
     const applicationId = await submitApplicationFor(applicant.token);
 
@@ -720,7 +797,7 @@ describe("notification routes", () => {
   });
 
   it("creates no notification when the recipient turned system push off", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Muted push thread");
 
@@ -737,7 +814,7 @@ describe("notification routes", () => {
   });
 
   it("keeps the in-app row but drops the email contact point when email dispatch is off", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const registered = await provisionUser({
       phoneNumber: "01712345678",
       displayName: "Community Member",
@@ -766,7 +843,7 @@ describe("notification routes", () => {
   });
 
   it("delivers as normal when the recipient's preferences cannot be read", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Resilient preferences");
 
@@ -788,7 +865,7 @@ describe("notification routes", () => {
   });
 
   it("creates no verification notification when the applicant turned system push off", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const applicant = await persona("01712345678");
     const applicationId = await submitApplicationFor(applicant.token);
 
@@ -801,7 +878,7 @@ describe("notification routes", () => {
   });
 
   it("round-trips the derived category on a persisted notification", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Categorized thread");
 
@@ -819,5 +896,113 @@ describe("notification routes", () => {
       type: "content_hidden",
       category: "community",
     });
+  });
+
+  it("pages the inbox newest-first and resumes strictly after the returned cursor", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, { id: "seed-0", createdAt: "2026-01-01T00:00:00.000Z" });
+    await seedNotification(member.userId, { id: "seed-1", createdAt: "2026-01-02T00:00:00.000Z" });
+    await seedNotification(member.userId, { id: "seed-2", createdAt: "2026-01-03T00:00:00.000Z" });
+
+    const first = await listInbox(member.token, "limit=2");
+
+    expect(first.status).toBe(200);
+    expect(first.notifications.map((notification) => notification.id)).toEqual(["seed-2", "seed-1"]);
+    expect(first.nextCursor).toEqual({ createdAt: "2026-01-02T00:00:00.000Z", id: "seed-1" });
+
+    const cursor = first.nextCursor;
+
+    if (!cursor) {
+      throw new Error("expected a next-page cursor");
+    }
+
+    const second = await listInbox(
+      member.token,
+      `limit=2&beforeCreatedAt=${encodeURIComponent(cursor.createdAt)}&beforeId=${cursor.id}`,
+    );
+
+    // The cursor resumes strictly after `seed-1`, so no row is repeated and none is skipped.
+    expect(second.notifications.map((notification) => notification.id)).toEqual(["seed-0"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("narrows the inbox by category and by unread server-side", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, {
+      id: "s0",
+      type: "content_approved",
+      createdAt: "2026-01-03T00:00:00.000Z",
+    });
+    await seedNotification(member.userId, {
+      id: "s1",
+      type: "reply_posted",
+      createdAt: "2026-01-02T00:00:00.000Z",
+    });
+    await seedNotification(member.userId, {
+      id: "s2",
+      type: "security_new_device",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      readAt: "2026-01-04T00:00:00.000Z",
+    });
+
+    const community = await listInbox(member.token, "category=community");
+
+    expect(community.notifications.map((notification) => notification.id)).toEqual(["s1"]);
+
+    const security = await listInbox(member.token, "category=security");
+
+    expect(security.notifications.map((notification) => notification.id)).toEqual(["s2"]);
+
+    const unread = await listInbox(member.token, "unread=true");
+
+    expect(unread.notifications.map((notification) => notification.id)).toEqual(["s0", "s1"]);
+
+    const all = await listInbox(member.token, "unread=false");
+
+    expect(all.notifications.map((notification) => notification.id)).toEqual(["s0", "s1", "s2"]);
+  });
+
+  it("hard-deletes the caller's notification and reports it removed", async () => {
+    const member = await persona("01712345678");
+
+    await seedNotification(member.userId, { id: "drop", createdAt: "2026-01-01T00:00:00.000Z" });
+
+    const response = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, member.token, `${NOTIFICATIONS_URL}/drop`),
+      idContext("drop"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { removed: boolean }).removed).toBe(true);
+
+    expect((await listInbox(member.token)).notifications).toEqual([]);
+  });
+
+  it("returns 404 when dismissing another member's notification or an unknown id", async () => {
+    const member = await persona("01712345678");
+    const other = await persona("01798765432");
+
+    await seedNotification(member.userId, { id: "owned", createdAt: "2026-01-01T00:00:00.000Z" });
+
+    const foreign = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, other.token, `${NOTIFICATIONS_URL}/owned`),
+      idContext("owned"),
+    );
+
+    expect(foreign.status).toBe(404);
+    expect(((await foreign.json()) as ErrorPayload).error.code).toBe("NOTIFICATION_NOT_FOUND");
+
+    const missing = await deleteNotificationRoute(
+      jsonRequest("DELETE", undefined, member.token, `${NOTIFICATIONS_URL}/missing`),
+      idContext("missing"),
+    );
+
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as ErrorPayload).error.code).toBe("NOTIFICATION_NOT_FOUND");
+
+    // The refused foreign dismiss left the owner's row in place.
+    expect((await listInbox(member.token)).notifications).toHaveLength(1);
   });
 });

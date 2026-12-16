@@ -1,5 +1,6 @@
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import type { ContentScope } from "@/src/modules/content/domain/content-access";
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
 /**
@@ -7,9 +8,16 @@ import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-even
  * an author edits a `draft` (or an item sent back with `changes_requested`), submits it
  * (`submitted`), an administrator picks it up (`under_review`) and either publishes it
  * (`published`) or sends it back (`changes_requested`). `published` is the only state the
- * public read path exposes.
+ * public read path exposes. `removed` is the terminal administrator takedown — a copyright,
+ * abuse, or policy removal that is never republishable.
  */
-export type ResearchItemStatus = "draft" | "submitted" | "under_review" | "published" | "changes_requested";
+export type ResearchItemStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "published"
+  | "changes_requested"
+  | "removed";
 
 /** Every lifecycle status in workflow order — the single source for iteration and validation. */
 export const RESEARCH_ITEM_STATUSES: readonly ResearchItemStatus[] = [
@@ -18,6 +26,7 @@ export const RESEARCH_ITEM_STATUSES: readonly ResearchItemStatus[] = [
   "under_review",
   "published",
   "changes_requested",
+  "removed",
 ];
 
 /** The statuses an author may set on an item they own — save a draft or submit it for review. */
@@ -61,17 +70,25 @@ export type ResearchItem = {
   submittedAt?: string;
   /** When the latest review decision was recorded. */
   reviewedAt?: string;
+  /** When the item was removed — by its author, or by staff (spec §5.4). */
+  removedAt?: string;
+  /** Who removed it: the author (`author_trash`) or a staff member (`staff_takedown`). */
+  removedBy?: string;
+  /** The staff member's stated reason for a takedown; absent on a creator's own trash. */
+  removalReason?: string;
   createdAt: string;
   updatedAt: string;
 };
 
 /**
- * The acting user, passed into authoring use cases as plain data. The content module
- * treats it as an opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into authoring use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained only so the actor remains
+ * assignable to media's `MediaActor` at the composition root (`resolvePaperPdfOnWrite`).
  */
 export type ContentAuthor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 export type CreateItemInput = {
@@ -118,6 +135,11 @@ export type ReviewItemInput = {
   status: ReviewStatus;
   reviewNote?: string;
   updatedAt?: string;
+};
+
+/** An administrator's takedown of any item. A stated reason is recorded in the audit ledger. */
+export type RemoveItemInput = {
+  reason: string;
 };
 
 /**
@@ -174,6 +196,12 @@ export type TagCount = {
   count: number;
 };
 
+/** A content status with how many items hold it — the review console's breakdown (audit D7). */
+export type ContentStatusCount = {
+  status: ResearchItemStatus;
+  count: number;
+};
+
 export type ListPublishedItemsByTagOptions = {
   limit: number;
 };
@@ -185,6 +213,12 @@ export type ContentRepository = {
    * `COUNT(*)` only, so the landing never materialises the catalogue to render one number.
    */
   countPublishedItems(): Promise<number>;
+  /**
+   * How many published items carry a non-empty Bangla summary — a `COUNT(*)` over the published
+   * rows whose `summary_bn` is not blank. The AI-coverage console reads this rather than
+   * materialising the catalogue to filter in memory (audit D7).
+   */
+  countPublishedItemsWithSummary(): Promise<number>;
   /** All items visible to `scope`, newest-edited first. The authoring view. */
   listItems(scope: ContentScope): Promise<ResearchItem[]>;
   getPublishedItemById(id: string): Promise<ResearchItem | undefined>;
@@ -205,6 +239,17 @@ export type ContentRepository = {
    */
   listDistinctPublishedTags(): Promise<TagCount[]>;
   /**
+   * How many items hold each status across *every* item — a `COUNT(*) … GROUP BY status`. The review
+   * console renders its counts from this rather than materialising the catalogue to tally in memory
+   * (audit D7).
+   */
+  countItemsByStatus(): Promise<ContentStatusCount[]>;
+  /**
+   * How many items carry each tag across *every* item — the review console's tag breakdown. Distinct
+   * from `listDistinctPublishedTags`, which counts published items only (audit D7).
+   */
+  listItemTagCounts(): Promise<TagCount[]>;
+  /**
    * The published items carrying `tag` exactly, `publishedAt` descending then `id` descending,
    * truncated to `limit`. Used by the topic-browse tag page.
    */
@@ -217,13 +262,30 @@ export type ContentRepository = {
    * Returns `false` when another writer changed the row first. When supplied, `event` is appended to
    * the outbox **inside the same transaction**, and only when the write actually lands — so a lost
    * optimistic-concurrency race never queues a notification for a decision that did not happen
-   * (transactional outbox).
+   * (transactional outbox). When `audit` is set, that ledger row is written in the same transaction
+   * as the item, so the status change and its accountability record commit or roll back together.
    */
   updateItemIfUnchanged(
     item: ResearchItem,
     expectedUpdatedAt: string,
     event?: OutboxEventInput,
+    audit?: ContentAuditRecord,
   ): Promise<boolean>;
+  /**
+   * The author-trashed items whose takedown predates `cutoff` (an ISO instant) — the purge job's
+   * worklist (spec §5.4). A staff takedown is never listed, however old: it is the permanent record.
+   */
+  listExpiredTrash(cutoff: string): Promise<ResearchItem[]>;
+  /**
+   * Hard-deletes an expired piece of creator trash, but only when nothing still references it.
+   * `episodes.research_item_id` is a `NO ACTION` foreign key, so purging a linked item would abort
+   * and could orphan an episode. The predicate is re-applied here rather than trusted from the
+   * worklist: between `listExpiredTrash` listing an item and this delete the author may have
+   * restored it (or staff escalated it) — so the row is deleted only when it is still a `removed`
+   * author-trash whose `removedAt` is at or below `cutoff`. Returns `false` when the row was left in
+   * place — it is gone already, no longer qualifies, or an episode still points at it.
+   */
+  purgeItem(id: string, cutoff: string): Promise<boolean>;
 };
 
 export type ContentStore = {

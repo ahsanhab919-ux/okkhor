@@ -80,7 +80,7 @@ const SHELL_LABELS: ScholarOsShellLabels = {
   supportToast: "Scholar OS documentation & enterprise support desk ready.",
 };
 
-async function signInAs(roles: ("learner" | "scholar" | "admin")[] = ["scholar"]): Promise<string> {
+async function signInAs(roles: ("learner" | "scholar")[] = ["scholar"]): Promise<string> {
   const result = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",

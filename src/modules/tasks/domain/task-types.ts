@@ -1,3 +1,5 @@
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+
 export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
@@ -7,6 +9,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskActor = {
   id: string;
   roles: readonly string[];
+  claims: AccessClaims;
 };
 
 export type AdminTask = {

@@ -3,11 +3,9 @@ import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import {
   ScholarOsRepositoryScreen,
-  type ScholarOsMediaBatchRow,
   type ScholarOsRepositoryItem,
 } from "@/src/modules/experience/ui/scholar-os";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
-import { listBatches } from "@/src/modules/media/application/media-service";
 
 import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
@@ -23,12 +21,17 @@ export const dynamic = "force-dynamic";
 export default async function RepositoryScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} />;
   }
 
-  const isAdmin = viewer.user.roles.includes("admin");
-  const scopedItems = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles });
+  // A staff principal never reaches this page (the gate above), so the media register is not the
+  // scholar's to see: media ingestion is a console surface (`media-manager`, spec §6.1).
+  const scopedItems = await listContentItems({
+    id: viewer.user.id,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
 
   const initialItems: ScholarOsRepositoryItem[] = scopedItems.map((item) => ({
     id: item.id,
@@ -40,26 +43,7 @@ export default async function RepositoryScreenPage() {
     canEdit: canAuthorEdit(item.status),
   }));
 
-  let mediaBatches: ScholarOsMediaBatchRow[] = [];
-
-  if (viewer && isAdmin) {
-    const batches = await listBatches({ id: viewer.user.id, roles: viewer.user.roles });
-    mediaBatches = batches.map((batch) => ({
-      id: batch.id,
-      label: batch.label,
-      status: batch.status,
-      assetCount: batch.assetCount,
-      uploadedCount: batch.uploadedCount,
-      updatedAt: batch.updatedAt,
-    }));
-  }
-
   return (
-    <ScholarOsRepositoryScreen
-      initialItems={initialItems}
-      isAdmin={isAdmin}
-      labels={repositoryLabels(locale)}
-      mediaBatches={mediaBatches}
-    />
+    <ScholarOsRepositoryScreen initialItems={initialItems} labels={repositoryLabels(locale)} />
   );
 }

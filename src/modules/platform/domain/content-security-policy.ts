@@ -15,7 +15,7 @@ const QA_MEDIA_ORIGIN = "https://media-qa.okkhor.io";
  * what lets the inline script survive enforcing CSP inside a cached artifact
  * (`cacheable-public-surface.md` §7.3). A unit test pins it to `createHash("sha256").update(THEME_SCRIPT)`.
  */
-export const THEME_SCRIPT_HASH = "sha256-czoPvNyBzVJ5dBzWY2QuT3Al3jCQUj9fcAB+csCj9sg=";
+export const THEME_SCRIPT_HASH = "sha256-lNg+2JEPvWtx+/IdrGMwdkbcaSaQj8FZDu2uteWspdQ=";
 
 /** The CSP posture, defaulting to the non-breaking `report-only`. */
 export function resolveCspMode(): CspMode {

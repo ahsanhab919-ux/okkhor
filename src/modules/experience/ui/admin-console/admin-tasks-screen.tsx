@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import type { AdminTask, TaskPriority, TaskStatus } from "@/src/modules/tasks/domain/task-types";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 const PRIORITY_STYLES: Record<TaskPriority, string> = {
@@ -169,18 +170,12 @@ export function AdminTasksConsoleScreen({
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Editorial & Operations Workflow
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Task Delegation
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Assign peer-review, regional readiness, and ingestion tasks across staff and verified
-          scholars.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Editorial & Operations Workflow"
+        title="Task Delegation"
+        lead="Assign peer-review, regional readiness, and ingestion tasks across staff and verified scholars."
+      />
 
       {/* Create Task Form */}
       <form

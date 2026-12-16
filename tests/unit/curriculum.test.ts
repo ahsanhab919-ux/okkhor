@@ -14,9 +14,27 @@ import {
   getMemoryCurriculumRepository,
   resetCurriculumStoreForTesting,
 } from "@/src/modules/curriculum/infrastructure/curriculum-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const admin: CurriculumActor = { id: "u-admin", roles: ["admin"] };
-const member: CurriculumActor = { id: "u-member", roles: ["learner"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: CurriculumActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["curriculum-editor"]),
+};
+const member: CurriculumActor = {
+  id: "u-member",
+  roles: ["learner"],
+  claims: memberClaims("u-member", ["learner"]),
+};
 
 describe("curriculum domain rules", () => {
   it("requires a title and a subject", () => {

@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/admin/tasks/route";
 import { POST as grantRoleRoute } from "@/app/api/admin/users/[id]/roles/route";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetTaskStoreForTesting } from "@/src/modules/tasks/infrastructure/task-store";
 
 function authedRequest(url: string, method: string, token?: string, body?: unknown): NextRequest {
@@ -23,6 +28,7 @@ describe("admin tasks & role grant API routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetTaskStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("enforces admin auth on /api/admin/tasks and supports CRUD", async () => {
@@ -40,8 +46,20 @@ describe("admin tasks & role grant API routes", () => {
       displayName: "Admin User",
       password: "Password1",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
+    // `/api/admin/tasks` is `hasScope(claims, "task-manager")` (Task 15); grant, then re-mint.
+    await getStaffScopeRepository().grantScope({
+      userId: admin.user.id,
+      scope: "task-manager",
+      grantedBy: admin.user.id,
+    });
+    const refreshed = await refreshUserSession(admin.tokens.refreshToken, {
+      deviceHash: hashDeviceId(admin.deviceToken!),
+    });
+    const adminToken = refreshed.tokens.accessToken;
 
     const unauthRes = await GET(authedRequest("http://localhost/api/admin/tasks", "GET"));
     expect(unauthRes.status).toBe(401);
@@ -52,7 +70,7 @@ describe("admin tasks & role grant API routes", () => {
     expect(forbiddenRes.status).toBe(403);
 
     const createRes = await POST(
-      authedRequest("http://localhost/api/admin/tasks", "POST", admin.tokens.accessToken, {
+      authedRequest("http://localhost/api/admin/tasks", "POST", adminToken, {
         title: "Audit weekly digest schedule",
         priority: "high",
       }),
@@ -62,7 +80,7 @@ describe("admin tasks & role grant API routes", () => {
     expect(task.status).toBe("todo");
 
     const patchRes = await PATCH(
-      authedRequest("http://localhost/api/admin/tasks", "PATCH", admin.tokens.accessToken, {
+      authedRequest("http://localhost/api/admin/tasks", "PATCH", adminToken, {
         id: task.id,
         status: "in_progress",
       }),
@@ -73,7 +91,7 @@ describe("admin tasks & role grant API routes", () => {
       authedRequest(
         `http://localhost/api/admin/tasks?id=${encodeURIComponent(task.id)}`,
         "DELETE",
-        admin.tokens.accessToken,
+        adminToken,
       ),
     );
     expect(delRes.status).toBe(200);
@@ -94,7 +112,9 @@ describe("admin tasks & role grant API routes", () => {
       displayName: "Platform Admin",
       password: "Password1",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
 
     const forbidden = await grantRoleRoute(
@@ -122,7 +142,7 @@ describe("admin tasks & role grant API routes", () => {
     expect(body.user.roles).toContain("scholar");
   });
 
-  it("reserves administrator grants for super admins", async () => {
+  it("refuses the retired administrator role values at the grant boundary", async () => {
     const learner = await provisionUser({
       email: "member-01710000555@example.com",
       phoneNumber: "01710000555",
@@ -137,18 +157,14 @@ describe("admin tasks & role grant API routes", () => {
       displayName: "Staff Admin",
       password: "Password1",
       locale: "bn-BD",
-      roles: ["admin"],
-    });
-    const superAdmin = await provisionUser({
-      email: "member-01710000777@example.com",
-      phoneNumber: "01710000777",
-      displayName: "Super Admin",
-      password: "Password1",
-      locale: "bn-BD",
-      roles: ["admin", "super_admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
 
-    const forbidden = await grantRoleRoute(
+    // `admin`/`super_admin` are retired role values (spec §3.6), so the request schema refuses them
+    // before the grant reaches identity: a staff principal's authority is its scopes, not a role.
+    const retiredAdmin = await grantRoleRoute(
       authedRequest(
         `http://localhost/api/admin/users/${learner.user.id}/roles`,
         "POST",
@@ -157,20 +173,17 @@ describe("admin tasks & role grant API routes", () => {
       ),
       { params: Promise.resolve({ id: learner.user.id }) },
     );
-    expect(forbidden.status).toBe(403);
+    expect(retiredAdmin.status).toBe(400);
 
-    const ok = await grantRoleRoute(
+    const retiredRoot = await grantRoleRoute(
       authedRequest(
         `http://localhost/api/admin/users/${learner.user.id}/roles`,
         "POST",
-        superAdmin.tokens.accessToken,
+        staffAdmin.tokens.accessToken,
         { role: "super_admin" },
       ),
       { params: Promise.resolve({ id: learner.user.id }) },
     );
-    expect(ok.status).toBe(200);
-    const body = (await ok.json()) as { user: { roles: string[] } };
-    expect(body.user.roles).toContain("super_admin");
-    expect(body.user.roles).toContain("admin");
+    expect(retiredRoot.status).toBe(400);
   });
 });

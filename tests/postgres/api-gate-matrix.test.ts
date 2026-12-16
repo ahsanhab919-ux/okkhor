@@ -31,8 +31,14 @@ import { GET as sessions, POST as sessionsPost } from "@/app/api/sessions/route"
 import { GET as settings } from "@/app/api/settings/route";
 import { GET as verificationApplications } from "@/app/api/verification/applications/route";
 import * as videoModule from "@/app/api/video/route";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import { STAFF_SCOPES } from "@/src/modules/identity/domain/staff-scopes";
+import { getStaffScopeRepository } from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import {
   closeSharedPostgresPool,
@@ -87,6 +93,13 @@ type MatrixRow = {
   invoke: (token?: string) => Promise<Response>;
   /** The 403 error code asserted when the gate class denies with 403 (free/paid rows). */
   forbiddenCode?: string;
+  /**
+   * The `admin` column's authority for this row is a *staff* principal holding a scope, not a member
+   * holding the retired `admin` role (spec §3.1, §5.4). Under D5 review power is `hasScope(claims,
+   * "content-review")`, which a member-audience claim can never satisfy, so the `admin` tier swaps
+   * the staff-executive token in. The member tiers are unchanged — a member `admin` is just a member.
+   */
+  staffAdmin?: boolean;
 };
 
 function request(path: string, token?: string, method: "GET" | "POST" = "GET"): NextRequest {
@@ -119,12 +132,13 @@ const MATRIX: MatrixRow[] = [
   { name: "GET /api/auth/sessions", path: "/api/auth/sessions", gate: "auth", invoke: (t) => authSessions(request("/api/auth/sessions", t)) },
   // Scholar-or-admin — anon 401, free 403, paid/admin 200.
   { name: "GET /api/episodes/workspace", path: "/api/episodes/workspace", gate: "scholar", forbiddenCode: "EPISODE_FORBIDDEN", invoke: (t) => episodesWorkspace(request("/api/episodes/workspace", t)) },
-  // Admin-only — anon 401, free/paid 403, admin 200.
+  // Admin-only — anon 401, free/paid 403, admin 200. Content review is scope-gated (Task 13), so its
+  // `admin` column is a staff executive carrying `content-review` rather than a member `admin`.
   { name: "GET /api/admin/tasks", path: "/api/admin/tasks", gate: "adminOnly", forbiddenCode: "TASK_FORBIDDEN", invoke: (t) => adminTasks(request("/api/admin/tasks", t)) },
   { name: "GET /api/community/moderation/threads", path: "/api/community/moderation/threads", gate: "adminOnly", forbiddenCode: "COMMUNITY_FORBIDDEN", invoke: (t) => moderationThreads(request("/api/community/moderation/threads", t)) },
   { name: "GET /api/community/moderation/reports", path: "/api/community/moderation/reports", gate: "adminOnly", forbiddenCode: "COMMUNITY_FORBIDDEN", invoke: (t) => moderationReports(request("/api/community/moderation/reports", t)) },
   { name: "GET /api/verification/applications", path: "/api/verification/applications", gate: "adminOnly", forbiddenCode: "VERIFICATION_FORBIDDEN", invoke: (t) => verificationApplications(request("/api/verification/applications", t)) },
-  { name: "GET /api/content/reviews", path: "/api/content/reviews", gate: "adminOnly", forbiddenCode: "CONTENT_FORBIDDEN", invoke: (t) => contentReviews(request("/api/content/reviews", t)) },
+  { name: "GET /api/content/reviews", path: "/api/content/reviews", gate: "adminOnly", forbiddenCode: "CONTENT_FORBIDDEN", invoke: (t) => contentReviews(request("/api/content/reviews", t)), staffAdmin: true },
   // Publisher-or-admin — anon 401, free/paid 403, admin 200.
   { name: "GET /api/episodes/reviews", path: "/api/episodes/reviews", gate: "publisher", forbiddenCode: "EPISODE_FORBIDDEN", invoke: (t) => episodesReviews(request("/api/episodes/reviews", t)) },
 ];
@@ -168,8 +182,10 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
     paid: undefined,
     admin: undefined,
   };
+  /** The `staffAdmin` rows' token: a staff executive holding `content-review` (spec §5.4). */
+  let staffAdminToken: string | undefined;
 
-  async function provision(roles: ("learner" | "scholar" | "admin")[]) {
+  async function provision(roles: ("learner" | "scholar")[]) {
     const result = await provisionUser({
       email: `gate-${randomUUID()}@pg.example.com`,
       displayName: "Gate Matrix",
@@ -191,11 +207,68 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
 
     const free = await provision(["learner"]);
     const paid = await provision(["learner", "scholar"]);
-    const admin = await provision(["learner", "scholar", "admin"]);
 
     tokens.free = free.token;
     tokens.paid = paid.token;
-    tokens.admin = admin.token;
+
+    // The staff executive behind the `staffAdmin` rows. A staff account carries no member role; its
+    // review power is the `content-review` scope. `provisionUser` mints the token before any grant
+    // exists, so the claim only carries the scope after a re-mint (Task 8).
+    const staff = await provisionUser({
+      email: `gate-staff-${randomUUID()}@pg.example.com`,
+      displayName: "Gate Staff Executive",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    userIds.push(staff.user.id);
+
+    await getStaffScopeRepository().grantScope({
+      userId: staff.user.id,
+      scope: "content-review",
+      grantedBy: staff.user.id,
+    });
+
+    staffAdminToken = (
+      await refreshUserSession(staff.tokens.refreshToken, {
+        deviceHash: hashDeviceId(staff.deviceToken!),
+      })
+    ).tokens.accessToken;
+
+    // The `admin` column's authority: the retired member `admin` role no longer exists (spec §3.1),
+    // so the matrix's administrator is a staff principal. It is an `admin`-tier account granted all
+    // thirteen scopes — the breadth the retired role gave every `adminOnly` and `publisher` gate, which
+    // a single-scope staff executive could not satisfy. It is deliberately *not* provisioned at the
+    // owner tier: `auth_users_single_owner` admits exactly one owner row and the bootstrapped owner
+    // already holds it, so a second owner would abort this suite in `beforeAll`.
+    const administrator = await provisionUser({
+      email: `gate-admin-${randomUUID()}@pg.example.com`,
+      displayName: "Gate Matrix Administrator",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    userIds.push(administrator.user.id);
+
+    await getStaffScopeRepository().replaceScopes(
+      administrator.user.id,
+      [...STAFF_SCOPES],
+      administrator.user.id,
+    );
+
+    // Re-mint so the access token carries the granted scopes: `provisionUser` signed the token before
+    // any grant row existed, and `scopesForStaff` reads the grants at mint time (spec §6.3).
+    tokens.admin = (
+      await refreshUserSession(administrator.tokens.refreshToken, {
+        deviceHash: hashDeviceId(administrator.deviceToken!),
+      })
+    ).tokens.accessToken;
 
     const now = new Date().toISOString();
     await getMembershipRepository().upsertMembership({
@@ -219,6 +292,7 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
     await pool.query("DELETE FROM auth_verification_codes WHERE user_id = ANY($1::text[])", [userIds]);
     await pool.query("DELETE FROM auth_devices WHERE user_id = ANY($1::text[])", [userIds]);
     await pool.query("DELETE FROM auth_sessions WHERE user_id = ANY($1::text[])", [userIds]);
+    await pool.query("DELETE FROM auth_staff_scope_grants WHERE user_id = ANY($1::text[])", [userIds]);
     await pool.query("DELETE FROM auth_users WHERE id = ANY($1::text[])", [userIds]);
 
     for (const key of DRIVER_ENV) {
@@ -237,7 +311,8 @@ describe.skipIf(!HAS_POSTGRES)("API route gate matrix (DB-backed)", () => {
   describe("role × route status matrix", () => {
     it.each(MATRIX)("$name", async (row) => {
       for (const tier of TIERS) {
-        const response = await row.invoke(tokens[tier]);
+        const token = row.staffAdmin && tier === "admin" ? staffAdminToken : tokens[tier];
+        const response = await row.invoke(token);
         const expected = EXPECTED[row.gate][tier];
 
         expect(response.status, `${row.path} as ${tier}`).toBe(expected);

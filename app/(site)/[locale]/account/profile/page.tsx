@@ -39,7 +39,7 @@ export default async function AccountProfilePage({
   const locale = await getLocaleFromParams(params);
   const [baseProfile, items, threads, savedCount] = await Promise.all([
     getPublicProfile(memberId),
-    listContentItems({ id: memberId, roles: viewer.user.roles }),
+    listContentItems({ id: memberId, roles: viewer.user.roles, claims: viewer.claims }),
     listThreadsByAuthor(memberId, { limit: 20 }),
     countSavedItems({ id: memberId, roles: viewer.user.roles }),
   ]);
@@ -48,7 +48,11 @@ export default async function AccountProfilePage({
     redirect("/auth?next=%2Faccount%2Fprofile");
   }
 
-  const profile = await attachPublicScholar(baseProfile, { id: memberId, roles: viewer.user.roles });
+  const profile = await attachPublicScholar(baseProfile, {
+    id: memberId,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
 
   const contentListLabels: ContentItemListLabels = {
     empty: t(locale, "content.empty"),
@@ -58,16 +62,8 @@ export default async function AccountProfilePage({
 
   return (
     <section className="max-w-4xl flex flex-col gap-6">
-      <header>
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.profile.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.profile.lead")}
-        </p>
-      </header>
-
       <ProfileHero
+        eyebrow={t(locale, "layout.profile.eyebrow")}
         isOwner
         labels={{
           memberSince: t(locale, "identity.profileCard.memberSince"),

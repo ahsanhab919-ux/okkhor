@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { canHostSession } from "@/src/modules/sessions/domain/session-authorization";
+import { canHostSession, canManageSessions } from "@/src/modules/sessions/domain/session-authorization";
 import { SessionError } from "@/src/modules/sessions/domain/session-errors";
 import {
   createSessionSchema,
@@ -46,7 +46,7 @@ function assertFutureScheduledAt(scheduledAt: string) {
 }
 
 function assertCanHost(actor: SessionActor) {
-  if (!canHostSession(actor.roles)) {
+  if (!canHostSession(actor.claims)) {
     throw new SessionError(
       "You do not have permission to schedule a journal-club session.",
       "SESSION_FORBIDDEN",
@@ -56,13 +56,14 @@ function assertCanHost(actor: SessionActor) {
 }
 
 /**
- * Only the session's host or an administrator may edit or cancel it. The rule lives in the service
- * so it holds for every caller, not only the route (`journal-club-sessions-slice.md` §7).
+ * Only the session's host or a community manager may edit or cancel it — the raw administrator-role
+ * check this helper used to carry is now the `canManageSessions` predicate, so
+ * the rule holds for every caller and not only the route (`journal-club-sessions-slice.md` §7).
  */
 function assertCanManage(actor: SessionActor, session: JournalClubSession) {
-  if (session.hostId !== actor.id && !actor.roles.includes("admin")) {
+  if (session.hostId !== actor.id && !canManageSessions(actor.claims)) {
     throw new SessionError(
-      "Only the host or an administrator can change this session.",
+      "Only the host or a community manager can change this session.",
       "SESSION_FORBIDDEN",
       403,
     );
@@ -277,8 +278,9 @@ export async function setRsvp(actor: SessionActor, sessionId: string, input: Set
   const now = new Date().toISOString();
 
   // The confirmation fires only when the member lands on `going`; the event commits with the RSVP
-  // so a duplicate enqueue is suppressed by the `session_confirmed:<sessionId>` dedupe key
-  // (`transactional-outbox-design.md` §8).
+  // so a duplicate enqueue is suppressed by the `session_confirmed:<sessionId>:<memberId>` dedupe
+  // key (`transactional-outbox-design.md` §8). The member id is part of the key so each member who
+  // RSVPs `going` gets exactly one confirmation, while a re-RSVP from the same member stays a no-op.
   return repository.upsertRsvp(
     {
       id: randomUUID(),
@@ -292,7 +294,7 @@ export async function setRsvp(actor: SessionActor, sessionId: string, input: Set
       ? {
           type: "session.confirmed",
           payload: { sessionId, memberId: actor.id },
-          dedupeKey: `session_confirmed:${sessionId}`,
+          dedupeKey: `session_confirmed:${sessionId}:${actor.id}`,
         }
       : undefined,
   );

@@ -32,6 +32,7 @@ const optionalBlank = new Set([
   "NEXT_PUBLIC_CDN_BASE_URL",
   "MEDIA_CDN_BASE_URL",
   "MEDIA_CDN_TOKEN_SECRET",
+  "MEDIA_VIEWER_COOKIE_DOMAIN",
   "ADMIN_TOTP_BYPASS",
   // The QoE ingest path is dark unless all three K2 keys are set (qoe-config.ts), so they may
   // legitimately be blank in an environment that has not provisioned a K2 stream yet.
@@ -113,11 +114,18 @@ for (const config of configs) {
 
 // Keys that legitimately live in a subset of configs and must not count as drift. `CLOUDFLARE_ZONE_ID`
 // is held only by `prd` by design (docs/runbooks/edge-cache-rules.md); `qa:edge` resolves the zone
-// id at runtime when the env var is absent, so dev/stg never need it.
+// id at runtime when the env var is absent, so dev/stg never need it. `CONTEXT7_API_KEY` and
+// `TESTFARM_API_KEY` are dev/QA tooling credentials, and `DEMO_SEED_PASSWORD` / `QA_ROLE_PASSWORD`
+// seed only the demo and QA fixtures — none of them belong in `prd`, so a config that lacks them is
+// correctly scoped rather than drifted.
 const driftExempt = new Set([
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "CLOUDFLARE_ZONE_ID",
+  "CONTEXT7_API_KEY",
+  "TESTFARM_API_KEY",
+  "DEMO_SEED_PASSWORD",
+  "QA_ROLE_PASSWORD",
 ]);
 const all = new Set(Object.values(keysByConfig).flatMap((s) => [...s]));
 for (const [config, keys] of Object.entries(keysByConfig)) {

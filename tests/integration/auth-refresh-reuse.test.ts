@@ -7,6 +7,7 @@ import {
   REFRESH_TOKEN_COOKIE,
 } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
@@ -123,5 +124,52 @@ describe("refresh reuse detection", () => {
 
     expect(response.status).toBe(401);
     expect(((await response.json()) as { error: { code: string } }).error.code).toBe("AUTH_TOKEN_INVALID");
+  });
+
+  it("accepts an administrator's refresh token but refuses the owner's on the member route", async () => {
+    const admin = await provisionUser({
+      email: "refresh-admin@example.com",
+      displayName: "Refresh Admin",
+      password: MEMBER_PASSWORD,
+      locale: "en",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+    const owner = await provisionUser({
+      email: "refresh-owner@example.com",
+      displayName: "Refresh Owner",
+      password: MEMBER_PASSWORD,
+      locale: "en",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "owner",
+    });
+
+    // An administrator signs in on the member cookie class, so its refresh token rotates here. The
+    // session is device-bound (D-12), so its `okkhor_device` cookie must ride along — omitting it
+    // would 401 for the wrong reason and hide whether a staff session is actually accepted.
+    const adminRefresh = await refresh(
+      requestWithCookies("http://localhost/api/auth/refresh", {
+        [REFRESH_TOKEN_COOKIE]: admin.tokens.refreshToken,
+        [DEVICE_TOKEN_COOKIE]: String(admin.deviceToken),
+      }),
+    );
+
+    expect(adminRefresh.status).toBe(200);
+    expect(cookieValue(adminRefresh, ACCESS_TOKEN_COOKIE)).toBeTruthy();
+
+    // The owner holds its own cookie class and refresh route; a leaked owner refresh token must not
+    // redeem into a member session here, even when its device cookie is presented with it.
+    const ownerRefresh = await refresh(
+      requestWithCookies("http://localhost/api/auth/refresh", {
+        [REFRESH_TOKEN_COOKIE]: owner.tokens.refreshToken,
+        [DEVICE_TOKEN_COOKIE]: String(owner.deviceToken),
+      }),
+    );
+
+    expect(ownerRefresh.status).toBe(401);
+    expect(((await ownerRefresh.json()) as { error: { code: string } }).error.code).toBe("AUTH_TOKEN_INVALID");
+    expect(cookieValue(ownerRefresh, ACCESS_TOKEN_COOKIE)).toBe("");
   });
 });

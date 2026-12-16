@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AdminCommunityConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listModerationQueue } from "@/src/modules/community/application/community-service";
+import { canManageCommunity } from "@/src/modules/community/domain/community-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -18,12 +19,16 @@ function excerpt(body: string) {
 export default async function AdminConsoleCommunityPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!canManageCommunity(viewer.claims)) {
+    redirect("/admin-console");
   }
 
   const threads = await listModerationQueue(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     { limit: 50 },
   );
 

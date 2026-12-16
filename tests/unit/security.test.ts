@@ -19,6 +19,7 @@ function makeSession(
 ): AuthSessionRecord {
   return {
     familyId: overrides.id,
+    audience: "member",
     refreshTokenHash: "test-hash",
     createdAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:00:00.000Z",

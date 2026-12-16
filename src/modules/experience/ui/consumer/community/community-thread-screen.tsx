@@ -15,14 +15,19 @@ import type { ModerationControlsLabels } from "@/src/modules/community/ui/modera
 import type { ReplyFormLabels } from "@/src/modules/community/ui/reply-form";
 import type { ReportControlsLabels } from "@/src/modules/community/ui/report-controls";
 
+import { HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
+
 /** The thread-surface chrome copy, resolved server-side (`ADR-002`). */
 export type CommunityThreadLabels = {
+  eyebrow: string;
   back: string;
   startedTemplate: string;
   locked: string;
   lockedNotice: string;
   repliesTitle: string;
   noReplies: string;
+  /** The guest affordance shown in place of the reply form (the single-door gate). */
+  replySignIn: string;
 };
 
 const REPORT_REASONS: ReportReason[] = ["spam", "harassment", "misinformation", "off-topic", "other"];
@@ -152,7 +157,7 @@ function ReportControl({
 
       <div className="flex items-center gap-3">
         <button
-          className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold disabled:opacity-60"
+          className="px-4 py-2 rounded-xl border border-outline-variant/40 bg-surface-container/60 text-xs font-bold text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-60"
           disabled={busy}
           onClick={() => void submit()}
           type="button"
@@ -251,7 +256,7 @@ function ReplyForm({ threadId, labels }: { threadId: string; labels: ReplyFormLa
 
       <div className="flex justify-end">
         <button
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 disabled:opacity-60"
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-60"
           disabled={submitting}
           type="submit"
         >
@@ -407,32 +412,27 @@ export function CommunityThreadScreen({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            className="px-2.5 py-0.5 rounded bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wide"
-            href={`/categories/${encodeURIComponent(thread.category)}`}
-          >
-            {thread.category}
-          </Link>
-          {thread.locked ? (
-            <span className="px-2.5 py-0.5 rounded bg-surface-container-high text-[11px] font-bold text-on-surface-variant">
-              {labels.locked}
-            </span>
-          ) : null}
-          <span className="text-[11px] text-outline">{started}</span>
-        </div>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-          {thread.title}
-        </h1>
-        <Link
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
-          href="/community"
-        >
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          {labels.back}
-        </Link>
-      </header>
+      <HeroFrame
+        eyebrow={labels.eyebrow}
+        lead={started}
+        title={thread.title}
+        actions={
+          <>
+            <Link
+              className="px-2.5 py-0.5 rounded bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wide"
+              href={`/categories/${encodeURIComponent(thread.category)}`}
+            >
+              {thread.category}
+            </Link>
+            {thread.locked ? (
+              <span className="px-2.5 py-0.5 rounded bg-surface-container-high text-[11px] font-bold text-on-surface-variant">
+                {labels.locked}
+              </span>
+            ) : null}
+            <SecondaryAction href="/community">{labels.back}</SecondaryAction>
+          </>
+        }
+      />
 
       <article className="p-6 rounded-3xl bg-surface-container border border-outline-variant/25 space-y-4">
         <p className="text-sm text-on-surface leading-relaxed whitespace-pre-wrap">{thread.body}</p>
@@ -493,7 +493,22 @@ export function CommunityThreadScreen({
         )}
       </section>
 
-      {thread.locked ? null : <ReplyForm labels={replyLabels} threadId={thread.id} />}
+      {thread.locked ? null : signedIn ? (
+        <ReplyForm labels={replyLabels} threadId={thread.id} />
+      ) : (
+        // The single-door gate: a guest may read the whole thread, but replying is a write, so they
+        // are asked to sign in here — before typing — rather than failing on submit.
+        <div className="p-5 rounded-2xl bg-surface-container border border-outline-variant/25 space-y-3">
+          <div>
+            <h2 className="font-headline font-bold text-base text-on-surface">{replyLabels.title}</h2>
+            <p className="text-xs text-on-surface-variant mt-0.5">{replyLabels.lead}</p>
+          </div>
+          <PrimaryAction href={`/auth?next=${encodeURIComponent(`/community/${thread.id}`)}`}>
+            <span className="material-symbols-outlined text-base">login</span>
+            {labels.replySignIn}
+          </PrimaryAction>
+        </div>
+      )}
 
       {moderator ? (
         <ModerationControl

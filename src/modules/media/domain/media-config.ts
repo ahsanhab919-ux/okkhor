@@ -97,6 +97,18 @@ export function resolveMediaDeliveryConfig(): MediaDeliveryConfig {
 }
 
 /**
+ * The parent domain the signed viewer-binding cookie is scoped to (`M8`), or `undefined` for a
+ * host-only cookie. In production the app runs on `okkhor.io` and paid bytes are served from
+ * `media.okkhor.io`, so the cookie must be scoped to `.okkhor.io` for the edge to read it; a
+ * host-only cookie is the safe default everywhere else.
+ */
+export function resolveMediaViewerCookieDomain(): string | undefined {
+  const domain = process.env.MEDIA_VIEWER_COOKIE_DOMAIN?.trim();
+
+  return domain && domain.length > 0 ? domain : undefined;
+}
+
+/**
  * The Cloudflare Stream credentials, or `undefined` when the environment does not configure a complete
  * set (hybrid spec §7). The Stream lane is only available when this resolves, so an unconfigured
  * environment leaves the lane dark rather than failing at request time. `signingKey` is the PKCS#8 RSA

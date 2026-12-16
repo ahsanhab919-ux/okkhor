@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { normalizeLocale } from "@/src/modules/experience/i18n";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { ArchiveContent, resolveSort, type ArchiveSearchParams } from "../../archive-content";
 
@@ -26,9 +27,14 @@ function decodeSegment(raw: string): string {
 }
 
 export async function generateMetadata({ params }: ArchiveTagPageProps): Promise<Metadata> {
-  const { tag } = await params;
+  const { tag, locale } = await params;
 
-  return { title: `Topic: ${decodeSegment(tag)} · Okkhor` };
+  return buildPageMetadata({
+    locale: normalizeLocale(locale),
+    // `tag` is the raw percent-encoded path segment; the URL keeps it encoded.
+    path: `/archive/tag/${tag}`,
+    title: `Topic: ${decodeSegment(tag)} · Okkhor`,
+  });
 }
 
 /**

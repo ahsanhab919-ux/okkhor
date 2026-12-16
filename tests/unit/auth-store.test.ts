@@ -18,6 +18,7 @@ function member(overrides: Partial<UserRecord> = {}): UserRecord {
     displayName: "Test Member",
     locale: "bn-BD",
     roles: ["learner"],
+    accountKind: "member",
     createdAt: "2026-12-04T00:00:00.000Z",
     updatedAt: "2026-12-04T00:00:00.000Z",
     passwordUpdatedAt: "2026-12-04T00:00:00.000Z",
@@ -35,6 +36,17 @@ function code(overrides: Partial<VerificationCodeRecord> = {}): VerificationCode
     codeHash: "hash-1",
     createdAt: "2026-12-04T00:00:00.000Z",
     expiresAt: "2026-12-04T00:15:00.000Z",
+    ...overrides,
+  };
+}
+
+function newDevice(id: string, overrides: Partial<AuthDeviceRecord> = {}): AuthDeviceRecord {
+  return {
+    id,
+    userId: "u-1",
+    deviceHash: id,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lastSeenAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -102,6 +114,7 @@ function session(
 ): AuthSessionRecord {
   return {
     familyId: overrides.id,
+    audience: "member",
     refreshTokenHash: "hash",
     createdAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:00:00.000Z",
@@ -179,5 +192,35 @@ describe("memory auth repository — sessions & devices", () => {
 
     await repository.deleteDevice("d-1");
     expect(await repository.getDeviceById("d-1")).toBeUndefined();
+  });
+
+  it("stores a new device only while the account is below the cap", async () => {
+    const repository = getMemoryAuthRepository();
+
+    await expect(repository.createDeviceWithinLimit(newDevice("d-1"), 2)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-2"), 2)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-3"), 2)).resolves.toBe(false);
+
+    expect((await repository.listDevicesByUserId("u-1")).map((row) => row.id).sort()).toEqual(["d-1", "d-2"]);
+  });
+
+  it("admits only as many concurrent new devices as the cap allows", async () => {
+    const repository = getMemoryAuthRepository();
+
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => repository.createDeviceWithinLimit(newDevice(`d-${index}`), 3)),
+    );
+
+    expect(results.filter(Boolean)).toHaveLength(3);
+    expect(await repository.listDevicesByUserId("u-1")).toHaveLength(3);
+  });
+
+  it("stores without a cap when the limit is undefined", async () => {
+    const repository = getMemoryAuthRepository();
+
+    await expect(repository.createDeviceWithinLimit(newDevice("d-1"), undefined)).resolves.toBe(true);
+    await expect(repository.createDeviceWithinLimit(newDevice("d-2"), undefined)).resolves.toBe(true);
+
+    expect(await repository.listDevicesByUserId("u-1")).toHaveLength(2);
   });
 });

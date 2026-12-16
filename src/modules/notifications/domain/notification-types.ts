@@ -37,6 +37,19 @@ export type NotificationCategory =
   | "announcement";
 
 /**
+ * The six category buckets in the order the inbox chips render them (`§5.2`). The single list every
+ * layer narrows a page by, so a request's `category` and the render order can never drift.
+ */
+export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
+  "security",
+  "membership",
+  "content",
+  "community",
+  "sessions",
+  "announcement",
+];
+
+/**
  * `type` → `category`, the **single** mapping every layer reads (`D8`, `§5.2`). Exhaustive over the
  * union by construction: a new `NotificationType` is a compile error here until it is mapped. The
  * `security` bucket holds the three transactional `security_*` notices, which are never muted
@@ -155,12 +168,35 @@ export type CreateNotificationInput = {
   destination?: NotificationDestination;
 };
 
+/**
+ * A keyset position in the inbox: the `(createdAt, id)` of the last row a page returned. The next
+ * page resumes strictly after it, so a tie on `createdAt` never skips or repeats a row (`§6`).
+ */
+export type NotificationCursor = {
+  createdAt: string;
+  id: string;
+};
+
 export type ListNotificationsInput = {
   limit?: number;
+  /** The keyset cursor's `createdAt`; only meaningful together with `beforeId`. */
+  beforeCreatedAt?: string;
+  /** The keyset cursor's `id`; only meaningful together with `beforeCreatedAt`. */
+  beforeId?: string;
+  /** Narrows the page to one category bucket; absent means every bucket. */
+  category?: NotificationCategory;
+  /** When `true`, returns only unread rows; absent or `false` returns every row. */
+  unread?: boolean;
 };
 
 export type ListNotificationsOptions = {
   limit: number;
+  /** Resumes strictly after this `(createdAt, id)` position, newest-first. */
+  cursor?: NotificationCursor;
+  /** Narrows the page to one category bucket; absent means every bucket. */
+  category?: NotificationCategory;
+  /** When `true`, returns only unread rows; absent or `false` returns every row. */
+  unread?: boolean;
 };
 
 export type CreateNotificationResult = {
@@ -175,8 +211,13 @@ export type NotificationRepository = {
    * stored afterwards — the new one, or the pre-existing one — and whether this call created it.
    */
   createNotification(notification: Notification): Promise<CreateNotificationResult>;
-  /** The member's notifications, `createdAt` descending then `id` descending, truncated to `limit`. */
+  /**
+   * The member's notifications, `createdAt` descending then `id` descending, narrowed by the
+   * optional `cursor`/`category`/`unread` and truncated to `limit`. Owner-scoped on `recipientId`.
+   */
   listNotifications(recipientId: string, options: ListNotificationsOptions): Promise<Notification[]>;
+  /** Hard-deletes the notification by id (per-item dismiss). Returns whether a row was removed. */
+  deleteNotification(id: string): Promise<boolean>;
   getNotificationById(id: string): Promise<Notification | undefined>;
   /** The number of the recipient's notifications with no `readAt` (the unread badge). */
   countUnread(recipientId: string): Promise<number>;

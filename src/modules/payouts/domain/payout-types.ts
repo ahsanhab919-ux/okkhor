@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The withdrawal channels a scholar may be paid through, as a closed set: bKash, Nagad, and BEFTN
@@ -38,12 +38,13 @@ export type PayoutRequest = {
 };
 
 /**
- * The acting member, passed into payout use cases as plain data. The module treats it as an opaque
- * actor; the app layer resolves it from the identity module.
+ * The acting user, passed into payout use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type PayoutActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The withdrawal-request payload as received. */
@@ -60,13 +61,18 @@ export type DecidePayoutInput = {
   note?: string;
 };
 
+/** The payout-queue read: an optional page size, clamped by the service. */
+export type ListPayoutRequestsInput = {
+  limit?: number;
+};
+
 export type PayoutRepository = {
   /** Persists a new request. Returns the stored record. */
   createRequest(request: PayoutRequest): Promise<PayoutRequest>;
-  /** Lists every request, newest first. */
-  listRequests(): Promise<PayoutRequest[]>;
-  /** Lists one scholar's requests, newest first. */
-  listRequestsByScholar(scholarId: string): Promise<PayoutRequest[]>;
+  /** Up to `limit` requests across the whole queue, newest first. */
+  listRequests(limit: number): Promise<PayoutRequest[]>;
+  /** Up to `limit` of one scholar's requests, newest first. */
+  listRequestsByScholar(scholarId: string, limit: number): Promise<PayoutRequest[]>;
   /**
    * Applies a decision: the new status, the deciding administrator, the decision time, and an
    * optional note. Returns the stored record, or `undefined` when no such request exists.

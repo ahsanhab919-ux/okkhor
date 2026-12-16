@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import React from "react";
 
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { FeedbackForm } from "@/src/modules/feedback/ui/feedback-form";
 
 import { getFeedbackViewer } from "../../../feedback-session";
@@ -26,17 +27,11 @@ export default async function FeedbackPage({ params }: { params: Promise<{ local
 
   return (
     <section className="space-y-8 max-w-4xl mx-auto">
-      <header className="space-y-3">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-          {t(locale, "settings.feedback.eyebrow")}
-        </p>
-        <h1 className="font-headline text-3xl font-extrabold text-on-surface">
-          {t(locale, "settings.feedback.title")}
-        </h1>
-        <p className="max-w-2xl text-sm text-on-surface-variant leading-relaxed">
-          {t(locale, "settings.feedback.lead")}
-        </p>
-      </header>
+      <HeroFrame
+        eyebrow={t(locale, "settings.feedback.eyebrow")}
+        lead={t(locale, "settings.feedback.lead")}
+        title={t(locale, "settings.feedback.title")}
+      />
 
       <FeedbackForm
         initialEmail={viewer.user.email}

@@ -83,7 +83,10 @@ describe("AuthPage", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    // Sign-up opens on the plan funnel (Step 1), so the account form is two steps in.
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     const emailInput = screen.getByLabelText(/^Email address$/i);
     expect(emailInput).toBeInTheDocument();
@@ -113,7 +116,8 @@ describe("AuthPage", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
     });

@@ -46,6 +46,14 @@ export const marketingMessages = {
   "marketing.learning.filterAria": "Filter the learning path by class level",
   "marketing.learning.allLevels": "All Levels",
   "marketing.learning.empty": "No published units yet.",
+  "marketing.learning.metaTitle": "Learning Path · Okkhor",
+  "marketing.learning.metaDescription":
+    "Follow the published class-level syllabus, from Class 6 through HSC.",
+
+  // Scholars directory (`app/scholars/page.tsx`).
+  "marketing.scholars.metaTitle": "Scholars & Experts Directory · Okkhor",
+  "marketing.scholars.metaDescription":
+    "Explore verified researchers and editorial fellows publishing on Okkhor.",
 
   // Topics (`app/topics/page.tsx`).
   "marketing.topics.eyebrow": "Discovery",
@@ -62,10 +70,131 @@ export const marketingMessages = {
   "marketing.topics.threadsCount": "{count} threads",
   "marketing.topics.signIn": "Sign in",
   "marketing.topics.signInSuffix": "to browse community categories.",
+  "marketing.topics.metaTitle": "Topics | Okkhor",
+  "marketing.topics.metaDescription": "Browse research by tag and community discussions by category.",
 
   // Tag browse (`app/tags/[tag]/page.tsx`).
   "marketing.tags.eyebrow": "Research Topic",
   "marketing.tags.lead": "Published research filed under this topic, newest first.",
   "marketing.tags.backToTopics": "Back to all topics",
   "marketing.tags.empty": 'No published research carries the "{tag}" tag yet.',
+
+  // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
+  "marketing.landing.badge": "The Illuminated Research Archive",
+  "marketing.landing.heroTitleLead": "The latest research,",
+  "marketing.landing.heroTitleAccent": "explained in English and Bangla.",
+  "marketing.landing.heroPriceAnchor": "Starts at ৳149 / month. Cancel anytime.",
+  "marketing.landing.heroPrompt": "Ready to read? Enter your email to create your free archive.",
+  "marketing.landing.heroEmailPlaceholder": "Email address",
+  "marketing.landing.heroGetStarted": "Get Started",
+  "marketing.landing.exploreLibrary": "Explore Library",
+  "marketing.landing.learnerDashboard": "Learner Dashboard",
+  "marketing.landing.scholarOs": "Scholar OS",
+  "marketing.landing.statEpisodes": "Archival Episodes",
+  "marketing.landing.statScholars": "Verified Scholars",
+  "marketing.landing.statBilingualPair": "EN • বাংলা",
+  "marketing.landing.statBilingual": "Bilingual Preservation",
+  "marketing.landing.playPreviewAria": "Play featured archive preview",
+  "marketing.landing.featuredMonograph": "Featured Monograph",
+  "marketing.landing.featuredFallbackTitle": "Learn Create Impact",
+  "marketing.landing.featuredMeta":
+    "{minutes} min overview • Bilingual Bangla & English annotations",
+  "marketing.landing.trendingTitle": "Trending Now",
+  "marketing.landing.ctaBandTitle": "Start reading free today",
+  "marketing.landing.featuredEpisodes": "Featured Research Episodes",
+  "marketing.landing.browseFullArchive": "Browse Full Archive",
+  "marketing.landing.emptyTitle": "The archive is being prepared",
+  "marketing.landing.emptyLead":
+    "The editorial team is publishing the first monographs. Check back soon.",
+  "marketing.landing.episodeLabel": "Episode {number}",
+  "marketing.landing.cardMeta": "{tag} • {minutes}m",
+  "marketing.landing.tagFallback": "General",
+  "marketing.landing.ecosystemEyebrow": "Academic Rigor & Heritage",
+  "marketing.landing.ecosystemTitle": "From new science to old manuscripts.",
+  "marketing.landing.ecosystemLead":
+    "Okkhor brings new science and old Bengali writing together in one place. Read every paper in English and Bangla, listen to the researcher explain it, and keep the quotes you want to cite.",
+  "marketing.landing.pullQuoteAttribution": "— Okkhor Editorial Board, Dhaka & Zürich",
+  "marketing.landing.meetScholars": "Meet Our Scholars",
+  "marketing.landing.joinScholar": "Join as Scholar",
+  "marketing.landing.applyToTeach": "Apply to Teach",
+  "marketing.landing.partnershipsTitle": "Institutional & University Partnerships",
+  "marketing.landing.partnershipsLead":
+    "Equip your department or laboratory with federated manuscript indexing and verified fellowship seats.",
+  "marketing.landing.talkToStrategist": "Talk to a Strategist",
+  "marketing.landing.browseCatalog": "Browse Catalog",
+  "marketing.landing.reasonsTitle": "More Reasons to Join",
+  "marketing.landing.reason1Title": "Built for bilingual reading",
+  "marketing.landing.reason1Body":
+    "Read every monograph in English and Bangla side by side, with synchronized scholar annotations.",
+  "marketing.landing.reason2Title": "Study offline, anywhere",
+  "marketing.landing.reason2Body":
+    "Download PDFs and lossless scholar narration to keep your research with you on every device.",
+  "marketing.landing.reason3Title": "Learn from verified fellows",
+  "marketing.landing.reason3Body":
+    "Every episode is prepared by a verified researcher, with sources you can cite directly.",
+  "marketing.landing.reason4Title": "Start free, scale as you read",
+  "marketing.landing.reason4Body":
+    "Browse the full public archive at no cost. Upgrade for the complete dossier library.",
+  "marketing.landing.faqTitle": "Frequently Asked Questions",
+  "marketing.landing.faq1Question": "What is Okkhor?",
+  "marketing.landing.faq1Answer":
+    "Okkhor is a bilingual research archive that explains the latest studies in plain English and Bangla, so anyone can read primary research.",
+  "marketing.landing.faq2Question": "How much does Okkhor cost?",
+  "marketing.landing.faq2Answer":
+    "Browsing is free. Mobile starts at ৳149 / month, Standard at ৳349, and Premium at ৳549. Cancel anytime.",
+  "marketing.landing.faq3Question": "Where can I read Okkhor?",
+  "marketing.landing.faq3Answer":
+    "On any device — phone, tablet, or desktop. Sign in once and your library, notes, and progress follow you everywhere.",
+  "marketing.landing.faq4Question": "How do I cancel?",
+  "marketing.landing.faq4Answer":
+    "Open Account, then Membership, and cancel in one tap. Your access continues until the end of the period you already paid for.",
+  "marketing.landing.footerTagline": "— Learn Create Impact",
+  "marketing.landing.footerWatch": "Watch",
+  "marketing.landing.footerScholars": "Scholars",
+  "marketing.landing.footerCommunity": "Community Hub",
+  "marketing.landing.footerAppearance": "Appearance",
+  "marketing.landing.institutionalDesk": "Institutional Desk",
+  "marketing.landing.closeDeskAria": "Close institutional desk",
+  "marketing.landing.deskLead":
+    "Share your institutional email and an Okkhor archival strategist will coordinate a departmental briefing.",
+  "marketing.landing.deskPlaceholder": "chair@university.edu",
+  "marketing.landing.requestBriefing": "Request Briefing",
+  "marketing.landing.sending": "Sending…",
+  "marketing.landing.briefingReceived":
+    "Institutional briefing request received. A strategist will follow up.",
+  "marketing.landing.briefingFailed": "The briefing request could not be sent.",
+  "marketing.landing.metaTitle": "Okkhor — Bilingual Research Archive",
+  "marketing.landing.metaDescription":
+    "Explore curated bilingual research monographs, Bangla comprehension guides, and verified scholars on Okkhor.",
+
+  // The signed-in learner desk (`app/(site)/[locale]/home`) — the personal research dashboard.
+  "marketing.desk.metaTitle": "Home · Okkhor",
+  "marketing.desk.metaDescription": "Your personalized Okkhor research comprehension desk.",
+  "marketing.desk.eyebrow": "Personal Research Desk",
+  "marketing.desk.welcome": "Welcome back, {name}",
+  "marketing.desk.lead":
+    "Pick up your saved monographs, explore Bangla research guides, or join an upcoming Journal Club session.",
+  "marketing.desk.exploreWatch": "Explore Watch",
+  "marketing.desk.scholarsDirectory": "Scholars Directory",
+  "marketing.desk.openScholarOs": "Open Scholar OS",
+  "marketing.desk.adminConsole": "Admin Console",
+  "marketing.desk.statSaved": "Saved",
+  "marketing.desk.statArchive": "Archive",
+  "marketing.desk.statSessions": "Sessions",
+  "marketing.desk.continueReading": "Continue Reading",
+  "marketing.desk.viewAllSaved": "View All Saved →",
+  "marketing.desk.continueWatching": "Continue Watching",
+  "marketing.desk.continueWatchingAll": "Browse All →",
+  "marketing.desk.resume": "Resume",
+  "marketing.desk.latestTitle": "Latest from Okkhor",
+  "marketing.desk.fullCatalog": "Full Catalog →",
+  "marketing.desk.latestEmpty": "No published research monographs yet.",
+  "marketing.desk.sessionsTitle": "Journal Club Sessions",
+  "marketing.desk.sessionsAll": "All",
+  "marketing.desk.sessionsEmpty": "No upcoming sessions scheduled yet.",
+  "marketing.desk.going": "{count} going",
+  "marketing.desk.threadsTitle": "Trending Discussions",
+  "marketing.desk.threadsHub": "Hub",
+  "marketing.desk.threadsEmpty": "No discussions started yet.",
+  "marketing.desk.threadMeta": "{replies} replies · {votes} votes",
 } as const;

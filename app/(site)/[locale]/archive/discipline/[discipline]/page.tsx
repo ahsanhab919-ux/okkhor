@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { normalizeLocale } from "@/src/modules/experience/i18n";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { ArchiveContent, resolveSort, type ArchiveSearchParams } from "../../archive-content";
 
@@ -25,9 +26,14 @@ function decodeSegment(raw: string): string {
 }
 
 export async function generateMetadata({ params }: ArchiveDisciplinePageProps): Promise<Metadata> {
-  const { discipline } = await params;
+  const { discipline, locale } = await params;
 
-  return { title: `${decodeSegment(discipline)} · Okkhor` };
+  return buildPageMetadata({
+    locale: normalizeLocale(locale),
+    // `discipline` is the raw percent-encoded path segment; the URL keeps it encoded.
+    path: `/archive/discipline/${discipline}`,
+    title: `${decodeSegment(discipline)} · Okkhor`,
+  });
 }
 
 /**

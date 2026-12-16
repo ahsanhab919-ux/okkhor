@@ -3,19 +3,69 @@
  *
  * Fronts the private R2 media bucket on the media/video host and refuses any request that does not
  * carry a live, broker-issued signature. The application (the HLS broker) stays out of the byte
- * path: it signs each storage key with an HMAC over `<key>\n<expires>` and hands the URL to the
- * player; this Worker recomputes that token and only then reads R2. The response is cached at the
- * edge under a token-free cache key, so every viewer of a segment shares one cached copy.
+ * path: it signs each storage key with an HMAC over `<key>\n<expires>\n<viewer>` and hands the URL
+ * to the player; this Worker recomputes that token and only then reads R2. The response is cached at
+ * the edge under a token-free cache key, so every viewer of a segment shares one cached copy.
+ *
+ * Viewer binding (`M8`): a members-only token is signed with the viewer (`"<userId>:<deviceId>"`)
+ * the signed viewer cookie carries, so a copied playlist URL fails here unless the requester holds
+ * the same cookie. Free delivery keeps the unbound form (`viewer === ""`); an unbound token is
+ * accepted regardless of the cookie, so a signed-in member watching a free sample still plays.
  *
  * Contract: docs/security/media-delivery-hardening.md ("Paid-video CDN delivery").
  */
 
-interface Env {
-  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
-  MEDIA_BUCKET: R2Bucket;
-  /** Shared secret; the same value the HLS broker signs with (`MEDIA_CDN_TOKEN_SECRET`). */
-  MEDIA_CDN_TOKEN_SECRET: string;
+import {
+  constantTimeEqual,
+  mediaDeliveryToken,
+  MEDIA_VIEWER_COOKIE,
+  readCookie,
+  verifyViewerCookie,
+} from "./media-token";
+
+/**
+ * The private R2 object the edge reads. Structural — not the ambient `R2Bucket` from
+ * `@cloudflare/workers-types` — so this module also type-checks under the application's `tsconfig`,
+ * which deliberately excludes `workers/**` (`tsconfig.json`). That keeps the `fetch` handler
+ * directly unit-testable from `tests/` without leaking Cloudflare runtime globals into the app
+ * program.
+ */
+export interface MediaBucketObject {
+  body: ReadableStream | null;
+  size: number;
+  httpEtag: string;
+  httpMetadata?: { contentType?: string };
 }
+
+/** A single-range request, exactly as R2's `get` accepts it. */
+export type MediaBucketRange = { offset: number; length?: number } | { suffix: number };
+
+export interface MediaBucket {
+  get(key: string, options?: { range?: MediaBucketRange }): Promise<MediaBucketObject | null>;
+}
+
+/** The subset of the Workers Cache API (`caches.default`) the edge uses. */
+export interface MediaEdgeCache {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+/** The Worker execution context; only the member the edge uses. */
+export interface MediaEdgeContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+export interface MediaEdgeEnv {
+  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
+  MEDIA_BUCKET: MediaBucket;
+  /** Shared secret; the same value the HLS broker signs with (`MEDIA_CDN_TOKEN_SECRET`). Absent or
+   * blank means the edge is unconfigured and refuses every request (503). */
+  MEDIA_CDN_TOKEN_SECRET?: string;
+}
+
+/** The Workers runtime exposes the Cache API as a global; declared locally so this module
+ * type-checks with or without `@cloudflare/workers-types` in the program. */
+declare const caches: { default: MediaEdgeCache };
 
 const HARDENING_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
@@ -34,40 +84,6 @@ const CACHE_SECONDS = 3600;
 
 type RangeSpec = { offset: number; length?: number } | { suffix: number };
 
-function base64url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** base64url(HMAC-SHA256(secret, `${key}\n${expires}`)) — the token the broker issues. */
-async function tokenFor(key: string, expires: number, secret: string): Promise<string> {
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(`${key}\n${expires}`));
-  return base64url(mac);
-}
-
-/** Constant-time comparison; both operands are base64url of a fixed-length digest. */
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
-
 /** Reflects the request origin back when it is an allowed app origin. */
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("Origin");
@@ -76,6 +92,9 @@ function corsHeaders(request: Request): Record<string, string> {
   }
   return {
     "Access-Control-Allow-Origin": origin,
+    // Viewer binding (`M8`): the player fetches paid segments with credentials so the signed viewer
+    // cookie rides along; a credentialed CORS request is only readable when the response allows it.
+    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Range, If-None-Match",
     "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, ETag",
@@ -121,8 +140,8 @@ function parseRange(header: string | null): RangeSpec | undefined {
   return { offset, length: end - offset + 1 };
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+const worker = {
+  async fetch(request: Request, env: MediaEdgeEnv, ctx: MediaEdgeContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
@@ -149,24 +168,52 @@ export default {
       return deny(403, "Forbidden", request);
     }
 
-    const expected = await tokenFor(rawKey, expires, env.MEDIA_CDN_TOKEN_SECRET);
-    if (!constantTimeEqual(expected, signature)) {
+    const expected = await mediaDeliveryToken(rawKey, expires, "", env.MEDIA_CDN_TOKEN_SECRET);
+
+    // Viewer binding (`M8`): a members-only token is signed with the viewer the signed viewer cookie
+    // carries, so a copied URL validates only for the device holding that cookie. An unbound (free)
+    // token still validates for anyone, and a member watching a free sample is unaffected — the
+    // unbound form is accepted regardless of the cookie. Neither form is forgeable without the
+    // secret, so accepting both never downgrades a bound token.
+    const viewer = await verifyViewerCookie(
+      readCookie(request.headers.get("Cookie"), MEDIA_VIEWER_COOKIE),
+      env.MEDIA_CDN_TOKEN_SECRET,
+      now,
+    );
+    const bound =
+      viewer === null ? expected : await mediaDeliveryToken(rawKey, expires, viewer, env.MEDIA_CDN_TOKEN_SECRET);
+
+    if (!constantTimeEqual(expected, signature) && !constantTimeEqual(bound, signature)) {
       return deny(403, "Forbidden", request);
     }
 
-    // Cache key is the path only (token stripped), so every viewer of a segment shares one copy.
+    // The shared edge copy holds the whole object and is keyed on the path only (token stripped), so
+    // every viewer of a segment shares one copy. A ranged read is served from R2 instead — the Cache
+    // API cannot slice a stored body, so serving the full cached object to a `Range` request would
+    // answer 200 where the client asked for a 206.
+    const range = parseRange(request.headers.get("Range"));
     const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: "GET" });
     const cache = caches.default;
 
-    const cached = await cache.match(cacheKey);
-    if (cached !== undefined) {
-      return new Response(cached.body, {
-        status: cached.status,
-        headers: { ...Object.fromEntries(cached.headers), ...corsHeaders(request) },
-      });
+    if (range === undefined) {
+      const cached = await cache.match(cacheKey);
+      if (cached !== undefined) {
+        // The cached copy is shared across viewers and origins, so CORS is recomputed for this request
+        // rather than inherited: a stored `Access-Control-Allow-Origin` for one origin must not leak to
+        // a request from another.
+        const headers = new Headers(cached.headers);
+        for (const name of [...headers.keys()]) {
+          if (name.startsWith("access-control-") || name === "vary") {
+            headers.delete(name);
+          }
+        }
+        for (const [name, value] of Object.entries(corsHeaders(request))) {
+          headers.set(name, value);
+        }
+        return new Response(cached.body, { status: cached.status, headers });
+      }
     }
 
-    const range = parseRange(request.headers.get("Range"));
     const object = await env.MEDIA_BUCKET.get(rawKey, range === undefined ? undefined : { range });
 
     if (object === null) {
@@ -210,3 +257,11 @@ export default {
     return response;
   },
 };
+
+/**
+ * The edge request handler, exported by name so `tests/` can drive it directly with a fake bucket,
+ * a fake `caches.default`, and a `waitUntil` spy — no Cloudflare runtime required.
+ */
+export const handleRequest = worker.fetch;
+
+export default worker;

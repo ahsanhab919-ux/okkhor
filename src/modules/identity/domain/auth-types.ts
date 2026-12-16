@@ -2,12 +2,24 @@ import type { VerificationCodePurpose } from "@/src/modules/identity/domain/auth
 import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 
+/** The account's identity world (spec §3.1). Exactly one of the two, never both. */
+export type AccountKind = "member" | "staff";
+
+/** The internal rank of a `staff` account. `null` for every member. */
+export type StaffTier = "owner" | "admin";
+
 /**
- * The full role vocabulary. `super_admin` always co-occurs with `admin` (it is a superset marker),
- * so every `includes("admin")` gate keeps working; `super_admin` additionally unlocks staff/owner
- * operations such as granting or revoking the `admin` role.
+ * The member role vocabulary (spec §3.6). A role is a **member** concept: staff-ness is the
+ * `accountKind`/`staffTier` pair on the account, never a role value.
  */
-export type UserRole = "learner" | "scholar" | "admin" | "super_admin";
+export type MemberRole = "learner" | "scholar";
+
+/**
+ * @deprecated Use `MemberRole`; the two names are the same union. The alias survives this step only
+ * so the call sites that already say `UserRole` keep compiling — retiring the name is a mechanical
+ * follow-up, not part of the narrowing.
+ */
+export type UserRole = MemberRole;
 
 export type UserProfile = {
   id: string;
@@ -20,6 +32,14 @@ export type UserProfile = {
   bio?: string;
   locale: string;
   roles: UserRole[];
+  /** `member` for every public account; `staff` for the owner and admins (spec §3.1). */
+  accountKind: AccountKind;
+  /** Set only when `accountKind === "staff"`; `undefined` for members (spec §3.1). */
+  staffTier?: StaffTier;
+  /** True until an invited staff account replaces the temporary password the invite generated (§6.4 step 1). */
+  mustChangePassword?: boolean;
+  /** Set when the owner deactivates the account; the row survives so its audit trail does (§6.4 step 4). */
+  deactivatedAt?: string;
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
@@ -81,6 +101,23 @@ export type MemberRosterEntry = {
   lastLoginAt?: string;
 };
 
+/**
+ * The owner's staff-directory entry: every staff account with its granted scopes (spec §6.4 step 2).
+ * `active` and `mustChangePassword` mirror the account's own markers, so the console renders a
+ * deactivated row or an unaccepted invite without a second read.
+ */
+export type StaffDirectoryEntry = {
+  id: string;
+  email: string;
+  displayName: string;
+  staffTier: StaffTier;
+  scopes: string[];
+  /** False once the owner has deactivated the account (§6.4 step 4 — the row survives). */
+  active: boolean;
+  /** True until the invitee replaces the temporary password the invite generated (§6.4 step 1). */
+  mustChangePassword: boolean;
+};
+
 export type SessionRevokeReason =
   | "logout"
   | "password_change"
@@ -110,6 +147,8 @@ export type AuthSessionRecord = {
   id: string;
   userId: string;
   familyId: string;
+  /** The identity world the session was minted in. Stamped from the account kind (spec §3.5). */
+  audience: AccountKind;
   parentSessionId?: string;
   deviceId?: string;
   refreshTokenHash: string;
@@ -213,7 +252,10 @@ export type AdminAuditEvent =
   | "recovery_failure"
   | "totp_reset"
   | "role_granted"
-  | "role_revoked";
+  | "role_revoked"
+  | "staff_invited"
+  | "staff_scopes_changed"
+  | "staff_deactivated";
 
 /** One row of the queryable admin authn audit trail (WP-C, C7/C10). */
 export type AdminAuditRecord = {
@@ -238,15 +280,34 @@ export type AuthSuccess = {
   tokens: AuthTokens;
 };
 
-export type AccessTokenClaims = {
+/**
+ * The access-token claim set (spec §3.7). The audience is the security boundary: a member token can
+ * never be presented to a staff route and vice versa. A member token carries the member roles; a
+ * staff token carries `staffTier` and `scopes` and no roles at all (see `StaffAccessClaims`).
+ */
+export type MemberAccessClaims = {
   sub: string;
   sessionId: string;
   phoneNumber?: string;
-  /** Whether the account email was proven when the token was minted (the edge gate reads this). */
   emailVerified: boolean;
-  roles: UserRole[];
+  aud: "member";
+  /** Member roles only. A staff principal carries none: its authority is `staffTier` + `scopes`. */
+  roles: MemberRole[];
   type: "access";
 };
+
+export type StaffAccessClaims = {
+  sub: string;
+  sessionId: string;
+  emailVerified: boolean;
+  aud: "staff";
+  staffTier: StaffTier;
+  /** The granted scopes. The owner carries every scope in `STAFF_SCOPES` (spec §3.3). */
+  scopes: string[];
+  type: "access";
+};
+
+export type AccessClaims = MemberAccessClaims | StaffAccessClaims;
 
 export type RefreshTokenClaims = {
   sub: string;
@@ -273,8 +334,13 @@ export type AuthRepository = {
   getUserByPhone(phoneNumber: string): Promise<UserRecord | undefined>;
   /** Display labels for the given ids; unknown ids are omitted. */
   listProfilesByIds(ids: string[]): Promise<UserProfileLabel[]>;
-  /** Every member, newest first. The administrator roster reads this; it never returns credentials. */
-  listUsers(): Promise<UserRecord[]>;
+  /**
+   * One page of members, newest first. Never returns credentials. Every "all members" read (the
+   * administrator roster, the broadcast fan-out, the announcement broadcast) walks this page by page
+   * until a short page proves the end — the previous `listUsers()` carried a hidden `LIMIT 500`, so a
+   * broadcast silently reached only the 500 newest members.
+   */
+  listUsersPage(options: { limit: number; offset: number }): Promise<UserRecord[]>;
   /** Bounded role-filtered lookup (e.g., public verified scholar directory). */
   listUsersByRole(role: UserRole, options?: { limit?: number }): Promise<UserRecord[]>;
   /** The number of accounts holding `role` — the public landing's live verified-scholar count. */
@@ -324,6 +390,18 @@ export type AuthRepository = {
    * (`transactional-outbox-design.md` §5, §8).
    */
   createDevice(record: AuthDeviceRecord, event?: OutboxEventInput): Promise<void>;
+  /**
+   * Atomically stores a newly-remembered device **only when** the account's device count is below
+   * `limit` (or `limit` is `undefined`, meaning no cap), returning whether the row was stored.
+   * Concurrent new-device sign-ins for one account are serialized behind a per-account lock, so two
+   * simultaneous requests cannot both pass the cap check and push the account past its plan limit
+   * (the device-limit race). When `event` is supplied it commits with the insert.
+   */
+  createDeviceWithinLimit(
+    record: AuthDeviceRecord,
+    limit: number | undefined,
+    event?: OutboxEventInput,
+  ): Promise<boolean>;
   setDeviceName(id: string, name: string): Promise<void>;
   touchDevice(id: string, lastSeenAt: string): Promise<void>;
   deleteDevice(id: string): Promise<void>;
@@ -332,6 +410,29 @@ export type AuthRepository = {
   getTotpCredential(userId: string): Promise<TotpCredentialRecord | undefined>;
   /** Insert or replace the admin authenticator credential for a user (WP-C). */
   upsertTotpCredential(record: TotpCredentialRecord): Promise<void>;
+  /**
+   * Stores a *pending* authenticator credential only when the account holds none, returning whether
+   * this call stored one. Unlike `upsertTotpCredential` it never replaces an existing row: two
+   * concurrent first-time sign-ins would otherwise each mint a secret and the later write would win,
+   * so one caller would show a secret the account does not hold — and a delayed write could even clear
+   * an enrolment another call had already confirmed (WP-C, enrolment-overwrite race).
+   */
+  initializeTotpCredential(record: TotpCredentialRecord): Promise<boolean>;
+  /**
+   * Claims a pending authenticator enrolment in one conditional write: stamps `confirmed_at` and the
+   * spent `step` **only while the credential is still unconfirmed**, returning whether this call
+   * claimed it. The read-then-`upsertTotpCredential` it replaces let two concurrent confirmations both
+   * observe a pending credential, each replace the other's recovery-code batch, and both return a
+   * session (WP-C, enrolment-confirmation race).
+   */
+  claimTotpEnrollment(userId: string, step: number | undefined, confirmedAt: string): Promise<boolean>;
+  /**
+   * Advance the authenticator replay guard to `step` in one conditional write, returning whether it
+   * moved. The guard is monotonic: it only advances when `step` is above the stored value, so two
+   * requests holding the same code resolve through the store rather than a read-then-write race, and
+   * a step at or below the highest consumed one is refused (WP-C, C11).
+   */
+  consumeTotpStep(userId: string, step: number, updatedAt: string): Promise<boolean>;
   /** Every recovery code a user holds, spent or not (WP-C). */
   getRecoveryCodesByUserId(userId: string): Promise<RecoveryCodeRecord[]>;
   /** Mint a fresh batch of recovery codes, replacing nothing on its own (WP-C). */

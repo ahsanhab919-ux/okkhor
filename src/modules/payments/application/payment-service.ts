@@ -15,6 +15,7 @@ import type {
   PaymentActor,
   RecordRevenueInput,
   RevenueEntry,
+  RevenueStatusTotal,
   SettleRevenueInput,
 } from "@/src/modules/payments/domain/payment-types";
 import { getRevenueRepository } from "@/src/modules/payments/infrastructure/payment-repository";
@@ -33,12 +34,12 @@ function parsePaymentSchema<T>(schema: { parse: (value: unknown) => T }, value: 
 }
 
 /**
- * Ledger administration is administrator-only. The endpoints and pages still gate on the role, but
- * the service re-checks it so no use case can be reached without it (`payments-slice.md` §7).
+ * Ledger administration is the `finance` power. The endpoints and pages still gate on it, but the
+ * service re-checks it so no use case can be reached without it (spec §6.1, `payments-slice.md` §7).
  */
 function requirePaymentManager(actor: PaymentActor): void {
-  if (!canManagePayments(actor.roles)) {
-    throw new PaymentError("Only administrators can manage the revenue ledger.", "PAYMENT_FORBIDDEN", 403);
+  if (!canManagePayments(actor.claims)) {
+    throw new PaymentError("Only a finance operator can manage the revenue ledger.", "PAYMENT_FORBIDDEN", 403);
   }
 }
 
@@ -65,11 +66,37 @@ export async function listRevenueEntries(actor: PaymentActor): Promise<RevenueEn
  * their own earnings without opening the wider ledger.
  */
 export async function listScholarEarnings(actor: PaymentActor, scholarId: string): Promise<RevenueEntry[]> {
-  if (actor.id !== scholarId && !canManagePayments(actor.roles)) {
+  if (actor.id !== scholarId && !canManagePayments(actor.claims)) {
     throw new PaymentError("You can only view your own earnings.", "PAYMENT_FORBIDDEN", 403);
   }
 
   return getRevenueRepository().listEntriesByScholar(scholarId);
+}
+
+/**
+ * The ledger's per-status totals — a `SUM(amount), COUNT(*) … GROUP BY status`. The console sums
+ * its revenue figures from this rather than adding up the (bounded) ledger in memory (audit D7).
+ * Administrator-only.
+ */
+export async function sumRevenueByStatus(actor: PaymentActor): Promise<RevenueStatusTotal[]> {
+  requirePaymentManager(actor);
+
+  return getRevenueRepository().sumEntriesByStatus();
+}
+
+/**
+ * A scholar's per-status earnings totals, scoped to the entries attributed to `scholarId`. Allowed
+ * for the scholar themselves or any administrator, mirroring `listScholarEarnings` (audit D7).
+ */
+export async function sumScholarEarningsByStatus(
+  actor: PaymentActor,
+  scholarId: string,
+): Promise<RevenueStatusTotal[]> {
+  if (actor.id !== scholarId && !canManagePayments(actor.claims)) {
+    throw new PaymentError("You can only view your own earnings.", "PAYMENT_FORBIDDEN", 403);
+  }
+
+  return getRevenueRepository().sumEntriesByStatus(scholarId);
 }
 
 /**

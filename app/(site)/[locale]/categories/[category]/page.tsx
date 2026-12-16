@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import React from "react";
 
 import {
@@ -8,6 +7,7 @@ import {
 } from "@/src/modules/community/application/community-service";
 import { ThreadList, type ThreadListLabels } from "@/src/modules/community/ui/thread-list";
 import { t, type Locale } from "@/src/modules/experience/i18n";
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 
 import { getLocaleFromParams } from "../../../../i18n";
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
@@ -92,24 +92,12 @@ export default async function CategoryBrowsePage({ params }: CategoryBrowsePageP
   return (
     <ConsumerShellServer locale={locale}>
       <section className="max-w-5xl flex flex-col gap-6">
-        <header className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span className="inline-block px-2 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wide">
-              {t(locale, "community.category.pill")}
-            </span>
-            <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-2">
-              {category}
-            </h1>
-            <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{t(locale, "community.category.lead")}</p>
-          </div>
-          <Link
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
-            href="/topics"
-          >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
-            {t(locale, "community.category.back")}
-          </Link>
-        </header>
+        <HeroFrame
+          eyebrow={t(locale, "layout.categories.eyebrow")}
+          lead={t(locale, "community.category.lead")}
+          title={category}
+          actions={<SecondaryAction href="/topics">{t(locale, "community.category.back")}</SecondaryAction>}
+        />
 
         <ThreadList
           emptyMessage={t(locale, "community.category.empty", { category })}

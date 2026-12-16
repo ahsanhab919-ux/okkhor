@@ -1,22 +1,129 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useState } from "react";
+
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import { resolveResearchCover } from "./cover-art";
-import type { ArchiveCardItem } from "./catalog-types";
+import type { ArchiveCardItem, ArchiveItemFacet } from "./catalog-types";
+import {
+  Badge,
+  HeroFrame,
+  ImmersiveSurface,
+  PosterCard,
+  SecondaryAction,
+  TitleRail,
+} from "./primitives";
 
-/** Estimated reading time (minutes) for a monograph's title + abstract + Bangla summary. */
-function readMinutes(item: ArchiveCardItem): number {
-  const words = `${item.title} ${item.abstract} ${item.summaryBn}`
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
+/** Real per-item episode facets fallback, so the landing renders without a server-provided map. */
+const EMPTY_EPISODE_FACETS: ReadonlyMap<string, ArchiveItemFacet> = new Map();
+
+/** The access marker every landing episode carries (`US-1.1`): free or members-only. */
+function accessBadgeLabel(
+  facet: ArchiveItemFacet | undefined,
+  labels: Pick<LandingLabels, "badgeFree" | "badgeMembers">,
+): string | undefined {
+  if (!facet) {
+    return undefined;
+  }
+
+  return facet.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers;
 }
+
+/**
+ * The landing copy, resolved to plain strings by the server page (`ADR-002`). `featuredMeta`,
+ * `episodeLabel` and `cardMeta` keep their `{…}` placeholders: the values are per-item, so the
+ * island interpolates them locally, as the other consumer islands do.
+ */
+export type LandingLabels = {
+  badge: string;
+  heroTitleLead: string;
+  heroTitleAccent: string;
+  /** The one-line guest price/plan anchor — the hero sub-headline (mirrors Netflix's "Starts at…"). */
+  heroPriceAnchor: string;
+  /** The hero prompt under the plan line — the Netflix-style short call to action. */
+  heroPrompt: string;
+  /** The hero email field's placeholder and accessible name. */
+  heroEmailPlaceholder: string;
+  /** The hero email form's submit label. */
+  heroGetStarted: string;
+  exploreLibrary: string;
+  learnerDashboard: string;
+  scholarOs: string;
+  statEpisodes: string;
+  statScholars: string;
+  statBilingualPair: string;
+  statBilingual: string;
+  playPreviewAria: string;
+  featuredMonograph: string;
+  featuredFallbackTitle: string;
+  featuredMeta: string;
+  /** The numbered "Trending Now" rail heading (the Netflix-style ranked shelf). */
+  trendingTitle: string;
+  /** The heading of the second billboard under the ranked shelf (Netflix's repeated call to action). */
+  ctaBandTitle: string;
+  featuredEpisodes: string;
+  browseFullArchive: string;
+  emptyTitle: string;
+  emptyLead: string;
+  episodeLabel: string;
+  cardMeta: string;
+  tagFallback: string;
+  /** The access marker on each landing episode (`US-1.1`): free. */
+  badgeFree: string;
+  /** The access marker on each landing episode (`US-1.1`): members-only. */
+  badgeMembers: string;
+  ecosystemEyebrow: string;
+  ecosystemTitle: string;
+  ecosystemLead: string;
+  pullQuoteAttribution: string;
+  meetScholars: string;
+  joinScholar: string;
+  applyToTeach: string;
+  partnershipsTitle: string;
+  partnershipsLead: string;
+  talkToStrategist: string;
+  browseCatalog: string;
+  /** The "More Reasons to Join" benefit band — heading + four title/body pairs. */
+  reasonsTitle: string;
+  reason1Title: string;
+  reason1Body: string;
+  reason2Title: string;
+  reason2Body: string;
+  reason3Title: string;
+  reason3Body: string;
+  reason4Title: string;
+  reason4Body: string;
+  /** The "Frequently Asked Questions" accordion — heading + four question/answer pairs. */
+  faqTitle: string;
+  faq1Question: string;
+  faq1Answer: string;
+  faq2Question: string;
+  faq2Answer: string;
+  faq3Question: string;
+  faq3Answer: string;
+  faq4Question: string;
+  faq4Answer: string;
+  footerTagline: string;
+  footerWatch: string;
+  footerScholars: string;
+  footerCommunity: string;
+  footerAppearance: string;
+  institutionalDesk: string;
+  closeDeskAria: string;
+  deskLead: string;
+  deskPlaceholder: string;
+  requestBriefing: string;
+  sending: string;
+  briefingReceived: string;
+  briefingFailed: string;
+  /** The `Intl` locale for the archive counters (`en-US` / `bn-BD`). */
+  numberLocale: string;
+};
 
 /**
  * The public landing page (`/`) for signed-out visitors — a faithful port of the `okhor-new`
@@ -30,14 +137,37 @@ function readMinutes(item: ArchiveCardItem): number {
 export function ArchiveLandingScreen({
   items,
   stats,
+  labels,
+  episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
 }: {
   items: ArchiveCardItem[];
   stats: { episodeCount: number; scholarCount: number };
+  labels: LandingLabels;
+  /**
+   * The real per-item access level (free / members-only) from each monograph's published episode,
+   * so every featured and curated episode carries its access marker (`US-1.1`). An item with no
+   * published episode has no facet and shows no marker.
+   */
+  episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
 }) {
   const { showToast } = useScholarOsChrome();
+  const router = useRouter();
+  const [heroEmail, setHeroEmail] = useState("");
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
   const [strategistEmail, setStrategistEmail] = useState("");
   const [strategistSubmitting, setStrategistSubmitting] = useState(false);
+  const numberFormat = new Intl.NumberFormat(labels.numberLocale);
+
+  /**
+   * The hero email capture hands the visitor straight to the account surface: the landing collects
+   * the address (as Netflix's billboard does), then `/auth` owns the real sign-in / create-account
+   * pipeline. The billing hop lands a new member on `/home`.
+   */
+  function handleHeroSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    router.push(`/auth?next=${encodeURIComponent("/home")}`);
+  }
 
   async function handleStrategistSubmit() {
     const email = strategistEmail.trim();
@@ -60,372 +190,318 @@ export function ArchiveLandingScreen({
           | { error?: { message?: string } }
           | undefined;
 
-        throw new Error(payload?.error?.message || "The briefing request could not be sent.");
+        throw new Error(payload?.error?.message || labels.briefingFailed);
       }
 
       setStrategistModalOpen(false);
       setStrategistEmail("");
-      showToast("Institutional briefing request received. A strategist will follow up.", "success");
+      showToast(labels.briefingReceived, "success");
     } catch (error) {
-      showToast(
-        error instanceof Error ? error.message : "The briefing request could not be sent.",
-        "warning",
-      );
+      showToast(error instanceof Error ? error.message : labels.briefingFailed, "warning");
     } finally {
       setStrategistSubmitting(false);
     }
   }
 
-  const featured = items[0];
-  const featuredCover = featured ? resolveResearchCover(featured) : "/images/archive-hero.webp";
-  const featuredMinutes = featured ? readMinutes(featured) : 12;
-  const episodeCards = items.slice(0, 8);
+  // The ranked "Trending Now" row — Netflix's ten-deep top list, drawn from the public archive so a
+  // signed-out visitor can browse real, clickable research without an account.
+  const trendingCards = items.slice(0, 10);
+
+  // "More Reasons to Join" — four benefit cards. The `icon` is a Material Symbols ligature.
+  const reasons = [
+    { icon: "translate", title: labels.reason1Title, body: labels.reason1Body },
+    { icon: "download_for_offline", title: labels.reason2Title, body: labels.reason2Body },
+    { icon: "verified", title: labels.reason3Title, body: labels.reason3Body },
+    { icon: "rocket_launch", title: labels.reason4Title, body: labels.reason4Body },
+  ];
+
+  // The FAQ accordion rows, each opened/closed by its own index in `openFaq`.
+  const faqs = [
+    { question: labels.faq1Question, answer: labels.faq1Answer },
+    { question: labels.faq2Question, answer: labels.faq2Answer },
+    { question: labels.faq3Question, answer: labels.faq3Answer },
+    { question: labels.faq4Question, answer: labels.faq4Answer },
+  ];
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface selection:bg-primary selection:text-on-primary">
-      {/* Hero Section */}
-      <section className="relative pt-16 pb-20 md:pt-24 md:pb-28 px-6 overflow-hidden editorial-grid">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 space-y-7">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline-variant/30 text-[11px] font-bold tracking-[0.2em] uppercase text-primary">
-              <span className="w-2 h-2 rounded-full bg-tertiary" />
-              The Illuminated Research Archive
-            </div>
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold font-headline tracking-tight leading-[1.06] text-on-surface">
-              Where Scholarly Depth Meets{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-tertiary">
-                Living Inquiry
-              </span>
-            </h1>
-            <p className="text-base sm:text-lg text-on-surface-variant max-w-xl leading-relaxed">
-              Explore peer-curated audio monographs, multispectral manuscript studies, and
-              interactive scientific briefs crafted for modern researchers and lifelong learners.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Link
-                href="/archive"
-                className="px-7 py-3.5 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary font-bold text-sm shadow-xl shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-2"
+    <ImmersiveSurface>
+      {/* Billboard hero — the page's single `h1` and its single blue primary action. The tilted
+          poster wall (the `/auth` composition) lives here and only here, so the artwork frames the
+          billboard once instead of tiling the entire page behind every row. */}
+      <HeroFrame
+        variant="immersive"
+        align="center"
+        backdrop={<AuthBackdrop />}
+        eyebrow={labels.badge}
+        title={`${labels.heroTitleLead} ${labels.heroTitleAccent}`}
+        lead={labels.heroPriceAnchor}
+        prompt={labels.heroPrompt}
+        actions={
+          <div className="flex w-full flex-col items-center gap-4">
+            <form
+              onSubmit={handleHeroSubmit}
+              className="flex w-full max-w-xl flex-col gap-3 sm:flex-row"
+            >
+              <input
+                type="email"
+                inputMode="email"
+                name="email"
+                autoComplete="email"
+                required
+                value={heroEmail}
+                onChange={(event) => setHeroEmail(event.target.value)}
+                placeholder={labels.heroEmailPlaceholder}
+                aria-label={labels.heroEmailPlaceholder}
+                className="w-full rounded-lg border border-white/25 bg-black/60 px-4 py-3.5 text-base text-on-surface placeholder:text-on-surface-variant backdrop-blur focus:border-primary focus:outline-none sm:flex-1"
+              />
+              <button
+                type="submit"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-base font-bold text-on-primary transition-colors hover:bg-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                Explore Library
-                <span className="material-symbols-outlined text-lg">arrow_forward</span>
-              </Link>
-              <Link
-                href="/home"
-                className="px-6 py-3.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-on-surface font-semibold text-sm hover:bg-surface-container-highest transition-colors flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-lg text-primary">school</span>
-                Learner Dashboard
-              </Link>
-              <Link
-                href="/scholar-os"
-                className="px-5 py-3.5 rounded-xl bg-primary/15 border border-primary/30 text-primary font-bold text-sm hover:bg-primary/25 transition-colors flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-lg">terminal</span>
-                Scholar OS
-              </Link>
-            </div>
-            <div className="pt-4 flex flex-wrap items-center gap-8 border-t border-outline-variant/20">
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">
-                  {stats.episodeCount.toLocaleString("en-US")}
-                </p>
-                <p className="text-xs text-on-surface-variant">Archival Episodes</p>
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">
-                  {stats.scholarCount.toLocaleString("en-US")}
-                </p>
-                <p className="text-xs text-on-surface-variant">Verified Scholars</p>
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold font-headline text-on-surface">EN • বাংলা</p>
-                <p className="text-xs text-on-surface-variant">Bilingual Preservation</p>
-              </div>
-            </div>
+                {labels.heroGetStarted}
+                <span className="material-symbols-outlined text-xl">chevron_right</span>
+              </button>
+            </form>
+            <SecondaryAction href="/archive" variant="immersive">
+              {labels.exploreLibrary}
+            </SecondaryAction>
           </div>
+        }
+      />
 
-          {/* Hero Visual Card */}
-          <div className="lg:col-span-6">
-            <div className="relative rounded-2xl overflow-hidden bg-surface-container-low border border-outline-variant/30 shadow-2xl">
-              <div className="aspect-[16/11] relative">
-                <Image
-                  src={featuredCover}
-                  alt=""
-                  aria-hidden
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#10141a] via-[#10141a]/45 to-transparent" />
-                <Link
-                  href={featured ? `/archive/${featured.id}` : "/archive"}
-                  aria-label="Play featured archive preview"
-                  className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-primary/90 text-on-primary flex items-center justify-center shadow-2xl hover:scale-105 transition-transform"
-                >
-                  <span className="material-symbols-outlined text-3xl">play_arrow</span>
-                </Link>
-                <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                  <div className="text-white">
-                    <span className="inline-block px-2.5 py-0.5 rounded bg-tertiary text-[#391800] text-[10px] font-bold uppercase tracking-widest mb-2">
-                      Featured Monograph
-                    </span>
-                    <h2 className="font-headline font-bold text-lg sm:text-xl leading-snug">
-                      {featured ? featured.title : "Learn Create Impact"}
-                    </h2>
-                    <p className="text-xs text-slate-300 mt-1">
-                      {featuredMinutes} min overview • Bilingual Bangla &amp; English annotations
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+      {/* Live archive figures as a plain three-up band under the billboard. */}
+      <section className="border-y border-white/10">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-1 gap-6 px-6 py-8 sm:grid-cols-3 lg:px-12">
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {numberFormat.format(stats.episodeCount)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statEpisodes}</p>
+          </div>
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {numberFormat.format(stats.scholarCount)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statScholars}</p>
+          </div>
+          <div>
+            <p className="font-headline text-2xl font-extrabold text-on-surface">
+              {labels.statBilingualPair}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.statBilingual}</p>
           </div>
         </div>
       </section>
 
-      {/* Curated Knowledge Pillars */}
-      <section className="py-20 px-6 bg-surface-container-low border-y border-outline-variant/20">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-tertiary">
-                Curated Tracks
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold font-headline tracking-tight mt-2">
-                Featured Research Episodes
-              </h2>
-            </div>
-            <Link
-              href="/archive"
-              className="text-sm font-semibold text-primary hover:underline flex items-center gap-1 self-start md:self-auto"
-            >
-              Browse Full Archive
-              <span className="material-symbols-outlined text-base">chevron_right</span>
-            </Link>
-          </div>
+      {/* Trending Now — Netflix's ranked shelf: the top of the public archive, each poster carrying
+          its 1-based rank numeral in the outlined Top-10 style. */}
+      {trendingCards.length > 0 ? (
+        <div className="mx-auto w-full max-w-[1400px] px-6 pt-14 lg:px-12">
+          <TitleRail title={labels.trendingTitle}>
+            {trendingCards.map((item, index) => {
+              const facet = episodeFacetsByItemId.get(item.id);
+              const accessLabel = accessBadgeLabel(facet, labels);
 
-          {episodeCards.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-surface-container border border-outline-variant/25 text-center">
-              <span className="material-symbols-outlined text-4xl text-primary">auto_stories</span>
-              <h3 className="font-headline text-base font-bold text-on-surface mt-2">
-                The archive is being prepared
-              </h3>
-              <p className="text-xs text-on-surface-variant mt-1">
-                The editorial team is publishing the first monographs. Check back soon.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {episodeCards.map((item, index) => (
-                <Link
+              return (
+                <PosterCard
                   key={item.id}
                   href={`/archive/${item.id}`}
-                  className="group rounded-2xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 transition-all shadow-lg flex flex-col"
-                >
-                  <div className="aspect-[16/10] overflow-hidden relative">
-                    <Image
-                      src={resolveResearchCover(item)}
-                      alt=""
-                      aria-hidden
-                      fill
-                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded bg-black/70 text-[10px] font-bold uppercase tracking-widest text-white">
-                      Episode {String(index + 1).padStart(2, "0")}
-                    </span>
-                  </div>
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
-                    <div>
-                      <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-                        {item.tags[0] ?? "General"} • {readMinutes(item)}m
-                      </span>
-                      <h3 className="font-headline font-bold text-lg text-on-surface mt-1 group-hover:text-primary transition-colors line-clamp-2">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-on-surface-variant mt-2 line-clamp-2">
-                        {item.summaryBn || item.abstract}
-                      </p>
-                    </div>
-                    <div className="pt-3 border-t border-outline-variant/20 flex items-center justify-between text-xs text-on-surface-variant">
-                      <span className="truncate">{item.authorName}</span>
-                      <span className="material-symbols-outlined text-base text-primary shrink-0">
-                        arrow_forward
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+                  title={item.title}
+                  imageSrc={resolveResearchCover(item)}
+                  rank={index + 1}
+                  meta={item.authorName}
+                  action={
+                    accessLabel ? (
+                      <Badge tone={facet?.accessLevel === "free" ? "accent" : "primary"}>
+                        {accessLabel}
+                      </Badge>
+                    ) : undefined
+                  }
+                  className="w-[82vw] shrink-0 sm:w-[46vw] xl:w-[25vw]"
+                />
+              );
+            })}
+          </TitleRail>
+        </div>
+      ) : (
+        <div className="mx-auto w-full max-w-[1400px] px-6 pt-14 lg:px-12">
+          <div className="rounded-2xl border border-white/10 p-10 text-center">
+            <span className="material-symbols-outlined text-4xl text-primary">auto_stories</span>
+            <h3 className="mt-2 font-headline text-base font-bold text-on-surface">
+              {labels.emptyTitle}
+            </h3>
+            <p className="mt-1 text-xs text-on-surface-variant">{labels.emptyLead}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Second billboard — Netflix's repeated "Get Started", under the ranked shelf so a reader who
+          scanned the rail can start their free archive without scrolling back. Cardless, as Netflix
+          keeps its repeated call to action a plain centred block on black. The button is the
+          solid-white counterpart to the hero's blue primary, so the one-blue-primary contract holds. */}
+      <section className="px-6 pt-16">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col items-center gap-4 text-center">
+          <h2 className="font-headline text-2xl font-extrabold text-on-surface sm:text-3xl">
+            {labels.ctaBandTitle}
+          </h2>
+          <p className="max-w-xl text-sm text-on-surface-variant">{labels.heroPriceAnchor}</p>
+          <Link
+            href={`/auth?next=${encodeURIComponent("/home")}`}
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-6 py-3 text-base font-bold text-neutral-900 transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            {labels.heroGetStarted}
+            <span className="material-symbols-outlined text-xl">chevron_right</span>
+          </Link>
         </div>
       </section>
 
-      {/* Scholarly Ecosystem + Bilingual Preservation */}
-      <section className="py-20 px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div className="space-y-6">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-tertiary">
-              Academic Rigor &amp; Heritage
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-headline tracking-tight">
-              From Cryogenic Quantum Labs to Medieval Bengali Vellum
-            </h2>
-            <p className="text-on-surface-variant leading-relaxed">
-              Okkhor bridges frontier science and cultural philology inside one illuminated
-              workspace. Read synchronized manuscripts, listen to lossless scholar narrations, and
-              annotate citations directly alongside verified fellows.
+      {/* Scholarly Ecosystem + Bilingual Preservation — a single editorial column. Netflix never
+          prices its plans on the landing page, so the membership tier cards live on
+          `/account/plan` and this band keeps only the story + the scholar entry points. */}
+      <section className="px-6 py-20">
+        <div className="mx-auto w-full max-w-[720px] space-y-6">
+          <span className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
+            {labels.ecosystemEyebrow}
+          </span>
+          <h2 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">
+            {labels.ecosystemTitle}
+          </h2>
+          <p className="leading-relaxed text-on-surface-variant">{labels.ecosystemLead}</p>
+          <blockquote className="space-y-2 border-l-2 border-primary pl-5">
+            <p className="font-bangla text-sm font-medium text-on-surface">
+              “জ্ঞান ও গবেষণার চিরন্তন ধারাকে আধুনিক ডিজিটাল আর্কাইভে সংরক্ষণ করাই অক্ষরের মূল
+              লক্ষ্য।”
             </p>
-            <div className="p-5 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2">
-              <p className="text-sm font-bangla text-on-surface font-medium">
-                “জ্ঞান ও গবেষণার চিরন্তন ধারাকে আধুনিক ডিজিটাল আর্কাইভে সংরক্ষণ করাই অক্ষরের মূল
-                লক্ষ্য।”
-              </p>
-              <p className="text-xs text-on-surface-variant">
-                — Okkhor Editorial Board, Dhaka &amp; Zürich
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Link
-                href="/scholars"
-                className="px-5 py-2.5 rounded-lg bg-surface-container-high border border-outline-variant/35 text-sm font-semibold hover:bg-surface-container-highest transition-colors"
-              >
-                Meet Our Scholars
-              </Link>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="px-5 py-2.5 rounded-lg bg-tertiary/15 border border-tertiary/30 text-tertiary text-sm font-semibold hover:bg-tertiary/25 transition-colors"
-              >
-                Join as Scholar
-              </Link>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="px-5 py-2.5 rounded-lg text-sm font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
-              >
-                Apply to Teach
-              </Link>
-            </div>
+            <p className="text-xs text-on-surface-variant">{labels.pullQuoteAttribution}</p>
+          </blockquote>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <SecondaryAction href="/scholars" variant="immersive">
+              {labels.meetScholars}
+            </SecondaryAction>
+            <SecondaryAction
+              href={`/auth?next=${encodeURIComponent("/home")}`}
+              variant="immersive"
+            >
+              {labels.joinScholar}
+            </SecondaryAction>
+            <Link
+              href={`/auth?next=${encodeURIComponent("/home")}`}
+              className="px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface"
+            >
+              {labels.applyToTeach}
+            </Link>
           </div>
+        </div>
+      </section>
 
-          {/* Pricing / Membership Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="p-6 rounded-2xl bg-surface-container border border-outline-variant/30 flex flex-col justify-between space-y-6">
-              <div className="space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Learner Access
-                </span>
-                <h3 className="text-2xl font-extrabold font-headline">Open Archive</h3>
-                <p className="text-3xl font-extrabold font-headline text-primary">
-                  $0 <span className="text-xs font-normal text-on-surface-variant">/ forever</span>
-                </p>
-                <ul className="space-y-2 text-xs text-on-surface-variant pt-2">
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-primary">check</span>
-                    Free curated sample monographs
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-primary">check</span>
-                    Synced Community Hub participation
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-primary">check</span>
-                    Bilingual Bangla &amp; English notes
-                  </li>
-                </ul>
-              </div>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="w-full py-2.5 rounded-lg bg-surface-container-high border border-outline-variant/35 text-sm font-bold hover:bg-surface-container-highest transition-colors text-center"
+      {/* More Reasons to Join — Netflix's four-up benefit band, restyled with Okkhor copy. */}
+      <section className="px-6 pb-20">
+        <div className="mx-auto w-full max-w-[1188px] space-y-8">
+          <h2 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">
+            {labels.reasonsTitle}
+          </h2>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {reasons.map((reason) => (
+              <div
+                key={reason.title}
+                className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/10 to-transparent p-6 pb-16"
               >
-                Start Your Archive
-              </Link>
-            </div>
+                <h3 className="font-headline text-lg font-bold text-on-surface">{reason.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-on-surface-variant">{reason.body}</p>
+                <span className="material-symbols-outlined absolute bottom-4 right-4 text-4xl text-primary/70">
+                  {reason.icon}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-            <div className="p-6 rounded-2xl bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/40 shadow-xl flex flex-col justify-between space-y-6">
-              <div className="space-y-3">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-tertiary">
-                  Scholar Pro
-                </span>
-                <h3 className="text-2xl font-extrabold font-headline">Research Fellow</h3>
-                <p className="text-3xl font-extrabold font-headline text-on-surface">
-                  $14 <span className="text-xs font-normal text-on-surface-variant">/ month</span>
-                </p>
-                <ul className="space-y-2 text-xs text-on-surface-variant pt-2">
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
-                    Full {stats.episodeCount.toLocaleString("en-US")} episode dossier library
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
-                    Offline PDF &amp; lossless audio briefings
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-sm text-tertiary">check</span>
-                    Direct peer threads with faculty leads
-                  </li>
-                </ul>
-              </div>
-              <Link
-                href="/auth?next=%2Fhome"
-                className="w-full py-2.5 rounded-lg bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity text-center"
-              >
-                Start Your Journey
-              </Link>
-            </div>
+      {/* Frequently Asked Questions — Netflix's accordion, one row open at a time. */}
+      <section className="px-6 pb-20">
+        <div className="mx-auto w-full max-w-[960px] space-y-6">
+          <h2 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">
+            {labels.faqTitle}
+          </h2>
+          <div className="divide-y divide-white/10 border-y border-white/10">
+            {faqs.map((faq, index) => {
+              const isOpen = openFaq === index;
+
+              return (
+                <div key={faq.question}>
+                  <h3>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? null : index)}
+                      aria-expanded={isOpen}
+                      className="flex w-full items-center justify-between gap-4 py-5 text-left font-headline text-lg font-bold text-on-surface transition-colors hover:text-primary"
+                    >
+                      {faq.question}
+                      <span
+                        className={`material-symbols-outlined shrink-0 text-2xl transition-transform duration-200 ${
+                          isOpen ? "rotate-45" : ""
+                        }`}
+                        aria-hidden
+                      >
+                        add
+                      </span>
+                    </button>
+                  </h3>
+                  {isOpen ? (
+                    <p className="pb-6 -mt-1 text-sm leading-relaxed text-on-surface-variant">
+                      {faq.answer}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* Bottom CTA Banner */}
-      <section className="py-16 px-6 bg-surface-container-low border-t border-outline-variant/20">
-        <div className="max-w-5xl mx-auto rounded-2xl p-8 sm:p-12 bg-surface-container border border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6">
+      <section className="border-t border-white/10 px-6 py-20">
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 md:flex-row">
           <div className="space-y-2 text-center md:text-left">
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-headline">
-              Institutional &amp; University Partnerships
+            <h2 className="font-headline text-2xl font-extrabold text-on-surface sm:text-3xl">
+              {labels.partnershipsTitle}
             </h2>
-            <p className="text-sm text-on-surface-variant max-w-xl">
-              Equip your department or laboratory with federated manuscript indexing and verified
-              fellowship seats.
-            </p>
+            <p className="max-w-xl text-sm text-on-surface-variant">{labels.partnershipsLead}</p>
           </div>
-          <div className="flex flex-wrap gap-3 shrink-0 justify-center">
+          <div className="flex shrink-0 flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => setStrategistModalOpen(true)}
-              className="px-5 py-3 rounded-xl bg-surface-container-high border border-outline-variant/35 text-sm font-bold hover:bg-surface-container-highest transition-colors"
+              className="rounded-lg border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:border-white/50 hover:bg-white/20"
             >
-              Talk to a Strategist
+              {labels.talkToStrategist}
             </button>
-            <Link
-              href="/archive"
-              className="px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:opacity-95 transition-opacity"
-            >
-              Browse Catalog
-            </Link>
+            <SecondaryAction href="/archive" variant="immersive">
+              {labels.browseCatalog}
+            </SecondaryAction>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="py-10 px-6 border-t border-outline-variant/20 text-xs text-on-surface-variant">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="border-t border-white/10 px-6 py-10 text-xs text-on-surface-variant">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-center justify-between gap-4 sm:flex-row">
           <p className="font-headline font-bold text-on-surface">
             Okkhor{" "}
-            <span className="font-normal text-on-surface-variant">— Learn Create Impact</span>
+            <span className="font-normal text-on-surface-variant">{labels.footerTagline}</span>
           </p>
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/archive" className="hover:text-on-surface">
-              Watch
+              {labels.footerWatch}
             </Link>
             <Link href="/scholars" className="hover:text-on-surface">
-              Scholars
+              {labels.footerScholars}
             </Link>
             <Link href="/community" className="hover:text-on-surface">
-              Community Hub
+              {labels.footerCommunity}
             </Link>
             <Link href="/settings" className="hover:text-on-surface">
-              Appearance
+              {labels.footerAppearance}
             </Link>
           </div>
         </div>
@@ -433,23 +509,22 @@ export function ArchiveLandingScreen({
 
       {/* Strategist Inquiry Modal */}
       {strategistModalOpen && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface-container border border-outline-variant/40 p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-white/15 bg-neutral-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-headline font-bold text-lg">Institutional Desk</h3>
+              <h3 className="font-headline text-lg font-bold text-on-surface">
+                {labels.institutionalDesk}
+              </h3>
               <button
                 type="button"
                 onClick={() => setStrategistModalOpen(false)}
-                aria-label="Close institutional desk"
+                aria-label={labels.closeDeskAria}
                 className="p-1 text-on-surface-variant hover:text-on-surface"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            <p className="text-xs text-on-surface-variant">
-              Share your institutional email and an Okkhor archival strategist will coordinate a
-              departmental briefing.
-            </p>
+            <p className="text-xs text-on-surface-variant">{labels.deskLead}</p>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -464,20 +539,20 @@ export function ArchiveLandingScreen({
                 required
                 value={strategistEmail}
                 onChange={(event) => setStrategistEmail(event.target.value)}
-                placeholder="chair@university.edu"
-                className="w-full px-4 py-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary"
+                placeholder={labels.deskPlaceholder}
+                className="w-full rounded-lg border border-white/15 bg-black/40 px-4 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={strategistSubmitting}
-                className="w-full py-2.5 rounded-lg bg-primary text-on-primary text-sm font-bold disabled:opacity-60"
+                className="w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-on-primary disabled:opacity-60"
               >
-                {strategistSubmitting ? "Sending…" : "Request Briefing"}
+                {strategistSubmitting ? labels.sending : labels.requestBriefing}
               </button>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </ImmersiveSurface>
   );
 }

@@ -1,3 +1,8 @@
+import type { Metadata } from "next";
+
+import { t } from "@/src/modules/experience/i18n";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
+
 import { getLocaleFromParams } from "../../../i18n";
 
 import { ArchiveContent, resolveSort, type ArchiveSearchParams } from "./archive-content";
@@ -6,11 +11,20 @@ import { ArchiveContent, resolveSort, type ArchiveSearchParams } from "./archive
 // per-query render — left dynamic and cached under a normalized key at the edge (`ADR-012` 2b).
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Watch · Okkhor",
-  description:
-    "Research-paper-backed video explainers, with bilingual Bangla notes and the original study linked on every page.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/archive",
+    title: t(locale, "content.catalogue.metaTitle"),
+    description: t(locale, "content.catalogue.metaDescription"),
+  });
+}
 
 /**
  * The Watch catalogue. The facet params (`tag`/`discipline`) moved into the path

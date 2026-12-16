@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { resolveViewerAccess } from "@/app/viewer-access";
+import { resolveViewerAccess, type ResolvedViewerAccess } from "@/app/viewer-access";
 import { resolvePlaybackAccess } from "@/src/modules/episodes/application/playback-access";
 import type { Episode } from "@/src/modules/episodes/domain/episode-types";
 import { getEpisodeRepository } from "@/src/modules/episodes/infrastructure/episode-repository";
@@ -10,7 +10,7 @@ import { hasActiveStreamForEpisode } from "@/src/modules/playback-streams/applic
 export type PlaybackDenialReason = "missing" | "membership_required" | "stream_required";
 
 export type PlaybackAuthorization =
-  | { ok: true; episode: Episode }
+  | { ok: true; episode: Episode; viewer: ResolvedViewerAccess }
   | { ok: false; reason: PlaybackDenialReason };
 
 /**
@@ -58,7 +58,7 @@ export async function authorizePlayback(
     }
   }
 
-  return { ok: true, episode };
+  return { ok: true, episode, viewer };
 }
 
 /** The 403 message for a denial reason, so both lanes word a denial the same way. */

@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   countUnreadNotifications,
   createNotification,
+  dismissNotification,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/src/modules/notifications/application/notification-service";
 import { NotificationError } from "@/src/modules/notifications/domain/notification-errors";
+import { nextNotificationCursor } from "@/src/modules/notifications/domain/notification-pagination";
 import {
   DEFAULT_NOTIFICATION_PAGE_SIZE,
   MAX_NOTIFICATION_PAGE_SIZE,
@@ -15,7 +17,9 @@ import {
 } from "@/src/modules/notifications/domain/notification-schemas";
 import type {
   CreateNotificationInput,
+  Notification,
   NotificationActor,
+  NotificationType,
 } from "@/src/modules/notifications/domain/notification-types";
 import {
   getMemoryNotificationRepository,
@@ -326,5 +330,182 @@ describe("notifications memory repository", () => {
     expect(await repository.countUnread("u-1")).toBe(1);
     expect(await repository.countUnread("u-2")).toBe(1);
     expect(await repository.countUnread("nobody")).toBe(0);
+  });
+});
+
+/** A stored notification with an explicit id/instant, for the pagination and filter assertions. */
+function storedNotification(input: {
+  id: string;
+  createdAt: string;
+  type?: NotificationType;
+  recipientId?: string;
+  readAt?: string;
+}): Notification {
+  return {
+    id: input.id,
+    recipientId: input.recipientId ?? member.id,
+    type: input.type ?? "content_hidden",
+    title: "Title",
+    body: "Body",
+    href: "/community",
+    dedupeKey: input.id,
+    readAt: input.readAt,
+    createdAt: input.createdAt,
+  };
+}
+
+async function seed(rows: Notification[]) {
+  const repository = getMemoryNotificationRepository();
+
+  for (const row of rows) {
+    await repository.createNotification(row);
+  }
+}
+
+describe("notifications pagination", () => {
+  beforeEach(() => {
+    resetNotificationStoreForTesting();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("pages newest-first with a keyset cursor that resumes strictly after the last row", async () => {
+    await seed([
+      storedNotification({ id: "a", createdAt: "2026-01-03T00:00:00.000Z" }),
+      storedNotification({ id: "b", createdAt: "2026-01-02T00:00:00.000Z" }),
+      storedNotification({ id: "c", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+
+    const firstPage = await listNotifications(member, { limit: 2 });
+
+    expect(firstPage.map((notification) => notification.id)).toEqual(["a", "b"]);
+
+    const cursor = nextNotificationCursor(firstPage, 2);
+
+    expect(cursor).toEqual({ createdAt: "2026-01-02T00:00:00.000Z", id: "b" });
+
+    if (!cursor) {
+      throw new Error("expected a next-page cursor");
+    }
+
+    const secondPage = await listNotifications(member, {
+      limit: 2,
+      beforeCreatedAt: cursor.createdAt,
+      beforeId: cursor.id,
+    });
+
+    // The cursor resumes strictly after `b`, so no row is repeated and none is skipped.
+    expect(secondPage.map((notification) => notification.id)).toEqual(["c"]);
+    // A short page has no next cursor, so the island hides "Load more".
+    expect(nextNotificationCursor(secondPage, 2)).toBeNull();
+  });
+
+  it("breaks a createdAt tie on the id, so a page boundary never skips or repeats a row", async () => {
+    await seed([
+      storedNotification({ id: "id-c", createdAt: "2026-01-01T00:00:00.000Z" }),
+      storedNotification({ id: "id-b", createdAt: "2026-01-01T00:00:00.000Z" }),
+      storedNotification({ id: "id-a", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+
+    const firstPage = await listNotifications(member, { limit: 2 });
+
+    // Same instant → id descending (`id-c` then `id-b`).
+    expect(firstPage.map((notification) => notification.id)).toEqual(["id-c", "id-b"]);
+
+    const cursor = nextNotificationCursor(firstPage, 2);
+
+    expect(cursor).toEqual({ createdAt: "2026-01-01T00:00:00.000Z", id: "id-b" });
+
+    if (!cursor) {
+      throw new Error("expected a next-page cursor");
+    }
+
+    const secondPage = await listNotifications(member, {
+      limit: 2,
+      beforeCreatedAt: cursor.createdAt,
+      beforeId: cursor.id,
+    });
+
+    // The tie is broken on the id, so the third row is neither skipped nor repeated.
+    expect(secondPage.map((notification) => notification.id)).toEqual(["id-a"]);
+  });
+});
+
+describe("notifications filtering", () => {
+  beforeEach(() => {
+    resetNotificationStoreForTesting();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("narrows the page to one category server-side", async () => {
+    await seed([
+      storedNotification({ id: "n1", type: "content_approved", createdAt: "2026-01-03T00:00:00.000Z" }),
+      storedNotification({ id: "n2", type: "reply_posted", createdAt: "2026-01-02T00:00:00.000Z" }),
+      storedNotification({ id: "n3", type: "security_new_device", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+
+    const community = await listNotifications(member, { category: "community" });
+
+    expect(community.map((notification) => notification.id)).toEqual(["n2"]);
+
+    const security = await listNotifications(member, { category: "security" });
+
+    expect(security.map((notification) => notification.id)).toEqual(["n3"]);
+  });
+
+  it("narrows the page to unread rows server-side", async () => {
+    await seed([
+      storedNotification({
+        id: "read",
+        createdAt: "2026-01-03T00:00:00.000Z",
+        readAt: "2026-01-04T00:00:00.000Z",
+      }),
+      storedNotification({ id: "unread-a", createdAt: "2026-01-02T00:00:00.000Z" }),
+      storedNotification({ id: "unread-b", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+
+    const unread = await listNotifications(member, { unread: true });
+
+    expect(unread.map((notification) => notification.id)).toEqual(["unread-a", "unread-b"]);
+
+    // `unread: false` (like an absent filter) returns every row.
+    const all = await listNotifications(member, { unread: false });
+
+    expect(all.map((notification) => notification.id)).toEqual(["read", "unread-a", "unread-b"]);
+  });
+});
+
+describe("notification dismiss", () => {
+  beforeEach(() => {
+    resetNotificationStoreForTesting();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("hard-deletes one of the member's notifications", async () => {
+    await seed([
+      storedNotification({ id: "keep", createdAt: "2026-01-02T00:00:00.000Z" }),
+      storedNotification({ id: "drop", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ]);
+
+    expect(await dismissNotification(member, "drop")).toBe(true);
+    expect((await listNotifications(member)).map((notification) => notification.id)).toEqual(["keep"]);
+  });
+
+  it("refuses a foreign or unknown id with the same 404, leaving the row untouched", async () => {
+    await seed([
+      storedNotification({ id: "own", createdAt: "2026-01-02T00:00:00.000Z" }),
+      storedNotification({
+        id: "foreign",
+        recipientId: other.id,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ]);
+
+    await expect(dismissNotification(member, "foreign")).rejects.toMatchObject({
+      code: "NOTIFICATION_NOT_FOUND",
+      status: 404,
+    });
+    await expect(dismissNotification(member, "missing")).rejects.toBeInstanceOf(NotificationError);
+    // The refused dismiss left the other member's row in place.
+    expect(await listNotifications(other)).toHaveLength(1);
   });
 });

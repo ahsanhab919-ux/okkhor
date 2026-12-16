@@ -1,11 +1,15 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountPlanLabels, buildTierCards } from "@/src/modules/experience/localize";
 import { AccountPlanScreen } from "@/src/modules/experience/ui/consumer";
 import { listDevices } from "@/src/modules/identity/application/device-service";
+import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
+import { listOfferedPaymentProviders } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import { countActiveStreams } from "@/src/modules/playback-streams/application/playback-stream-service";
 
 import { getLocaleFromParams } from "../../../../i18n";
@@ -13,21 +17,41 @@ import { getSettingsViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Plan & billing · Okkhor" };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return { title: `${t(locale, "account.page.plan.title")} · Okkhor` };
+}
 
 /** The Hub Plan & billing tab: current tier, live usage, and the tier comparison (§4.6). */
 export default async function AccountPlanPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ next?: string; status?: string }>;
 }) {
+  const { next, status } = await searchParams;
+  // `US-3.3`: carry the buyer's intended destination (e.g. the episode they were watching) into
+  // checkout, so a verified payment returns them there. Only a safe internal path is forwarded; the
+  // API re-validates it before it reaches a gateway redirect.
+  const returnPath = resolveSafeNextPath(next, "");
+  // A failed or cancelled gateway return lands here with `?status=`; anything else is ignored so a
+  // hand-typed query cannot fake an alert.
+  const returnStatus = status === "failed" || status === "cancelled" ? status : undefined;
+  const locale = await getLocaleFromParams(params);
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Faccount%2Fplan");
+    // Carry the *locale-prefixed* plan path into `next`, so signing in returns the member to the
+    // same language they left — the edge would otherwise default the un-prefixed path to `en`.
+    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/account/plan"))}`);
   }
 
-  const locale = await getLocaleFromParams(params);
   const state = await getMembershipState(viewer.user.id);
   const tier = state.status === "active" ? state.tier : undefined;
   const policy = resolveTierPolicy(tier);
@@ -37,28 +61,23 @@ export default async function AccountPlanPage({
   const devices = await listDevices(viewer.user.id);
 
   return (
-    <section className="max-w-3xl">
-      <header className="mb-6">
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.plan.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.plan.lead")}
-        </p>
-      </header>
-
-      <AccountPlanScreen
-        tier={tier ?? null}
-        renewalDate={state.renewalAt ? state.renewalAt.slice(0, 10) : null}
-        usage={{
-          devices: devices.length,
-          streams,
-          deviceLimit: policy.maxSignedInDevices,
-          streamLimit: policy.maxConcurrentStreams,
-        }}
-        tiers={buildTierCards(locale, tier)}
-        labels={buildAccountPlanLabels(locale)}
-      />
-    </section>
+    <AccountPlanScreen
+      title={t(locale, "account.page.plan.title")}
+      lead={t(locale, "account.page.plan.lead")}
+      tier={tier ?? null}
+      renewalDate={state.renewalAt ? state.renewalAt.slice(0, 10) : null}
+      usage={{
+        devices: devices.length,
+        streams,
+        deviceLimit: policy.maxSignedInDevices,
+        streamLimit: policy.maxConcurrentStreams,
+      }}
+      tiers={buildTierCards(locale, tier)}
+      labels={buildAccountPlanLabels(locale)}
+      providers={listOfferedPaymentProviders()}
+      next={returnPath || undefined}
+      locale={locale}
+      status={returnStatus}
+    />
   );
 }

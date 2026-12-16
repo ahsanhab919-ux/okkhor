@@ -4,16 +4,28 @@ import React from "react";
 
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Topics | Okkhor",
-  description: "Browse research by tag and community discussions by category.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: "/topics",
+    title: t(locale, "marketing.topics.metaTitle"),
+    description: t(locale, "marketing.topics.metaDescription"),
+  });
+}
 
 /**
  * The public browse index (`topic-browse-slice.md` §7), in the `okhor-new` consumer shell
@@ -31,15 +43,11 @@ export default async function TopicsPage({ params }: { params: Promise<{ locale:
   return (
     <ConsumerShellServer locale={locale}>
       <div className="max-w-5xl flex flex-col gap-8">
-        <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {t(locale, "marketing.topics.eyebrow")}
-          </p>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-2">
-            {t(locale, "marketing.topics.title")}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-2 max-w-2xl">{t(locale, "marketing.topics.lead")}</p>
-        </section>
+        <HeroFrame
+          eyebrow={t(locale, "marketing.topics.eyebrow")}
+          title={t(locale, "marketing.topics.title")}
+          lead={t(locale, "marketing.topics.lead")}
+        />
 
         <section>
           {tags.length === 0 ? (

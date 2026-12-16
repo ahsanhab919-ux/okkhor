@@ -10,10 +10,11 @@ import {
   setDeviceCookie,
 } from "@/src/modules/identity/api/auth-http";
 import {
+  assertTotpHandleNotBurned,
   enforceAuthRateLimit,
   recordAdminTotpFailure,
 } from "@/src/modules/identity/application/auth-rate-limit";
-import { confirmTotpEnrollment } from "@/src/modules/identity/application/auth-service";
+import { confirmTotpEnrollment, isOwnerTotpHandle } from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { ADMIN_TOTP_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
@@ -40,6 +41,16 @@ export async function POST(request: NextRequest) {
         "AUTH_UNAUTHORIZED",
         401,
       );
+    }
+
+    // A handle that already burned its five misses is refused up front — clearing the response cookie
+    // is not enough, since a retained handle would otherwise stay redeemable from any address.
+    await assertTotpHandleNotBurned(adminToken);
+
+    if (await isOwnerTotpHandle(adminToken)) {
+      // The owner enrols its own authenticator through the owner portal (§4.4); refusing here keeps
+      // the admin enrol path from confirming an owner secret or minting it a session family.
+      throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
     }
 
     const body = await request.json();

@@ -53,6 +53,7 @@ export const communityMessages = {
 
   "community.vote.upvote": "Up-vote",
   "community.vote.downvote": "Down-vote",
+  "community.vote.signIn": "Sign in to vote",
   "community.vote.error": "Your vote could not be recorded.",
 
   "community.thread.started": "Started {date}",
@@ -66,10 +67,16 @@ export const communityMessages = {
   "community.reply.label": "Reply",
   "community.reply.posting": "Posting...",
   "community.reply.post": "Post reply",
+  "community.reply.signIn": "Sign in to reply",
   "community.reply.error": "The reply could not be posted.",
 
   "community.new.title": "Start a New Discussion",
   "community.new.lead": "Contribute your insight to Okkhor.",
+
+  "community.gate.newThread.eyebrow": "Members only",
+  "community.gate.newThread.title": "Sign in to start a thread",
+  "community.gate.newThread.lead":
+    "Sign in to open a new discussion and share it with the Okkhor community.",
 
   "community.form.title": "Title",
   "community.form.titlePlaceholder": "e.g. Rethinking the Bronze Age Collapse...",

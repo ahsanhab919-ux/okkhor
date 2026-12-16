@@ -36,6 +36,29 @@ describe("playback stream service", () => {
     expect(await countActiveStreams(ACTOR)).toBe(0);
   });
 
+  it("returns false when releasing an unknown or already-closed stream", async () => {
+    expect(await releaseStream(ACTOR, "missing")).toBe(false);
+
+    const record = await openStream(ACTOR, { episodeId: "ep-1" });
+
+    await releaseStream(ACTOR, record.id);
+
+    expect(await releaseStream(ACTOR, record.id)).toBe(false);
+  });
+
+  it("refuses to release another member's stream and leaves it open", async () => {
+    const record = await openStream(ACTOR, { episodeId: "ep-1" });
+
+    await expect(releaseStream(OTHER, record.id)).rejects.toMatchObject({
+      code: "PLAYBACK_STREAM_FORBIDDEN",
+      status: 403,
+    });
+
+    // The intruder's rejected release did not close the owner's stream.
+    expect(await countActiveStreams(ACTOR)).toBe(1);
+    expect(await releaseStream(ACTOR, record.id)).toBe(true);
+  });
+
   it("refreshes the heartbeat of the member's own open stream only", async () => {
     const record = await openStream(ACTOR, { episodeId: "ep-1" });
 

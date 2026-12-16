@@ -1,5 +1,5 @@
 $kind: http-request
-description: Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to. The payment is recorded as `pending` before the gateway is contacted, so an unknown plan is a 404 even when the provider is not configured.
+description: Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to. The payment is recorded as `pending` before the gateway is contacted, so an unknown plan is a 404 even when the provider is not configured. An optional `provider` selects the payment method (`bkash` or `stripe`); when omitted, or set to an id the plan page cannot start, the deployment default (`MEMBERSHIP_PAYMENT_PROVIDER`) is used.
 url: "{{baseUrl}}/api/payments/checkout"
 method: POST
 headers:
@@ -10,7 +10,8 @@ body:
   content: |-
     {
       "planCode": "string",
-      "next": "string"
+      "next": "string",
+      "provider": "bkash"
     }
 settings: {}
 examples: ./.resources/Start a membership checkout.resources/examples

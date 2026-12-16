@@ -10,6 +10,10 @@ import {
   createWeeklyDigestNotification,
 } from "@/src/modules/notifications/application/notification-service";
 import type { WeeklyDigestActivity } from "@/src/modules/notifications/domain/notification-types";
+import {
+  mapWithConcurrency,
+  NOTIFICATION_FANOUT_CONCURRENCY,
+} from "@/src/modules/platform/resilience/application/concurrency";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
 import { listWeeklyRoundupRecipients } from "@/src/modules/settings/application/settings-service";
 
@@ -90,8 +94,13 @@ export async function deliverWeeklyRoundups(
     return { attempted: 0, created: 0 };
   }
 
-  const results = await Promise.all(
-    recipients.map(async (recipient) => {
+  // The recipient set is the fan-out set: it must stay complete (a bound would silently drop a real
+  // member's digest), so only the *concurrency* is capped — the same waiting bound the outbox
+  // handlers use (spec D4/F-2, `mapWithConcurrency`).
+  const results = await mapWithConcurrency(
+    recipients,
+    NOTIFICATION_FANOUT_CONCURRENCY,
+    async (recipient) => {
       try {
         const digest = composeWeeklyDigest({ userId: recipient.userId, now, activity });
         // The in-app row is always written; `emailDispatch` only decides whether a destination is
@@ -111,7 +120,7 @@ export async function deliverWeeklyRoundups(
         console.error("[notification] Failed to create a weekly roundup notification.", error);
         return false;
       }
-    }),
+    },
   );
 
   return {

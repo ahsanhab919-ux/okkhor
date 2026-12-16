@@ -228,4 +228,114 @@ describe.skipIf(!HAS_POSTGRES)("membership activation concurrency", () => {
     );
     expect(rows[0].total).toBe(2);
   });
+
+  it("leaves a failed stripe event unclaimed so the same event id can activate on retry", async () => {
+    const repo = getMembershipRepository();
+    const reference = `retry-event-${Date.now()}`;
+    const now = new Date().toISOString();
+    const eventId = `evt_retry_${Date.now()}`;
+
+    await repo.createPayment({
+      id: crypto.randomUUID(),
+      userId,
+      provider: "stripe",
+      providerReference: reference,
+      planCode: "monthly",
+      amountMinor: 29900,
+      currency: "BDT",
+      accessDays: 30,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await expect(
+      activateFromProviderEvent("stripe", {
+        providerReference: reference,
+        status: "confirmed",
+        amountMinor: 1,
+        currency: "BDT",
+        eventId,
+      }),
+    ).rejects.toThrow();
+
+    const { rows: claimedAfterFailure } = await getSharedPostgresPool().query(
+      `SELECT count(*)::int AS total FROM membership_webhook_events WHERE provider = 'stripe' AND event_id = $1`,
+      [eventId],
+    );
+    expect(claimedAfterFailure[0].total).toBe(0);
+    expect((await repo.getPaymentByReference("stripe", reference))?.status).toBe("pending");
+
+    const outcome = await activateFromProviderEvent("stripe", {
+      providerReference: reference,
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+      eventId,
+    });
+    expect(outcome.status).toBe("activated");
+
+    const replay = await activateFromProviderEvent("stripe", {
+      providerReference: reference,
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+      eventId,
+    });
+    expect(replay.status).toBe("ignored");
+
+    const { rows: claimedAfterSuccess } = await getSharedPostgresPool().query(
+      `SELECT count(*)::int AS total FROM membership_webhook_events WHERE provider = 'stripe' AND event_id = $1`,
+      [eventId],
+    );
+    expect(claimedAfterSuccess[0].total).toBe(1);
+  });
+
+  it("does not mark a confirmed payment failed when a failure webhook arrives late", async () => {
+    const repo = getMembershipRepository();
+    const reference = `late-failure-${Date.now()}`;
+    const now = new Date().toISOString();
+
+    await repo.createPayment({
+      id: crypto.randomUUID(),
+      userId,
+      provider: "stripe",
+      providerReference: reference,
+      planCode: "monthly",
+      amountMinor: 29900,
+      currency: "BDT",
+      accessDays: 30,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const activated = await activateFromProviderEvent("stripe", {
+      providerReference: reference,
+      status: "confirmed",
+      amountMinor: 29900,
+      currency: "BDT",
+      eventId: `evt_paid_${Date.now()}`,
+    });
+    expect(activated.status).toBe("activated");
+
+    const late = await activateFromProviderEvent("stripe", {
+      providerReference: reference,
+      status: "failed",
+      amountMinor: 29900,
+      currency: "BDT",
+      eventId: `evt_failed_${Date.now()}`,
+    });
+    expect(late.status).toBe("already_confirmed");
+    expect((await repo.getPaymentByReference("stripe", reference))?.status).toBe("confirmed");
+
+    const stored = await repo.getPaymentByReference("stripe", reference);
+    const changed = await repo.markPaymentUnpaidIfPending(
+      stored!.id,
+      "failed",
+      new Date().toISOString(),
+    );
+    expect(changed).toBe(false);
+    expect((await repo.getPaymentById(stored!.id))?.status).toBe("confirmed");
+  });
 });

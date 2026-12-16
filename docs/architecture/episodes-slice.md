@@ -12,12 +12,12 @@
 
 The phase-one database was bootstrapped directly on the hosted Supabase project: 33 tables and the
 migration history that recreates them, including `episodes`, `episode_caption_tracks`,
-`episode_publishers`, the `content_items` paper-citation columns, `memberships`,
+`episode_publishing_preferences`, the `content_items` paper-citation columns, `memberships`,
 `membership_payments`, `watch_progress`, and `scholar_waitlist`. That schema exists, but the
 running app did not yet **use** it — the hosted catalog was empty and no route read an episode.
 
 This slice is the first vertical path through that schema: **one free, paper-backed episode,
-published by an authorized reviewer, served in the public catalog, and played by a visitor.** It
+published by its author or an administrator, served in the public catalog, and played by a visitor.** It
 makes the phase-one tables do real work end to end while leaving the payment and resume tables
 (memberships, membership_payments, watch_progress) for the slices that follow.
 
@@ -38,10 +38,10 @@ Everything is a proposal until §2 is accepted; the open questions are resolved 
 
 | Requirement | This slice |
 | --- | --- |
-| Clear business outcome | Staff link a paper and add a video, captions, and bilingual notes, save a draft, and submit it; an authorized publisher approves it; a signed-out visitor then finds, plays, and reads the episode with a link to the source paper (§3) |
+| Clear business outcome | Staff link a paper and add a video, captions, and bilingual notes, save a draft, and submit it; the episode's author publishes it directly, or an administrator publishes it when the author's account holds for review; a signed-out visitor then finds, plays, and reads the episode with a link to the source paper (§3) |
 | Acceptance criteria | Enumerated in §3 |
 | Dependencies identified | The `episodes` module (domain → service → memory/Postgres repositories → HTTP helpers → `/api/episodes/**` routes, all already built), the `content` module (published research items as the paper source), the `media` module (caption/cover `assetId` references), the identity session join (`app/settings-session.ts`), and the ported Experience shells (`ConsumerShellServer`, `AdminConsoleShell`, `ADR-010`) |
-| Risk level understood | **Medium** — a public read path over content that must stay hidden until published, and an explicit publishing grant that must not be self-servable; the publish invariant is enforced in three places (§5, §12) |
+| Risk level understood | **Medium** — a public read path over content that must stay hidden until published, and a publishing path where an episode owner self-publishes by default while an administrator retains review, unpublish, and takedown; the publish invariant is enforced in three places (§5, §12) |
 | Design/architecture note | This document |
 
 Do not start implementation until this section is accepted.
@@ -49,9 +49,10 @@ Do not start implementation until this section is accepted.
 ## 3. Business Outcome and Acceptance Criteria
 
 **Outcome.** An editor opens the Admin Console episode studio, starts a draft from a published
-research paper, fills in the video URL, the English and Bangla captions, and the bilingual notes,
-and submits it. A publisher (an `admin`, or a staff member holding an explicit publishing grant)
-reviews and publishes it. A visitor with no account then opens the Watch catalog at `/archive`,
+research paper, fills in the video, the English and Bangla captions, and the bilingual notes,
+and submits it. The episode's author publishes it directly — self-publishing is the default — unless
+the author's account holds for review, in which case an `admin` reviews and publishes it. A visitor
+with no account then opens the Watch catalog at `/archive`,
 finds the title, opens its video-first page, plays the video in the browser, reads the Bangla and
 English notes, and follows a link to the original paper — on Android Chrome and iPhone Safari alike.
 
@@ -64,8 +65,9 @@ Acceptance criteria:
       an unpublished episode is a `404` on the public detail path.
 - [ ] Staff create a draft linking a paper, a video, and captions, and submit it; a `submitted` or
       `published` episode cannot be edited (`409`), and a stale edit (`updatedAt` mismatch) is a `409`.
-- [ ] Publishing requires the **explicit** grant in `episode_publishers` (an `admin` also passes, to
-      bootstrap the first publisher); a staff member without the grant gets `403`.
+- [ ] Publishing is owner-or-admin: an episode's `authorId` (or an `admin`) may publish it directly;
+      an owner whose account sets `hold_for_review` gets `403` and must clear the administrator
+      review queue instead (§7).
 - [ ] Publishing is refused while the episode lacks a playable video (provider, reference, duration)
       or the editorial framing (discipline, both note languages) — enforced by the service and by two
       database `CHECK` constraints.
@@ -86,12 +88,15 @@ Acceptance criteria:
 **In scope:**
 
 - the two phase-one migrations and the schema they recreate (already applied on the hosted project)
-- the `episodes` module: domain (`Episode`, `EpisodeCaptionTrack`, `EpisodeActor`, the five-state
-  lifecycle), application (`createEpisode`, `updateEpisode`, `reviewEpisode`, `listPublishedEpisodes`,
+- the `episodes` module: domain (`Episode`, `EpisodeCaptionTrack`, the six-state lifecycle, and the
+  authorization functions `canPrepareEpisodes`, `canReviewEpisodes`, `canPublishEpisode`,
+  `canUnpublishEpisode`, `canRemoveEpisode`), application (`createEpisode`, `updateEpisode`,
+  `publishEpisode`, `unpublishEpisode`, `removeEpisode`, `reviewEpisode`, `listPublishedEpisodes`,
   `getPublishedEpisode`, `listEpisodes`, `listEpisodesForReview`, `getEpisodeForReview`,
-  `grantPublishingPermission`), infrastructure (memory + PostgreSQL repositories with a driver
-  selector), and the HTTP helpers
-- eight `/api/episodes/**` endpoints (§6)
+  `getPublishingPreference`, `setPublishingPreference`), infrastructure (memory + PostgreSQL
+  repositories with a driver selector), and the HTTP helpers
+- the `/api/episodes/**` endpoints (§6), the per-author publishing-preference endpoint, and the
+  admin content-audit and content-takedown endpoints
 - the consumer Experience path: the `/archive` Watch catalog and the `/archive/[id]` video-first
   title page (`WatchScreen` and `WatchTitleScreen` islands over server pages); the old `/episodes`
   and `/episodes/[id]` routes are retired to server redirects
@@ -111,7 +116,7 @@ Acceptance criteria:
   support (§13 decision 2).
 - **PDF redistribution** — the `paper_pdf_*` columns and `paper_pdf_redistribution_allowed` rights
   flag exist, but this slice links out to the paper's DOI/source URL rather than serving its PDF.
-- **a publish scheduler** — publishing is a manual publisher decision; timed publication is deferred
+- **a publish scheduler** — publishing is a manual owner/admin decision; timed publication is deferred
   (`content-review-slice.md` §4).
 - **wiring the scholar waitlist form** — `scholar_waitlist` exists; the prototype form is not
   connected in this slice.
@@ -123,14 +128,14 @@ The module is `src/modules/episodes/`, mirroring the `content` module's layering
 
 | Type | Fields |
 | --- | --- |
-| `EpisodeStatus` | `"draft" \| "submitted" \| "under_review" \| "changes_requested" \| "published"` |
+| `EpisodeStatus` | `"draft" \| "submitted" \| "under_review" \| "changes_requested" \| "published" \| "removed"` |
 | `AuthoringStatus` | `"draft" \| "submitted"` — what staff may set |
-| `ReviewStatus` | `"under_review" \| "published" \| "changes_requested"` — what a publisher may set |
+| `ReviewStatus` | `"under_review" \| "published" \| "changes_requested"` — what an `admin` may set |
 | `NarrationLanguage` / `CaptionLanguage` | `"bn" \| "en"` |
 | `AccessLevel` | `"free" \| "members_only"` |
 | `EpisodeCaptionTrack` | `language`; exactly one of `assetId` or `providerReference` |
-| `Episode` | `id`, `researchItemId`, `title`, `description?`, `narrationLanguage`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `tags`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `createdAt`, `updatedAt` |
-| `EpisodeActor` | `{ id, roles, canPublish }` — `canPublish` is the explicit grant, resolved by the composition root |
+| `Episode` | `id`, `researchItemId`, `authorId?`, `title`, `description?`, `narrationLanguage`, `videoAssetId?`, `videoProvider?`, `videoReference?`, `durationSeconds?`, `accessLevel`, `status`, `discipline?`, `notesEn?`, `notesBn?`, `editorialBrief?`, `coverAssetId?`, `tags`, `captionTracks`, `approvedBy?`, `publishedAt?`, `reviewedAt?`, `reviewNote?`, `removedAt?`, `createdAt`, `updatedAt` |
+| `EpisodeActor` | `{ id, roles }` — the acting identity, resolved by the composition root; every permission is decided by the domain (`episode-authorization.ts`) |
 
 The paper's citation details (DOI, authors, venue, year) live on the linked **research item**, not
 on the episode; the episode carries only the video and the editorial copy.
@@ -138,6 +143,10 @@ on the episode; the episode carries only the video and the editorial copy.
 **Lifecycle transitions.** Staff may edit a `draft` or a `changes_requested` episode and may set
 `draft`/`submitted`; only a `submitted` or `under_review` episode can be reviewed
 (`episode-state.ts`). Submitting clears the previous review, so a resubmission reads as fresh.
+An owner (or an `admin`) may **unpublish** a `published` episode, returning it to `draft` so it can
+be corrected and published again; an `admin` may **take down** any episode, moving it to the
+terminal `removed` state (a `removedAt` stamp and a reason are recorded in the immutable audit
+ledger) — a `removed` episode is invisible everywhere and can never be republished.
 
 **The publish invariant, mirrored three times.** A `published` episode must carry a playable video
 (provider, reference, duration), the editorial framing (discipline and both note languages), and
@@ -161,11 +170,17 @@ envelope `{ "error": { "code", "message" } }`. Public reads require no session.
 | `POST` | `/api/episodes` | Staff create a draft (or submit for review) | staff |
 | `GET` | `/api/episodes/[id]` | The public detail — a published episode only | none |
 | `PATCH` | `/api/episodes/[id]` | A staff edit of a draft | staff |
+| `POST` | `/api/episodes/[id]/publish` | The owner's direct publish (refused when the owner holds for review) | owner or `admin` |
+| `POST` | `/api/episodes/[id]/unpublish` | Retract a published episode back to `draft` | owner or `admin` |
+| `POST` | `/api/episodes/[id]/takedown` | The administrator takedown — a required reason; the episode goes to the terminal `removed` state | `admin` |
 | `GET` | `/api/episodes/workspace` | Every episode regardless of status | staff |
-| `GET` | `/api/episodes/reviews` | The review queue, `?status=` | publisher |
-| `GET` | `/api/episodes/reviews/[id]` | One episode for review, any status | publisher |
-| `PATCH` | `/api/episodes/reviews/[id]` | The publisher decision — claim / publish / send back | publisher |
-| `POST` | `/api/episodes/publishers` | Grant explicit publishing permission | `admin` |
+| `GET` | `/api/episodes/reviews` | The review queue, `?status=` | `admin` |
+| `GET` | `/api/episodes/reviews/[id]` | One episode for review, any status | `admin` |
+| `PATCH` | `/api/episodes/reviews/[id]` | The administrator decision — claim / publish / send back | `admin` |
+| `GET` | `/api/episodes/preferences/[authorId]` | Read an author's `hold_for_review` preference (default self-publish) | self or `admin` |
+| `PUT` | `/api/episodes/preferences/[authorId]` | Set an author's `hold_for_review` preference | `admin` |
+| `GET` | `/api/admin/content-audit` | The immutable content-audit ledger (`entityType`/`entityId`/`limit`) | `admin` |
+| `POST` | `/api/content/items/[id]/takedown` | The administrator takedown of a research item | `admin` |
 
 ### 6.1 Public reads
 
@@ -179,10 +194,12 @@ keyset-paginated by an opaque base64url cursor (`publishedAt|id`). `GET /api/epi
 omitted and filled while the video is in production. `status` defaults to `draft`. `PATCH` sends a
 partial change plus the `updatedAt` the client last read.
 
-### 6.3 The publisher decision
+### 6.3 The administrator review decision
 
 `PATCH /api/episodes/reviews/[id]` carries `status` (`under_review` / `published` /
-`changes_requested`) and an optional `reviewNote` and `updatedAt`.
+`changes_requested`) and an optional `reviewNote` and `updatedAt`. An owner's direct publish is
+`POST /api/episodes/[id]/publish`; retraction is `POST /api/episodes/[id]/unpublish`, and the
+permanent takedown is `POST /api/episodes/[id]/takedown` (reason in the body).
 
 ### 6.4 Error codes
 
@@ -192,15 +209,23 @@ fallback. Unauthenticated staff routes return the identity module's `AUTH_UNAUTH
 
 ## 7. Authorization Model
 
-- **Nobody may publish without an explicit grant.** `canApproveEpisodes` passes only for a holder
-  of `episode_publishers` or for an `admin`; the grant is bootstrapped by an `admin`
-  (`POST /api/episodes/publishers`), never self-served. `canPrepareEpisodes` passes for `scholar`
-  and `admin`. A `learner` may only watch.
-- **Enforced in the application layer, not only the UI.** Every write goes through
-  `assertCanPrepare` / `assertCanApprove`; the Admin Console page gates on `admin`, and the
-  composition root resolves `canPublish` from `episode_publishers` before calling the service.
+- **An owner self-publishes by default; an `admin` may publish any episode.** `canPublishEpisode`
+  passes for an `admin`, or for the episode's own `authorId`. The one gate on self-publishing is
+  the author's `episode_publishing_preferences.hold_for_review`: when it is `true`, the owner's
+  direct publish is refused (`EPISODE_FORBIDDEN`, `403`) and the episode must go through the
+  administrator review queue instead. The default (no row) is `false` — self-publish.
+- **An `admin` retains the safety controls.** `canReviewEpisodes` and `canRemoveEpisode` pass for an
+  `admin` only, so claim / publish / send-back and the permanent takedown are administrator actions;
+  `canUnpublishEpisode` mirrors `canPublishEpisode` (owner or `admin`). `canPrepareEpisodes` passes
+  for `scholar` and `admin`. A `learner` may only watch. `PUT /api/episodes/preferences/[authorId]`
+  — the control that turns an author's review gate on — is `admin`-only, never self-served.
+- **Enforced in the application layer, not only the UI.** Every write goes through the domain
+  authorization functions (`assertCanPrepare` / `canPublishEpisode` / `canReviewEpisodes` /
+  `canRemoveEpisode`) before the service acts; the Admin Console page gates on `admin`, and the
+  composition root passes a plain `EpisodeActor` into the service.
 - **The public read path is status-gated, not identity-gated.** The catalog and the detail read
-  query `status = 'published'`; an unpublished or unknown id is a `404`, so a draft can never leak.
+  query `status = 'published'`; an unpublished, `removed`, or unknown id is a `404`, so a draft can
+  never leak.
 - **Composition root.** The acting user is resolved in `app/api/episodes/episode-actor.ts` from the
   access-token cookie through the identity module's public surface, and passed to the service as a
   plain `EpisodeActor`. The `episodes` module imports identity **types only**.
@@ -209,18 +234,21 @@ fallback. Unauthenticated staff routes return the identity module's `AUTH_UNAUTH
 
 ```
 src/modules/episodes/
-  domain/         episode-types.ts          (Episode, EpisodeCaptionTrack, EpisodeActor, lifecycle)
-                  episode-schemas.ts        (zod: create / update / review)
+  domain/         episode-types.ts          (Episode, EpisodeCaptionTrack, lifecycle, preferences)
+                  episode-schemas.ts        (zod: create / update / review / preference)
                   episode-errors.ts         (EpisodeError + the closed code set)
-                  episode-authorization.ts  (canPrepareEpisodes, canApproveEpisodes)
-                  episode-state.ts          (canEditEpisode, canReviewEpisode)
+                  episode-authorization.ts  (canPrepareEpisodes, canReviewEpisodes, canPublishEpisode,
+                                             canUnpublishEpisode, canRemoveEpisode)
+                  episode-state.ts          (canEditEpisode, canReviewEpisode, publish requirements)
   application/    episode-service.ts        (the use cases + the publish invariant)
-  infrastructure/ episode-store.ts          (in-memory repository on globalThis; publishers map)
+  infrastructure/ episode-store.ts          (in-memory repository on globalThis; preferences map)
                   episode-repository.ts     (driver selector: auto | memory | postgres)
                   postgres-episode-repository.ts
   api/            episode-http.ts           (the JSON + error envelope helpers)
 app/
-  api/episodes/…                            (the eight endpoints + episode-actor.ts)
+  api/episodes/…                            (the episode endpoints + preferences + episode-actor.ts)
+  api/admin/content-audit/route.ts          (the immutable ledger read — admin-only)
+  api/content/items/[id]/takedown/route.ts  (the research-item takedown — admin-only)
   (site)/[locale]/archive/page.tsx                  (the Watch catalog — server component)
   (site)/[locale]/archive/[id]/page.tsx             (the video-first title page — server component)
   (site)/[locale]/episodes/page.tsx                 (retired — server redirect to /archive)
@@ -270,7 +298,8 @@ All four tables enable RLS and revoke `PUBLIC`/`anon`/`authenticated`.
 - adds `discipline`, `notes_en`, `notes_bn`, `editorial_brief`, `cover_asset_id`, `reviewed_at`,
   `review_note` to `episodes` and the `episodes_published_editorial_check`;
 - creates `episode_caption_tracks` (`(episode_id, language)` pk; exactly one of `asset_id` /
-  `provider_reference`) and `episode_publishers` (`user_id` pk, `granted_by`, `granted_at`);
+  `provider_reference`) and `episode_publishers` (`user_id` pk, `granted_by`, `granted_at`) — the
+  latter is later **dropped** by the `20261211140000` self-publishing migration (§9.4);
 - adds `access_days` / `access_applied_at` and their checks to `membership_payments`;
 - creates `scholar_waitlist`;
 - adds the catalog and lookup indexes, including the partial
@@ -282,6 +311,22 @@ All four tables enable RLS and revoke `PUBLIC`/`anon`/`authenticated`.
 An additive follow-up that adds the episode's public browse metadata: `description` (nullable `text`)
 and `tags` (`text[]`, not null, defaulting to `'{}'::text[]`). Both are additive — no backfill and no
 existing row is rewritten — and `down` drops both columns.
+
+### 9.4 `20261211140000_episode_self_publishing.sql`
+
+Replaces the explicit-grant model with owner self-publishing: it **drops** `episode_publishers`
+(`DROP TABLE IF EXISTS episode_publishers CASCADE`), adds the client-settable `video_asset_id`
+column to `episodes` (FK to `media_assets(id)`, indexed — the only video link a client may set), and
+creates `episode_publishing_preferences` (`author_id` pk → `auth_users(id)`; `hold_for_review`
+boolean, not null, **default `false`**; `updated_at`, `updated_by`), with RLS and the `okkhor_app`
+grants.
+
+### 9.5 `20261211141000_content_takedown_and_audit.sql`
+
+Widens the `episodes.status` `CHECK` to admit the terminal `removed` state and creates the
+append-only `content_audit_events` ledger that records publishing, unpublishing, and takedown
+actions. The application role is granted `INSERT`/`SELECT` only on the ledger (`UPDATE`/`DELETE`/
+`TRUNCATE` are revoked), so an audit entry can never be rewritten.
 
 Driver selection: `EPISODE_STORAGE_DRIVER=auto|memory|postgres`. In `auto`, tests read the in-memory
 store and a configured `DATABASE_URL` reads PostgreSQL.
@@ -301,28 +346,31 @@ admin shells the pages mount into). The `phase-one-prd.md` is the carrying spec.
 ## 11. Testing Plan (`§7.3`)
 
 - **Unit** (`tests/unit/episodes.test.ts`): the create/update/review schemas; the lifecycle
-  transitions and the frozen-status rules; `canPrepareEpisodes`/`canApproveEpisodes`; the publish
+  transitions and the frozen-status rules; `canPrepareEpisodes` / `canReviewEpisodes` /
+  `canPublishEpisode` / `canUnpublishEpisode` / `canRemoveEpisode`, the owner-vs-admin publish rule,
+  and the `hold_for_review` gate; the publish
   invariant (each missing field refused); optimistic concurrency (`409` on a stale edit and on a
   stale review); the cursor encode/decode; the catalogue ordering and pagination; and
   `tests/unit/episode-phase-one-migration.test.ts` for the migration SQL.
 - **Integration** (`tests/integration/episode-routes.test.ts`): the public catalog and detail,
-  authorization on every write, the full create → submit → claim → publish path, and the error
+  authorization on every write, the owner publish / unpublish / takedown paths, the administrator
+  review path, and the error
   codes. `tests/integration/episode-pages.test.tsx`: the retired `/episodes` catalog and
   `/episodes/[id]` deep link both redirect to their `/archive` equivalents.
   `tests/integration/admin-episodes-page.test.tsx`: the studio renders for an admin and nothing for
   a non-admin. `tests/postgres/postgres-repositories.test.ts` round-trips a published episode with
-  its paper link, bilingual captions, and the publishing grant against real PostgreSQL.
+  its paper link, bilingual captions, and the `hold_for_review` preference against real PostgreSQL.
 - **Manual:** run `npm run db:migrate` and `npm run db:seed:episode`; open `/archive` and
   `/archive/[id]` signed out on Android Chrome and iPhone Safari, play the video, switch captions,
   and follow the paper link; then open `/admin-console/episodes`, create a draft, add the video and
-  captions, submit it, and publish it as a grant holder.
+  captions, submit it, and publish it as its author.
 
 ## 12. Risks and Mitigations
 
 | Risk | Level | Mitigation |
 | --- | --- | --- |
 | An unpublished episode leaks on the public path | Medium | The catalog and the detail read query `status = 'published'`; an unpublished or unknown id is a `404` (§6, §7) |
-| Someone publishes without authority | Medium | Publishing needs the explicit `episode_publishers` grant; the grant is admin-issued and never self-served; the service asserts it on every write (§7) |
+| Someone publishes without authority | Medium | Publishing is owner-or-admin: `canPublishEpisode` passes only for the episode's own `authorId` or an `admin`; an author whose account sets `hold_for_review` is refused and must clear the administrator review queue; the takedown stays admin-only (§7) |
 | A half-built episode is published | Low | The publish invariant is enforced by the service and by two database `CHECK` constraints, so no path can publish an incomplete episode (§5) |
 | Two editors clobber each other's draft | Low | The `updatedAt` concurrency check plus `updateEpisodeIfUnchanged` make a lost update a `409` (§5) |
 | The migration history diverges from the hosted project | Medium | Both phase-one migrations are in the repo, apply on a fresh database, and each has a verified `down` (§3, §9) |
@@ -343,9 +391,11 @@ admin shells the pages mount into). The `phase-one-prd.md` is the carrying spec.
    files under `public/captions/`, and a `<video>` element the player renders only when
    `videoProvider === "url"`; a load failure falls back to the same panel as a missing video so the
    source-paper link stays usable (§4, §6).
-3. **Publishing requires an explicit grant.** `episode_publishers` records who granted it, and
-   `canApproveEpisodes` passes only for a grant holder or an `admin`; the `admin` carve-out bootstraps
-   the first publisher so the launch episode is not blocked on a chicken-and-egg grant (§7).
+3. **Publishing is owner self-service, gated per author.** An episode's `authorId` (or an `admin`)
+   may publish it directly; `episode_publishing_preferences.hold_for_review` (default `false`) lets
+   an `admin` route a specific author through manual review instead, and an `admin` keeps unpublish
+   and takedown. This **replaced** the original explicit-grant design (`episode_publishers` +
+   `canApproveEpisodes`), which the `20261211140000` migration dropped (§7, §9.4).
 4. **The publish invariant is mirrored in three places** — two database `CHECK` constraints and the
    service's `assertPublishableEpisode` — so a bad direct caller fails with a readable message rather
    than at the database (§5).
@@ -397,7 +447,8 @@ tests → docs. Follow the order used by the content and content-review slices
 The Phase-1 acceptance walkthrough names surface area this slice never modelled. Each item below is
 an explicit, honest omission (in the spirit of §4) rather than a defect against §3, which this slice
 passes as written. The first two are now closed by the `description`/`tags` follow-up (migration
-§9.3); the rest are recorded here to be picked up by a follow-up slice:
+§9.3), and **Unpublish** is now implemented; the rest are recorded here to be picked up by a
+follow-up slice:
 
 - **Episode `description`** — *implemented.* The episode carries an optional public `description`
   (nullable `text`) alongside the internal `editorialBrief` and the bilingual `notesEn`/`notesBn`;
@@ -415,11 +466,12 @@ passes as written. The first two are now closed by the `description`/`tags` foll
   reference, and duration, but nothing verifies that the HLS master/variants actually exist. The
   HLS ladder is produced by the media transcode queue (`video-studio-slice.md`), which is not
   consulted at publish time.
-- **Post-publish metadata correction** — a `published` episode is frozen (`canEditEpisode` → `409`
-  "An episode that is in review or published cannot be edited."); there is no correction path (§5).
-- **Replace video / replace PDF** — no dedicated replace operation exists for either artefact, and
-  a published episode cannot be changed.
-- **Unpublish** — the lifecycle is forward-only
-  (`draft → submitted → under_review → published | changes_requested`); there is no transition out of
-  `published` (§5). Note the delivery guarantee already holds regardless: the HLS broker reads via
+- **Post-publish metadata correction** — a `published` episode is still frozen for direct edit
+  (`canEditEpisode` → `409`), but it can now be corrected by **unpublishing** first (which returns
+  it to `draft`), editing, and republishing; there is no single in-place correction while live (§5).
+- **Replace video / replace PDF** — no dedicated replace operation exists for either artefact; the
+  video is swapped by replacing `videoAssetId` on an editable draft.
+- **Unpublish** — *implemented.* An owner (or an `admin`) may unpublish a `published` episode,
+  returning it to `draft` so it can be corrected and republished
+  (`POST /api/episodes/[id]/unpublish`). The delivery guarantee still holds: the HLS broker reads via
   `getPublishedEpisodeById`, so a non-published episode stops issuing playback access.

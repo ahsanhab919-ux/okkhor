@@ -4,6 +4,7 @@ import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
 import { searchErrorResponse, searchJson } from "@/src/modules/search/api/search-http";
 import { search } from "@/src/modules/search/application/search-service";
 
@@ -24,7 +25,8 @@ export async function GET(request: NextRequest) {
       throw new AuthError("Access token is required.", "AUTH_UNAUTHORIZED", 401);
     }
 
-    await getSessionFromAccessToken(accessToken);
+    const session = await getSessionFromAccessToken(accessToken);
+    await enforceApiRateLimit("search", session.user.id);
 
     const params = request.nextUrl.searchParams;
     const result = await search({

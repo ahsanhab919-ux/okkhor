@@ -6,6 +6,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./", import.meta.url)),
+      // The shared domain modules, under the same specifier the `page-edge` Worker resolves
+      // (`workers/page-edge/vite.config.ts`), so a Worker unit test here and the Worker bundle read
+      // the identical source rather than a vendored copy.
+      "@platform": fileURLToPath(new URL("./src/modules/platform/domain", import.meta.url)),
     },
   },
   // The repo root now carries a `postcss.config.mjs` (Tailwind 4 for the public shell).

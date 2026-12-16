@@ -6,7 +6,8 @@ import {
   tDefault,
   type MessageKey,
 } from "@/src/modules/experience/i18n";
-import { buildChromeLabels, publicNavItems } from "@/src/modules/experience/localize";
+import { buildChromeLabels, buildShellLabels, publicNavItems } from "@/src/modules/experience/localize";
+import { localeDirection } from "@/src/modules/platform/domain/locale";
 import { formatTaka, revenueSourceLabel } from "@/src/modules/payments/ui/payment-format";
 import { resolveNotificationCopy } from "@/app/notification-copy";
 import type { Notification } from "@/src/modules/notifications/domain/notification-types";
@@ -108,6 +109,20 @@ describe("shared chrome copy", () => {
 
     expect(bn.map((item) => item.href)).toEqual(en.map((item) => item.href));
     expect(bn.some((item, index) => item.label !== en[index].label)).toBe(true);
+  });
+
+  it("localizes the consumer shell nav per locale", () => {
+    const en = buildShellLabels("en");
+    const bn = buildShellLabels("bn");
+
+    expect(en.scholars).toBe(t("en", "nav.scholars"));
+    expect(bn.scholars).toBe(t("bn", "nav.scholars"));
+    expect(bn.home).not.toBe(en.home);
+  });
+
+  it("declares an explicit text direction for every supported locale", () => {
+    expect(localeDirection("en")).toBe("ltr");
+    expect(localeDirection("bn")).toBe("ltr");
   });
 });
 

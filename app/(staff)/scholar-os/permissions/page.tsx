@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function PermissionsScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} />;
   }
 
@@ -28,7 +28,7 @@ export default async function PermissionsScreenPage() {
   if (viewer) {
     const [sessions, application] = await Promise.all([
       listActiveSessions({ id: viewer.user.id }, ""),
-      getMyApplication({ id: viewer.user.id, roles: viewer.user.roles }),
+      getMyApplication({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }),
     ]);
 
     activeSessionCount = sessions.length;

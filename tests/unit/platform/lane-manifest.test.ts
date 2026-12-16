@@ -48,6 +48,8 @@ describe("lane manifest", () => {
       "/admin",
       "/admin-console/x",
       "/auth/signin",
+      "/owner",
+      "/owner/staff/1",
       "/scholar-os/a",
       "/studio/new",
       "/_next/static/x",

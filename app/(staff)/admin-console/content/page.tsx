@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
 import { AdminContentConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -9,11 +10,15 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleContentPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const items = await listItemsForReview({ id: viewer.user.id, roles: viewer.user.roles });
+  if (!hasScope(viewer.claims, "content-review")) {
+    redirect("/admin-console");
+  }
+
+  const items = await listItemsForReview({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims });
 
   return (
     <AdminContentConsoleScreen

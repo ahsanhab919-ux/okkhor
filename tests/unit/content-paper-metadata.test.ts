@@ -7,7 +7,18 @@ import { createItemSchema } from "@/src/modules/content/domain/content-schemas";
 import type { ContentAuthor } from "@/src/modules/content/domain/content-types";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
 
-const scholar: ContentAuthor = { id: "user-scholar", roles: ["scholar"] };
+const scholar: ContentAuthor = {
+  id: "user-scholar",
+  roles: ["scholar"],
+  claims: {
+    sub: "user-scholar",
+    sessionId: "s-user-scholar",
+    emailVerified: true,
+    aud: "member",
+    roles: ["scholar"],
+    type: "access",
+  },
+};
 
 describe("content source-paper metadata", () => {
   beforeEach(() => {

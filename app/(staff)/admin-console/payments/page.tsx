@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AdminPaymentsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -10,11 +11,15 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsolePaymentsPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const actor = { id: viewer.user.id, roles: viewer.user.roles };
+  if (!hasScope(viewer.claims, "finance")) {
+    redirect("/admin-console");
+  }
+
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
   const [entries, members] = await Promise.all([listRevenueEntries(actor), listMembers(actor)]);
 
   // The scholars a revenue entry can be attributed to. Attribution is what turns a platform inflow into

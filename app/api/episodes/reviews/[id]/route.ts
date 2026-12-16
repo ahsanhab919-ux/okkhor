@@ -9,7 +9,7 @@ import { resolveEpisodeActor } from "../../episode-actor";
 
 export const runtime = "nodejs";
 
-/** One episode for review, regardless of status. Publishers only. */
+/** One episode for review, regardless of status. Administrators only. */
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const actor = await resolveEpisodeActor(request);
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   }
 }
 
-/** The publisher decision: claim, publish, or send back. Publishers only. */
+/** The administrator decision: claim, publish, or send back. Administrators only. */
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const actor = await resolveEpisodeActor(request);

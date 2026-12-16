@@ -18,6 +18,13 @@ export const API_RATE_LIMITS = {
   search: { keyPrefix: "okkhor:ratelimit:api:search", limit: 120, windowSeconds: 60, onStoreFailure: "degrade" },
   upload: { keyPrefix: "okkhor:ratelimit:api:upload", limit: 30, windowSeconds: 60, onStoreFailure: "degrade" },
   report: { keyPrefix: "okkhor:ratelimit:api:report", limit: 20, windowSeconds: 3600, onStoreFailure: "degrade" },
+  // Measurement ingestion (`M12`): a playthrough emits roughly a dozen beacons, so the budget is
+  // generous enough for a rebuffer burst while still bounding a spammer. Keyed per member when
+  // signed in, per client IP otherwise.
+  analytics: { keyPrefix: "okkhor:ratelimit:api:analytics", limit: 240, windowSeconds: 60, onStoreFailure: "degrade" },
+  // The public institutional-briefing lead form: unauthenticated, so it is keyed per client IP and
+  // kept tight — a handful of briefings an hour is plenty for a human.
+  inquiry: { keyPrefix: "okkhor:ratelimit:api:inquiry", limit: 10, windowSeconds: 3600, onStoreFailure: "degrade" },
 } as const;
 
 export type ApiRateLimitScope = keyof typeof API_RATE_LIMITS;

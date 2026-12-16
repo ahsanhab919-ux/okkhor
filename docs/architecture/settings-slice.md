@@ -102,15 +102,23 @@ Acceptance criteria:
 - two endpoints (`GET`/`PATCH /api/settings`), one additive migration creating
   `member_preferences`, and the `SETTINGS_STORAGE_DRIVER` variable
 
+**Amended after this slice shipped — the three rendering preferences are now applied.** When this
+slice landed, `theme`, `fontScale`, and `screenReaderOptimized` were **persisted-only** (the first two
+deferrals this section used to list). They are now live: the pre-paint theme script resolves `light` /
+`system`, the consumer shell reconciles the member's saved set once the viewer resolves and applies it
+to `<html>` (`--okkhor-font-scale` + `data-okkhor-a11y`), the `PATCH /api/settings` handler mirrors the
+saved theme into the pre-paint theme cookie, and the workbench island re-applies the set on save so a
+change is visible without a reload. The application lives in `experience`'s viewer-presentation
+helpers (`experience/ui/consumer/theme.ts`, `viewer-preferences.ts`), which this module's island now
+imports (§4, §8, §13 decision 5).
+
 **Explicitly out of scope (deferred):**
 
-- **a live light theme** — the `theme` preference is persisted and round-tripped, but the app stays
-  **dark-only**; applying `light`/`system` needs a full light design pass and is deferred. The
-  preference is stored now so the choice is not lost when the rendering lands.
-- **a live font-size application** — `fontScale` is persisted and round-tripped, but the archive does
-  **not** yet scale its base font from it; binding it at the root layout is a deferred follow-up (§13).
 - **avatar upload** — the Stitch "Profile Avatar" card is a live image upload; there is no avatar
-  field and no `media` wiring here, so it is omitted rather than faked.
+  field and no `media` wiring here, so it is omitted rather than faked. The member's avatar *is*
+  rendered — a generated mark derived from their `id` in `identity/ui/member-avatar.ts` — but it is
+  identity's, not a preference, so this module still stores no avatar and adds no column
+  ([profile-slice.md](profile-slice.md) §13 decision 10).
 - **the Security sub-nav and the change-password flow** — the Stitch left nav lists Security; there is
   no change-password use case (password reset is out-of-band, by SMS/email), so it is deferred.
 - **the Billing sub-nav, the "Free Tier Active" card, and "Upgrade to Pro"** — there is no payments
@@ -267,8 +275,18 @@ migrations/20261129120000_create_member_preferences.cjs  (new: the member_prefer
 
 - **One new module, one new edge.** `settings` owns a member-facing product concern (their account
   preferences), so it is a module of its own rather than a widening of `identity` — the preferences
-  are not authentication state. Its only dependency is `platform` (the shared Postgres pool config —
-  the same single edge every storage module has), so it adds no module-to-module behaviour edge.
+  are not authentication state. It depends on `platform` (the shared Postgres pool config — the same
+  single edge every storage module has) and imports identity **types only**, so it adds no
+  module-to-module behaviour edge.
+- **Amended — the island imports `experience`'s viewer-presentation helpers.** Applying the three
+  rendering preferences to the live document is `experience`'s concern, not this module's: the shell
+  (`experience/ui/consumer/consumer-shell.tsx`) and this slice's workbench island must agree on *how*
+  a theme/font-scale/a11y choice paints, so they share one vocabulary —
+  `experience/ui/consumer/theme.ts` and `viewer-preferences.ts`. The island therefore gains a
+  `settings/ui → experience/ui` **presentation** import (a one-way edge in the same direction the rest
+  of the app already uses: `experience` → `identity`/`platform`; `settings` adds no new *behaviour*
+  dependency and no cycle). The cookie mirror stays in `app/api/settings/route.ts`, i.e. the
+  composition root (§4).
 - **The account edit joins at identity's existing route.** Rather than add a second owner-edit route,
   `app/api/auth/profile/route.ts` widens its `PATCH` to `updateProfile`, so the Stitch "Full Name +
   Email" card has real backing and the email-only path does not regress. This is a **widening of an
@@ -368,9 +386,9 @@ screen exposes), plus the already-built `identity` account surface.
 | One member reads or writes **another member's** preferences | **High** | Both endpoints are owner-scoped by the session's member id and no member id is accepted from the body; a test asserts cross-member isolation (§7) |
 | The widened profile route lets a caller **edit another account** | **High** | `updateProfile` edits only the session's own user and takes no target id; it stays behind the existing owner-only `PATCH` (§7) |
 | A **malformed preference** silently persists (a bad font size or theme) | Medium | `updatePreferencesSchema` bounds the font scale to `12`–`24` integers and the theme to the three values, and an empty body is rejected; a failure is a `400`, never a silent write (§6, §11) |
-| A member's saved `theme`/`fontScale` is **not yet applied**, so the control looks inert | Medium | The scope is explicit (§4): the slice persists and round-trips the choice and documents the deferred rendering pass, so nothing is faked; the stored value is ready when the rendering lands (§13) |
+| A member's saved `theme`/`fontScale` is **not yet applied**, so the control looks inert | ~~Medium~~ **Resolved** | The rendering pass has since landed (§4 amendment): the pre-paint script resolves the theme, the shell applies the saved set to `<html>`, the PATCH mirrors the cookie, and the island re-applies on save — so the control is no longer inert (§13) |
 | The account edit **regresses** the existing email-only flow | Medium | `setEmail` is kept and the route is rewired to `updateProfile`, which preserves the empty-string-clears rule and leaves an omitted email untouched; the existing email tests still pass (§11) |
-| A **new module** adds cross-module coupling or a cycle | Low | `settings` depends only on `platform` (the leaf) and imports identity **types only**; the account edit widens an existing identity route rather than adding an edge (§8) |
+| A **new module** adds cross-module coupling or a cycle | Low | `settings` depends on `platform` (the leaf) and imports identity **types only**; the account edit widens an existing identity route rather than adding an edge. The one presentation import it now has (`settings/ui → experience/ui`, §8) is one-way, on the same axis the app already uses, and adds no cycle (§8) |
 | The screen exposes a control the platform **cannot honour** (avatar, Security, Billing) | Low | Those Stitch sections have no backing and are omitted rather than faked; the page documents the omission (§4) |
 
 ## 13. Resolved Decisions
@@ -392,10 +410,11 @@ screen exposes), plus the already-built `identity` account surface.
 4. **Defaults — a real default row, never a `404`.** A member who has never saved sees the module
    defaults (`createDefaultPreferences`), so the screen always has a state to render; the row is
    created on first save (§3, §5).
-5. **Scope — persist the preference, defer the rendering.** The theme and font-size choices are
-   persisted and round-tripped this slice; applying a live light theme and binding the base font size
-   at the root are deferred, as are the avatar upload, the Security/Billing sub-navs, and the
-   notification-suppression wiring. Nothing is faked (§4).
+5. **Scope — persist the preference, and (now) apply it.** The theme, font-size, and
+   screen-reader choices are persisted and round-tripped, and — as amended in §4 — they are now
+   applied to the live document by `experience`'s viewer-presentation helpers, which the island and
+   the shell share. The avatar upload, the Security/Billing sub-navs, and the notification-suppression
+   wiring stay deferred; nothing is faked (§4).
 6. **Island — one `"use client"` workbench.** The Account/Appearance/Notifications/Accessibility
    controls over one Save/Discard footer are a single leaf island; the page and layout stay server
    components (§8).

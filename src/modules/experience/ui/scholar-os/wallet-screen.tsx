@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 
 import { PAYOUT_METHODS, type PayoutMethod } from "@/src/modules/payouts/domain/payout-types";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
   ScholarOsLedgerRow,
@@ -149,48 +150,44 @@ export function ScholarOsWalletScreen({
   return (
     <>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              downloadWalletLedgerCsv(filteredEntries, viewerName);
-              showToast(labels.exportedCsvToast, "success");
-            }}
-            className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">table_view</span>
-            <span>{labels.exportCsv}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              downloadWalletStatementHtml({
-                viewerName,
-                availableBdt,
-                pendingBdt,
-                totalBdt,
-                rows: filteredEntries,
-              });
-              showToast(labels.exportedHtmlToast, "success");
-            }}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">receipt_long</span>
-            <span>{labels.exportStatement}</span>
-          </button>
-        </div>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                downloadWalletLedgerCsv(filteredEntries, viewerName);
+                showToast(labels.exportedCsvToast, "success");
+              }}
+              className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">table_view</span>
+              <span>{labels.exportCsv}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                downloadWalletStatementHtml({
+                  viewerName,
+                  availableBdt,
+                  pendingBdt,
+                  totalBdt,
+                  rows: filteredEntries,
+                });
+                showToast(labels.exportedHtmlToast, "success");
+              }}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 hover:opacity-95 transition-all flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">receipt_long</span>
+              <span>{labels.exportStatement}</span>
+            </button>
+          </>
+        }
+      />
 
       {/* 3 Bento Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">

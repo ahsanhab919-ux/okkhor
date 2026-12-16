@@ -65,7 +65,18 @@ async function resolvePublisherId(): Promise<string> {
     return user.id;
   }
 
-  const [admin] = await repository.listUsersByRole("admin", { limit: 1 });
+  // A staff account is the approver: staff-ness is the `accountKind`/`staffTier` pair, not a member
+  // role (spec §3.1), so the retired administrator-role lookup becomes an account-kind scan.
+  // `listUsersPage` orders newest-first, so the bootstrap account can sit past the first page; page
+  // until a staff account is found or the results run out.
+  let admin = (await repository.listUsersPage({ limit: 200, offset: 0 })).find(
+    (user) => user.accountKind === "staff",
+  );
+  for (let offset = 200; !admin; offset += 200) {
+    const users = await repository.listUsersPage({ limit: 200, offset });
+    admin = users.find((user) => user.accountKind === "staff");
+    if (users.length < 200) break;
+  }
 
   if (!admin) {
     throw new Error(

@@ -107,15 +107,28 @@ describe("auth http cookies", () => {
 });
 
 describe("getClientIdentifier", () => {
-  it("prefers cf-connecting-ip, then x-real-ip, then the unknown sentinel", () => {
+  it("trusts cf-connecting-ip only when the connection peer is a Cloudflare range", () => {
+    // The peer (x-real-ip here) is a verified Cloudflare range, so the edge header wins.
+    expect(
+      getClientIdentifier(
+        new NextRequest("http://localhost/", {
+          headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
+        }),
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("ignores a spoofed cf-connecting-ip from a non-Cloudflare peer and binds to the peer", () => {
     expect(
       getClientIdentifier(
         new NextRequest("http://localhost/", {
           headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "198.51.100.9" },
         }),
       ),
-    ).toBe("203.0.113.7");
+    ).toBe("198.51.100.9");
+  });
 
+  it("falls back to the connection peer, then the unknown sentinel", () => {
     expect(
       getClientIdentifier(
         new NextRequest("http://localhost/", { headers: { "x-real-ip": "198.51.100.9" } }),

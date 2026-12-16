@@ -13,6 +13,8 @@ import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
 import { resetMembershipStoreForTesting } from "@/src/modules/membership/infrastructure/membership-store";
+import { API_RATE_LIMITS, enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
+import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
 const EVENTS = "http://localhost/api/analytics/events";
 const FULL_WINDOW = { since: "2000-01-01T00:00:00.000Z", until: "2100-01-01T00:00:00.000Z" };
@@ -49,6 +51,7 @@ describe("analytics events route", () => {
     resetAnalyticsStoreForTesting();
     resetAuthStoreForTesting();
     resetMembershipStoreForTesting();
+    resetEphemeralStoreForTesting();
   });
 
   afterEach(() => {
@@ -88,6 +91,48 @@ describe("analytics events route", () => {
 
     expect(response.status).toBe(400);
     expect(payload.error.code).toBe("ANALYTICS_VALIDATION_FAILED");
+  });
+
+  it("rejects a present-but-invalid access token with 401 instead of degrading to anonymous (M12)", async () => {
+    const response = await eventsRoute(
+      eventRequest({ name: "playback_start", sessionId: "sess-1" }, "forged-token"),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("ANALYTICS_UNAUTHORIZED");
+    expect(getAnalyticsStore().events.size).toBe(0);
+  });
+
+  it("rejects a browser-submitted server-owned conversion event with 403 (M12)", async () => {
+    const token = await learnerToken();
+
+    const anonymous = await eventsRoute(
+      eventRequest({ name: "checkout_success", sessionId: "sess-1" }),
+    );
+    const authenticated = await eventsRoute(
+      eventRequest({ name: "checkout_success", sessionId: "sess-1" }, token),
+    );
+
+    expect(anonymous.status).toBe(403);
+    expect(((await anonymous.json()) as { error: { code: string } }).error.code).toBe(
+      "ANALYTICS_EVENT_FORBIDDEN",
+    );
+    expect(authenticated.status).toBe(403);
+    // The forged conversion signal never reaches the funnel the admin dashboard reads.
+    expect(getAnalyticsStore().events.size).toBe(0);
+  });
+
+  it("throttles a client past the analytics budget with 429 (M12)", async () => {
+    for (let attempt = 0; attempt < API_RATE_LIMITS.analytics.limit; attempt += 1) {
+      await enforceApiRateLimit("analytics", "unknown");
+    }
+
+    const response = await eventsRoute(eventRequest({ name: "playback_start", sessionId: "sess-1" }));
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(429);
+    expect(payload.error.code).toBe("RATE_LIMITED");
   });
 
   it("emits checkout_start when a checkout begins", async () => {
@@ -132,10 +177,18 @@ describe("analytics events route", () => {
     });
 
     const body = JSON.stringify({
+      id: "evt_activate",
       type: "checkout.session.completed",
-      data: { object: { metadata: { providerReference: "ref-9" }, amount_total: 29900, currency: "bdt" } },
+      data: {
+        object: {
+          metadata: { providerReference: "ref-9" },
+          amount_total: 29900,
+          currency: "bdt",
+          payment_status: "paid",
+        },
+      },
     });
-    const timestamp = "1700000000";
+    const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = createHmac("sha256", "whsec_test_1").update(`${timestamp}.${body}`).digest("hex");
     const request = new NextRequest("http://localhost/api/payments/webhooks/stripe", {
       method: "POST",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 export type AdminVerificationRow = {
@@ -68,17 +69,12 @@ export function AdminScholarsConsoleScreen({
 
   return (
     <>
-      <div className="mb-6">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-          Credentials Verification
-        </span>
-        <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-          Scholar Verification Queue
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          Review scholar credentials and grant verified author privileges across the platform.
-        </p>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Credentials Verification"
+        title="Scholar Verification Queue"
+        lead="Review scholar credentials and grant verified author privileges across the platform."
+      />
 
       {applications.length === 0 ? (
         <section className="p-10 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">

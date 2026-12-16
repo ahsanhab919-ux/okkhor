@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";
 import { SettingsWorkbench } from "@/src/modules/settings/ui/settings-workbench";
 
@@ -27,15 +28,12 @@ export default async function AccountPreferencesPage({
   const preferences = await getPreferences(viewer.actor);
 
   return (
-    <section className="max-w-3xl">
-      <header className="mb-6">
-        <h1 className="font-headline text-2xl font-bold text-on-surface">
-          {t(locale, "account.page.preferences.title")}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-1">
-          {t(locale, "account.page.preferences.lead")}
-        </p>
-      </header>
+    <div className="max-w-3xl space-y-6">
+      <HeroFrame
+        eyebrow={t(locale, "layout.settings.eyebrow")}
+        lead={t(locale, "account.page.preferences.lead")}
+        title={t(locale, "account.page.preferences.title")}
+      />
 
       <SettingsWorkbench
         initialDisplayName={viewer.user.displayName}
@@ -90,6 +88,6 @@ export default async function AccountPreferencesPage({
           save: t(locale, "settings.workbench.save"),
         }}
       />
-    </section>
+    </div>
   );
 }

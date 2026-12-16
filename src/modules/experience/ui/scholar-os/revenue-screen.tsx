@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsRevenueLabels, ScholarOsRevenuePortfolioItem } from "./types";
 
 type RevenueTimeframe = "realtime" | "30d" | "yearly";
@@ -133,17 +134,12 @@ export function ScholarOsRevenueScreen({
   return (
     <>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            {labels.eyebrow}
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+      />
 
       {/* Top 3-Card Bento Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">

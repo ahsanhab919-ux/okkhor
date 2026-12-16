@@ -123,7 +123,16 @@ export const correctNotesSchema = z.object({
   updatedAt: z.string().trim().min(1).optional(),
 });
 
+/**
+ * The administrator takedown payload. Applies to any item regardless of status; a stated reason
+ * (copyright, abuse, or a policy violation) is required and recorded in the audit ledger.
+ */
+export const removeItemSchema = z.object({
+  reason: z.string().trim().min(1, "A takedown reason is required.").max(2000, "The reason is too long."),
+});
+
 export type CreateItemPayload = z.infer<typeof createItemSchema>;
 export type UpdateItemPayload = z.infer<typeof updateItemSchema>;
 export type ReviewItemPayload = z.infer<typeof reviewItemSchema>;
 export type CorrectNotesPayload = z.infer<typeof correctNotesSchema>;
+export type RemoveItemPayload = z.infer<typeof removeItemSchema>;

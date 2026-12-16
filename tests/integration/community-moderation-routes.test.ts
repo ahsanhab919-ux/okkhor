@@ -10,10 +10,15 @@ import { GET as getThreadRoute } from "@/app/api/community/threads/[id]/route";
 import { POST as createReplyRoute } from "@/app/api/community/threads/[id]/replies/route";
 import { GET as listThreadsRoute, POST as createThreadRoute } from "@/app/api/community/threads/route";
 import { resetCommunityStoreForTesting } from "@/src/modules/community/infrastructure/community-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 
 const THREADS_URL = "http://localhost/api/community/threads";
 const MODERATION_QUEUE_URL = "http://localhost/api/community/moderation/threads";
@@ -53,6 +58,36 @@ async function persona(phoneNumber: string, roles: UserRole[] = ["learner"]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(
+  phoneNumber: string,
+  scopes: string[] = ["community-manager", "moderation"],
+) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Community Moderator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  for (const scope of scopes) {
+    await getStaffScopeRepository().grantScope({
+      userId: grant.user.id,
+      scope: scope as never,
+      grantedBy: grant.user.id,
+    });
+  }
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 async function createThreadFor(token: string, title = "A thread") {
   const response = await createThreadRoute(jsonRequest("POST", { title, body: "Body" }, token, THREADS_URL));
 
@@ -66,6 +101,7 @@ function threadIds(payload: { threads: { id: string }[] }) {
 describe("community moderation routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetCommunityStoreForTesting();
   });
 
@@ -85,7 +121,7 @@ describe("community moderation routes", () => {
   });
 
   it("hides a thread from the member read, keeps it in the queue, and restores it", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token, "Visible thread");
 
@@ -134,7 +170,7 @@ describe("community moderation routes", () => {
   });
 
   it("refuses a reply to a locked thread with 409", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -153,7 +189,7 @@ describe("community moderation routes", () => {
   });
 
   it("hides a reply from the member detail and the reply count", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -186,7 +222,7 @@ describe("community moderation routes", () => {
   });
 
   it("returns the full moderator thread with hidden replies", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -212,7 +248,7 @@ describe("community moderation routes", () => {
   });
 
   it("rejects an unknown moderation action with 400", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const member = await persona("01712345678");
     const threadId = await createThreadFor(member.token);
 
@@ -226,7 +262,7 @@ describe("community moderation routes", () => {
   });
 
   it("returns 404 for an unknown reply id", async () => {
-    const admin = await persona("01710000001", ["admin"]);
+    const admin = await adminPersona("01710000001");
     const response = await moderateReplyRoute(
       jsonRequest("POST", { action: "hide" }, admin.token),
       idContext("missing"),

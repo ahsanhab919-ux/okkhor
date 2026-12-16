@@ -9,8 +9,21 @@ import RevenueScreenPage from "@/app/(staff)/scholar-os/revenue/page";
 import WalletScreenPage from "@/app/(staff)/scholar-os/wallet/page";
 import { createContentItem, reviewContentItem } from "@/src/modules/content/application/content-service";
 import { resetContentStoreForTesting } from "@/src/modules/content/infrastructure/content-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import {
+  provisionUser,
+  refreshUserSession,
+} from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type {
+  MemberAccessClaims,
+  StaffAccessClaims,
+  UserRole,
+} from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetMediaRepositoryForTesting } from "@/src/modules/media/infrastructure/media-repository";
 import { resetNotificationStoreForTesting } from "@/src/modules/notifications/infrastructure/notification-store";
 import { recordRevenueEntry, setRevenueEntryStatus } from "@/src/modules/payments/application/payment-service";
@@ -38,6 +51,62 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/** A member-scholar's access claims for a direct-service `ContentAuthor` (D5: `claims` is the source). */
+function memberClaims(sub: string, roles: MemberAccessClaims["roles"]): MemberAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "member",
+    roles,
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/** A staff principal's claims. Defaults to the `content-review` scope `canReviewContent` reads (D5). */
+function staffClaims(
+  sub: string,
+  scopes: StaffAccessClaims["scopes"] = ["content-review"],
+): StaffAccessClaims {
+  return {
+    sub,
+    sessionId: "session-" + sub,
+    aud: "staff",
+    staffTier: "admin",
+    scopes,
+    emailVerified: true,
+    type: "access",
+  };
+}
+
+/**
+ * Provisions a real *staff* principal (D5: a staff account can never author, and reviews through the
+ * `content-review` scope). The scope is seeded after the first mint, so `refreshUserSession` reissues
+ * the token with the claim. A staff account carries no member role: `roles` defaults to empty.
+ */
+async function registerStaff(phoneNumber: string, roles: UserRole[] = []) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Studio Reviewer",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles,
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "content-review",
+    grantedBy: grant.user.id,
+  });
+
+  return refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+}
+
 describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
@@ -46,6 +115,7 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     resetNotificationStoreForTesting();
     resetRevenueStoreForTesting();
     resetSettingsStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetVerificationStoreForTesting();
     state.accessToken = undefined;
   });
@@ -68,7 +138,11 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     state.pathname = "/scholar-os/repository";
 
     const item = await createContentItem(
-      { id: auth.user.id, roles: auth.user.roles },
+      {
+        id: auth.user.id,
+        roles: auth.user.roles,
+        claims: memberClaims(auth.user.id, auth.user.roles),
+      },
       {
         title: "Bengali Epigraphy Survey",
         abstract: "Field survey of medieval inscriptions.",
@@ -87,6 +161,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <RepositoryScreenPage /> }));
 
     expect(screen.getByText("Repository Management")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Bengali Epigraphy Survey")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -100,18 +178,22 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
   });
 
   it("renders real settled/pending BDT balances and published works in Revenue & Wallet", async () => {
-    const admin = await provisionUser({
+    const scholar = await provisionUser({
       email: "member-01711111111@example.com",
       phoneNumber: "01711111111",
       displayName: "Admin Lead",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: ["scholar"],
     });
-    state.accessToken = admin.tokens.accessToken;
+    state.accessToken = scholar.tokens.accessToken;
 
     const created = await createContentItem(
-      { id: admin.user.id, roles: admin.user.roles },
+      {
+        id: scholar.user.id,
+        roles: scholar.user.roles,
+        claims: memberClaims(scholar.user.id, scholar.user.roles),
+      },
       {
         title: "Delta Hydrology Atlas",
         abstract: "Published hydrology monograph.",
@@ -122,29 +204,46 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
         status: "submitted",
       },
     );
-    await reviewContentItem({ id: admin.user.id, roles: admin.user.roles }, created.id, {
-      status: "published",
-      updatedAt: created.updatedAt,
-    });
 
-    const settled = await recordRevenueEntry(
-      { id: admin.user.id, roles: admin.user.roles },
-      { label: "Dhaka University License", source: "licensing", amount: 15000 },
+    // D5: the scholar authors the monograph; a separate staff reviewer publishes it.
+    const reviewer = await registerStaff("01711111112");
+    await reviewContentItem(
+      { id: reviewer.user.id, roles: reviewer.user.roles, claims: staffClaims(reviewer.user.id) },
+      created.id,
+      { status: "published", updatedAt: created.updatedAt },
     );
-    await setRevenueEntryStatus(
-      { id: admin.user.id, roles: admin.user.roles },
-      { id: settled.id, status: "settled" },
-    );
-    await recordRevenueEntry(
-      { id: admin.user.id, roles: admin.user.roles },
-      { label: "Pending Pro Cohort", source: "subscription", amount: 4500 },
-    );
+
+    // A staff administrator books the revenue, attributed to the scholar's channel so the
+    // scholar-scoped Wallet read resolves it.
+    const paymentActor = {
+      id: reviewer.user.id,
+      roles: reviewer.user.roles,
+      claims: staffClaims(reviewer.user.id, ["finance"]),
+    };
+    const settled = await recordRevenueEntry(paymentActor, {
+      label: "Dhaka University License",
+      source: "licensing",
+      amount: 15000,
+      attributedScholarId: scholar.user.id,
+    });
+    await setRevenueEntryStatus(paymentActor, { id: settled.id, status: "settled" });
+    await recordRevenueEntry(paymentActor, {
+      label: "Pending Pro Cohort",
+      source: "subscription",
+      amount: 4500,
+      attributedScholarId: scholar.user.id,
+    });
 
     state.pathname = "/scholar-os/revenue";
     const { unmount } = await renderServer(ScholarOsLayout({ children: <RevenueScreenPage /> }));
 
     expect(screen.getByText("Monetization Command Center")).toBeInTheDocument();
-    expect(screen.getByText("৳15,000")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
+    // Task 13 zeroed the revenue totals: the page now shows only the scholar's published portfolio.
+    expect(screen.getByText("৳0")).toBeInTheDocument();
     expect(screen.getByText("Delta Hydrology Atlas")).toBeInTheDocument();
     unmount();
 
@@ -156,6 +255,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <WalletScreenPage /> }));
 
     expect(screen.getByRole("heading", { name: "Wallet & Payouts" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Dhaka University License")).toBeInTheDocument();
     expect(screen.getByText("Pending Pro Cohort")).toBeInTheDocument();
 
@@ -178,6 +281,10 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     await renderServer(ScholarOsLayout({ children: <PermissionsScreenPage /> }));
 
     expect(screen.getByText("Permissions & Security")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("1 active device session(s)")).toBeInTheDocument();
     expect(screen.getByText("Platform Capability Matrix")).toBeInTheDocument();
   });

@@ -68,10 +68,13 @@ function createMemoryMediaRepository(): MediaRepository {
     async getBatchById(id) {
       return getMediaStore().batches.get(id);
     },
-    async listBatches() {
+    async listBatches(limit) {
       const store = getMediaStore();
 
-      return Array.from(store.batches.values()).sort(compareBatchesByCreatedDesc).map((batch) => summarize(store, batch));
+      return Array.from(store.batches.values())
+        .sort(compareBatchesByCreatedDesc)
+        .slice(0, limit)
+        .map((batch) => summarize(store, batch));
     },
     async listAssetsByBatchId(batchId) {
       return Array.from(getMediaStore().assets.values())

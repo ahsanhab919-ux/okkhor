@@ -15,7 +15,7 @@ import { loginUser } from "@/src/modules/identity/application/auth-service";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
-import { resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
+import { resolveDeviceLimitForUser, hasActiveAccess } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
 
@@ -23,10 +23,18 @@ export async function POST(request: NextRequest) {
   try {
     await enforceAuthRateLimit("login", getClientIdentifier(request));
 
-    const body = (await request.json()) as { email?: unknown };
+    const body = (await request.json()) as { email?: unknown; portal?: unknown };
     if (typeof body?.email === "string" && body.email.trim()) {
-      await enforceAuthRateLimit("loginAccount", body.email.trim());
+      // Lowercased so the key matches the case-insensitive account lookup: without it,
+      // `Foo@x.com` and `foo@x.com` resolve to one account but spend two separate budgets.
+      await enforceAuthRateLimit("loginAccount", body.email.trim().toLowerCase());
     }
+
+    // The portal the credential is being presented to (spec §4.1). `member` is the default so the
+    // existing member screen needs no change; `/auth/admin` sends `admin`. A wrong-portal credential
+    // answers the same generic failure as a wrong password, so neither portal is an oracle for the
+    // other — `assertPortal` is where that guarantee lives.
+    const portal = body.portal === "admin" ? "admin" : "member";
 
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
     const result = await loginUser(body as Parameters<typeof loginUser>[0], {
@@ -36,7 +44,26 @@ export async function POST(request: NextRequest) {
         lastIp: getClientIdentifier(request),
       },
       resolveDeviceLimit: resolveDeviceLimitForUser,
-    });
+      // Composition-root port for the post-sign-in plan nudge: a proven member with no active plan
+      // is handed `nextAction: "choose_plan"` and the sign-in screen routes them to the plan
+      // chooser instead of their destination.
+      resolveHasActivePlan: hasActiveAccess,
+    }, portal);
+
+    // An unproven address still mints a session (the verification screen and its resend endpoint
+    // need one), but no protected route opens until the code is confirmed, so the branch carries no
+    // destination — only the state the sign-in screen must act on.
+    if (result.status === "email_unverified") {
+      const response = authJson({ status: result.status, user: result.user });
+
+      setAuthCookies(response, result.tokens);
+
+      if (result.deviceToken) {
+        setDeviceCookie(response, result.deviceToken);
+      }
+
+      return response;
+    }
 
     if (result.status === "step_up_required") {
       // 2d §6.5, D-14: an unrecognised device gets a 200 body plus the short-lived `okkhor_stepup`
@@ -69,6 +96,7 @@ export async function POST(request: NextRequest) {
     const response = authJson({
       status: result.status,
       user: result.user,
+      nextAction: result.nextAction,
       tokenMeta: {
         accessExpiresAt: result.tokens.accessExpiresAt,
         refreshExpiresAt: result.tokens.refreshExpiresAt,

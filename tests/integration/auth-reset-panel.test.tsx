@@ -1,10 +1,11 @@
-import React from "react";
+﻿import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import {
   CredentialAuthPanel,
   type CredentialAuthPanelLabels,
+  type SignupPlanOption,
 } from "@/src/modules/identity/ui/credential-auth-panel";
 
 const router = {
@@ -24,16 +25,15 @@ const labels: CredentialAuthPanelLabels = {
   heading: "Sign In to Okkhor",
   lead: "Access your illuminated monographs, saved paths, and peer discussions.",
   forgotPassword: "Forgot Password?",
+  getHelp: "Get Help",
   orContinueWith: "Or continue with",
-  federatedSoon: "Soon",
-  federatedUnavailable: "Federated sign-in isn't enabled for this workspace yet.",
+  signUpTitle: "Create your account",
+  useSignInCode: "Use a sign-in code",
+  codeLead: "We'll email you a 6-digit code so you can sign in without a password.",
   newToArchive: "New to Okkhor?",
   createAccount: "Create an account",
+  haveAccount: "Already have an account?",
   requestFailed: "Authentication request failed.",
-  tabAria: "Credential auth mode",
-  tabLogin: "Login",
-  tabRegister: "Register",
-  tabReset: "Reset",
   statusInitial: "Use your email address plus password for the backend-authenticated path.",
   sessionRestored: "Session restored for {name}.",
   sessionFound: "Active session found for {name}.",
@@ -52,6 +52,29 @@ const labels: CredentialAuthPanelLabels = {
   loginContinue: "Login and Continue",
   creatingAccount: "Creating Account...",
   registerContinue: "Register and Continue",
+  emailStepHint: "Enter your email to continue.",
+  signup: {
+    step: "Step {current} of {total}",
+    planTitle: "Choose your plan",
+    planGridTitle: "Choose the plan that's right for you",
+    next: "Next",
+    back: "Back",
+    selectedPlan: "Your plan",
+    changePlan: "Change",
+    reassure: [
+      "Cancel anytime — your access runs to the end of the term",
+      "Stream on your phone, tablet, computer, and TV",
+      "Switch or leave a plan whenever you like",
+    ],
+    mostPopular: "Most Popular",
+  },
+  unverified: {
+    title: "Confirm your email to continue",
+    lead: "We sent a confirmation code to {email}. Enter it to unlock your account.",
+    verify: "Resend confirmation email",
+    createPassword: "Create a password instead",
+    back: "Back to sign in",
+  },
   reset: {
     title: "Reset your password",
     step1Lead: "Enter the email address on your account and we'll send a 6-digit reset code.",
@@ -87,6 +110,30 @@ const labels: CredentialAuthPanelLabels = {
   },
 };
 
+const plans: SignupPlanOption[] = [
+  {
+    tier: "mobile",
+    name: "Mobile",
+    code: "ok-mobile-monthly",
+    price: "৳349 / Monthly",
+    rows: [{ label: "Signed-in devices", value: "1" }],
+  },
+  {
+    tier: "standard",
+    name: "Standard",
+    code: "ok-standard-monthly",
+    price: "৳549 / Monthly",
+    rows: [{ label: "Signed-in devices", value: "2" }],
+  },
+  {
+    tier: "premium",
+    name: "Premium",
+    code: "ok-premium-monthly",
+    price: "৳849 / Monthly",
+    rows: [{ label: "Signed-in devices", value: "4" }],
+  },
+];
+
 function resetBox(index: number) {
   return screen.getByLabelText(`Reset code ${index}`);
 }
@@ -114,13 +161,14 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
     });
@@ -156,13 +204,14 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
     });
@@ -210,7 +259,7 @@ describe("CredentialAuthPanel reset wizard", () => {
     expect(loginPassword).toHaveValue("");
   });
 
-  it("routes registration to the verify-email screen, preserving the requested next path", async () => {
+  it("routes registration through the plan funnel to the payment step, preserving the next path", async () => {
     searchParams = new URLSearchParams("next=/scholar-verify");
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -223,13 +272,25 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<CredentialAuthPanel labels={labels} panelId="credential-auth-panel" />);
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+
+    // Step 1 — the reassurance interstitial, then the comparison grid.
+    expect(screen.getByText("Choose your plan")).toBeInTheDocument();
+    expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByText("Choose the plan that's right for you")).toBeInTheDocument();
+    expect(screen.getByText("Most Popular")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    // Step 2 — the account form, with the chosen plan carried over.
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
     });
@@ -237,8 +298,88 @@ describe("CredentialAuthPanel reset wizard", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Str0ngPass" } });
     fireEvent.click(screen.getByRole("button", { name: "Register and Continue" }));
 
+    // No email-verification code: sign-up ends at the plan page's payment step.
     await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith("/auth/verify?next=%2Fscholar-verify");
+      expect(router.replace).toHaveBeenCalledWith("/en/account/plan?next=%2Fscholar-verify");
+    });
+  });
+
+  it("offers the two ways out when the address is unproven, and opens the reset wizard", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/login")) {
+        return new Response(JSON.stringify({ status: "email_unverified" }), { status: 200 });
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Okkhor2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Confirm your email to continue")).toBeInTheDocument();
+    });
+    // The lead names the address the confirmation went to, and both ways out are present.
+    expect(
+      screen.getByText(
+        "We sent a confirmation code to member@example.com. Enter it to unlock your account.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resend confirmation email" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create a password instead" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Reset your password")).toBeInTheDocument();
+    });
+  });
+
+  it("routes a verified member with no active plan to the plan chooser", async () => {
+    searchParams = new URLSearchParams("next=/library");
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            status: "authenticated",
+            nextAction: "choose_plan",
+            user: { id: "u-1" },
+            tokenMeta: {},
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Okkhor2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/en/account/plan?next=%2Flibrary");
     });
   });
 });

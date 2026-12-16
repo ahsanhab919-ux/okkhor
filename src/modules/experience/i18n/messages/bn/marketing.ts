@@ -47,6 +47,14 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.learning.filterAria": "শ্রেণি অনুযায়ী শেখার পথ ফিল্টার করুন",
   "marketing.learning.allLevels": "সব শ্রেণি",
   "marketing.learning.empty": "এখনো কোনো প্রকাশিত ইউনিট নেই।",
+  "marketing.learning.metaTitle": "শেখার পথ · অক্ষর",
+  "marketing.learning.metaDescription":
+    "প্রকাশিত শ্রেণি-ভিত্তিক সিলেবাস অনুসরণ করুন — ষষ্ঠ শ্রেণি থেকে এইচএসসি পর্যন্ত।",
+
+  // Scholars directory (`app/scholars/page.tsx`).
+  "marketing.scholars.metaTitle": "পণ্ডিত ও বিশেষজ্ঞ তালিকা · অক্ষর",
+  "marketing.scholars.metaDescription":
+    "অক্ষরে প্রকাশ করা যাচাইকৃত গবেষক ও সম্পাদকীয় ফেলোদের ঘুরে দেখুন।",
 
   // Topics (`app/topics/page.tsx`).
   "marketing.topics.eyebrow": "আবিষ্কার",
@@ -63,10 +71,128 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.topics.threadsCount": "{count}টি থ্রেড",
   "marketing.topics.signIn": "সাইন ইন করুন",
   "marketing.topics.signInSuffix": "সম্প্রদায়ের বিভাগগুলো ব্রাউজ করতে।",
+  "marketing.topics.metaTitle": "বিষয়সমূহ | অক্ষর",
+  "marketing.topics.metaDescription": "ট্যাগ অনুযায়ী গবেষণা এবং বিভাগ অনুযায়ী সম্প্রদায় আলোচনা ব্রাউজ করুন।",
 
   // Tag browse (`app/tags/[tag]/page.tsx`).
   "marketing.tags.eyebrow": "গবেষণা বিষয়",
   "marketing.tags.lead": "এই বিষয়ের অধীনে প্রকাশিত গবেষণা, নতুনটি আগে।",
   "marketing.tags.backToTopics": "সব বিষয়ে ফিরে যান",
   "marketing.tags.empty": 'এখনো "{tag}" ট্যাগে কোনো প্রকাশিত গবেষণা নেই।',
+
+  // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
+  "marketing.landing.badge": "আলোকিত গবেষণা আর্কাইভ",
+  "marketing.landing.heroTitleLead": "সর্বশেষ গবেষণা,",
+  "marketing.landing.heroTitleAccent": "সহজ ইংরেজি ও বাংলায় ব্যাখ্যা।",
+  "marketing.landing.heroPriceAnchor": "৳১৪৯ / মাস থেকে শুরু। যেকোনো সময় বাতিল করুন।",
+  "marketing.landing.heroPrompt": "পড়তে প্রস্তুত? আপনার ফ্রি আর্কাইভ খুলতে ইমেইল দিন।",
+  "marketing.landing.heroEmailPlaceholder": "ইমেইল ঠিকানা",
+  "marketing.landing.heroGetStarted": "শুরু করুন",
+  "marketing.landing.exploreLibrary": "লাইব্রেরি ঘুরে দেখুন",
+  "marketing.landing.learnerDashboard": "শিক্ষার্থীর ড্যাশবোর্ড",
+  "marketing.landing.scholarOs": "স্কলার OS",
+  "marketing.landing.statEpisodes": "আর্কাইভাল পর্ব",
+  "marketing.landing.statScholars": "যাচাইকৃত পণ্ডিত",
+  "marketing.landing.statBilingualPair": "EN • বাংলা",
+  "marketing.landing.statBilingual": "দ্বিভাষিক সংরক্ষণ",
+  "marketing.landing.playPreviewAria": "নির্বাচিত আর্কাইভ প্রিভিউ চালান",
+  "marketing.landing.featuredMonograph": "নির্বাচিত মোনোগ্রাফ",
+  "marketing.landing.featuredFallbackTitle": "Learn Create Impact",
+  "marketing.landing.featuredMeta": "{minutes} মিনিট সংক্ষিপ্ত বিবরণ • দ্বিভাষিক বাংলা ও ইংরেজি টীকা",
+  "marketing.landing.trendingTitle": "এখন ট্রেন্ডিং",
+  "marketing.landing.ctaBandTitle": "আজই ফ্রি পড়া শুরু করুন",
+  "marketing.landing.featuredEpisodes": "নির্বাচিত গবেষণা পর্ব",
+  "marketing.landing.browseFullArchive": "সম্পূর্ণ আর্কাইভ ব্রাউজ করুন",
+  "marketing.landing.emptyTitle": "আর্কাইভ প্রস্তুত করা হচ্ছে",
+  "marketing.landing.emptyLead": "সম্পাদকীয় দল প্রথম মোনোগ্রাফগুলো প্রকাশ করছে। শীঘ্রই আবার দেখুন।",
+  "marketing.landing.episodeLabel": "পর্ব {number}",
+  "marketing.landing.cardMeta": "{tag} • {minutes} মি",
+  "marketing.landing.tagFallback": "সাধারণ",
+  "marketing.landing.ecosystemEyebrow": "একাডেমিক নিষ্ঠা ও ঐতিহ্য",
+  "marketing.landing.ecosystemTitle": "নতুন বিজ্ঞান থেকে পুরোনো পাণ্ডুলিপি পর্যন্ত।",
+  "marketing.landing.ecosystemLead":
+    "অক্ষর নতুন বিজ্ঞান আর পুরোনো বাংলা লেখাকে এক জায়গায় আনে। প্রতিটি গবেষণা ইংরেজি ও বাংলায় পড়ুন, গবেষকের ব্যাখ্যা শুনুন, আর যে উদ্ধৃতি দরকার তা সংরক্ষণ করুন।",
+  "marketing.landing.pullQuoteAttribution": "— অক্ষর সম্পাদকীয় বোর্ড, ঢাকা ও জুরিখ",
+  "marketing.landing.meetScholars": "আমাদের পণ্ডিতদের সঙ্গে পরিচিত হন",
+  "marketing.landing.joinScholar": "পণ্ডিত হিসেবে যোগ দিন",
+  "marketing.landing.applyToTeach": "শেখানোর জন্য আবেদন করুন",
+  "marketing.landing.partnershipsTitle": "প্রাতিষ্ঠানিক ও বিশ্ববিদ্যালয় অংশীদারিত্ব",
+  "marketing.landing.partnershipsLead":
+    "আপনার বিভাগ বা ল্যাবরেটরিকে ফেডারেটেড পাণ্ডুলিপি ইনডেক্সিং ও যাচাইকৃত ফেলোশিপ আসন দিয়ে সজ্জিত করুন।",
+  "marketing.landing.talkToStrategist": "কৌশলীর সঙ্গে কথা বলুন",
+  "marketing.landing.browseCatalog": "ক্যাটালগ ব্রাউজ করুন",
+  "marketing.landing.reasonsTitle": "যোগ দেওয়ার আরও কারণ",
+  "marketing.landing.reason1Title": "দ্বিভাষিক পাঠের জন্য তৈরি",
+  "marketing.landing.reason1Body":
+    "প্রতিটি মোনোগ্রাফ ইংরেজি ও বাংলায় পাশাপাশি পড়ুন, সিঙ্ক্রোনাইজড পণ্ডিত-টীকাসহ।",
+  "marketing.landing.reason2Title": "যেকোনো জায়গায়, অফলাইনে পড়ুন",
+  "marketing.landing.reason2Body":
+    "PDF ও লসলেস পণ্ডিত-বর্ণনা ডাউনলোড করে আপনার গবেষণা প্রতিটি ডিভাইসে সঙ্গে রাখুন।",
+  "marketing.landing.reason3Title": "যাচাইকৃত ফেলোদের কাছ থেকে শিখুন",
+  "marketing.landing.reason3Body":
+    "প্রতিটি পর্ব যাচাইকৃত গবেষক প্রস্তুত করেন, সরাসরি উদ্ধৃত করার মতো সূত্রসহ।",
+  "marketing.landing.reason4Title": "ফ্রি শুরু করুন, পড়ার সঙ্গে বাড়ান",
+  "marketing.landing.reason4Body":
+    "সম্পূর্ণ পাবলিক আর্কাইভ বিনামূল্যে ব্রাউজ করুন। সম্পূর্ণ ডসিয়ার লাইব্রেরির জন্য আপগ্রেড করুন।",
+  "marketing.landing.faqTitle": "প্রায়শই জিজ্ঞাসিত প্রশ্ন",
+  "marketing.landing.faq1Question": "অক্ষর কী?",
+  "marketing.landing.faq1Answer":
+    "অক্ষর একটি দ্বিভাষিক গবেষণা আর্কাইভ, যা সর্বশেষ গবেষণা সহজ ইংরেজি ও বাংলায় ব্যাখ্যা করে, যাতে যে কেউ মূল গবেষণা পড়তে পারেন।",
+  "marketing.landing.faq2Question": "অক্ষরের খরচ কত?",
+  "marketing.landing.faq2Answer":
+    "ব্রাউজিং ফ্রি। মোবাইল ৳১৪৯ / মাস থেকে শুরু, স্ট্যান্ডার্ড ৳৩৪৯, আর প্রিমিয়াম ৳৫৪৯। যেকোনো সময় বাতিল করুন।",
+  "marketing.landing.faq3Question": "অক্ষর কোথায় পড়তে পারব?",
+  "marketing.landing.faq3Answer":
+    "যেকোনো ডিভাইসে — ফোন, ট্যাবলেট বা ডেস্কটপ। একবার সাইন ইন করুন, আপনার লাইব্রেরি, নোট ও অগ্রগতি সব জায়গায় সঙ্গে থাকবে।",
+  "marketing.landing.faq4Question": "কীভাবে বাতিল করব?",
+  "marketing.landing.faq4Answer":
+    "অ্যাকাউন্ট, তারপর মেম্বারশিপ খুলে এক ট্যাপে বাতিল করুন। আপনি যে সময়ের জন্য ইতিমধ্যে পরিশোধ করেছেন, সেই সময় শেষ পর্যন্ত অ্যাক্সেস থাকবে।",
+  "marketing.landing.footerTagline": "— Learn Create Impact",
+  "marketing.landing.footerWatch": "দেখুন",
+  "marketing.landing.footerScholars": "পণ্ডিত",
+  "marketing.landing.footerCommunity": "কমিউনিটি হাব",
+  "marketing.landing.footerAppearance": "অ্যাপিয়ারেন্স",
+  "marketing.landing.institutionalDesk": "প্রাতিষ্ঠানিক ডেস্ক",
+  "marketing.landing.closeDeskAria": "প্রাতিষ্ঠানিক ডেস্ক বন্ধ করুন",
+  "marketing.landing.deskLead":
+    "আপনার প্রাতিষ্ঠানিক ইমেইল শেয়ার করুন, একজন অক্ষর আর্কাইভাল কৌশলী একটি বিভাগীয় ব্রিফিং সমন্বয় করবেন।",
+  "marketing.landing.deskPlaceholder": "chair@university.edu",
+  "marketing.landing.requestBriefing": "ব্রিফিং অনুরোধ করুন",
+  "marketing.landing.sending": "পাঠানো হচ্ছে…",
+  "marketing.landing.briefingReceived": "প্রাতিষ্ঠানিক ব্রিফিং অনুরোধ পাওয়া গেছে। একজন কৌশলী যোগাযোগ করবেন।",
+  "marketing.landing.briefingFailed": "ব্রিফিং অনুরোধ পাঠানো যায়নি।",
+  "marketing.landing.metaTitle": "অক্ষর — দ্বিভাষিক গবেষণা আর্কাইভ",
+  "marketing.landing.metaDescription":
+    "অক্ষরে নির্বাচিত দ্বিভাষিক গবেষণা মোনোগ্রাফ, বাংলা বোধগম্যতা গাইড এবং যাচাইকৃত পণ্ডিতদের ঘুরে দেখুন।",
+
+  // The signed-in learner desk (`app/(site)/[locale]/home`) — the personal research dashboard.
+  "marketing.desk.metaTitle": "হোম · অক্ষর",
+  "marketing.desk.metaDescription": "আপনার ব্যক্তিগতকৃত অক্ষর গবেষণা বোধগম্যতা ডেস্ক।",
+  "marketing.desk.eyebrow": "ব্যক্তিগত গবেষণা ডেস্ক",
+  "marketing.desk.welcome": "স্বাগতম, {name}",
+  "marketing.desk.lead":
+    "আপনার সংরক্ষিত মোনোগ্রাফ থেকে শুরু করুন, বাংলা গবেষণা গাইড ঘুরে দেখুন, বা আসন্ন জার্নাল ক্লাব সেশনে যোগ দিন।",
+  "marketing.desk.exploreWatch": "দেখুন",
+  "marketing.desk.scholarsDirectory": "পণ্ডিত তালিকা",
+  "marketing.desk.openScholarOs": "স্কলার OS খুলুন",
+  "marketing.desk.adminConsole": "অ্যাডমিন কনসোল",
+  "marketing.desk.statSaved": "সংরক্ষিত",
+  "marketing.desk.statArchive": "আর্কাইভ",
+  "marketing.desk.statSessions": "সেশন",
+  "marketing.desk.continueReading": "পড়া চালিয়ে যান",
+  "marketing.desk.viewAllSaved": "সব সংরক্ষিত দেখুন →",
+  "marketing.desk.continueWatching": "দেখা চালিয়ে যান",
+  "marketing.desk.continueWatchingAll": "সব দেখুন →",
+  "marketing.desk.resume": "পুনরায় শুরু করুন",
+  "marketing.desk.latestTitle": "অক্ষরের সর্বশেষ",
+  "marketing.desk.fullCatalog": "সম্পূর্ণ ক্যাটালগ →",
+  "marketing.desk.latestEmpty": "এখনো কোনো প্রকাশিত গবেষণা মোনোগ্রাফ নেই।",
+  "marketing.desk.sessionsTitle": "জার্নাল ক্লাব সেশন",
+  "marketing.desk.sessionsAll": "সব",
+  "marketing.desk.sessionsEmpty": "এখনো কোনো আসন্ন সেশন নির্ধারিত হয়নি।",
+  "marketing.desk.going": "{count} জন যাচ্ছেন",
+  "marketing.desk.threadsTitle": "জনপ্রিয় আলোচনা",
+  "marketing.desk.threadsHub": "হাব",
+  "marketing.desk.threadsEmpty": "এখনো কোনো আলোচনা শুরু হয়নি।",
+  "marketing.desk.threadMeta": "{replies}টি উত্তর · {votes}টি ভোট",
 };

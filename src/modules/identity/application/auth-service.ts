@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
+import { recordPasswordResetFailure } from "@/src/modules/identity/application/auth-rate-limit";
 import {
   decryptTotpSecret,
   encryptTotpSecret,
@@ -17,6 +18,7 @@ import {
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   MAX_ACTIVE_SESSIONS,
   MAX_ACTIVE_SESSIONS_ADMIN,
+  MAX_ACTIVE_SESSIONS_OWNER,
   PASSWORD_RESET_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
@@ -34,6 +36,8 @@ import {
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { constantTimeEqualsHex, hashOpaqueToken } from "@/src/modules/identity/domain/auth-hash";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
+import { hasScope, isOwner, isStaff, ownerScopeSet } from "@/src/modules/identity/domain/staff-authorization";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from "@/src/modules/identity/domain/totp";
 import { checkPasswordBreached } from "@/src/modules/identity/infrastructure/password-breach";
 import {
@@ -79,6 +83,8 @@ import {
   registrationSchema,
 } from "@/src/modules/identity/domain/auth-schemas";
 import type {
+  AccessClaims,
+  AccountKind,
   ActiveSessionSummary,
   AdminAuditEvent,
   AdminAuditRecord,
@@ -89,6 +95,9 @@ import type {
   LoginActivitySummary,
   MemberRosterEntry,
   PublicProfile,
+  StaffDirectoryEntry,
+  StaffTier,
+  TotpCredentialRecord,
   UserProfile,
   UserProfileLabel,
   UserRecord,
@@ -96,6 +105,7 @@ import type {
   VerificationCodeRecord,
 } from "@/src/modules/identity/domain/auth-types";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
+import { getStaffScopeRepository } from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import type { NotificationChannel, NotificationDestination, NotificationMessage } from "@/src/modules/platform/domain/notification-types";
 import type { OutboxEventInput } from "@/src/modules/platform/domain/outbox-event";
 import { getNotificationChannels } from "@/src/modules/platform/infrastructure/notification-channel";
@@ -182,9 +192,15 @@ export type AuthSessionGrant = AuthSuccess & {
  * `step_up_required` branch; administrators (WP-C, C2/C4) get `totp_required` when their authenticator
  * is confirmed, or `totp_enroll_required` — carrying the fresh secret and a copyable `otpauth://` URI
  * — on the first sign-in or while enrolment is pending.
+ *
+ * Two member branches still mint a session but ask the sign-in screen to do something before it sends
+ * the member onward: `email_unverified` (the address is unproven, so the screen offers verification or
+ * a password reset instead of the destination) and `authenticated` with `nextAction: "choose_plan"`
+ * (the member is proven but holds no active plan, so the screen routes to the plan chooser).
  */
 export type LoginResult =
-  | (AuthSessionGrant & { status: "authenticated" })
+  | (AuthSessionGrant & { status: "authenticated"; nextAction?: "choose_plan" })
+  | (AuthSessionGrant & { status: "email_unverified" })
   | {
       status: "step_up_required";
       stepUpToken: string;
@@ -208,6 +224,12 @@ export type DeviceSignInOptions = {
    * `identity` never imports `membership` (module-boundaries rule).
    */
   resolveDeviceLimit?: (userId: string) => Promise<number | undefined>;
+  /**
+   * Composition-root port: whether the member already holds an active plan. Injected for the same
+   * reason as `resolveDeviceLimit`, so `identity` never imports `membership`. Absent → the sign-in
+   * carries no plan nudge (a portal that has no plans to sell simply omits the port).
+   */
+  resolveHasActivePlan?: (userId: string) => Promise<boolean>;
 };
 
 type SessionLineage = {
@@ -221,10 +243,22 @@ type SessionLineage = {
  * Every family has exactly one live row; a rotation creates a successor with `parentSessionId` set.
  */
 async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<AuthSuccess> {
+  // A deactivated account must never receive a session again, whatever path reached here (sign-in,
+  // step-up, second-factor confirm, refresh). `deactivateStaffAccount` marks the account and revokes
+  // its live families, but without this guard the account could simply sign in once more and mint a
+  // fresh family — so the marker is enforced at issuance, not only at deactivation time.
+  assertAccountActive(user);
+
   const repository = getAuthRepository();
   const sessionId = randomUUID();
   const now = new Date().toISOString();
-  const accessToken = await signAccessToken(sanitizeUser(user), sessionId);
+  const audience: AccountKind = user.accountKind;
+  const accessToken = await signAccessToken(
+    sanitizeUser(user),
+    sessionId,
+    audience,
+    audience === "staff" ? await scopesForStaff(user) : [],
+  );
   const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId);
   const accessExpiresAt = toIsoDate(ACCESS_TOKEN_MAX_AGE_SECONDS);
   const refreshExpiresAt = toIsoDate(REFRESH_TOKEN_MAX_AGE_SECONDS);
@@ -233,6 +267,7 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
     id: sessionId,
     userId: user.id,
     familyId: lineage.familyId,
+    audience,
     parentSessionId: lineage.parentSessionId,
     deviceId: lineage.deviceId,
     refreshTokenHash: hashOpaqueToken(refreshToken),
@@ -252,7 +287,23 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   };
 }
 
-/** Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. */
+/** The scope set a staff token carries: the owner's full set, otherwise the granted scopes (§6.3). */
+async function scopesForStaff(user: UserRecord): Promise<string[]> {
+  if (user.staffTier === "owner") {
+    return ownerScopeSet();
+  }
+
+  const grants = await getStaffScopeRepository().listScopesByUserId(user.id);
+
+  return grants.map((grant) => grant.scope);
+}
+
+/**
+ * Throws `AUTH_DEVICE_LIMIT_REACHED` when a *new* device would exceed the plan's cap. This is the
+ * friendly *pre-check*, evaluated before a step-up code is sent so a member at their cap learns
+ * immediately; it is advisory only — the authoritative check is the atomic
+ * `createDeviceWithinLimit`, which serializes concurrent sign-ins (device-limit race fix).
+ */
 async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOptions) {
   const limit = await options?.resolveDeviceLimit?.(user.id);
 
@@ -263,12 +314,17 @@ async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOpti
   const devices = await getAuthRepository().listDevicesByUserId(user.id);
 
   if (devices.length >= limit) {
-    throw new AuthError(
-      "You have reached your plan's device limit. Remove a device to continue.",
-      "AUTH_DEVICE_LIMIT_REACHED",
-      409,
-    );
+    throw deviceLimitExceeded();
   }
+}
+
+/** The single refusal for a cap-exceeded new device, shared by the pre-check and the atomic store. */
+function deviceLimitExceeded(): AuthError {
+  return new AuthError(
+    "You have reached your plan's device limit. Remove a device to continue.",
+    "AUTH_DEVICE_LIMIT_REACHED",
+    409,
+  );
 }
 
 /**
@@ -288,7 +344,8 @@ function newDeviceEvent(record: AuthDeviceRecord): OutboxEventInput {
  * Resolves the device for a family birth: a presented hash that is already known is reused (and
  * touched); otherwise a fresh opaque id is generated, hashed, classified, stored, and returned raw
  * so the route can set `okkhor_device` (2d §6.5, D-9). A *new* device is gated by the plan's cap
- * first; an already-remembered device always signs in (OD4 grandfathering).
+ * **atomically** at insert time (`createDeviceWithinLimit`), so two concurrent sign-ins cannot both
+ * pass the check; an already-remembered device always signs in (OD4 grandfathering).
  */
 async function resolveDevice(
   user: UserRecord,
@@ -297,6 +354,7 @@ async function resolveDevice(
   const repository = getAuthRepository();
   const now = new Date().toISOString();
   const classification = classifyDevice(options?.deviceContext?.userAgent);
+  const limit = await options?.resolveDeviceLimit?.(user.id);
 
   if (options?.deviceHash) {
     const known = await repository.getDeviceByUserAndHash(user.id, options.deviceHash);
@@ -306,7 +364,6 @@ async function resolveDevice(
       return { id: known.id, created: false };
     }
 
-    await assertDeviceCapacity(user, options);
     const record: AuthDeviceRecord = {
       id: randomUUID(),
       userId: user.id,
@@ -319,11 +376,14 @@ async function resolveDevice(
       userAgent: options.deviceContext?.userAgent ?? undefined,
       lastIp: options.deviceContext?.lastIp,
     };
-    await repository.createDevice(record, newDeviceEvent(record));
+
+    if (!(await repository.createDeviceWithinLimit(record, limit, newDeviceEvent(record)))) {
+      throw deviceLimitExceeded();
+    }
+
     return { id: record.id, created: true };
   }
 
-  await assertDeviceCapacity(user, options);
   const raw = generateDeviceId();
   const record: AuthDeviceRecord = {
     id: randomUUID(),
@@ -337,8 +397,21 @@ async function resolveDevice(
     userAgent: options?.deviceContext?.userAgent ?? undefined,
     lastIp: options?.deviceContext?.lastIp,
   };
-  await repository.createDevice(record, newDeviceEvent(record));
+
+  if (!(await repository.createDeviceWithinLimit(record, limit, newDeviceEvent(record)))) {
+    throw deviceLimitExceeded();
+  }
+
   return { id: record.id, token: raw, created: true };
+}
+
+/** The concurrent-session cap by account (spec §4.4): 2 owner, 5 admin, 10 member. */
+function sessionLimitFor(user: UserRecord): number {
+  if (user.staffTier === "owner") {
+    return MAX_ACTIVE_SESSIONS_OWNER;
+  }
+
+  return user.staffTier === "admin" ? MAX_ACTIVE_SESSIONS_ADMIN : MAX_ACTIVE_SESSIONS;
 }
 
 /**
@@ -348,7 +421,7 @@ async function resolveDevice(
  */
 async function enforceSessionCap(user: UserRecord) {
   const repository = getAuthRepository();
-  const cap = user.roles.includes("admin") ? MAX_ACTIVE_SESSIONS_ADMIN : MAX_ACTIVE_SESSIONS;
+  const cap = sessionLimitFor(user);
   const sessions = await repository.listSessionsByUserId(user.id);
   const live = new Map<string, AuthSessionRecord>();
 
@@ -553,6 +626,43 @@ async function recordAdminAudit(
 }
 
 /**
+ * Mints and stores a first-time pending authenticator credential with an insert-if-absent write,
+ * returning the credential that is *persisted* afterwards. Two concurrent first-time sign-ins would
+ * otherwise each mint a secret through `upsertTotpCredential` and the later write would win, so one
+ * caller would show a secret the account does not hold — and a delayed write could even clear an
+ * enrolment another call had already confirmed. Returns `undefined` when the credential is now
+ * confirmed, so the caller prompts for a code from the authenticator that won the race instead of
+ * serving a secret this account does not hold.
+ */
+async function beginPendingTotpEnrollment(
+  userId: string,
+  now: string,
+  auditContext: { userAgent?: string; ip?: string },
+): Promise<TotpCredentialRecord | undefined> {
+  const repository = getAuthRepository();
+  const secretCiphertext = encryptTotpSecret(generateTotpSecret());
+  const created = await repository.initializeTotpCredential({
+    userId,
+    secretCiphertext,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (created) {
+    await recordAdminAudit("totp_enroll_started", { userId, ...auditContext });
+
+    return { userId, secretCiphertext, createdAt: now, updatedAt: now };
+  }
+
+  // A concurrent sign-in stored a credential first. Hand back *its* pending secret so this caller
+  // enrols the authenticator the account actually holds; if that sign-in has already confirmed it,
+  // there is nothing to enrol and the caller prompts for a code.
+  const existing = await repository.getTotpCredential(userId);
+
+  return existing && !existing.confirmedAt ? existing : undefined;
+}
+
+/**
  * The admin second-factor entry (WP-C, C2/C3/C4): an administrator never receives an email/SMS
  * `login_stepup` code. A confirmed authenticator routes to `totp_required`; a first sign-in — or one
  * whose enrolment was started but never confirmed — forces enrolment and returns the secret plus a
@@ -578,20 +688,18 @@ async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions)
     return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
   }
 
-  const now = new Date().toISOString();
   // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
-  // brand-new enrolment mints (and audits) a fresh secret.
-  const secret = credential ? decryptTotpSecret(credential.secretCiphertext) : generateTotpSecret();
+  // brand-new enrolment mints (and audits) a fresh secret, stored insert-if-absent.
+  const now = new Date().toISOString();
+  const pending = credential ?? (await beginPendingTotpEnrollment(user.id, now, adminAuditContext(options)));
 
-  if (!credential) {
-    await repository.upsertTotpCredential({
-      userId: user.id,
-      secretCiphertext: encryptTotpSecret(secret),
-      createdAt: now,
-      updatedAt: now,
-    });
-    await recordAdminAudit("totp_enroll_started", { userId: user.id, ...adminAuditContext(options) });
+  if (!pending) {
+    // A concurrent sign-in confirmed the authenticator in the gap, so there is no pending secret to
+    // hand back; prompt for a code from the authenticator that sign-in finished setting up.
+    return { status: "totp_required", adminToken: await signAdminTotpToken(user.id) };
   }
+
+  const secret = decryptTotpSecret(pending.secretCiphertext);
 
   return {
     status: "totp_enroll_required",
@@ -601,14 +709,486 @@ async function beginAdminSignIn(user: UserRecord, options?: DeviceSignInOptions)
   };
 }
 
+/** The owner's second-factor offer (spec §4.4): a code prompt, or a first-time enrolment. */
+export type OwnerSecondFactorOffer =
+  | { status: "totp_required"; totpHandle: string }
+  | { status: "totp_enroll_required"; totpHandle: string; secret: string; otpAuthUri: string };
+
+/**
+ * The owner's second-factor entry, consumed by `beginOwnerSignIn` — the owner twin of
+ * `beginAdminSignIn` — with one deliberate difference: the `isAdminTotpBypassEnabled()` check that
+ * opens that function is **absent** here, so a local env file can never weaken the owner's sign-in
+ * (§4.4). The handle is the same signed `admin_totp` JWT, carried under the owner's own cookie by the
+ * route.
+ */
+async function issueOwnerTotpPending(user: UserRecord): Promise<OwnerSecondFactorOffer> {
+  const repository = getAuthRepository();
+  await recordAdminAudit("password_ok", { userId: user.id });
+
+  const credential = await repository.getTotpCredential(user.id);
+
+  if (credential?.confirmedAt) {
+    return { status: "totp_required", totpHandle: await signAdminTotpToken(user.id) };
+  }
+
+  // A pending enrolment keeps its secret so a half-finished authenticator entry stays valid; only a
+  // first-time enrolment mints one, stored insert-if-absent so two concurrent sign-ins cannot each
+  // mint a secret and leave one caller showing a secret the account does not hold.
+  const now = new Date().toISOString();
+  const pending = credential ?? (await beginPendingTotpEnrollment(user.id, now, {}));
+
+  if (!pending) {
+    // A concurrent sign-in confirmed the authenticator in the gap; prompt for a code from it rather
+    // than serve a secret this account does not hold.
+    return { status: "totp_required", totpHandle: await signAdminTotpToken(user.id) };
+  }
+
+  const secret = decryptTotpSecret(pending.secretCiphertext);
+
+  return {
+    status: "totp_enroll_required",
+    totpHandle: await signAdminTotpToken(user.id),
+    secret,
+    otpAuthUri: buildOtpAuthUri({ secret, accountName: user.email, issuer: "Okkhor" }),
+  };
+}
+
+/** Re-verifies the owner's password for the `/auth/owner` route, which has no prior verification. */
+async function verifyOwnerCredential(input: { email: string; password: string }): Promise<UserRecord> {
+  const user = await getUserByEmail(input.email);
+  const valid = user ? await compare(input.password, user.passwordHash) : false;
+
+  if (!user || !valid) {
+    await compare(input.password, DUMMY_PASSWORD_HASH).catch(() => false);
+
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
+  }
+
+  return user;
+}
+
+/**
+ * The owner's first factor (spec §4.4). The owner's TOTP is **always** required: `ADMIN_TOTP_BYPASS`
+ * is checked nowhere on this path, so a local env file can never weaken the owner sign-in.
+ */
+export async function beginOwnerSignIn(input: {
+  email: string;
+  password: string;
+}): Promise<OwnerSecondFactorOffer> {
+  const user = await verifyOwnerCredential(input);
+
+  assertPortal("owner", user);
+
+  // The owner path has no session yet — refuse a deactivated owner here rather than after the
+  // second factor, so a disabled owner never even receives a TOTP prompt.
+  assertAccountActive(user);
+
+  return issueOwnerTotpPending(user);
+}
+
+/** Loads the account behind an owner handle, refusing anything that is not the staff owner (§4.4). */
+async function requireOwner(userId: string): Promise<UserRecord> {
+  const user = await getAuthRepository().getUserById(userId);
+
+  if (!user || user.accountKind !== "staff" || user.staffTier !== "owner") {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  return user;
+}
+
+/**
+ * Reports whether a signed `admin_totp` handle belongs to the staff owner, without verifying a code,
+ * consuming a replay step, or minting a session. The admin portal refuses the owner (§4.4), but
+ * `confirmAdminTotp` neither gates on the tier nor otherwise knows it — so the caller must ask this
+ * *before* confirming. Checking afterwards leaves the single-use code step spent and a session family
+ * born for a portal the owner never signs in to.
+ */
+export async function isOwnerTotpHandle(adminToken: string): Promise<boolean> {
+  const { userId } = await verifyAdminTotpToken(adminToken);
+  const user = await getAuthRepository().getUserById(userId);
+
+  return user?.accountKind === "staff" && user.staffTier === "owner";
+}
+
+/**
+ * Verifies a fresh second factor for an owner (spec §4.4). A `code` is checked against the account's
+ * confirmed authenticator with the replay guard `confirmAdminTotp` applies; a `recoveryCode` is
+ * consumed single-use exactly as `confirmAdminRecovery` does. Either a valid code or a valid recovery
+ * code is required, so no mutation runs on a stale or absent factor.
+ */
+async function assertOwnerSecondFactor(
+  userId: string,
+  input: { code?: string; recoveryCode?: string },
+  options?: DeviceSignInOptions,
+): Promise<void> {
+  const repository = getAuthRepository();
+  const credential = await repository.getTotpCredential(userId);
+
+  if (!credential?.confirmedAt) {
+    throw new AuthError("Authenticator verification is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  if (input.recoveryCode) {
+    const presentedHash = hashOpaqueToken(normalizeRecoveryCode(input.recoveryCode));
+    const codes = await repository.getRecoveryCodesByUserId(userId);
+    const match = codes.find(
+      (code) => !code.usedAt && constantTimeEqualsHex(code.codeHash, presentedHash),
+    );
+
+    if (!match || !(await repository.consumeRecoveryCode(match.id, new Date().toISOString()))) {
+      // A spend by a concurrent request between the read and this consume refuses the session rather
+      // than redeeming a spent code twice — the guard `confirmAdminRecovery` applies.
+      await recordAdminAudit("recovery_failure", { userId, ...adminAuditContext(options) });
+      throw new AuthError("The recovery code is invalid.", "AUTH_VERIFICATION_INVALID", 400);
+    }
+
+    await recordAdminAudit("recovery_success", { userId, ...adminAuditContext(options) });
+    return;
+  }
+
+  if (!input.code) {
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, input.code);
+  const step = result.valid ? result.step : undefined;
+  // The guard is monotonic, not equality: with a ±1 verifier window, a code for step N is still
+  // accepted after step N+1 was spent, so testing equality with `lastUsedStep` would let the older
+  // code be redeemed a second time.
+  const replay =
+    step !== undefined && credential.lastUsedStep !== undefined && step <= credential.lastUsedStep;
+
+  if (step === undefined || replay) {
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { reason: replay ? "replay" : "mismatch" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  // Consume the step as a compare-and-set: two requests holding the same code both read a stale
+  // `lastUsedStep` above, so the store — not the check — decides the winner. A request that loses is
+  // refused exactly as a replay would be.
+  const consumed = await repository.consumeTotpStep(userId, step, new Date().toISOString());
+
+  if (!consumed) {
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { reason: "replay" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  await recordAdminAudit("totp_success", { userId, ...adminAuditContext(options) });
+}
+
+/**
+ * Proves the owner's pending (unconfirmed) authenticator secret and, on success, stamps it confirmed
+ * and issues a fresh batch of single-use recovery codes — the enrolment twin of
+ * `confirmTotpEnrollment`. The codes are returned in plaintext exactly once; only their hashes are
+ * stored.
+ */
+async function confirmOwnerPendingSecret(
+  userId: string,
+  code: string,
+  options?: DeviceSignInOptions,
+): Promise<string[]> {
+  const repository = getAuthRepository();
+  const credential = await repository.getTotpCredential(userId);
+
+  if (!credential || credential.confirmedAt) {
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, code);
+
+  if (!result.valid) {
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { stage: "enrol" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
+  const now = new Date().toISOString();
+
+  // Claim the enrolment before writing anything: only the request that flips `confirmed_at` from NULL
+  // mints the recovery codes and continues to a session. The read-then-`upsertTotpCredential` this
+  // replaces let two concurrent confirmations both observe a pending credential, each replace the
+  // other's recovery-code batch, and both return a session. The spent step rides along with the claim,
+  // so proving the pending secret still burns that code — it cannot then be replayed to authorize an
+  // immediate sign-in or mutation (the single-use guarantee the steady-state confirm applies).
+  const claimed = await repository.claimTotpEnrollment(userId, result.step, now);
+
+  if (!claimed) {
+    // Another confirmation already spent this pending enrolment; refuse rather than mint a second
+    // session or replace its recovery-code batch.
+    await recordAdminAudit("totp_failure", {
+      userId,
+      metadata: { stage: "enrol", reason: "claimed" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
+  const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
+
+  await repository.deleteRecoveryCodesByUserId(userId);
+  await repository.createRecoveryCodes(
+    recoveryCodes.map((value) => ({
+      id: randomUUID(),
+      userId,
+      codeHash: hashOpaqueToken(normalizeRecoveryCode(value)),
+      createdAt: now,
+    })),
+  );
+  await recordAdminAudit("totp_enrolled", { userId, ...adminAuditContext(options) });
+
+  return recoveryCodes;
+}
+
+/**
+ * The owner's steady-state second factor — the twin of `confirmAdminTotp`. It resolves the device
+ * exactly as the admin path does (so an owner sign-in records a device and honours the device cap),
+ * and the handle travels in `okkhor_owner_totp`, never the body.
+ */
+export async function confirmOwnerTotp(
+  ownerToken: string,
+  input: { code?: string; recoveryCode?: string },
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const { userId } = await verifyAdminTotpToken(ownerToken);
+  const user = await requireOwner(userId);
+
+  await assertOwnerSecondFactor(userId, input, options);
+
+  return { status: "authenticated", ...(await birthSessionFamily(user, options)) };
+}
+
+/**
+ * The owner's first-time enrolment — the twin of `confirmTotpEnrollment`. It proves the pending
+ * secret, stamps the credential confirmed, and returns the ten single-use recovery codes in plaintext
+ * exactly once.
+ */
+export async function confirmOwnerEnrollment(
+  ownerToken: string,
+  input: { code: string },
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated"; recoveryCodes: string[] }> {
+  const { userId } = await verifyAdminTotpToken(ownerToken);
+  const user = await requireOwner(userId);
+
+  const recoveryCodes = await confirmOwnerPendingSecret(userId, input.code, options);
+
+  return { status: "authenticated", ...(await birthSessionFamily(user, options)), recoveryCodes };
+}
+
+/** The owner-only gate every staff-management mutation opens with (spec §4.4, §6.4). */
+async function assertOwnerMutation(actor: AccessClaims, freshTotp: string): Promise<void> {
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  await assertOwnerSecondFactor(actor.sub, { code: freshTotp });
+}
+
+/** Creates a scoped staff account with a temporary password the invitee must change (§6.4 step 1). */
+async function createStaffAccount(input: {
+  email: string;
+  displayName: string;
+  temporaryPassword: string;
+  mustChangePassword: boolean;
+}): Promise<UserProfile> {
+  const repository = getAuthRepository();
+  const email = input.email.trim().toLowerCase();
+
+  if (await getUserByEmail(email)) {
+    throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
+  }
+
+  const now = new Date().toISOString();
+  const record: UserRecord = {
+    id: randomUUID(),
+    email,
+    displayName: input.displayName,
+    locale: "en",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+    emailVerifiedAt: now,
+    mustChangePassword: input.mustChangePassword,
+    createdAt: now,
+    updatedAt: now,
+    passwordUpdatedAt: now,
+    passwordHash: await hash(input.temporaryPassword, PASSWORD_SALT_ROUNDS),
+  };
+
+  await repository.createUser(record);
+
+  return sanitizeUser(record);
+}
+
+/**
+ * Revokes every live session of a staff account and records the change. Each staff-management
+ * mutation calls it, so a revoked or re-scoped admin stops being usable immediately rather than
+ * lingering for the access-token TTL (spec §6.3, D9).
+ */
+async function revokeSessionsForScopeChange(userId: string, actorId: string): Promise<void> {
+  const repository = getAuthRepository();
+  const now = new Date().toISOString();
+  const sessions = await repository.listSessionsByUserId(userId);
+
+  for (const session of sessions) {
+    if (session.revokedAt === undefined) {
+      await repository.updateSession({ ...session, revokedAt: now, revokeReason: "admin_revoke" });
+    }
+  }
+
+  await recordAdminAudit("staff_scopes_changed", { userId, metadata: { actorId } });
+}
+
+/**
+ * The owner's staff-management surface (spec §6.4). Each operation demands a fresh owner second
+ * factor and revokes the target's sessions, so a change bites immediately (§6.3, D9).
+ */
+export async function inviteStaffAccount(
+  actor: AccessClaims,
+  input: { email: string; displayName: string; temporaryPassword: string; freshTotp: string },
+): Promise<UserProfile> {
+  await assertOwnerMutation(actor, input.freshTotp);
+
+  const account = await createStaffAccount({
+    email: input.email,
+    displayName: input.displayName,
+    temporaryPassword: input.temporaryPassword,
+    mustChangePassword: true,
+  });
+
+  await recordAdminAudit("staff_invited", { userId: account.id, metadata: { actorId: actor.sub } });
+
+  return account;
+}
+
+export async function grantStaffScope(
+  actor: AccessClaims,
+  input: { userId: string; scope: StaffScope; freshTotp: string },
+): Promise<void> {
+  await assertOwnerMutation(actor, input.freshTotp);
+
+  await getStaffScopeRepository().grantScope({
+    userId: input.userId,
+    scope: input.scope,
+    grantedBy: actor.sub,
+  });
+
+  await revokeSessionsForScopeChange(input.userId, actor.sub);
+}
+
+export async function revokeStaffScope(
+  actor: AccessClaims,
+  input: { userId: string; scope: StaffScope; freshTotp: string },
+): Promise<void> {
+  await assertOwnerMutation(actor, input.freshTotp);
+
+  await getStaffScopeRepository().revokeScope(input.userId, input.scope);
+  await revokeSessionsForScopeChange(input.userId, actor.sub);
+}
+
+/** Deactivation keeps the account so its audit trail survives (spec §6.4 step 4). */
+export async function deactivateStaffAccount(
+  actor: AccessClaims,
+  input: { userId: string; freshTotp: string },
+): Promise<void> {
+  await assertOwnerMutation(actor, input.freshTotp);
+
+  const repository = getAuthRepository();
+  const user = await repository.getUserById(input.userId);
+
+  if (!user) {
+    throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
+  }
+
+  // The owner is the only account that can reach this surface and no other path mints one, so
+  // deactivating it would put staff management beyond recovery. The console already disables the
+  // control; refusing it here too stops a direct call from bypassing that (§6.4).
+  if (user.accountKind === "staff" && user.staffTier === "owner") {
+    throw new AuthError("The owner account cannot be deactivated.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const now = new Date().toISOString();
+  user.deactivatedAt = now;
+  user.updatedAt = now;
+  await repository.updateUser(user);
+
+  await getStaffScopeRepository().replaceScopes(input.userId, [], actor.sub);
+  await revokeSessionsForScopeChange(input.userId, actor.sub);
+  await recordAdminAudit("staff_deactivated", {
+    userId: input.userId,
+    metadata: { actorId: actor.sub },
+  });
+}
+
+/**
+ * The staff directory: every staff account with its granted scopes (spec §6.4 step 2). Owner-only —
+ * staff management is never delegated. The staff set is filtered from the paged whole-roster walk, so
+ * a deployment larger than one page is still fully enumerated.
+ */
+export async function listStaffDirectory(actor: AccessClaims): Promise<StaffDirectoryEntry[]> {
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const repository = getStaffScopeRepository();
+  const staff = (await listEveryMember()).filter((user) => user.accountKind === "staff");
+
+  return Promise.all(
+    staff.map(async (user) => {
+      const scopes =
+        user.staffTier === "owner"
+          ? ownerScopeSet()
+          : (await repository.listScopesByUserId(user.id)).map((grant) => grant.scope);
+
+      return {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        staffTier: user.staffTier ?? "admin",
+        scopes,
+        active: user.deactivatedAt === undefined,
+        mustChangePassword: user.mustChangePassword ?? false,
+      };
+    }),
+  );
+}
+
 /**
  * Applies an owner email change. A change clears the verified stamp — the new address is unproven —
  * and re-issues a code so the gate can be re-opened (2b §6.3). An unchanged address is a no-op write.
+ *
+ * The target address is checked for a cross-account conflict *before* the write: without it the
+ * `auth_users_email_key` unique constraint would surface the duplicate as an unmapped 500. Because
+ * lookups are case-insensitive, a case-variant of another account's address is caught here too.
  */
 async function applyEmailChange(user: UserRecord, email: string) {
   const changed = email !== user.email;
 
   if (changed) {
+    const existing = await getUserByEmail(email);
+
+    if (existing && existing.id !== user.id) {
+      throw new AuthError(
+        "That email address is already registered to another account.",
+        "AUTH_USER_EXISTS",
+        409,
+      );
+    }
+
     user.email = email;
     user.emailVerifiedAt = undefined;
   }
@@ -624,7 +1204,11 @@ async function applyEmailChange(user: UserRecord, email: string) {
 async function createUserWithRoles(
   parsed: RegisteredUser | ProvisionedUser,
   roles: UserRole[],
-  options: DeviceSignInOptions & { verified: boolean },
+  options: DeviceSignInOptions & {
+    /** `staff` only for a provisioned staff account (spec §3.1); a registration is always a member. */
+    accountKind?: AccountKind;
+    staffTier?: StaffTier;
+  },
 ): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
 
@@ -644,23 +1228,30 @@ async function createUserWithRoles(
     displayName: parsed.displayName,
     locale: parsed.locale,
     roles,
+    accountKind: options.accountKind ?? "member",
+    ...(options.staffTier ? { staffTier: options.staffTier } : {}),
     createdAt: now,
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash: await hash(parsed.password, PASSWORD_SALT_ROUNDS),
-    ...(options.verified ? { emailVerifiedAt: now } : {}),
+    // A new account is born proven, exactly like Netflix's sign-up: the funnel never asks for a
+    // confirmation code, so the address is stamped verified on creation. Ownership is re-proven only
+    // when the address actually changes (`applyEmailChange`), which clears the stamp and re-issues a
+    // code.
+    emailVerifiedAt: now,
   };
 
   await repository.createUser(user);
 
-  if (!options.verified) {
-    await issueAndDeliverEmailVerification(user);
-  }
-
   return birthSessionFamily(user, options);
 }
 
-/** Self-service registration. Always creates a `learner` and leaves the email unverified. */
+/**
+ * Self-service registration. Always creates a `learner`. The sign-up funnel mirrors Netflix — a plan
+ * is chosen first and no email-confirmation code interrupts account creation — so the account is
+ * verified on creation rather than left behind an email gate (2b §6.5 is now reached only by an
+ * email change).
+ */
 export async function registerUser(
   input: RegistrationInput,
   options?: DeviceSignInOptions,
@@ -668,12 +1259,13 @@ export async function registerUser(
   const parsed = parseSchema(registrationSchema, input);
   await assertPasswordNotBreached(parsed.password);
 
-  return createUserWithRoles(parsed, ["learner"], { verified: false, ...options });
+  return createUserWithRoles(parsed, ["learner"], { ...options });
 }
 
 /**
- * Trusted provisioning — the only creator that accepts explicit roles and the only creator whose
- * email is verified on creation (spec §6.2, §6.3). Not exposed on any route; used by seeds and tests.
+ * Trusted provisioning — the only creator that accepts explicit roles (spec §6.2, §6.3). Also the
+ * only creator that may produce a `staff` account (`accountKind`/`staffTier`), which carries no
+ * member role (spec §3.1). Not exposed on any route; used by seeds and tests.
  */
 export async function provisionUser(
   input: ProvisionUserInput,
@@ -681,7 +1273,11 @@ export async function provisionUser(
 ): Promise<AuthSessionGrant> {
   const parsed = parseSchema(provisionUserSchema, input);
 
-  return createUserWithRoles(parsed, parsed.roles, { verified: true, ...options });
+  return createUserWithRoles(parsed, parsed.roles, {
+    accountKind: parsed.accountKind,
+    ...(parsed.staffTier ? { staffTier: parsed.staffTier } : {}),
+    ...options,
+  });
 }
 
 /**
@@ -695,9 +1291,98 @@ export async function provisionUser(
 export const DUMMY_PASSWORD_HASH =
   "$2b$12$1TO0EHgtJffZHowGBLdceeJA89KJQb0Lc1nPszH1SgTJeadHcd.wK";
 
+/** The portal a credential is being presented to (spec §4.1). */
+export type SignInPortal = "member" | "admin" | "owner";
+
+/**
+ * The portal a credential is being presented to (spec §4.1). A staff credential at the member portal
+ * and a member credential at either staff portal both collapse into the same generic failure, so no
+ * portal can be used to enumerate the others.
+ */
+function assertPortal(portal: SignInPortal, user: UserRecord): void {
+  const permitted =
+    portal === "member"
+      ? user.accountKind === "member"
+      : portal === "owner"
+        ? user.accountKind === "staff" && user.staffTier === "owner"
+        : user.accountKind === "staff" && user.staffTier !== "owner";
+
+  if (!permitted) {
+    throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
+  }
+}
+
+/**
+ * Refuses a deactivated account (spec §6.4 step 4). `deactivateStaffAccount` stamps `deactivatedAt`
+ * and strips scopes and live sessions, but that only ends the sessions already open — without this
+ * gate a still-known password could open a brand-new family, so deactivation must *also* be enforced
+ * where a credential is accepted. Applied after `assertPortal`, so a wrong-portal credential still
+ * collapses into the generic failure and this can never become an account-existence oracle.
+ */
+function assertAccountActive(user: UserRecord): void {
+  if (user.deactivatedAt) {
+    throw new AuthError("This account has been deactivated.", "AUTH_ACCOUNT_DISABLED", 403);
+  }
+}
+
+/**
+ * The post-sign-in plan nudge: a proven member with no active plan is sent to the plan chooser
+ * instead of their destination. Resolved through the composition-root port, so an unset port (or an
+ * active plan) adds nothing to the result.
+ */
+async function resolvePlanAction(
+  user: UserRecord,
+  options?: DeviceSignInOptions,
+): Promise<{ nextAction?: "choose_plan" }> {
+  if (!options?.resolveHasActivePlan) {
+    return {};
+  }
+
+  return (await options.resolveHasActivePlan(user.id)) ? {} : { nextAction: "choose_plan" };
+}
+
+/**
+ * The post-password member sign-in: an unproven address is answered with the verification branch, a
+ * known device is trusted straight away, and an unknown one is gated and sent a step-up code.
+ * Extracted so the member branch of `loginUser` reads as one call.
+ */
+async function beginSignIn(user: UserRecord, options?: DeviceSignInOptions): Promise<LoginResult> {
+  const known = options?.deviceHash
+    ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
+    : undefined;
+
+  // An unproven address never reaches device gating or the plan nudge — the wall is the email
+  // itself (2b §6.5). The session is still minted so the verification screen and its resend
+  // endpoint have an actor to bind to; every protected route stays shut behind the session gate
+  // until the code is confirmed.
+  if (!user.emailVerifiedAt) {
+    // The full options ride along, not just the device id: `resolveDeviceLimit` must reach
+    // `createDeviceWithinLimit` or an unverified member could exceed their device cap on this — the
+    // first sign-in from a new browser — and `deviceContext` is what captures the UA/IP for the
+    // stored device (device-limit race).
+    const grant = await birthSessionFamily(user, known ? { ...options, deviceId: known.id } : options);
+
+    return { status: "email_unverified", ...grant };
+  }
+
+  if (known) {
+    const grant = await birthSessionFamily(user, { deviceId: known.id });
+
+    return { status: "authenticated", ...grant, ...(await resolvePlanAction(user, options)) };
+  }
+
+  // A new, unrecognised device is gated before the step-up code is sent, so a member at their cap
+  // learns immediately instead of after verifying (OD4 — only *new* devices are ever gated).
+  await assertDeviceCapacity(user, options);
+
+  const stepUp = await issueLoginStepUp(user);
+  return { status: "step_up_required", ...stepUp };
+}
+
 export async function loginUser(
   input: LoginInput,
   options?: DeviceSignInOptions,
+  portal: SignInPortal = "member",
 ): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
   const user = await getUserByEmail(parsed.email);
@@ -713,27 +1398,22 @@ export async function loginUser(
     throw new AuthError("Invalid email or password.", "AUTH_INVALID_CREDENTIALS", 401);
   }
 
-  // Administrators take the possession-factor branch (WP-C, C2/C3): the admin TOTP entry returns
-  // before `issueLoginStepUp`, so an admin account is never sent an email/SMS sign-in code.
-  if (user.roles.includes("admin")) {
+  // A credential presented to the wrong portal is the same generic failure as a wrong password
+  // (spec §4.1), so the member/staff split can never be used to enumerate accounts.
+  assertPortal(portal, user);
+
+  // A deactivated account is refused here, before any second-factor prompt: `mintSession` would
+  // reject it too, but only after the TOTP step for a disabled admin had already been spent.
+  assertAccountActive(user);
+
+  // `assertPortal` has already rejected an owner at this portal — the owner is only ever
+  // `assertPortal("owner", …)` — so every staff credential that reaches here is an admin. An admin
+  // never receives an email/SMS `login_stepup` code (WP-C, C2/C3).
+  if (user.accountKind === "staff") {
     return beginAdminSignIn(user, options);
   }
 
-  const known = options?.deviceHash
-    ? await getAuthRepository().getDeviceByUserAndHash(user.id, options.deviceHash)
-    : undefined;
-
-  if (known) {
-    const grant = await birthSessionFamily(user, { deviceId: known.id });
-    return { status: "authenticated", ...grant };
-  }
-
-  // A new, unrecognised device is gated before the step-up code is sent, so a member at their cap
-  // learns immediately instead of after verifying (OD4 — only *new* devices are ever gated).
-  await assertDeviceCapacity(user, options);
-
-  const stepUp = await issueLoginStepUp(user);
-  return { status: "step_up_required", ...stepUp };
+  return beginSignIn(user, options);
 }
 
 /** Confirms a `login_stepup` code, trusts the device, and mints the session (2d §6.5). */
@@ -741,7 +1421,7 @@ export async function confirmLoginStepUp(
   stepUpToken: string,
   input: LoginStepUpConfirmInput,
   options?: DeviceSignInOptions,
-): Promise<AuthSessionGrant & { status: "authenticated" }> {
+): Promise<AuthSessionGrant & { status: "authenticated"; nextAction?: "choose_plan" }> {
   const parsed = parseSchema(loginStepUpConfirmSchema, input);
   const { userId } = await verifyStepUpToken(stepUpToken);
   const repository = getAuthRepository();
@@ -767,9 +1447,12 @@ export async function confirmLoginStepUp(
   record.usedAt = new Date().toISOString();
   await repository.updateVerificationCode(record);
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  // The full options are forwarded, not just `deviceHash`: `resolveDeviceLimit` must reach
+  // `createDeviceWithinLimit` or the atomic cap is a no-op on this — the primary new-device sign-in
+  // path — and `deviceContext` is what captures the UA/IP for the stored device (device-limit race).
+  const grant = await birthSessionFamily(user, options);
 
-  return { status: "authenticated", ...grant };
+  return { status: "authenticated", ...grant, ...(await resolvePlanAction(user, options)) };
 }
 
 /** Re-issues and re-delivers the `login_stepup` code behind a fresh resend (`2d §6.5`). */
@@ -814,9 +1497,13 @@ export async function confirmAdminTotp(
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
   const result = verifyTotpCode(secret, parsed.code);
-  const replay = result.valid && result.step === credential.lastUsedStep;
+  const step = result.valid ? result.step : undefined;
+  // Monotonic rather than an equality check: the ±1 window still accepts the previous step's code
+  // after a newer one is spent, so only a strictly newer step may pass (finding: replay hole).
+  const replay =
+    step !== undefined && credential.lastUsedStep !== undefined && step <= credential.lastUsedStep;
 
-  if (!result.valid || replay) {
+  if (step === undefined || replay) {
     await recordAdminAudit("totp_failure", {
       userId: user.id,
       metadata: { reason: replay ? "replay" : "mismatch" },
@@ -825,11 +1512,26 @@ export async function confirmAdminTotp(
     throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
   }
 
-  const now = new Date().toISOString();
-  await repository.upsertTotpCredential({ ...credential, lastUsedStep: result.step, updatedAt: now });
+  // The step is spent by a compare-and-set, so two concurrent requests with the same code cannot both
+  // pass the check above and each mint a session; the loser is refused as a replay.
+  const consumed = await getAuthRepository().consumeTotpStep(
+    user.id,
+    step,
+    new Date().toISOString(),
+  );
+
+  if (!consumed) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { reason: "replay" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+  }
+
   await recordAdminAudit("totp_success", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant };
 }
@@ -860,8 +1562,9 @@ export async function confirmTotpEnrollment(
   }
 
   const secret = decryptTotpSecret(credential.secretCiphertext);
+  const result = verifyTotpCode(secret, parsed.code);
 
-  if (!verifyTotpCode(secret, parsed.code).valid) {
+  if (!result.valid) {
     await recordAdminAudit("totp_failure", {
       userId: user.id,
       metadata: { stage: "enrol" },
@@ -871,6 +1574,23 @@ export async function confirmTotpEnrollment(
   }
 
   const now = new Date().toISOString();
+
+  // Claim the enrolment before writing anything: only the request that flips `confirmed_at` from NULL
+  // mints the recovery codes and continues to a session. The read-then-`upsertTotpCredential` this
+  // replaces let two concurrent confirmations both observe a pending credential, each replace the
+  // other's recovery-code batch, and both return a session. Recording the step with the claim spends
+  // the enrolment code, so it cannot be replayed for an immediate sign-in or mutation.
+  const claimed = await repository.claimTotpEnrollment(user.id, result.step, now);
+
+  if (!claimed) {
+    await recordAdminAudit("totp_failure", {
+      userId: user.id,
+      metadata: { stage: "enrol", reason: "claimed" },
+      ...adminAuditContext(options),
+    });
+    throw new AuthError("Authenticator enrolment is not available.", "AUTH_UNAUTHORIZED", 401);
+  }
+
   const recoveryCodes = generateRecoveryCodes(ADMIN_RECOVERY_CODE_COUNT);
 
   await repository.deleteRecoveryCodesByUserId(user.id);
@@ -882,10 +1602,9 @@ export async function confirmTotpEnrollment(
       createdAt: now,
     })),
   );
-  await repository.upsertTotpCredential({ ...credential, confirmedAt: now, updatedAt: now });
   await recordAdminAudit("totp_enrolled", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant, recoveryCodes };
 }
@@ -932,7 +1651,7 @@ export async function confirmAdminRecovery(
 
   await recordAdminAudit("recovery_success", { userId: user.id, ...adminAuditContext(options) });
 
-  const grant = await birthSessionFamily(user, { deviceHash: options?.deviceHash });
+  const grant = await birthSessionFamily(user, options);
 
   return { status: "authenticated", ...grant };
 }
@@ -942,11 +1661,11 @@ export async function confirmAdminRecovery(
  * so it never rests solely on the route (`grantUserRole` is the model).
  */
 export async function listAdminAudit(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   options?: { limit?: number },
 ): Promise<AdminAuditRecord[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Administrator access required.", "AUTH_FORBIDDEN", 403);
+  if (!hasScope(actor.claims, "audit-viewer")) {
+    throw new AuthError("Audit access required.", "AUTH_FORBIDDEN", 403);
   }
 
   return getAuthRepository().listAdminAudit(options);
@@ -976,32 +1695,32 @@ export async function getSessionFromAccessToken(
   return {
     user: sanitizeUser(user),
     sessionId: payload.sessionId,
+    /**
+     * The verified claims, so a composition root can read the audience and the granted scopes
+     * without a second verification (spec §3.7, §6.5). Additive: every existing caller consumes
+     * `user` or `sessionId` only.
+     */
+    claims: payload,
   };
 }
 
 /**
- * Grants a role to a user through identity's public surface (see
- * `scholar-verification-slice.md` §5.1). Any administrator may grant the non-privileged roles, but
- * the `admin` and `super_admin` roles are owner operations reserved for a super administrator, so
- * staff administrators cannot create further administrators. The check is re-applied here so the
- * privilege decision never rests solely on the caller. Idempotent — adding a role the user already
- * holds is a no-op. Granting `super_admin` also grants `admin`, since the owner role is a superset.
+ * Grants a member role to a user through identity's public surface (see
+ * `scholar-verification-slice.md` §5.1). Staff management is now scopes, not roles (spec §6.1), so
+ * the grant is gated on the staff audience — the faithful translation of the retired
+ * administrator-role check once `admin` is an audience rather than a role. Only the two member roles
+ * are grantable: the `admin`/`super_admin` values are retired (spec §3.6), so a staff principal's
+ * authority is its granted scopes, never a member role. The check is re-applied here so the privilege
+ * decision never rests solely on the caller. Idempotent — adding a role the user already holds is a
+ * no-op.
  */
 export async function grantUserRole(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can grant roles.", "AUTH_FORBIDDEN", 403);
-  }
-
-  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
-    throw new AuthError(
-      "Only a super administrator can grant administrator roles.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can grant roles.", "AUTH_FORBIDDEN", 403);
   }
 
   const repository = getAuthRepository();
@@ -1011,8 +1730,7 @@ export async function grantUserRole(
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
   }
 
-  const desiredRoles: UserRole[] =
-    role === "super_admin" ? ["admin", "super_admin"] : [role];
+  const desiredRoles: UserRole[] = [role];
   const added = desiredRoles.filter((item) => !user.roles.includes(item));
 
   if (added.length > 0) {
@@ -1020,8 +1738,8 @@ export async function grantUserRole(
     user.updatedAt = new Date().toISOString();
     await repository.updateUser(user);
     // Record the privilege change (best-effort, matching every other audit write). The acting admin
-    // is the trail's `userId`; the affected account and the role go in metadata so a grant — including
-    // a grant of `admin` or `super_admin` — is always attributable after the fact.
+    // is the trail's `userId`; the affected account and the role go in metadata so a grant of a
+    // member role is always attributable after the fact.
     await recordAdminAudit("role_granted", {
       userId: actor.id,
       metadata: { targetUserId: userId, role },
@@ -1032,38 +1750,22 @@ export async function grantUserRole(
 }
 
 /**
- * Revokes a role from a user. Any administrator may revoke the non-privileged roles, but the `admin`
- * and `super_admin` roles are owner operations reserved for a super administrator. `learner` cannot
- * be revoked, and an administrator cannot revoke their own administrator role to prevent accidental
- * lockout. Revoking `admin` also drops `super_admin`, since the owner role cannot stand alone.
+ * Revokes a member role from a user. Staff management is now scopes, not roles (spec §6.1), so the
+ * revoke is gated on the staff audience. Only the two member roles are revocable: the
+ * `admin`/`super_admin` values are retired (spec §3.6). `learner` cannot be revoked — it is the base
+ * role — and a revoke that would empty the set falls back to `learner`.
  */
 export async function revokeUserRole(
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can revoke roles.", "AUTH_FORBIDDEN", 403);
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can revoke roles.", "AUTH_FORBIDDEN", 403);
   }
 
   if (role === "learner") {
     throw new AuthError("The base learner role cannot be revoked.", "AUTH_VALIDATION_FAILED", 400);
-  }
-
-  if ((role === "admin" || role === "super_admin") && !actor.roles.includes("super_admin")) {
-    throw new AuthError(
-      "Only a super administrator can revoke administrator roles.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
-  }
-
-  if (actor.id === userId && (role === "admin" || role === "super_admin")) {
-    throw new AuthError(
-      "Administrators cannot revoke their own administrator role.",
-      "AUTH_FORBIDDEN",
-      403,
-    );
   }
 
   const repository = getAuthRepository();
@@ -1074,7 +1776,7 @@ export async function revokeUserRole(
   }
 
   if (user.roles.includes(role)) {
-    const removed: UserRole[] = role === "admin" ? ["admin", "super_admin"] : [role];
+    const removed: UserRole[] = [role];
     const remaining = user.roles.filter((item) => !removed.includes(item));
     user.roles = remaining.length > 0 ? remaining : ["learner"];
     user.updatedAt = new Date().toISOString();
@@ -1121,18 +1823,45 @@ export async function getPublicProfile(id: string): Promise<PublicProfile | unde
   };
 }
 
+/** The page width the whole-roster walk reads. */
+const MEMBER_PAGE_SIZE = 200;
+
+/**
+ * Every member, newest first, read one bounded page at a time.
+ *
+ * The three "all members" reads (the administrator roster, and the two broadcast recipient
+ * projections) genuinely need the whole audience, but the repository only ever returns one page — so
+ * this walks it, and stops when a short page proves the end. Before this, the walk did not exist and
+ * the repository's hidden `LIMIT 500` silently made a broadcast reach only the 500 newest members.
+ */
+async function listEveryMember(): Promise<UserRecord[]> {
+  const repository = getAuthRepository();
+  const members: UserRecord[] = [];
+
+  for (let offset = 0; ; offset += MEMBER_PAGE_SIZE) {
+    const page = await repository.listUsersPage({ limit: MEMBER_PAGE_SIZE, offset });
+    members.push(...page);
+
+    if (page.length < MEMBER_PAGE_SIZE) {
+      return members;
+    }
+  }
+}
+
 /**
  * The administrator roster: every member, newest first, projected to the fields an administrator
  * needs (`MemberRosterEntry`) — never the phone number, email, or password metadata. Only an
  * administrator may read it, and the check is re-applied here so the privilege decision never
  * rests solely on the caller (`grantUserRole`'s rule, `module-boundaries.md` §7).
  */
-export async function listMembers(actor: { id: string; roles: UserRole[] }): Promise<MemberRosterEntry[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list members.", "AUTH_FORBIDDEN", 403);
+export async function listMembers(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<MemberRosterEntry[]> {
+  if (!isStaff(actor.claims)) {
+    throw new AuthError("Only staff can list members.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map((user) => ({
     id: user.id,
@@ -1471,6 +2200,14 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   const user = await getUserByEmail(parsed.email);
 
   if (!user) {
+    // Uniform-timing equaliser (reset-request timing). The login flow burns a real bcrypt compare
+    // against `DUMMY_PASSWORD_HASH` for an unknown account so both outcomes cost the same; the reset
+    // request has no password to verify, so the comparable cost here is the code the known branch
+    // generates and hashes before it writes. We run exactly that work and throw the result away — no
+    // code is persisted and no message is sent for an account that does not exist — so the response
+    // time no longer separates a known address from an unknown one.
+    void hashOpaqueToken(generateVerificationCode());
+
     return {
       accepted: true,
       message: PASSWORD_RESET_NEUTRAL_MESSAGE,
@@ -1514,20 +2251,44 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
   };
 }
 
+/**
+ * Confirms a reset code for the account the member names by email, then applies the reset as one
+ * unit of work (`WP-C`).
+ *
+ * The confirm is session-less, so the account is resolved from the submitted `email` first and the
+ * code is matched only against *that* account's newest `password_reset` code. Before this, the code
+ * was looked up by hash alone (`getVerificationCodeByHash`), so a submitted code could match any
+ * account's code — the cross-account collision this closes. Repeated misses against one account burn
+ * its active code (`recordPasswordResetFailure`), so the 6-digit space cannot be ground inside the
+ * code's validity, and only one code is ever active per account (enforced by a partial unique index,
+ * `20261211130000_auth_verification_code_invariant.sql`).
+ */
 export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
   await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
-  const record = await repository.getVerificationCodeByHash(hashOpaqueToken(parsed.token), "password_reset");
+  const user = await repository.getUserByEmail(parsed.email);
+  // Scoped to the named account's latest code; the compare is still constant-time, and an unknown
+  // account yields no record so it can never match (the two failures are one response).
+  const record = user ? await repository.getLatestVerificationCode(user.id, "password_reset") : undefined;
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.token));
 
-  if (!record || record.usedAt || new Date(record.expiresAt).getTime() <= Date.now()) {
+  if (
+    !user ||
+    !record ||
+    record.usedAt ||
+    record.destination !== user.email ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    // Per-account burn-down: once enough misses accumulate, spend the active code so the member must
+    // request a fresh one. Keyed by the account, so it cannot be evaded by rotating the client IP.
+    if (user && record && !record.usedAt && (await recordPasswordResetFailure(user.id))) {
+      record.usedAt = new Date().toISOString();
+      await repository.updateVerificationCode(record);
+    }
+
     throw new AuthError("Password reset code is invalid or expired.", "AUTH_RESET_INVALID", 400);
-  }
-
-  const user = await repository.getUserById(record.userId);
-
-  if (!user) {
-    throw new AuthError("Password reset code is invalid.", "AUTH_RESET_INVALID", 400);
   }
 
   const now = new Date().toISOString();
@@ -1645,12 +2406,14 @@ function toBroadcastRecipient(user: UserRecord): BroadcastRecipient {
  * and the check is re-applied here so the fan-out cannot be driven by an unprivileged caller
  * (`broadcast-center-slice.md` §5, §7).
  */
-export async function listMemberRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list member recipients.", "AUTH_FORBIDDEN", 403);
+export async function listMemberRecipients(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<BroadcastRecipient[]> {
+  if (!hasScope(actor.claims, "communications")) {
+    throw new AuthError("Communications access required.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.map(toBroadcastRecipient);
 }
@@ -1659,12 +2422,14 @@ export async function listMemberRecipients(actor: { id: string; roles: UserRole[
  * Every member holding the `scholar` role, for the composition root's scholar-segment fan-out.
  * Administrator-only, re-checked here (`broadcast-center-slice.md` §5, §7).
  */
-export async function listScholarRecipients(actor: { id: string; roles: UserRole[] }): Promise<BroadcastRecipient[]> {
-  if (!actor.roles.includes("admin")) {
-    throw new AuthError("Only administrators can list scholar recipients.", "AUTH_FORBIDDEN", 403);
+export async function listScholarRecipients(
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
+): Promise<BroadcastRecipient[]> {
+  if (!hasScope(actor.claims, "communications")) {
+    throw new AuthError("Communications access required.", "AUTH_FORBIDDEN", 403);
   }
 
-  const users = await getAuthRepository().listUsers();
+  const users = await listEveryMember();
 
   return users.filter((user) => user.roles.includes("scholar")).map(toBroadcastRecipient);
 }

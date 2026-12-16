@@ -188,7 +188,9 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
       displayName: "Platform Admin",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
     const scholar = await provisionUser({
       email: "member-01722222222@example.com",
@@ -196,7 +198,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
       displayName: "Dr. Verified Scholar",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["scholar", "admin"],
+      roles: ["scholar"],
     });
 
     const directory = await listVerifiedScholars();
@@ -241,14 +243,16 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
     expect(sameOriginRes.status).toBe(200);
   });
 
-  it("admin roles route projects without PII, returns 404 on unknown target, and blocks self-admin revocation", async () => {
+  it("admin roles route projects without PII, returns 404 on unknown target, and refuses the retired admin value", async () => {
     const admin = await provisionUser({
       email: "member-01733333333@example.com",
       phoneNumber: "01733333333",
       displayName: "Root Admin",
       password: "Okkhor2026",
       locale: "bn-BD",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
     const member = await provisionUser({
       phoneNumber: "01744444444",
@@ -285,6 +289,9 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
     });
     expect(missingRes.status).toBe(404);
 
+    // The retired `admin`/`super_admin` member-role values are refused at the request boundary
+    // (spec §3.6). A staff principal's authority is its granted scopes, not a member role, so there
+    // is no administrator role left to self-revoke — the old lockout guard left with the value.
     const selfRevokeReq = new NextRequest(`http://localhost/api/admin/users/${admin.user.id}/roles`, {
       method: "DELETE",
       headers: { "content-type": "application/json" },
@@ -294,7 +301,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
     const selfRevokeRes = await revokeRoleRoute(selfRevokeReq, {
       params: Promise.resolve({ id: admin.user.id }),
     });
-    expect(selfRevokeRes.status).toBe(403);
+    expect(selfRevokeRes.status).toBe(400);
 
     const revokeMemberReq = new NextRequest(
       `http://localhost/api/admin/users/${member.user.id}/roles?role=scholar`,

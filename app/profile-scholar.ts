@@ -1,4 +1,4 @@
-import type { PublicProfile, UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, PublicProfile, UserRole } from "@/src/modules/identity/domain/auth-types";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";
 
 /**
@@ -11,7 +11,7 @@ import { getMyApplication } from "@/src/modules/verification/application/verific
  */
 export async function attachPublicScholar(
   profile: PublicProfile,
-  actor: { id: string; roles: UserRole[] },
+  actor: { id: string; roles: UserRole[]; claims: AccessClaims },
 ): Promise<PublicProfile> {
   const application = await getMyApplication(actor);
 

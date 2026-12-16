@@ -117,17 +117,19 @@ Acceptance criteria:
   does not exist yet (`ADR-008` territory, exactly as the journal-club slice deferred its timed
   reminders); there is no digest to gate, so implementing it here would be faking a feature. The
   preference **already persists**; only its enforcement is deferred (§13 decision 4).
-- **`screenReaderOptimized` — no consumer, so unenforced.** This is an **accessibility presentation**
-  preference (the Stitch screen-reader optimization), **not** a delivery muting preference: it does not
-  map onto any `NotificationChannel` kind or the in-app row, and there is no rendering consumer that
-  reads it today. Suppressing a notification for it would be wrong policy; it stays persisted and
-  unenforced, honestly documented (§13 decision 3).
+- **`screenReaderOptimized` is deliberately not a notification gate.** It is a rendering
+  **accessibility presentation** preference (the Stitch screen-reader optimization), **not** a delivery
+  muting preference: it maps onto no `NotificationChannel` kind and onto no in-app row, so suppressing
+  a notification for it would be wrong policy. Its consumer is the rendering layer, not this one — the
+  consumer shell applies it to `<html>` and `app/theme.css` carries the accessibility primitives
+  (amended after [settings-slice.md](settings-slice.md) §4) — and the notification producers correctly
+  ignore it (§13 decision 3).
 - **per-type / per-notification-type opt-out** — the persisted model is **channel-level only**
   (`emailDispatch`, `systemPush`); there is no type-level mute to honour, and adding one is a new
   preference-model decision, not this slice.
 - **SMS mute** — no persisted preference governs the `sms` channel, so SMS is not gated here.
-- **the live `theme`/`fontScale` application** — still deferred by the settings slice
-  ([settings-slice.md](settings-slice.md) §4); this slice does not change it.
+- **the live `theme`/`fontScale` application** — not this slice's concern; it is owned by the settings
+  slice's rendering pass ([settings-slice.md](settings-slice.md) §4), and this slice does not change it.
 - **any change to the `/settings` page or its endpoints** — the page already persists the toggles; the
   slice adds no control and no route.
 
@@ -154,7 +156,7 @@ The two flags map onto the existing delivery machinery as follows:
 | `emailDispatch` | suppress the **email** channel for that recipient | drop `email` from the `NotificationDestination`; the `email` channel (`NotificationChannel.kind = "email"`) skips silently when `destination.email` is absent ([notifications-slice.md](notifications-slice.md) §9.2) |
 | `systemPush` | suppress the **in-app** record | do not call `createNotification` for that recipient — no `notifications` row. Because `createNotification` persists first and delivers **only on first insert**, a skipped row also skips the channel fan-out for that recipient (§13, open question 2) |
 | `weeklyRoundups` | — | deferred (§4) |
-| `screenReaderOptimized` | — | not a delivery mute; unenforced (§4) |
+| `screenReaderOptimized` | — | not a delivery mute — its consumer is the **rendering** layer, not this slice (§4) |
 
 Notes:
 
@@ -335,11 +337,11 @@ server-side producer seams the gate runs in), `ADR-004` (the existing `member_pr
    skips silently without; `systemPush` mutes the **in-app** notification row — implemented by
    skipping `createNotification` for that recipient, so no row is written. The other channel kinds
    (`sms`, `log`) and the in-app row are otherwise untouched (§5).
-3. **`screenReaderOptimized` is out of scope — an honest omission (`ADR-001`).** It is an
-   **accessibility presentation** preference, **not** a delivery muting preference: it maps onto no
-   `NotificationChannel` kind and onto no row, and it has **no backing consumer** in the codebase
-   today. It therefore stays **persisted and unenforced**, documented rather than faked, unless a
-   concrete consumer is later found (§4).
+3. **`screenReaderOptimized` is out of scope for notifications — an honest omission (`ADR-001`).** It
+   is an **accessibility presentation** preference, **not** a delivery muting preference: it maps onto
+   no `NotificationChannel` kind and onto no row, so this slice deliberately does not gate on it.
+   Suppressing a notification over it would be wrong policy; its consumer is the **rendering** layer,
+   not the delivery layer (§4).
 4. **`weeklyRoundups` is deferred to a later slice (W1.1).** A weekly digest needs a **scheduler**
    that does not exist yet (`ADR-008` territory, exactly as the journal-club slice deferred its timed
    reminders); there is nothing to gate this slice, and a digest would be faked. The preference

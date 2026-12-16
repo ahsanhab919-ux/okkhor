@@ -183,6 +183,7 @@ export type ScholarOsCreatorStudioVisibility = "Public" | "Subscriber" | "Privat
  * form values (a tag, a filename, an attachment count).
  */
 export type ScholarOsCreatorStudioLabels = {
+  eyebrow: string;
   secureVault: string;
   encryption: string;
   title: string;
@@ -341,7 +342,7 @@ export type ScholarOsAnalyticsLiveMetrics = {
 export type ScholarOsRepositoryItem = {
   id: string;
   title: string;
-  status: "draft" | "submitted" | "under_review" | "published" | "changes_requested";
+  status: "draft" | "submitted" | "under_review" | "published" | "changes_requested" | "removed";
   tags: string[];
   hasBanglaSummary: boolean;
   updatedAt: string;

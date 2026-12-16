@@ -1,3 +1,4 @@
+import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
 import { isWithinScope } from "@/src/modules/content/domain/content-access";
 import {
   compareItemsByPublishedDesc,
@@ -5,7 +6,8 @@ import {
   getItemCursor,
   isItemAfterCursor,
 } from "@/src/modules/content/domain/content-pagination";
-import type { ContentRepository, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
+import { resolveRemovalKind } from "@/src/modules/content/domain/content-state";
+import type { ContentRepository, ContentStatusCount, ContentStore, ResearchItem, TagCount } from "@/src/modules/content/domain/content-types";
 import { getEpisodeStore } from "@/src/modules/episodes/infrastructure/episode-store";
 
 declare global {
@@ -91,6 +93,11 @@ function createMemoryContentRepository(): ContentRepository {
       return Array.from(getContentStore().items.values()).filter((item) => item.status === "published")
         .length;
     },
+    async countPublishedItemsWithSummary() {
+      return Array.from(getContentStore().items.values()).filter(
+        (item) => item.status === "published" && item.summaryBn.trim().length > 0,
+      ).length;
+    },
     async listItems(scope) {
       return Array.from(getContentStore().items.values())
         .filter((item) => isWithinScope(scope, item))
@@ -129,6 +136,26 @@ function createMemoryContentRepository(): ContentRepository {
 
       return Array.from(counts, ([tag, count]): TagCount => ({ tag, count })).sort(compareTagCounts);
     },
+    async countItemsByStatus() {
+      const counts = new Map<ResearchItem["status"], number>();
+
+      for (const item of getContentStore().items.values()) {
+        counts.set(item.status, (counts.get(item.status) ?? 0) + 1);
+      }
+
+      return Array.from(counts, ([status, count]): ContentStatusCount => ({ status, count }));
+    },
+    async listItemTagCounts() {
+      const counts = new Map<string, number>();
+
+      for (const item of getContentStore().items.values()) {
+        for (const tag of item.tags) {
+          counts.set(tag, (counts.get(tag) ?? 0) + 1);
+        }
+      }
+
+      return Array.from(counts, ([tag, count]): TagCount => ({ tag, count })).sort(compareTagCounts);
+    },
     async listPublishedItemsByTag(tag, { limit }) {
       return Array.from(getContentStore().items.values())
         .filter((item) => item.status === "published" && item.tags.includes(tag))
@@ -141,7 +168,7 @@ function createMemoryContentRepository(): ContentRepository {
     async createItem(item) {
       getContentStore().items.set(item.id, item);
     },
-    async updateItemIfUnchanged(item, expectedUpdatedAt) {
+    async updateItemIfUnchanged(item, expectedUpdatedAt, _event, audit) {
       const existing = getContentStore().items.get(item.id);
 
       if (!existing || existing.updatedAt !== expectedUpdatedAt) {
@@ -149,6 +176,57 @@ function createMemoryContentRepository(): ContentRepository {
       }
 
       getContentStore().items.set(item.id, item);
+
+      // The ledger entry commits with the item, mirroring the Postgres transaction: a failed append
+      // restores the prior row so the status change and its record never diverge.
+      if (audit) {
+        try {
+          getContentAuditStore().events.push(audit);
+        } catch (error) {
+          getContentStore().items.set(item.id, existing);
+          throw error;
+        }
+      }
+
+      return true;
+    },
+    async listExpiredTrash(cutoff) {
+      return Array.from(getContentStore().items.values())
+        .filter(
+          (item) =>
+            item.status === "removed" &&
+            resolveRemovalKind(item) === "author_trash" &&
+            (item.removedAt ?? "") <= cutoff,
+        )
+        .sort((left, right) => (left.removedAt ?? "").localeCompare(right.removedAt ?? ""));
+    },
+    async purgeItem(id, cutoff) {
+      const store = getContentStore();
+      const item = store.items.get(id);
+
+      // Re-apply the purge predicate instead of trusting the worklist: between `listExpiredTrash`
+      // listing the item and this call the author may have restored it (status back to `draft`,
+      // `removedBy` cleared) or staff escalated it to a permanent takedown. Either way the row no
+      // longer qualifies, so a bare delete-by-id would destroy live content.
+      if (
+        !item ||
+        item.status !== "removed" ||
+        resolveRemovalKind(item) !== "author_trash" ||
+        (item.removedAt ?? "") > cutoff
+      ) {
+        return false;
+      }
+
+      // `episodes_research_item_id_fkey` is `NO ACTION`; the purge must not orphan an episode.
+      const referenced = Array.from(getEpisodeStore().episodes.values()).some(
+        (episode) => episode.researchItemId === id,
+      );
+
+      if (referenced) {
+        return false;
+      }
+
+      store.items.delete(id);
 
       return true;
     },

@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 
+import type { AccessClaims, MemberRole } from "@/src/modules/identity/domain/auth-types";
 import {
+  MAX_MEDIA_BATCH_PAGE_SIZE,
   completeAssetUpload,
   createBatch,
   discardBatch,
@@ -35,8 +37,18 @@ import {
   resetTranscodeJobsStoreForTesting,
 } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
-const admin: MediaActor = { id: "user-admin", roles: ["admin"] };
-const learner: MediaActor = { id: "user-learner", roles: ["learner"] };
+/** A member principal: `roles` from the member vocabulary, the audience is `member`. */
+function memberClaims(sub: string, roles: MemberRole[] = []): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+/** A staff principal: authority rides on the granted scopes, never a member role (D5). */
+function staffClaims(sub: string, scopes: string[] = []): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier: "admin", scopes, type: "access" };
+}
+
+const admin: MediaActor = { id: "user-admin", roles: [], claims: staffClaims("user-admin", ["media-manager"]) };
+const learner: MediaActor = { id: "user-learner", roles: ["learner"], claims: memberClaims("user-learner", ["learner"]) };
 
 function asset(overrides: Partial<MediaAsset>): MediaAsset {
   return {
@@ -107,6 +119,16 @@ describe("media schemas", () => {
     expect(
       createBatchSchema.safeParse({ files: [{ filename: "a.mp4", contentType: "video/mp4", sizeBytes: 10 }] }).success,
     ).toBe(true);
+  });
+
+  it("bounds each file's declared size", () => {
+    const payload = (sizeBytes: number) => ({
+      files: [{ filename: "a.mp4", contentType: "video/mp4", sizeBytes }],
+    });
+
+    expect(createBatchSchema.safeParse(payload(1_099_511_627_776)).success).toBe(true);
+    expect(createBatchSchema.safeParse(payload(1_099_511_627_777)).success).toBe(false);
+    expect(createBatchSchema.safeParse(payload(1_000_000_000_000_000_000)).success).toBe(false);
   });
 
   it("rejects a batch of more than 200 files", () => {
@@ -203,7 +225,7 @@ describe("media driver selection", () => {
 
     expect(typeof (store as ReturnType<typeof getMemoryObjectStore>).simulateUpload).toBe("function");
     expect(store.publicUrl("media/batch-1/asset-1/clip.mp4")).toBeUndefined();
-    expect(await getMediaRepository().listBatches()).toEqual([]);
+    expect(await getMediaRepository().listBatches(20)).toEqual([]);
   });
 
   it("fails fast when R2 is forced without configuration", () => {
@@ -411,6 +433,18 @@ describe("media service", () => {
 
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({ id: batch.id, assetCount: 1, uploadedCount: 0 });
+  });
+
+  it("caps the batch register at the page size", async () => {
+    for (let index = 0; index < MAX_MEDIA_BATCH_PAGE_SIZE + 3; index += 1) {
+      await createBatch(admin, {
+        files: [{ filename: `clip-${index}.mp4`, contentType: "video/mp4", sizeBytes: 1024 }],
+      });
+    }
+
+    const capped = await listBatches(admin, { limit: 999 });
+
+    expect(capped).toHaveLength(MAX_MEDIA_BATCH_PAGE_SIZE);
   });
 
   it("refuses to publish until every asset is uploaded", async () => {

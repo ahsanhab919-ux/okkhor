@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
+import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { getApplicationForReview } from "@/src/modules/verification/application/verification-service";
 import { VerificationError } from "@/src/modules/verification/domain/verification-errors";
 import { VerificationDecisionForm } from "@/src/modules/verification/ui/verification-review";
@@ -24,13 +25,13 @@ export async function generateMetadata({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
+  if (!viewer || !hasScope(viewer.claims, "scholar-review")) {
     return { title: "Admin Console · Okkhor" };
   }
 
   try {
     const application = await loadApplication(
-      { id: viewer.user.id, roles: viewer.user.roles },
+      { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
       id,
     );
     return { title: `${application.displayName} · Admin Console` };
@@ -51,12 +52,16 @@ export default async function AdminConsoleScholarDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
+  }
+
+  if (!hasScope(viewer.claims, "scholar-review")) {
+    redirect("/admin-console");
   }
 
   const application = await loadApplication(
-    { id: viewer.user.id, roles: viewer.user.roles },
+    { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims },
     id,
   ).catch((error: unknown) => {
     if (error instanceof VerificationError && error.code === "VERIFICATION_APPLICATION_NOT_FOUND") {
@@ -70,28 +75,13 @@ export default async function AdminConsoleScholarDetailPage({
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-bold uppercase">
-              {application.status}
-            </span>
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1.5">
-            {application.displayName}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Review the scholar credentials, then approve to grant author privileges or reject with a
-            note.
-          </p>
-        </div>
-        <Link
-          href="/admin-console/scholars"
-          className="text-xs font-bold text-primary hover:underline self-start md:self-auto"
-        >
-          Back to the queue
-        </Link>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow={application.status}
+        title={application.displayName}
+        lead="Review the scholar credentials, then approve to grant author privileges or reject with a note."
+        actions={<SecondaryAction href="/admin-console/scholars">Back to the queue</SecondaryAction>}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">

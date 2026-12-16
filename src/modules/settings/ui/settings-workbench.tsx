@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { applyViewerPreferences } from "@/src/modules/experience/ui/consumer/viewer-preferences";
 import type { ArchiveTheme, MemberPreferences } from "@/src/modules/settings/domain/settings-types";
 
 type StatusTone = "neutral" | "success" | "error";
@@ -264,6 +265,11 @@ export function SettingsWorkbench({
         // Storage may be unavailable (private mode, disabled cookies); the shell then keeps the
         // default. The saved preference remains authoritative on the next authenticated fetch.
       }
+
+      // Apply the three rendering preferences to the live document immediately, so a save is visible
+      // without a reload. The shell reconciles them on mount via the same applier, but this page is
+      // already mounted, so its island applies them here (`settings-slice.md` §4).
+      applyViewerPreferences({ theme, fontScale, screenReaderOptimized });
 
       setStatusTone("success");
       setStatusMessage(labels.statusSaved);

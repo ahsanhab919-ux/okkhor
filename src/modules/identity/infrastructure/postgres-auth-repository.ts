@@ -26,6 +26,10 @@ type PostgresUserRow = {
   bio: string | null;
   locale: string;
   roles: UserRole[];
+  account_kind: string | null;
+  staff_tier: string | null;
+  must_change_password: boolean | null;
+  deactivated_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
   last_login_at: Date | string | null;
@@ -42,6 +46,7 @@ type PostgresSessionRow = {
   parent_session_id: string | null;
   device_id: string | null;
   refresh_token_hash: string;
+  audience: string | null;
   created_at: Date | string;
   last_seen_at: Date | string;
   expires_at: Date | string;
@@ -128,6 +133,10 @@ function mapUserRow(row: PostgresUserRow): UserRecord {
     bio: row.bio ?? undefined,
     locale: row.locale,
     roles: row.roles,
+    accountKind: row.account_kind === "staff" ? "staff" : "member",
+    staffTier: row.staff_tier === "owner" ? "owner" : row.staff_tier === "admin" ? "admin" : undefined,
+    mustChangePassword: row.must_change_password ?? undefined,
+    deactivatedAt: toIso(row.deactivated_at),
     createdAt: toIsoRequired(row.created_at),
     updatedAt: toIsoRequired(row.updated_at),
     lastLoginAt: toIso(row.last_login_at),
@@ -143,6 +152,7 @@ function mapSessionRow(row: PostgresSessionRow): AuthSessionRecord {
     id: row.id,
     userId: row.user_id,
     familyId: row.family_id,
+    audience: row.audience === "staff" ? "staff" : "member",
     parentSessionId: row.parent_session_id ?? undefined,
     deviceId: row.device_id ?? undefined,
     refreshTokenHash: row.refresh_token_hash,
@@ -228,7 +238,12 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
     async getUserByEmail(email) {
-      const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users WHERE email = $1 LIMIT 1", [email]);
+      // Case-insensitive lookup: emails are stored lowercased, but `lower(email)` also matches any
+      // legacy row written before normalization, so a case variation still resolves to one account.
+      const result = await pool.query<PostgresUserRow>(
+        "SELECT * FROM auth_users WHERE lower(email) = $1 LIMIT 1",
+        [email.toLowerCase()],
+      );
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
@@ -249,9 +264,11 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     },
-    async listUsers() {
+    async listUsersPage({ limit, offset }) {
+      // `id` is a tiebreaker so a page boundary cannot repeat or skip a row when `created_at` ties.
       const result = await pool.query<PostgresUserRow>(
-        "SELECT * FROM auth_users ORDER BY created_at DESC LIMIT 500",
+        "SELECT * FROM auth_users ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2",
+        [limit, offset],
       );
 
       return result.rows.map(mapUserRow);
@@ -284,6 +301,10 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             bio,
             locale,
             roles,
+            account_kind,
+            staff_tier,
+            must_change_password,
+            deactivated_at,
             created_at,
             updated_at,
             last_login_at,
@@ -291,7 +312,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
             password_hash,
             email_verified_at,
             phone_verified_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         `,
         [
           user.id,
@@ -301,6 +322,10 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           user.bio ?? null,
           user.locale,
           JSON.stringify(user.roles),
+          user.accountKind,
+          user.staffTier ?? null,
+          user.mustChangePassword ?? false,
+          user.deactivatedAt ?? null,
           user.createdAt,
           user.updatedAt,
           user.lastLoginAt ?? null,
@@ -320,13 +345,17 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
               bio = $5,
               locale = $6,
               roles = $7::jsonb,
-              created_at = $8,
-              updated_at = $9,
-              last_login_at = $10,
-              password_updated_at = $11,
-              password_hash = $12,
-              email_verified_at = $13,
-              phone_verified_at = $14
+              account_kind = $8,
+              staff_tier = $9,
+              must_change_password = $10,
+              deactivated_at = $11,
+              created_at = $12,
+              updated_at = $13,
+              last_login_at = $14,
+              password_updated_at = $15,
+              password_hash = $16,
+              email_verified_at = $17,
+              phone_verified_at = $18
           WHERE id = $1
         `;
       const params = [
@@ -337,6 +366,10 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
         user.bio ?? null,
         user.locale,
         JSON.stringify(user.roles),
+        user.accountKind,
+        user.staffTier ?? null,
+        user.mustChangePassword ?? false,
+        user.deactivatedAt ?? null,
         user.createdAt,
         user.updatedAt,
         user.lastLoginAt ?? null,
@@ -366,8 +399,8 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
     },
     createSession: async (record) => {
       await pool.query(
-        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        `INSERT INTO auth_sessions (id, user_id, family_id, parent_session_id, device_id, refresh_token_hash, audience, created_at, last_seen_at, expires_at, rotated_at, revoked_at, revoke_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           record.id,
           record.userId,
@@ -375,6 +408,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.parentSessionId ?? null,
           record.deviceId ?? null,
           record.refreshTokenHash,
+          record.audience,
           record.createdAt,
           record.lastSeenAt,
           record.expiresAt,
@@ -463,6 +497,49 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       }
 
       await pool.query(sql, params);
+    },
+    createDeviceWithinLimit: async (record, limit, event) => {
+      const sql = `INSERT INTO auth_devices
+           (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`;
+      const params = [
+        record.id,
+        record.userId,
+        record.deviceHash,
+        record.createdAt,
+        record.lastSeenAt,
+        record.deviceType ?? "other",
+        record.deviceName ?? null,
+        record.userAgent ?? null,
+        record.firstSeenAt ?? record.createdAt,
+        record.lastIp ?? null,
+      ];
+
+      // The cap check and the insert run in one transaction behind a per-user advisory lock, so two
+      // concurrent new-device sign-ins for one account are serialized: the second sees the first's
+      // row and is refused rather than both racing past the check (the device-limit race).
+      return withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`auth_device:${record.userId}`]);
+
+        if (limit !== undefined) {
+          const count = await client.query<{ count: string }>(
+            "SELECT count(*)::text AS count FROM auth_devices WHERE user_id = $1",
+            [record.userId],
+          );
+
+          if (Number(count.rows[0]?.count ?? 0) >= limit) {
+            return false;
+          }
+        }
+
+        await client.query(sql, params);
+
+        if (event) {
+          await appendOutboxEvent(client, event);
+        }
+
+        return true;
+      });
     },
     listDevicesByUserId: async (userId) => {
       const result = await pool.query<PostgresDeviceRow>(
@@ -629,6 +706,62 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
           record.updatedAt,
         ],
       );
+    },
+    async initializeTotpCredential(record) {
+      // `DO NOTHING` rather than `DO UPDATE`: this write only ever *creates* the pending credential, so
+      // a concurrent first-time sign-in that already stored one keeps its secret and the caller is
+      // told (via the returned flag) to serve the persisted one instead.
+      const result = await pool.query(
+        `
+          INSERT INTO auth_totp_credentials (
+            user_id,
+            secret_ciphertext,
+            confirmed_at,
+            last_used_step,
+            created_at,
+            updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (user_id) DO NOTHING
+        `,
+        [
+          record.userId,
+          record.secretCiphertext,
+          record.confirmedAt ?? null,
+          record.lastUsedStep ?? null,
+          record.createdAt,
+          record.updatedAt,
+        ],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    async claimTotpEnrollment(userId, step, confirmedAt) {
+      // `confirmed_at IS NULL` is the whole claim: only the request that flips the pending credential
+      // to confirmed may write the recovery codes and mint a session, so two concurrent confirmations
+      // cannot both proceed (the loser sees no row affected and is refused).
+      const result = await pool.query(
+        `UPDATE auth_totp_credentials
+            SET confirmed_at = $3, last_used_step = $2, updated_at = $3
+          WHERE user_id = $1
+            AND confirmed_at IS NULL`,
+        [userId, step ?? null, confirmedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+    async consumeTotpStep(userId, step, updatedAt) {
+      // `last_used_step < $2` is the whole guard: the compare-and-set both rejects a replay (a step at
+      // or below the highest already spent) and serializes two concurrent requests holding the same
+      // code, so the loser never overwrites the winner's step.
+      const result = await pool.query(
+        `UPDATE auth_totp_credentials
+            SET last_used_step = $2, updated_at = $3
+          WHERE user_id = $1
+            AND (last_used_step IS NULL OR last_used_step < $2)`,
+        [userId, step, updatedAt],
+      );
+
+      return (result.rowCount ?? 0) > 0;
     },
     async getRecoveryCodesByUserId(userId) {
       const result = await pool.query<PostgresRecoveryCodeRow>(

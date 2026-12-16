@@ -49,7 +49,9 @@ function createMemoryAuthRepository(): AuthRepository {
     },
     async getUserByEmail(email) {
       const store = getAuthStore();
-      const userId = store.usersByEmail.get(email);
+      // Case-insensitive lookup: emails are stored lowercased, and the lookup normalizes too, so a
+      // case variation resolves to the same account.
+      const userId = store.usersByEmail.get(email.toLowerCase());
 
       return userId ? store.usersById.get(userId) : undefined;
     },
@@ -67,10 +69,12 @@ function createMemoryAuthRepository(): AuthRepository {
         .filter((user): user is UserRecord => user !== undefined)
         .map((user) => ({ id: user.id, displayName: user.displayName }));
     },
-    async listUsers() {
-      return Array.from(getAuthStore().usersById.values()).sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      );
+    async listUsersPage({ limit, offset }) {
+      // The same ordering the Postgres repository uses, including the `id` tiebreaker, so a paged
+      // reader behaves identically in memory mode.
+      return Array.from(getAuthStore().usersById.values())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .slice(offset, offset + limit);
     },
     async listUsersByRole(role, options) {
       const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
@@ -86,7 +90,7 @@ function createMemoryAuthRepository(): AuthRepository {
     async createUser(user) {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
-      store.usersByEmail.set(user.email, user.id);
+      store.usersByEmail.set(user.email.toLowerCase(), user.id);
 
       if (user.phoneNumber) {
         store.usersByPhone.set(user.phoneNumber, user.id);
@@ -96,7 +100,7 @@ function createMemoryAuthRepository(): AuthRepository {
       const store = getAuthStore();
       store.usersById.set(user.id, user);
       clearUserIndexes(store, user.id);
-      store.usersByEmail.set(user.email, user.id);
+      store.usersByEmail.set(user.email.toLowerCase(), user.id);
 
       if (user.phoneNumber) {
         store.usersByPhone.set(user.phoneNumber, user.id);
@@ -145,6 +149,22 @@ function createMemoryAuthRepository(): AuthRepository {
         .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)),
     createDevice: async (record) => {
       store.devicesById.set(record.id, { ...record });
+    },
+    createDeviceWithinLimit: async (record, limit) => {
+      // No `await` between the count and the insert, so the check-and-store is atomic the way the
+      // postgres transaction is — two concurrent sign-ins cannot both pass the cap (device-limit race).
+      if (limit !== undefined) {
+        const count = Array.from(store.devicesById.values()).filter(
+          (device) => device.userId === record.userId,
+        ).length;
+
+        if (count >= limit) {
+          return false;
+        }
+      }
+
+      store.devicesById.set(record.id, { ...record });
+      return true;
     },
     setDeviceName: async (id, name) => {
       const device = store.devicesById.get(id);
@@ -229,6 +249,52 @@ function createMemoryAuthRepository(): AuthRepository {
     },
     async upsertTotpCredential(record) {
       getAuthStore().totpCredentialsByUserId.set(record.userId, { ...record });
+    },
+    async initializeTotpCredential(record) {
+      const store = getAuthStore();
+
+      // Mirrors the Postgres `ON CONFLICT DO NOTHING`: an existing pending or confirmed credential is
+      // left untouched and the caller is told so by the `false` return.
+      if (store.totpCredentialsByUserId.has(record.userId)) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(record.userId, { ...record });
+
+      return true;
+    },
+    async claimTotpEnrollment(userId, step, confirmedAt) {
+      const store = getAuthStore();
+      const credential = store.totpCredentialsByUserId.get(userId);
+
+      // Mirrors the Postgres conditional update: only one caller can flip a pending credential to
+      // confirmed, so the loser is refused rather than allowed to mint a second session.
+      if (!credential || credential.confirmedAt) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(userId, {
+        ...credential,
+        confirmedAt,
+        lastUsedStep: step,
+        updatedAt: confirmedAt,
+      });
+
+      return true;
+    },
+    async consumeTotpStep(userId, step, updatedAt) {
+      const store = getAuthStore();
+      const credential = store.totpCredentialsByUserId.get(userId);
+
+      // Mirrors the Postgres compare-and-set: only a strictly newer step advances the guard, so a
+      // replay (step <= lastUsedStep) and a lost concurrent race both return false.
+      if (!credential || (credential.lastUsedStep !== undefined && credential.lastUsedStep >= step)) {
+        return false;
+      }
+
+      store.totpCredentialsByUserId.set(userId, { ...credential, lastUsedStep: step, updatedAt });
+
+      return true;
     },
     async getRecoveryCodesByUserId(userId) {
       return [...(getAuthStore().recoveryCodesByUserId.get(userId) ?? [])];

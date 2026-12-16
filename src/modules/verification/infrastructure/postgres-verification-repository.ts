@@ -6,6 +6,7 @@ import type {
   VerificationAffiliation,
   VerificationRepository,
   VerificationStatus,
+  VerificationStatusCount,
 } from "@/src/modules/verification/domain/verification-types";
 import { appendOutboxEvent, withTransaction } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
@@ -65,6 +66,13 @@ function mapVerificationRow(row: PostgresVerificationRow): ScholarVerification {
   };
 }
 
+/**
+ * Ceiling for the review queue. The console renders a screen of applications, and its status tally
+ * now comes from `countByStatus` rather than the list, so a limit can no longer understate a figure
+ * (audit D7).
+ */
+const APPLICATION_LIST_LIMIT = 200;
+
 function getPool() {
   return getSharedPostgresPool();
 }
@@ -90,14 +98,27 @@ function createPostgresVerificationRepository(pool: Pool): VerificationRepositor
     async listByStatus(status) {
       const result = status
         ? await pool.query<PostgresVerificationRow>(
-            "SELECT * FROM scholar_verifications WHERE status = $1 ORDER BY updated_at DESC, id DESC",
-            [status],
+            "SELECT * FROM scholar_verifications WHERE status = $1 ORDER BY updated_at DESC, id DESC LIMIT $2",
+            [status, APPLICATION_LIST_LIMIT],
           )
         : await pool.query<PostgresVerificationRow>(
-            "SELECT * FROM scholar_verifications ORDER BY updated_at DESC, id DESC",
+            "SELECT * FROM scholar_verifications ORDER BY updated_at DESC, id DESC LIMIT $1",
+            [APPLICATION_LIST_LIMIT],
           );
 
       return result.rows.map(mapVerificationRow);
+    },
+    async countByStatus() {
+      const result = await pool.query<{ status: string; count: string }>(
+        "SELECT status, COUNT(*)::text AS count FROM scholar_verifications GROUP BY status",
+      );
+
+      return result.rows.map(
+        (row): VerificationStatusCount => ({
+          status: row.status as VerificationStatus,
+          count: Number(row.count),
+        }),
+      );
     },
     async create(verification) {
       await pool.query(

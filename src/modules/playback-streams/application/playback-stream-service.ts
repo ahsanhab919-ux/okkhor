@@ -106,9 +106,29 @@ export async function heartbeatStream(
   return { ...record, lastHeartbeatAt: now };
 }
 
-/** Releases a stream on stop/unload. Returns `false` when it was already closed or absent. */
+/**
+ * Releases a stream on stop/unload. Returns `false` when it was already closed or absent. Only the
+ * member who owns the stream may release it: a stream owned by another member is a
+ * `PLAYBACK_STREAM_FORBIDDEN` (403), so a known stream id cannot terminate someone else's playback
+ * (`§4.4`). The ownership check mirrors `heartbeatStream`.
+ */
 export async function releaseStream(actor: PlaybackStreamActor, streamId: string): Promise<boolean> {
-  return getPlaybackStreamRepository().endStream(streamId, new Date().toISOString());
+  const repository = getPlaybackStreamRepository();
+  const record = await repository.getStreamById(streamId);
+
+  if (!record) {
+    return false;
+  }
+
+  if (record.userId !== actor.id) {
+    throw new PlaybackStreamError(
+      "You can only stop your own playback streams.",
+      "PLAYBACK_STREAM_FORBIDDEN",
+      403,
+    );
+  }
+
+  return repository.endStream(streamId, new Date().toISOString());
 }
 
 /** The member's open, non-stale streams, newest first (§4.5-2 dialog). */

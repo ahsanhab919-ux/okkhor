@@ -12,6 +12,7 @@ import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
+import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
 
 export const runtime = "nodejs";
 
@@ -32,6 +33,29 @@ export async function POST(request: NextRequest) {
     const payload = await verifyRefreshToken(refreshToken).catch(() => {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
     });
+
+    // The session the token points at carries the audience (Task 6). This route mints the member
+    // cookie class (`okkhor_access`), which is also the class an **administrator** signs in on — so a
+    // staff session is accepted unless it belongs to the **owner**, who holds its own cookie class
+    // and refresh route. Refusing the owner here is what keeps a leaked owner refresh token from
+    // being redeemed into a member session.
+    const repository = getAuthRepository();
+    const session = await repository.getSessionById(payload.sessionId);
+
+    if (!session) {
+      throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+
+    if (session.audience === "staff") {
+      const owner = await repository
+        .getUserById(session.userId)
+        .then((user) => user?.staffTier === "owner");
+
+      if (owner) {
+        throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+      }
+    }
+
     await enforceAuthRateLimit("refresh", payload.sessionId);
 
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;

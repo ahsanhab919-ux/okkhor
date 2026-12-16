@@ -2,15 +2,25 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { REQUEST_ID_HEADER } from "@/src/shared/http/request-id";
+import { resolveTrustedClientIp } from "../domain/client-ip";
 import type { EdgeContext, EdgeOutcome } from "../domain/edge-context";
 
-/** The edge-injected client IP; empty when the request never traversed the trusted edge (SP4 §6.4). */
+/**
+ * The client IP the edge binds abuse controls to; empty when nothing resolvable (SP4 §6.4). The
+ * trust decision lives in `domain/client-ip.ts`: the connection peer — `request.ip` when the
+ * platform exposes it, otherwise the Caddy-overwritten `X-Real-IP` — is the default, and the
+ * edge-injected `CF-Connecting-IP` wins only when that peer is a verified Cloudflare range, so a
+ * forged `CF-Connecting-IP` from a direct-to-origin request is ignored. `X-Forwarded-For` is never
+ * read.
+ */
 export function edgeClientIp(request: NextRequest): string {
-  return (
-    request.headers.get("cf-connecting-ip")?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    ""
-  );
+  const socketIp = (request as unknown as { ip?: string }).ip;
+  const peerIp = socketIp || request.headers.get("x-real-ip") || undefined;
+
+  return resolveTrustedClientIp({
+    peerIp,
+    cfConnectingIp: request.headers.get("cf-connecting-ip") ?? undefined,
+  });
 }
 
 /** Maps a NextRequest into the framework-free EdgeContext. Mints the correlation id here. */

@@ -141,6 +141,10 @@ describe("studio pages", () => {
     await renderServer(StudioPage());
 
     expect(screen.getByRole("heading", { name: /Research Studio/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).closest("section")?.className).toContain(
+      "border-b",
+    );
     expect(screen.getByText("Seeded draft title")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /New item/i })).toHaveAttribute("href", "/studio/new");
     expect(screen.getByRole("link", { name: /Open item/i })).toHaveAttribute("href", "/studio/a");
@@ -173,7 +177,7 @@ describe("studio pages", () => {
     await renderServer(StudioLayout({ children: <p>Authoring body</p> }));
 
     expect(await screen.findByText("Authoring body")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Scholars/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Watch" })).toBeInTheDocument();
     expect(screen.queryByText(/Authoring access required/i)).toBeNull();
   });
 

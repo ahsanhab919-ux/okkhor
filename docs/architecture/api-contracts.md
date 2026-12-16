@@ -1306,6 +1306,59 @@ event. Both require an authenticated session holding the `admin` role. See
   (400 — an unknown action `kind`), `CALENDAR_NOT_FOUND` (404 — the `eventId` is unknown),
   `CALENDAR_UNKNOWN` (500).
 
+### 4.77 `PATCH /api/content/items/[id]/notes`
+
+Correct the editorial notes and paper link on a **published** item without reopening review
+(US-12.7 — the narrow post-publish correction the write path §4.12 deliberately refuses). Requires
+an authenticated session whose principal holds the `content-review` scope — the same scope that
+publishes through review (§4.49).
+
+- **Request:** any subset of the correctable fields, plus `updatedAt` — the `updatedAt` the client
+  last read, used as the optimistic-concurrency token.
+
+  ```json
+  { "notesEn": "…", "notesBn": "…", "paperDoi": "…", "sourceUrl": "…", "updatedAt": "…" }
+  ```
+
+  Only those four fields are accepted. The item **stays `published`** — only the corrected fields,
+  `updatedBy`, and `updatedAt` change; no review state is reopened.
+- **Success** `200`: `{ "item": { "…ResearchItem…" } }`.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `CONTENT_FORBIDDEN` (403 — a principal
+  without `content-review`), `CONTENT_VALIDATION_FAILED` (400), `CONTENT_ITEM_NOT_FOUND` (404 —
+  unknown id), `CONTENT_CONFLICT` (409 — the item is not `published`, or `updatedAt` did not match
+  the stored version), `CONTENT_UNKNOWN` (500).
+
+### 4.78 `POST /api/payments/checkout`
+
+Starts a hosted checkout for the signed-in member and returns the gateway URL to redirect to.
+Requires an authenticated session (any member — there is no role requirement); session-checked from
+`okkhor_access`.
+
+- **Request:** `{ "planCode": "standard-monthly", "next": "/watch/…", "provider": "bkash" }`.
+  `planCode` is required and non-empty (at most 40 characters) and resolves against the membership
+  plan catalogue (`mobile` \| `standard` \| `premium` × `monthly` \| `quarterly` \| `annual`); `next`
+  is an optional same-origin path (at most 500 characters); `provider` is an optional payment-method
+  id, one of `bkash`, `stripe`. Unknown keys are stripped.
+- **Success** `201`:
+
+  ```json
+  { "checkout": { "paymentId": "…", "providerReference": "…", "redirectUrl": "https://…" } }
+  ```
+
+  The payment is recorded as `pending` **before** the gateway is contacted and the gateway's session
+  id is persisted on the row, so an unknown plan is a `404` even when the provider is not configured.
+  The client redirects the browser to `redirectUrl`.
+- **Provider selection:** the requested `provider` is honored only when it is a method the plan page
+  can start (`bkash` or `stripe`); otherwise the deployment default (`MEMBERSHIP_PAYMENT_PROVIDER`,
+  itself defaulting to `bkash`) is used. The gateway is built from that provider's credentials.
+- **Open-redirect guard:** `next` is honored only when it resolves to a same-origin path; an off-site
+  or malformed value is ignored and the billing page is used as the return target.
+- **Errors:** `AUTH_UNAUTHORIZED` (401 — no/invalid session), `MEMBERSHIP_VALIDATION_FAILED` (400 —
+  the body failed schema validation, e.g. a `provider` outside the selectable set),
+  `MEMBERSHIP_PLAN_NOT_FOUND` (404 — the `planCode` is unknown), `MEMBERSHIP_PROVIDER_INVALID`
+  (500 — the selected provider's credentials are missing; 502 — the gateway rejected the call),
+  `MEMBERSHIP_UNKNOWN` (500).
+
 ## 5. Rate Limiting
 
 Applied to `register`, `login`, `password-reset/request`, and `password-reset/confirm`. The client
@@ -1510,11 +1563,34 @@ of truth is `src/modules/operational-calendar/domain/calendar-errors.ts`:
 | `CALENDAR_NOT_FOUND` | 404 | The referenced event id is unknown |
 | `CALENDAR_UNKNOWN` | 500 | Unhandled failure (fallback) |
 
+The membership endpoints (§4.78) use a parallel set of codes, whose executable source of truth is
+`src/modules/membership/domain/membership-errors.ts`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `MEMBERSHIP_VALIDATION_FAILED` | 400 | The request body failed schema validation, a refund was attempted on a non-refundable payment, or a gateway callback could not be parsed |
+| `MEMBERSHIP_PLAN_NOT_FOUND` | 404 | The `planCode` is unknown |
+| `MEMBERSHIP_PROVIDER_INVALID` | 400 / 500 / 502 | An unknown provider name (400), a selectable provider whose credentials are missing (500), or a gateway that rejected the call (502) |
+| `MEMBERSHIP_AMOUNT_MISMATCH` | 409 | A verified callback's amount did not match the recorded payment |
+| `MEMBERSHIP_CURRENCY_MISMATCH` | 409 | A verified callback's currency did not match the recorded payment |
+| `MEMBERSHIP_ALREADY_REFUNDED` | 409 | The payment is already `refunded` |
+| `MEMBERSHIP_REFUND_IN_PROGRESS` | 409 | A refund for the payment is already in flight |
+| `MEMBERSHIP_REFUND_DECLINED` | 502 | The gateway declined the refund |
+| `MEMBERSHIP_NOT_FOUND` | 404 | The payment id is unknown (503 if the ledger row cannot be read) |
+| `MEMBERSHIP_FORBIDDEN` | 403 | The authenticated caller does not hold the `admin` role |
+| `MEMBERSHIP_UNKNOWN` | 500 | Unhandled failure (fallback) |
+| `MEMBERSHIP_ALREADY_CONFIRMED` | — | Reserved; declared in the union but not currently raised |
+
 ## 7. Route Protection (non-API)
 
 The edge middleware (`middleware.ts`) gates page routes, not API routes:
 
-- matchers: `/search/:path*`, `/community/:path*`, `/sessions/:path*`, `/categories/:path*`, `/scholar-verify/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`, `/feedback/:path*`
+- matchers: `/search/:path*`, `/sessions/:path*`, `/studio/:path*`, `/admin/:path*`, `/library/:path*`, `/notifications/:path*`, `/profile/:path*`, `/settings/:path*`, `/feedback/:path*`
+- view-open surfaces: `/community/:path*`, `/categories/:path*`, and `/scholar-verify/:path*` are
+  **not** edge-gated, so an anonymous visitor can browse discussions and read the Scholar-access
+  request page. Their write actions stay gated at the API edge — `resolveCommunityActor` and
+  `resolveVerificationActor` each return `AUTH_UNAUTHORIZED` (401) without a session — so only
+  posting, commenting, voting, saving, and submitting an application require a sign-in.
 - behaviour: verify `okkhor_access` at the edge; on missing/invalid token redirect to
   `/auth?next=<original-path>`.
 
@@ -1538,11 +1614,12 @@ non-administrator (see [community-moderation-slice.md](community-moderation-slic
 again in the application layer with `CONTENT_FORBIDDEN` (403) (see
 [content-review-slice.md](content-review-slice.md)).
 
-`/community`, `/community/new`, and `/community/[id]` are covered by the `/community/:path*`
-matcher at the edge; the layout additionally resolves the session and renders the pages inside
-the protected workspace chrome (see [community-slice.md](community-slice.md)). The community
-endpoints (§4.19–§4.22) re-check the session defensively and return `AUTH_UNAUTHORIZED` (401)
-without one — there is no role requirement.
+`/community`, `/community/new`, and `/community/[id]` are **view-open**: an anonymous visitor can
+browse discussions, and the pages render their read views for a guest (the `ConsumerShell` header is
+stateful, so save/vote affordances appear only once a session resolves). The write actions re-check
+the session at the API edge — the community endpoints (§4.19–§4.22) return `AUTH_UNAUTHORIZED` (401)
+without one — so posting, commenting, voting, and saving require a sign-in; there is no role
+requirement (see [community-slice.md](community-slice.md)).
 
 `/search` is covered by the `/search/:path*` matcher at the edge; the layout additionally
 resolves the session and renders the pages inside the protected workspace chrome. The
@@ -1580,12 +1657,11 @@ The browse surfaces split on audience. `/topics` (the browse index) and `/tags/[
 read path, so the pages render for anonymous visitors too. Only the community-category
 section of `/topics` is members-only: a signed-in viewer sees the category counts, an
 anonymous visitor gets a sign-in prompt (`/auth?next=/topics`). `/categories/[category]`
-(community threads by category) is covered by the `/categories/:path*` matcher at the edge;
-the layout resolves the session and renders the page inside the protected workspace chrome,
-and every category read filters `moderation_state = 'visible'` in the repository so a hidden
-thread cannot leak through a count or list. There is **no new HTTP endpoint** for these
-surfaces — they reuse the existing content/community modules' reads at the composition root
-(see [topic-browse-slice.md](topic-browse-slice.md) §6–§7).
+(community threads by category) is **view-open** too: an anonymous visitor can browse the threads,
+and every category read filters `moderation_state = 'visible'` in the repository so a hidden thread
+cannot leak through a count or list. The write actions stay gated at the API edge. There is **no new
+HTTP endpoint** for these surfaces — they reuse the existing content/community modules' reads at the
+composition root (see [topic-browse-slice.md](topic-browse-slice.md) §6–§7).
 
 `/sessions` and `/sessions/[id]` are covered by the `/sessions/:path*` matcher at the edge; the
 layout additionally resolves the session and renders the pages inside the protected workspace chrome,

@@ -138,6 +138,7 @@ describe("session families & rotation", () => {
         id: `seed-${index}`,
         userId: member.user.id,
         familyId: `family-${index}`,
+        audience: "member",
         refreshTokenHash: "seed-hash",
         createdAt: "2026-01-01T00:00:00.000Z",
         lastSeenAt: `2026-01-0${index + 1}T00:00:00.000Z`,

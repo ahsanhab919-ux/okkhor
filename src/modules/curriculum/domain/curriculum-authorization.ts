@@ -1,12 +1,10 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const CURATION_ROLES: readonly UserRole[] = ["admin"];
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 /**
- * Only administrators may curate the syllabus: list units, create them, or advance their status
- * (`curriculum-slice.md` §7). Curation is a narrower power than membership, mirroring
- * `canModerate`/`canReview`.
+ * Only a holder of `curriculum-editor` may curate the syllabus: list units, create them, or advance
+ * their status (spec §6.1, `curriculum-slice.md` §7).
  */
-export function canCurate(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => CURATION_ROLES.includes(role));
+export function canCurate(claims: AccessClaims): boolean {
+  return hasScope(claims, "curriculum-editor");
 }

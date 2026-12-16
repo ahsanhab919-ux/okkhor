@@ -20,10 +20,32 @@ import {
   getMemoryVerificationRepository,
   resetVerificationStoreForTesting,
 } from "@/src/modules/verification/infrastructure/verification-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const applicant: VerificationActor = { id: "u-applicant", roles: ["learner"] };
-const admin: VerificationActor = { id: "u-admin", roles: ["admin"] };
-const scholar: VerificationActor = { id: "u-scholar", roles: ["scholar"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const applicant: VerificationActor = {
+  id: "u-applicant",
+  roles: ["learner"],
+  claims: memberClaims("u-applicant", ["learner"]),
+};
+const admin: VerificationActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["scholar-review"]),
+};
+const scholar: VerificationActor = {
+  id: "u-scholar",
+  roles: ["scholar"],
+  claims: memberClaims("u-scholar", ["scholar"]),
+};
 
 const COMPLETE_INPUT = {
   displayName: "Dr. Nadia Islam",
@@ -66,11 +88,11 @@ describe("verification domain rules", () => {
     expect(canReviewStatus("rejected")).toBe(false);
   });
 
-  it("grants review rights to admins only", () => {
-    expect(canReview(["admin"])).toBe(true);
-    expect(canReview(["scholar", "admin"])).toBe(true);
-    expect(canReview(["scholar"])).toBe(false);
-    expect(canReview(["learner"])).toBe(false);
+  it("grants review rights by scope, not by role", () => {
+    expect(canReview(staffClaims("u-admin", "admin", ["scholar-review"]))).toBe(true);
+    expect(canReview(staffClaims("u-owner", "owner", []))).toBe(true);
+    expect(canReview(staffClaims("u-other", "admin", ["content-review"]))).toBe(false);
+    expect(canReview(memberClaims("u-scholar", ["scholar"]))).toBe(false);
   });
 });
 
@@ -87,7 +109,13 @@ describe("verification service", () => {
     expect(application.degrees).toEqual([]);
     expect(application.submittedAt).toBeUndefined();
     expect(await getMyApplication(applicant)).toMatchObject({ id: application.id });
-    expect(await getMyApplication({ id: "someone-else", roles: ["learner"] })).toBeUndefined();
+    expect(
+      await getMyApplication({
+        id: "someone-else",
+        roles: ["learner"],
+        claims: memberClaims("someone-else", ["learner"]),
+      }),
+    ).toBeUndefined();
   });
 
   it("rejects a second application for the same user", async () => {
@@ -270,7 +298,7 @@ describe("verification review service", () => {
   });
 });
 
-async function registeredUser(roles: ("learner" | "scholar" | "admin" | "super_admin")[]) {
+async function registeredUser(roles: MemberRole[]) {
   const result = await provisionUser({
     email: "member-01712345678@example.com",
     phoneNumber: "01712345678",
@@ -292,11 +320,19 @@ describe("grantUserRole", () => {
     const user = await registeredUser(["learner"]);
 
     await expect(
-      grantUserRole({ id: "u-x", roles: ["scholar"] }, user.id, "scholar"),
+      grantUserRole(
+        { id: "u-x", roles: ["scholar"], claims: memberClaims("u-x", ["scholar"]) },
+        user.id,
+        "scholar",
+      ),
     ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
-    await expect(grantUserRole({ id: "u-x", roles: ["scholar"] }, user.id, "scholar")).rejects.toBeInstanceOf(
-      AuthError,
-    );
+    await expect(
+      grantUserRole(
+        { id: "u-x", roles: ["scholar"], claims: memberClaims("u-x", ["scholar"]) },
+        user.id,
+        "scholar",
+      ),
+    ).rejects.toBeInstanceOf(AuthError);
   });
 
   it("adds the role for an admin and is idempotent", async () => {
@@ -330,27 +366,6 @@ describe("grantUserRole", () => {
 
     expect(getAuthStore().adminAudit.filter((entry) => entry.event === "role_granted")).toHaveLength(0);
   });
-
-  it("forbids a staff admin from granting the administrator role", async () => {
-    const user = await registeredUser(["learner"]);
-
-    await expect(grantUserRole(admin, user.id, "admin")).rejects.toMatchObject({
-      code: "AUTH_FORBIDDEN",
-      status: 403,
-    });
-  });
-
-  it("lets a super admin grant admin, and grants admin alongside super_admin", async () => {
-    const user = await registeredUser(["learner"]);
-    const superAdmin: VerificationActor = { id: "u-root", roles: ["admin", "super_admin"] };
-
-    const grantedAdmin = await grantUserRole(superAdmin, user.id, "admin");
-    expect(grantedAdmin.roles).toContain("admin");
-
-    const grantedRoot = await grantUserRole(superAdmin, user.id, "super_admin");
-    expect(grantedRoot.roles).toContain("super_admin");
-    expect(grantedRoot.roles).toContain("admin");
-  });
 });
 
 describe("revokeUserRole", () => {
@@ -369,24 +384,13 @@ describe("revokeUserRole", () => {
     expect(revokes[0].metadata).toMatchObject({ targetUserId: user.id, role: "scholar" });
   });
 
-  it("forbids a staff admin from revoking the administrator role", async () => {
-    const user = await registeredUser(["learner", "admin"]);
+  it("rejects revoking the base learner role", async () => {
+    const user = await registeredUser(["learner", "scholar"]);
 
-    await expect(revokeUserRole(admin, user.id, "admin")).rejects.toMatchObject({
-      code: "AUTH_FORBIDDEN",
-      status: 403,
+    await expect(revokeUserRole(admin, user.id, "learner")).rejects.toMatchObject({
+      code: "AUTH_VALIDATION_FAILED",
+      status: 400,
     });
-  });
-
-  it("drops super_admin when a super admin revokes admin", async () => {
-    const user = await registeredUser(["learner", "admin", "super_admin"]);
-    const superAdmin: VerificationActor = { id: "u-root", roles: ["admin", "super_admin"] };
-
-    const revoked = await revokeUserRole(superAdmin, user.id, "admin");
-
-    expect(revoked.roles).not.toContain("admin");
-    expect(revoked.roles).not.toContain("super_admin");
-    expect(revoked.roles).toContain("learner");
   });
 });
 

@@ -207,7 +207,7 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
             {application ? labels.updateApplication : labels.step1}
           </p>
-          <h1 className="font-headline text-2xl font-extrabold text-on-surface">{labels.title}</h1>
+          <h2 className="font-headline text-2xl font-extrabold text-on-surface">{labels.title}</h2>
           <p className="text-sm text-on-surface-variant leading-relaxed">{labels.lead}</p>
         </div>
 

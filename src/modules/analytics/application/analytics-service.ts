@@ -4,11 +4,12 @@ import { ZodError } from "zod";
 import { AnalyticsError } from "@/src/modules/analytics/domain/analytics-errors";
 import { recordEventSchema } from "@/src/modules/analytics/domain/analytics-schemas";
 import type { RecordEventPayload } from "@/src/modules/analytics/domain/analytics-schemas";
-import type {
-  AnalyticsEvent,
-  AnalyticsEventCount,
-  AnalyticsWindow,
-  RecordEventInput,
+import {
+  isServerOwnedAnalyticsEvent,
+  type AnalyticsEvent,
+  type AnalyticsEventCount,
+  type AnalyticsWindow,
+  type RecordEventInput,
 } from "@/src/modules/analytics/domain/analytics-types";
 import { qoeSummaryPropertiesSchema } from "@/src/modules/analytics/domain/qoe-schemas";
 import type { QoeLane, QoeSessionRecord } from "@/src/modules/analytics/domain/qoe-types";
@@ -30,6 +31,25 @@ function parseAnalyticsSchema<T>(schema: { parse: (value: unknown) => T }, value
 
 export function parseRecordEventInput(input: unknown) {
   return parseAnalyticsSchema(recordEventSchema, input);
+}
+
+/**
+ * Rejects a client submission of a server-owned event (`M12`) — the commerce-funnel tail the browser
+ * must never author, so a forged `checkout_success` cannot inflate the admin conversion metrics. The
+ * name is only judged once it is a string; a non-string name is left to `recordEventSchema` to
+ * reject as a 400, so this never pre-empts ordinary schema validation.
+ */
+export function assertClientSubmittableEvent(input: unknown): void {
+  const name =
+    typeof input === "object" && input !== null ? (input as { name?: unknown }).name : undefined;
+
+  if (typeof name === "string" && isServerOwnedAnalyticsEvent(name)) {
+    throw new AnalyticsError(
+      "This event is recorded by the server and cannot be submitted by a client.",
+      "ANALYTICS_EVENT_FORBIDDEN",
+      403,
+    );
+  }
 }
 
 /** Options the route passes for a `qoe_summary`: the lane the episode's provider implies (§6.2). */

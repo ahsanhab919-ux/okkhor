@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 import React from "react";
 
-import { listVideoProductions } from "@/src/modules/video/application/video-service";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import {
+  countVideoProductionsByStatus,
+  listVideoProductions,
+} from "@/src/modules/video/application/video-service";
 import { VideoStudioConsole } from "@/src/modules/video/ui/video-studio-console";
 
 import { getSettingsViewer } from "../../../settings-session";
@@ -16,40 +21,41 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsoleVideoPage() {
   const viewer = await getSettingsViewer();
 
-  if (!viewer || !viewer.user.roles.includes("admin")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth?next=%2Fadmin-console");
   }
 
-  const productions = await listVideoProductions({ id: viewer.user.id, roles: viewer.user.roles });
-  const inProduction = productions.filter(
-    (production) => production.status === "in_production",
-  ).length;
-  const published = productions.filter((production) => production.status === "published").length;
+  if (!hasScope(viewer.claims, "media-manager")) {
+    redirect("/admin-console");
+  }
+
+  const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
+  const [productions, statusCounts] = await Promise.all([
+    listVideoProductions(actor),
+    countVideoProductionsByStatus(actor),
+  ]);
+  const statusMap = new Map(statusCounts.map((row) => [row.status, row.count]));
+  const inProduction = statusMap.get("in_production") ?? 0;
+  const published = statusMap.get("published") ?? 0;
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Administration
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Video Studio
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Compose a video production and track it from queued through in production to published.
-            Every figure is counted from the production record.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 self-start md:self-auto">
-          <span className="px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-semibold text-on-surface">
-            {inProduction} in production
-          </span>
-          <span className="px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-semibold text-on-surface-variant">
-            {published} published
-          </span>
-        </div>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Administration"
+        title="Video Studio"
+        lead="Compose a video production and track it from queued through in production to published. Every figure is counted from the production record."
+        actions={
+          <>
+            <span className="px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-semibold text-on-surface">
+              {inProduction} in production
+            </span>
+            <span className="px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-semibold text-on-surface-variant">
+              {published} published
+            </span>
+          </>
+        }
+      />
 
       <VideoStudioConsole productions={productions} />
     </>

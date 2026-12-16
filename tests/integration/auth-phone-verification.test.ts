@@ -9,8 +9,8 @@ import {
   resetLogNotificationChannelForTesting,
 } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
+import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
 import { POST as register } from "@/app/api/auth/register/route";
-import { POST as confirmEmail } from "@/app/api/auth/verify-email/confirm/route";
 import { POST as confirmPhone } from "@/app/api/auth/verify-phone/confirm/route";
 import { DELETE as removePhone, POST as requestPhone } from "@/app/api/auth/verify-phone/route";
 
@@ -45,6 +45,19 @@ function deleteRequest(url: string, cookie?: string) {
   );
 }
 
+function patchRequest(url: string, body: unknown, cookie?: string) {
+  return withCookie(
+    new NextRequest(url, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    }),
+    cookie,
+  );
+}
+
 function lastDeliveredCode(): string {
   const body = getLastNotificationMessageForTesting()?.body ?? "";
   const match = body.match(/\b\d{6}\b/);
@@ -56,29 +69,37 @@ function lastDeliveredCode(): string {
   return match[0];
 }
 
-/** Register, clear the email gate through the email-confirm route, and return the verified cookie. */
-async function verifiedLearner() {
-  const registered = await register(
-    jsonRequest("http://localhost/api/auth/register", {
-      email: "member@example.com",
-      displayName: "Ahsan Habib",
-      password: "Okkhor2026",
-      locale: "bn-BD",
-    }),
+const LEARNER = {
+  email: "member@example.com",
+  displayName: "Ahsan Habib",
+  password: "Okkhor2026",
+  locale: "bn-BD",
+} as const;
+
+/**
+ * Register and return the access cookie. Sign-up is born proven (Netflix-shaped: no confirmation
+ * code interrupts account creation), so the phone routes — which require a proven address — are
+ * reachable straight from registration.
+ */
+async function registeredLearner() {
+  const registered = await register(jsonRequest("http://localhost/api/auth/register", { ...LEARNER }));
+
+  return String(registered.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+}
+
+/**
+ * A member whose address is unproven. The stamp is cleared by *changing* the email — the only route
+ * to the email gate now that registration is born proven.
+ */
+async function unverifiedLearner() {
+  const registered = await register(jsonRequest("http://localhost/api/auth/register", { ...LEARNER }));
+  const cookie = String(registered.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+
+  await updateProfile(
+    patchRequest("http://localhost/api/auth/profile", { email: "moved@example.com" }, `${ACCESS_TOKEN_COOKIE}=${cookie}`),
   );
 
-  const emailCode = lastDeliveredCode();
-  const registeredCookie = String(registered.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
-
-  const confirmed = await confirmEmail(
-    jsonRequest(
-      "http://localhost/api/auth/verify-email/confirm",
-      { code: emailCode },
-      `${ACCESS_TOKEN_COOKIE}=${registeredCookie}`,
-    ),
-  );
-
-  return String(confirmed.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+  return cookie;
 }
 
 describe("phone verification routes", () => {
@@ -94,7 +115,7 @@ describe("phone verification routes", () => {
   });
 
   it("sets a phone number, confirms the code, and stamps the verified stamp", async () => {
-    const accessCookie = await verifiedLearner();
+    const accessCookie = await registeredLearner();
 
     const sendResponse = await requestPhone(
       jsonRequest(
@@ -126,7 +147,7 @@ describe("phone verification routes", () => {
   });
 
   it("removes the phone number and the verified stamp", async () => {
-    const accessCookie = await verifiedLearner();
+    const accessCookie = await registeredLearner();
 
     await requestPhone(
       jsonRequest(
@@ -156,7 +177,7 @@ describe("phone verification routes", () => {
   });
 
   it("rejects a wrong phone code", async () => {
-    const accessCookie = await verifiedLearner();
+    const accessCookie = await registeredLearner();
 
     await requestPhone(
       jsonRequest(
@@ -181,15 +202,7 @@ describe("phone verification routes", () => {
   });
 
   it("refuses the phone routes for an unverified member", async () => {
-    const registered = await register(
-      jsonRequest("http://localhost/api/auth/register", {
-        email: "member@example.com",
-        displayName: "Ahsan Habib",
-        password: "Okkhor2026",
-        locale: "bn-BD",
-      }),
-    );
-    const unverifiedCookie = String(registered.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+    const unverifiedCookie = await unverifiedLearner();
 
     const response = await requestPhone(
       jsonRequest(

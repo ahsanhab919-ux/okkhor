@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { HeroFrame } from "../primitives";
+
 const DEFAULT_CATEGORY = "General";
 
 /** The create-thread form copy, resolved server-side and passed as plain strings (`ADR-002`). */
@@ -32,10 +34,16 @@ export type CommunityComposerFormLabels = {
 export function CommunityComposerScreen({
   backLabel,
   suggestedCategories,
+  heroEyebrow,
+  heroTitle,
+  heroLead,
   labels,
 }: {
   backLabel: string;
   suggestedCategories: string[];
+  heroEyebrow: string;
+  heroTitle: string;
+  heroLead: string;
   labels: CommunityComposerFormLabels;
 }) {
   const router = useRouter();
@@ -90,9 +98,10 @@ export function CommunityComposerScreen({
 
   return (
     <div className="max-w-3xl mx-auto">
+      <HeroFrame eyebrow={heroEyebrow} title={heroTitle} lead={heroLead} />
       <Link
         href="/community"
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline mb-4"
+        className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline my-4"
       >
         <span className="material-symbols-outlined text-base">arrow_back</span>
         {backLabel}
@@ -176,7 +185,7 @@ export function CommunityComposerScreen({
             {labels.cancel}
           </Link>
           <button
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 disabled:opacity-60"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-60"
             disabled={submitting}
             type="submit"
           >

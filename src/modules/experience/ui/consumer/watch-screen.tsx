@@ -22,6 +22,7 @@ import {
 import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
 import { resolvePlaybackSource } from "./playback-source";
+import { HeroFrame } from "./primitives";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
@@ -143,6 +144,16 @@ export function toArchiveEpisodes(
 }
 
 /**
+ * The catalogue hero copy, resolved to plain strings by the route (`ADR-002`). `title` also heads
+ * the filtered views, where the active filter or query is appended verbatim.
+ */
+export type WatchCatalogueLabels = {
+  eyebrow: string;
+  title: string;
+  lead: string;
+};
+
+/**
  * The Watch catalog: sticky archive index sidebar with a mobile drawer, scoped search,
  * length/offline/unwatched facets, removable active chips, an auto-rotating featured billboard with
  * a muted preview, Continue Watching / Free to Watch / New Releases rails, a discipline spotlight,
@@ -160,6 +171,7 @@ export function toArchiveEpisodes(
  */
 export function WatchScreen({
   items,
+  labels,
   initialSavedIds,
   isAuthenticated,
   initialQuery = "",
@@ -173,6 +185,7 @@ export function WatchScreen({
   disciplineFacets = [],
 }: {
   items: ArchiveCardItem[];
+  labels: WatchCatalogueLabels;
   initialSavedIds: string[];
   isAuthenticated: boolean;
   /** The active server-side search query (`?q`). */
@@ -446,12 +459,16 @@ export function WatchScreen({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [previewContext]);
 
-  const openEpisode = (episodeId: string) => {
+  const rememberArchiveScroll = () => {
     try {
       window.sessionStorage.setItem(ARCHIVE_SCROLL_KEY, String(window.scrollY));
     } catch {
       // Ignore storage errors.
     }
+  };
+
+  const openEpisode = (episodeId: string) => {
+    rememberArchiveScroll();
     router.push(`/archive/${episodeId}`);
   };
 
@@ -922,7 +939,11 @@ export function WatchScreen({
   const pageTitle =
     initialDiscipline ||
     initialTag ||
-    (hasQuery ? `Search: ${initialQuery.trim()}` : selectedFilter !== "All" ? selectedFilter : "Watch");
+    (hasQuery
+      ? `Search: ${initialQuery.trim()}`
+      : selectedFilter !== "All"
+        ? selectedFilter
+        : labels.title);
 
   // The heading of the focused results grid, derived from the server-side facets in the URL.
   const resultsHeading = initialDiscipline
@@ -935,17 +956,7 @@ export function WatchScreen({
           ? selectedFilter
           : "Filtered Monographs";
 
-  const pageHeader = (
-    <header className="space-y-2">
-      <h1 className="font-headline text-2xl sm:text-4xl font-extrabold tracking-tight text-on-surface">
-        {pageTitle}
-      </h1>
-      <p className="text-sm text-on-surface-variant max-w-2xl">
-        Research-paper-backed video explainers, with bilingual Bangla notes and the original study
-        linked on every page. Free to watch without signing in.
-      </p>
-    </header>
-  );
+  const pageHeader = <HeroFrame eyebrow={labels.eyebrow} title={pageTitle} lead={labels.lead} />;
 
   if (episodes.length === 0) {
     // A filtered search that found nothing is a different story from an empty catalogue.
@@ -1291,9 +1302,7 @@ export function WatchScreen({
                           searchQuery={initialQuery}
                           showSummary={hasQuery}
                           isResumeCard={isResume}
-                          onCardClick={() =>
-                            isResume ? openEpisode(ep.id) : openEpisode(ep.id)
-                          }
+                          onCardClick={rememberArchiveScroll}
                           onPlayClick={() => openEpisode(ep.id)}
                           onPreviewClick={() =>
                             openPreview(
@@ -1432,17 +1441,23 @@ export function WatchScreen({
                             </button>
 
                             {heroBillboards.map((item, idx) => (
+                              // The button box is the 24px target (WCAG 2.2 SC 2.5.8); only the
+                              // inner span is the visible hairline dot.
                               <button
                                 key={item.id}
                                 type="button"
                                 onClick={() => setHeroIndex(idx)}
                                 aria-label={`Spotlight ${item.title}`}
-                                className={`h-1.5 rounded-full transition-all ${
-                                  idx === heroIndex % heroBillboards.length
-                                    ? "w-7 bg-primary"
-                                    : "w-2 bg-outline-variant hover:bg-outline"
-                                }`}
-                              />
+                                className="group h-6 min-w-6 flex items-center justify-center"
+                              >
+                                <span
+                                  className={`h-1.5 rounded-full transition-all ${
+                                    idx === heroIndex % heroBillboards.length
+                                      ? "w-7 bg-primary"
+                                      : "w-2 bg-outline-variant group-hover:bg-outline"
+                                  }`}
+                                />
+                              </button>
                             ))}
 
                             <button
@@ -1525,7 +1540,7 @@ export function WatchScreen({
                       isSaved
                       isQueued={queueIds.includes(ep.id)}
                       isOfflineCached={offlineIds.includes(ep.id)}
-                      onCardClick={() => openEpisode(ep.id)}
+                      onCardClick={rememberArchiveScroll}
                       onPlayClick={() => openEpisode(ep.id)}
                       onPreviewClick={() => openPreview(ep, episodes, "My List")}
                       onToggleSave={() => void toggleSaveEpisode(ep)}
@@ -1562,7 +1577,7 @@ export function WatchScreen({
                         isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
                         isResumeCard
-                        onCardClick={() => openEpisode(ep.id)}
+                        onCardClick={rememberArchiveScroll}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() =>
                           openPreview(ep, resumeWatchingEpisodes, "Continue Watching")
@@ -1603,7 +1618,7 @@ export function WatchScreen({
                     isSaved={savedIds.has(ep.id)}
                     isQueued={queueIds.includes(ep.id)}
                     isOfflineCached={offlineIds.includes(ep.id)}
-                    onCardClick={() => openEpisode(ep.id)}
+                    onCardClick={rememberArchiveScroll}
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, sampleEpisodes, "Free to Watch")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
@@ -1637,7 +1652,7 @@ export function WatchScreen({
                     isSaved={savedIds.has(ep.id)}
                     isQueued={queueIds.includes(ep.id)}
                     isOfflineCached={offlineIds.includes(ep.id)}
-                    onCardClick={() => openEpisode(ep.id)}
+                    onCardClick={rememberArchiveScroll}
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, latestEpisodes, "New Releases")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
@@ -1744,7 +1759,7 @@ export function WatchScreen({
                             isSaved={savedIds.has(spotlightCompanion.id)}
                             isQueued={queueIds.includes(spotlightCompanion.id)}
                             isOfflineCached={offlineIds.includes(spotlightCompanion.id)}
-                            onCardClick={() => openEpisode(spotlightCompanion.id)}
+                            onCardClick={rememberArchiveScroll}
                             onPlayClick={() => openEpisode(spotlightCompanion.id)}
                             onPreviewClick={() =>
                               openPreview(
@@ -1805,7 +1820,7 @@ export function WatchScreen({
                         isSaved={savedIds.has(ep.id)}
                         isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
-                        onCardClick={() => openEpisode(ep.id)}
+                        onCardClick={rememberArchiveScroll}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() => openPreview(ep, section.episodes, section.discipline)}
                         onToggleSave={() => void toggleSaveEpisode(ep)}

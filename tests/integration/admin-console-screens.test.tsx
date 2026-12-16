@@ -14,8 +14,15 @@ import AdminConsoleSettingsPage from "@/app/(staff)/admin-console/settings/page"
 import AdminConsoleTasksPage from "@/app/(staff)/admin-console/tasks/page";
 import AdminConsoleUploadPage from "@/app/(staff)/admin-console/upload/page";
 import AdminConsoleUsersPage from "@/app/(staff)/admin-console/users/page";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
+import type { AccessClaims, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { createAdminTask } from "@/src/modules/tasks/application/task-service";
 import { resetTaskStoreForTesting } from "@/src/modules/tasks/infrastructure/task-store";
@@ -40,16 +47,78 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+/** The union of every area scope the Admin Console screens guard on (Task 15, spec §6.1). */
+const ALL_CONSOLE_SCOPES: StaffScope[] = [
+  "scholar-review",
+  "content-review",
+  "moderation",
+  "media-manager",
+  "finance",
+  "task-manager",
+  "community-manager",
+  "curriculum-editor",
+  "membership-admin",
+  "communications",
+  "analytics-viewer",
+  "settings-admin",
+  "audit-viewer",
+];
+
+/**
+ * A staff principal holding `scopes`. `provisionUser` mints the token before any grant row exists,
+ * so the session is re-minted through `refreshUserSession` for the claims to carry the scopes the
+ * console screens now read (spec §6.1, §8). `tier` defaults to a scoped `admin`; the staff-management
+ * screens (`/users`, `/permissions`) additionally require the `owner` tier (spec §6.4).
+ */
+async function staffWithScopes(
+  scopes: StaffScope[],
+  phoneNumber: string,
+  tier: StaffTier = "admin",
+): Promise<{ id: string; accessToken: string; claims: AccessClaims }> {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Chief Governance Admin",
+    password: "Password1",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: tier,
+  });
+
+  const repository = getStaffScopeRepository();
+  for (const scope of scopes) {
+    await repository.grantScope({ userId: grant.user.id, scope, grantedBy: grant.user.id });
+  }
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  const claims: AccessClaims = {
+    sub: grant.user.id,
+    sessionId: "s-" + grant.user.id,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: tier,
+    scopes,
+    type: "access",
+  };
+
+  return { id: grant.user.id, accessToken: refreshed.tokens.accessToken, claims };
+}
+
 describe("Unified Admin Console (/admin-console/*)", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
     resetSettingsStoreForTesting();
     resetTaskStoreForTesting();
     state.accessToken = undefined;
     state.pathname = "/admin-console";
   });
 
-  it("redirects anonymous visitors and blocks non-admin users", async () => {
+  it("redirects anonymous visitors, and sends a member to /home (Task 12's staff gate)", async () => {
     await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow(
       "NEXT_REDIRECT:/auth?next=%2Fadmin-console",
     );
@@ -64,22 +133,19 @@ describe("Unified Admin Console (/admin-console/*)", () => {
     });
     state.accessToken = scholar.tokens.accessToken;
 
-    await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow("NEXT_REDIRECT:/auth");
+    await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow(
+      "NEXT_REDIRECT:/home",
+    );
   });
 
   it("renders all 11 Admin Console screens for an authenticated administrator", async () => {
-    const admin = await provisionUser({
-      email: "member-01718880002@example.com",
-      phoneNumber: "01718880002",
-      displayName: "Chief Governance Admin",
-      password: "Password1",
-      locale: "bn-BD",
-      roles: ["admin"],
-    });
-    state.accessToken = admin.tokens.accessToken;
+    // The users and permissions screens are the owner-only staff-management surfaces (spec §6.4), so
+    // the principal that walks all 11 areas is the owner.
+    const admin = await staffWithScopes(ALL_CONSOLE_SCOPES, "01718880002", "owner");
+    state.accessToken = admin.accessToken;
 
     await createAdminTask(
-      { id: admin.user.id, roles: admin.user.roles },
+      { id: admin.id, roles: [], claims: admin.claims },
       { title: "Prepare Ramadan load profile", priority: "urgent" },
     );
 
@@ -101,10 +167,31 @@ describe("Unified Admin Console (/admin-console/*)", () => {
       state.pathname = entry.path;
       const view = await renderServer(AdminConsoleLayout({ children: entry.node }));
       expect(screen.getByRole("heading", { name: entry.heading })).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(
+        screen.getByRole("heading", { level: 1 }).closest("section")?.className,
+      ).toContain("border-b");
       if (entry.path === "/admin-console/tasks") {
         expect(screen.getByText("Prepare Ramadan load profile")).toBeInTheDocument();
       }
       view.unmount();
     }
+  });
+
+  it("admits a zero-scope staff member to the console root, and redirects them away from a scoped area", async () => {
+    const staff = await staffWithScopes([], "01718880003");
+    state.accessToken = staff.accessToken;
+
+    // Spec §8: an admin with zero scopes lands on an empty console — not an error.
+    state.pathname = "/admin-console";
+    const overview = await renderServer(AdminConsoleLayout({ children: <AdminConsoleOverviewPage /> }));
+    expect(screen.getByRole("heading", { name: "Admin Overview" })).toBeInTheDocument();
+    overview.unmount();
+
+    // Every other console page is one area, so a missing scope sends them back to the root.
+    state.pathname = "/admin-console/settings";
+    await expect(
+      renderServer(AdminConsoleLayout({ children: <AdminConsoleSettingsPage /> })),
+    ).rejects.toThrow("NEXT_REDIRECT:/admin-console");
   });
 });

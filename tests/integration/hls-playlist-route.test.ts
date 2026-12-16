@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { NextRequest } from "next/server";
 import { afterEach, vi } from "vitest";
 
@@ -9,6 +11,7 @@ import { resetEpisodeStoreForTesting } from "@/src/modules/episodes/infrastructu
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { MEDIA_VIEWER_COOKIE } from "@/src/modules/media/application/media-viewer-binding";
 import { getMemoryObjectStore } from "@/src/modules/media/infrastructure/memory-object-store";
 import { getObjectStore, resetObjectStoreForTesting } from "@/src/modules/media/infrastructure/object-store";
 import { getMembershipRepository } from "@/src/modules/membership/infrastructure/membership-repository";
@@ -341,5 +344,163 @@ describe("HLS master and variant playlist routes", () => {
 
     expect(response.status).toBe(200);
     expect(body).toContain("/api/media/hls/ep-member-hd/1080p/index.m3u8");
+  });
+
+  it("blocks a direct 1080p variant request for a free episode even though the object exists", async () => {
+    const episode = hlsEpisode("ep-free-hd2", "free");
+    await getEpisodeRepository().saveEpisode(episode);
+
+    const prefix = (episode.videoReference as string).replace(/\/master\.m3u8$/, "");
+    await getMemoryObjectStore().putObject(
+      `${prefix}/master.m3u8`,
+      new TextEncoder().encode(MASTER_WITH_1080),
+      "application/vnd.apple.mpegurl",
+    );
+    // The 1080p object genuinely exists in storage; the server-side cap must refuse it regardless.
+    await getMemoryObjectStore().putObject(
+      `${prefix}/1080p/index.m3u8`,
+      new TextEncoder().encode(VARIANT),
+      "application/vnd.apple.mpegurl",
+    );
+    await getMemoryObjectStore().putObject(
+      `${prefix}/360p/index.m3u8`,
+      new TextEncoder().encode(VARIANT),
+      "application/vnd.apple.mpegurl",
+    );
+
+    const blocked = await variantPlaylist(request(), variantContext("ep-free-hd2", "1080p"));
+    const allowed = await variantPlaylist(request(), variantContext("ep-free-hd2", "360p"));
+
+    expect(blocked.status).toBe(404);
+    expect(allowed.status).toBe(200);
+  });
+
+  it("caps a mobile-tier member's members-only ladder and blocks a direct 1080p request", async () => {
+    const episode = hlsEpisode("ep-mobile-hd", "members_only");
+    await getEpisodeRepository().saveEpisode(episode);
+
+    const prefix = (episode.videoReference as string).replace(/\/master\.m3u8$/, "");
+    await getMemoryObjectStore().putObject(
+      `${prefix}/master.m3u8`,
+      new TextEncoder().encode(MASTER_WITH_1080),
+      "application/vnd.apple.mpegurl",
+    );
+    await getMemoryObjectStore().putObject(
+      `${prefix}/1080p/index.m3u8`,
+      new TextEncoder().encode(VARIANT),
+      "application/vnd.apple.mpegurl",
+    );
+
+    const session = await provisionUser({
+      email: "member-01710000063@example.com",
+      phoneNumber: "01710000063",
+      displayName: "Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    await getMembershipRepository().upsertMembership({
+      userId: session.user.id,
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      tier: "mobile",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await openStream({ id: session.user.id, roles: ["learner"] }, { episodeId: "ep-mobile-hd" });
+
+    const masterRes = await masterPlaylist(request(session.tokens.accessToken), context("ep-mobile-hd"));
+    const masterBody = await masterRes.text();
+    const blocked = await variantPlaylist(
+      request(session.tokens.accessToken),
+      variantContext("ep-mobile-hd", "1080p"),
+    );
+
+    expect(masterRes.status).toBe(200);
+    expect(masterBody).toContain("/api/media/hls/ep-mobile-hd/360p/index.m3u8");
+    // The mobile plan caps at 720p, so the 1080p rung is neither advertised nor directly servable.
+    expect(masterBody).not.toContain("1080p");
+    expect(blocked.status).toBe(404);
+  });
+
+  it("binds a members-only delivery token to the viewer and issues a scoped viewer cookie (`M8`)", async () => {
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io");
+    vi.stubEnv("MEDIA_CDN_TOKEN_SECRET", "test-secret");
+    vi.stubEnv("MEDIA_VIEWER_COOKIE_DOMAIN", ".okkhor.io");
+
+    const episode = hlsEpisode("ep-m8", "members_only");
+    await getEpisodeRepository().saveEpisode(episode);
+    await storeLadder(episode);
+
+    const session = await provisionUser({
+      email: "member-01710000071@example.com",
+      phoneNumber: "01710000071",
+      displayName: "Member",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    await getMembershipRepository().upsertMembership({
+      userId: session.user.id,
+      accessStartsAt: "2026-01-01T00:00:00.000Z",
+      accessEndsAt: "2999-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await openStream({ id: session.user.id, roles: ["learner"] }, { episodeId: "ep-m8" });
+
+    const response = await variantPlaylist(
+      request(session.tokens.accessToken),
+      variantContext("ep-m8", "0"),
+    );
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+
+    // The delivery token is signed with the viewer the cookie carries (no device cookie → blank id).
+    const viewer = `${session.user.id}:`;
+    const key = "media/batch-1/asset-ep-m8/hls/0/segment_000.ts";
+    const line = body.split("\n").find((entry) => entry.includes("segment_000.ts"));
+    expect(line).toBeDefined();
+    const url = new URL(line as string);
+    const expires = url.searchParams.get("expires");
+    const bound = createHmac("sha256", "test-secret")
+      .update(`${key}\n${expires}\n${viewer}`)
+      .digest("base64url");
+    const unbound = createHmac("sha256", "test-secret")
+      .update(`${key}\n${expires}\n`)
+      .digest("base64url");
+
+    expect(url.searchParams.get("signature")).toBe(bound);
+    expect(url.searchParams.get("signature")).not.toBe(unbound);
+
+    // The signed viewer cookie is set, domain-scoped, and closed to scripts.
+    const setCookie = (response.headers.get("set-cookie") ?? "").toLowerCase();
+    expect(setCookie).toContain(`${MEDIA_VIEWER_COOKIE.toLowerCase()}=`);
+    expect(setCookie).toContain("domain=.okkhor.io");
+    expect(setCookie).toContain("httponly");
+    expect(setCookie).toContain("samesite=none");
+  });
+
+  it("delivers a free sample unbound and issues no viewer cookie (`M8`)", async () => {
+    vi.stubEnv("MEDIA_CDN_BASE_URL", "https://media.okkhor.io");
+    vi.stubEnv("MEDIA_CDN_TOKEN_SECRET", "test-secret");
+
+    const episode = hlsEpisode("ep-m8-free", "free");
+    await getEpisodeRepository().saveEpisode(episode);
+    await storeLadder(episode);
+
+    const response = await variantPlaylist(request(), variantContext("ep-m8-free", "0"));
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+
+    const line = body.split("\n").find((entry) => entry.includes("segment_000.ts"));
+    const url = new URL(line as string);
+    const expires = url.searchParams.get("expires");
+    const unbound = createHmac("sha256", "test-secret")
+      .update(`media/batch-1/asset-ep-m8-free/hls/0/segment_000.ts\n${expires}\n`)
+      .digest("base64url");
+
+    expect(url.searchParams.get("signature")).toBe(unbound);
+    expect(response.headers.get("set-cookie")).toBeNull();
   });
 });

@@ -1,14 +1,34 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
+import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
+import type { ConsumerShellLabels } from "@/src/modules/experience/ui/consumer/consumer-shell";
+import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
+import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
   AccountDeviceLabels,
   AccountHistoryLabels,
+  AccountMembershipHistoryRow,
+  AccountMembershipLabels,
+  AccountMembershipView,
   AccountMenuLabels,
   AccountNavLabels,
   AccountPlanLabels,
+  AccountWelcomeLabels,
+  AccountWelcomeView,
   TierCardView,
 } from "@/src/modules/experience/ui/consumer/account/account-labels";
-import { MEMBERSHIP_TIERS, type MembershipTier } from "@/src/modules/membership/domain/membership-tiers";
-import { MEMBERSHIP_PLANS, type MembershipPlan } from "@/src/modules/membership/domain/membership-plans";
+import {
+  MEMBERSHIP_TIERS,
+  resolveTierPolicy,
+  type MembershipTier,
+  type MembershipTierPolicy,
+} from "@/src/modules/membership/domain/membership-tiers";
+import {
+  MEMBERSHIP_PLANS,
+  resolvePlanByCode,
+  type MembershipPlan,
+} from "@/src/modules/membership/domain/membership-plans";
+import type { MembershipPayment, MembershipState } from "@/src/modules/membership/domain/membership-types";
+import type { SignupPlanOption } from "@/src/modules/identity/ui/credential-auth-panel";
 
 import {
   ARCHIVE_CARDS,
@@ -105,6 +125,173 @@ export function localizeTrustHighlights(locale: Locale): string[] {
   return TRUST_HIGHLIGHT_KEYS.map((key) => t(locale, key));
 }
 
+/**
+ * The public landing copy for a locale. Called by the root entry page at the composition root. The
+ * three templated values (`featuredMeta`, `episodeLabel`, `cardMeta`) are passed verbatim — the
+ * island interpolates them, since the values are per-item.
+ */
+export function buildLandingLabels(locale: Locale): LandingLabels {
+  return {
+    badge: t(locale, "marketing.landing.badge"),
+    heroTitleLead: t(locale, "marketing.landing.heroTitleLead"),
+    heroTitleAccent: t(locale, "marketing.landing.heroTitleAccent"),
+    heroPriceAnchor: t(locale, "marketing.landing.heroPriceAnchor"),
+    heroPrompt: t(locale, "marketing.landing.heroPrompt"),
+    heroEmailPlaceholder: t(locale, "marketing.landing.heroEmailPlaceholder"),
+    heroGetStarted: t(locale, "marketing.landing.heroGetStarted"),
+    exploreLibrary: t(locale, "marketing.landing.exploreLibrary"),
+    learnerDashboard: t(locale, "marketing.landing.learnerDashboard"),
+    scholarOs: t(locale, "marketing.landing.scholarOs"),
+    statEpisodes: t(locale, "marketing.landing.statEpisodes"),
+    statScholars: t(locale, "marketing.landing.statScholars"),
+    statBilingualPair: t(locale, "marketing.landing.statBilingualPair"),
+    statBilingual: t(locale, "marketing.landing.statBilingual"),
+    playPreviewAria: t(locale, "marketing.landing.playPreviewAria"),
+    featuredMonograph: t(locale, "marketing.landing.featuredMonograph"),
+    featuredFallbackTitle: t(locale, "marketing.landing.featuredFallbackTitle"),
+    featuredMeta: t(locale, "marketing.landing.featuredMeta"),
+    trendingTitle: t(locale, "marketing.landing.trendingTitle"),
+    ctaBandTitle: t(locale, "marketing.landing.ctaBandTitle"),
+    featuredEpisodes: t(locale, "marketing.landing.featuredEpisodes"),
+    browseFullArchive: t(locale, "marketing.landing.browseFullArchive"),
+    emptyTitle: t(locale, "marketing.landing.emptyTitle"),
+    emptyLead: t(locale, "marketing.landing.emptyLead"),
+    episodeLabel: t(locale, "marketing.landing.episodeLabel"),
+    cardMeta: t(locale, "marketing.landing.cardMeta"),
+    tagFallback: t(locale, "marketing.landing.tagFallback"),
+    badgeFree: t(locale, "content.title.badgeFree"),
+    badgeMembers: t(locale, "content.title.badgeMembers"),
+    ecosystemEyebrow: t(locale, "marketing.landing.ecosystemEyebrow"),
+    ecosystemTitle: t(locale, "marketing.landing.ecosystemTitle"),
+    ecosystemLead: t(locale, "marketing.landing.ecosystemLead"),
+    pullQuoteAttribution: t(locale, "marketing.landing.pullQuoteAttribution"),
+    meetScholars: t(locale, "marketing.landing.meetScholars"),
+    joinScholar: t(locale, "marketing.landing.joinScholar"),
+    applyToTeach: t(locale, "marketing.landing.applyToTeach"),
+    partnershipsTitle: t(locale, "marketing.landing.partnershipsTitle"),
+    partnershipsLead: t(locale, "marketing.landing.partnershipsLead"),
+    talkToStrategist: t(locale, "marketing.landing.talkToStrategist"),
+    browseCatalog: t(locale, "marketing.landing.browseCatalog"),
+    reasonsTitle: t(locale, "marketing.landing.reasonsTitle"),
+    reason1Title: t(locale, "marketing.landing.reason1Title"),
+    reason1Body: t(locale, "marketing.landing.reason1Body"),
+    reason2Title: t(locale, "marketing.landing.reason2Title"),
+    reason2Body: t(locale, "marketing.landing.reason2Body"),
+    reason3Title: t(locale, "marketing.landing.reason3Title"),
+    reason3Body: t(locale, "marketing.landing.reason3Body"),
+    reason4Title: t(locale, "marketing.landing.reason4Title"),
+    reason4Body: t(locale, "marketing.landing.reason4Body"),
+    faqTitle: t(locale, "marketing.landing.faqTitle"),
+    faq1Question: t(locale, "marketing.landing.faq1Question"),
+    faq1Answer: t(locale, "marketing.landing.faq1Answer"),
+    faq2Question: t(locale, "marketing.landing.faq2Question"),
+    faq2Answer: t(locale, "marketing.landing.faq2Answer"),
+    faq3Question: t(locale, "marketing.landing.faq3Question"),
+    faq3Answer: t(locale, "marketing.landing.faq3Answer"),
+    faq4Question: t(locale, "marketing.landing.faq4Question"),
+    faq4Answer: t(locale, "marketing.landing.faq4Answer"),
+    footerTagline: t(locale, "marketing.landing.footerTagline"),
+    footerWatch: t(locale, "marketing.landing.footerWatch"),
+    footerScholars: t(locale, "marketing.landing.footerScholars"),
+    footerCommunity: t(locale, "marketing.landing.footerCommunity"),
+    footerAppearance: t(locale, "marketing.landing.footerAppearance"),
+    institutionalDesk: t(locale, "marketing.landing.institutionalDesk"),
+    closeDeskAria: t(locale, "marketing.landing.closeDeskAria"),
+    deskLead: t(locale, "marketing.landing.deskLead"),
+    deskPlaceholder: t(locale, "marketing.landing.deskPlaceholder"),
+    requestBriefing: t(locale, "marketing.landing.requestBriefing"),
+    sending: t(locale, "marketing.landing.sending"),
+    briefingReceived: t(locale, "marketing.landing.briefingReceived"),
+    briefingFailed: t(locale, "marketing.landing.briefingFailed"),
+    numberLocale: locale === "bn" ? "bn-BD" : "en-US",
+  };
+}
+
+/**
+ * The signed-in learner desk copy for a locale. Called by the home page at the composition root.
+ * Three values stay templated — `welcome`, `going`, `threadMeta` — because they carry a per-viewer
+ * name or a per-item count the island interpolates.
+ */
+export function buildHomeLabels(locale: Locale): HomeLabels {
+  return {
+    deskEyebrow: t(locale, "marketing.desk.eyebrow"),
+    welcome: t(locale, "marketing.desk.welcome"),
+    deskLead: t(locale, "marketing.desk.lead"),
+    exploreWatch: t(locale, "marketing.desk.exploreWatch"),
+    scholarsDirectory: t(locale, "marketing.desk.scholarsDirectory"),
+    openScholarOs: t(locale, "marketing.desk.openScholarOs"),
+    adminConsole: t(locale, "marketing.desk.adminConsole"),
+    statSaved: t(locale, "marketing.desk.statSaved"),
+    statArchive: t(locale, "marketing.desk.statArchive"),
+    statSessions: t(locale, "marketing.desk.statSessions"),
+    continueReading: t(locale, "marketing.desk.continueReading"),
+    viewAllSaved: t(locale, "marketing.desk.viewAllSaved"),
+    continueWatching: t(locale, "marketing.desk.continueWatching"),
+    continueWatchingAll: t(locale, "marketing.desk.continueWatchingAll"),
+    resume: t(locale, "marketing.desk.resume"),
+    latestTitle: t(locale, "marketing.desk.latestTitle"),
+    fullCatalog: t(locale, "marketing.desk.fullCatalog"),
+    latestEmpty: t(locale, "marketing.desk.latestEmpty"),
+    sessionsTitle: t(locale, "marketing.desk.sessionsTitle"),
+    sessionsAll: t(locale, "marketing.desk.sessionsAll"),
+    sessionsEmpty: t(locale, "marketing.desk.sessionsEmpty"),
+    going: t(locale, "marketing.desk.going"),
+    threadsTitle: t(locale, "marketing.desk.threadsTitle"),
+    threadsHub: t(locale, "marketing.desk.threadsHub"),
+    threadsEmpty: t(locale, "marketing.desk.threadsEmpty"),
+    threadMeta: t(locale, "marketing.desk.threadMeta"),
+  };
+}
+
+/**
+ * The Watch title-page copy for a locale. Called by the title route at the composition root.
+ * `publishedByline` stays templated — its `{author}`/`{date}` are per-item and the island fills them.
+ */
+export function buildWatchTitleLabels(locale: Locale): WatchTitleLabels {
+  return {
+    backToWatch: t(locale, "content.title.backToWatch"),
+    toastSignInToSave: t(locale, "content.title.toastSignInToSave"),
+    toastSaved: t(locale, "content.title.toastSaved"),
+    toastRemoved: t(locale, "content.title.toastRemoved"),
+    toastSaveFailed: t(locale, "content.title.toastSaveFailed"),
+    toastNoteSaved: t(locale, "content.title.toastNoteSaved"),
+    toastNoteDeleted: t(locale, "content.title.toastNoteDeleted"),
+    toastExportedNotes: t(locale, "content.title.toastExportedNotes"),
+    toastBibtex: t(locale, "content.title.toastBibtex"),
+    toastMonograph: t(locale, "content.title.toastMonograph"),
+    toastCitationCopied: t(locale, "content.title.toastCitationCopied"),
+    lockedTitle: t(locale, "content.title.lockedTitle"),
+    upgradeToWatch: t(locale, "content.title.upgradeToWatch"),
+    signInToWatch: t(locale, "content.title.signInToWatch"),
+    badgeFree: t(locale, "content.title.badgeFree"),
+    badgeMembers: t(locale, "content.title.badgeMembers"),
+    publishedByline: t(locale, "content.title.publishedByline"),
+    savedInLibrary: t(locale, "content.title.savedInLibrary"),
+    save: t(locale, "content.title.save"),
+    detailsAria: t(locale, "content.title.detailsAria"),
+    tabOverview: t(locale, "content.title.tabOverview"),
+    tabNotes: t(locale, "content.title.tabNotes"),
+    tabPaper: t(locale, "content.title.tabPaper"),
+    synopsis: t(locale, "content.title.synopsis"),
+    sourcePaper: t(locale, "content.title.sourcePaper"),
+    openOriginalPaper: t(locale, "content.title.openOriginalPaper"),
+    paperLinkPending: t(locale, "content.title.paperLinkPending"),
+    studyNotes: t(locale, "content.title.studyNotes"),
+    exportMd: t(locale, "content.title.exportMd"),
+    addNoteAria: t(locale, "content.title.addNoteAria"),
+    notePlaceholder: t(locale, "content.title.notePlaceholder"),
+    addNote: t(locale, "content.title.addNote"),
+    notesEmpty: t(locale, "content.title.notesEmpty"),
+    deleteNoteAria: t(locale, "content.title.deleteNoteAria"),
+    englishAbstract: t(locale, "content.title.englishAbstract"),
+    citeAndExport: t(locale, "content.title.citeAndExport"),
+    exportBibtex: t(locale, "content.title.exportBibtex"),
+    exportHtml: t(locale, "content.title.exportHtml"),
+    copyCite: t(locale, "content.title.copyCite"),
+    moreLikeThis: t(locale, "content.title.moreLikeThis"),
+  };
+}
+
 /** Resolves the `StepRail` copy for a locale. */
 export function buildStepRailLabels(locale: Locale): StepRailLabels {
   return {
@@ -123,10 +310,27 @@ export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
     ariaLabel: t(locale, "account.nav.ariaLabel"),
     profile: t(locale, "account.nav.profile"),
     plan: t(locale, "account.nav.plan"),
+    membership: t(locale, "account.nav.membership"),
     devices: t(locale, "account.nav.devices"),
     security: t(locale, "account.nav.security"),
     notifications: t(locale, "account.nav.notifications"),
     preferences: t(locale, "account.nav.preferences"),
+  };
+}
+
+/**
+ * The consumer shell nav copy for a locale. Called by the shell server wrapper so the header nav is
+ * resolved in the active locale rather than the shell's built-in English defaults
+ * (`frontend-audit` F12, alongside F5).
+ */
+export function buildShellLabels(locale: Locale): ConsumerShellLabels {
+  return {
+    home: t(locale, "nav.home"),
+    watch: t(locale, "nav.watch"),
+    scholars: t(locale, "nav.scholars"),
+    community: t(locale, "nav.community"),
+    sessions: t(locale, "nav.sessions"),
+    library: t(locale, "nav.library"),
   };
 }
 
@@ -136,6 +340,7 @@ export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
     ariaLabel: t(locale, "account.menu.ariaLabel"),
     profile: t(locale, "account.menu.profile"),
     plan: t(locale, "account.menu.plan"),
+    membership: t(locale, "account.menu.membership"),
     devices: t(locale, "account.menu.devices"),
     security: t(locale, "account.menu.security"),
     notifications: t(locale, "account.menu.notifications"),
@@ -181,6 +386,31 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
       quarterly: t(locale, "account.plan.term.quarterly"),
       annual: t(locale, "account.plan.term.annual"),
     },
+    reassureTitle: t(locale, "account.plan.reassure.title"),
+    reassureCancel: t(locale, "account.plan.reassure.cancel"),
+    reassureDevices: t(locale, "account.plan.reassure.devices"),
+    reassureSwitch: t(locale, "account.plan.reassure.switch"),
+    choosePlan: t(locale, "account.plan.reassure.cta"),
+    termAria: t(locale, "account.plan.termAria"),
+    mostPopular: t(locale, "account.plan.mostPopular"),
+    priceTemplate: t(locale, "account.plan.pricePerTerm"),
+    methodTitle: t(locale, "account.plan.method.title"),
+    methodLead: t(locale, "account.plan.method.lead"),
+    methodAria: t(locale, "account.plan.method.aria"),
+    methodPlanLabel: t(locale, "account.plan.method.selected"),
+    methodContinue: t(locale, "account.plan.method.continue"),
+    methodCancel: t(locale, "account.plan.method.cancel"),
+    returnedFailed: t(locale, "account.plan.returned.failed"),
+    returnedCancelled: t(locale, "account.plan.returned.cancelled"),
+    returnedDismiss: t(locale, "account.plan.returned.dismiss"),
+    methodNames: {
+      bkash: t(locale, "account.plan.method.name.bkash"),
+      stripe: t(locale, "account.plan.method.name.stripe"),
+    },
+    methodHints: {
+      bkash: t(locale, "account.plan.method.hint.bkash"),
+      stripe: t(locale, "account.plan.method.hint.stripe"),
+    },
     deviceTypeNames: {
       phone: t(locale, "account.devices.type.phone"),
       tablet: t(locale, "account.devices.type.tablet"),
@@ -189,6 +419,18 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
       other: t(locale, "account.devices.type.other"),
     },
   };
+}
+
+/**
+ * The device-type names a plan advertises. `other` is the fail-open bucket for a device the
+ * classifier cannot name (`membership-tiers.ts`) — never a purchasable benefit — so it is dropped
+ * from every plan row rather than shown to a customer as "Unknown device".
+ */
+function planDeviceTypeNames(
+  allowed: MembershipTierPolicy["allowedDeviceTypes"],
+  names: AccountPlanLabels["deviceTypeNames"],
+): string[] {
+  return allowed.filter((type) => type !== "other").map((type) => names[type]);
 }
 
 /**
@@ -210,16 +452,267 @@ export function buildTierCards(locale: Locale, currentTier?: MembershipTier): Ti
       maxConcurrentStreams: policy.maxConcurrentStreams,
       maxDownloads: policy.maxDownloads,
       maxVideoHeight: policy.maxVideoHeight,
-      allowedDeviceTypes: policy.allowedDeviceTypes.map((type) => labels.deviceTypeNames[type]),
+      allowedDeviceTypes: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames),
       plans: MEMBERSHIP_PLANS.filter((plan: MembershipPlan) => plan.tier === tier)
         .sort((a, b) => PLAN_TERMS.indexOf(a.term) - PLAN_TERMS.indexOf(b.term))
         .map((plan) => ({
           code: plan.code,
-          term: labels.termNames[plan.term],
+          term: plan.term,
           price: formatBdt(plan.amountMinor),
         })),
     };
   });
+}
+
+/**
+ * The sign-up funnel's three plan columns, resolved for the client the way the `/account/plan` grid
+ * resolves itself: the monthly term is the funnel's price anchor, and the limit rows are that page's
+ * own rows in its own order, so the two surfaces cannot drift. Called by the auth page, which has no
+ * catalog of its own.
+ */
+export function buildSignupPlans(locale: Locale): SignupPlanOption[] {
+  const labels = buildAccountPlanLabels(locale);
+
+  return (["mobile", "standard", "premium"] as const).map((tier) => {
+    const policy = MEMBERSHIP_TIERS[tier];
+    const monthly =
+      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier && plan.term === "monthly") ??
+      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier);
+
+    return {
+      tier,
+      name: labels.tierNames[tier],
+      code: monthly?.code ?? "",
+      price: monthly
+        ? labels.priceTemplate
+            .replace("{price}", formatBdt(monthly.amountMinor))
+            .replace("{term}", labels.termNames.monthly)
+        : "",
+      rows: [
+        { label: labels.limitDevices, value: String(policy.maxSignedInDevices) },
+        { label: labels.limitStreams, value: String(policy.maxConcurrentStreams) },
+        { label: labels.limitDownloads, value: String(policy.maxDownloads) },
+        { label: labels.limitQuality, value: `${policy.maxVideoHeight}p` },
+        {
+          label: labels.limitDeviceTypes,
+          value: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames).join(", "),
+        },
+      ],
+    };
+  });
+}
+
+/** The `/account/welcome` copy for a locale. Called by the confirmation page at the composition root. */
+export function buildAccountWelcomeLabels(locale: Locale): AccountWelcomeLabels {
+  return {
+    eyebrow: t(locale, "account.welcome.eyebrow"),
+    title: t(locale, "account.welcome.title"),
+    lead: t(locale, "account.welcome.lead"),
+    receiptTitle: t(locale, "account.welcome.receipt.title"),
+    receiptPlan: t(locale, "account.welcome.receipt.plan"),
+    receiptAmount: t(locale, "account.welcome.receipt.amount"),
+    receiptMethod: t(locale, "account.welcome.receipt.method"),
+    receiptTransaction: t(locale, "account.welcome.receipt.transaction"),
+    receiptDate: t(locale, "account.welcome.receipt.date"),
+    receiptStatus: t(locale, "account.welcome.receipt.status"),
+    receiptActive: t(locale, "account.welcome.receipt.active"),
+    receiptRenews: t(locale, "account.welcome.receipt.renews"),
+    receiptEmpty: t(locale, "account.welcome.receipt.empty"),
+    start: t(locale, "account.welcome.start"),
+    plan: t(locale, "account.welcome.plan"),
+    help: t(locale, "account.welcome.help"),
+    pendingTitle: t(locale, "account.welcome.pending.title"),
+    pendingLead: t(locale, "account.welcome.pending.lead"),
+    failedTitle: t(locale, "account.welcome.failed.title"),
+    failedLead: t(locale, "account.welcome.failed.lead"),
+    back: t(locale, "account.welcome.back"),
+  };
+}
+
+/** The provider's display name for the receipt; an unknown id falls back to the raw name. */
+function methodDisplayName(labels: AccountPlanLabels, provider: string): string {
+  return provider === "bkash" || provider === "stripe" ? labels.methodNames[provider] : provider;
+}
+
+/**
+ * Resolves the post-checkout confirmation into client-safe strings. The state is derived from the
+ * truth on the account, not the query string alone: a `failed` return is a decline, a confirmed
+ * payment is success, and a success return whose webhook has not landed yet is still `pending`, so
+ * a reload settles it. Every string and the receipt are pre-resolved (`ADR-002`).
+ */
+export function buildAccountWelcomeView(
+  locale: Locale,
+  payment: MembershipPayment | undefined,
+  options: { status?: string; renewalDate?: string | null } = {},
+): AccountWelcomeView {
+  if (options.status === "failed") {
+    return { state: "failed", receipt: null };
+  }
+
+  if (!payment) {
+    return { state: "pending", receipt: null };
+  }
+
+  const labels = buildAccountPlanLabels(locale);
+  const welcome = buildAccountWelcomeLabels(locale);
+  const plan = payment.planCode ? resolvePlanByCode(payment.planCode) : undefined;
+
+  return {
+    state: "success",
+    receipt: {
+      planName: plan
+        ? `${labels.tierNames[plan.tier]} · ${labels.termNames[plan.term]}`
+        : (payment.planCode ?? welcome.receiptEmpty),
+      amount: formatBdt(payment.amountMinor),
+      method: methodDisplayName(labels, payment.provider),
+      transactionId: payment.gatewayTrxId ?? payment.providerReference ?? welcome.receiptEmpty,
+      date: (payment.confirmedAt ?? payment.createdAt).slice(0, 10),
+      renewsOn: options.renewalDate ? options.renewalDate.slice(0, 10) : null,
+    },
+  };
+}
+
+/** The `/account/membership` copy for a locale. Called by the membership page at the composition root. */
+export function buildAccountMembershipLabels(locale: Locale): AccountMembershipLabels {
+  return {
+    planTitle: t(locale, "account.membership.planTitle"),
+    changePlan: t(locale, "account.membership.changePlan"),
+    noPlan: t(locale, "account.membership.noPlan"),
+    choosePlan: t(locale, "account.membership.choosePlan"),
+    paymentTitle: t(locale, "account.membership.paymentTitle"),
+    nextPaymentLabel: t(locale, "account.membership.nextPaymentLabel"),
+    nextPayment: t(locale, "account.membership.nextPayment"),
+    noUpcomingCharge: t(locale, "account.membership.noUpcomingCharge"),
+    methodLabel: t(locale, "account.membership.methodLabel"),
+    manageMethod: t(locale, "account.membership.manageMethod"),
+    noMethod: t(locale, "account.membership.noMethod"),
+    historyTitle: t(locale, "account.membership.historyTitle"),
+    historyEmpty: t(locale, "account.membership.historyEmpty"),
+    statusNames: {
+      pending: t(locale, "account.membership.status.pending"),
+      confirmed: t(locale, "account.membership.status.confirmed"),
+      failed: t(locale, "account.membership.status.failed"),
+      cancelled: t(locale, "account.membership.status.cancelled"),
+      refunded: t(locale, "account.membership.status.refunded"),
+    },
+    cancel: t(locale, "account.membership.cancel"),
+    cancelHint: t(locale, "account.membership.cancelHint"),
+    cancelConfirm: t(locale, "account.membership.cancelConfirm"),
+    cancelKeep: t(locale, "account.membership.cancelKeep"),
+    cancelledUntil: t(locale, "account.membership.cancelledUntil"),
+    resume: t(locale, "account.membership.resume"),
+    resumed: t(locale, "account.membership.resumed"),
+    cancelFailed: t(locale, "account.membership.cancelFailed"),
+    loadMore: t(locale, "account.membership.loadMore"),
+    historyFailed: t(locale, "account.membership.historyFailed"),
+    detailShow: t(locale, "account.membership.detail.show"),
+    detailHide: t(locale, "account.membership.detail.hide"),
+    detailTitle: t(locale, "account.membership.detail.title"),
+    detailTransaction: t(locale, "account.membership.detail.transaction"),
+    detailReference: t(locale, "account.membership.detail.reference"),
+    detailPaidOn: t(locale, "account.membership.detail.paidOn"),
+    detailTerm: t(locale, "account.membership.detail.term"),
+    detailDays: t(locale, "account.membership.detail.days"),
+    detailRefundedOn: t(locale, "account.membership.detail.refundedOn"),
+    detailRefundReference: t(locale, "account.membership.detail.refundReference"),
+    detailEmpty: t(locale, "account.membership.detail.empty"),
+  };
+}
+
+/** `"Standard · Quarterly"` for a plan code, or `null` when the code is unknown/absent. */
+function planDisplayName(labels: AccountPlanLabels, code: string | undefined): string | null {
+  const plan = code ? resolvePlanByCode(code) : undefined;
+  return plan ? `${labels.tierNames[plan.tier]} · ${labels.termNames[plan.term]}` : null;
+}
+
+/**
+ * Resolves a member's payments into client-safe history rows — the list behind the Membership
+ * screen. Shared by the page (the first page) and the "Load more" route so both render identical
+ * rows with each payment's receipt already resolved (`ADR-002`).
+ */
+export function buildAccountMembershipHistoryRows(
+  locale: Locale,
+  payments: MembershipPayment[],
+): AccountMembershipHistoryRow[] {
+  const labels = buildAccountMembershipLabels(locale);
+  const planLabels = buildAccountPlanLabels(locale);
+
+  return payments.map((payment) => ({
+    id: payment.id,
+    date: (payment.confirmedAt ?? payment.createdAt).slice(0, 10),
+    planName: planDisplayName(planLabels, payment.planCode) ?? payment.planCode ?? "—",
+    amount: formatBdt(payment.amountMinor),
+    method: methodDisplayName(planLabels, payment.provider),
+    status: payment.status,
+    statusLabel: labels.statusNames[payment.status],
+    detail: {
+      transactionId: payment.gatewayTrxId ?? payment.providerReference ?? null,
+      reference: payment.providerReference ?? null,
+      paidOn: payment.confirmedAt ? payment.confirmedAt.slice(0, 10) : null,
+      term: payment.accessDays
+        ? labels.detailDays.replace("{days}", String(payment.accessDays))
+        : null,
+      refundedOn: payment.refundedAt ? payment.refundedAt.slice(0, 10) : null,
+      refundReference: payment.refundReference ?? null,
+    },
+  }));
+}
+
+/**
+ * The `/account/membership` view (Netflix's Membership screen, adapted): the member's current plan
+ * and its entitlements, their payment standing (next charge and method), the cancellation standing,
+ * and the payment history with each row's receipt — all as client-safe strings. Gift codes remain
+ * out of scope (`subscription-payment-flow.md`). Every string and row is pre-resolved (`ADR-002`).
+ */
+export function buildAccountMembershipView(
+  locale: Locale,
+  state: MembershipState,
+  latestPayment: MembershipPayment | undefined,
+  history: MembershipPayment[],
+): AccountMembershipView {
+  const labels = buildAccountMembershipLabels(locale);
+  const planLabels = buildAccountPlanLabels(locale);
+
+  const plan = state.planCode ? resolvePlanByCode(state.planCode) : undefined;
+  const policy = resolveTierPolicy(plan?.tier ?? state.tier);
+
+  const entitlementRows = plan
+    ? [
+        { label: planLabels.limitQuality, value: `${policy.maxVideoHeight}p` },
+        { label: planLabels.limitStreams, value: String(policy.maxConcurrentStreams) },
+        { label: planLabels.limitDevices, value: String(policy.maxSignedInDevices) },
+        { label: planLabels.limitDownloads, value: String(policy.maxDownloads) },
+        {
+          label: planLabels.limitDeviceTypes,
+          value: planDeviceTypeNames(policy.allowedDeviceTypes, planLabels.deviceTypeNames).join(
+            ", ",
+          ),
+        },
+      ]
+    : [];
+
+  const nextDate = state.renewalAt ? state.renewalAt.slice(0, 10) : null;
+  const nextAmount = plan
+    ? formatBdt(plan.amountMinor)
+    : latestPayment
+      ? formatBdt(latestPayment.amountMinor)
+      : null;
+  const nextPayment =
+    state.status === "active" && nextDate && nextAmount
+      ? labels.nextPayment.replace("{amount}", nextAmount).replace("{date}", nextDate)
+      : labels.noUpcomingCharge;
+
+  return {
+    hasPlan: Boolean(plan),
+    planName: planDisplayName(planLabels, state.planCode),
+    entitlementRows,
+    nextPayment,
+    methodName: latestPayment ? methodDisplayName(planLabels, latestPayment.provider) : null,
+    cancelAtPeriodEnd: Boolean(state.cancelAtPeriodEnd),
+    expiresOn:
+      state.status === "active" && state.accessEndsAt ? state.accessEndsAt.slice(0, 10) : null,
+    history: buildAccountMembershipHistoryRows(locale, history),
+  };
 }
 
 /** The `/account/devices` copy for a locale. Called by the devices page at the composition root. */

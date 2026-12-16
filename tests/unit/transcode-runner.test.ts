@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { runTranscodeQueue } from "@/app/scheduler/transcode-runner";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { completeAssetUpload, createBatch } from "@/src/modules/media/application/media-service";
 import type { MediaActor } from "@/src/modules/media/domain/media-types";
 import type { TranscodeJob } from "@/src/modules/media/domain/transcode-types";
@@ -13,7 +14,12 @@ import {
   resetTranscodeJobsStoreForTesting,
 } from "@/src/modules/media/infrastructure/transcode-jobs-repository";
 
-const ADMIN: MediaActor = { id: "admin-1", roles: ["admin"] };
+/** A staff principal: authority rides on the granted scopes, never a member role (D5). */
+function staffClaims(sub: string, scopes: string[] = []): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier: "admin", scopes, type: "access" };
+}
+
+const ADMIN: MediaActor = { id: "admin-1", roles: [], claims: staffClaims("admin-1", ["media-manager"]) };
 
 function queuedJob(overrides: Partial<TranscodeJob> = {}): TranscodeJob {
   return {

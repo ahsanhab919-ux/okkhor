@@ -19,6 +19,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
       sessionId: "sess-1",
       phoneNumber: "+8801712345678",
       emailVerified: true,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     })),
@@ -67,16 +68,16 @@ describe("edge pipeline parity matrix", () => {
 
   it("keeps the same-site bounce hop for a cross-site protected deep link", async () => {
     const response = await middleware(
-      new NextRequest("http://localhost/community", { headers: { "sec-fetch-site": "cross-site" } }),
+      new NextRequest("http://localhost/library", { headers: { "sec-fetch-site": "cross-site" } }),
     );
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth/bounce");
-    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/library")}`);
   });
 
   it("admits an authenticated member to a protected path with 200", async () => {
-    const response = await middleware(authed("http://localhost/community"));
+    const response = await middleware(authed("http://localhost/library"));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
@@ -87,6 +88,7 @@ describe("edge pipeline parity matrix", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });
@@ -121,7 +123,11 @@ describe("edge pipeline parity matrix", () => {
     const response = await middleware(
       new NextRequest("http://localhost/api/community/threads", {
         method: "POST",
-        headers: { "sec-fetch-site": "cross-site", "cf-connecting-ip": "1.2.3.4" },
+        headers: {
+          "sec-fetch-site": "cross-site",
+          "cf-connecting-ip": "1.2.3.4",
+          "x-real-ip": "173.245.48.1",
+        },
       }),
     );
 

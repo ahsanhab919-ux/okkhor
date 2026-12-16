@@ -55,6 +55,18 @@ function patchRequest(url: string, body: unknown, cookie?: string) {
   );
 }
 
+/** A login request that presents a chosen client IP, so a test can isolate the per-account budget. */
+function loginRequestFromIp(email: string, ip: string) {
+  return new NextRequest("http://localhost/api/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-real-ip": ip,
+    },
+    body: JSON.stringify({ email, password: MEMBER_PASSWORD }),
+  });
+}
+
 function withCookie(request: NextRequest, name: string, value: string) {
   request.cookies.set(name, value);
   return request;
@@ -188,6 +200,7 @@ describe("auth routes", () => {
 
     const confirmResponse = await confirmReset(
       jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        email: MEMBER_EMAIL,
         token: requestPayload.resetTokenPreview,
         newPassword: "Okkhor3030",
       }),
@@ -246,12 +259,33 @@ describe("auth routes", () => {
     expect(blockedPayload.error.code).toBe("AUTH_RATE_LIMITED");
   });
 
+  it("spends one per-account login budget across email case variants", async () => {
+    const { limit } = AUTH_RATE_LIMITS.loginAccount;
+
+    // A fresh client IP per attempt keeps the per-client `login` scope from tripping first, so this
+    // isolates the per-account budget; alternating the case of one address would otherwise spend two
+    // separate budgets and let the caller past the throttle.
+    for (let attempt = 0; attempt < limit; attempt += 1) {
+      const email = attempt % 2 === 0 ? MEMBER_EMAIL : MEMBER_EMAIL.toUpperCase();
+      const response = await login(loginRequestFromIp(email, `203.0.113.${attempt + 1}`));
+
+      expect(response.status).not.toBe(429);
+    }
+
+    const blockedResponse = await login(loginRequestFromIp(MEMBER_EMAIL, "203.0.113.200"));
+    const blockedPayload = (await blockedResponse.json()) as { error: { code: string } };
+
+    expect(blockedResponse.status).toBe(429);
+    expect(blockedPayload.error.code).toBe("AUTH_RATE_LIMITED");
+  });
+
   it("rate limits the reset confirm endpoint", async () => {
     const { limit } = AUTH_RATE_LIMITS.passwordResetConfirm;
 
     for (let attempt = 0; attempt < limit; attempt += 1) {
       const response = await confirmReset(
         jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+          email: MEMBER_EMAIL,
           token: "000000",
           newPassword: "Okkhor3030",
         }),
@@ -262,6 +296,7 @@ describe("auth routes", () => {
 
     const blockedResponse = await confirmReset(
       jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        email: MEMBER_EMAIL,
         token: "000000",
         newPassword: "Okkhor3030",
       }),
@@ -285,6 +320,57 @@ describe("auth routes", () => {
 
     expect(setResponse.status).toBe(200);
     expect(setPayload.user.email).toBe("new@example.com");
+  });
+
+  it("treats an email case variation as the same account on register and sign-in", async () => {
+    // Registered in mixed case; the address is normalized to lowercase at the boundary.
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody({ email: "Member@Example.com" })),
+    );
+
+    expect(registerResponse.status).toBe(200);
+    const accessCookie = String(registerResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+
+    const sessionRequest = new NextRequest("http://localhost/api/auth/session");
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, accessCookie);
+    const sessionPayload = (await (await session(sessionRequest)).json()) as { user: { email: string } };
+    expect(sessionPayload.user.email).toBe(MEMBER_EMAIL);
+
+    // Sign-up is born proven (Netflix-shaped: no confirmation code interrupts account creation), so
+    // the new credential is usable immediately and the case-variant sign-in reaches `authenticated`
+    // with no email-verification step in between (2b §6.5 now waits for an *email change*).
+    const loginResponse = await login(
+      withCookie(
+        jsonRequest("http://localhost/api/auth/login", {
+          email: "MEMBER@EXAMPLE.COM",
+          password: MEMBER_PASSWORD,
+        }),
+        DEVICE_TOKEN_COOKIE,
+        String(deviceCookie),
+      ),
+    );
+
+    const loginPayload = (await loginResponse.json()) as { status: string; user?: { email: string } };
+    expect(loginResponse.status).toBe(200);
+    expect(loginPayload.status).toBe("authenticated");
+    expect(loginPayload.user?.email).toBe(MEMBER_EMAIL);
+  });
+
+  it("returns a structured 409 when the new email is registered to another account", async () => {
+    await verifiedAccessCookie("taken@example.com");
+    const accessCookie = await verifiedAccessCookie();
+
+    // A case-variant of another account's address is caught by the case-insensitive guard, so the
+    // unique-constraint violation never surfaces as an unmapped 500.
+    const response = await updateProfile(
+      patchRequest("http://localhost/api/auth/profile", { email: "Taken@Example.com" }, accessCookie),
+    );
+    const payload = (await response.json()) as { error: { code: string; message: string } };
+
+    expect(response.status).toBe(409);
+    expect(payload.error.code).toBe("AUTH_USER_EXISTS");
+    expect(payload.error.message).toContain("already registered");
   });
 
   it("refuses to clear the required account email", async () => {
@@ -392,6 +478,7 @@ describe("auth routes", () => {
 
     const blockedReset = await confirmReset(
       jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        email: "reset-target@example.com",
         token: requestPayload.resetTokenPreview,
         newPassword: "password1",
       }),

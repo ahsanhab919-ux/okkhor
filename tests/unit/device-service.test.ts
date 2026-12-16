@@ -24,6 +24,7 @@ function session(overrides: Partial<AuthSessionRecord> & { id: string }): AuthSe
   return {
     userId: "u-1",
     familyId: overrides.id,
+    audience: "member",
     refreshTokenHash: "hash",
     createdAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:00:00.000Z",

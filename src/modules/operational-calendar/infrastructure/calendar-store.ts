@@ -25,6 +25,9 @@ function createMemoryCalendarRepository(): CalendarRepository {
           Date.parse(left.windowStart) - Date.parse(right.windowStart) || left.id.localeCompare(right.id),
       );
     },
+    async countEvents() {
+      return getOperationalCalendarStore().events.length;
+    },
     async findEventById(id) {
       return getOperationalCalendarStore().events.find((event) => event.id === id);
     },

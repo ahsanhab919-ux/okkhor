@@ -58,6 +58,13 @@ export type OutboxRelayLoop = {
 
 const DEFAULTS = { batchSize: 25, leaseMs: 60_000, maxAttempts: 8, intervalMs: 2_000 };
 
+/**
+ * The `last_error` column is unbounded `text`; a handler can raise an arbitrarily long message (a
+ * stack-flattened driver error, a serialized payload). Cap what the relay persists so a single bad
+ * row cannot bloat the outbox (audit F-4).
+ */
+const MAX_LAST_ERROR_LENGTH = 2_000;
+
 const log = createLogger("outbox.relay");
 
 function emptySummary(): OutboxRelaySummary {
@@ -65,7 +72,9 @@ function emptySummary(): OutboxRelaySummary {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+
+  return message.length > MAX_LAST_ERROR_LENGTH ? `${message.slice(0, MAX_LAST_ERROR_LENGTH)}…` : message;
 }
 
 /**

@@ -4,6 +4,7 @@ import type {
   CurriculumLevel,
   CurriculumRepository,
   CurriculumStatus,
+  CurriculumStatusCount,
   CurriculumUnit,
 } from "@/src/modules/curriculum/domain/curriculum-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
@@ -49,6 +50,13 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/**
+ * Ceiling for the unit list. The console renders a screen of units, and its published/draft tallies
+ * now come from `countUnitsByStatus` rather than the list, so a limit can no longer understate a
+ * figure (audit D7).
+ */
+const UNIT_LIST_LIMIT = 200;
+
 function createPostgresCurriculumRepository(pool: Pool): CurriculumRepository {
   return {
     async createUnit(unit) {
@@ -79,10 +87,24 @@ function createPostgresCurriculumRepository(pool: Pool): CurriculumRepository {
           SELECT ${UNIT_COLUMNS}
           FROM curriculum_units
           ORDER BY created_at DESC, id DESC
+          LIMIT $1
         `,
+        [UNIT_LIST_LIMIT],
       );
 
       return result.rows.map(mapUnitRow);
+    },
+    async countUnitsByStatus() {
+      const result = await pool.query<{ status: string; count: string }>(
+        "SELECT status, COUNT(*)::text AS count FROM curriculum_units GROUP BY status",
+      );
+
+      return result.rows.map(
+        (row): CurriculumStatusCount => ({
+          status: row.status as CurriculumStatus,
+          count: Number(row.count),
+        }),
+      );
     },
     async updateUnitStatus(id, status, updatedAt) {
       const result = await pool.query<PostgresCurriculumUnitRow>(

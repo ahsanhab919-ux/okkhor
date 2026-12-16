@@ -1,0 +1,292 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  beginOwnerSignIn,
+  confirmOwnerEnrollment,
+  confirmOwnerTotp,
+  deactivateStaffAccount,
+  grantStaffScope,
+  inviteStaffAccount,
+  loginUser,
+  provisionUser,
+  revokeStaffScope,
+} from "@/src/modules/identity/application/auth-service";
+import { encryptTotpSecret } from "@/src/modules/identity/domain/admin-totp";
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { generateTotpCode, generateTotpSecret } from "@/src/modules/identity/domain/totp";
+import {
+  getAuthStore,
+  getMemoryAuthRepository,
+  resetAuthStoreForTesting,
+} from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
+
+const OWNER = {
+  email: "owner@example.com",
+  displayName: "Owner",
+  password: "correct-horse-1",
+  locale: "en",
+} as const;
+
+const ADMIN = {
+  email: "admin@example.com",
+  displayName: "Admin",
+  password: "correct-horse-1",
+  locale: "en",
+} as const;
+
+/** The owner's actor claims — the shape the owner routes rebuild after the second factor. */
+function ownerActor(userId: string, sessionId: string): AccessClaims {
+  return {
+    sub: userId,
+    sessionId,
+    emailVerified: true,
+    aud: "staff",
+    staffTier: "owner",
+    scopes: [],
+    type: "access",
+  };
+}
+
+/**
+ * Provisions an owner with a confirmed authenticator and returns the actor plus a live code. The
+ * credential is seeded directly so this suite exercises the staff mutations, not the enrolment flow
+ * `admin-auth-service.test.ts` already covers.
+ */
+async function seedOwner() {
+  const grant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+  const secret = generateTotpSecret();
+  const now = new Date().toISOString();
+
+  await getMemoryAuthRepository().upsertTotpCredential({
+    userId: grant.user.id,
+    secretCiphertext: encryptTotpSecret(secret),
+    confirmedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const [session] = await getMemoryAuthRepository().listSessionsByUserId(grant.user.id);
+
+  return { actor: ownerActor(grant.user.id, session.id), secret, userId: grant.user.id };
+}
+
+async function userIdOf(email: string): Promise<string> {
+  const user = Array.from(getAuthStore().usersById.values()).find((entry) => entry.email === email);
+
+  return user!.id;
+}
+
+describe("the owner sign-in", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
+  });
+
+  it("refuses a staff password presented at the member portal with the generic error", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+
+    await expect(
+      loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "member"),
+    ).rejects.toMatchObject({ message: "Invalid email or password." });
+  });
+
+  it("refuses an admin at the owner portal with the same generic error", async () => {
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+
+    await expect(
+      beginOwnerSignIn({ email: ADMIN.email, password: ADMIN.password }),
+    ).rejects.toMatchObject({ message: "Invalid email or password." });
+  });
+
+  it("never lets the TOTP bypass short-circuit the owner", async () => {
+    process.env.ADMIN_TOTP_BYPASS = "true";
+
+    try {
+      await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+
+      const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+
+      // A freshly provisioned owner has no confirmed credential, so the offer is the enrolment
+      // branch — never `authenticated`, which is exactly what the bypass would have produced.
+      expect(started.status).toBe("totp_enroll_required");
+    } finally {
+      delete process.env.ADMIN_TOTP_BYPASS;
+    }
+  });
+
+  it("mints an owner session once the second factor verifies", async () => {
+    const { secret } = await seedOwner();
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+
+    const confirmed = await confirmOwnerTotp(started.totpHandle, { code: generateTotpCode(secret) });
+
+    expect(confirmed.user.accountKind).toBe("staff");
+    expect(confirmed.user.staffTier).toBe("owner");
+    expect(confirmed.tokens.accessToken).toMatch(/\./);
+  });
+
+  it("lets only one of two concurrent owner enrolments confirm", async () => {
+    const grant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+    if (started.status !== "totp_enroll_required") throw new Error("expected enrolment");
+
+    const repository = getMemoryAuthRepository();
+    // Freeze the pending credential so both callers observe an unclaimed enrolment, exactly as they
+    // would in the race the conditional claim guards: the read-then-write path let both confirm, each
+    // replacing the other's recovery-code batch and both returning a session.
+    const pendingCredential = await repository.getTotpCredential(grant.user.id);
+    vi.spyOn(repository, "getTotpCredential").mockResolvedValue(pendingCredential);
+    const code = generateTotpCode(started.secret);
+
+    const outcomes = await Promise.all([
+      confirmOwnerEnrollment(started.totpHandle, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+      confirmOwnerEnrollment(started.totpHandle, { code }).then(
+        () => "granted" as const,
+        (error: unknown) => error,
+      ),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome === "granted")).toHaveLength(1);
+    expect(outcomes.find((outcome) => outcome !== "granted")).toMatchObject({
+      code: "AUTH_UNAUTHORIZED",
+      status: 401,
+    });
+
+    // Exactly one recovery-code batch survives: the winner's ten codes, not two overlapping sets.
+    expect(await repository.getRecoveryCodesByUserId(grant.user.id)).toHaveLength(10);
+  });
+});
+
+describe("the owner's staff management", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
+  });
+
+  it("grants a scope, recording who granted it, and revokes the admin's sessions", async () => {
+    const { actor, secret } = await seedOwner();
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const targetId = await userIdOf(ADMIN.email);
+
+    await grantStaffScope(actor, {
+      userId: targetId,
+      scope: "finance",
+      freshTotp: generateTotpCode(secret),
+    });
+
+    const grants = await getStaffScopeRepository().listScopesByUserId(targetId);
+    expect(grants.map((grant) => grant.scope)).toEqual(["finance"]);
+    expect(grants[0]?.grantedBy).toBe(actor.sub);
+
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+  });
+
+  it("revokes a scope and strips the admin's live sessions with it", async () => {
+    const { actor, secret } = await seedOwner();
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const targetId = await userIdOf(ADMIN.email);
+    await getStaffScopeRepository().grantScope({
+      userId: targetId,
+      scope: "finance",
+      grantedBy: actor.sub,
+    });
+
+    await revokeStaffScope(actor, {
+      userId: targetId,
+      scope: "finance",
+      freshTotp: generateTotpCode(secret),
+    });
+
+    expect(await getStaffScopeRepository().listScopesByUserId(targetId)).toHaveLength(0);
+
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
+    expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+  });
+
+  it("invites an admin with no scopes — the staged state of spec §6.2", async () => {
+    const { actor, secret } = await seedOwner();
+
+    const invited = await inviteStaffAccount(actor, {
+      email: "new-admin@example.com",
+      displayName: "New Admin",
+      temporaryPassword: "correct-horse-1",
+      freshTotp: generateTotpCode(secret),
+    });
+
+    expect(invited.accountKind).toBe("staff");
+    expect(await getStaffScopeRepository().listScopesByUserId(invited.id)).toHaveLength(0);
+    expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("staff_invited");
+  });
+
+  it("refuses every mutation when the fresh owner second factor is absent", async () => {
+    const { actor } = await seedOwner();
+
+    await expect(
+      inviteStaffAccount(actor, {
+        email: "no-totp@example.com",
+        displayName: "No TOTP",
+        temporaryPassword: "correct-horse-1",
+        freshTotp: "",
+      }),
+    ).rejects.toMatchObject({ code: "AUTH_VERIFICATION_INVALID" });
+  });
+
+  it("refuses a deactivated admin at sign-in, so deactivation cannot be undone by a fresh login", async () => {
+    const { actor, secret } = await seedOwner();
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const targetId = await userIdOf(ADMIN.email);
+
+    await deactivateStaffAccount(actor, {
+      userId: targetId,
+      freshTotp: generateTotpCode(secret),
+    });
+
+    // Revoking the live sessions is not enough: without the authentication guard the account could
+    // simply sign in again with its known password and mint a brand-new family.
+    await expect(
+      loginUser({ email: ADMIN.email, password: ADMIN.password }, undefined, "admin"),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+  });
+
+  it("refuses to deactivate the owner, the only account that can manage staff", async () => {
+    const { actor, secret } = await seedOwner();
+
+    // The console disables the control, but nothing else mints an owner, so a direct call must not be
+    // able to put staff management beyond reach.
+    await expect(
+      deactivateStaffAccount(actor, {
+        userId: actor.sub,
+        freshTotp: generateTotpCode(secret),
+      }),
+    ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+
+    const owner = await getMemoryAuthRepository().getUserById(actor.sub);
+    expect(owner?.deactivatedAt).toBeUndefined();
+  });
+
+  it("refuses a deactivated owner at the owner portal", async () => {
+    const { actor } = await seedOwner();
+    const owner = await getMemoryAuthRepository().getUserById(actor.sub);
+
+    // Deactivation is refused over the API, so the only route into this state is a direct write; the
+    // sign-in guard must still hold for it.
+    await getMemoryAuthRepository().updateUser({
+      ...owner!,
+      deactivatedAt: new Date().toISOString(),
+    });
+
+    await expect(
+      beginOwnerSignIn({ email: OWNER.email, password: OWNER.password }),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+  });
+});

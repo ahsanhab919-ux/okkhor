@@ -81,6 +81,29 @@ describe("legacyFacetFilter", () => {
     expect(outcome.response.redirectTo).toBe("https://okkhor.io/en/archive");
   });
 
+  it("redirects the retired /episodes catalogue to /archive with a 308", async () => {
+    const outcome = await redirectFor("/en/episodes");
+
+    expect(outcome.response.status).toBe(308);
+    expect(outcome.response.redirectTo).toBe("https://okkhor.io/en/archive");
+  });
+
+  it("forwards the query parameters of the /episodes move", async () => {
+    const outcome = await redirectFor("/bn/episodes", "?sort=oldest");
+
+    expect(outcome.response.status).toBe(308);
+    expect(outcome.response.redirectTo).toBe("https://okkhor.io/bn/archive?sort=oldest");
+  });
+
+  it("leaves the /episodes/{id} deep-link shim to the app", async () => {
+    const outcome = await runEdgePipeline(
+      makeContext("/en/episodes/2b3c4d5e-6f70-4a81-9b02-c3d4e5f60718"),
+      [legacyFacetFilter],
+    );
+
+    expect(outcome.kind).toBe("continue");
+  });
+
   it("forwards the query parameters of the /content move", async () => {
     const outcome = await redirectFor("/content", "?tag=climate");
 

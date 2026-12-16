@@ -32,7 +32,7 @@ because okhor-new is a client-state SPA:
   `router.push(item.href)` onto the notification's stored in-app `href`.
 - **Chrome.** okhor-new's screen renders its own header, "Archive Channels" sidebar, and mobile nav;
   the consumer shell already supplies all three, so the port renders **only** the status line, the
-  grouped feed, and its two writes.
+  grouped feed, its server-driven filter controls and "Load more", and its writes.
 
 Everything in this document is `Implemented` as of the merge that carries it.
 
@@ -79,7 +79,7 @@ Acceptance criteria:
   `inboxLabels`).
 - The real server page: `app/(site)/[locale]/inbox/page.tsx`.
 - The shell change: the consumer shell's bell `href` moves from `/notifications` to `/inbox`.
-- The `library.inbox.*` copy (13 keys) in both catalogs (`messages/en/library.ts`,
+- The `library.inbox.*` copy (24 keys) in both catalogs (`messages/en/library.ts`,
   `messages/bn/library.ts`).
 - The client-inventory documentation row + paragraph, the architecture-index bullet, and this note.
 - The integration test `tests/integration/consumer-inbox.test.tsx`.
@@ -88,8 +88,9 @@ Acceptance criteria:
 
 - **The legacy `/notifications` page is not migrated or removed.** It renders the same data and
   keeps working; the new route is additive.
-- **No new domain, table, endpoint, or module.** The inbox, its writes, and the notification types
-  are all pre-existing.
+- **No new domain, table, module, or migration.** The inbox, its writes, and the notification types
+  are all pre-existing; the deeper surface adds one `DELETE` route and two query params on the existing
+  `GET` (`notifications-slice.md` §6), never a new table.
 - **The recency buckets are the okhor-new three** (Today / Earlier This Week / Archive Updates),
   not the legacy page's Today / Yesterday / Earlier. This is intentional visual parity with
   okhor-new: "Earlier This Week" is the last seven days (excluding today), and "Archive Updates" is
@@ -101,14 +102,19 @@ Acceptance criteria:
 
 ## 5. Core Entities and Domain Changes
 
-No domain, persistence, or API change. The slice adds **UI vocabulary only**, in
-`notification-center-screen.tsx`:
+No domain, persistence, or migration change; the deeper surface adds **UI vocabulary** in
+`notification-center-screen.tsx` plus two query params and one `DELETE` route on the pre-existing
+notifications endpoints (`notifications-slice.md` §6):
 
 - `ConsumerInboxGroup` — the three recency buckets (`today`, `earlierThisWeek`, `archiveUpdates`).
 - `ConsumerInboxItem` — one already-reduced row (id, localized title/body, `href`, `read`, a
-  pre-formatted `timestamp`, an `icon`, an `accent`, and its `group`).
-- `ConsumerInboxLabels` — the serializable copy the composition root hands the island (title,
-  status, mark-all, marking, error, unread-dot, the three group headings, and the empty state).
+  pre-formatted `timestamp`, an `icon`, an `accent`, its `group`, and its derived `category`).
+- `ConsumerInboxCursor` — the keyset position (`{ createdAt; id }`) of the last row a page returned;
+  the "Load more" control resumes strictly after it (`null` when the page held the whole inbox).
+- `ConsumerInboxLabels` — the serializable copy the composition root hands the island (title, status,
+  mark-all, marking, error, unread-dot, the three group headings, the empty state, the All/Unread
+  filter and category-chip copy, the "Load more"/"loading more" labels, and the per-row `dismiss`
+  action).
 
 `app/(site)/[locale]/inbox/inbox-copy.ts` maps a stored `Notification` to a `ConsumerInboxItem`: it derives
 the `group` from `createdAt`, the `icon`/`accent` from the notification `type` (`TYPE_ART`), and a
@@ -116,21 +122,29 @@ locale-formatted `timestamp` (`Intl.DateTimeFormat` over `en-US`/`bn-BD`).
 
 ## 6. API Contracts
 
-No new endpoint. The island uses the pre-existing notification writes only:
+The page reads the **first** inbox page through the module (`listNotifications`), not through HTTP.
+The island then talks to the pre-existing notifications endpoints, extended for the deeper surface
+(`notifications-slice.md` §6):
 
+- `GET /api/notifications` — a fresh page of resolved `items` in `locale`, used by the All/Unread
+  toggle, the category chips (each selection narrows `category`/`unread` **server-side**), and
+  "Load more" (paged by the `beforeCreatedAt`/`beforeId` keyset cursor); returns
+  `{ notifications, items, nextCursor }`.
 - `POST /api/notifications/read-all` — mark the whole inbox read.
 - `POST /api/notifications/[id]/read` — mark one row read (best-effort, before navigating).
+- `DELETE /api/notifications/[id]` — dismiss one row (member-scoped hard delete; `{ removed: true }`).
 
-Both are sent with `credentials: "include"`. The page reads the inbox through the module
-(`listNotifications`), not through HTTP.
+All are sent with `credentials: "include"` and are owner-scoped, so a foreign id reads the same as an
+unknown one (`notifications-slice.md` §7).
 
 ## 7. Authorization Model
 
 Unchanged from the consumer port: `app/(site)/[locale]/inbox/page.tsx` resolves the viewer with
 `getSettingsViewer()` server-side and redirects an anonymous visitor to `/auth?next=%2Finbox`. The
-inbox read is owner-scoped (`listNotifications(actor)`), and both writes are owner-scoped in the
-`notifications` module — a row belonging to another member is a `NOTIFICATION_NOT_FOUND` (404), so
-the endpoints are not an existence oracle (`notifications-slice.md` §6, §7).
+inbox read (first page and every filtered/paged `GET`) is owner-scoped (`listNotifications(actor)`),
+and every write — mark-one, mark-all, and dismiss — is owner-scoped in the `notifications` module: a
+row belonging to another member is a `NOTIFICATION_NOT_FOUND` (404), so the endpoints are not an
+existence oracle (`notifications-slice.md` §6, §7).
 
 ## 8. Module Placement and Dependencies
 
@@ -149,9 +163,11 @@ None. No table, no column, and no migration.
 
 ## 10. What This Does Not Trigger
 
-- No new module, table, endpoint, or background job.
+- No new module, table, or background job. (The deeper surface adds one `DELETE` route and two query
+  params on the existing notifications `GET`, `notifications-slice.md` §6 — no new resource.)
 - No change to the legacy `/notifications` page, its islands, or any other legacy route.
-- No change to the i18n mechanism or to any data-fetching contract.
+- No change to the i18n mechanism; the only data-fetching change is the island's use of the
+  pre-existing notifications endpoints' new pagination/filter params and `DELETE`.
 
 ## 11. Testing Plan (`§7.3`)
 
@@ -164,13 +180,17 @@ composes the real consumer shell) and covers:
 3. "Mark all as read" `POST`s `/api/notifications/read-all` and calls `router.refresh()`;
 4. a row click `POST`s `/api/notifications/[id]/read` and then pushes the stored `href`;
 5. `toInboxItems` buckets by recency and maps each type's glyph/accent (pure);
-6. `inboxLabels` resolves the status line from the unread count (pure).
+6. `inboxLabels` resolves the status line from the unread count (pure);
+7. the All/Unread toggle and a category chip each `fetch` `GET /api/notifications` with the matching
+   `unread`/`category` query (filtering is server-side) and the empty-filter copy renders;
+8. a row's dismiss control optimistically removes the row and `DELETE`s `/api/notifications/[id]`;
+9. "Load more" `fetch`es the next page with `beforeId` and appends it to the feed.
 
 The full gate (the Definition of Done):
 
 - `npm run typecheck` — exit 0.
 - `npm run lint` — 0 errors (the pre-existing migration `camelcase` warnings are unchanged).
-- `npm test` — all files pass, including the 6 new inbox tests.
+- `npm test` — all files pass, including the 9 inbox tests.
 - `npm run build` — exit 0; `/inbox` renders the ported screen.
 
 ## 12. Risks and Mitigations
@@ -185,12 +205,12 @@ The full gate (the Definition of Done):
 - **Copy drift from the prototype.** The English values reproduce okhor-new's wording verbatim.
 - **i18n exhaustiveness.** `MessageKey` is derived from the English catalog and the Bangla catalog
   is a `Record<MessageKey, string>`, so a missing key on either side is a compile error. Mitigation:
-  all 13 `library.inbox.*` keys were added to both catalogs in the same change.
+  all 24 `library.inbox.*` keys were added to both catalogs in the same change.
 
 ## 13. Definition of Done (`§7.3`)
 
 - [x] Code is merged (feature branch → `development` → `main`).
-- [x] Tests are updated (`tests/integration/consumer-inbox.test.tsx`, 6 tests; the full suite passes).
+- [x] Tests are updated (`tests/integration/consumer-inbox.test.tsx`, 9 tests; the full suite passes).
 - [x] Required docs are updated (this note; the `server-vs-client-components.md` inventory; the
       architecture index).
 - [x] Observability is adequate (no new runtime path; the writes are the pre-existing endpoints).
@@ -199,7 +219,7 @@ The full gate (the Definition of Done):
 
 ## 14. Recommended Implementation Order
 
-1. Add the 13 `library.inbox.*` keys to both catalogs (the English catalog derives `MessageKey`).
+1. Add the 24 `library.inbox.*` keys to both catalogs (the English catalog derives `MessageKey`).
 2. Port the island (`notification-center-screen.tsx`) and export it from the consumer barrel.
 3. Add `toInboxItems` + `inboxLabels` in `app/(site)/[locale]/inbox/inbox-copy.ts`.
 4. Add the real server page `app/(site)/[locale]/inbox/page.tsx`.

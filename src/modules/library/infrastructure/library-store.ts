@@ -55,12 +55,12 @@ function createMemoryLibraryRepository(): LibraryRepository {
       const existing = getLibraryStore().saves.get(key);
 
       if (existing) {
-        return existing;
+        return { item: existing, created: false };
       }
 
       getLibraryStore().saves.set(key, item);
 
-      return item;
+      return { item, created: true };
     },
     async removeSavedItem(userId, itemId) {
       return getLibraryStore().saves.delete(storeKey(userId, itemId));

@@ -28,11 +28,17 @@ export type RawWebhookInput = {
 
 export type NormalizedEvent = {
   providerReference: string;
-  status: "confirmed" | "failed" | "cancelled";
+  status: "confirmed" | "failed" | "cancelled" | "pending";
   amountMinor: number;
   currency: string;
   /** The gateway's own transaction id (bKash `trxID`), recorded at confirmation when available. */
   gatewayTrxId?: string;
+  /**
+   * The gateway's own id for this delivery (Stripe's `event.id`), used to dedupe a replay of the
+   * same event. Providers that do not deliver a server-to-server event id (bKash, SSLCommerz)
+   * omit it, so their behavior is unchanged.
+   */
+  eventId?: string;
 };
 
 export type RefundRequest = {

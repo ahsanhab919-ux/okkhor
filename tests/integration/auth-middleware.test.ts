@@ -17,6 +17,7 @@ vi.mock("@/src/modules/identity/domain/auth-jwt", async () => {
       sessionId: "sess-1",
       phoneNumber: "+8801712345678",
       emailVerified: true,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     })),
@@ -31,25 +32,25 @@ describe("auth middleware", () => {
   });
 
   it("redirects unauthenticated requests to /auth", async () => {
-    const response = await middleware(new NextRequest("http://localhost/community"));
+    const response = await middleware(new NextRequest("http://localhost/library"));
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth");
   });
 
   it("sends a cross-site deep link to the same-site bounce hop, not straight to /auth", async () => {
-    const request = new NextRequest("http://localhost/community", {
+    const request = new NextRequest("http://localhost/library", {
       headers: { "sec-fetch-site": "cross-site" },
     });
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/auth/bounce");
-    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/community")}`);
+    expect(response.headers.get("location")).toContain(`next=${encodeURIComponent("/library")}`);
   });
 
   it("allows authenticated requests through", async () => {
-    const request = new NextRequest("http://localhost/community");
+    const request = new NextRequest("http://localhost/library");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
@@ -57,13 +58,13 @@ describe("auth middleware", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
-  it("guards the members-only category browse route at the edge", async () => {
+  it("leaves the community category browse route open to an anonymous reader", async () => {
+    // Reading is view-open (the write actions stay gated at the API edge), so the edge rewrites the
+    // path to its default locale and lets it through rather than redirecting to /auth.
     const response = await middleware(new NextRequest("http://localhost/categories/General"));
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain(
-      `next=${encodeURIComponent("/categories/General")}`,
-    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
   });
 
   it("redirects an unverified member to /auth/verify with the original destination", async () => {
@@ -71,6 +72,7 @@ describe("auth middleware", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });
@@ -89,6 +91,7 @@ describe("auth middleware", () => {
       sub: "u-1",
       sessionId: "sess-1",
       emailVerified: false,
+      aud: "member" as const,
       roles: ["learner"],
       type: "access" as const,
     });
@@ -98,31 +101,32 @@ describe("auth middleware", () => {
     expect((await middleware(request)).status).toBe(200);
   });
 
-  it("redirects a non-admin token away from /admin", async () => {
+  it("sends a member session off /admin to /home, never to /auth (spec §4.2)", async () => {
     const request = new NextRequest("http://localhost/admin");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain("/auth");
+    expect(response.headers.get("location")).toContain("/home");
   });
 
-  it("redirects a non-admin token away from /admin-console", async () => {
+  it("sends a member session off /admin-console to /home, never to /auth (spec §4.2)", async () => {
     const request = new NextRequest("http://localhost/admin-console");
     request.cookies.set(ACCESS_TOKEN_COOKIE, "mock-access-token");
     const response = await middleware(request);
 
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain("/auth");
+    expect(response.headers.get("location")).toContain("/home");
   });
 
-  it("admits an admin token to /admin", async () => {
+  it("admits a staff session to /admin", async () => {
     vi.mocked(verifyAccessTokenEdge).mockResolvedValueOnce({
       sub: "u-admin",
       sessionId: "sess-admin",
-      phoneNumber: "+8801712345678",
       emailVerified: true,
-      roles: ["admin"],
+      aud: "staff" as const,
+      staffTier: "admin" as const,
+      scopes: [],
       type: "access" as const,
     });
     const request = new NextRequest("http://localhost/admin");
@@ -156,8 +160,8 @@ describe("edge-IP gate (L3)", () => {
   it("admits a request carrying the edge IP", async () => {
     vi.stubEnv("NODE_ENV", "production");
 
-    const request = new NextRequest("http://localhost/community", {
-      headers: { "cf-connecting-ip": "203.0.113.7" },
+    const request = new NextRequest("http://localhost/library", {
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
     });
 
     expect((await middleware(request)).status).toBe(307);
@@ -189,7 +193,7 @@ describe("CSRF deny-by-default (L2)", () => {
 
     const request = new NextRequest("http://localhost/api/auth/login", {
       method: "POST",
-      headers: { "cf-connecting-ip": "203.0.113.7" },
+      headers: { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" },
     });
     const response = await middleware(request);
 
@@ -199,7 +203,7 @@ describe("CSRF deny-by-default (L2)", () => {
 
   it("allow-lists the payment webhook and the CSP report collector", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    const edge = { "cf-connecting-ip": "203.0.113.7" };
+    const edge = { "cf-connecting-ip": "203.0.113.7", "x-real-ip": "173.245.48.1" };
 
     const webhook = await middleware(
       new NextRequest("http://localhost/api/payments/webhooks/stripe", { method: "POST", headers: edge }),

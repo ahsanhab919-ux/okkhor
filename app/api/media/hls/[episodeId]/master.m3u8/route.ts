@@ -1,12 +1,13 @@
 import type { NextRequest } from "next/server";
 
 import { createHlsDeliverySigner } from "@/src/modules/media/application/hls-delivery";
-import { filterHlsVariants, FREE_SAMPLE_MAX_HEIGHT, rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
+import { filterHlsVariants, rewriteHlsPlaylist } from "@/src/modules/media/application/hls-playlist";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { logMediaEvent } from "@/src/modules/media/infrastructure/media-log";
 import { getObjectStore } from "@/src/modules/media/infrastructure/object-store";
 
 import {
+  applyViewerBinding,
   authorizeHlsEpisode,
   hlsNotFound,
   hlsPlaylistResponse,
@@ -42,15 +43,13 @@ export async function GET(
       return hlsNotFound();
     }
 
-    // A free sample never advertises the paid 1080p rung (hybrid spec D4, `§6.5`); a members-only
-    // title keeps the full ladder. The cap is a text transform ahead of the signer.
+    // A free sample never advertises the paid 1080p rung (hybrid spec D4, `§6.5`) and a
+    // members-only title is capped to the viewer's plan (`M7`); `auth.maxHeight` is that ceiling.
+    // The cap is a text transform ahead of the signer.
     const decoded = new TextDecoder().decode(master.bytes);
-    const capped =
-      auth.episode.accessLevel === "free"
-        ? filterHlsVariants(decoded, FREE_SAMPLE_MAX_HEIGHT)
-        : { playlist: decoded, removed: [] as string[] };
+    const capped = filterHlsVariants(decoded, auth.maxHeight);
 
-    const signDelivery = createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS);
+    const signDelivery = createHlsDeliverySigner(store, SIGNED_SEGMENT_TTL_SECONDS, auth.viewerBinding);
     const { playlist, dropped, kept } = await rewriteHlsPlaylist({
       playlist: capped.playlist,
       basePrefix: auth.basePrefix,
@@ -86,6 +85,6 @@ export async function GET(
 
     logMediaEvent("hls_served", { episodeId, dropped: dropped.length, capped: capped.removed.length });
 
-    return hlsPlaylistResponse(playlist);
+    return applyViewerBinding(hlsPlaylistResponse(playlist), auth.viewerBinding);
   });
 }

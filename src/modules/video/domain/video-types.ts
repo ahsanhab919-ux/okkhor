@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The narration languages the studio's productions are made in, as a closed set
@@ -43,12 +43,13 @@ export type VideoProduction = {
 };
 
 /**
- * The acting administrator, passed into video use cases as plain data. The module treats it as an
- * opaque actor; the app layer resolves it from the identity module.
+ * The acting user, passed into video use cases as plain data. `claims` is the authorization
+ * source for every predicate in this module; `roles` is retained until Task 17 retires it.
  */
 export type VideoActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** The compose payload as received. */
@@ -64,11 +65,23 @@ export type AdvanceProductionInput = {
   status: VideoStatus;
 };
 
+/** A production status with how many productions hold it (audit D7). */
+export type VideoStatusCount = {
+  status: VideoStatus;
+  count: number;
+};
+
 export type VideoRepository = {
   /** Persists a production. Returns the stored record. */
   createProduction(production: VideoProduction): Promise<VideoProduction>;
   /** Lists every production, newest first. */
   listProductions(): Promise<VideoProduction[]>;
+  /**
+   * How many productions hold each status — a `COUNT(*) … GROUP BY status`. The studio tallies its
+   * in-production/published figures from this rather than counting the (bounded) list in memory
+   * (audit D7).
+   */
+  countProductionsByStatus(): Promise<VideoStatusCount[]>;
   /** Advances a production's status. Returns the stored record, or `undefined` when no such production exists. */
   updateProductionStatus(id: string, status: VideoStatus, updatedAt: string): Promise<VideoProduction | undefined>;
 };

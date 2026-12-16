@@ -103,7 +103,7 @@ New module types in `src/modules/search/domain/search-types.ts`:
 | `SearchDocument` | `kind`, `id`, `title`, `body`, `tags: string[]`, `authorId?`, `createdAt` (a normalized row, produced by the repository) |
 | `SearchHit` | `kind`, `id`, `title`, `excerpt`, `tags: string[]`, `authorId?`, `createdAt`, `href`, `score` |
 | `SearchResult` | `{ hits: SearchHit[]; total: number }` |
-| `SearchRepository` | `searchDocuments(query: SearchQuery): Promise<SearchDocument[]>` |
+| `SearchRepository` | `searchDocuments(query: SearchQuery): Promise<SearchDocument[]>`; `countDocuments(query: SearchQuery): Promise<number>` |
 
 Notes:
 

@@ -31,6 +31,17 @@ export type ListSavedItemsOptions = {
   limit: number;
 };
 
+/**
+ * The outcome of an idempotent save: the save that is stored afterwards, plus whether this call
+ * performed the insert (`created`) or the item was already saved. The `created` flag is decided by
+ * the write itself — the atomic upsert on `(userId, itemId)` — so concurrent saves cannot both
+ * claim to have created the row (no check-then-act race).
+ */
+export type SaveItemOutcome = {
+  item: SavedItem;
+  created: boolean;
+};
+
 export type LibraryRepository = {
   /** The member's saves, `savedAt` descending then `itemId` descending, truncated to `limit`. */
   listSavedItems(userId: string, options: ListSavedItemsOptions): Promise<SavedItem[]>;
@@ -39,9 +50,10 @@ export type LibraryRepository = {
   isItemSaved(userId: string, itemId: string): Promise<boolean>;
   /**
    * Idempotent upsert on `(userId, itemId)`; never duplicates. Returns the save that is stored
-   * afterwards — the new one, or the pre-existing save when the item was already saved.
+   * afterwards — the new one, or the pre-existing save when the item was already saved — together
+   * with whether this call inserted it.
    */
-  saveItem(item: SavedItem): Promise<SavedItem>;
+  saveItem(item: SavedItem): Promise<SaveItemOutcome>;
   /** Removes the save; returns `true` when a row was removed, `false` when there was nothing to remove. */
   removeSavedItem(userId: string, itemId: string): Promise<boolean>;
 };

@@ -22,7 +22,7 @@ async function resolveActor(request: NextRequest): Promise<TaskActor | undefined
 
   try {
     const session = await getSessionFromAccessToken(token);
-    return { id: session.user.id, roles: session.user.roles };
+    return { id: session.user.id, roles: session.user.roles, claims: session.claims };
   } catch {
     return undefined;
   }

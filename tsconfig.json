@@ -20,7 +20,8 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@platform/*": ["./src/modules/platform/domain/*"]
     },
     "types": ["vitest/globals"]
   },

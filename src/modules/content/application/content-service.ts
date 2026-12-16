@@ -2,23 +2,28 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { createContentAuditRecord } from "@/src/modules/audit/application/audit-service";
+import type { ContentAuditRecord } from "@/src/modules/audit/domain/audit-types";
 import { isWithinScope, resolveContentScope } from "@/src/modules/content/domain/content-access";
-import { canAuthor, canReviewContent } from "@/src/modules/content/domain/content-authorization";
+import { canAuthor, canModerateContent, canReviewContent } from "@/src/modules/content/domain/content-authorization";
 import { ContentError } from "@/src/modules/content/domain/content-errors";
 import {
   correctNotesSchema,
   createItemSchema,
+  removeItemSchema,
   reviewItemSchema,
   updateItemSchema,
 } from "@/src/modules/content/domain/content-schemas";
-import { canAuthorEdit, canReviewStatus } from "@/src/modules/content/domain/content-state";
+import { canAuthorEdit, canReviewStatus, resolveRemovalKind } from "@/src/modules/content/domain/content-state";
 import {
   RESEARCH_ITEM_STATUSES,
   type ContentAuthor,
   type ContentCursor,
+  type ContentStatusCount,
   type CorrectNotesInput,
   type CreateItemInput,
   type PublishedItemsSort,
+  type RemoveItemInput,
   type ResearchItem,
   type ResearchItemStatus,
   type ReviewItemInput,
@@ -46,15 +51,48 @@ function parseContentSchema<T>(schema: { parse: (value: unknown) => T }, value: 
 }
 
 function assertCanAuthor(actor: ContentAuthor) {
-  if (!canAuthor(actor.roles)) {
+  if (!canAuthor(actor.claims)) {
     throw new ContentError("You do not have permission to author research items.", "CONTENT_FORBIDDEN", 403);
   }
 }
 
 function assertCanReview(actor: ContentAuthor) {
-  if (!canReviewContent(actor.roles)) {
-    throw new ContentError("Only administrators can review research items.", "CONTENT_FORBIDDEN", 403);
+  if (!canReviewContent(actor.claims)) {
+    throw new ContentError("You do not have permission to review research items.", "CONTENT_FORBIDDEN", 403);
   }
+}
+
+function assertCanModerate(actor: ContentAuthor) {
+  if (!canModerateContent(actor.claims)) {
+    throw new ContentError("You do not have permission to take content down.", "CONTENT_FORBIDDEN", 403);
+  }
+}
+
+/**
+ * Builds one immutable ledger entry for a publish, unpublish, or takedown of a research item. The
+ * ledger is the accountability record that survives the removal of manual review, so every state
+ * transition that changes public availability is journalled here. The record is minted here but
+ * written by `updateItemIfUnchanged` inside the status change's transaction, so the two commit
+ * together and a failed ledger insert rolls the transition back.
+ */
+function buildContentItemAudit(
+  action: "content_item.published" | "content_item.unpublished" | "content_item.removed",
+  actor: ContentAuthor,
+  item: ResearchItem,
+  reason?: string,
+): ContentAuditRecord {
+  return createContentAuditRecord({
+    entityType: "content_item",
+    entityId: item.id,
+    action,
+    actorId: actor.id,
+    reason,
+    details: {
+      title: item.title,
+      status: item.status,
+      authorId: item.authorId,
+    },
+  });
 }
 
 /**
@@ -159,6 +197,17 @@ export async function listPublishedItems(input: ListPublishedItemsInput = {}): P
  */
 export async function countPublishedItems(): Promise<number> {
   return getContentRepository().countPublishedItems();
+}
+
+/**
+ * How many published items carry a Bangla summary — the AI-coverage console's numerator. A SQL
+ * `COUNT(*)`, so the console never materialises the catalogue to filter it in memory (audit D7).
+ * Administrators only.
+ */
+export async function countPublishedItemsWithSummary(actor: ContentAuthor): Promise<number> {
+  assertCanReview(actor);
+
+  return getContentRepository().countPublishedItemsWithSummary();
 }
 
 export async function getPublishedItem(id: string): Promise<ResearchItem> {
@@ -428,6 +477,26 @@ export async function listItemsForReview(actor: ContentAuthor, status?: string):
   return status ? items.filter((item) => item.status === status) : items;
 }
 
+/**
+ * The review queue's status counts — a SQL `COUNT(*) … GROUP BY status`, so the console's headline
+ * numbers never materialise the whole catalogue to tally in memory (audit D7). Administrators only.
+ */
+export async function countItemsByStatus(actor: ContentAuthor): Promise<ContentStatusCount[]> {
+  assertCanReview(actor);
+
+  return getContentRepository().countItemsByStatus();
+}
+
+/**
+ * The review queue's tag counts across every item — a SQL `GROUP BY`, so the analytics view's top
+ * tags never materialise the whole catalogue (audit D7). Administrators only.
+ */
+export async function listItemTagCounts(actor: ContentAuthor): Promise<TagCount[]> {
+  assertCanReview(actor);
+
+  return getContentRepository().listItemTagCounts();
+}
+
 /** One item for review, regardless of status. Administrators only. */
 export async function getItemForReview(actor: ContentAuthor, id: string): Promise<ResearchItem> {
   assertCanReview(actor);
@@ -473,7 +542,8 @@ export async function reviewContentItem(
   assertPublishableCitation(updated.status, updated.paperDoi, updated.sourceUrl);
 
   // Only a publish or a change-request reaches the author; an in-progress `under_review` claim
-  // queues no event (transactional outbox, §8).
+  // queues no event (transactional outbox, §8). A publish also mints its ledger entry here, so the
+  // status change and its accountability record commit in one transaction.
   const written = await repository.updateItemIfUnchanged(
     updated,
     existing.updatedAt,
@@ -484,6 +554,191 @@ export async function reviewContentItem(
           dedupeKey: `${updated.status === "published" ? "content_approved" : "content_changes_requested"}:${updated.id}:${updated.reviewedAt}`,
         }
       : undefined,
+    updated.status === "published"
+      ? buildContentItemAudit("content_item.published", actor, updated)
+      : undefined,
+  );
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * Retract a published item. Administrators only: the item returns to `draft`, so its `publishedAt`
+ * clears and it leaves the public catalogue immediately. Journalled to the immutable audit ledger.
+ */
+export async function unpublishContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanReview(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status !== "published") {
+    throw conflict("Only a published item can be unpublished.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.unpublished", actor, updated),
+  );
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The staff takedown: an immediate, permanent removal of any item regardless of its status, for
+ * copyright, abuse, or any other policy violation. Only `moderation` holds this power — not
+ * `content-review` — the terminal `removed` state is never republishable, and the stated reason is
+ * recorded in the immutable audit ledger. Distinct from `trashContentItem`, which only an author can
+ * invoke on their own item and which expires (spec §5.4, §6.1).
+ */
+export async function removeContentItem(
+  actor: ContentAuthor,
+  id: string,
+  input: unknown,
+): Promise<ResearchItem> {
+  assertCanModerate(actor);
+
+  const parsed = parseContentSchema(removeItemSchema, input);
+  const repository = getContentRepository();
+  // The takedown is a platform power over *any* item, so it is loaded unscoped: a `moderation`
+  // holder holds no `content-review`, and only `content-review` resolves to the all-items scope, so
+  // a scoped load would wrongly 404 a moderator. This mirrors the episode module's `removeEpisode`.
+  const existing = await repository.getItemById(id);
+
+  if (!existing) {
+    throw new ContentError("Research item not found.", "CONTENT_ITEM_NOT_FOUND", 404);
+  }
+
+  // Only an item that is *already* a staff takedown is refused. An item sitting in the author's own
+  // trash is still fair game: escalating it to a permanent takedown is exactly the moderator's job,
+  // and refusing it would let the author's (restorable) trash shield content from a policy removal.
+  // Re-stamping `removedBy` with the moderator's id is what flips `resolveRemovalKind` to
+  // `staff_takedown`, closing the restore window.
+  if (resolveRemovalKind(existing) === "staff_takedown") {
+    throw conflict("This item has already been taken down.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: parsed.reason,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.removed", actor, updated, parsed.reason),
+  );
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * The creator's own trash (spec §5.4): a scholar takes their own item out of circulation, published
+ * or not, without a stated reason — the ~30-day window is the safety net, not a justification. Only
+ * the author reaches this path: `loadScopedItem` resolves every other principal's id to `404`, and a
+ * staff principal is refused outright, so neither can trash a scholar's item.
+ */
+export async function trashContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanAuthor(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status === "removed") {
+    throw conflict("This item is already in the trash.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "removed",
+    removedAt: now,
+    removedBy: actor.id,
+    removalReason: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.removed", actor, updated),
+  );
+
+  if (!written) {
+    throw conflict("The item was changed elsewhere. Reload it and try again.");
+  }
+
+  return updated;
+}
+
+/**
+ * Undoes a creator trash inside the window (spec §5.4). The item returns to `draft`, never to
+ * `published`, so a restore can never put content back in front of readers without a fresh review
+ * decision — `publishedAt` therefore stays cleared. A staff takedown is *not* restorable
+ * (`resolveRemovalKind`), which is what makes it the terminal state §5.1 promises.
+ *
+ * The restore is journalled as `content_item.unpublished`: the audit vocabulary is closed in both
+ * `audit-types.ts` and the SQL `CHECK`, and "left the public catalogue" is exactly what happened.
+ */
+export async function restoreContentItem(actor: ContentAuthor, id: string): Promise<ResearchItem> {
+  assertCanAuthor(actor);
+
+  const repository = getContentRepository();
+  const existing = await loadScopedItem(actor, id);
+
+  if (existing.status !== "removed" || resolveRemovalKind(existing) !== "author_trash") {
+    throw conflict("Only an item in your own trash can be restored.");
+  }
+
+  const now = new Date().toISOString();
+  const updated: ResearchItem = {
+    ...existing,
+    status: "draft",
+    publishedAt: undefined,
+    removedAt: undefined,
+    removedBy: undefined,
+    removalReason: undefined,
+    updatedBy: actor.id,
+    updatedAt: now,
+  };
+
+  const written = await repository.updateItemIfUnchanged(
+    updated,
+    existing.updatedAt,
+    undefined,
+    buildContentItemAudit("content_item.unpublished", actor, updated),
   );
 
   if (!written) {

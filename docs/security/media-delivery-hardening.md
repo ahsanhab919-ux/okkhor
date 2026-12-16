@@ -61,21 +61,43 @@ broker then rewrites each storage key into:
 where
 
 ```
-token = base64url( HMAC-SHA256( MEDIA_CDN_TOKEN_SECRET, "{raw storage key}\n{expires}" ) )
+token = base64url( HMAC-SHA256( MEDIA_CDN_TOKEN_SECRET, "{raw storage key}\n{expires}\n{viewer}" ) )
 ```
 
-The signature is bound to exactly one key and one expiry, so a token cannot be replayed against a
-different object. `expires` is the broker's signed-URL TTL (currently 4 hours, `SIGNED_SEGMENT_TTL_SECONDS`).
-Leave either variable unset and the broker falls back to a direct presigned R2 GET — the default, and
-the only mode in local and CI, so the CDN seam is inert until the operator opts in.
+The signature is bound to exactly one key, one expiry, **and one viewer**, so a token cannot be
+replayed against a different object, and a copied segment URL is worthless on another device
+(`M8`). `viewer` is `""` for unbound (free) delivery and `"<userId>:<deviceId>"` for a members-only
+title. `expires` is the broker's signed-URL TTL (currently 1 hour, `SIGNED_SEGMENT_TTL_SECONDS`) — the
+player re-brokers on a `403`, so a tight window narrows the replay surface without disrupting
+playback. Leave either variable unset and the broker falls back to a direct presigned R2 GET — the
+default, and the only mode in local and CI, so the CDN seam is inert until the operator opts in.
+
+#### Viewer binding (`M8`)
+
+A members-only delivery is bound to the member and the device. On every bound playlist response the
+broker also sets a signed viewer cookie, scoped to `MEDIA_VIEWER_COOKIE_DOMAIN` (e.g. `.okkhor.io`):
+
+```
+okkhor_media = "{expires}.{base64url(viewer)}.{signature}"
+signature    = base64url( HMAC-SHA256( MEDIA_CDN_TOKEN_SECRET, "viewer\n{viewer}\n{expires}" ) )
+```
+
+The `viewer` prefix keeps this HMAC disjoint from the delivery token's form signed with the same
+secret. The player fetches paid segments with credentials (`fetch`/XHR `withCredentials`, and the
+`<video>` uses `crossOrigin="use-credentials"` for native HLS), so the cookie rides along and the edge
+can recompute the bound token from the requester's own cookie. A free sample is delivered unbound and
+sets no cookie, so a signed-in member watching a sample still plays.
 
 ### What the edge must do
 
 A Cloudflare Worker bound to `media.okkhor.io/*` validates the token **before** it reads R2:
 
 1. Parse `expires` and `signature`; reject (`403`) when `expires < now`.
-2. Recompute the HMAC over `"{raw key}\n{expires}"` — the key is the decoded request path with the
-   leading `/` removed — and compare in constant time; reject (`403`) on mismatch.
+2. Recompute the HMAC — first the unbound form over `"{raw key}\n{expires}\n"`, and, when the request
+   carries a valid signed viewer cookie, also the bound form over `"{raw key}\n{expires}\n{viewer}"` —
+   and accept the request if **either** matches in constant time; reject (`403`) otherwise. Accepting
+   the unbound form never downgrades a bound token (neither is forgeable without the secret), and it
+   lets a signed-in member watch an unbound free sample.
 3. On success, fetch the object from the R2 bucket binding and return it with a **cache-friendly**
    `Cache-Control` plus the media-host hardening headers already required above (`X-Content-Type-Options:
    nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`).
@@ -83,9 +105,12 @@ A Cloudflare Worker bound to `media.okkhor.io/*` validates the token **before** 
    `fetch(originUrl, { cf: { cacheKey: pathOnly } })`). Otherwise every viewer's token is a distinct
    cache entry and segments never hit the edge cache. With the query stripped, all viewers share one
    cached copy per segment and the CDN absorbs the bulk of paid bytes.
+5. Answer the CORS preflight and the `GET` with an explicit `Access-Control-Allow-Origin` and
+   `Access-Control-Allow-Credentials: true` (never `*`), so the player's credentialed fetch is readable.
 
 Because the bytes are gated by the token and cached after validation, a copied playlist URL expires
-with its token; a segment already cached is served from the edge without re-touching R2.
+with its token and fails on any device but the one it was bound to; a segment already cached is served
+from the edge without re-touching R2.
 
 ## R2 bucket operator configuration
 

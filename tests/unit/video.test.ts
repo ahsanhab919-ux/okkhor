@@ -14,9 +14,19 @@ import {
   getVideoStore,
   resetVideoStoreForTesting,
 } from "@/src/modules/video/infrastructure/video-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const admin: VideoActor = { id: "u-admin", roles: ["admin"] };
-const member: VideoActor = { id: "u-member", roles: ["learner"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const admin: VideoActor = { id: "u-admin", roles: [], claims: staffClaims("u-admin", "admin", ["media-manager"]) };
+const member: VideoActor = { id: "u-member", roles: ["learner"], claims: memberClaims("u-member", ["learner"]) };
 
 describe("video domain rules", () => {
   it("requires a non-empty title", () => {

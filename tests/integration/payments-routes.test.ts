@@ -1,10 +1,15 @@
 import { NextRequest } from "next/server";
 
 import { PATCH as patchPaymentsRoute, POST as postPaymentsRoute } from "@/app/api/payments/route";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import {
   getRevenueStore,
   resetRevenueStoreForTesting,
@@ -43,10 +48,41 @@ async function persona(phoneNumber: string, roles: UserRole[]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+/**
+ * A staff administrator holding the `finance` scope. Task 15 replaced the all-or-nothing admin role
+ * check with a staff audience + scope check, so a staff principal must be granted `finance` and its
+ * session re-minted for the access token's claims to carry the scope.
+ */
+async function adminPersona(phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Staff Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "finance",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 describe("payments routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetRevenueStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects an unauthenticated submission with 401", async () => {
@@ -71,7 +107,7 @@ describe("payments routes", () => {
   });
 
   it("records an administrator's entry as pending with 201", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const response = await postPaymentsRoute(
       jsonRequest(
@@ -96,7 +132,7 @@ describe("payments routes", () => {
   });
 
   it("rejects an empty label with 400 and stores nothing", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const response = await postPaymentsRoute(
       jsonRequest("POST", { label: "", source: "subscription", amount: 5000 }, admin.token),
@@ -108,7 +144,7 @@ describe("payments routes", () => {
   });
 
   it("rejects a non-positive amount with 400", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const response = await postPaymentsRoute(
       jsonRequest("POST", { label: "March", source: "subscription", amount: 0 }, admin.token),
@@ -119,7 +155,7 @@ describe("payments routes", () => {
   });
 
   it("rejects an unsupported revenue stream with 400", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const response = await postPaymentsRoute(
       jsonRequest("POST", { label: "March", source: "donations", amount: 5000 }, admin.token),
@@ -130,7 +166,7 @@ describe("payments routes", () => {
   });
 
   it("settles an entry through the status endpoint", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const created = (await (
       await postPaymentsRoute(jsonRequest("POST", { label: "March subscriptions", source: "subscription", amount: 5000 }, admin.token))
@@ -147,7 +183,7 @@ describe("payments routes", () => {
   });
 
   it("returns 404 when the entry to advance does not exist", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345777");
 
     const response = await patchPaymentsRoute(jsonRequest("PATCH", { id: "missing", status: "settled" }, admin.token));
 

@@ -14,7 +14,7 @@ import type { MemberRosterEntry, UserProfile } from "@/src/modules/identity/doma
 export const runtime = "nodejs";
 
 const roleMutationSchema = z.object({
-  role: z.enum(["learner", "scholar", "admin", "super_admin"]),
+  role: z.enum(["learner", "scholar"]),
 });
 
 function toRosterEntry(user: UserProfile): MemberRosterEntry {
@@ -46,14 +46,14 @@ export async function POST(
 
     if (!parsed.success) {
       throw new AuthError(
-        "A valid role (learner, scholar, admin, or super_admin) is required.",
+        "A valid role (learner or scholar) is required.",
         "AUTH_VALIDATION_FAILED",
         400,
       );
     }
 
     const user = await grantUserRole(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       id,
       parsed.data.role,
     );
@@ -84,14 +84,14 @@ export async function DELETE(
 
     if (!parsed.success) {
       throw new AuthError(
-        "A valid role (learner, scholar, admin, or super_admin) is required.",
+        "A valid role (learner or scholar) is required.",
         "AUTH_VALIDATION_FAILED",
         400,
       );
     }
 
     const user = await revokeUserRole(
-      { id: session.user.id, roles: session.user.roles },
+      { id: session.user.id, roles: session.user.roles, claims: session.claims },
       id,
       parsed.data.role,
     );

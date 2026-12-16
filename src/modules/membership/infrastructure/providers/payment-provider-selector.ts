@@ -1,9 +1,58 @@
 import { MembershipError } from "../../domain/membership-errors";
+import type { SelectablePaymentProvider } from "../../domain/membership-schemas";
 import type { PaymentProvider } from "../../domain/payment-provider";
 
 import { createBkashProvider } from "./bkash-provider";
 import { createSslCommerzProvider } from "./sslcommerz-provider";
 import { createStripeProvider } from "./stripe-provider";
+
+function hasBkashCredentials(): boolean {
+  return Boolean(
+    process.env.BKASH_USERNAME &&
+      process.env.BKASH_PASSWORD &&
+      process.env.BKASH_APP_KEY &&
+      process.env.BKASH_APP_SECRET,
+  );
+}
+
+function hasStripeCredentials(): boolean {
+  return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
+}
+
+/**
+ * The methods the plan page may offer. Only a provider whose credentials are present can actually
+ * start a checkout, so an unconfigured one is never shown. When neither selectable provider is
+ * configured the deployment default is offered — but only if it is itself selectable; a deployment
+ * on another provider (e.g. `sslcommerz`) gets an empty list, so the page offers no choice and
+ * checkout keeps falling back to the server's configured provider.
+ */
+export function listOfferedPaymentProviders(): SelectablePaymentProvider[] {
+  const configured: SelectablePaymentProvider[] = [];
+
+  if (hasBkashCredentials()) {
+    configured.push("bkash");
+  }
+
+  if (hasStripeCredentials()) {
+    configured.push("stripe");
+  }
+
+  if (configured.length > 0) {
+    return configured;
+  }
+
+  const fallback = process.env.MEMBERSHIP_PAYMENT_PROVIDER;
+
+  if (fallback === "stripe") {
+    return ["stripe"];
+  }
+
+  if (fallback === undefined || fallback === "" || fallback === "bkash") {
+    return ["bkash"];
+  }
+
+  return [];
+}
 
 export function getPaymentProvider(name: string): PaymentProvider {
   if (name === "bkash") {

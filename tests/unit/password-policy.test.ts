@@ -66,6 +66,7 @@ describe("breached-password policy", () => {
 
     await expect(
       confirmPasswordReset({
+        email: "reset@example.com",
         token: String(request.resetTokenPreview),
         newPassword: BREACHED_PASSWORD,
       }),

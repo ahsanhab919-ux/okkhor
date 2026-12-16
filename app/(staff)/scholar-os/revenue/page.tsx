@@ -5,7 +5,6 @@ import {
   type ScholarOsRevenuePortfolioItem,
 } from "@/src/modules/experience/ui/scholar-os";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
-import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
 import { getLocale } from "../../../i18n-cookie";
 import { getSettingsViewer } from "../../../settings-session";
@@ -21,28 +20,19 @@ export const dynamic = "force-dynamic";
 export default async function RevenueScreenPage() {
   const [locale, viewer] = await Promise.all([getLocale(), getSettingsViewer()]);
 
-  if (!viewer || !canAuthor(viewer.user.roles)) {
+  if (!viewer || !canAuthor(viewer.claims)) {
     return <ScholarOsGateCard locale={locale} />;
   }
 
-  const isAdmin = viewer.user.roles.includes("admin");
-  const visibleItems = await listContentItems({ id: viewer.user.id, roles: viewer.user.roles });
+  const visibleItems = await listContentItems({
+    id: viewer.user.id,
+    roles: viewer.user.roles,
+    claims: viewer.claims,
+  });
   const publishedItems = visibleItems.filter((item) => item.status === "published");
 
-  let settledBdt = 0;
-  let pendingBdt = 0;
-
-  if (isAdmin) {
-    const entries = await listRevenueEntries({ id: viewer.user.id, roles: viewer.user.roles });
-
-    for (const entry of entries) {
-      if (entry.status === "settled") {
-        settledBdt += entry.amount;
-      } else {
-        pendingBdt += entry.amount;
-      }
-    }
-  }
+  const settledBdt = 0;
+  const pendingBdt = 0;
 
   const portfolio: ScholarOsRevenuePortfolioItem[] = publishedItems.map((item) => ({
     id: item.id,

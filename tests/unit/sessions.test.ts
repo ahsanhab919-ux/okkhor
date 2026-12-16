@@ -22,11 +22,25 @@ import {
   getMemorySessionRepository,
   resetSessionStoreForTesting,
 } from "@/src/modules/sessions/infrastructure/session-store";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
-const host: SessionActor = { id: "u-host", roles: ["scholar"] };
-const learner: SessionActor = { id: "u-learner", roles: ["learner"] };
-const admin: SessionActor = { id: "u-admin", roles: ["admin"] };
-const other: SessionActor = { id: "u-other", roles: ["learner"] };
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
+
+const host: SessionActor = { id: "u-host", roles: ["scholar"], claims: memberClaims("u-host", ["scholar"]) };
+const learner: SessionActor = { id: "u-learner", roles: ["learner"], claims: memberClaims("u-learner", ["learner"]) };
+const admin: SessionActor = {
+  id: "u-admin",
+  roles: [],
+  claims: staffClaims("u-admin", "admin", ["community-manager"]),
+};
+const other: SessionActor = { id: "u-other", roles: ["learner"], claims: memberClaims("u-other", ["learner"]) };
 
 const FUTURE = "2030-01-01T09:00:00.000Z";
 const LATER = "2030-02-01T09:00:00.000Z";
@@ -69,12 +83,11 @@ describe("sessions domain rules", () => {
     expect(listSessionsSchema.parse({ limit: -1 }).limit).toBe(20);
   });
 
-  it("lets scholars and admins host, but not learners", () => {
-    expect(canHostSession(["scholar"])).toBe(true);
-    expect(canHostSession(["admin"])).toBe(true);
-    expect(canHostSession(["scholar", "admin"])).toBe(true);
-    expect(canHostSession(["learner"])).toBe(false);
-    expect(canHostSession([])).toBe(false);
+  it("lets member scholars host, but not learners or staff", () => {
+    expect(canHostSession(memberClaims("u-host", ["scholar"]))).toBe(true);
+    expect(canHostSession(staffClaims("u-admin", "admin", ["community-manager"]))).toBe(false);
+    expect(canHostSession(memberClaims("u-learner", ["learner"]))).toBe(false);
+    expect(canHostSession(memberClaims("u-none", []))).toBe(false);
   });
 });
 
@@ -205,6 +218,38 @@ describe("sessions service", () => {
     });
   });
 
+  it("enqueues a confirmation whose dedupe key names the member, so each member is confirmed once", async () => {
+    const session = await createSession(host, scheduleInput());
+    const repository = getMemorySessionRepository();
+    const upsertSpy = vi.spyOn(repository, "upsertRsvp");
+
+    await setRsvp(learner, session.id, { status: "going" });
+    await setRsvp(other, session.id, { status: "going" });
+
+    const firstEvent = upsertSpy.mock.calls[0][1];
+    const secondEvent = upsertSpy.mock.calls[1][1];
+
+    expect(firstEvent).toMatchObject({
+      type: "session.confirmed",
+      payload: { sessionId: session.id, memberId: "u-learner" },
+      dedupeKey: `session_confirmed:${session.id}:u-learner`,
+    });
+    expect(secondEvent).toMatchObject({
+      type: "session.confirmed",
+      payload: { sessionId: session.id, memberId: "u-other" },
+      dedupeKey: `session_confirmed:${session.id}:u-other`,
+    });
+    // Distinct members therefore produce distinct keys; the second member is never suppressed.
+    expect(firstEvent?.dedupeKey).not.toBe(secondEvent?.dedupeKey);
+
+    // A `not_going` RSVP never enqueues a confirmation.
+    upsertSpy.mockClear();
+
+    await setRsvp(learner, session.id, { status: "not_going" });
+
+    expect(upsertSpy.mock.calls[0][1]).toBeUndefined();
+  });
+
   it("derives the going count and the caller's own RSVP, never another member's identity", async () => {
     const session = await createSession(host, scheduleInput());
 
@@ -216,7 +261,10 @@ describe("sessions service", () => {
     expect(detail.goingCount).toBe(1);
     expect(detail.callerRsvp).toBe("going");
 
-    const anonymous = await getSessionDetail({ id: "u-anon", roles: [] }, session.id);
+    const anonymous = await getSessionDetail(
+      { id: "u-anon", roles: [], claims: memberClaims("u-anon", []) },
+      session.id,
+    );
 
     expect(anonymous.goingCount).toBe(1);
     expect(anonymous.callerRsvp).toBeUndefined();

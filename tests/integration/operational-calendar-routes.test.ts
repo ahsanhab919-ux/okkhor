@@ -7,10 +7,15 @@ import {
   getOperationalCalendarStore,
   resetOperationalCalendarStoreForTesting,
 } from "@/src/modules/operational-calendar/infrastructure/calendar-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 
 const EVENTS_URL = "http://localhost/api/operational-calendar/events";
 const READINESS_URL = "http://localhost/api/operational-calendar/readiness";
@@ -62,6 +67,31 @@ async function persona(phoneNumber: string, roles: UserRole[]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Calendar Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "task-manager",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 function eventPayload(overrides: Record<string, unknown> = {}) {
   return {
     name: "Eid-ul-Fitr 2027",
@@ -82,6 +112,7 @@ describe("operational-calendar routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetOperationalCalendarStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects an unauthenticated submission with 401", async () => {
@@ -102,7 +133,7 @@ describe("operational-calendar routes", () => {
   });
 
   it("records an administrator's event with 201 and lists it", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const created = await postEventRoute(jsonRequest("POST", EVENTS_URL, eventPayload(), admin.token));
     const payload = (await created.json()) as EventPayload;
@@ -123,7 +154,7 @@ describe("operational-calendar routes", () => {
   });
 
   it("marks an event open inside its lead window and scheduled when far out", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     await postEventRoute(jsonRequest("POST", EVENTS_URL, eventPayload(), admin.token));
     await postEventRoute(
@@ -160,7 +191,7 @@ describe("operational-calendar routes", () => {
   });
 
   it("records a confirmed preparation action and lists it per event", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const created = (await (
       await postEventRoute(jsonRequest("POST", EVENTS_URL, eventPayload(), admin.token))
@@ -189,7 +220,7 @@ describe("operational-calendar routes", () => {
   });
 
   it("returns 404 when recording an action against an unknown event", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postActionRoute(
       jsonRequest("POST", ACTIONS_URL, { eventId: "missing", kind: "warm_manifest" }, admin.token),

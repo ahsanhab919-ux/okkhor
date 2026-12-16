@@ -1,22 +1,19 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const PAYOUT_REQUESTER_ROLES: readonly UserRole[] = ["scholar", "admin"];
-
-const PAYOUT_MANAGER_ROLES: readonly UserRole[] = ["admin"];
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 /**
- * A payout request is a scholar's own withdrawal, so it is open to scholars themselves and to
- * administrators (who may open one on a member's behalf). It mirrors the identity gates that decide
- * who may hold funds.
+ * A payout request is a member scholar's own withdrawal, so it is open to scholars themselves and
+ * to a holder of `finance` (who may open one on a member's behalf — spec §6.1). Staff are never
+ * scholars (D5), which is why the two arms are spelled out rather than folded into one predicate.
  */
-export function canRequestPayout(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => PAYOUT_REQUESTER_ROLES.includes(role));
+export function canRequestPayout(claims: AccessClaims): boolean {
+  return (claims.aud === "member" && claims.roles.includes("scholar")) || hasScope(claims, "finance");
 }
 
 /**
- * Adjudicating the payout queue — approving, paying, or rejecting a request — is administrator-only.
- * It is a narrower power than requesting one, mirroring the payments module's `canManagePayments`.
+ * Adjudicating the payout queue — approving, paying, or rejecting a request — is the `finance`
+ * power, and it is deliberately a different grant from requesting one (spec §6.1).
  */
-export function canManagePayouts(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => PAYOUT_MANAGER_ROLES.includes(role));
+export function canManagePayouts(claims: AccessClaims): boolean {
+  return hasScope(claims, "finance");
 }

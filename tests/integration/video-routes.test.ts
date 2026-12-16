@@ -1,10 +1,15 @@
 import { NextRequest } from "next/server";
 
 import { PATCH as patchVideoRoute, POST as postVideoRoute } from "@/app/api/video/route";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import {
   getVideoStore,
   resetVideoStoreForTesting,
@@ -43,10 +48,36 @@ async function persona(phoneNumber: string, roles: UserRole[]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Video Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "media-manager",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 describe("video routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetVideoStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects an unauthenticated submission with 401", async () => {
@@ -71,7 +102,7 @@ describe("video routes", () => {
   });
 
   it("composes an administrator's production as queued with 201", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postVideoRoute(
       jsonRequest(
@@ -96,7 +127,7 @@ describe("video routes", () => {
   });
 
   it("rejects an empty title with 400 and stores nothing", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postVideoRoute(
       jsonRequest("POST", { title: "", language: "bn", format: "landscape" }, admin.token),
@@ -108,7 +139,7 @@ describe("video routes", () => {
   });
 
   it("rejects an unsupported language with 400", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postVideoRoute(
       jsonRequest("POST", { title: "Episode", language: "fr", format: "landscape" }, admin.token),
@@ -119,7 +150,7 @@ describe("video routes", () => {
   });
 
   it("advances a production through the status endpoint", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const created = (await (
       await postVideoRoute(jsonRequest("POST", { title: "Quantum states, explained", language: "bn", format: "landscape" }, admin.token))
@@ -136,7 +167,7 @@ describe("video routes", () => {
   });
 
   it("returns 404 when the production to advance does not exist", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await patchVideoRoute(jsonRequest("PATCH", { id: "missing", status: "published" }, admin.token));
 

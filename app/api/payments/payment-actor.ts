@@ -19,5 +19,5 @@ export async function resolvePaymentActor(request: NextRequest): Promise<Payment
 
   const session = await getSessionFromAccessToken(accessToken);
 
-  return { id: session.user.id, roles: session.user.roles };
+  return { id: session.user.id, roles: session.user.roles, claims: session.claims };
 }

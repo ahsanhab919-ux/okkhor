@@ -28,7 +28,7 @@ export async function getSessionsViewer(): Promise<SessionsViewer | undefined> {
 
     return {
       ...session,
-      actor: { id: session.user.id, roles: session.user.roles },
+      actor: { id: session.user.id, roles: session.user.roles, claims: session.claims },
     };
   } catch {
     return undefined;

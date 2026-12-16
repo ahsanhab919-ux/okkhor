@@ -1,4 +1,10 @@
-import type { VideoProduction, VideoRepository, VideoStore } from "@/src/modules/video/domain/video-types";
+import type {
+  VideoProduction,
+  VideoRepository,
+  VideoStatus,
+  VideoStatusCount,
+  VideoStore,
+} from "@/src/modules/video/domain/video-types";
 
 declare global {
   var __okkhorVideoStore: VideoStore | undefined;
@@ -20,6 +26,15 @@ function createMemoryVideoRepository(): VideoRepository {
     },
     async listProductions() {
       return [...getVideoStore().productions];
+    },
+    async countProductionsByStatus() {
+      const counts = new Map<VideoStatus, number>();
+
+      for (const production of getVideoStore().productions) {
+        counts.set(production.status, (counts.get(production.status) ?? 0) + 1);
+      }
+
+      return Array.from(counts, ([status, count]): VideoStatusCount => ({ status, count }));
     },
     async updateProductionStatus(id, status, updatedAt) {
       const production = getVideoStore().productions.find((candidate) => candidate.id === id);

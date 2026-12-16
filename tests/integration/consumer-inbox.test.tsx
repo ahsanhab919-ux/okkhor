@@ -12,6 +12,7 @@ import {
   getMemoryNotificationRepository,
   resetNotificationStoreForTesting,
 } from "@/src/modules/notifications/infrastructure/notification-store";
+import type { ConsumerInboxItem } from "@/src/modules/experience/ui/consumer";
 import { resetSettingsStoreForTesting } from "@/src/modules/settings/infrastructure/settings-store";
 import { renderServer } from "@/tests/support/render-server";
 
@@ -68,6 +69,27 @@ function storedNotification(input: {
     dedupeKey: `${input.type}:${input.id}`,
     readAt: input.readAt,
     createdAt: input.createdAt,
+  };
+}
+
+/** A resolved inbox row, as the server page (and the filtered GET) would hand it to the island. */
+function inboxItem(input: {
+  id: string;
+  title: string;
+  category: ConsumerInboxItem["category"];
+  read: boolean;
+}): ConsumerInboxItem {
+  return {
+    id: input.id,
+    title: input.title,
+    body: "Resolved body",
+    href: "/home",
+    read: input.read,
+    timestamp: "Nov 30, 12:00 PM",
+    icon: "check_circle",
+    accent: "primary",
+    group: "today",
+    category: input.category,
   };
 }
 
@@ -213,23 +235,23 @@ describe("Consumer inbox (/inbox)", () => {
     expect(inboxLabels("en", 3).status).toBe("3 Unread Alerts");
   });
 
-  it("filters the feed by unread and by category and shows the empty-filter copy", async () => {
+  it("filters the feed by unread and by category through the server and shows the empty-filter copy", async () => {
     const userId = await signInAs();
 
     const content = await createNotification({
       recipientId: userId,
       type: "content_approved",
-      title: "Content machine",
-      body: "Your submission was published.",
+      title: "Your submission was published",
+      body: "An editor approved and published your research submission.",
       href: "/archive",
       dedupeKey: "content_approved:filter-1",
     });
 
-    await createNotification({
+    const community = await createNotification({
       recipientId: userId,
       type: "reply_posted",
-      title: "Community thread reply",
-      body: "Someone replied.",
+      title: "New reply in a discussion you're part of",
+      body: "Someone replied to a community thread you're part of.",
       href: "/community",
       dedupeKey: "reply_posted:filter-2",
     });
@@ -240,18 +262,67 @@ describe("Consumer inbox (/inbox)", () => {
       new Date().toISOString(),
     );
 
+    const contentItem = inboxItem({
+      id: content.notification.id,
+      title: "Your submission was published",
+      category: "content",
+      read: true,
+    });
+    const communityItem = inboxItem({
+      id: community.notification.id,
+      title: "New reply in a discussion you're part of",
+      category: "community",
+      read: false,
+    });
+
+    // The server drives filtering: each chip/toggle re-fetches `/api/notifications` with its params.
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+
+      if (url.pathname === "/api/viewer") {
+        return new Response(
+          JSON.stringify({
+            viewer: { id: userId, name: "Ahsan Habib", initials: "AH", roles: ["learner"] },
+            unread: 1,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        );
+      }
+
+      const unread = url.searchParams.get("unread") === "true";
+      const category = url.searchParams.get("category");
+      let rows = [contentItem, communityItem];
+
+      if (unread) {
+        rows = rows.filter((row) => !row.read);
+      }
+
+      if (category) {
+        rows = rows.filter((row) => row.category === category);
+      }
+
+      return new Response(JSON.stringify({ items: rows, nextCursor: null }), { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
     await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
 
     // The stored copy is resolved to the active (default English) locale catalog at render time.
     expect(screen.getByText("Your submission was published")).toBeInTheDocument();
     expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
 
-    // The Unread filter hides the read row.
+    // The Unread toggle asks the server for unread rows only, hiding the read one.
     fireEvent.click(screen.getByRole("button", { name: "Unread" }));
     await waitFor(() =>
       expect(screen.queryByText("Your submission was published")).not.toBeInTheDocument(),
     );
     expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/notifications?locale=en&unread=true",
+      expect.objectContaining({ credentials: "include" }),
+    );
 
     // Back to All, then a category chip narrows the feed to that category only.
     fireEvent.click(screen.getByRole("button", { name: "All" }));
@@ -263,9 +334,118 @@ describe("Consumer inbox (/inbox)", () => {
     );
     expect(screen.queryByText("Your submission was published")).not.toBeInTheDocument();
     expect(screen.getByText("Nothing in this filter yet.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/notifications?locale=en&category=membership",
+      expect.objectContaining({ credentials: "include" }),
+    );
 
     // Clicking the active chip again clears the category filter.
     fireEvent.click(screen.getByRole("button", { name: "Membership" }));
-    expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("New reply in a discussion you're part of")).toBeInTheDocument(),
+    );
+  });
+
+  it("dismisses a row optimistically through a hard DELETE", async () => {
+    const userId = await signInAs();
+
+    const created = await createNotification({
+      recipientId: userId,
+      type: "content_hidden",
+      title: "Your thread was hidden",
+      body: "An administrator hid your thread in the community.",
+      href: "/community",
+      dedupeKey: "content_hidden:dismiss-1",
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+
+      if (url.pathname === "/api/viewer") {
+        return new Response(
+          JSON.stringify({
+            viewer: { id: userId, name: "Ahsan Habib", initials: "AH", roles: ["learner"] },
+            unread: 1,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ removed: true }), { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
+
+    expect(screen.getByText("Your thread was hidden")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/notifications/${created.notification.id}`,
+        expect.objectContaining({ method: "DELETE", credentials: "include" }),
+      ),
+    );
+    // The row is dropped from the feed without a reload.
+    await waitFor(() => expect(screen.queryByText("Your thread was hidden")).not.toBeInTheDocument());
+  });
+
+  it("loads and appends the next page when the first page hands the island a cursor", async () => {
+    const userId = await signInAs();
+
+    // A full first page (the island's page size) so the server hands in a non-null cursor.
+    for (let index = 0; index < 21; index += 1) {
+      await createNotification({
+        recipientId: userId,
+        type: "reply_posted",
+        title: `Seeded notification ${index}`,
+        body: "Someone replied to a community thread you're part of.",
+        href: "/community",
+        dedupeKey: `reply_posted:seed-${index}`,
+      });
+    }
+
+    const nextPageItem = inboxItem({
+      id: "next-page-row",
+      title: "Loaded from the second page",
+      category: "community",
+      read: false,
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+
+      if (url.pathname === "/api/viewer") {
+        return new Response(
+          JSON.stringify({
+            viewer: { id: userId, name: "Ahsan Habib", initials: "AH", roles: ["learner"] },
+            unread: 21,
+            membershipActive: false,
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ items: [nextPageItem], nextCursor: null }),
+        { status: 200 },
+      );
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderServer(InboxPage({ params: Promise.resolve({ locale: "en" }) }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Load more/ }));
+
+    await waitFor(() => expect(screen.getByText("Loaded from the second page")).toBeInTheDocument());
+    // The fetch carried the keyset cursor the first page returned.
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("beforeId="),
+      expect.objectContaining({ credentials: "include" }),
+    );
   });
 });

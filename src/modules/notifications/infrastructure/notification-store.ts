@@ -1,3 +1,5 @@
+import { isNotificationAfterCursor } from "@/src/modules/notifications/domain/notification-pagination";
+import { categoryForType } from "@/src/modules/notifications/domain/notification-types";
 import type {
   CreateNotificationResult,
   Notification,
@@ -52,11 +54,17 @@ function createMemoryNotificationRepository(): NotificationRepository {
 
       return { notification, created: true };
     },
-    async listNotifications(recipientId, { limit }) {
+    async listNotifications(recipientId, { limit, cursor, category, unread }) {
       return Array.from(getNotificationStore().notifications.values())
         .filter((notification) => notification.recipientId === recipientId)
+        .filter((notification) => (category ? categoryForType(notification.type) === category : true))
+        .filter((notification) => (unread ? !notification.readAt : true))
+        .filter((notification) => (cursor ? isNotificationAfterCursor(notification, cursor) : true))
         .sort(compareNotificationsByCreatedAtDesc)
         .slice(0, limit);
+    },
+    async deleteNotification(id) {
+      return getNotificationStore().notifications.delete(id);
     },
     async getNotificationById(id) {
       return getNotificationStore().notifications.get(id);

@@ -1,8 +1,11 @@
+import { getContentAuditStore } from "@/src/modules/audit/infrastructure/audit-store";
+import { resolveEpisodeRemovalKind } from "@/src/modules/episodes/domain/episode-state";
 import type {
   Episode,
   EpisodeCursor,
   EpisodeRepository,
   EpisodeStore,
+  PublishingPreference,
 } from "@/src/modules/episodes/domain/episode-types";
 
 declare global {
@@ -13,7 +16,7 @@ declare global {
 function createStore(): EpisodeStore {
   return {
     episodes: new Map(),
-    publishers: new Map(),
+    publishingPreferences: new Map(),
   };
 }
 
@@ -106,7 +109,7 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
     async saveEpisode(episode) {
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
     },
-    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt) {
+    async updateEpisodeIfUnchanged(episode, expectedUpdatedAt, audit) {
       const existing = getEpisodeStore().episodes.get(episode.id);
 
       if (!existing || existing.updatedAt !== expectedUpdatedAt) {
@@ -115,13 +118,49 @@ function createMemoryEpisodeRepository(): EpisodeRepository {
 
       getEpisodeStore().episodes.set(episode.id, cloneEpisode(episode));
 
+      if (audit) {
+        try {
+          getContentAuditStore().events.push(audit);
+        } catch (error) {
+          getEpisodeStore().episodes.set(episode.id, existing);
+          throw error;
+        }
+      }
+
       return true;
     },
-    async isPublisher(userId) {
-      return getEpisodeStore().publishers.has(userId);
+    async getPublishingPreference(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId)?.holdForReview ?? false;
     },
-    async grantPublisher(userId, grantedBy) {
-      getEpisodeStore().publishers.set(userId, { grantedBy, grantedAt: new Date().toISOString() });
+    async setPublishingPreference(authorId, holdForReview, updatedBy) {
+      const record: PublishingPreference = {
+        authorId,
+        holdForReview,
+        updatedBy,
+        updatedAt: new Date().toISOString(),
+      };
+
+      getEpisodeStore().publishingPreferences.set(authorId, record);
+
+      return record;
+    },
+    async getPublishingPreferenceRecord(authorId) {
+      return getEpisodeStore().publishingPreferences.get(authorId);
+    },
+    async listExpiredTrash(cutoff) {
+      return Array.from(getEpisodeStore().episodes.values())
+        .filter(
+          (episode) =>
+            episode.status === "removed" &&
+            resolveEpisodeRemovalKind(episode) === "author_trash" &&
+            (episode.removedAt ?? "") <= cutoff,
+        )
+        .sort((left, right) => (left.removedAt ?? "").localeCompare(right.removedAt ?? ""));
+    },
+    async purgeEpisode(id) {
+      // Nothing references `episodes` in a blocking way: the caption tracks and watch progress
+      // cascade, and playback streams null out — so unlike the content purge there is no guard.
+      return getEpisodeStore().episodes.delete(id);
     },
   };
 }

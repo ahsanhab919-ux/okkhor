@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import React, { Suspense } from "react";
 
 import { t } from "@/src/modules/experience/i18n";
+import { buildSignupPlans } from "@/src/modules/experience/localize";
+import { AuthCanvas } from "@/src/modules/identity/ui/auth-canvas";
 import { AuthPageShell } from "@/src/modules/identity/ui/auth-page-shell";
 import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/credential-auth-panel";
 
 import { getLocale } from "../../i18n-cookie";
 
-export const metadata: Metadata = {
-  title: "Sign In | Okkhor",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // The sign-in surface sits outside `[locale]`, so its document title comes from the
+  // `okkhor_locale` cookie the edge writes when a locale-prefixed gated path redirects here
+  // (`frontend-audit` Q3).
+  const locale = await getLocale();
+
+  return { title: t(locale, "identity.auth.metaTitle") };
+}
 
 /**
  * The sign-in surface, ported from `okhor-new`'s `SignInScreen` (top bar / split auth card /
@@ -25,17 +31,16 @@ export default async function AuthPage() {
   const credentialLabels: CredentialAuthPanelLabels = {
     heading: t(locale, "identity.auth.signInTitle"),
     lead: t(locale, "identity.auth.signInLead"),
+    signUpTitle: t(locale, "identity.credential.signUpTitle"),
     forgotPassword: t(locale, "identity.auth.forgotPassword"),
+    getHelp: t(locale, "identity.auth.getHelp"),
     orContinueWith: t(locale, "identity.auth.orContinueWith"),
-    federatedUnavailable: t(locale, "identity.auth.federatedUnavailable"),
-    federatedSoon: t(locale, "identity.auth.federatedSoon"),
+    useSignInCode: t(locale, "identity.auth.useSignInCode"),
+    codeLead: t(locale, "identity.auth.codeLead"),
     newToArchive: t(locale, "identity.auth.newToArchive"),
     createAccount: t(locale, "identity.auth.createAccount"),
+    haveAccount: t(locale, "identity.credential.haveAccount"),
     requestFailed: t(locale, "identity.credential.requestFailed"),
-    tabAria: t(locale, "identity.credential.tabAria"),
-    tabLogin: t(locale, "identity.credential.tabLogin"),
-    tabRegister: t(locale, "identity.credential.tabRegister"),
-    tabReset: t(locale, "identity.credential.tabReset"),
     statusInitial: t(locale, "identity.credential.statusInitial"),
     sessionRestored: t(locale, "identity.credential.sessionRestored"),
     sessionFound: t(locale, "identity.credential.sessionFound"),
@@ -54,6 +59,29 @@ export default async function AuthPage() {
     loginContinue: t(locale, "identity.credential.loginContinue"),
     creatingAccount: t(locale, "identity.credential.creatingAccount"),
     registerContinue: t(locale, "identity.credential.registerContinue"),
+    emailStepHint: t(locale, "identity.credential.emailStepHint"),
+    signup: {
+      step: t(locale, "identity.credential.signup.step"),
+      planTitle: t(locale, "identity.credential.signup.planTitle"),
+      planGridTitle: t(locale, "identity.credential.signup.planGridTitle"),
+      next: t(locale, "identity.credential.signup.next"),
+      back: t(locale, "identity.credential.signup.back"),
+      selectedPlan: t(locale, "identity.credential.signup.selectedPlan"),
+      changePlan: t(locale, "identity.credential.signup.changePlan"),
+      reassure: [
+        t(locale, "account.plan.reassure.cancel"),
+        t(locale, "account.plan.reassure.devices"),
+        t(locale, "account.plan.reassure.switch"),
+      ],
+      mostPopular: t(locale, "account.plan.mostPopular"),
+    },
+    unverified: {
+      title: t(locale, "identity.credential.unverified.title"),
+      lead: t(locale, "identity.credential.unverified.lead"),
+      verify: t(locale, "identity.credential.unverified.verify"),
+      createPassword: t(locale, "identity.credential.unverified.createPassword"),
+      back: t(locale, "identity.credential.unverified.back"),
+    },
     reset: {
       title: t(locale, "identity.credential.reset.title"),
       step1Lead: t(locale, "identity.credential.reset.step1Lead"),
@@ -90,37 +118,14 @@ export default async function AuthPage() {
   };
 
   return (
-    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col justify-between editorial-grid">
-      <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-outline-variant/20 bg-surface/80 backdrop-blur-md">
-        <Link
-          href="/"
-          className="text-2xl font-extrabold font-headline tracking-tight text-on-surface"
-        >
-          Okkhor
-        </Link>
-        <div className="flex items-center gap-4">
-          <Link
-            href="/"
-            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
-          >
-            {t(locale, "identity.auth.landingLink")}
-          </Link>
-          <span className="px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-base text-primary">language</span>
-            {t(locale, "identity.auth.language")}
-          </span>
-        </div>
-      </header>
-
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <Suspense fallback={null}>
-          <AuthPageShell credentialLabels={credentialLabels} />
-        </Suspense>
-      </main>
-
-      <footer className="py-5 px-6 text-center text-[11px] text-outline">
-        {t(locale, "identity.auth.federatedNote")}
-      </footer>
-    </div>
+    <AuthCanvas>
+      <Suspense fallback={null}>
+        <AuthPageShell
+          credentialLabels={credentialLabels}
+          locale={locale}
+          plans={buildSignupPlans(locale)}
+        />
+      </Suspense>
+    </AuthCanvas>
   );
 }

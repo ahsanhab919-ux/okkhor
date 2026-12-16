@@ -13,6 +13,7 @@ export const CONTENT_STATUS_LABELS: Record<Locale, Record<ResearchItemStatus, st
     under_review: "In review",
     published: "Published",
     changes_requested: "Changes requested",
+    removed: "Removed",
   },
   bn: {
     draft: "খসড়া",
@@ -20,6 +21,7 @@ export const CONTENT_STATUS_LABELS: Record<Locale, Record<ResearchItemStatus, st
     under_review: "পর্যালোচনায়",
     published: "প্রকাশিত",
     changes_requested: "পরিবর্তন অনুরোধ করা হয়েছে",
+    removed: "অপসারিত",
   },
 };
 

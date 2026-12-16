@@ -6,6 +6,7 @@ import type {
   VideoProduction,
   VideoRepository,
   VideoStatus,
+  VideoStatusCount,
 } from "@/src/modules/video/domain/video-types";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
@@ -48,6 +49,13 @@ function getPool() {
   return getSharedPostgresPool();
 }
 
+/**
+ * Ceiling for the production list. The studio renders a screen of productions, and its
+ * in-production/published tallies now come from `countProductionsByStatus` rather than the list, so a
+ * limit can no longer understate a figure (audit D7).
+ */
+const PRODUCTION_LIST_LIMIT = 200;
+
 function createPostgresVideoRepository(pool: Pool): VideoRepository {
   return {
     async createProduction(production) {
@@ -77,10 +85,24 @@ function createPostgresVideoRepository(pool: Pool): VideoRepository {
           SELECT ${PRODUCTION_COLUMNS}
           FROM video_productions
           ORDER BY created_at DESC, id DESC
+          LIMIT $1
         `,
+        [PRODUCTION_LIST_LIMIT],
       );
 
       return result.rows.map(mapProductionRow);
+    },
+    async countProductionsByStatus() {
+      const result = await pool.query<{ status: string; count: string }>(
+        "SELECT status, COUNT(*)::text AS count FROM video_productions GROUP BY status",
+      );
+
+      return result.rows.map(
+        (row): VideoStatusCount => ({
+          status: row.status as VideoStatus,
+          count: Number(row.count),
+        }),
+      );
     },
     async updateProductionStatus(id, status, updatedAt) {
       const result = await pool.query<PostgresVideoProductionRow>(

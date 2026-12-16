@@ -22,8 +22,11 @@ type ViewerResponse = {
   membershipActive: boolean;
 };
 
-/** The two candidate plan labels, resolved server-side so the copy stays off the client boundary. */
-export type PlanLabels = { member: string; free: string };
+/**
+ * The plan/CTA copy, resolved server-side so it stays off the client boundary: the two membership
+ * badge labels plus the guest upgrade call-to-action.
+ */
+export type PlanLabels = { member: string; free: string; premium: string };
 
 /** The anonymous cluster the island renders before (and without) a member — no shift for a guest. */
 const ANONYMOUS_VIEWER: ViewerResponse = {
@@ -85,14 +88,19 @@ export function useViewerChrome(): ViewerResponse {
 export function ViewerChrome({
   accountMenuLabels,
   planLabels,
+  minimal = false,
 }: {
   accountMenuLabels?: AccountMenuLabels;
   planLabels: PlanLabels;
+  /**
+   * The marketing landing's quiet bar: drops the guest "Go Premium" upgrade link so the header is
+   * just the brand + Sign In. The member cluster (bell, account menu) is unaffected.
+   */
+  minimal?: boolean;
 }) {
   const state = useViewerChrome();
   const viewer = state.viewer;
-  const isScholar = viewer?.roles.includes("scholar") || viewer?.roles.includes("admin") || false;
-  const isAdmin = viewer?.roles.includes("admin") || false;
+  const isScholar = viewer?.roles.includes("scholar") ?? false;
 
   return (
     <div className="flex items-center gap-2 shrink-0">
@@ -103,16 +111,6 @@ export function ViewerChrome({
         >
           <span className="material-symbols-outlined text-base">terminal</span>
           <span>Scholar OS</span>
-        </Link>
-      )}
-
-      {isAdmin && (
-        <Link
-          href="/admin-console"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold hover:bg-tertiary/25 transition-colors"
-        >
-          <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-          <span>Admin</span>
         </Link>
       )}
 
@@ -147,12 +145,25 @@ export function ViewerChrome({
           )}
         </>
       ) : (
-        <Link
-          href="/auth?next=%2Fhome"
-          className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-        >
-          Sign In
-        </Link>
+        <>
+          {/* The guest upgrade affordance: the plan surface redirects a signed-out visitor through
+              sign-in and back, so the call-to-action works whether or not a session exists. The
+              landing's minimal bar suppresses it, leaving Sign In as the sole guest action. */}
+          {minimal ? null : (
+            <Link
+              href="/account/plan"
+              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-xl border border-primary/40 text-primary text-xs font-bold hover:bg-primary/10 transition-colors"
+            >
+              {planLabels.premium}
+            </Link>
+          )}
+          <Link
+            href={`/auth?next=${encodeURIComponent("/home")}`}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+          >
+            Sign In
+          </Link>
+        </>
       )}
     </div>
   );

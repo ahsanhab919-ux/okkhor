@@ -50,6 +50,22 @@ describe("ephemeral store", () => {
     expect(await store.increment("okkhor:test:key", 60)).toBe(1);
   });
 
+  it("reads a counter without advancing it, and reads zero for an absent or lapsed key", async () => {
+    const store = getEphemeralStore();
+
+    expect(await store.read("okkhor:test:absent")).toBe(0);
+
+    await store.increment("okkhor:test:read", 60);
+    await store.increment("okkhor:test:read", 60);
+
+    expect(await store.read("okkhor:test:read")).toBe(2);
+    expect(await store.read("okkhor:test:read")).toBe(2);
+
+    await store.increment("okkhor:test:lapsed", 0);
+
+    expect(await store.read("okkhor:test:lapsed")).toBe(0);
+  });
+
   it("surfaces an error when the redis driver is forced without a connection url", async () => {
     process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
     const store = getEphemeralStore();

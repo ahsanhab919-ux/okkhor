@@ -84,20 +84,31 @@ function matchesFilters(document: SearchDocument, query: SearchQuery): boolean {
   return true;
 }
 
+/** A ceiling that reads every visible thread; the community read is keyset-paginated and needs a number. */
+const ALL_THREADS_LIMIT = Number.MAX_SAFE_INTEGER;
+
+/** Every visible document matching the query's tokens and filters, across both corpora. */
+async function collectMatches(query: SearchQuery): Promise<SearchDocument[]> {
+  const items = await getMemoryContentRepository().listItems({ kind: "all" });
+  const { threads } = await getMemoryCommunityRepository().listThreads({ limit: ALL_THREADS_LIMIT });
+
+  const documents: SearchDocument[] = [
+    ...items.filter((item) => item.status === "published").map(toResearchDocument),
+    ...threads.map(toThreadDocument),
+  ];
+
+  return documents.filter((document) => matchesFilters(document, query) && matchesTokens(document, query.tokens));
+}
+
 function createMemorySearchRepository(): SearchRepository {
   return {
     async searchDocuments(query) {
-      const items = await getMemoryContentRepository().listItems({ kind: "all" });
-      const { threads } = await getMemoryCommunityRepository().listThreads({ limit: query.limit });
+      const matches = await collectMatches(query);
 
-      const documents: SearchDocument[] = [
-        ...items.filter((item) => item.status === "published").map(toResearchDocument),
-        ...threads.map(toThreadDocument),
-      ];
-
-      return documents
-        .filter((document) => matchesFilters(document, query) && matchesTokens(document, query.tokens))
-        .slice(0, query.limit);
+      return matches.slice(0, query.limit);
+    },
+    async countDocuments(query) {
+      return (await collectMatches(query)).length;
     },
   };
 }

@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { CURRICULUM_LEVELS } from "@/src/modules/curriculum/domain/curriculum-types";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../../i18n";
 
@@ -9,10 +11,21 @@ import { LearningPathContent } from "../learning-path-content";
 // Lane C, static/ISR (cacheable-public-surface.md §6, ADR-012 2b).
 export const revalidate = 60;
 
-export const metadata = {
-  title: "Learning Path · Okkhor",
-  description: "Follow the published class-level syllabus, from Class 6 through HSC.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ level: string; locale: string }>;
+}): Promise<Metadata> {
+  const { level } = await params;
+  const locale = await getLocaleFromParams(params);
+
+  return buildPageMetadata({
+    locale,
+    path: `/learning/${level}`,
+    title: "Learning Path · Okkhor",
+    description: "Follow the published class-level syllabus, from Class 6 through HSC.",
+  });
+}
 
 /** One prerendered page per curriculum level — the class-level filter as a path segment. */
 export function generateStaticParams() {

@@ -14,6 +14,7 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../src/modules/experience/ui";
+@source "../src/modules/identity/ui";
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -105,6 +106,54 @@
   --okkhor-outline-variant: #64748b;
 }
 
+/*
+ * The accessibility primitives the member's `screenReaderOptimized` preference switches on. The
+ * shell sets `data-okkhor-a11y="screen-reader"` on `<html>` (`viewer-preferences.ts`), so these
+ * overrides cascade to the whole surface instead of a second design system: a stronger focus ring,
+ * a higher-contrast text ramp in both schemes, and the same motion reductions the OS preference
+ * (`prefers-reduced-motion`) already grants — now also reachable from Settings rather than the OS
+ * alone. The preference previously did nothing; these are its real, perceivable effects.
+ */
+[data-okkhor-a11y="screen-reader"] {
+  --okkhor-outline: #64748b;
+  --okkhor-outline-variant: #94a3b8;
+}
+
+[data-okkhor-a11y="screen-reader"]:not(.dark) {
+  --okkhor-on-surface-variant: #334155;
+}
+
+[data-okkhor-a11y="screen-reader"].dark {
+  --okkhor-on-surface-variant: #e2e8f0;
+}
+
+[data-okkhor-a11y="screen-reader"] :focus-visible {
+  outline: 2px solid var(--okkhor-primary);
+  outline-offset: 2px;
+}
+
+[data-okkhor-a11y="screen-reader"] .okhor-route-enter,
+[data-okkhor-a11y="screen-reader"] .animate-okkhor-slide-up,
+[data-okkhor-a11y="screen-reader"] .animate-okkhor-fade-in,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-intro,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-intro-lockup,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-endcard,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__mark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__wordmark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__tagline {
+  animation: none;
+  transition: none;
+}
+
+/* The sting's rising elements start at `opacity: 0` and reach 1 only through their (now disabled)
+   animation, so `animation: none` would leave the whole sting blank. Pin them visible instead. */
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__mark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__wordmark,
+[data-okkhor-a11y="screen-reader"] .okkhor-brand-sting__tagline {
+  opacity: 1;
+}
+
 @theme inline {
   --color-surface: var(--okkhor-surface);
   --color-background: var(--okkhor-surface);
@@ -148,6 +197,10 @@
 @layer base {
   html:has(.okhor-shell) {
     color-scheme: light;
+    /* The member's base font size. `viewer-preferences.ts` sets `--okkhor-font-scale` on `<html>`
+       from Settings; everything downstream is rem-based, so this single value scales the type and
+       the rhythm together (the slider's Compact→Spacious range) instead of a per-element hack. */
+    font-size: var(--okkhor-font-scale, 16px);
     background-color: #f4f6fb;
     color: var(--okkhor-on-surface);
     font-family: var(--font-inter), var(--font-bangla-family), sans-serif;
@@ -170,6 +223,17 @@
 }
 
 .material-symbols-outlined {
+  /* Reserve the square icon box (`frontend-audit` Q6). A Material Symbols glyph is one em wide, but
+     until the icon font loads the span renders its ligature *name* — `arrow_forward`, `play_arrow` —
+     in the body font at the same size, roughly ten times wider. That widened the landing hero's
+     `flex-wrap` CTA row, which then collapsed when the font arrived, producing the desktop CLS. A
+     fixed `1em` box with the over-wide fallback clipped keeps the box identical before and after the
+     swap, so the row never reflows. `display` is declared here as well because the element must be a
+     box (not an inline span) for `width`/`overflow` to apply before the icon stylesheet itself loads. */
+  display: inline-block;
+  width: 1em;
+  white-space: nowrap;
+  overflow: clip;
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
   user-select: none;
 }

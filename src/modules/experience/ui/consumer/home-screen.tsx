@@ -1,10 +1,19 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
+
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 
 import { resolveResearchCover } from "./cover-art";
 import type { ArchiveCardItem } from "./catalog-types";
+import {
+  HeroFrame,
+  ImmersiveSurface,
+  PosterCard,
+  PrimaryAction,
+  SecondaryAction,
+  TitleRail,
+} from "./primitives";
 
 export type HomeSessionItem = {
   id: string;
@@ -22,89 +31,120 @@ export type HomeThreadItem = {
 };
 
 /**
+ * A resumable monograph for the Continue Watching rail: the archive card plus the viewer's own
+ * account-backed resume position and the episode runtime when the linked episode reports one. The
+ * runtime is absent for an episode with no recorded duration, so the rail shows the "Resume"
+ * affordance rather than inventing a percentage.
+ */
+export type HomeResumeItem = ArchiveCardItem & {
+  positionSeconds: number;
+  durationSeconds?: number;
+};
+
+/**
+ * The learner-desk copy, resolved to plain strings by the server page (`ADR-002`). `welcome`,
+ * `going` and `threadMeta` keep their `{…}` placeholders: the values are per-viewer or per-item, so
+ * the island interpolates them locally, as the other consumer islands do.
+ */
+export type HomeLabels = {
+  deskEyebrow: string;
+  welcome: string;
+  deskLead: string;
+  exploreWatch: string;
+  scholarsDirectory: string;
+  openScholarOs: string;
+  adminConsole: string;
+  statSaved: string;
+  statArchive: string;
+  statSessions: string;
+  continueReading: string;
+  viewAllSaved: string;
+  continueWatching: string;
+  continueWatchingAll: string;
+  resume: string;
+  latestTitle: string;
+  fullCatalog: string;
+  latestEmpty: string;
+  sessionsTitle: string;
+  sessionsAll: string;
+  sessionsEmpty: string;
+  going: string;
+  threadsTitle: string;
+  threadsHub: string;
+  threadsEmpty: string;
+  threadMeta: string;
+};
+
+/** The shared geometry every card takes inside a shelf's snap-scrolling track. */
+const RAIL_CARD_CLASS = "w-[82vw] shrink-0 sm:w-[46vw] xl:w-[25vw]";
+
+/**
  * Ported `okhor-new` `HomeScreen`: authenticated learner dashboard combining saved library items,
- * latest published research, upcoming Journal Club sessions, and trending discussions.
+ * latest published research, upcoming Journal Club sessions, and trending discussions — rebuilt as
+ * the immersive billboard plus rails the archive's design language uses elsewhere.
  */
 export function ConsumerHomeScreen({
   viewerName,
   roles,
   savedItems,
+  continueWatching,
   latestItems,
   sessions,
   threads,
+  labels,
 }: {
   viewerName: string;
   roles: readonly string[];
   savedItems: ArchiveCardItem[];
+  continueWatching: HomeResumeItem[];
   latestItems: ArchiveCardItem[];
   sessions: HomeSessionItem[];
   threads: HomeThreadItem[];
+  labels: HomeLabels;
 }) {
-  const isScholar = roles.includes("scholar") || roles.includes("admin");
-  const isAdmin = roles.includes("admin");
+  const isScholar = roles.includes("scholar");
+  const stats: Array<{ label: string; value: number; href: string }> = [
+    { label: labels.statSaved, value: savedItems.length, href: "/library" },
+    { label: labels.statArchive, value: latestItems.length, href: "/archive" },
+    { label: labels.statSessions, value: sessions.length, href: "/sessions" },
+  ];
 
   return (
-    <>
-      {/* Welcome Hero */}
-      <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-surface-container via-surface-container to-primary/10 border border-outline-variant/25 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Personal Research Desk
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1">
-            Welcome back, {viewerName}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-2">
-            Pick up your saved monographs, explore Bangla research guides, or join an upcoming
-            Journal Club session.
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5 mt-5">
-            <Link
-              href="/archive"
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
-            >
-              Explore Watch
-            </Link>
-            <Link
-              href="/scholars"
-              className="px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary"
-            >
-              Scholars Directory
-            </Link>
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      {/* Billboard — the desk's single `h1`, greeting the member by name. */}
+      <HeroFrame
+        variant="immersive"
+        eyebrow={labels.deskEyebrow}
+        title={labels.welcome.replace("{name}", viewerName)}
+        lead={labels.deskLead}
+        actions={
+          <>
+            <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
+            <SecondaryAction href="/scholars" variant="immersive">
+              {labels.scholarsDirectory}
+            </SecondaryAction>
             {isScholar && (
-              <Link
-                href="/scholar-os"
-                className="px-4 py-2.5 rounded-xl bg-primary/15 text-primary text-xs font-bold"
-              >
-                Open Scholar OS
-              </Link>
+              <SecondaryAction href="/scholar-os" variant="immersive">
+                {labels.openScholarOs}
+              </SecondaryAction>
             )}
-            {isAdmin && (
-              <Link
-                href="/admin-console"
-                className="px-4 py-2.5 rounded-xl bg-tertiary/15 text-tertiary text-xs font-bold"
-              >
-                Admin Console
-              </Link>
-            )}
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <div className="grid grid-cols-3 gap-3 shrink-0">
-          {[
-            { label: "Saved", value: savedItems.length, href: "/library" },
-            { label: "Archive", value: latestItems.length, href: "/archive" },
-            { label: "Sessions", value: sessions.length, href: "/sessions" },
-          ].map((stat) => (
+      {/* Live desk figures, as the three-up band under the billboard. */}
+      <section className="border-y border-white/10 bg-white/5">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-3 gap-3 px-6 py-8 lg:px-12">
+          {stats.map((stat) => (
             <Link
-              key={stat.label}
+              key={stat.href}
               href={stat.href}
-              className="px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/20 text-center hover:border-primary/40 transition-colors"
+              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center transition-colors hover:border-primary/50"
             >
               <div className="font-headline text-2xl font-extrabold text-on-surface">
                 {stat.value}
               </div>
-              <div className="text-[11px] font-semibold text-on-surface-variant mt-0.5">
+              <div className="mt-0.5 text-[11px] font-semibold text-on-surface-variant">
                 {stat.label}
               </div>
             </Link>
@@ -112,162 +152,143 @@ export function ConsumerHomeScreen({
         </div>
       </section>
 
-      {/* Saved Reading Shelf */}
-      {savedItems.length > 0 && (
-        <section className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-headline text-lg font-extrabold text-on-surface">
-              Continue Reading
-            </h2>
-            <Link href="/library" className="text-xs font-bold text-primary hover:underline">
-              View All Saved →
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="mx-auto w-full max-w-[1400px] px-6 py-10 lg:px-12">
+        {/* Saved Reading Shelf */}
+        {savedItems.length > 0 && (
+          <TitleRail
+            title={labels.continueReading}
+            titleHref="/library"
+            titleHrefLabel={labels.viewAllSaved}
+          >
             {savedItems.slice(0, 3).map((item) => (
-              <Link
+              <PosterCard
                 key={item.id}
                 href={`/archive/${item.id}`}
-                className="p-4 rounded-2xl bg-surface-container border border-outline-variant/20 hover:border-primary/40 transition-colors flex items-center gap-4"
-              >
-                <Image
-                  src={resolveResearchCover(item)}
-                  alt={item.title}
-                  width={64}
-                  height={64}
-                  className="h-16 w-16 rounded-xl object-cover shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="font-headline font-bold text-sm text-on-surface line-clamp-2">
-                    {item.title}
-                  </div>
-                  <div className="text-[11px] text-on-surface-variant mt-1">{item.authorName}</div>
-                </div>
-              </Link>
+                title={item.title}
+                imageSrc={resolveResearchCover(item)}
+                meta={item.authorName}
+                className={RAIL_CARD_CLASS}
+              />
             ))}
-          </div>
-        </section>
-      )}
+          </TitleRail>
+        )}
 
-      {/* Main Split: Latest Research (8 cols) + Sessions & Community (4 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <section className="xl:col-span-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-headline text-lg font-extrabold text-on-surface">
-              Latest from Okkhor
-            </h2>
-            <Link href="/archive" className="text-xs font-bold text-primary hover:underline">
-              Full Catalog →
-            </Link>
-          </div>
+        {/* Continue Watching Rail — the account-backed resume state, one card per unfinished title. */}
+        {continueWatching.length > 0 && (
+          <TitleRail
+            title={labels.continueWatching}
+            titleHref="/archive"
+            titleHrefLabel={labels.continueWatchingAll}
+          >
+            {continueWatching.slice(0, 6).map((item) => {
+              // A truthful percentage needs both the viewer's position and a real episode runtime;
+              // without a runtime the card offers a plain "Resume" label instead.
+              const progress =
+                item.durationSeconds && item.durationSeconds > 0
+                  ? Math.min(
+                      100,
+                      Math.max(0, Math.round((item.positionSeconds / item.durationSeconds) * 100)),
+                    )
+                  : undefined;
 
-          {latestItems.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-surface-container border border-outline-variant/20 text-sm text-on-surface-variant">
-              No published research monographs yet.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {latestItems.slice(0, 6).map((item, index) => (
-                <Link
+              return (
+                <PosterCard
                   key={item.id}
                   href={`/archive/${item.id}`}
-                  className="group rounded-2xl bg-surface-container border border-outline-variant/20 overflow-hidden hover:border-primary/40 transition-all flex flex-col"
-                >
-                  <div className="relative h-36 overflow-hidden bg-surface-container-low">
-                    <Image
-                      src={resolveResearchCover(item)}
-                      alt={item.title}
-                      fill
-                      // The first grid row sits above the fold, so its covers are the page's
-                      // Largest Contentful Paint; mark them `priority` so they are not lazy-loaded.
-                      priority={index < 2}
-                      sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                    <div>
-                      <div className="font-headline font-bold text-sm text-on-surface group-hover:text-primary line-clamp-2">
-                        {item.title}
-                      </div>
-                      <p className="text-xs text-on-surface-variant mt-1.5 line-clamp-2">
-                        {item.summaryBn || item.abstract}
-                      </p>
-                    </div>
-                    <div className="text-[11px] text-on-surface-variant pt-2 border-t border-outline-variant/15">
-                      {item.authorName} · {item.publishedAt.slice(0, 10)}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
+                  title={item.title}
+                  imageSrc={resolveResearchCover(item)}
+                  meta={item.authorName}
+                  progress={progress}
+                  fallbackLabel={labels.resume}
+                  className={RAIL_CARD_CLASS}
+                />
+              );
+            })}
+          </TitleRail>
+        )}
+
+        {/* Latest research */}
+        <TitleRail
+          title={labels.latestTitle}
+          titleHref="/archive"
+          titleHrefLabel={labels.fullCatalog}
+        >
+          {latestItems.length === 0 ? (
+            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+              {labels.latestEmpty}
+            </p>
+          ) : (
+            latestItems.slice(0, 8).map((item) => (
+              <PosterCard
+                key={item.id}
+                href={`/archive/${item.id}`}
+                title={item.title}
+                imageSrc={resolveResearchCover(item)}
+                meta={item.authorName}
+                className={RAIL_CARD_CLASS}
+              />
+            ))
           )}
-        </section>
+        </TitleRail>
 
-        <aside className="xl:col-span-4 space-y-6">
-          <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-lg">event</span>
-                Journal Club Sessions
-              </h2>
-              <Link href="/sessions" className="text-xs font-bold text-primary hover:underline">
-                All
+        {/* Journal Club sessions */}
+        <TitleRail
+          title={labels.sessionsTitle}
+          titleHref="/sessions"
+          titleHrefLabel={labels.sessionsAll}
+        >
+          {sessions.length === 0 ? (
+            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+              {labels.sessionsEmpty}
+            </p>
+          ) : (
+            sessions.slice(0, 4).map((session) => (
+              <Link
+                key={session.id}
+                href={`/sessions/${session.id}`}
+                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+              >
+                <div className="text-sm font-bold text-on-surface">{session.title}</div>
+                <div className="mt-1 text-[11px] text-on-surface-variant">
+                  {session.scheduledAt.slice(0, 10)} ·{" "}
+                  {labels.going.replace("{count}", String(session.goingCount))}
+                </div>
               </Link>
-            </div>
-            {sessions.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No upcoming sessions scheduled yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {sessions.slice(0, 4).map((session) => (
-                  <Link
-                    key={session.id}
-                    href={`/sessions/${session.id}`}
-                    className="block p-3 rounded-xl bg-surface-container-low border border-outline-variant/15 hover:border-primary/40 transition-colors"
-                  >
-                    <div className="text-xs font-bold text-on-surface">{session.title}</div>
-                    <div className="text-[11px] text-on-surface-variant mt-1">
-                      {session.scheduledAt.slice(0, 10)} · {session.goingCount} going
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
+            ))
+          )}
+        </TitleRail>
 
-          <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-tertiary text-lg">forum</span>
-                Trending Discussions
-              </h2>
-              <Link href="/community" className="text-xs font-bold text-primary hover:underline">
-                Hub
+        {/* Community picks */}
+        <TitleRail
+          title={labels.threadsTitle}
+          titleHref="/community"
+          titleHrefLabel={labels.threadsHub}
+        >
+          {threads.length === 0 ? (
+            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+              {labels.threadsEmpty}
+            </p>
+          ) : (
+            threads.slice(0, 4).map((thread) => (
+              <Link
+                key={thread.id}
+                href={`/community/${thread.id}`}
+                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+              >
+                <div className="line-clamp-2 text-sm font-bold text-on-surface">
+                  {thread.title}
+                </div>
+                <div className="mt-1 text-[11px] text-on-surface-variant">
+                  {thread.category} ·{" "}
+                  {labels.threadMeta
+                    .replace("{replies}", String(thread.replyCount))
+                    .replace("{votes}", String(thread.score))}
+                </div>
               </Link>
-            </div>
-            {threads.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">No discussions started yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {threads.slice(0, 4).map((thread) => (
-                  <Link
-                    key={thread.id}
-                    href={`/community/${thread.id}`}
-                    className="block p-3 rounded-xl bg-surface-container-low border border-outline-variant/15 hover:border-primary/40 transition-colors"
-                  >
-                    <div className="text-xs font-bold text-on-surface line-clamp-2">
-                      {thread.title}
-                    </div>
-                    <div className="text-[11px] text-on-surface-variant mt-1">
-                      {thread.category} · {thread.replyCount} replies · {thread.score} votes
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-        </aside>
+            ))
+          )}
+        </TitleRail>
       </div>
-    </>
+    </ImmersiveSurface>
   );
 }

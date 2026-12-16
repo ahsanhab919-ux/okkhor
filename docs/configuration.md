@@ -2,6 +2,8 @@
 
 ## Local Environment Bootstrap
 
+Start the local database with `npm run supabase:start` before the migrate step below. That stack is the local Supabase Postgres described in *Local Supabase stack*. Redis is optional and is started separately.
+
 1. Copy `.env.example` to `.env.local`.
 2. Set a real `AUTH_JWT_SECRET`.
 3. Set `AUTH_STORAGE_DRIVER=postgres` (the example default) for durable work; use `memory` only for non-durable local work.
@@ -13,7 +15,7 @@
 9. Set `SESSIONS_STORAGE_DRIVER=postgres` (the example default) for durable journal-club sessions and RSVPs (`/sessions`); use `memory` only for non-durable local work.
 10. Set `NOTIFICATIONS_STORAGE_DRIVER=postgres` (the example default) for durable member notifications (the `/notifications` inbox); use `memory` only for non-durable local work.
 11. AI summarization is optional locally. Leave `AI_SUMMARY_DRIVER=auto` and set `OPENROUTER_API_KEY` (preferred) or `GEMINI_API_KEY` to exercise a live provider, or set `AI_SUMMARY_DRIVER=fake` to run the deterministic offline provider. Without a key, `auto` returns `AI_UNAVAILABLE` (503) when a submit tries to summarize.
-12. Set `DATABASE_URL` to your local PostgreSQL instance — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
+12. Set `DATABASE_URL` to the local Supabase stack — the least-privilege `okkhor_app` role — and `MIGRATION_DATABASE_URL` to the owner (`postgres`) role, so local dev enforces RLS exactly as QA/Prod do (see *Local Supabase stack* below).
 13. Run `npm run db:migrate`, then `npm run db:role:local` (once, to set the local app-role password), before `npm run dev`.
 14. Optionally run `npm run db:seed:content` to insert illustrative research items into `content_items`.
 15. Redis is optional. To exercise the Redis path locally, start it (see below) and leave `EPHEMERAL_STORAGE_DRIVER=auto` with `REDIS_URL` set. Without `REDIS_URL` the application falls back to in-memory ephemeral state.
@@ -122,7 +124,23 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - honored only when `NODE_ENV` is not `production` (`isAdminTotpBypassEnabled`); production ignores it entirely, so a leaked local env file can never weaken a deployed instance
 - truthy values: `1`, `true`, `yes`, `on` (case-insensitive); anything else — or unset — keeps the mandatory factor
 - when it fires, the sign-in is audited as `totp_bypass` (after `password_ok`) so the trail records that no code was requested
+- the flag **never** applies to the owner: an owner sign-in always requires the second factor, whatever this is set to
 - the shared Doppler `dev` config sets it to `true`; `stg`/`prd` leave it blank
+
+### `AUTH_OWNER_ACCESS_TTL_SECONDS`
+
+- the owner's access-token lifetime in seconds (`OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS`); default `600`
+- members and admins stay on the fixed 900-second `ACCESS_TOKEN_MAX_AGE_SECONDS`
+
+### `AUTH_OWNER_REFRESH_TTL_SECONDS`
+
+- the owner's refresh-token lifetime in seconds (`OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS`); default `43200`
+- members and admins stay on the fixed 604800-second `REFRESH_TOKEN_MAX_AGE_SECONDS`
+
+### `AUTH_MAX_ACTIVE_SESSIONS_OWNER`
+
+- the number of concurrent session families an owner may hold (`MAX_ACTIVE_SESSIONS_OWNER`); default `2`
+- `AUTH_MAX_ACTIVE_SESSIONS_ADMIN` stays `5` and the member `AUTH_MAX_ACTIVE_SESSIONS` stays `10`
 
 ### `AUTH_STORAGE_DRIVER`
 
@@ -338,7 +356,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 ### `MEDIA_CDN_TOKEN_SECRET`
 
 - optional: the shared HMAC secret the broker signs HLS delivery tokens with and the edge verifies
-- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- the token is `base64url(HMAC-SHA256(secret, "<key>\n<expires>\n<viewer>"))`; required for `MEDIA_CDN_BASE_URL` to take effect
+- `viewer` is `""` for unbound (free) delivery and `"<userId>:<deviceId>"` for a members-only title, so a copied segment URL is only valid for the device holding the matching signed viewer cookie (`M8`)
+
+### `MEDIA_VIEWER_COOKIE_DOMAIN`
+
+- optional: the registrable domain the signed `okkhor_media` viewer cookie is scoped to, so the player's credentialed segment fetches to the media host carry it (e.g. `.okkhor.io` when the app is on `okkhor.io` and bytes come from `media.okkhor.io`)
+- only meaningful with `MEDIA_CDN_BASE_URL`/`MEDIA_CDN_TOKEN_SECRET` set; leave blank on a single-host deployment, where the cookie is host-only
+- see [media-delivery-hardening.md](security/media-delivery-hardening.md) for the viewer-binding contract
 
 ### `CLOUDFLARE_ACCOUNT_ID`
 
@@ -402,7 +427,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 
 - supported values: `bkash` (default), `sslcommerz`, `stripe`
 - `bkash` uses bKash Tokenized Checkout and requires `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`
-- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/settings/billing?status=success|failed|cancelled`
+- bKash returns the customer to `GET /api/payments/webhooks/bkash?paymentID=…&status=…`; the route executes/queries the payment with bKash (the query string is never trusted), applies it, and redirects to `/account/welcome?status=success` (confirmed) or `/account/plan?status=failed|cancelled`
 
 ### `BKASH_BASE_URL`
 
@@ -450,7 +475,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 ### `DATABASE_URL`
 
 - PostgreSQL connection string for migrations and runtime queries
-- local example (Supabase CLI stack): `postgres://postgres:postgres@127.0.0.1:64322/postgres`
+- local example (Supabase CLI stack): `postgres://okkhor_app:okkhor_app@127.0.0.1:64322/postgres`
 
 ### `DB_POOL_MAX`
 
@@ -504,6 +529,7 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 - supported values: `auto`, `log`, `sms`, `email`, `sms+email`
 - selects the notification channels the application delivers through (password reset in `identity`, and moderation/report outcomes in `notifications`)
 - `log` forces the dev/test channel, which records the message and never makes a network call
+- locally (`auto` with no gateway configured) this is where verification and sign-in codes go: they are printed to the dev-server output as `[notification:log] <recipient> :: <message>` (e.g. `… :: Your Okkhor sign-in code is 081569.`). Read them there — they are **not** delivered to Mailpit. Mailpit (`64324`) captures only the emails the Supabase Auth sidecar (GoTrue) sends, never the application's notification layer.
 - `sms` / `email` / `sms+email` force that exact set and require the matching `NOTIFICATION_*_WEBHOOK_URL`
 - `auto` (the default) resolves to `log` when `NODE_ENV=test`, and otherwise to every channel whose gateway URL is configured (`sms`, `email`, or both); outside production with nothing configured it falls back to `log`, and in production with nothing configured it resolves to no channels (a send fails and is swallowed into the neutral response — see [api-contracts.md](architecture/api-contracts.md) §4.6)
 - the selector mirrors `AI_SUMMARY_DRIVER` ([data-models.md](architecture/data-models.md) §5.11)

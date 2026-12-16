@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "./scholar-os-chrome";
 import type {
-  ScholarOsMediaBatchRow,
   ScholarOsRepositoryItem,
   ScholarOsRepositoryLabels,
 } from "./types";
@@ -16,6 +16,7 @@ const STATUS_STYLES: Record<ScholarOsRepositoryItem["status"], string> = {
   under_review: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30",
   changes_requested: "bg-tertiary/15 text-tertiary border-tertiary/30",
   draft: "bg-surface-container-high text-on-surface-variant border-outline-variant/30",
+  removed: "bg-error/15 text-error border-error/30",
 };
 
 const ALL_STATUSES: readonly ScholarOsRepositoryItem["status"][] = [
@@ -24,6 +25,7 @@ const ALL_STATUSES: readonly ScholarOsRepositoryItem["status"][] = [
   "under_review",
   "changes_requested",
   "draft",
+  "removed",
 ];
 
 function fillTemplate(template: string, values: Record<string, string | number>): string {
@@ -34,18 +36,14 @@ function fillTemplate(template: string, values: Record<string, string | number>)
 
 /**
  * The okhor-new `ResearchAssetRepositoryScreen`, ported into Scholar OS and wired to real
- * `okkhor` content manuscripts and (for administrators) R2 media ingestion batches.
+ * `okkhor` content manuscripts.
  */
 export function ScholarOsRepositoryScreen({
   labels,
   initialItems,
-  mediaBatches,
-  isAdmin,
 }: {
   labels: ScholarOsRepositoryLabels;
   initialItems: ScholarOsRepositoryItem[];
-  mediaBatches: ScholarOsMediaBatchRow[];
-  isAdmin: boolean;
 }) {
   const { showToast } = useScholarOsChrome();
   const [items, setItems] = useState<ScholarOsRepositoryItem[]>(initialItems);
@@ -80,6 +78,7 @@ export function ScholarOsRepositoryScreen({
       under_review: 0,
       changes_requested: 0,
       draft: 0,
+      removed: 0,
     };
 
     for (const item of items) {
@@ -132,42 +131,26 @@ export function ScholarOsRepositoryScreen({
   return (
     <>
       {/* Header Row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider">
-              <span className="material-symbols-outlined text-sm">verified_user</span>
-              {labels.eyebrow}
-            </span>
-            <span className="text-xs text-on-surface-variant font-medium">
+      <HeroFrame
+        className="mb-6"
+        eyebrow={labels.eyebrow}
+        title={labels.title}
+        lead={labels.lead}
+        actions={
+          <>
+            <span className="text-xs font-medium text-on-surface-variant">
               {fillTemplate(labels.activeCountTemplate, { count: items.length })}
             </span>
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            {labels.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">{labels.lead}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isAdmin && (
             <Link
-              href="/admin-console/upload"
-              className="px-3.5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary transition-colors flex items-center gap-1.5"
+              href="/scholar-os/creator-studio"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-1.5"
             >
-              <span className="material-symbols-outlined text-base">cloud_upload</span>
-              <span>{labels.bulkUpload}</span>
+              <span className="material-symbols-outlined text-base">add_circle</span>
+              <span>{labels.newResearch}</span>
             </Link>
-          )}
-          <Link
-            href="/scholar-os/creator-studio"
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 transition-all flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-base">add_circle</span>
-            <span>{labels.newResearch}</span>
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
@@ -339,45 +322,6 @@ export function ScholarOsRepositoryScreen({
               ))}
             </div>
           </section>
-
-          {isAdmin && (
-            <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-headline font-bold text-sm text-on-surface flex items-center gap-2">
-                  <span className="material-symbols-outlined text-tertiary text-lg">cloud_done</span>
-                  {labels.mediaBatchesTitle}
-                </h2>
-                <Link href="/admin-console/upload" className="text-xs font-bold text-primary hover:underline">
-                  {labels.bulkUpload}
-                </Link>
-              </div>
-              {mediaBatches.length === 0 ? (
-                <p className="text-xs text-on-surface-variant">{labels.mediaBatchesEmpty}</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {mediaBatches.slice(0, 5).map((batch) => (
-                    <Link
-                      key={batch.id}
-                      href={`/admin-console/upload/${batch.id}`}
-                      className="block p-3 rounded-xl bg-surface-container-low border border-outline-variant/15 hover:border-primary/40 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-on-surface truncate">
-                          {batch.label}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase text-primary shrink-0">
-                          {batch.status}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-on-surface-variant mt-1">
-                        {batch.uploadedCount}/{batch.assetCount} uploaded · {batch.updatedAt.slice(0, 10)}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
         </div>
       </div>
     </>

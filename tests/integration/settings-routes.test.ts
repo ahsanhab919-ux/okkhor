@@ -101,6 +101,15 @@ describe("settings routes", () => {
     expect(readBody.preferences.weeklyRoundups).toBe(true);
   });
 
+  it("mirrors the saved theme into the pre-paint theme cookie", async () => {
+    const member = await persona("01712345678");
+
+    const response = await patchSettingsRoute(jsonRequest("PATCH", { theme: "light" }, member.token));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("okkhor_theme=light");
+  });
+
   it("rejects an empty or out-of-range payload with 400", async () => {
     const member = await persona("01712345678");
 

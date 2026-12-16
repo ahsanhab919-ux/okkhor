@@ -38,6 +38,8 @@ jobs:
     concurrency:
       group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
       cancel-in-progress: false
+    outputs:
+      server_env: ${{ steps.target.outputs.server_env }}
     steps:
       - name: Resolve target and commit
         id: target
@@ -87,9 +89,62 @@ jobs:
         run: |
           set -euo pipefail
           url=$([[ "$SERVER_ENV" == prod ]] && echo https://okkhor.io || echo https://qa.okkhor.io)
+          # Wait for the readiness probe to go green. `/api/health/ready` is exempt from the edge
+          # client-IP gate, so on its own it proves nothing about pages rendering through the edge.
+          code=""
           for i in $(seq 1 10); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/health/ready" || true)
-            [[ "$code" == 200 ]] && { echo "$url is healthy"; exit 0; }
+            [[ "$code" == 200 ]] && break
             sleep 6
           done
-          echo "$url/api/health/ready did not return 200"; exit 1
+          [[ "$code" == 200 ]] || { echo "$url/api/health/ready did not return 200 (got ${code:-none})"; exit 1; }
+          # Assert a representative page and API route reach 200 through the full path
+          # (Cloudflare -> Caddy -> app). A closed edge answers 403 EDGE_UNTRUSTED, which must fail
+          # the deploy rather than pass it.
+          for path in "/" "/api/episodes?limit=1"; do
+            page_code=$(curl -s -o /dev/null -w '%{http_code}' "$url$path" || true)
+            [[ "$page_code" == 200 ]] || { echo "$url$path returned $page_code (expected 200)"; exit 1; }
+            echo "$url$path -> $page_code"
+          done
+          echo "$url is healthy"
+
+  # The public E2E suite asserts live catalogue copy ("Research-paper-backed video explainers", the
+  # archive index) that only exists on a *deployed, seeded* environment, so it cannot gate an incoming
+  # release from inside CI: at that point the new commit is not deployed yet and the job would be
+  # testing the previous release — and its failure would block the very deploy it is meant to verify.
+  # Running it here, after a successful deploy, makes it a genuine post-deploy smoke check.
+  smoke:
+    name: smoke-public
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OKKHOR_BASE_URL: ${{ needs.deploy.outputs.server_env == 'prod' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run public E2E smoke suite
+        run: npm run test:e2e:public
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

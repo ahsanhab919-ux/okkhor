@@ -1,4 +1,7 @@
-export type AnalyticsErrorCode = "ANALYTICS_VALIDATION_FAILED";
+export type AnalyticsErrorCode =
+  | "ANALYTICS_VALIDATION_FAILED"
+  | "ANALYTICS_UNAUTHORIZED"
+  | "ANALYTICS_EVENT_FORBIDDEN";
 
 export class AnalyticsError extends Error {
   constructor(

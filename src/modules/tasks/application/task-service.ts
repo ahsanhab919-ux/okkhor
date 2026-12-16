@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+
 import { createTaskSchema, TaskError, updateTaskSchema } from "../domain/task-schemas";
 import type { AdminTask, CreateTaskInput, TaskActor, UpdateTaskInput } from "../domain/task-types";
 import { getTaskRepository } from "../infrastructure/task-repository";
 
 function assertAdmin(actor: TaskActor) {
-  if (!actor.roles.includes("admin")) {
-    throw new TaskError("Only administrators can manage operational tasks.", "TASK_FORBIDDEN", 403);
+  if (!hasScope(actor.claims, "task-manager")) {
+    throw new TaskError("Only a task manager can manage operational tasks.", "TASK_FORBIDDEN", 403);
   }
 }
 

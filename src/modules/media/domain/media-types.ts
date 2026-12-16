@@ -1,4 +1,4 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
+import type { AccessClaims, UserRole } from "@/src/modules/identity/domain/auth-types";
 
 /**
  * The kind of binary asset, derived from its content type when the batch is created and editable
@@ -80,6 +80,7 @@ export type MediaBatchDetail = {
 export type MediaActor = {
   id: string;
   roles: UserRole[];
+  claims: AccessClaims;
 };
 
 /** A file the operator wants to ingest. Only its declared metadata is sent; the bytes go direct to storage. */
@@ -92,6 +93,11 @@ export type MediaFileInput = {
 export type CreateBatchInput = {
   label?: string;
   files: MediaFileInput[];
+};
+
+/** The batch-register read: an optional page size, clamped by the service. */
+export type ListBatchesInput = {
+  limit?: number;
 };
 
 /** The editable mapping fields for an asset — its kind and tags. */
@@ -168,8 +174,8 @@ export type MediaRepository = {
   /** Creates the batch and its pending assets in one write. */
   createBatch(batch: MediaBatch, assets: MediaAsset[]): Promise<void>;
   getBatchById(id: string): Promise<MediaBatch | undefined>;
-  /** Every batch, newest-created first, each with its asset counts. */
-  listBatches(): Promise<MediaBatchSummary[]>;
+  /** Up to `limit` batches, newest-created first, each with its asset counts. */
+  listBatches(limit: number): Promise<MediaBatchSummary[]>;
   listAssetsByBatchId(batchId: string): Promise<MediaAsset[]>;
   getAssetById(id: string): Promise<MediaAsset | undefined>;
   updateAsset(asset: MediaAsset): Promise<void>;

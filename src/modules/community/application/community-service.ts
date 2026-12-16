@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import { ZodError } from "zod";
 
-import { canModerate } from "@/src/modules/community/domain/community-authorization";
+import {
+  canManageCommunity,
+  canModerateCommunity,
+} from "@/src/modules/community/domain/community-authorization";
 import { CommunityError } from "@/src/modules/community/domain/community-errors";
 import {
   decodeThreadCursor,
@@ -225,22 +228,32 @@ export type ListModerationQueueInput = {
   limit?: number;
 };
 
-function assertCanModerate(actor: CommunityActor) {
-  if (!canModerate(actor.roles)) {
+function assertCanManageCommunity(actor: CommunityActor) {
+  if (!canManageCommunity(actor.claims)) {
     throw new CommunityError(
-      "Only administrators can moderate community content.",
+      "Only a community manager can read the moderation queue.",
       "COMMUNITY_FORBIDDEN",
       403,
     );
   }
 }
 
-/** The moderator queue: newest threads, hidden ones included. Administrators only. */
+function assertCanModerateCommunity(actor: CommunityActor) {
+  if (!canModerateCommunity(actor.claims)) {
+    throw new CommunityError(
+      "Only a moderator can change community content.",
+      "COMMUNITY_FORBIDDEN",
+      403,
+    );
+  }
+}
+
+/** The moderator queue: newest threads, hidden ones included. A community manager only. */
 export async function listModerationQueue(
   actor: CommunityActor,
   input: ListModerationQueueInput = {},
 ): Promise<CommunityThreadSummary[]> {
-  assertCanModerate(actor);
+  assertCanManageCommunity(actor);
 
   const { threads } = await getCommunityRepository().listThreads({
     limit: normalizeLimit(input.limit),
@@ -250,9 +263,9 @@ export async function listModerationQueue(
   return threads;
 }
 
-/** A thread with all of its replies, hidden ones included. Administrators only. */
+/** A thread with all of its replies, hidden ones included. A community manager only. */
 export async function getModerationThread(actor: CommunityActor, id: string): Promise<CommunityThreadDetail> {
-  assertCanModerate(actor);
+  assertCanManageCommunity(actor);
 
   const repository = getCommunityRepository();
   const thread = await repository.getThreadById(id);
@@ -279,13 +292,13 @@ function nextThreadState(thread: CommunityThread, action: ModerationAction) {
   }
 }
 
-/** Hides, restores, locks, or unlocks a thread. Administrators only. */
+/** Hides, restores, locks, or unlocks a thread. A moderator only. */
 export async function moderateThread(
   actor: CommunityActor,
   threadId: string,
   input: ModerateThreadInput,
 ): Promise<CommunityThread> {
-  assertCanModerate(actor);
+  assertCanModerateCommunity(actor);
 
   const parsed = parseCommunitySchema(moderateThreadSchema, input);
   const repository = getCommunityRepository();
@@ -317,13 +330,13 @@ export async function moderateThread(
   return updated;
 }
 
-/** Hides or restores a reply. Administrators only. */
+/** Hides or restores a reply. A moderator only. */
 export async function moderateReply(
   actor: CommunityActor,
   replyId: string,
   input: ModerateReplyInput,
 ): Promise<CommunityReply> {
-  assertCanModerate(actor);
+  assertCanModerateCommunity(actor);
 
   const parsed = parseCommunitySchema(moderateReplySchema, input);
   const repository = getCommunityRepository();
@@ -410,13 +423,13 @@ export type ListModerationReportsInput = {
 
 /**
  * The report queue: open reports by default, newest first, each with the content it points at so the
- * administrator can see what was reported. Administrators only.
+ * administrator can see what was reported. A moderator only.
  */
 export async function listModerationReports(
   actor: CommunityActor,
   input: ListModerationReportsInput = {},
 ): Promise<ReportQueueEntry[]> {
-  assertCanModerate(actor);
+  assertCanModerateCommunity(actor);
 
   const repository = getCommunityRepository();
   const reports = await repository.listReports({
@@ -458,14 +471,14 @@ export async function listModerationReports(
  * not change the reported content's visibility — hiding is a separate moderation action
  * (`member-reporting-slice.md` §13 decision 2). A `resolved`/`dismissed` report is terminal: a
  * second decision is rejected with `COMMUNITY_VALIDATION_FAILED` (400) rather than silently
- * overwriting the first triage. Administrators only.
+ * overwriting the first triage. A moderator only.
  */
 export async function resolveReport(
   actor: CommunityActor,
   reportId: string,
   input: ResolveReportInput,
 ): Promise<CommunityReport> {
-  assertCanModerate(actor);
+  assertCanModerateCommunity(actor);
 
   const parsed = parseCommunitySchema(resolveReportSchema, input);
   const repository = getCommunityRepository();

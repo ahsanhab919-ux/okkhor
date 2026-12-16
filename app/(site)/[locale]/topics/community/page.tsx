@@ -4,6 +4,7 @@ import React from "react";
 
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { t } from "@/src/modules/experience/i18n";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer";
 
 import { getCommunityViewer } from "../../../../community-session";
 import { getLocaleFromParams } from "../../../../i18n";
@@ -31,16 +32,11 @@ export default async function TopicsCommunityPage({ params }: { params: Promise<
   return (
     <ConsumerShellServer locale={locale}>
       <div className="max-w-5xl flex flex-col gap-8">
-        <section className="space-y-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-              {t(locale, "marketing.topics.communityEyebrow")}
-            </p>
-            <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-2">
-              {t(locale, "marketing.topics.categoriesTitle")}
-            </h1>
-          </div>
-
+        <HeroFrame
+          eyebrow={t(locale, "marketing.topics.communityEyebrow")}
+          title={t(locale, "marketing.topics.categoriesTitle")}
+        />
+        <section>
           {!viewer ? (
             <p className="text-sm text-on-surface-variant">
               <Link

@@ -22,6 +22,25 @@ export const ANALYTICS_EVENT_NAMES = [
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];
 
 /**
+ * Events only the server may record: the commerce-funnel tail (`checkout_start`, `checkout_success`,
+ * `first_paid_playback`) and the return-visit signal `returning_watcher`. The browser player never
+ * emits these — its set is `PLAYBACK_EVENT_NAMES` in the experience module — so a browser submission
+ * of one is a forged conversion signal. The ingestion route rejects them (`M12`); they are written
+ * only by the server-side emitters that call `recordEvent` directly.
+ */
+export const SERVER_OWNED_ANALYTICS_EVENTS = [
+  "checkout_start",
+  "checkout_success",
+  "first_paid_playback",
+  "returning_watcher",
+] as const satisfies readonly AnalyticsEventName[];
+
+/** Whether `name` is one the browser must not author (see `SERVER_OWNED_ANALYTICS_EVENTS`). */
+export function isServerOwnedAnalyticsEvent(name: string): boolean {
+  return (SERVER_OWNED_ANALYTICS_EVENTS as readonly string[]).includes(name);
+}
+
+/**
  * A single measurement event. `sessionId` groups a viewer's events across a playthrough; `userId`
  * and `episodeId` are present only when the event is attributable to a signed-in member or a
  * specific episode.

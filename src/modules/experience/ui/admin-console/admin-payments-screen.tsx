@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 import type { ScholarOsLedgerRow } from "../scholar-os/types";
 import { downloadWalletLedgerCsv, downloadWalletStatementHtml } from "../scholar-os/wallet-export";
@@ -121,48 +122,42 @@ export function AdminPaymentsConsoleScreen({
 
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Financial Operations
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Payments & Revenue Ledger
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Record institutional licensing, sponsorship, and subscription inflows in BDT (৳).
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              downloadWalletLedgerCsv(entries, viewerName);
-              showToast("Exported BDT ledger CSV.", "success");
-            }}
-            className="px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary"
-          >
-            Export CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              downloadWalletStatementHtml({
-                viewerName,
-                availableBdt: settledBdt,
-                pendingBdt,
-                totalBdt: settledBdt + pendingBdt,
-                rows: entries,
-              });
-              showToast("Exported printable statement.", "success");
-            }}
-            className="px-3.5 py-2 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
-          >
-            Statement
-          </button>
-        </div>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Financial Operations"
+        title="Payments & Revenue Ledger"
+        lead="Record institutional licensing, sponsorship, and subscription inflows in BDT (৳)."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                downloadWalletLedgerCsv(entries, viewerName);
+                showToast("Exported BDT ledger CSV.", "success");
+              }}
+              className="px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/25 text-xs font-bold text-on-surface hover:border-primary"
+            >
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                downloadWalletStatementHtml({
+                  viewerName,
+                  availableBdt: settledBdt,
+                  pendingBdt,
+                  totalBdt: settledBdt + pendingBdt,
+                  rows: entries,
+                });
+                showToast("Exported printable statement.", "success");
+              }}
+              className="px-3.5 py-2 rounded-xl bg-primary text-on-primary-container text-xs font-bold"
+            >
+              Statement
+            </button>
+          </>
+        }
+      />
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">

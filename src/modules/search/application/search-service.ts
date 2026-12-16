@@ -13,14 +13,31 @@ import type {
   SearchCriteria,
   SearchDocument,
   SearchHit,
+  SearchQuery,
   SearchResult,
 } from "@/src/modules/search/domain/search-types";
 import { getSearchRepository } from "@/src/modules/search/infrastructure/search-repository";
 
 export { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT };
 
-/** The candidate cap applied before scoring, measured in normalized documents. */
-export const MAX_SEARCH_CANDIDATES = 200;
+/**
+ * The default ranking candidate budget, measured in normalized documents. Relevance is scored in
+ * memory over the fetched candidates, so the budget bounds memory use; it is deliberately far
+ * larger than one page so relevance is not decided by recency alone.
+ */
+export const MAX_SEARCH_CANDIDATES = 500;
+
+/**
+ * Resolves the ranking candidate budget: `MAX_SEARCH_CANDIDATES` unless `SEARCH_MAX_CANDIDATES`
+ * overrides it with a positive integer. Exposed so operators can widen the ranking window and so
+ * tests can shrink it.
+ */
+export function resolveSearchCandidateLimit(): number {
+  const raw = process.env.SEARCH_MAX_CANDIDATES;
+  const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
+
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : MAX_SEARCH_CANDIDATES;
+}
 
 const EXCERPT_LENGTH = 180;
 
@@ -129,26 +146,31 @@ function toHit(document: SearchDocument, tokens: string[]): SearchHit {
 
 /**
  * The unified search use case: validate, tokenize, read normalized documents from the
- * repository, score and rank them, and return one page. `total` is the pre-truncation match
- * count (capped by the repository's candidate limit).
+ * repository, score and rank them, and return one page. `total` is the exact match count from the
+ * repository (independent of the candidate budget), while `hits` is one ranked page.
  */
 export async function search(input: SearchQueryInput = {}): Promise<SearchResult> {
   const payload = parseSearchSchema(searchQuerySchema, input);
   const criteria = toCriteria(payload, normalizeSearchLimit(input.limit));
   const tokens = tokenizeQuery(criteria.query);
-
-  const documents = await getSearchRepository().searchDocuments({
+  const repository = getSearchRepository();
+  const query: SearchQuery = {
     tokens,
     kind: criteria.kind,
     tags: criteria.tag ? [criteria.tag] : undefined,
     category: criteria.category,
     authorId: criteria.author,
-    limit: MAX_SEARCH_CANDIDATES,
-  });
+    limit: resolveSearchCandidateLimit(),
+  };
+
+  const [total, documents] = await Promise.all([
+    repository.countDocuments(query),
+    repository.searchDocuments(query),
+  ]);
 
   const hits = documents.map((document) => toHit(document, tokens));
 
   hits.sort(criteria.sort === "newest" ? compareByIdDesc : compareByRelevance);
 
-  return { hits: hits.slice(0, criteria.limit), total: hits.length };
+  return { hits: hits.slice(0, criteria.limit), total };
 }

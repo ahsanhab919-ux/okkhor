@@ -5,10 +5,15 @@ import {
   getCurriculumStore,
   resetCurriculumStoreForTesting,
 } from "@/src/modules/curriculum/infrastructure/curriculum-store";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 
 const CURRICULUM_URL = "http://localhost/api/curriculum";
 
@@ -43,10 +48,36 @@ async function persona(phoneNumber: string, roles: UserRole[]) {
   return { token: result.tokens.accessToken, userId: result.user.id };
 }
 
+async function adminPersona(phoneNumber: string) {
+  const grant = await provisionUser({
+    email: "staff-" + phoneNumber + "@example.com",
+    phoneNumber,
+    displayName: "Curriculum Administrator",
+    password: "Okkhor2026",
+    locale: "bn-BD",
+    roles: [],
+    accountKind: "staff",
+    staffTier: "admin",
+  });
+
+  await getStaffScopeRepository().grantScope({
+    userId: grant.user.id,
+    scope: "curriculum-editor",
+    grantedBy: grant.user.id,
+  });
+
+  const refreshed = await refreshUserSession(grant.tokens.refreshToken, {
+    deviceHash: hashDeviceId(grant.deviceToken!),
+  });
+
+  return { token: refreshed.tokens.accessToken, userId: grant.user.id };
+}
+
 describe("curriculum routes", () => {
   beforeEach(() => {
     resetAuthStoreForTesting();
     resetCurriculumStoreForTesting();
+    resetStaffScopeRepositoryForTesting();
   });
 
   it("rejects an unauthenticated submission with 401", async () => {
@@ -69,7 +100,7 @@ describe("curriculum routes", () => {
   });
 
   it("records an administrator's unit as a draft with 201", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postCurriculumRoute(
       jsonRequest(
@@ -94,7 +125,7 @@ describe("curriculum routes", () => {
   });
 
   it("rejects an empty title with 400 and stores nothing", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postCurriculumRoute(
       jsonRequest("POST", { title: "", level: "class-9", subject: "Science" }, admin.token),
@@ -106,7 +137,7 @@ describe("curriculum routes", () => {
   });
 
   it("rejects an unsupported class level with 400", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await postCurriculumRoute(
       jsonRequest("POST", { title: "Unit", level: "class-13", subject: "Science" }, admin.token),
@@ -117,7 +148,7 @@ describe("curriculum routes", () => {
   });
 
   it("publishes a unit through the status endpoint", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const created = (await (
       await postCurriculumRoute(jsonRequest("POST", { title: "Force and Motion", level: "class-9", subject: "Science" }, admin.token))
@@ -134,7 +165,7 @@ describe("curriculum routes", () => {
   });
 
   it("returns 404 when the unit to advance does not exist", async () => {
-    const admin = await persona("01712345678", ["admin"]);
+    const admin = await adminPersona("01712345678");
 
     const response = await patchCurriculumRoute(jsonRequest("PATCH", { id: "missing", status: "published" }, admin.token));
 

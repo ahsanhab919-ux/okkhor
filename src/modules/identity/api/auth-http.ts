@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { resolveTrustedClientIp } from "@/src/modules/gateway/domain/client-ip";
 import {
   ACCESS_TOKEN_COOKIE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
@@ -8,6 +9,11 @@ import {
   DEVICE_TOKEN_COOKIE,
   DEVICE_TOKEN_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
+  OWNER_ACCESS_TOKEN_COOKIE,
+  OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS,
+  OWNER_REFRESH_TOKEN_COOKIE,
+  OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS,
+  OWNER_TOTP_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
   STEPUP_TOKEN_COOKIE,
@@ -128,28 +134,92 @@ export function clearAdminTotpCookie(response: NextResponse) {
   });
 }
 
+/**
+ * The owner cookie class (spec §4.3). A distinct *name*, not a distinct path — so a member session
+ * and an owner session can be neither confused nor swapped. The refresh token and the second-factor
+ * handle are narrowed to `/api/auth` where their readers live; the access token stays `/` because the
+ * page components read it, exactly as the member class does.
+ */
+export function setOwnerAuthCookies(response: NextResponse, tokens: AuthTokens) {
+  response.cookies.set(OWNER_ACCESS_TOKEN_COOKIE, tokens.accessToken, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: "/",
+    maxAge: OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS,
+  });
+
+  response.cookies.set(OWNER_REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearOwnerAuthCookies(response: NextResponse) {
+  response.cookies.set(OWNER_ACCESS_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: "/",
+    maxAge: 0,
+  });
+
+  response.cookies.set(OWNER_REFRESH_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+}
+
+/** The owner second factor: the `okkhor_admin_totp` pattern under an owner-only name (spec §4.3). */
+export function setOwnerTotpCookie(response: NextResponse, token: string) {
+  response.cookies.set(OWNER_TOTP_TOKEN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: ADMIN_TOTP_MAX_AGE_SECONDS,
+  });
+}
+
+export function clearOwnerTotpCookie(response: NextResponse) {
+  response.cookies.set(OWNER_TOTP_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+}
+
 export function authJson(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
 }
 
 /**
- * Derives a stable identifier for abuse controls from the request. Reads only the edge-injected
- * headers (`cf-connecting-ip`, then `x-real-ip`); it never trusts the client-controllable
- * `x-forwarded-for` (SP4 §6.4, D-6). Returns the `"unknown"` sentinel in dev/test, where the
- * middleware has not already rejected the edge-less case.
+ * Derives a stable identifier for abuse controls from the request, following the trust model in
+ * `gateway/domain/client-ip.ts` (SP4 §6.4, D-6). The connection peer — `request.ip` where the
+ * platform exposes it, otherwise the Caddy-overwritten `x-real-ip` — is the default, and the
+ * edge-injected `cf-connecting-ip` is honoured only when that peer is a verified Cloudflare range.
+ * A `cf-connecting-ip` spoofed by a direct-to-origin request (non-CF peer) is therefore ignored, and
+ * the client-controllable `x-forwarded-for` is never read. Returns the `"unknown"` sentinel in
+ * dev/test, where the middleware has not already rejected the edge-less case.
  */
 export function getClientIdentifier(request: NextRequest) {
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp;
-  }
+  const socketIp = (request as unknown as { ip?: string }).ip;
+  const peerIp = socketIp || request.headers.get("x-real-ip") || undefined;
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
-  }
-
-  return "unknown";
+  return (
+    resolveTrustedClientIp({
+      peerIp,
+      cfConnectingIp: request.headers.get("cf-connecting-ip") ?? undefined,
+    }) || "unknown"
+  );
 }
 
 /**

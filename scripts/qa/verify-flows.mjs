@@ -7,17 +7,23 @@
 //
 // Env:
 //   QA_BASE           override the target (default https://qa.okkhor.io)
-//   ADMIN_EMAIL       default: BOOTSTRAP_ADMIN_EMAIL or admin@okkhor.io
-//   ADMIN_PASSWORD    required (falls back to BOOTSTRAP_ADMIN_PASSWORD)
+//   ADMIN_EMAIL       a staff/admin account — default: QA_PLAIN_ADMIN_EMAIL or admin.qa@okkhor.io.
+//                     The owner is a *separate* portal (`/api/auth/owner/login`), so it cannot be
+//                     the admin-portal fixture (spec §4.4 / ADR-011).
+//   ADMIN_PASSWORD    required (falls back to QA_ROLE_PASSWORD, then DEMO_SEED_PASSWORD)
+//   MEMBER_PASSWORD   the demo-member password (falls back to DEMO_SEED_PASSWORD, then OkkhorDemo2026)
 //   MEMBER_DEVICE_TOKEN  optional — from `npm run qa:trust-device`, to exercise the member flow
 import { createHmac } from "node:crypto";
 
 const BASE = process.env.QA_BASE || "https://qa.okkhor.io";
 const ORIGIN = BASE;
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@okkhor.io";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || process.env.BOOTSTRAP_ADMIN_PASSWORD;
+const ADMIN_EMAIL =
+  process.env.ADMIN_EMAIL || process.env.QA_PLAIN_ADMIN_EMAIL || "admin.qa@okkhor.io";
+const ADMIN_PASSWORD =
+  process.env.ADMIN_PASSWORD || process.env.QA_ROLE_PASSWORD || process.env.DEMO_SEED_PASSWORD;
 const MEMBER_EMAIL = "nadia.rahman@demo.okkhor.io";
-const MEMBER_PASSWORD = "OkkhorDemo2026";
+const MEMBER_PASSWORD =
+  process.env.MEMBER_PASSWORD || process.env.DEMO_SEED_PASSWORD || "OkkhorDemo2026";
 const TRUSTED_MEMBER_EMAIL = process.env.MEMBER_EMAIL || "miriam.gault@demo.okkhor.io";
 const GATED_EPISODE = "2b3c4d5e-6f70-4a81-9b02-c3d4e5f60719";
 
@@ -147,8 +153,8 @@ const anon = await req(`/api/media/hls/${GATED_EPISODE}/master.m3u8`);
 log("gated HLS (anon) denied", anon.status === 403 || anon.status === 401, `status=${anon.status} "${anon.text.slice(0, 60)}"`);
 record("gated-anon-denied", anon.status === 403 || anon.status === 401);
 
-// 2. Wrong password rejected
-const wrong = await req("/api/auth/login", { method: "POST", body: { email: ADMIN_EMAIL, password: "definitely-wrong-000" } });
+// 2. Wrong password rejected at the admin portal
+const wrong = await req("/api/auth/login", { method: "POST", body: { email: ADMIN_EMAIL, password: "definitely-wrong-000", portal: "admin" } });
 log("login wrong password -> 401", wrong.status === 401, `status=${wrong.status} code=${wrong.json?.error?.code ?? "?"}`);
 record("login-wrong-pw", wrong.status === 401);
 
@@ -159,16 +165,20 @@ const memberOk = member.status === 200 && (member.json?.status === "step_up_requ
 log("member login (nadia@demo)", memberOk, `status=${member.status} body.status=${member.json?.status ?? "?"}`);
 record("member-login", memberOk);
 
-// 4. Admin login -> totp_enroll_required (returns the secret) or totp_required
+// 4. Admin login (admin portal) -> totp_enroll_required (returns the secret) or totp_required
 const jar = new Map();
-const login = await req("/api/auth/login", { method: "POST", jar, body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
+const login = await req("/api/auth/login", { method: "POST", jar, body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, portal: "admin" } });
 const needsEnroll = login.json?.status === "totp_enroll_required";
 const needsTotp = login.json?.status === "totp_required";
-log("admin login", needsEnroll || needsTotp, `status=${login.status} body.status=${login.json?.status ?? "?"}`);
-record("admin-login", needsEnroll || needsTotp);
+// A non-production server with `ADMIN_TOTP_BYPASS` on completes the first factor outright. In
+// production the bypass is inert, so an admin portal never answers `authenticated` here — accepting
+// it cannot mask a real failure on QA.
+const devBypass = login.json?.status === "authenticated";
+log("admin login", needsEnroll || needsTotp || devBypass, `status=${login.status} body.status=${login.json?.status ?? "?"}`);
+record("admin-login", needsEnroll || needsTotp || devBypass);
 
 // 5. Complete the admin factor
-let authed = false;
+let authed = devBypass;
 
 if (needsEnroll && login.json?.secret) {
   const code = totp(login.json.secret);
@@ -188,37 +198,22 @@ if (authed) {
   log("session (admin)", roleOk, `status=${sess.status} ${JSON.stringify(sess.json)?.slice(0, 120)}`);
   record("admin-session", roleOk);
 
-  // 7. Open a playback stream for the gated episode
+  // 7. A staff admin is structurally not a member (spec §4.4), so the membership gate must deny
+  // gated playback even though the session is valid.
   const open = await req("/api/playback/stream", { method: "POST", jar, body: { episodeId: GATED_EPISODE } });
-  const opened = open.status === 201 && !!open.json?.streamId;
-  log("open playback stream (gated)", opened, `status=${open.status} streamId=${open.json?.streamId ?? "-"} denied=${open.json?.denied ?? "-"}`);
-  record("playback-open", opened);
+  const denied = open.status === 403 && (open.json?.denied === "not_member" || open.json?.error?.code === "MEMBERSHIP_REQUIRED");
+  log("gated playback denied for a non-member staff admin", denied, `status=${open.status} denied=${open.json?.denied ?? open.json?.error?.code ?? "-"}`);
+  record("admin-gated-denied", denied);
 
-  // 8. Authenticated + streamed gated HLS -> 200 playlist
+  // 8. The gated manifest is likewise denied to the non-member admin
   const hls = await req(`/api/media/hls/${GATED_EPISODE}/master.m3u8`, { jar });
-  const playlistOk = hls.status === 200 && hls.text.includes("#EXTM3U");
-  log("gated HLS (authed+stream) -> 200", playlistOk, `status=${hls.status} ctype=${hls.ctype} bytes=${hls.text.length}`);
-  record("gated-hls-200", playlistOk);
-
-  if (playlistOk) {
-    console.log("---- master.m3u8 head ----");
-    console.log(hls.text.split("\n").slice(0, 12).join("\n"));
-    console.log("--------------------------");
-  }
-
-  // 9. Fetch one variant playlist to prove the ladder + segment signing works
-  const variant = (hls.text.match(/\/([a-zA-Z0-9_-]+)\/index\.m3u8/g) || [])[0];
-
-  if (variant) {
-    const name = variant.split("/")[1];
-    const vp = await req(`/api/media/hls/${GATED_EPISODE}/${name}/index.m3u8`, { jar });
-    const vOk = vp.status === 200 && vp.text.includes("#EXTM3U");
-    log(`variant playlist (${name})`, vOk, `status=${vp.status} bytes=${vp.text.length}`);
-    record("variant-playlist", vOk);
-  }
+  const hlsDenied = hls.status === 403;
+  log("gated HLS denied for a non-member staff admin", hlsDenied, `status=${hls.status} bytes=${hls.text.length}`);
+  record("admin-gated-hls-denied", hlsDenied);
 }
 
-// 10. Member (non-admin) full flow via a pre-trusted device (skips the email step-up)
+// 10. Member (non-admin) full flow via a pre-trusted device (skips the email step-up). This is the
+// account type that streams gated media, so the positive playback/HLS assertions live here.
 const memberDevice = process.env.MEMBER_DEVICE_TOKEN;
 
 if (memberDevice) {
@@ -246,6 +241,17 @@ if (memberDevice) {
       const mhOk = mh.status === 200 && mh.text.includes("#EXTM3U");
       log("member gated HLS -> 200", mhOk, `status=${mh.status} bytes=${mh.text.length}`);
       record("member-gated-hls", mhOk);
+
+      // Prove the variant ladder + segment signing by fetching one variant playlist.
+      const mvariant = (mh.text.match(/\/([a-zA-Z0-9_-]+)\/index\.m3u8/g) || [])[0];
+
+      if (mvariant) {
+        const mname = mvariant.split("/")[1];
+        const mvp = await req(`/api/media/hls/${GATED_EPISODE}/${mname}/index.m3u8`, { jar: memberJarTrusted });
+        const mvOk = mvp.status === 200 && mvp.text.includes("#EXTM3U");
+        log(`member variant playlist (${mname})`, mvOk, `status=${mvp.status} bytes=${mvp.text.length}`);
+        record("member-variant-playlist", mvOk);
+      }
     }
   }
 }

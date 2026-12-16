@@ -83,4 +83,13 @@ describe("consumer shell cache safety (§10)", () => {
       }
     }
   });
+
+  it("builds its header from the shared chrome primitive", () => {
+    const source = readFileSync(
+      new URL("../../../src/modules/experience/ui/consumer/consumer-shell.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain('from "./primitives/chrome"');
+    expect(source).toContain("<ChromeBar");
+  });
 });

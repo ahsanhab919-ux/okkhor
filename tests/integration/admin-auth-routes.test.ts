@@ -7,9 +7,14 @@ import {
   ADMIN_TOTP_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
 } from "@/src/modules/identity/domain/auth-config";
-import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import { provisionUser, refreshUserSession } from "@/src/modules/identity/application/auth-service";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { generateTotpCode } from "@/src/modules/identity/domain/totp";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  getStaffScopeRepository,
+  resetStaffScopeRepositoryForTesting,
+} from "@/src/modules/identity/infrastructure/staff-scope-repository";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/infrastructure/log-notification-channel";
 
@@ -59,6 +64,7 @@ async function beginEnrolment() {
     jsonRequest("http://localhost/api/auth/login", {
       email: ADMIN_EMAIL,
       password: ADMIN_PASSWORD,
+      portal: "admin",
     }),
   );
   const payload = (await loginResponse.json()) as { status: string; secret: string };
@@ -74,19 +80,23 @@ describe("admin auth routes", () => {
     resetAuthStoreForTesting();
     resetEphemeralStoreForTesting();
     resetLogNotificationChannelForTesting();
+    resetStaffScopeRepositoryForTesting();
 
     await provisionUser({
       email: ADMIN_EMAIL,
       displayName: "Root Admin",
       password: ADMIN_PASSWORD,
       locale: "en",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
     });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it("enrols an admin and returns ten recovery codes on a valid authenticator code", async () => {
@@ -110,6 +120,11 @@ describe("admin auth routes", () => {
   });
 
   it("confirms a signed-in admin's authenticator code", async () => {
+    // Freeze `Date` before enrolment so the step it spends is deterministic, then advance one period:
+    // enrolment spends the code it verified, so the challenge needs the next step's code.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T00:00:00.000Z"));
+
     const { secret, adminToken } = await beginEnrolment();
     await confirmEnrolment(
       jsonRequest(
@@ -118,6 +133,8 @@ describe("admin auth routes", () => {
         { [ADMIN_TOTP_TOKEN_COOKIE]: adminToken },
       ),
     );
+
+    vi.setSystemTime(new Date("2026-06-01T00:00:30.000Z"));
 
     // A confirmed admin has no enrolment secret; the same authenticator secret now drives the
     // challenge.
@@ -190,6 +207,44 @@ describe("admin auth routes", () => {
     }
   });
 
+  it("refuses a burned handle even when a correct code is later presented", async () => {
+    const { secret, adminToken } = await beginEnrolment();
+    await confirmEnrolment(
+      jsonRequest(
+        "http://localhost/api/auth/admin/totp/enroll",
+        { code: generateTotpCode(secret) },
+        { [ADMIN_TOTP_TOKEN_COOKIE]: adminToken },
+      ),
+    );
+
+    const challenge = await beginEnrolment();
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await confirmTotp(
+        jsonRequest(
+          "http://localhost/api/auth/admin/totp",
+          { code: "000000" },
+          { [ADMIN_TOTP_TOKEN_COOKIE]: challenge.adminToken },
+        ),
+      );
+    }
+
+    // Clearing the response cookie is not enough: a client that retained the handle and now presents
+    // the *correct* code must still be refused, because the handle itself is burned server-side.
+    const response = await confirmTotp(
+      jsonRequest(
+        "http://localhost/api/auth/admin/totp",
+        { code: generateTotpCode(secret) },
+        { [ADMIN_TOTP_TOKEN_COOKIE]: challenge.adminToken },
+      ),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(401);
+    expect(payload.error.code).toBe("AUTH_VERIFICATION_INVALID");
+    expect(cookieValue(response, ACCESS_TOKEN_COOKIE)).toBeUndefined();
+  });
+
   it("rejects a confirm with no admin handle", async () => {
     const response = await confirmTotp(
       jsonRequest("http://localhost/api/auth/admin/totp", { code: "123456" }),
@@ -223,11 +278,23 @@ describe("admin auth routes", () => {
       displayName: "Root",
       password: ADMIN_PASSWORD,
       locale: "en",
-      roles: ["admin"],
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+    // The audit read is `hasScope(claims, "audit-viewer")` (Task 15), and `provisionUser` mints the
+    // token before the grant row exists — so grant, then re-mint the session through refresh.
+    await getStaffScopeRepository().grantScope({
+      userId: admin.user.id,
+      scope: "audit-viewer",
+      grantedBy: admin.user.id,
+    });
+    const refreshed = await refreshUserSession(admin.tokens.refreshToken, {
+      deviceHash: hashDeviceId(admin.deviceToken!),
     });
     const allowed = await readAudit(
       getRequest("http://localhost/api/admin/audit", {
-        [ACCESS_TOKEN_COOKIE]: admin.tokens.accessToken,
+        [ACCESS_TOKEN_COOKIE]: refreshed.tokens.accessToken,
       }),
     );
     const payload = (await allowed.json()) as { entries: unknown[] };

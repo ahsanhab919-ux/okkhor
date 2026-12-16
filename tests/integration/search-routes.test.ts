@@ -6,6 +6,11 @@ import { getMemoryContentRepository, resetContentStoreForTesting } from "@/src/m
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import {
+  API_RATE_LIMITS,
+  enforceApiRateLimit,
+} from "@/src/modules/platform/application/api-rate-limit";
+import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
 type ErrorPayload = {
   error: { code: string };
@@ -74,6 +79,7 @@ describe("search route", () => {
     resetAuthStoreForTesting();
     resetContentStoreForTesting();
     resetCommunityStoreForTesting();
+    resetEphemeralStoreForTesting();
   });
 
   it("rejects unauthenticated requests with 401", async () => {
@@ -134,6 +140,16 @@ describe("search route", () => {
     expect(payload.hits.length).toBeLessThanOrEqual(2);
   });
 
+  it("reports an exact total independent of the returned page", async () => {
+    const author = await seed();
+    const response = await searchRoute(searchRequest("?q=climate&limit=1", author.token));
+    const payload = (await response.json()) as SearchPayload;
+
+    expect(response.status).toBe(200);
+    expect(payload.total).toBe(2);
+    expect(payload.hits).toHaveLength(1);
+  });
+
   it("rejects an empty or over-long query with 400", async () => {
     const author = await seed();
 
@@ -146,5 +162,18 @@ describe("search route", () => {
 
     const overLong = await searchRoute(searchRequest(`?q=${"a".repeat(130)}`, author.token));
     expect(overLong.status).toBe(400);
+  });
+
+  it("throttles a member who has spent the search budget with 429", async () => {
+    const author = await seed();
+
+    for (let attempt = 0; attempt < API_RATE_LIMITS.search.limit; attempt += 1) {
+      await enforceApiRateLimit("search", author.userId);
+    }
+
+    const throttled = await searchRoute(searchRequest("?q=climate", author.token));
+
+    expect(throttled.status).toBe(429);
+    expect(((await throttled.json()) as ErrorPayload).error.code).toBe("RATE_LIMITED");
   });
 });

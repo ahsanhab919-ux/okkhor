@@ -1,11 +1,10 @@
-import type { UserRole } from "@/src/modules/identity/domain/auth-types";
-
-const PAYMENT_ROLES: readonly UserRole[] = ["admin"];
+import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 /**
- * Only administrators may manage the revenue ledger: list entries, record them, or settle them
- * (`payments-slice.md` §7). It is a narrower power than membership, mirroring `canCurate`/`canModerate`.
+ * Only a holder of `finance` may manage the revenue ledger: list entries, record them, or settle
+ * them (spec §6.1, `payments-slice.md` §7). The owner holds every scope implicitly (`hasScope`).
  */
-export function canManagePayments(roles: readonly UserRole[]): boolean {
-  return roles.some((role) => PAYMENT_ROLES.includes(role));
+export function canManagePayments(claims: AccessClaims): boolean {
+  return hasScope(claims, "finance");
 }

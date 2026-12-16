@@ -51,6 +51,21 @@ describe("library service", () => {
     expect(await listSavedItems(member)).toHaveLength(1);
   });
 
+  it("decides `created` from the atomic write, never a preceding read", async () => {
+    const repository = getMemoryLibraryRepository();
+    const spy = vi.spyOn(repository, "isItemSaved");
+
+    const first = await saveItem(member, { itemId: "item-1" });
+    const second = await saveItem(member, { itemId: "item-1" });
+
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(false);
+    // No check-then-act: the save never pre-reads `isItemSaved` before writing.
+    expect(spy).not.toHaveBeenCalled();
+
+    spy.mockRestore();
+  });
+
   it("lists saves newest-saved first, tie-broken by item id", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
 
@@ -103,7 +118,7 @@ describe("library memory repository", () => {
   it("upserts on the composite key and truncates to the limit", async () => {
     const repository = getMemoryLibraryRepository();
 
-    const stored = await repository.saveItem({
+    const first = await repository.saveItem({
       userId: "u-1",
       itemId: "i-1",
       savedAt: "2026-01-01T00:00:00.000Z",
@@ -114,8 +129,10 @@ describe("library memory repository", () => {
       savedAt: "2026-02-01T00:00:00.000Z",
     });
 
-    expect(stored.savedAt).toBe("2026-01-01T00:00:00.000Z");
-    expect(again.savedAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(first.created).toBe(true);
+    expect(again.created).toBe(false);
+    expect(first.item.savedAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(again.item.savedAt).toBe("2026-01-01T00:00:00.000Z");
 
     await repository.saveItem({ userId: "u-1", itemId: "i-2", savedAt: "2026-03-01T00:00:00.000Z" });
 

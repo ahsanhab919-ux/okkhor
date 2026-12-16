@@ -8,6 +8,7 @@ import type {
   CreateNotificationInput,
   CreateNotificationResult,
   ListNotificationsInput,
+  ListNotificationsOptions,
   Notification,
   NotificationActor,
   WeeklyDigest,
@@ -91,16 +92,41 @@ export async function createNotification(input: CreateNotificationInput): Promis
   return result;
 }
 
-function normalizeLimit(limit: unknown): number {
-  return listNotificationsSchema.parse({ limit }).limit;
+/**
+ * Normalizes the caller's list input through the schema (the clamped `limit`, the cursor edges, and
+ * the two filters), then assembles the repository options. The cursor is only set when **both**
+ * `beforeCreatedAt` and `beforeId` are present, so a half-supplied cursor is silently ignored.
+ */
+function toListOptions(input: ListNotificationsInput): ListNotificationsOptions {
+  const parsed = listNotificationsSchema.parse({
+    limit: input.limit,
+    beforeCreatedAt: input.beforeCreatedAt,
+    beforeId: input.beforeId,
+    category: input.category,
+    unread: input.unread,
+  });
+
+  return {
+    limit: parsed.limit,
+    cursor:
+      parsed.beforeCreatedAt && parsed.beforeId
+        ? { createdAt: parsed.beforeCreatedAt, id: parsed.beforeId }
+        : undefined,
+    category: parsed.category,
+    unread: parsed.unread,
+  };
 }
 
-/** The acting member's inbox, newest first, capped at the clamped page size. */
+/**
+ * The acting member's inbox, newest first, capped at the clamped page size. The optional keyset
+ * cursor (`beforeCreatedAt`/`beforeId`) resumes strictly after the previous page, and the optional
+ * `category` and `unread` narrow the page server-side (`notifications-slice.md` §6).
+ */
 export async function listNotifications(
   actor: NotificationActor,
   input: ListNotificationsInput = {},
 ): Promise<Notification[]> {
-  return getNotificationRepository().listNotifications(actor.id, { limit: normalizeLimit(input.limit) });
+  return getNotificationRepository().listNotifications(actor.id, toListOptions(input));
 }
 
 /**
@@ -118,6 +144,22 @@ export async function markNotificationRead(actor: NotificationActor, id: string)
   const updated = await getNotificationRepository().markNotificationRead(id, new Date().toISOString());
 
   return updated ?? existing;
+}
+
+/**
+ * Hard-deletes one of the acting member's notifications — the inbox per-item dismiss. An unknown id
+ * **or** a notification that belongs to another member raises the same `NOTIFICATION_NOT_FOUND`
+ * (404), so the endpoint can neither delete nor probe another member's row (`notifications-slice.md`
+ * §6, §7). Returns whether a row was actually removed.
+ */
+export async function dismissNotification(actor: NotificationActor, id: string): Promise<boolean> {
+  const existing = await getNotificationRepository().getNotificationById(id);
+
+  if (!existing || existing.recipientId !== actor.id) {
+    throw new NotificationError("Notification was not found.", "NOTIFICATION_NOT_FOUND", 404);
+  }
+
+  return getNotificationRepository().deleteNotification(id);
 }
 
 /** Marks every unread notification of the acting member read; returns how many changed. */

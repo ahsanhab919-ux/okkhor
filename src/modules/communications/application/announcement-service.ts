@@ -38,9 +38,9 @@ function parseAnnouncementSchema<T>(schema: { parse: (value: unknown) => T }, va
  * §7).
  */
 function requireAnnouncementManager(actor: AnnouncementActor): void {
-  if (!canManageCommunications(actor.roles)) {
+  if (!canManageCommunications(actor.claims)) {
     throw new CommunicationsError(
-      "Only administrators can manage announcements.",
+      "Only a communications operator can manage announcements.",
       "COMMUNICATIONS_FORBIDDEN",
       403,
     );

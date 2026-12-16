@@ -8,6 +8,7 @@ import {
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
+  PASSWORD_RESET_MAX_FAILED_ATTEMPTS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
@@ -118,6 +119,27 @@ export const AUTH_RATE_LIMITS = {
     windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
+  // The owner portal's own scopes (spec §4.4). The owner's TOTP is always required, so its first
+  // factor and the two confirms each get a coarse per-client floor; the confirms share the admin
+  // handle lifetime, mirroring the admin scopes above. A store outage must not lift the throttle.
+  ownerLogin: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-login",
+    limit: 10,
+    windowSeconds: 300,
+    onStoreFailure: "fail-closed",
+  },
+  ownerTotpConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-totp-confirm",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  ownerTotpEnroll: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-totp-enroll",
+    limit: 10,
+    windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
 } as const;
 
 export type AuthRateLimitScope = keyof typeof AUTH_RATE_LIMITS;
@@ -192,4 +214,51 @@ export async function recordAdminTotpFailure(adminToken: string): Promise<boolea
   );
 
   return count >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS;
+}
+
+/**
+ * Refuses a burned admin/owner TOTP handle before its code is verified or a session family is born.
+ *
+ * The five confirm routes can only *clear the cookie* when a handle burns, so the signed handle stays
+ * valid server-side: a client that retained `adminToken`/`ownerToken` could keep submitting, and from
+ * another address it would not even meet the per-client throttle. Reading the recorded count and
+ * refusing the handle closes that hole — the fifth miss is what burns it, and every later request for
+ * the same handle is rejected regardless of origin. Fails closed on a store outage, like the confirm
+ * scopes above: an unavailable store must not un-burn a handle.
+ */
+export async function assertTotpHandleNotBurned(adminToken: string) {
+  let count: number;
+
+  try {
+    count = await getEphemeralStore().read(buildKey("okkhor:auth:admin-totp-fail", adminToken));
+  } catch (error) {
+    console.error("[auth] Rate-limit store unavailable while checking a TOTP handle.", error);
+
+    throw new AuthError(AUTH_STORE_FAILURE_MESSAGE, "AUTH_RATE_LIMITED", 429);
+  }
+
+  if (count >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS) {
+    throw new AuthError(
+      "The sign-in cannot be completed. Please sign in again.",
+      "AUTH_VERIFICATION_INVALID",
+      401,
+    );
+  }
+}
+
+/**
+ * Counts a failed `password_reset` confirm against one *account* (the reset-collision fix). Once
+ * `PASSWORD_RESET_MAX_FAILED_ATTEMPTS` misses accumulate, the account's active reset code is burned
+ * and the caller must request a fresh one — so the 6-digit space cannot be ground against a single
+ * account inside the code's validity. Keyed by the account id (hashed like every other identifier),
+ * and windowed to the code lifetime, mirroring `recordLoginStepUpFailure`. Returns `true` when the
+ * caller should invalidate the current code.
+ */
+export async function recordPasswordResetFailure(userId: string): Promise<boolean> {
+  const count = await getEphemeralStore().increment(
+    buildKey("okkhor:auth:password-reset-fail", userId),
+    PASSWORD_RESET_MAX_AGE_SECONDS,
+  );
+
+  return count >= PASSWORD_RESET_MAX_FAILED_ATTEMPTS;
 }

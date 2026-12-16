@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ModerationControls } from "@/src/modules/community/ui/moderation-controls";
 import { ReportTriageControls } from "@/src/modules/community/ui/report-triage-controls";
 
+import { HeroFrame } from "../consumer/primitives";
+
 const REASON_LABELS: Record<string, string> = {
   spam: "Spam",
   harassment: "Harassment",
@@ -54,26 +56,20 @@ export function AdminCommunityConsoleScreen({
 }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Moderation
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Community Queue
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Every thread in the archive — hidden and locked ones included. Open a thread to hide,
-            lock, or review its replies.
-          </p>
-        </div>
-        <Link
-          href="/admin-console/community/reports"
-          className="text-xs font-bold text-primary hover:underline self-start md:self-auto"
-        >
-          Reports
-        </Link>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Moderation"
+        title="Community Queue"
+        lead="Every thread in the archive — hidden and locked ones included. Open a thread to hide, lock, or review its replies."
+        actions={
+          <Link
+            href="/admin-console/community/reports"
+            className="text-xs font-bold text-primary hover:underline"
+          >
+            Reports
+          </Link>
+        }
+      />
 
       {initialThreads.length === 0 ? (
         <section className="p-10 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">
@@ -132,26 +128,20 @@ export function AdminCommunityReportsConsoleScreen({
 }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
-            Moderation
-          </span>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-0.5">
-            Report Queue
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Open member reports, newest first, each with the reported content and the inline
-            moderation controls.
-          </p>
-        </div>
-        <Link
-          href="/admin-console/community"
-          className="text-xs font-bold text-primary hover:underline self-start md:self-auto"
-        >
-          Back to the queue
-        </Link>
-      </div>
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Moderation"
+        title="Report Queue"
+        lead="Open member reports, newest first, each with the reported content and the inline moderation controls."
+        actions={
+          <Link
+            href="/admin-console/community"
+            className="text-xs font-bold text-primary hover:underline"
+          >
+            Back to the queue
+          </Link>
+        }
+      />
 
       {initialEntries.length === 0 ? (
         <section className="p-10 rounded-2xl bg-surface-container border border-outline-variant/20 text-center text-sm text-on-surface-variant">
@@ -221,15 +211,21 @@ export function AdminCommunityReportsConsoleScreen({
 export function AdminCommunityThreadConsoleScreen({
   thread,
   replies,
+  canModerate,
 }: {
   thread: AdminCommunityThreadRow;
   replies: AdminCommunityReplyRow[];
+  canModerate: boolean;
 }) {
   return (
     <>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
+      <HeroFrame
+        className="mb-6"
+        eyebrow="Moderation"
+        title={thread.title}
+        lead={`Started ${thread.createdAt.slice(0, 10)}`}
+        actions={
+          <>
             <span className="px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-bold uppercase">
               {thread.category}
             </span>
@@ -243,21 +239,15 @@ export function AdminCommunityThreadConsoleScreen({
                 Locked
               </span>
             )}
-          </div>
-          <h1 className="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mt-1.5">
-            {thread.title}
-          </h1>
-          <p className="text-sm text-on-surface-variant mt-1">
-            Started {thread.createdAt.slice(0, 10)}
-          </p>
-        </div>
-        <Link
-          href="/admin-console/community"
-          className="text-xs font-bold text-primary hover:underline self-start md:self-auto"
-        >
-          Back to the queue
-        </Link>
-      </div>
+            <Link
+              href="/admin-console/community"
+              className="text-xs font-bold text-primary hover:underline"
+            >
+              Back to the queue
+            </Link>
+          </>
+        }
+      />
 
       <div className="space-y-4">
         <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
@@ -267,12 +257,14 @@ export function AdminCommunityThreadConsoleScreen({
           <p className="text-sm text-on-surface mt-2">{thread.excerpt}</p>
         </section>
 
-        <ModerationControls
-          id={thread.id}
-          locked={thread.locked}
-          moderationState={thread.moderationState === "hidden" ? "hidden" : "visible"}
-          target="thread"
-        />
+        {canModerate ? (
+          <ModerationControls
+            id={thread.id}
+            locked={thread.locked}
+            moderationState={thread.moderationState === "hidden" ? "hidden" : "visible"}
+            target="thread"
+          />
+        ) : null}
 
         <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
           <h2 className="font-headline font-bold text-base text-on-surface">Replies</h2>
@@ -296,13 +288,15 @@ export function AdminCommunityThreadConsoleScreen({
                       </span>
                     )}
                   </div>
-                  <div className="mt-3">
-                    <ModerationControls
-                      id={reply.id}
-                      moderationState={reply.moderationState === "hidden" ? "hidden" : "visible"}
-                      target="reply"
-                    />
-                  </div>
+                  {canModerate ? (
+                    <div className="mt-3">
+                      <ModerationControls
+                        id={reply.id}
+                        moderationState={reply.moderationState === "hidden" ? "hidden" : "visible"}
+                        target="reply"
+                      />
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

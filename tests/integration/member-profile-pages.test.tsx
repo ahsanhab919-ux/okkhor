@@ -17,6 +17,8 @@ import {
 } from "@/src/modules/content/infrastructure/content-store";
 import { t } from "@/src/modules/experience/i18n";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
+import type { AccessClaims, MemberRole, StaffTier } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { saveItem } from "@/src/modules/library/application/library-service";
 import { resetLibraryStoreForTesting } from "@/src/modules/library/infrastructure/library-store";
@@ -29,6 +31,14 @@ import {
 } from "@/src/modules/verification/application/verification-service";
 import type { VerificationActor } from "@/src/modules/verification/domain/verification-types";
 import { resetVerificationStoreForTesting } from "@/src/modules/verification/infrastructure/verification-store";
+
+function memberClaims(sub: string, roles: MemberRole[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "member", roles, type: "access" };
+}
+
+function staffClaims(sub: string, staffTier: StaffTier, scopes: StaffScope[]): AccessClaims {
+  return { sub, sessionId: `s-${sub}`, emailVerified: true, aud: "staff", staffTier, scopes, type: "access" };
+}
 
 const cookieState = vi.hoisted(() => ({
   accessToken: undefined as string | undefined,
@@ -332,7 +342,11 @@ describe("member profile pages", () => {
       locale: "bn-BD",
       roles: ["learner"],
     });
-    const applicant: VerificationActor = { id: user.id, roles: ["learner"] };
+    const applicant: VerificationActor = {
+      id: user.id,
+      roles: ["learner"],
+      claims: memberClaims(user.id, ["learner"]),
+    };
 
     const created = await createMyApplication(applicant, {
       displayName: "Dr. Nadia Islam",
@@ -346,7 +360,11 @@ describe("member profile pages", () => {
       status: "submitted",
       updatedAt: created.updatedAt,
     });
-    await decideApplication({ id: "u-admin", roles: ["admin"] }, submitted.id, { status: "approved" });
+    await decideApplication(
+      { id: "u-admin", roles: [], claims: staffClaims("u-admin", "admin", ["scholar-review"]) },
+      submitted.id,
+      { status: "approved" },
+    );
 
     await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
 

@@ -15,6 +15,7 @@ import type {
   CreateCurriculumUnitInput,
   CurriculumActor,
   CurriculumLevel,
+  CurriculumStatusCount,
   CurriculumUnit,
   UpdateCurriculumUnitInput,
 } from "@/src/modules/curriculum/domain/curriculum-types";
@@ -52,8 +53,8 @@ function parseCurriculumSchema<T>(schema: { parse: (value: unknown) => T }, valu
  * re-checks it so no use case can be reached without it (`curriculum-slice.md` §7).
  */
 function requireCurator(actor: CurriculumActor): void {
-  if (!canCurate(actor.roles)) {
-    throw new CurriculumError("Only administrators can curate the curriculum.", "CURRICULUM_FORBIDDEN", 403);
+  if (!canCurate(actor.claims)) {
+    throw new CurriculumError("Only a curriculum editor can curate the curriculum.", "CURRICULUM_FORBIDDEN", 403);
   }
 }
 
@@ -72,6 +73,17 @@ export async function listCurriculumUnits(actor: CurriculumActor): Promise<Curri
   requireCurator(actor);
 
   return getCurriculumRepository().listUnits();
+}
+
+/**
+ * How many units sit in each status — an exact `COUNT(*) … GROUP BY status`. The console tallies its
+ * published/draft figures from this rather than counting the (bounded) list in memory (audit D7).
+ * Administrator-only.
+ */
+export async function countCurriculumUnitsByStatus(actor: CurriculumActor): Promise<CurriculumStatusCount[]> {
+  requireCurator(actor);
+
+  return getCurriculumRepository().countUnitsByStatus();
 }
 
 /**
