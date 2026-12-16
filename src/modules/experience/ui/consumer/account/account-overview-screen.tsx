@@ -30,7 +30,7 @@ export function AccountOverviewScreen({
   planHref = "/account/plan",
 }: AccountOverviewScreenProps) {
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
       <HeroFrame variant="immersive" eyebrow={labels.membershipTitle} title={title} lead={lead} />
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
         <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">

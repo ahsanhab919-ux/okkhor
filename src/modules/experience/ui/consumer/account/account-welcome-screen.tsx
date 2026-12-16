@@ -29,7 +29,7 @@ export function AccountWelcomeScreen({
 }: AccountWelcomeScreenProps) {
   if (view.state === "pending" || !view.receipt) {
     return (
-      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
         <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
           <StatusPanel
             tone={view.state === "failed" ? "error" : "neutral"}
@@ -46,7 +46,7 @@ export function AccountWelcomeScreen({
   const receipt = view.receipt;
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
       <HeroFrame
         variant="immersive"
         eyebrow={labels.eyebrow}

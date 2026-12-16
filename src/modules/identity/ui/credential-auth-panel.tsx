@@ -32,9 +32,16 @@ type ApiErrorShape = {
 };
 
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
+  "w-full py-3 rounded bg-primary text-on-primary text-sm font-bold hover:bg-primary-container transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
-  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "w-full py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+/**
+ * The funnel's two-column step layout. Netflix and Disney+ both put the step marker and heading in
+ * the first column and the control in the second, and both widen that step out of a phone-width
+ * measure on wide viewports — the same escape the plan grid has always used.
+ */
+const SIGNUP_STEP_CLASSES =
+  "mx-auto flex w-full max-w-md flex-col gap-6 md:relative md:left-1/2 md:grid md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start md:gap-10";
 /**
  * The funnel's input treatment: the label rests inside the field and floats to its top edge on
  * focus or once the field holds a value, so a filled field never loses its label — the pattern
@@ -46,7 +53,7 @@ const SECONDARY_BUTTON_CLASSES =
  * field instead of leaving the reason in a detached alert.
  */
 const FLOATING_INPUT_BASE_CLASSES =
-  "peer w-full rounded-xl bg-surface-container-low border px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus-visible:ring-2";
+  "peer w-full rounded bg-surface-container border px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus-visible:ring-2";
 const FLOATING_INPUT_RESTING_CLASSES =
   "border-outline-variant/35 focus:border-primary focus-visible:ring-primary/35";
 const FLOATING_INPUT_INVALID_CLASSES =
@@ -89,20 +96,6 @@ function FloatingField({
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_POLICY = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
-/**
- * The plan-grid header bands. Netflix paints each column's header with one radial gradient that
- * shares a single muted purple base, so the row reads as a blue → violet → red family rather than
- * three separate, saturated colours. These are Netflix's exact stops; `mobile` takes the blue head,
- * `premium` the red, and `standard` the violet between them.
- */
-const TIER_GRADIENT: Record<"mobile" | "standard" | "premium", string> = {
-  mobile:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(33, 114, 227) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-  standard:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(176, 56, 220) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-  premium:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(229, 9, 20) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-};
 
 type PasswordStrength = "weak" | "fair" | "strong" | "";
 
@@ -306,7 +299,9 @@ function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
     tone === "error"
       ? "border-error/40 bg-error/5 text-error"
       : tone === "success"
-        ? "border-primary/40 bg-primary/5 text-primary"
+        ? // Netflix's verified-state banner is green; the `--okkhor-success` token now backs it, so
+          // the success tone reads as confirmed rather than as another primary-tinted notice.
+          "border-success/40 bg-success/10 text-success"
         : "border-outline-variant/35 bg-surface-container-low text-on-surface-variant";
   const icon = tone === "error" ? "error" : tone === "success" ? "check_circle" : "info";
 
@@ -1024,61 +1019,63 @@ export function CredentialAuthPanel({
     // `Next` to the grid, exactly the way Netflix opens sign-up on "Choose your plan".
     if (signupStage === "reassure") {
       return (
-        <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
-          {/* Netflix opens sign-up under a circled check — the reassurance that precedes the plan
-              ask — with the step marker and the heading beneath it. */}
-          <span
-            aria-hidden
-            className="material-symbols-outlined block text-[2.5rem] leading-none text-primary"
-          >
-            check_circle
-          </span>
+        <section className={SIGNUP_STEP_CLASSES} id={panelId}>
+          <div className="space-y-6">
+            {/* Netflix opens sign-up under a circled check — the reassurance that precedes the plan
+                ask — with the step marker and the heading beneath it. */}
+            <span
+              aria-hidden
+              className="material-symbols-outlined block text-[2.5rem] leading-none text-primary"
+            >
+              check_circle
+            </span>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
-            <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
-              {labels.signup.planTitle}
-            </h1>
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.signup.planTitle}
+              </h1>
+            </div>
           </div>
 
-          <ul className="space-y-3">
-            {labels.signup.reassure.map((line) => (
-              <li key={line} className="flex items-start gap-3 text-sm text-on-surface-variant">
-                <span
-                  aria-hidden
-                  className="material-symbols-outlined text-lg leading-none text-primary"
-                >
-                  check
-                </span>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-6">
+            <ul className="space-y-3">
+              {labels.signup.reassure.map((line) => (
+                <li key={line} className="flex items-start gap-3 text-sm text-on-surface-variant">
+                  <span aria-hidden className="material-symbols-outlined text-lg leading-none text-primary">
+                    check
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
 
-          <button
-            className={PRIMARY_BUTTON_CLASSES}
-            onClick={() => setSignupStage("planGrid")}
-            type="button"
-          >
-            {labels.signup.next}
-          </button>
-
-          <p className="text-center text-xs text-on-surface-variant">
-            {labels.haveAccount}{" "}
             <button
-              className="font-bold text-primary hover:underline"
-              onClick={() => setMode("login")}
+              className={PRIMARY_BUTTON_CLASSES}
+              onClick={() => setSignupStage("planGrid")}
               type="button"
             >
-              {labels.signIn}
+              {labels.signup.next}
             </button>
-          </p>
+
+            <p className="text-center text-xs text-on-surface-variant md:text-left">
+              {labels.haveAccount}{" "}
+              <button
+                className="font-bold text-primary hover:underline"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {labels.signIn}
+              </button>
+            </p>
+          </div>
         </section>
       );
     }
 
-    // `Step 1` — the comparison grid. Netflix marks each column with a gradient header, pre-selects
-    // its recommended plan, and advances with one shared `Next`.
+    // `Step 1` — the comparison grid. Disney+ paints each column as a flat `bg-surface-container`
+    // card with the plan name on its body, rings the selected one in the primary light, and advances
+    // with one shared `Next`.
     if (signupStage === "planGrid") {
       return (
         <section className="space-y-6" id={panelId}>
@@ -1091,12 +1088,16 @@ export function CredentialAuthPanel({
             </h1>
           </div>
 
-          <div role="group" aria-label={labels.signup.termAria} className="flex flex-wrap justify-center gap-2">
+          <div role="group" aria-label={labels.signup.termAria} className="grid grid-cols-3 gap-2">
             {(["monthly", "quarterly", "annual"] as const).map((term) => (
               <button
                 key={term}
                 aria-pressed={signupTerm === term}
-                className={`rounded-lg border px-3 py-2 text-xs font-bold ${signupTerm === term ? "border-primary text-primary" : "border-outline-variant/35 text-on-surface-variant"}`}
+                className={`rounded border px-3 py-3 text-xs font-bold transition-colors ${
+                  signupTerm === term
+                    ? "border-primary bg-surface-container text-on-surface"
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline"
+                }`}
                 onClick={() => setSignupTerm(term)}
                 type="button"
               >
@@ -1115,10 +1116,10 @@ export function CredentialAuthPanel({
                 return (
                   <li key={plan.code}>
                     <label
-                      className={`flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest transition-all duration-150 ${
+                      className={`flex h-full cursor-pointer flex-col overflow-hidden rounded border bg-surface-container transition-all duration-150 ${
                         isSelected
-                          ? "border-primary ring-2 ring-primary/70 shadow-lg shadow-primary/20"
-                          : "border-outline-variant/25 hover:-translate-y-0.5 hover:border-outline-variant/60"
+                          ? "border-primary shadow-lg shadow-primary/20"
+                          : "border-outline-variant hover:-translate-y-0.5 hover:border-outline"
                       }`}
                     >
                       <input
@@ -1129,23 +1130,20 @@ export function CredentialAuthPanel({
                         type="radio"
                         value={plan.code}
                       />
-                      {/* Netflix's plan cards lead with a gradient header that carries the plan name
-                          itself, with the price and the comparison rows beneath it on the card body. */}
-                      <div
-                        className="flex min-h-[3.25rem] items-center justify-between gap-2 px-5 py-3"
-                        style={{ backgroundImage: TIER_GRADIENT[plan.tier] }}
-                      >
-                        <strong className="font-headline text-base font-bold text-white">
+                      {/* Disney+'s plan cards carry the plan name on the card body itself, with the
+                          price and the comparison rows beneath it — no gradient header band. */}
+                      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-outline-variant px-5 py-3">
+                        <strong className="font-headline text-base font-bold text-on-surface">
                           {plan.name}
                         </strong>
                         {plan.tier === "premium" ? (
-                          <span className="rounded-full bg-white/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                          <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-on-secondary-container">
                             {labels.signup.mostPopular}
                           </span>
                         ) : null}
                       </div>
                       <div className="flex items-start justify-between gap-3 border-b border-outline-variant/20 px-5 py-4">
-                        <p className="font-headline text-lg font-bold text-on-surface">{plan.price}</p>
+                        <p className="font-headline text-2xl font-bold text-on-surface">{plan.price}</p>
                         <span
                           aria-hidden
                           className={`mt-1.5 h-4 w-4 shrink-0 rounded-full border ${
@@ -1195,7 +1193,7 @@ export function CredentialAuthPanel({
 
     // `Step 2` — the account form, carrying the chosen plan so `Step 3` (payment) is never a surprise.
     return (
-      <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
+      <section className={SIGNUP_STEP_CLASSES} id={panelId}>
         <div className="space-y-2">
           {selectedPlan ? <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p> : null}
           <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
@@ -1203,132 +1201,137 @@ export function CredentialAuthPanel({
           </h1>
         </div>
 
-        {selectedPlan ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-3">
-              <div className="flex flex-col">
+        <div className="space-y-4">
+          {selectedPlan ? (
+            <div className="space-y-3">
+              <div className="rounded border border-outline-variant bg-surface-container px-4 py-4">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
                   {labels.signup.selectedPlan}
                 </span>
-                <strong className="text-sm font-bold text-on-surface">
-                  {selectedPlan.name} · {selectedPlan.price}
-                </strong>
+                <div className="mt-1 flex items-baseline justify-between gap-3">
+                  <strong className="text-sm font-bold text-on-surface">{selectedPlan.name}</strong>
+                  <strong className="font-headline text-lg font-bold text-on-surface">
+                    {selectedPlan.price}
+                  </strong>
+                </div>
+                <p className="mt-2 text-xs text-on-surface-variant">{labels.signup.reassure[1]}</p>
+                <p className="mt-1 text-xs text-on-surface-variant">{labels.signup.reassure[0]}</p>
+                <button
+                  className="mt-3 text-xs font-bold text-primary hover:underline"
+                  onClick={() => setSignupStage("planGrid")}
+                  type="button"
+                >
+                  {labels.signup.changePlan}
+                </button>
               </div>
               <button
-                className="text-xs font-bold text-primary hover:underline"
-                onClick={() => setSignupStage("planGrid")}
+                className="text-xs font-semibold text-on-surface-variant underline hover:text-primary"
+                onClick={() => setSelectedPlanCode("")}
                 type="button"
               >
-                {labels.signup.changePlan}
+                {labels.signup.continueFree}
               </button>
             </div>
+          ) : (
             <button
-              className="text-xs font-semibold text-on-surface-variant underline hover:text-primary"
-              onClick={() => setSelectedPlanCode("")}
+              className="text-xs font-semibold text-primary underline"
+              onClick={() => setSignupStage("planGrid")}
               type="button"
             >
-              {labels.signup.continueFree}
+              {labels.signup.choosePlan}
             </button>
-          </div>
-        ) : (
-          <button
-            className="text-xs font-semibold text-primary underline"
-            onClick={() => setSignupStage("planGrid")}
-            type="button"
+          )}
+
+          <StatusAlert message={statusMessage} tone={statusTone} />
+
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegister();
+            }}
           >
-            {labels.signup.choosePlan}
-          </button>
-        )}
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="email"
+                id="register-email"
+                label={labels.fieldEmail}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                type="email"
+                value={email}
+              />
+              {!emailLooksValid ? (
+                <p className="text-[11px] leading-relaxed text-on-surface-variant">
+                  {labels.emailStepHint}
+                </p>
+              ) : null}
+            </div>
 
-        <StatusAlert message={statusMessage} tone={statusTone} />
+            {emailLooksValid ? (
+              <>
+                <div className="space-y-1.5">
+                  <FloatingField
+                    autoComplete="name"
+                    id="display-name"
+                    label={labels.fieldDisplayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    required
+                    value={displayName}
+                  />
+                </div>
 
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleRegister();
-          }}
-        >
-          <div className="space-y-1.5">
-            <FloatingField
-              autoComplete="email"
-              id="register-email"
-              label={labels.fieldEmail}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-            {!emailLooksValid ? (
-              <p className="text-[11px] leading-relaxed text-on-surface-variant">
-                {labels.emailStepHint}
-              </p>
-            ) : null}
-          </div>
+                <div className="space-y-1.5">
+                  <FloatingField
+                    autoComplete="tel"
+                    id="register-phone"
+                    label={labels.fieldPhoneOptional}
+                    onChange={(event) => setPhoneNumber(event.target.value)}
+                    value={phoneNumber}
+                  />
+                </div>
 
-          {emailLooksValid ? (
-            <>
-              <div className="space-y-1.5">
-                <FloatingField
-                  autoComplete="name"
-                  id="display-name"
-                  label={labels.fieldDisplayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  required
-                  value={displayName}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <FloatingField
-                  autoComplete="tel"
-                  id="register-phone"
-                  label={labels.fieldPhoneOptional}
-                  onChange={(event) => setPhoneNumber(event.target.value)}
-                  value={phoneNumber}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <FloatingField
-                  autoComplete="new-password"
-                  id="register-password"
-                  invalid={Boolean(password) && !registerPasswordValid}
-                  label={labels.fieldPassword}
-                  onChange={(event) => setPassword(event.target.value)}
-                  type="password"
-                  value={password}
-                />
-                {password ? (
-                  <div className="space-y-1">
-                    <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${registerStrengthColor}`}
-                        style={{ width: registerStrengthWidth }}
-                      />
+                <div className="space-y-1.5">
+                  <FloatingField
+                    autoComplete="new-password"
+                    id="register-password"
+                    invalid={Boolean(password) && !registerPasswordValid}
+                    label={labels.fieldPassword}
+                    onChange={(event) => setPassword(event.target.value)}
+                    type="password"
+                    value={password}
+                  />
+                  {password ? (
+                    <div className="space-y-1">
+                      <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${registerStrengthColor}`}
+                          style={{ width: registerStrengthWidth }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-on-surface-variant">{registerStrengthLabel}</p>
                     </div>
-                    <p className="text-[11px] text-on-surface-variant">{registerStrengthLabel}</p>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
-                )}
-                {password && !registerPasswordValid ? (
-                  <p className={FIELD_ERROR_CLASSES} role="alert">
-                    {labels.reset.strengthHint}
-                  </p>
-                ) : null}
-              </div>
+                  ) : (
+                    <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
+                  )}
+                  {password && !registerPasswordValid ? (
+                    <p className={FIELD_ERROR_CLASSES} role="alert">
+                      {labels.reset.strengthHint}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
 
-              <button
-                className={PRIMARY_BUTTON_CLASSES}
-                disabled={loading || !registerPasswordValid}
-                type="submit"
-              >
-                {loading ? labels.creatingAccount : labels.registerContinue}
-              </button>
-            </>
-          ) : null}
-        </form>
+            <button
+              className={PRIMARY_BUTTON_CLASSES}
+              disabled={loading || !registerPasswordValid}
+              type="submit"
+            >
+              {loading ? labels.creatingAccount : labels.registerContinue}
+            </button>
+          </form>
+        </div>
 
         <p className="text-center text-xs text-on-surface-variant">
           {labels.haveAccount}{" "}

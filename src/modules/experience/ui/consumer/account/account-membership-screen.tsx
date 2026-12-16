@@ -127,7 +127,7 @@ export function AccountMembershipScreen({
   }
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
       <HeroFrame variant="immersive" eyebrow={labels.planTitle} title={title} lead={lead} />
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
       {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}

@@ -31,6 +31,9 @@ export type OnboardingScreenProps = {
  * reuses a shipped write path rather than inventing one: the language step the `LocaleSwitch`
  * (ADR-012), the profile step the `ProfileDetailsForm` (`PATCH /api/auth/profile`), the taste step
  * the library save endpoints (via `TastePicker`).
+ *
+ * The sequence renders on the Disney+ field (`palette="product"`), so the look comes from Disney+
+ * while the step order comes from Netflix.
  */
 export function OnboardingScreen({
   step,
@@ -45,7 +48,7 @@ export function OnboardingScreen({
   tasteLimit,
 }: OnboardingScreenProps) {
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />}>
+    <ImmersiveSurface backdrop={<AuthBackdrop />} palette="product">
       <div className="mx-auto w-full max-w-[1188px] px-6 pt-8 lg:px-12">
         <p className="text-xs font-bold uppercase tracking-[0.28em] text-primary">{labels.eyebrow}</p>
         <p className="mt-1 text-sm text-on-surface-variant">{progressLabel}</p>
@@ -112,6 +115,15 @@ function ProfileStep({
   profileDefaults: { displayName: string; bio: string };
   nextStepHref: string;
 }) {
+  const initials =
+    profileDefaults.displayName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0] ?? "")
+      .join("")
+      .toUpperCase() || "?";
+
   return (
     <>
       <HeroFrame
@@ -120,26 +132,41 @@ function ProfileStep({
         title={labels.profile.title}
         lead={labels.profile.lead}
       />
-      <div className="mx-auto w-full max-w-[640px] px-6 pb-16 lg:px-12">
-        {/* The exact island /account/profile renders — the same PATCH /api/auth/profile write path,
-            presented here as a first-run step instead of a settings edit. */}
-        <ProfileDetailsForm
-          initialBio={profileDefaults.bio}
-          initialDisplayName={profileDefaults.displayName}
-          labels={{
-            displayName: labels.profile.displayName,
-            bio: labels.profile.bio,
-            save: labels.profile.continue,
-            saving: labels.profile.continue,
-            saved: labels.profile.continue,
-            saveFailed: labels.taste.error,
-          }}
-        />
-        <div className="mt-6 flex items-center gap-3">
-          <PrimaryAction href={nextStepHref}>{labels.profile.continue}</PrimaryAction>
-          <SecondaryAction href={nextStepHref} variant="immersive">
-            {labels.profile.skip}
-          </SecondaryAction>
+      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
+        {/* Disney+'s Edit Profile is two-column with the avatar preview on the right. */}
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_16rem] md:items-start">
+          <div>
+            {/* The exact island /account/profile renders — the same PATCH /api/auth/profile write
+                path, presented here as a first-run step instead of a settings edit. */}
+            <ProfileDetailsForm
+              initialBio={profileDefaults.bio}
+              initialDisplayName={profileDefaults.displayName}
+              labels={{
+                displayName: labels.profile.displayName,
+                bio: labels.profile.bio,
+                save: labels.profile.continue,
+                saving: labels.profile.continue,
+                saved: labels.profile.continue,
+                saveFailed: labels.taste.error,
+              }}
+            />
+            <div className="mt-6 flex items-center gap-3">
+              <PrimaryAction href={nextStepHref}>{labels.profile.continue}</PrimaryAction>
+              <SecondaryAction href={nextStepHref} variant="immersive">
+                {labels.profile.skip}
+              </SecondaryAction>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-center gap-3">
+            <span
+              aria-hidden
+              className="flex h-32 w-32 items-center justify-center rounded-full border border-outline-variant bg-surface-container font-headline text-4xl font-extrabold text-on-surface"
+            >
+              {initials}
+            </span>
+            <p className="text-xs text-on-surface-variant">{profileDefaults.displayName}</p>
+          </div>
         </div>
       </div>
     </>

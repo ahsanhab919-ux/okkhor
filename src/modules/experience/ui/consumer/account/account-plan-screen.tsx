@@ -127,7 +127,7 @@ export function AccountPlanScreen({
   }
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
       <HeroFrame
         variant="immersive"
         eyebrow={labels.currentTier}

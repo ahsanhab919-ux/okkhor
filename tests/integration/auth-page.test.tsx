@@ -128,4 +128,52 @@ describe("AuthPage", () => {
     });
     expect(screen.getByLabelText("Reset code 1")).toHaveValue("");
   });
+
+  it("paints the plan grid as Disney+ cards with one solid primary and no gradient header", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    const { container } = await renderServer(AuthPage());
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const cards = Array.from(container.querySelectorAll('input[name="signup-plan"]')).map(
+      (input) => input.closest("label") as HTMLElement,
+    );
+    expect(cards.length).toBeGreaterThan(0);
+
+    for (const card of cards) {
+      const tokens = card.className.split(/\s+/);
+      expect(tokens).toContain("bg-surface-container");
+      expect(tokens).toContain("rounded");
+      expect(tokens).not.toContain("rounded-2xl");
+    }
+
+    // No radial-gradient plan head survives; the confirming action is a solid primary.
+    expect(container.querySelector('div[style*="radial-gradient"]')).toBeNull();
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(next.className).not.toContain("bg-gradient-to-br");
+    expect(next.className.split(/\s+/)).toContain("bg-primary");
+  });
+
+  it("puts the account step on the Disney+ ramp with a flat primary and summary box", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    const { container } = await renderServer(AuthPage());
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const emailInput = screen.getByLabelText(/^Email address$/i);
+    const inputTokens = emailInput.className.split(/\s+/);
+    expect(inputTokens).toContain("rounded");
+    expect(inputTokens).not.toContain("rounded-xl");
+    expect(inputTokens).toContain("bg-surface-container");
+
+    // Exactly one primary action on the step, and it is flat rather than a gradient.
+    const primaries = container.querySelectorAll('button[class*="bg-primary"]');
+    expect(primaries.length).toBe(1);
+    expect(primaries[0].className).not.toContain("bg-gradient-to-br");
+  });
 });

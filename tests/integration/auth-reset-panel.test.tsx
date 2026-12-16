@@ -336,7 +336,8 @@ describe("CredentialAuthPanel reset wizard", () => {
 
     // Step 2 — the account form, with the chosen plan carried over.
     expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
-    expect(screen.getByText("Mobile · ৳949 / Quarterly")).toBeInTheDocument();
+    expect(screen.getByText("Mobile")).toBeInTheDocument();
+    expect(screen.getByText("৳949 / Quarterly")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
     });

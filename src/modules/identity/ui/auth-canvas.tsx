@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { AuthBackdrop } from "./auth-backdrop";
 
@@ -14,14 +14,15 @@ import { AuthBackdrop } from "./auth-backdrop";
  * federated footer the ported screens carried are deliberately gone — they pull the reader back out
  * of the funnel before they finish signing in.
  *
- * The palette is black-and-blue. The global night tokens resolve `primary` to a pale, washed
- * periwinkle, which over a dark collage turns the whole screen a single flat blue. So the funnel
- * repaints its own primary to a saturated blue: black is the field, blue is the one accent that
- * lights it. The override is scoped to this subtree, so every other surface keeps the global tokens.
+ * The palette is Disney+'s. The funnel used to repaint its own primary to a saturated blue and pin
+ * a black field, which put the whole sign-in flow outside `app/theme.css` — the one reason a token
+ * change could not reach it. That local override is gone: the canvas now paints `bg-surface` and
+ * inherits the Disney+ dark tokens, so the funnel's white-fill CTA and `#040714` field are the same
+ * ones every other surface reads.
  *
- * The column is a phone-width measure, which is every step's shape. The sign-up plan chooser is the
- * one exception — it is a three-column comparison grid — so that step widens *itself* out of the
- * column rather than the canvas widening around every step.
+ * The column is a phone-width measure, which is every step's shape. The sign-up plan chooser is a
+ * three-column comparison grid, so those steps widen *themselves* out of the column rather than the
+ * canvas widening around every step.
  *
  * The brand sits on a centered band, not against the viewport edge: Netflix pins its logo ~167px in
  * from the left by centering a ~1188px track and insetting it, rather than letting the mark hug the
@@ -29,16 +30,7 @@ import { AuthBackdrop } from "./auth-backdrop";
  */
 export function AuthCanvas({ children }: { children: ReactNode }) {
   return (
-    <div
-      className="okhor-shell dark relative flex min-h-screen flex-col overflow-hidden bg-black text-on-surface"
-      style={
-        {
-          "--okkhor-primary": "#3b82f6",
-          "--okkhor-primary-container": "#1d4ed8",
-          "--okkhor-on-primary": "#ffffff",
-        } as CSSProperties
-      }
-    >
+    <div className="okhor-shell dark relative flex min-h-screen flex-col overflow-hidden bg-surface text-on-surface">
       <AuthBackdrop />
 
       <header className="relative z-10 py-6">

@@ -32,10 +32,22 @@ describe("onboarding immersive canvas", () => {
       const { container } = render(<OnboardingScreen step={step} {...BASE} />);
       const root = container.firstElementChild as HTMLElement;
 
-      expect(root.className).toContain("bg-black");
+      expect(root.className.split(/\s+/)).toContain("bg-surface");
+      expect(root.className).not.toContain("bg-black");
       expect(root.className).toContain("okhor-shell");
       expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
       expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
     },
   );
+
+  it("lays the profile step out as form-left / avatar-right", () => {
+    const { container } = render(<OnboardingScreen step="profile" {...BASE} />);
+
+    // The backdrop poster wall is also a `.grid`, so target the step's two-column container by its
+    // distinguishing column class instead of the first `.grid` in the tree.
+    const columns = container.querySelector('[class*="md:grid-cols-[minmax(0,1fr)_16rem]"]');
+    expect(columns).toBeTruthy();
+    expect(columns?.className).toContain("md:grid-cols-[minmax(0,1fr)_16rem]");
+    expect(screen.getByText(/rafi/i)).toBeTruthy();
+  });
 });
