@@ -768,10 +768,15 @@ Command: `npm test -- tests/integration/watch-progress-routes.test.ts` (same as 
 Expected output:
 
 ```
- ✓ tests/integration/watch-progress-routes.test.ts (11 tests)
+ ✓ tests/integration/watch-progress-routes.test.ts (12 tests)
 Test Files  1 passed (1)
-     Tests  11 passed (11)
+     Tests  12 passed (12)
 ```
+
+(The file held 5 tests before this task and this task's describe block adds **7** — 401, per-title,
+clear-all, blank-`itemId=` 400, 404, idempotency, and the member-safe episode-id read — so the
+post-task count is 12. The "11" originally written here was an off-by-one in the estimate; the test
+code was always the 7 cases below.)
 
 ### Step 5 — Commit
 
