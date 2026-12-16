@@ -581,6 +581,12 @@ export function buildOnboardingLabels(locale: Locale): OnboardingLabels {
       bio: t(locale, "account.onboarding.profile.bio"),
       continue: t(locale, "account.onboarding.profile.continue"),
       skip: t(locale, "account.onboarding.skip"),
+      // The editor island's own copy is the same `account.profile.*` set `/account/profile` uses —
+      // a *save* action, kept distinct from the step's `continue` navigation.
+      save: t(locale, "account.profile.save"),
+      saving: t(locale, "account.profile.saving"),
+      saved: t(locale, "account.profile.saved"),
+      saveFailed: t(locale, "account.profile.saveFailed"),
     },
     taste: {
       title: t(locale, "account.onboarding.taste.title"),

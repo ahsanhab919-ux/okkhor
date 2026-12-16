@@ -17,6 +17,11 @@ export type OnboardingLabels = {
     bio: string;
     continue: string;
     skip: string;
+    /** The editor's own submit copy — distinct from `continue`, which advances the step. */
+    save: string;
+    saving: string;
+    saved: string;
+    saveFailed: string;
   };
   taste: {
     title: string;

@@ -144,10 +144,12 @@ function ProfileStep({
               labels={{
                 displayName: labels.profile.displayName,
                 bio: labels.profile.bio,
-                save: labels.profile.continue,
-                saving: labels.profile.continue,
-                saved: labels.profile.continue,
-                saveFailed: labels.taste.error,
+                // The island's submit is a *save*; the step's primary below is the *continue*.
+                // Sharing `labels.profile.continue` here rendered two identical "Continue" buttons.
+                save: labels.profile.save,
+                saving: labels.profile.saving,
+                saved: labels.profile.saved,
+                saveFailed: labels.profile.saveFailed,
               }}
             />
             <div className="mt-6 flex items-center gap-3">
