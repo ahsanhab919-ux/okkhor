@@ -14,6 +14,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.footerHelp": "সহায়তা কেন্দ্র",
   "identity.auth.landingLink": "ল্যান্ডিং পেজ",
   "identity.auth.metaTitle": "সাইন ইন | অক্ষর",
+  "identity.auth.signUpMetaTitle": "অ্যাকাউন্ট তৈরি করুন | অক্ষর",
   "identity.auth.federatedNote": "অক্ষর ফেডারেটেড প্রমাণীকরণ • প্রান্ত-থেকে-প্রান্ত আর্কাইভিক অখণ্ডতা",
   "identity.auth.signInTitle": "অক্ষরে সাইন ইন করুন",
   "identity.auth.signInLead":

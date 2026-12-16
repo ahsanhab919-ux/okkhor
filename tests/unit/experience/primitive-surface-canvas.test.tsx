@@ -18,4 +18,19 @@ describe("ImmersiveSurface", () => {
     expect(screen.getByTestId("backdrop")).toBeTruthy();
     expect(screen.getByText("Canvas child")).toBeTruthy();
   });
+
+  it("paints the Disney+ field and inherits the tokens when the product palette is requested", () => {
+    const { container } = render(
+      <ImmersiveSurface backdrop={<div data-testid="backdrop" />} palette="product">
+        <span>Canvas child</span>
+      </ImmersiveSurface>,
+    );
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className.split(/\s+/)).toContain("bg-surface");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className).toContain("dark");
+    expect(root.getAttribute("style") ?? "").not.toContain("#3b82f6");
+    expect(screen.getByText("Canvas child")).toBeTruthy();
+  });
 });

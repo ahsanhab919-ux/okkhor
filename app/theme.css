@@ -25,8 +25,8 @@
   --okkhor-surface-high: #e3e8f2;
   --okkhor-surface-highest: #d6dde9;
   --okkhor-surface-bright: #ffffff;
-  --okkhor-primary: #1d4ed8;
-  --okkhor-primary-container: #004395;
+  --okkhor-primary: #0072d2;
+  --okkhor-primary-container: #0063e5;
   --okkhor-primary-fixed-dim: #1e40af;
   --okkhor-on-primary: #ffffff;
   --okkhor-on-primary-container: #e8f0ff;
@@ -46,6 +46,7 @@
   --okkhor-error-container: #fee2e2;
   --okkhor-on-error: #ffffff;
   --okkhor-on-error-container: #991b1b;
+  --okkhor-success: #15803d;
 
   /*
    * Motion language (G10) — the single source of timing and easing for the shell. Every
@@ -62,30 +63,29 @@
 }
 
 .dark {
-  --okkhor-surface: #10141a;
-  --okkhor-surface-lowest: #0a0e14;
-  --okkhor-surface-low: #181c22;
-  --okkhor-surface-container: #1c2026;
-  --okkhor-surface-high: #262a31;
-  --okkhor-surface-highest: #31353c;
-  --okkhor-surface-bright: #353940;
-  --okkhor-primary: #adc6ff;
-  --okkhor-primary-container: #4d8eff;
-  --okkhor-primary-fixed-dim: #adc6ff;
-  --okkhor-on-primary: #002e6a;
-  --okkhor-on-primary-container: #00285d;
+  --okkhor-surface: #040714;
+  --okkhor-surface-lowest: #040714;
+  --okkhor-surface-low: #0b0c0f;
+  --okkhor-surface-container: #1a1d29;
+  --okkhor-surface-high: #1d1f2b;
+  --okkhor-surface-highest: #31343e;
+  --okkhor-surface-bright: #31343e;
+  --okkhor-primary: #f9f9f9;
+  --okkhor-primary-container: #e5e5e5;
+  --okkhor-on-primary: #0b0c0f;
   --okkhor-secondary: #b6c7ea;
-  --okkhor-secondary-container: #3a4a68;
-  --okkhor-on-secondary-container: #a8b9dc;
+  --okkhor-secondary-container: #0072d2;
+  --okkhor-on-secondary-container: #f9f9f9;
   --okkhor-tertiary: #ffb786;
   --okkhor-tertiary-container: #df7412;
   --okkhor-tertiary-fixed-dim: #ffb786;
   --okkhor-on-tertiary: #502400;
   --okkhor-on-tertiary-container: #391800;
-  --okkhor-on-surface: #dfe2eb;
-  --okkhor-on-surface-variant: #c2c6d6;
-  --okkhor-outline: #8c909f;
-  --okkhor-outline-variant: #424754;
+  --okkhor-on-surface: #f9f9f9;
+  --okkhor-on-surface-variant: #c0c0c0;
+  --okkhor-outline: #c0c0c0;
+  --okkhor-outline-variant: #31343e;
+  --okkhor-success: #46d369;
   --okkhor-error: #ffb4ab;
   --okkhor-error-container: #93000a;
   --okkhor-on-error: #690005;
@@ -97,10 +97,10 @@
 }
 
 .dark.high-contrast {
-  --okkhor-surface: #06080c;
+  --okkhor-surface: #000000;
   --okkhor-surface-lowest: #000000;
-  --okkhor-surface-low: #0f131a;
-  --okkhor-surface-container: #141922;
+  --okkhor-surface-low: #08090f;
+  --okkhor-surface-container: #14161f;
   --okkhor-on-surface: #ffffff;
   --okkhor-on-surface-variant: #e2e8f0;
   --okkhor-outline-variant: #64748b;
@@ -184,6 +184,7 @@
   --color-outline-variant: var(--okkhor-outline-variant);
   --color-error: var(--okkhor-error);
   --color-error-container: var(--okkhor-error-container);
+  --color-success: var(--okkhor-success);
   --color-on-error: var(--okkhor-on-error);
   --color-on-error-container: var(--okkhor-on-error-container);
 

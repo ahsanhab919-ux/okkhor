@@ -9,13 +9,22 @@ import type { CredentialAuthPanelLabels } from "@/src/modules/identity/ui/creden
 
 import { getLocale } from "../../i18n-cookie";
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}): Promise<Metadata> {
   // The sign-in surface sits outside `[locale]`, so its document title comes from the
   // `okkhor_locale` cookie the edge writes when a locale-prefixed gated path redirects here
-  // (`frontend-audit` Q3).
+  // (`frontend-audit` Q3). The funnel is one route in two modes, so the title has to follow
+  // `?mode=`: sign-up is reached as `/auth?mode=signup` (the same param
+  // `credential-auth-panel.tsx` reads to open on the account form).
   const locale = await getLocale();
+  const { mode } = await searchParams;
 
-  return { title: t(locale, "identity.auth.metaTitle") };
+  return {
+    title: t(locale, mode === "signup" ? "identity.auth.signUpMetaTitle" : "identity.auth.metaTitle"),
+  };
 }
 
 /**
