@@ -119,7 +119,13 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17-alpine
+        # Pulled through Google's Docker Hub mirror, not `docker.io` directly. Anonymous pulls of
+        # `postgres` from the shared GitHub-hosted runner IPs intermittently fail with
+        # `429 Too Many Requests` while fetching the auth token; that reds the whole `CI` run and,
+        # because `deploy.yml` gates on `workflow_run.conclusion == 'success'`, silently skips the
+        # QA deploy. `mirror.gcr.io/library/*` is Docker Hub's official image set with no anonymous
+        # rate limit. (`public.ecr.aws/docker/library/postgres` is an equivalent fallback.)
+        image: mirror.gcr.io/library/postgres:17-alpine
         env:
           POSTGRES_USER: okkhor_ci
           POSTGRES_PASSWORD: okkhor_ci_password
