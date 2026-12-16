@@ -26,6 +26,19 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.menu.planFree": "ফ্রি",
   "account.menu.planMember": "সদস্য",
 
+  // সাইন আউটের পরের বিদায়-পর্দা (`/signed-out`) — Netflix-এর "Leaving So Soon?"-এর অক্ষর সংস্করণ।
+  "account.signedOut.metaTitle": "সাইন আউট হয়েছে",
+  "account.signedOut.metaDescription":
+    "আপনি অক্ষর থেকে সাইন আউট করেছেন। আপনার গবেষণা ডেস্কে ফিরতে আবার সাইন ইন করুন।",
+  "account.signedOut.title": "আপনি সাইন আউট হয়েছেন।",
+  "account.signedOut.lead":
+    "আপনার গবেষণা ডেস্ক এখন বন্ধ। যেখানে ছেড়েছিলেন সেখান থেকেই শুরু করতে আবার সাইন ইন করুন।",
+  "account.signedOut.reassure":
+    "জেনে রাখুন, শুধু শেয়ার করা বা পাবলিক ডিভাইসে সাইন আউট করা দরকার।",
+  "account.signedOut.redirect": "{seconds} সেকেন্ডে আপনাকে আর্কাইভে ফিরিয়ে নেওয়া হচ্ছে।",
+  "account.signedOut.goNow": "এখনই যান",
+  "account.signedOut.signIn": "আবার সাইন ইন করুন",
+
   "account.page.profile.title": "আপনার প্রোফাইল",
   "account.page.profile.lead": "আর্কাইভ ও কমিউনিটিতে আপনি যেভাবে দেখা যান।",
   "account.page.plan.title": "প্ল্যান ও বিলিং",

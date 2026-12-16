@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
+import { DEFAULT_LOCALE } from "@/src/modules/platform/domain/locale";
+import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 
 import { ScholarAvatar } from "../../scholar-os/scholar-avatar";
 
@@ -27,6 +31,7 @@ export function AccountMenu({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +51,11 @@ export function AccountMenu({
 
     try {
       await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-      window.location.assign("/");
+      // Land on the farewell surface rather than dropping silently to the landing page — the member
+      // gets the sign-out confirmed, the reassurance that a session only has to be closed on a
+      // shared device, and a way back (`signed-out-screen.tsx`).
+      const locale = parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE;
+      window.location.assign(localizePath(locale, "/signed-out"));
     } catch {
       setBusy(false);
     }

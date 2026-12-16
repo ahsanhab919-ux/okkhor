@@ -25,6 +25,19 @@ export const accountMessages = {
   "account.menu.planFree": "Free",
   "account.menu.planMember": "Member",
 
+  // The post-sign-out farewell (`/signed-out`) — Okkhor's answer to Netflix's "Leaving So Soon?".
+  "account.signedOut.metaTitle": "Signed out",
+  "account.signedOut.metaDescription":
+    "You have signed out of Okkhor. Sign in again to return to your research desk.",
+  "account.signedOut.title": "You're signed out.",
+  "account.signedOut.lead":
+    "Your research desk is closed for now. Sign in again to pick up where you left off.",
+  "account.signedOut.reassure":
+    "Just so you know, you only need to sign out on a shared or public device.",
+  "account.signedOut.redirect": "Returning you to the archive in {seconds}s.",
+  "account.signedOut.goNow": "Go now",
+  "account.signedOut.signIn": "Sign in again",
+
   "account.page.profile.title": "Your profile",
   "account.page.profile.lead": "How you appear across the archive and community.",
   "account.page.plan.title": "Plan & billing",

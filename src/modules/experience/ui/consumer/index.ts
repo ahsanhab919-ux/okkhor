@@ -26,6 +26,8 @@ export type { CommunityComposerFormLabels } from "./community/community-composer
 export { CommunityThreadScreen } from "./community/community-thread-screen";
 export type { CommunityThreadLabels } from "./community/community-thread-screen";
 export { SignInGateCard } from "./sign-in-gate-card";
+export { SignedOutScreen } from "./signed-out-screen";
+export type { SignedOutLabels } from "./signed-out-screen";
 export { LibraryScreen } from "./library/library-screen";
 export type { LibraryEntry, LibrarySavedItem, LibraryScreenLabels } from "./library/library-screen";
 export { LearningPathScreen } from "./learning/learning-path-screen";

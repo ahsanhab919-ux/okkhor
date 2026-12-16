@@ -2,6 +2,7 @@ import { t, type Locale } from "@/src/modules/experience/i18n";
 import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
 import type { ConsumerShellLabels } from "@/src/modules/experience/ui/consumer/consumer-shell";
 import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
+import type { SignedOutLabels } from "@/src/modules/experience/ui/consumer/signed-out-screen";
 import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
   AccountDeviceLabels,
@@ -347,6 +348,18 @@ export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
     preferences: t(locale, "account.menu.preferences"),
     signOut: t(locale, "account.menu.signOut"),
     signingOut: t(locale, "account.menu.signingOut"),
+  };
+}
+
+/** The post-sign-out farewell copy for a locale. Called by the `/signed-out` page. */
+export function buildSignedOutLabels(locale: Locale): SignedOutLabels {
+  return {
+    title: t(locale, "account.signedOut.title"),
+    lead: t(locale, "account.signedOut.lead"),
+    reassure: t(locale, "account.signedOut.reassure"),
+    redirect: t(locale, "account.signedOut.redirect"),
+    goNow: t(locale, "account.signedOut.goNow"),
+    signIn: t(locale, "account.signedOut.signIn"),
   };
 }
 
