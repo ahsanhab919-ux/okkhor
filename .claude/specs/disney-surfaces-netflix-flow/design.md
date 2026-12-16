@@ -171,15 +171,35 @@ The plan-grid header gradient (`TIER_GRADIENT`, Netflix's radial blue→violet�
 **replaced**, not kept: the plan grid is a Disney+ surface, so its cards take the Disney+ card
 treatment in §3.5. The constant becomes unused and is removed rather than left as dead code.
 
-### 3.3 Canvas — stop the funnel escaping the token layer
+### 3.3 Canvas — stop the surfaces escaping the token layer
 
-`auth-canvas.tsx` currently hard-codes `bg-black` and overrides `--okkhor-primary` to `#3b82f6`
-locally. That override is now the *only* reason the funnel would not read as Disney+. It is removed,
-so the canvas inherits the Disney+ dark tokens like every other surface. The deliberate design note
-in that file is rewritten to say the palette now comes from the token layer.
+There are **two** canvases, and both currently escape the token layer:
+
+- `auth-canvas.tsx` — the funnel frame. It hard-codes `bg-black` and re-declares
+  `--okkhor-primary: #3b82f6` on its own root. That re-declaration is the *only* reason the funnel
+  would not read as Disney+. It is dropped, so the canvas inherits the Disney+ dark tokens from
+  `app/theme.css`. The design note in that file is rewritten to say the palette now comes from the
+  token layer.
+- `ImmersiveSurface` (`primitives/surface-canvas.tsx`) — the shared frame behind the landing page,
+  the reading surfaces (home / episode / library / player), the account surfaces and onboarding. It
+  carries `IMMERSIVE_PRIMARY_OVERRIDES` (`--okkhor-primary: #3b82f6`) and paints `bg-black`.
+
+That second pin is why the token change alone does **not** reach the account or onboarding
+surfaces, and it cannot simply be deleted: the landing page (kept exactly as it is) and the reading
+surfaces both rely on it. So `ImmersiveSurface` gains an **opt-in palette**:
+
+- `palette="immersive"` (the default) — unchanged: `bg-black` plus the pinned Netflix blue. The
+  landing page and every reading surface render exactly as they do today, with no test churn.
+- `palette="product"` — paints the Disney+ field (`bg-surface`, `#040714`) and carries **no** local
+  override, so the surface inherits the Disney+ tokens.
+
+The account surfaces and onboarding opt into `"product"`. This is recorded as decision 4 in §7.
 
 `AuthBackdrop` is kept — a dimmed cover wall under a dark navy field is consistent with both
 references.
+
+The token set also gains a **`--okkhor-success`** role (dark `#46d369`, light `#15803d`) mapped to
+`--color-success`, so §3.4's success banner is a token rather than a hard-coded green.
 
 ### 3.4 Flow — Netflix structure, already largely present
 
@@ -206,9 +226,10 @@ element okkhor already renders, not a new component:
   confirming action to **one full-width white `CONTINUE` below the grid**, as Disney+ does, instead
   of a per-card emphasis. The three okkhor tiers stay three; Disney+ shows two only because it has
   two plans.
-- **Term toggle** (`monthly` / `annual`). Restyle from chips to Disney+'s **two side-by-side boxes**
-  with the selected box carrying the light border, and add the **green "Save about …" chip** on the
-  annual box.
+- **Term toggle** (`monthly` / `quarterly` / `annual`). Restyle from chips to Disney+'s **two
+  side-by-side boxes** with the selected box carrying the light border. The green "Save about …"
+  chip is **deferred**: it needs new copy in both catalogs, and the coupons are not guaranteed to be
+  a flat percentage, so a hard-coded claim would be wrong. The box treatment lands now.
 - **Selected-plan summary** (`account` stage). okkhor already renders a "YOUR PLAN" card with
   `selectedPlan.name · price` + `changePlan`; restyle it to Disney+'s **summary box** (name, price,
   a one-line feature summary, "Cancel at any time…" note).
@@ -217,11 +238,12 @@ element okkhor already renders, not a new component:
   already pass a11y and are a much smaller diff) but bring their border, fill and radius onto the
   Disney+ ramp (`#31343e` border, `#1a1d29` fill, 4px radius). Flagged in §7 as the one place where
   the "exact" reference is deliberately not taken verbatim.
-- **Account surfaces** (`/account/preferences`, `/account/membership`, `/account/plan`,
-  `/account/profile`). Adopt Disney+'s **section-label bars** for grouping, **chevron rows** for
-  drill-in items, **iOS-style toggles with a blue on-state** for preferences, and the bottom-center
-  **"✓ Updated" pill toast** for save confirmation (okkhor's existing `AccountBanner` is the natural
-  host).
+- **Account surfaces** (`/account/overview`, `/account/membership`, `/account/plan`,
+  `/account/welcome`). These opt into the **`palette="product"`** canvas (§3.3) so the Disney+ field
+  and the white-fill CTA reach them. The **component-level** restyle Disney+ would suggest —
+  section-label bars, chevron rows, iOS-style toggles, the bottom-center "✓ Updated" pill toast — is
+  **deferred to a follow-up plan**, because it is a larger, independent piece of work and the palette
+  opt-in is what the reach decision asked for.
 - **Filter chips / segmented control** (where the surface has one). Selected chip = **white pill with
   dark text**, matching Disney+'s Movies filter row.
 
@@ -240,24 +262,30 @@ The `language` step stays a step (Netflix-shaped, and the flow directive is Netf
 Disney+ folds language into the profile editor as a dropdown — the flow comes from Netflix, the look
 from Disney+.
 
+The onboarding surface opts into `palette="product"` (§3.3), so the whole sequence — not only the
+profile step — reads on the Disney+ field.
+
 ## 4. Scope
 
 In scope:
 
-- `app/theme.css` (token values).
+- `app/theme.css` (token values, plus the new `--okkhor-success` role).
 - `src/modules/experience/ui/consumer/primitives/action.tsx` (button shape).
+- `src/modules/experience/ui/consumer/primitives/surface-canvas.tsx` (the `palette` opt-in).
 - `src/modules/identity/ui/auth-canvas.tsx` (drop the local override).
 - `src/modules/identity/ui/credential-auth-panel.tsx` (button shape, plan grid, term toggle, summary
   box, two-column step layout, success banner).
-- `src/modules/experience/ui/consumer/onboarding/onboarding-screens.tsx` (two-column profile step).
+- `src/modules/experience/ui/consumer/onboarding/onboarding-screens.tsx` (two-column profile step,
+  `palette="product"`).
+- The account screens (`account-overview-screen.tsx`, `account-membership-screen.tsx`,
+  `account-plan-screen.tsx`, `account-welcome-screen.tsx`) — the `palette="product"` opt-in.
 - `app/(staff)/auth/page.tsx` (mode-aware document title — a real gap found during the audit: the
   signup surface currently titles itself "Sign In | Okkhor").
-- The account surfaces (`/account/preferences`, `/account/membership`, `/account/plan`,
-  `/account/profile`), which inherit the tokens.
 
 Out of scope: the archive reading surfaces (home / episode / library), the **landing page** (kept
-exactly as it is, per the user), any new database table, and the language and taste steps beyond
-inheriting tokens.
+exactly as it is, per the user), the **component-level** account restyle (section bars, toggles,
+chevrons, toast — deferred), the green "Save about …" term chip (deferred, needs new copy), any new
+database table, and the language and taste steps beyond inheriting tokens.
 
 ## 5. Constraints to respect
 
@@ -296,6 +324,13 @@ Each is stated plainly so it can be overridden in review:
    inputs already pass accessibility.
 3. **Landing page: unchanged.** The Disney+ marketing landing (cyan gradient pills, poster wall) is
    explicitly **not** applied; the okkhor landing page is kept as the user asked.
+4. **How the change reaches the account and onboarding surfaces: an opt-in palette on
+   `ImmersiveSurface`.** Those surfaces sit inside the shared canvas that pins the primary to the
+   Netflix blue, so the token change alone would not reach them — and the pin cannot be deleted
+   without also changing the landing page and the reading surfaces. `ImmersiveSurface` therefore
+   gains `palette="immersive"` (default, today's exact look) and `palette="product"` (Disney+ field,
+   inherited tokens); the account screens and onboarding opt into `"product"`. Chosen by the user
+   over deferring the account surfaces or repainting every immersive page.
 
 ## 8. Provenance
 
