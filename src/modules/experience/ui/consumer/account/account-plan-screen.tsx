@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { fetchWithSession } from "@/src/modules/identity/client/session-client";
+import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
@@ -48,10 +49,20 @@ export type AccountPlanScreenProps = {
    * grid and cleared from the URL once acknowledged.
    */
   status?: "failed" | "cancelled";
+  /**
+   * Renders the sign-up funnel's focused `Step 3 of 3` checkout step instead of the hub. The funnel
+   * sets `?step=payment` when it hands a plan-carrying signup over, so a member who just verified
+   * their email meets a checkout screen rather than the account management surface (spec §3.2).
+   */
+  checkoutStep?: boolean;
 };
 
 /** The billing terms in display order — the segmented control above the grid. */
 const TERM_ORDER: PlanTermCode[] = ["monthly", "quarterly", "annual"];
+
+/** The funnel's flat primary on the Disney+ ramp — one per step, never a gradient. */
+const PRIMARY_STEP_CLASSES =
+  "w-full rounded bg-primary px-4 py-3 text-sm font-bold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-50";
 
 /**
  * The `/account/plan` island (`§4.6`): the member's current tier, live usage against their limits,
@@ -73,11 +84,14 @@ export function AccountPlanScreen({
   next,
   locale,
   status,
+  checkoutStep = false,
 }: AccountPlanScreenProps) {
   const initialPlan = initialPlanCode ? findPlan(tiers, initialPlanCode) : undefined;
   const [term, setTerm] = useState<PlanTermCode>(initialPlan?.plan.term ?? "monthly");
   const [pendingPlan, setPendingPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The checkout step's consent gate; the CTA will not submit until it is ticked. */
+  const [consent, setConsent] = useState(false);
   /** The plan whose payment-method step is open; `null` keeps the comparison grid only. */
   const [methodPlan, setMethodPlan] = useState<string | null>(initialPlan?.plan.code ?? null);
   const [method, setMethod] = useState<PaymentMethodId>(providers[0] ?? "bkash");
@@ -94,6 +108,13 @@ export function AccountPlanScreen({
   const selected = methodPlan ? findPlan(tiers, methodPlan) : null;
 
   async function startCheckout(planCode: string, provider: PaymentMethodId) {
+    // Enforced here as well as on the `disabled` attribute, so an `Enter`-key submit cannot bypass
+    // the gate the checkout step puts in front of the gateway.
+    if (checkoutStep && !consent) {
+      setError(labels.consentRequired);
+      return;
+    }
+
     setPendingPlan(planCode);
     setError(null);
 
@@ -126,6 +147,129 @@ export function AccountPlanScreen({
     } finally {
       setPendingPlan(null);
     }
+  }
+
+  // The sign-up funnel's focused checkout step: `/account/plan?step=payment`. It is the whole page —
+  // the hub's cards, meters, comparison grid and method dialog are all skipped, because the plan is
+  // already chosen and is restated here. Netflix's `S4`.
+  const stepPlan = checkoutStep && initialPlanCode ? findPlan(tiers, initialPlanCode) : null;
+
+  if (stepPlan) {
+    const stepPrice: TierCardView["plans"][number] =
+      stepPlan.card.plans.find((plan) => plan.term === term) ?? stepPlan.plan;
+    const stepTotal = labels.priceTemplate
+      .replace("{price}", stepPrice.price)
+      .replace("{term}", labels.termNames[stepPrice.term]);
+
+    return (
+      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+        <div className="mx-auto w-full max-w-[46rem] px-6 pb-16 pt-10 lg:px-12">
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">
+            {labels.checkoutStep.replace("{current}", "3").replace("{total}", "3")}
+          </p>
+          <h1 className="mt-2 font-headline text-3xl font-extrabold text-on-surface sm:text-4xl">
+            {labels.checkoutTitle}
+          </h1>
+          <p className="mt-2 text-sm text-on-surface-variant">{labels.checkoutLead}</p>
+
+          <button
+            type="button"
+            onClick={() => window.location.assign(localizePath(locale, "/account/plan"))}
+            className="mt-4 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+          >
+            {`\u2039 ${labels.methodCancel}`}
+          </button>
+
+          <div className="mt-6 rounded border border-outline-variant bg-surface-container px-5 py-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+              {labels.methodPlanLabel}
+            </span>
+            <div className="mt-1 flex items-baseline justify-between gap-3">
+              <strong className="text-sm font-bold text-on-surface">
+                {stepPlan.card.name} · {labels.termNames[stepPrice.term]}
+              </strong>
+              <strong className="font-headline text-lg font-bold text-on-surface">{stepTotal}</strong>
+            </div>
+            <ul className="mt-3 space-y-1 text-xs text-on-surface-variant">
+              <li>{labels.reassureCancel}</li>
+              <li>{labels.reassureDevices}</li>
+              <li>{labels.reassureSwitch}</li>
+            </ul>
+          </div>
+
+          <div role="group" aria-label={labels.termAria} className="mt-4 grid grid-cols-3 gap-2">
+            {TERM_ORDER.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={value === term}
+                onClick={() => setTerm(value)}
+                className={`rounded border px-3 py-3 text-xs font-bold transition-colors ${
+                  value === term
+                    ? "border-primary bg-surface-container text-on-surface"
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant"
+                }`}
+              >
+                {labels.termNames[value]}
+              </button>
+            ))}
+          </div>
+
+          <div role="radiogroup" aria-label={labels.methodAria} className="mt-5 flex flex-col gap-2">
+            {providers.map((provider) => (
+              <label
+                key={provider}
+                className={`flex cursor-pointer items-start gap-3 rounded border p-3 ${
+                  provider === method ? "border-primary bg-primary/5" : "border-outline-variant/25"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="checkout-method"
+                  value={provider}
+                  checked={provider === method}
+                  onChange={() => setMethod(provider)}
+                  className="mt-1"
+                />
+                <span className="flex flex-col">
+                  <span className="text-sm font-bold text-on-surface">{labels.methodNames[provider]}</span>
+                  <span className="text-xs text-on-surface-variant">{labels.methodHints[provider]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <label className="mt-5 flex items-start gap-3 text-xs text-on-surface-variant">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              className="mt-0.5"
+            />
+            <span>{labels.consent}</span>
+          </label>
+
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-tertiary">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={pendingPlan !== null || !consent}
+            onClick={() => void startCheckout(stepPrice.code, method)}
+            className={`${PRIMARY_STEP_CLASSES} mt-4`}
+          >
+            {pendingPlan !== null ? labels.starting : labels.checkoutCta}
+          </button>
+
+          <SecondaryAction href={localizePath(locale, "/archive")} className="mt-3 w-full justify-center">
+            {labels.continueFree}
+          </SecondaryAction>
+        </div>
+      </ImmersiveSurface>
+    );
   }
 
   return (

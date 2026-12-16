@@ -34,9 +34,9 @@ export default async function AccountPlanPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ next?: string; status?: string; plan?: string }>;
+  searchParams: Promise<{ next?: string; status?: string; plan?: string; step?: string }>;
 }) {
-  const { next, status, plan } = await searchParams;
+  const { next, status, plan, step } = await searchParams;
   // `US-3.3`: carry the buyer's intended destination (e.g. the episode they were watching) into
   // checkout, so a verified payment returns them there. Only a safe internal path is forwarded; the
   // API re-validates it before it reaches a gateway redirect.
@@ -45,6 +45,9 @@ export default async function AccountPlanPage({
   // A failed or cancelled gateway return lands here with `?status=`; anything else is ignored so a
   // hand-typed query cannot fake an alert.
   const returnStatus = status === "failed" || status === "cancelled" ? status : undefined;
+  // The sign-up funnel marks its hand-off with `?step=payment`, which selects the focused Step 3
+  // checkout instead of the hub. A hand-typed marker is harmless: without a `plan` there is no step.
+  const checkoutStep = step === "payment";
   const locale = await getLocaleFromParams(params);
   const viewer = await getSettingsViewer();
 
@@ -52,6 +55,7 @@ export default async function AccountPlanPage({
     const query = new URLSearchParams();
     if (initialPlanCode) query.set("plan", initialPlanCode);
     if (returnPath) query.set("next", returnPath);
+    if (checkoutStep) query.set("step", "payment");
     const path = localizePath(locale, "/account/plan");
     redirect(`/auth?next=${encodeURIComponent(query.size ? `${path}?${query}` : path)}`);
   }
@@ -83,6 +87,7 @@ export default async function AccountPlanPage({
       next={returnPath || undefined}
       locale={locale}
       status={returnStatus}
+      checkoutStep={checkoutStep}
     />
   );
 }
