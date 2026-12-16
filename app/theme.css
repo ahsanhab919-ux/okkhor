@@ -8,10 +8,24 @@
  * `@theme inline` font tokens therefore resolve to those variables instead of the literal names.
  *
  * This file is imported by both root layouts — `app/(site)/[locale]/layout.tsx` and
- * `app/(staff)/layout.tsx`. No legacy route renders any more (the retired WP-E shell is a set of
- * redirect shims), so `app/globals.css` is no longer imported by a root layout.
+ * `app/(staff)/layout.tsx` — and is the single stylesheet the app loads. The legacy sheet
+ * (`app/globals.css`) is imported here too, because the consumer shell wraps routes that still
+ * render legacy "Stitch" components (the account area's profile hero/stats/details form, and
+ * similar), which have no Tailwind equivalent yet.
+ *
+ * Layer order is fixed by first declaration, so the explicit statement below — emitted before
+ * Tailwind's own — pins the order the two design systems share:
+ *
+ *   okkhor-legacy-tokens  (legacy tokens + :root defaults; below `theme`/`base`)
+ *   theme                 (Tailwind + the `--okkhor-*` bridge)
+ *   base                  (Tailwind preflight)
+ *   components
+ *   okkhor-legacy         (legacy component classes; above `base`, below `utilities`)
+ *   utilities             (Tailwind utilities — always win on shell surfaces)
  */
+@layer okkhor-legacy-tokens, theme, base, components, okkhor-legacy, utilities;
 @import "tailwindcss" source(none);
+@import "./globals.css";
 @source "./";
 @source "../src/modules/experience/ui";
 @source "../src/modules/identity/ui";

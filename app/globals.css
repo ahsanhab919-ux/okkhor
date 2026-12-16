@@ -1,19 +1,19 @@
 /*
  * Legacy design layer.
  *
- * This sheet predates the okhor-new Tailwind 4 foundation and is consumed by every existing
- * route. The shell foundation (`app/(okhor)/theme.css`) imports Tailwind, whose preflight and
- * utilities live in `@layer base` / `@layer utilities`. Unlayered CSS always outranks layered
- * CSS, so without this wrapper the element rules below (`h1…h3`, `a`, `button`) would override
- * every Tailwind utility inside the new shell.
+ * This sheet predates the okhor-new Tailwind 4 foundation. It is imported by `app/theme.css`, the
+ * single stylesheet both root layouts load, which declares the cascade-layer order
+ * `okkhor-legacy-tokens, theme, base, components, okkhor-legacy, utilities` *before* Tailwind is
+ * imported. Two layers are used here so the legacy sheet and the shell can coexist:
  *
- * Wrapping the whole sheet in one named layer keeps the existing routes byte-for-byte identical
- * (a single-layer document cascades exactly like an unlayered one) while letting Tailwind's
- * layers win on shell routes. Layer order is fixed by first declaration — `okkhor-legacy` is
- * declared here in the root layout, which is emitted first — so it sits below Tailwind's
- * `theme` / `base` / `components` / `utilities`.
+ *   - `okkhor-legacy-tokens` — the legacy token block and the `:root` element defaults. It sits
+ *     below Tailwind's `theme`/`base`, so the shell's `--okkhor-*` token bridge and its
+ *     html/body rules win on shell routes.
+ *   - `okkhor-legacy` — the component classes. It sits above `base`, so Tailwind's preflight
+ *     (which zeroes margins/padding/borders and resets form controls and headings) cannot flatten
+ *     the legacy look — while Tailwind's `utilities` still outrank it on shell surfaces.
  */
-@layer okkhor-legacy {
+@layer okkhor-legacy-tokens {
 :root {
   color-scheme: dark;
 
@@ -60,7 +60,9 @@
   background-color: var(--color-background);
   color: var(--color-on-surface);
 }
+}
 
+@layer okkhor-legacy {
 * {
   box-sizing: border-box;
 }
