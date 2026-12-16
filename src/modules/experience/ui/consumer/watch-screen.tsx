@@ -23,6 +23,7 @@ import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catal
 import { resolveResearchCover } from "./cover-art";
 import { resolvePlaybackSource } from "./playback-source";
 import { HeroFrame } from "./primitives";
+import { useViewerChrome } from "./viewer-chrome";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
@@ -210,6 +211,11 @@ export function WatchScreen({
 }) {
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
+  // The shell's single `/api/viewer` read (`viewer-chrome.tsx`, `cacheable-public-surface.md` §7.3).
+  // It is `null` for a guest and while the read is in flight, which is exactly the signal the library
+  // seed below needs to avoid firing a doomed request.
+  const { viewer } = useViewerChrome();
+  const viewerId = viewer?.id ?? null;
 
   const episodes = useMemo(
     () => toArchiveEpisodes(items, episodeFacetsByItemId),
@@ -273,9 +279,19 @@ export function WatchScreen({
 
   // The per-visitor save state is the island's own authorized, uncached read
   // (`GET /api/library/items`, `cacheable-public-surface.md` §7.3). The page body never reads the
-  // viewer, so the artifact is byte-identical for everyone and only this island varies. A 401 means
-  // anonymous, not an error; a failed read leaves the initial (empty) state in place.
+  // viewer, so the artifact is byte-identical for everyone and only this island varies.
+  //
+  // It runs only once the shell's viewer read has produced a session: an anonymous visitor must not
+  // fire the request at all, because a 401 logs a console error on the public Watch page. The shell
+  // reaches the same conclusion from `/api/viewer` (which answers `viewer: null` for a guest, never a
+  // 401), so gating here removes the noise without a second endpoint. A failed read still leaves the
+  // initial (empty) state in place.
   useEffect(() => {
+    if (!viewerId) {
+      setSignedIn(false);
+      return;
+    }
+
     let cancelled = false;
 
     void fetch("/api/library/items", { credentials: "include" })
@@ -309,7 +325,7 @@ export function WatchScreen({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [viewerId]);
 
   const persistQueue = useCallback((ids: string[]) => {
     setQueueIds(ids);
@@ -1111,6 +1127,40 @@ export function WatchScreen({
                 <input type="hidden" name="discipline" value={initialDiscipline} />
               )}
             </form>
+
+            {/* Pre-search browse taxonomy — the references lead their browse surface with Popular /
+                Trending / Explore. Here it is the real published disciplines and topics as one-tap
+                shortcuts, shown only before a query or facet narrows the grid; it also gives mobile a
+                visible index that the sidebar otherwise keeps behind its drawer. */}
+            {!isServerFiltered && (disciplineFacets.length > 0 || tagFacets.length > 0) ? (
+              <div className="flex flex-wrap items-center gap-2" aria-label="Popular topics">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                  <span className="material-symbols-outlined text-sm text-primary">
+                    local_fire_department
+                  </span>
+                  Popular
+                </span>
+                {disciplineFacets.slice(0, 4).map((facet) => (
+                  <Link
+                    key={`discipline-${facet.name}`}
+                    href={buildArchiveHref({ discipline: facet.name })}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 bg-surface-container px-3 py-1 text-[11px] font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors"
+                  >
+                    {facet.name}
+                    <span className="tabular-nums text-on-surface-variant">{facet.count}</span>
+                  </Link>
+                ))}
+                {tagFacets.slice(0, 6).map((facet) => (
+                  <Link
+                    key={`tag-${facet.name}`}
+                    href={buildArchiveHref({ tag: facet.name })}
+                    className="inline-flex items-center rounded-full border border-outline-variant/25 px-3 py-1 text-[11px] font-medium text-on-surface-variant hover:border-primary hover:text-primary transition-colors"
+                  >
+                    #{facet.name}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
 
             {/* Device-local facet bar: Offline & Unwatched */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">

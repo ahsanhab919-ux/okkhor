@@ -305,23 +305,25 @@ export function WatchTitleScreen({
           )}
 
           <div className="mt-5">
-            <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
+              {title.title}
+            </h1>
+
+            {/* One scannable line under the title: the discipline and access chips inline with the
+                runtime · year, so a visitor reads what the title is in a single glance. The
+                references lead a title with the name first and one metadata line, not a badge block
+                stacked above the heading. */}
+            <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
               <Badge tone="accent">{title.discipline}</Badge>
               {title.accessLevel ? (
                 <Badge tone="primary">
                   {title.accessLevel === "free" ? labels.badgeFree : labels.badgeMembers}
                 </Badge>
               ) : null}
+              <MetadataRow
+                items={[formatRuntime(title.durationSeconds), title.publishedAt.slice(0, 10)]}
+              />
             </div>
-
-            <MetadataRow
-              className="mt-3"
-              items={[formatRuntime(title.durationSeconds), title.publishedAt.slice(0, 10)]}
-            />
-
-            <h1 className="mt-3 font-headline text-3xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
-              {title.title}
-            </h1>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-on-surface-variant">
