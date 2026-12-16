@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountMenu } from "@/src/modules/experience/ui/consumer/account/account-menu";
+import { AccountDevicesScreen } from "@/src/modules/experience/ui/consumer/account/account-devices-screen";
 import type { AccountMenuLabels } from "@/src/modules/experience/ui/consumer/account/account-labels";
+import { buildAccountDeviceLabels, buildAccountHistoryLabels } from "@/src/modules/experience/localize";
 import {
   SignedOutScreen,
   type SignedOutLabels,
@@ -33,6 +35,8 @@ const MENU_LABELS: AccountMenuLabels = {
   ariaLabel: "Account menu",
   signOut: "Sign out",
   signingOut: "Signing out…",
+  signOutFailed: "We couldn't sign you out. Please try again.",
+  retrySignOut: "Retry sign-out",
   profile: "Profile",
   plan: "Plan & billing",
   membership: "Membership",
@@ -92,6 +96,22 @@ describe("account menu sign-out", () => {
 
     expect(url).toBe("/api/auth/logout");
     expect(init).toMatchObject({ method: "POST" });
+  });
+
+  it("stays on the current page after an HTTP error and retries sign-out", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /sign out/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(MENU_LABELS.signOutFailed);
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: MENU_LABELS.retrySignOut }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/en/signed-out"));
   });
 
   it("keeps the member in the locale they were browsing", async () => {
@@ -156,4 +176,25 @@ describe("SignedOutScreen", () => {
     });
     expect(nav.replace).toHaveBeenCalledWith("/bn");
   });
+});
+
+it("only signs out the other devices after confirmation", async () => {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ revoked: 1 })));
+  vi.stubGlobal("fetch", fetchMock);
+  const labels = buildAccountDeviceLabels("en");
+
+  try {
+    render(<AccountDevicesScreen devices={[]} history={[]} labels={labels} historyLabels={buildAccountHistoryLabels("en")} />);
+    fireEvent.click(screen.getByRole("button", { name: labels.signOutAll }));
+    expect(screen.getByText(labels.signOutAllHint)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: labels.cancelSignOutAll }));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: labels.signOutAll }));
+    fireEvent.click(screen.getByRole("button", { name: labels.confirmSignOutAll }));
+    expect(await screen.findByRole("status")).toHaveTextContent(labels.allSignedOut);
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/sessions/revoke-all", expect.objectContaining({ method: "POST" }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

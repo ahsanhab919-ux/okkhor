@@ -10,7 +10,6 @@ test.describe("O-12 · The password reset wizard starts from the sign-in page", 
   test("walks from Forgot Password to the reset-code step", async ({ page }) => {
     await page.goto("/auth");
 
-    await page.getByRole("button", { name: "Get Help" }).click();
     await page.getByRole("button", { name: "Forgot Password?" }).click();
     await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
 

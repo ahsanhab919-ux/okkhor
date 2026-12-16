@@ -74,11 +74,7 @@ function lastDeliveredCode(): string {
   return match[0];
 }
 
-/**
- * A member whose address is unproven. Registration is now born proven — the sign-up funnel mirrors
- * Netflix and never asks for a confirmation code — so the only way an account reaches the gate is by
- * *changing* its address: `setEmail` clears the verified stamp and re-issues a code.
- */
+/** A member who received a verification code after changing their email address. */
 async function unverifiedMember(email = "moved@example.com") {
   const registered = await registerUser({ ...LEARNER });
   await setEmail({ id: registered.user.id }, { email });
@@ -98,7 +94,7 @@ describe("auth service", () => {
     vi.restoreAllMocks();
   });
 
-  it("registers an email-first account, hashes the password, and opens a proven session", async () => {
+  it("registers an email-first account with a hashed password and a limited session", async () => {
     const result = await registerUser({ ...LEARNER });
 
     expect(result.user.email).toBe("member@example.com");
@@ -110,15 +106,19 @@ describe("auth service", () => {
 
     expect(storedUser.passwordHash).not.toBe("Okkhor2026");
     expect(await compare("Okkhor2026", storedUser.passwordHash)).toBe(true);
-    // Netflix-shaped sign-up: the account is born proven, so the session opens with no code wall.
-    expect(storedUser.emailVerifiedAt).toBeTruthy();
-    await expect(getSessionFromAccessToken(result.tokens.accessToken)).resolves.toBeTruthy();
+    expect(storedUser.emailVerifiedAt).toBeUndefined();
+    await expect(getSessionFromAccessToken(result.tokens.accessToken)).rejects.toMatchObject({
+      code: "AUTH_EMAIL_UNVERIFIED",
+      status: 403,
+    });
+    await expect(
+      getSessionFromAccessToken(result.tokens.accessToken, { allowUnverified: true }),
+    ).resolves.toMatchObject({ user: { email: "member@example.com" } });
   });
 
-  it("does not interrupt registration with a confirmation code", async () => {
+  it("lets the client request delivery after account creation", async () => {
     await registerUser({ ...LEARNER });
 
-    // The funnel never asks for a 6-digit code on sign-up: nothing is delivered and no code is issued.
     expect(getLastNotificationMessageForTesting()).toBeUndefined();
     expect(Array.from(getAuthStore().verificationCodeById.values())).toHaveLength(0);
   });

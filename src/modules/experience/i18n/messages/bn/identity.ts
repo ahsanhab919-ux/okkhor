@@ -19,7 +19,6 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.signInLead":
     "আপনার আলোকিত মনোগ্রাফ, সংরক্ষিত পথ ও সহকর্মী আলোচনায় প্রবেশ করুন।",
   "identity.auth.forgotPassword": "পাসওয়ার্ড ভুলে গেছেন?",
-  "identity.auth.getHelp": "সহায়তা নিন",
   "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
   "identity.auth.useSignInCode": "সাইন-ইন কোড ব্যবহার করুন",
   "identity.auth.codeLead":
@@ -71,8 +70,8 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   // password is right but their email is not yet confirmed (2b §6.5).
   "identity.credential.unverified.title": "চালিয়ে যেতে আপনার ইমেইল নিশ্চিত করুন",
   "identity.credential.unverified.lead":
-    "আমরা {email}-এ একটি নিশ্চিতকরণ কোড পাঠিয়েছি। আপনার অ্যাকাউন্ট খুলতে এটি লিখুন।",
-  "identity.credential.unverified.verify": "নিশ্চিতকরণ ইমেইল পুনরায় পাঠান",
+    "আপনার ইমেইল ঠিকানা যাচাই করতে {email}-এ একটি নিশ্চিতকরণ কোড পাঠান।",
+  "identity.credential.unverified.verify": "নিশ্চিতকরণ কোড পাঠান",
   "identity.credential.unverified.createPassword": "পরিবর্তে একটি পাসওয়ার্ড তৈরি করুন",
   "identity.credential.unverified.back": "সাইন ইনে ফিরে যান",
 
@@ -114,6 +113,9 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   // app/(okhor)/auth/verify/page.tsx + email-verification-panel.tsx — the proof-of-ownership screen.
   "identity.verify.title": "আপনার ইমেইল যাচাই করুন",
   "identity.verify.lead": "আমরা {email}-এ একটি ৬ সংখ্যার কোড পাঠিয়েছি। আপনার অ্যাকাউন্ট খুলতে এটি লিখুন।",
+  "identity.verify.sendLead": "{email}-এ যাচাইকরণ কোড পাঠান, অথবা আগেই পেয়ে থাকলে সেই কোডটি লিখুন।",
+  "identity.verify.send": "কোড পাঠান",
+  "identity.verify.browseArchive": "আর্কাইভ দেখুন",
   "identity.verify.fieldCode": "যাচাইকরণ কোড",
   "identity.verify.submit": "ইমেইল যাচাই করুন",
   "identity.verify.submitting": "যাচাই হচ্ছে...",

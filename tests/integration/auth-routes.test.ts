@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { AUTH_RATE_LIMITS } from "@/src/modules/identity/application/auth-rate-limit";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
-import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { getMemoryAuthRepository, resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import {
   getNotificationMessagesForTesting,
@@ -19,6 +19,8 @@ import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
 import { POST as refresh } from "@/app/api/auth/refresh/route";
 import { POST as register } from "@/app/api/auth/register/route";
 import { GET as session } from "@/app/api/auth/session/route";
+import { POST as requestVerification } from "@/app/api/auth/verify-email/route";
+import { POST as confirmVerification } from "@/app/api/auth/verify-email/confirm/route";
 
 function applyCookies(request: NextRequest, cookie?: string) {
   if (cookie) {
@@ -106,6 +108,7 @@ describe("auth routes", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -173,6 +176,23 @@ describe("auth routes", () => {
 
     expect(logoutResponse.status).toBe(200);
     expect(logoutResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
+  });
+
+  it("keeps session cookies when sign-out fails so the same request can retry", async () => {
+    const account = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const refreshToken = account.cookies.get(REFRESH_TOKEN_COOKIE)!.value;
+    const request = withCookie(new NextRequest("http://localhost/api/auth/logout", { method: "POST" }),
+      REFRESH_TOKEN_COOKIE, refreshToken);
+    vi.spyOn(getMemoryAuthRepository(), "revokeSessionsByFamilyId")
+      .mockRejectedValueOnce(new Error("Database unavailable"));
+
+    const failed = await logout(request);
+    expect(failed.status).toBe(500);
+    expect(failed.headers.has("set-cookie")).toBe(false);
+
+    const retried = await logout(request);
+    expect(retried.status).toBe(200);
+    expect(retried.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBe("");
   });
 
   it("delivers the reset code through the log channel and confirms with it", async () => {
@@ -334,12 +354,12 @@ describe("auth routes", () => {
 
     const sessionRequest = new NextRequest("http://localhost/api/auth/session");
     sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, accessCookie);
-    const sessionPayload = (await (await session(sessionRequest)).json()) as { user: { email: string } };
+    const sessionPayload = (await (await session(sessionRequest)).json()) as {
+      user: { email: string; emailVerifiedAt?: string };
+    };
     expect(sessionPayload.user.email).toBe(MEMBER_EMAIL);
+    expect(sessionPayload.user.emailVerifiedAt).toBeUndefined();
 
-    // Sign-up is born proven (Netflix-shaped: no confirmation code interrupts account creation), so
-    // the new credential is usable immediately and the case-variant sign-in reaches `authenticated`
-    // with no email-verification step in between (2b §6.5 now waits for an *email change*).
     const loginResponse = await login(
       withCookie(
         jsonRequest("http://localhost/api/auth/login", {
@@ -353,8 +373,24 @@ describe("auth routes", () => {
 
     const loginPayload = (await loginResponse.json()) as { status: string; user?: { email: string } };
     expect(loginResponse.status).toBe(200);
-    expect(loginPayload.status).toBe("authenticated");
+    expect(loginPayload.status).toBe("email_unverified");
     expect(loginPayload.user?.email).toBe(MEMBER_EMAIL);
+
+    const verificationCookie = `${ACCESS_TOKEN_COOKIE}=${loginResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value}`;
+    const delivery = await requestVerification(
+      jsonRequest("http://localhost/api/auth/verify-email", {}, verificationCookie),
+    );
+    expect(delivery.status).toBe(200);
+    const code = getNotificationMessagesForTesting().at(-1)?.body.match(/\b\d{6}\b/)?.[0];
+    expect(code).toBeDefined();
+
+    const proof = await confirmVerification(
+      jsonRequest("http://localhost/api/auth/verify-email/confirm", { code }, verificationCookie),
+    );
+    expect(proof.status).toBe(200);
+    expect(await proof.json()).toMatchObject({
+      user: { email: MEMBER_EMAIL, emailVerifiedAt: expect.any(String) },
+    });
   });
 
   it("returns a structured 409 when the new email is registered to another account", async () => {

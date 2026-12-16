@@ -22,8 +22,10 @@ paths:
       description: >-
         Creates a self-service account. Roles are assigned server-side (always
         `learner`); the body cannot choose them. The body is validated against the
-        registration schema and a known-breached password is rejected. On success the
-        response sets the `okkhor_access` and `okkhor_refresh` session cookies and,
+        registration schema and a known-breached password is rejected. The email stays
+        unverified until the member requests a code at `/api/auth/verify-email` and
+        confirms it at `/api/auth/verify-email/confirm`. On success the response sets
+        the limited session's `okkhor_access` and `okkhor_refresh` cookies and,
         when the caller presented no known `okkhor_device` cookie, mints and sets a
         new one. Public.
       operationId: postAuthRegister
@@ -36,7 +38,7 @@ paths:
               $ref: '#/components/schemas/AuthRegisterRequest'
       responses:
         '200':
-          description: The account was created and a session was minted. Sets the session (and device) cookies.
+          description: The account was created with an unverified email and a limited session. Sets the session and device cookies.
           content:
             application/json:
               schema:
@@ -56,7 +58,8 @@ paths:
       description: >-
         Verifies the email/password and returns one of several 200 shapes. A full
         sign-in returns `status: authenticated` and sets the session and device
-        cookies. A member on an unrecognised device returns `step_up_required` and
+        cookies. An unverified member returns `status: email_unverified` with a limited
+        session for email confirmation. A member on an unrecognised device returns `step_up_required` and
         sets the short-lived `okkhor_stepup` handle cookie instead of a session. An
         administrator returns `totp_required`, or `totp_enroll_required` (carrying the
         fresh secret and `otpauth://` URI) on a first sign-in, setting the distinct
@@ -71,7 +74,7 @@ paths:
               $ref: '#/components/schemas/AuthLoginRequest'
       responses:
         '200':
-          description: A session, a step-up challenge, or an administrator TOTP challenge.
+          description: A full or limited session, a step-up challenge, or an administrator TOTP challenge.
           content:
             application/json:
               schema:
@@ -148,7 +151,8 @@ paths:
       description: >-
         Revokes the refresh-token family behind the `okkhor_refresh` cookie and clears
         the `okkhor_access` and `okkhor_refresh` cookies. Idempotent: it still returns
-        success when the refresh token is absent or already invalid.
+        success when the refresh token is absent or already invalid. If revocation
+        fails, the response keeps the session cookies so the caller can retry.
       operationId: postAuthLogout
       responses:
         '200':
@@ -157,6 +161,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthLogoutResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -1042,9 +1048,19 @@ components:
         otpAuthUri:
           type: string
           description: A copyable `otpauth://` URI for the authenticator app.
+    AuthLoginEmailUnverified:
+      type: object
+      required: [status, user]
+      properties:
+        status:
+          type: string
+          const: email_unverified
+        user:
+          $ref: '#/components/schemas/AuthUser'
     AuthLoginResponse:
       oneOf:
         - $ref: '#/components/schemas/AuthAuthenticatedSession'
+        - $ref: '#/components/schemas/AuthLoginEmailUnverified'
         - $ref: '#/components/schemas/AuthLoginStepUpRequired'
         - $ref: '#/components/schemas/AuthLoginTotpRequired'
         - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
@@ -1052,6 +1068,7 @@ components:
         propertyName: status
         mapping:
           authenticated: '#/components/schemas/AuthAuthenticatedSession'
+          email_unverified: '#/components/schemas/AuthLoginEmailUnverified'
           step_up_required: '#/components/schemas/AuthLoginStepUpRequired'
           totp_required: '#/components/schemas/AuthLoginTotpRequired'
           totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'

@@ -348,6 +348,8 @@ export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
     preferences: t(locale, "account.menu.preferences"),
     signOut: t(locale, "account.menu.signOut"),
     signingOut: t(locale, "account.menu.signingOut"),
+    signOutFailed: t(locale, "account.menu.signOutFailed"),
+    retrySignOut: t(locale, "account.menu.retrySignOut"),
   };
 }
 
@@ -404,6 +406,7 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     reassureDevices: t(locale, "account.plan.reassure.devices"),
     reassureSwitch: t(locale, "account.plan.reassure.switch"),
     choosePlan: t(locale, "account.plan.reassure.cta"),
+    continueFree: t(locale, "account.plan.continueFree"),
     termAria: t(locale, "account.plan.termAria"),
     mostPopular: t(locale, "account.plan.mostPopular"),
     priceTemplate: t(locale, "account.plan.pricePerTerm"),
@@ -411,6 +414,7 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     methodLead: t(locale, "account.plan.method.lead"),
     methodAria: t(locale, "account.plan.method.aria"),
     methodPlanLabel: t(locale, "account.plan.method.selected"),
+    methodTotal: t(locale, "account.plan.method.total"),
     methodContinue: t(locale, "account.plan.method.continue"),
     methodCancel: t(locale, "account.plan.method.cancel"),
     returnedFailed: t(locale, "account.plan.returned.failed"),
@@ -478,40 +482,30 @@ export function buildTierCards(locale: Locale, currentTier?: MembershipTier): Ti
 }
 
 /**
- * The sign-up funnel's three plan columns, resolved for the client the way the `/account/plan` grid
- * resolves itself: the monthly term is the funnel's price anchor, and the limit rows are that page's
- * own rows in its own order, so the two surfaces cannot drift. Called by the auth page, which has no
- * catalog of its own.
+ * Resolves each offered signup term using the same prices and limits as the billing grid.
  */
 export function buildSignupPlans(locale: Locale): SignupPlanOption[] {
   const labels = buildAccountPlanLabels(locale);
 
-  return (["mobile", "standard", "premium"] as const).map((tier) => {
-    const policy = MEMBERSHIP_TIERS[tier];
-    const monthly =
-      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier && plan.term === "monthly") ??
-      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier);
+  return buildTierCards(locale).flatMap((card) => {
+    const rows = [
+      { label: labels.limitDevices, value: String(card.maxSignedInDevices) },
+      { label: labels.limitStreams, value: String(card.maxConcurrentStreams) },
+      { label: labels.limitDownloads, value: String(card.maxDownloads) },
+      { label: labels.limitQuality, value: `${card.maxVideoHeight}p` },
+      { label: labels.limitDeviceTypes, value: card.allowedDeviceTypes.join(", ") },
+    ];
 
-    return {
-      tier,
-      name: labels.tierNames[tier],
-      code: monthly?.code ?? "",
-      price: monthly
-        ? labels.priceTemplate
-            .replace("{price}", formatBdt(monthly.amountMinor))
-            .replace("{term}", labels.termNames.monthly)
-        : "",
-      rows: [
-        { label: labels.limitDevices, value: String(policy.maxSignedInDevices) },
-        { label: labels.limitStreams, value: String(policy.maxConcurrentStreams) },
-        { label: labels.limitDownloads, value: String(policy.maxDownloads) },
-        { label: labels.limitQuality, value: `${policy.maxVideoHeight}p` },
-        {
-          label: labels.limitDeviceTypes,
-          value: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames).join(", "),
-        },
-      ],
-    };
+    return card.plans.map((plan) => ({
+      tier: card.tier,
+      name: card.name,
+      code: plan.code,
+      term: plan.term,
+      price: labels.priceTemplate
+        .replace("{price}", plan.price)
+        .replace("{term}", labels.termNames[plan.term]),
+      rows,
+    }));
   });
 }
 
@@ -746,6 +740,8 @@ export function buildAccountDeviceLabels(locale: Locale): AccountDeviceLabels {
     signOut: t(locale, "account.devices.signOut"),
     signOutAll: t(locale, "account.devices.signOutAll"),
     signOutAllHint: t(locale, "account.devices.signOutAllHint"),
+    confirmSignOutAll: t(locale, "account.devices.confirmSignOutAll"),
+    cancelSignOutAll: t(locale, "account.devices.cancelSignOutAll"),
     signedOut: t(locale, "account.devices.signedOut"),
     signOutFailed: t(locale, "account.devices.signOutFailed"),
     allSignedOut: t(locale, "account.devices.allSignedOut"),

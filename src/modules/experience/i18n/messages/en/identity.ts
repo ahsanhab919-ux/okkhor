@@ -19,7 +19,6 @@ export const identityMessages = {
   "identity.auth.signInLead":
     "Access your illuminated monographs, saved paths, and peer discussions.",
   "identity.auth.forgotPassword": "Forgot Password?",
-  "identity.auth.getHelp": "Get Help",
   "identity.auth.orContinueWith": "Or continue with",
   "identity.auth.useSignInCode": "Use a sign-in code",
   "identity.auth.codeLead":
@@ -73,8 +72,8 @@ export const identityMessages = {
   // password is right but their email is not yet confirmed (2b §6.5).
   "identity.credential.unverified.title": "Confirm your email to continue",
   "identity.credential.unverified.lead":
-    "We sent a confirmation code to {email}. Enter it to unlock your account.",
-  "identity.credential.unverified.verify": "Resend confirmation email",
+    "Send a confirmation code to {email} to verify your email address.",
+  "identity.credential.unverified.verify": "Send confirmation code",
   "identity.credential.unverified.createPassword": "Create a password instead",
   "identity.credential.unverified.back": "Back to sign in",
 
@@ -116,6 +115,9 @@ export const identityMessages = {
   // app/(okhor)/auth/verify/page.tsx + email-verification-panel.tsx — the proof-of-ownership screen.
   "identity.verify.title": "Verify your email",
   "identity.verify.lead": "We sent a 6-digit code to {email}. Enter it to unlock your account.",
+  "identity.verify.sendLead": "Send a verification code to {email}, or enter a code you already received.",
+  "identity.verify.send": "Send code",
+  "identity.verify.browseArchive": "Browse the archive",
   "identity.verify.fieldCode": "Verification code",
   "identity.verify.submit": "Verify email",
   "identity.verify.submitting": "Verifying...",

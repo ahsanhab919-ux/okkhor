@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
@@ -152,21 +153,26 @@ export function ArchiveLandingScreen({
 }) {
   const { showToast } = useScholarOsChrome();
   const router = useRouter();
-  const [heroEmail, setHeroEmail] = useState("");
+  const signupEmailRef = useRef<HTMLInputElement>(null);
+  const [signupReady, setSignupReady] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
   const [strategistEmail, setStrategistEmail] = useState("");
   const [strategistSubmitting, setStrategistSubmitting] = useState(false);
+
+  useEffect(() => setSignupReady(true), []);
   const numberFormat = new Intl.NumberFormat(labels.numberLocale);
 
-  /**
-   * The hero email capture hands the visitor straight to the account surface: the landing collects
-   * the address (as Netflix's billboard does), then `/auth` owns the real sign-in / create-account
-   * pipeline. The billing hop lands a new member on `/home`.
-   */
   function handleHeroSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    router.push(`/auth?next=${encodeURIComponent("/home")}`);
+    const email = signupEmailRef.current?.value.trim();
+    // Keep the draft email out of the URL, browser history, and request logs.
+    try {
+      if (email) sessionStorage.setItem(SIGNUP_EMAIL_STORAGE_KEY, email);
+    } catch {
+      // The account form remains usable when the browser blocks storage.
+    }
+    router.push("/auth?mode=signup&next=%2Fhome");
   }
 
   async function handleStrategistSubmit() {
@@ -245,18 +251,17 @@ export function ArchiveLandingScreen({
               <input
                 type="email"
                 inputMode="email"
-                name="email"
+                ref={signupEmailRef}
                 autoComplete="email"
                 required
-                value={heroEmail}
-                onChange={(event) => setHeroEmail(event.target.value)}
                 placeholder={labels.heroEmailPlaceholder}
                 aria-label={labels.heroEmailPlaceholder}
                 className="w-full rounded-lg border border-white/25 bg-black/60 px-4 py-3.5 text-base text-on-surface placeholder:text-on-surface-variant backdrop-blur focus:border-primary focus:outline-none sm:flex-1"
               />
               <button
                 type="submit"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-base font-bold text-on-primary transition-colors hover:bg-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                disabled={!signupReady}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-base font-bold text-on-primary transition-colors hover:bg-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
               >
                 {labels.heroGetStarted}
                 <span className="material-symbols-outlined text-xl">chevron_right</span>
@@ -346,7 +351,7 @@ export function ArchiveLandingScreen({
           </h2>
           <p className="max-w-xl text-sm text-on-surface-variant">{labels.heroPriceAnchor}</p>
           <Link
-            href={`/auth?next=${encodeURIComponent("/home")}`}
+            href="/auth?mode=signup&next=%2Fhome"
             className="inline-flex items-center gap-2 rounded-lg bg-white px-6 py-3 text-base font-bold text-neutral-900 transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             {labels.heroGetStarted}

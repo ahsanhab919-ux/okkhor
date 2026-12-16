@@ -13,6 +13,8 @@ export type AccountMenuLabels = {
   ariaLabel: string;
   signOut: string;
   signingOut: string;
+  signOutFailed: string;
+  retrySignOut: string;
 } & Record<AccountSectionKey, string>;
 
 /** The pre-resolved copy for the `/account/devices` island. */
@@ -32,6 +34,8 @@ export type AccountDeviceLabels = {
   signOut: string;
   signOutAll: string;
   signOutAllHint: string;
+  confirmSignOutAll: string;
+  cancelSignOutAll: string;
   signedOut: string;
   signOutFailed: string;
   allSignedOut: string;
@@ -87,6 +91,7 @@ export type AccountPlanLabels = {
   reassureSwitch: string;
   /** The single primary CTA that leads into the comparison grid. */
   choosePlan: string;
+  continueFree: string;
   /** aria-label for the Monthly / Quarterly / Annual segmented control. */
   termAria: string;
   /** The ribbon on the recommended column. */
@@ -100,6 +105,7 @@ export type AccountPlanLabels = {
   methodAria: string;
   /** The label above the plan the member is about to pay for. */
   methodPlanLabel: string;
+  methodTotal: string;
   /** The primary CTA that leaves for the gateway. */
   methodContinue: string;
   /** The secondary CTA that returns to the comparison. */

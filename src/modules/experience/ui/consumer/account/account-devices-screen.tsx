@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { DeviceSummary } from "@/src/modules/identity/application/device-service";
 import type { DeviceType } from "@/src/modules/identity/domain/device-classification";
@@ -39,6 +39,8 @@ export function AccountDevicesScreen({
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyAll, setBusyAll] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const confirmationId = useId();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [status, setStatus] = useState<{ tone: "success" | "error"; message: string } | null>(null);
@@ -72,6 +74,7 @@ export function AccountDevicesScreen({
 
   async function signOutAll() {
     setBusyAll(true);
+    setStatus(null);
 
     try {
       const response = await fetch("/api/auth/sessions/revoke-all", {
@@ -84,6 +87,7 @@ export function AccountDevicesScreen({
       }
 
       setStatus({ tone: "success", message: labels.allSignedOut });
+      setConfirmingSignOut(false);
       router.refresh();
     } catch (error) {
       setStatus({ tone: "error", message: error instanceof Error ? error.message : labels.signOutFailed });
@@ -136,13 +140,36 @@ export function AccountDevicesScreen({
           </div>
           <button
             type="button"
-            onClick={() => void signOutAll()}
+            onClick={() => setConfirmingSignOut((current) => !current)}
             disabled={busyAll}
-            title={labels.signOutAllHint}
+            aria-expanded={confirmingSignOut}
+            aria-controls={confirmationId}
             className="shrink-0 rounded-xl border border-tertiary/40 px-3 py-1.5 text-xs font-bold text-tertiary hover:bg-tertiary/10 disabled:opacity-60"
           >
             {labels.signOutAll}
           </button>
+        </div>
+
+        <div id={confirmationId} hidden={!confirmingSignOut} className="mb-4 rounded-xl border border-tertiary/35 p-3">
+          <p className="text-sm text-on-surface-variant">{labels.signOutAllHint}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-tertiary/50 px-3 py-1.5 text-xs font-bold text-tertiary disabled:opacity-50"
+              disabled={busyAll}
+              onClick={() => void signOutAll()}
+            >
+              {labels.confirmSignOutAll}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg px-3 py-1.5 text-xs font-bold text-on-surface-variant hover:text-on-surface"
+              disabled={busyAll}
+              onClick={() => setConfirmingSignOut(false)}
+            >
+              {labels.cancelSignOutAll}
+            </button>
+          </div>
         </div>
 
         {devices.length === 0 ? (

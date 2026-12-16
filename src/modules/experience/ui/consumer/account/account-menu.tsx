@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { logoutSession } from "@/src/modules/identity/client/session-client";
 import { DEFAULT_LOCALE } from "@/src/modules/platform/domain/locale";
 import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
 
@@ -30,6 +31,7 @@ export function AccountMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
@@ -48,15 +50,17 @@ export function AccountMenu({
 
   async function signOut() {
     setBusy(true);
+    setSignOutFailed(false);
 
     try {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      await logoutSession();
       // Land on the farewell surface rather than dropping silently to the landing page — the member
       // gets the sign-out confirmed, the reassurance that a session only has to be closed on a
       // shared device, and a way back (`signed-out-screen.tsx`).
       const locale = parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE;
       window.location.assign(localizePath(locale, "/signed-out"));
     } catch {
+      setSignOutFailed(true);
       setBusy(false);
     }
   }
@@ -100,6 +104,9 @@ export function AccountMenu({
             </Link>
           ))}
 
+          {signOutFailed && (
+            <p role="alert" className="px-3 pt-2 text-xs text-error">{labels.signOutFailed}</p>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -107,8 +114,8 @@ export function AccountMenu({
             disabled={busy}
             className="flex items-center gap-3 px-3 py-2 mt-1 rounded-xl text-sm font-semibold text-tertiary hover:bg-tertiary/10 disabled:opacity-60"
           >
-            <span className="material-symbols-outlined text-lg">logout</span>
-            <span>{busy ? labels.signingOut : labels.signOut}</span>
+            <span aria-hidden className="material-symbols-outlined text-lg">logout</span>
+            <span>{busy ? labels.signingOut : signOutFailed ? labels.retrySignOut : labels.signOut}</span>
           </button>
         </div>
       )}

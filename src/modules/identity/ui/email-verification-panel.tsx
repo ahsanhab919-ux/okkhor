@@ -10,6 +10,7 @@ import {
   requestEmailVerification,
 } from "@/src/modules/identity/client/session-client";
 import { EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
+import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
 const PRIMARY_BUTTON_CLASSES =
   "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
@@ -21,12 +22,14 @@ export type EmailVerificationPanelLabels = {
   fieldCode: string;
   submit: string;
   submitting: string;
+  send: string;
   resend: string;
   resendIn: string;
   resent: string;
   invalid: string;
   requestFailed: string;
   signOut: string;
+  signOutFailed: string;
 };
 
 /**
@@ -37,15 +40,19 @@ export type EmailVerificationPanelLabels = {
 export function EmailVerificationPanel({
   nextPath,
   labels,
+  codeSent = true,
 }: {
   nextPath: string;
   labels: EmailVerificationPanelLabels;
+  codeSent?: boolean;
 }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS);
+  const [hasSent, setHasSent] = useState(codeSent);
+  const [secondsLeft, setSecondsLeft] = useState(codeSent ? EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS : 0);
+  const [signingOut, setSigningOut] = useState(false);
   const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -66,6 +73,7 @@ export function EmailVerificationPanel({
 
     try {
       await confirmEmailVerification(code.trim());
+      markSignInSting();
       router.replace(nextPath);
       router.refresh();
     } catch (error) {
@@ -81,6 +89,7 @@ export function EmailVerificationPanel({
 
     try {
       await requestEmailVerification();
+      setHasSent(true);
       setSecondsLeft(EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS);
       setStatusTone("success");
       setStatusMessage(labels.resent);
@@ -93,9 +102,17 @@ export function EmailVerificationPanel({
   }
 
   async function handleSignOut() {
-    await logoutSession();
-    router.replace("/auth");
-    router.refresh();
+    setSigningOut(true);
+    try {
+      await logoutSession();
+      router.replace("/auth");
+      router.refresh();
+    } catch {
+      setStatusTone("error");
+      setStatusMessage(labels.signOutFailed);
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   const statusToneClass =
@@ -146,11 +163,11 @@ export function EmailVerificationPanel({
         onClick={handleResend}
         type="button"
       >
-        {secondsLeft > 0 ? labels.resendIn.replace("{seconds}", String(secondsLeft)) : labels.resend}
+        {secondsLeft > 0 ? labels.resendIn.replace("{seconds}", String(secondsLeft)) : hasSent ? labels.resend : labels.send}
       </button>
 
       <p className="text-center text-xs text-on-surface-variant">
-        <button className="font-bold text-primary hover:underline" onClick={handleSignOut} type="button">
+        <button className="font-bold text-primary hover:underline" disabled={signingOut} onClick={handleSignOut} type="button">
           {labels.signOut}
         </button>
       </p>

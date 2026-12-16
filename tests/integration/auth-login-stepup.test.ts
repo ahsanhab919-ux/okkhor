@@ -20,7 +20,6 @@ import {
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as confirmStepUp } from "@/app/api/auth/login/step-up/route";
 import { POST as requestStepUp } from "@/app/api/auth/login/step-up/request/route";
-import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
 import { POST as register } from "@/app/api/auth/register/route";
 
 const MEMBER_EMAIL = "member@example.com";
@@ -29,20 +28,6 @@ const MEMBER_PASSWORD = "Okkhor2026";
 function jsonRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
   const request = new NextRequest(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  for (const [name, value] of Object.entries(cookies)) {
-    request.cookies.set(name, value);
-  }
-
-  return request;
-}
-
-function patchRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
-  const request = new NextRequest(url, {
-    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -78,11 +63,7 @@ function codeFromNotification() {
   return /(\d{6})/.exec(getLastNotificationMessageForTesting()?.body ?? "")?.[1] ?? "";
 }
 
-/**
- * A verified member. `provisionUser` stamps the address proven at creation — the same state
- * self-service registration now reaches (Netflix-shaped sign-up asks for no confirmation code) — so
- * a step-up subject needs no separate verification step.
- */
+/** A verified member for the device challenge. */
 async function provisionMember() {
   await provisionUser({
     email: MEMBER_EMAIL,
@@ -107,17 +88,10 @@ describe("login step-up routes", () => {
 
   it("routes a member with an unproven address to the email-verification branch", async () => {
     const registered = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
-    const accessCookie = String(cookieValue(registered, ACCESS_TOKEN_COOKIE));
-
-    // Sign-up is born proven, so the address is *changed* to reach the gate (2b §6.5).
-    await updateProfile(
-      patchRequest("http://localhost/api/auth/profile", { email: "moved@example.com" }, {
-        [ACCESS_TOKEN_COOKIE]: accessCookie,
-      }),
-    );
+    expect(registered.status).toBe(200);
 
     const response = await login(
-      jsonRequest("http://localhost/api/auth/login", { email: "moved@example.com", password: MEMBER_PASSWORD }),
+      jsonRequest("http://localhost/api/auth/login", loginBody()),
     );
     const payload = (await response.json()) as { status: string };
 

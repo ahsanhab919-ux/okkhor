@@ -50,6 +50,7 @@ describe("AuthPage", () => {
             user: {
               id: "u-1",
               email: "member@example.com",
+              emailVerifiedAt: "2026-12-01T00:00:00.000Z",
               displayName: "Ahsan Habib",
               locale: "bn-BD",
               roles: ["learner"],
@@ -116,7 +117,6 @@ describe("AuthPage", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
     fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },

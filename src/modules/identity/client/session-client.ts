@@ -72,10 +72,7 @@ export async function ensureSession(): Promise<SessionPayload> {
 }
 
 export async function logoutSession() {
-  await fetch("/api/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  });
+  await postAuthJson<{ success: boolean }>("/api/auth/logout");
 }
 
 /**

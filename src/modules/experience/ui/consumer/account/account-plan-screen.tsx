@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+import type { Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import {
   HeroFrame,
@@ -30,6 +32,7 @@ export type AccountPlanScreenProps = {
   labels: AccountPlanLabels;
   /** The methods this deployment can actually start, in display order (`bkash`, `stripe`). */
   providers: PaymentMethodId[];
+  initialPlanCode?: string;
   /**
    * The buyer's intended destination (e.g. the episode they began checkout from). Forwarded to the
    * checkout API so a verified payment returns them there (`US-3.3`); absent for a plain upgrade.
@@ -39,7 +42,7 @@ export type AccountPlanScreenProps = {
    * The active locale, forwarded to the checkout API so the gateway's return legs land on the same
    * language the member paid in instead of the `en` the edge defaults an un-prefixed path to.
    */
-  locale: string;
+  locale: Locale;
   /**
    * The outcome a non-success gateway return carried (`?status=`). Rendered as an alert above the
    * grid and cleared from the URL once acknowledged.
@@ -66,22 +69,26 @@ export function AccountPlanScreen({
   tiers,
   labels,
   providers,
+  initialPlanCode,
   next,
   locale,
   status,
 }: AccountPlanScreenProps) {
-  const [term, setTerm] = useState<PlanTermCode>("monthly");
+  const initialPlan = initialPlanCode ? findPlan(tiers, initialPlanCode) : undefined;
+  const [term, setTerm] = useState<PlanTermCode>(initialPlan?.plan.term ?? "monthly");
   const [pendingPlan, setPendingPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The plan whose payment-method step is open; `null` keeps the comparison grid only. */
-  const [methodPlan, setMethodPlan] = useState<string | null>(null);
+  const [methodPlan, setMethodPlan] = useState<string | null>(initialPlan?.plan.code ?? null);
   const [method, setMethod] = useState<PaymentMethodId>(providers[0] ?? "bkash");
   /** Whether the non-success return alert is still on screen; dismissing it also drops the query. */
   const [showReturn, setShowReturn] = useState(Boolean(status));
 
   function dismissReturn() {
     setShowReturn(false);
-    window.history.replaceState(null, "", window.location.pathname);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("status");
+    window.history.replaceState(null, "", url);
   }
 
   const selected = methodPlan ? findPlan(tiers, methodPlan) : null;
@@ -126,7 +133,12 @@ export function AccountPlanScreen({
         eyebrow={labels.currentTier}
         title={title}
         lead={lead}
-        actions={<PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>}
+        actions={
+          <>
+            <PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>
+            {!tier && <SecondaryAction href={localizePath(locale, "/archive")}>{labels.continueFree}</SecondaryAction>}
+          </>
+        }
       />
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
       {showReturn && status && (
@@ -309,11 +321,12 @@ export function AccountPlanScreen({
                 {labels.methodPlanLabel}
               </p>
               <p className="mt-0.5 text-sm font-bold text-on-surface">
-                {selected.card.name} ·{" "}
-                {labels.priceTemplate
-                  .replace("{price}", selected.plan.price)
-                  .replace("{term}", labels.termNames[term])}
+                {selected.card.name} · {labels.termNames[selected.plan.term]}
               </p>
+              <dl className="mt-2 flex items-center justify-between gap-2 border-t border-outline-variant/25 pt-2 text-sm">
+                <dt className="text-on-surface-variant">{labels.methodTotal}</dt>
+                <dd className="font-bold text-on-surface">{selected.plan.price}</dd>
+              </dl>
             </div>
 
             <div
@@ -377,6 +390,11 @@ export function AccountPlanScreen({
                 {pendingPlan === selected.plan.code ? labels.starting : labels.methodContinue}
               </button>
             </div>
+            {!tier && (
+              <SecondaryAction href={localizePath(locale, "/archive")} className="mt-3 w-full justify-center">
+                {labels.continueFree}
+              </SecondaryAction>
+            )}
           </div>
         </div>
       )}

@@ -1208,6 +1208,7 @@ async function createUserWithRoles(
     /** `staff` only for a provisioned staff account (spec §3.1); a registration is always a member. */
     accountKind?: AccountKind;
     staffTier?: StaffTier;
+    trustedEmail?: boolean;
   },
 ): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
@@ -1234,11 +1235,7 @@ async function createUserWithRoles(
     updatedAt: now,
     passwordUpdatedAt: now,
     passwordHash: await hash(parsed.password, PASSWORD_SALT_ROUNDS),
-    // A new account is born proven, exactly like Netflix's sign-up: the funnel never asks for a
-    // confirmation code, so the address is stamped verified on creation. Ownership is re-proven only
-    // when the address actually changes (`applyEmailChange`), which clears the stamp and re-issues a
-    // code.
-    emailVerifiedAt: now,
+    emailVerifiedAt: options.trustedEmail ? now : undefined,
   };
 
   await repository.createUser(user);
@@ -1247,10 +1244,7 @@ async function createUserWithRoles(
 }
 
 /**
- * Self-service registration. Always creates a `learner`. The sign-up funnel mirrors Netflix — a plan
- * is chosen first and no email-confirmation code interrupts account creation — so the account is
- * verified on creation rather than left behind an email gate (2b §6.5 is now reached only by an
- * email change).
+ * Self-service registration creates a learner whose email must be verified before member access.
  */
 export async function registerUser(
   input: RegistrationInput,
@@ -1277,6 +1271,7 @@ export async function provisionUser(
     accountKind: parsed.accountKind,
     ...(parsed.staffTier ? { staffTier: parsed.staffTier } : {}),
     ...options,
+    trustedEmail: true,
   });
 }
 
@@ -1992,16 +1987,17 @@ export async function logoutUser(refreshToken?: string) {
     return;
   }
 
-  try {
-    const payload = await verifyRefreshToken(refreshToken);
-    const repository = getAuthRepository();
-    const session = await repository.getSessionById(payload.sessionId);
+  const payload = await verifyRefreshToken(refreshToken).catch((error) => {
+    if (error instanceof AuthError && error.code === "AUTH_TOKEN_INVALID") return undefined;
+    throw error;
+  });
+  if (!payload) return;
 
-    if (session) {
-      await repository.revokeSessionsByFamilyId(session.familyId, "logout");
-    }
-  } catch {
-    // Logout stays idempotent even when the refresh token is already invalid.
+  const repository = getAuthRepository();
+  const session = await repository.getSessionById(payload.sessionId);
+
+  if (session) {
+    await repository.revokeSessionsByFamilyId(session.familyId, "logout");
   }
 }
 

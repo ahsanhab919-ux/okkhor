@@ -13,9 +13,10 @@ import {
   requestEmailVerification,
   type SessionPayload,
 } from "@/src/modules/identity/client/session-client";
-import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
+import { resolveSafeNextPath, SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
 import { PASSWORD_RESET_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
+import type { BillingTerm } from "@/src/modules/membership/domain/membership-tiers";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
@@ -142,9 +143,9 @@ function passwordStrength(password: string): PasswordStrength {
 export type SignupPlanOption = {
   tier: "mobile" | "standard" | "premium";
   name: string;
-  /** The monthly plan code this card buys; the term is changeable later on the plan page. */
   code: string;
-  /** The pre-formatted monthly price, e.g. `"৳549 / Monthly"`. */
+  term: BillingTerm;
+  /** The total charged for the selected term, formatted for the active language. */
   price: string;
   /** The comparison rows — same set, same order, on every card, exactly as the plan page lists them. */
   rows: { label: string; value: string }[];
@@ -156,13 +157,13 @@ export type CredentialAuthPanelLabels = {
   lead: string;
   signUpTitle: string;
   forgotPassword: string;
-  getHelp: string;
   orContinueWith: string;
   useSignInCode: string;
   codeLead: string;
   newToArchive: string;
   createAccount: string;
   haveAccount: string;
+  signIn: string;
   requestFailed: string;
   statusInitial: string;
   sessionRestored: string;
@@ -217,6 +218,10 @@ export type CredentialAuthPanelLabels = {
     reassure: string[];
     /** The ribbon on the recommended column. */
     mostPopular: string;
+    termAria: string;
+    termNames: Record<BillingTerm, string>;
+    choosePlan: string;
+    continueFree: string;
   };
   /**
    * The branch a returning member meets when their password is right but their address is still
@@ -320,8 +325,8 @@ function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
 
 /**
  * The Netflix-shaped sign-in card with the app's real credential authentication underneath: one
- * card, no tab strip — email and password on one screen, a "Get Help" disclosure holding the single
- * recovery path ("Forgot password?" → the emailed-code reset wizard), and a "New to Okkhor?
+ * card, no tab strip — email and password on one screen, a visible password recovery action,
+ * and a "New to Okkhor?
  * Sign up" footer. Register and the three-screen password-reset wizard (email → code → new password
  * → done) are their own linked sub-views. The wizard keeps account-enumeration-safe copy, never
  * echoes a reset-token preview, and never pre-fills the new password into the sign-in form.
@@ -348,11 +353,11 @@ export function CredentialAuthPanel({
   const searchParams = useSearchParams();
   const requestedNextPath = searchParams.get("next");
   const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
-  /** The locale-prefixed plan page `Step 3` hands off to; without it the edge would fall back to `en`. */
+  const opensAccountForm = searchParams.get("mode") === "signup";
   const planPath = localizePath(locale, "/account/plan");
 
   const isProd = process.env.NODE_ENV === "production";
-  const [mode, setModeRaw] = useState<CredentialMode>("login");
+  const [mode, setModeRaw] = useState<CredentialMode>(opensAccountForm ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -361,11 +366,9 @@ export function CredentialAuthPanel({
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [loading, setLoading] = useState(false);
   const [activeSession, setActiveSession] = useState<SessionPayload | null>(null);
-  // Netflix-style "Get Help" disclosure: the recovery paths stay collapsed behind one quiet toggle.
-  const [helpOpen, setHelpOpen] = useState(false);
-
-  // Sign-up funnel: the plan chooser is `Step 1`, the account form `Step 2`, and payment `Step 3`.
-  const [signupStage, setSignupStage] = useState<SignupStage>("reassure");
+  const [signupStage, setSignupStage] = useState<SignupStage>(opensAccountForm ? "account" : "reassure");
+  const [signupTerm, setSignupTerm] = useState<BillingTerm>("monthly");
+  const [signupTier, setSignupTier] = useState<SignupPlanOption["tier"]>("premium");
   const [selectedPlanCode, setSelectedPlanCode] = useState("");
 
   // Reset wizard.
@@ -376,10 +379,7 @@ export function CredentialAuthPanel({
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
-  /**
-   * The sign-in form's own failure, held apart from the shared status line so the card can name the
-   * address that was tried and offer the recovery actions inline, the way Netflix's error panel does.
-   */
+  /** The sign-in error names the address that was tried and offers a retry. */
   const [signInError, setSignInError] = useState<{ email: string; message: string } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
@@ -398,17 +398,22 @@ export function CredentialAuthPanel({
 
   // The recommended column is pre-selected the way Netflix pre-selects its "Most Popular" plan, so a
   // new member can advance without first hunting for the choice; they can still change it on the grid.
-  const defaultPlanCode = useMemo(() => {
-    const recommended = plans.find((plan) => plan.tier === "premium");
-    return recommended?.code ?? plans[0]?.code ?? "";
-  }, [plans]);
   const selectedPlan = plans.find((plan) => plan.code === selectedPlanCode) ?? null;
+  const visiblePlans = plans.filter((plan) => plan.term === signupTerm);
+  const previewPlan = visiblePlans.find((plan) => plan.tier === signupTier) ?? visiblePlans[0];
 
   useEffect(() => {
-    if (mode === "signup" && !selectedPlanCode) {
-      setSelectedPlanCode(defaultPlanCode);
+    if (!opensAccountForm) return;
+    try {
+      const draftEmail = sessionStorage.getItem(SIGNUP_EMAIL_STORAGE_KEY);
+      if (draftEmail) {
+        sessionStorage.removeItem(SIGNUP_EMAIL_STORAGE_KEY);
+        setEmail((current) => current || draftEmail);
+      }
+    } catch {
+      // The email field remains editable when browser storage is unavailable.
     }
-  }, [mode, selectedPlanCode, defaultPlanCode]);
+  }, [opensAccountForm]);
 
   useEffect(() => {
     if (initialPhoneNumber) {
@@ -441,6 +446,10 @@ export function CredentialAuthPanel({
 
         setActiveSession(session);
         setStatusTone("success");
+        if (!session.user.emailVerifiedAt) {
+          router.replace(`/auth/verify?${new URLSearchParams({ next: nextPath })}`);
+          return;
+        }
         if (requestedNextPath) {
           setStatusMessage(labels.sessionRestored.replace("{name}", session.user.displayName));
           router.replace(nextPath);
@@ -532,7 +541,9 @@ export function CredentialAuthPanel({
         setStatusTone("success");
         setStatusMessage(labels.loginSuccess);
         markSignInSting();
-        router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
+        const nextUrl = new URL(nextPath, window.location.origin);
+        const isPlanDestination = nextUrl.pathname === planPath || nextUrl.pathname === "/account/plan";
+        router.replace(isPlanDestination ? nextPath : `${planPath}?next=${encodeURIComponent(nextPath)}`);
         router.refresh();
         return;
       }
@@ -565,8 +576,7 @@ export function CredentialAuthPanel({
 
     try {
       await requestEmailVerification();
-      setStatusTone("success");
-      setStatusMessage(labels.reset.resent);
+      router.replace(`/auth/verify?${new URLSearchParams({ next: nextPath, sent: "1" })}`);
     } catch (error) {
       setStatusTone("error");
       setStatusMessage(error instanceof Error ? error.message : labels.requestFailed);
@@ -597,11 +607,12 @@ export function CredentialAuthPanel({
       );
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
-      markSignInSting();
-      // The account is born with the address already proven (registration stamps `emailVerifiedAt`),
-      // so there is no code to enter. A new member has no plan, so they continue to `Step 3` — the
-      // plan page's payment step — exactly where a no-plan returning member lands.
-      router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
+      const destination = selectedPlan
+        ? `${planPath}?${new URLSearchParams({ plan: selectedPlan.code, next: nextPath })}`
+        : nextPath;
+      // Account creation has succeeded even if delivery fails. The verification screen can retry.
+      const delivery = await requestEmailVerification().catch(() => undefined);
+      router.replace(`/auth/verify?${new URLSearchParams({ next: destination, sent: delivery?.sent ? "1" : "0" })}`);
       router.refresh();
     } catch (error) {
       setStatusTone("error");
@@ -1059,7 +1070,7 @@ export function CredentialAuthPanel({
               onClick={() => setMode("login")}
               type="button"
             >
-              {labels.loginContinue}
+              {labels.signIn}
             </button>
           </p>
         </section>
@@ -1080,12 +1091,26 @@ export function CredentialAuthPanel({
             </h1>
           </div>
 
+          <div role="group" aria-label={labels.signup.termAria} className="flex flex-wrap justify-center gap-2">
+            {(["monthly", "quarterly", "annual"] as const).map((term) => (
+              <button
+                key={term}
+                aria-pressed={signupTerm === term}
+                className={`rounded-lg border px-3 py-2 text-xs font-bold ${signupTerm === term ? "border-primary text-primary" : "border-outline-variant/35 text-on-surface-variant"}`}
+                onClick={() => setSignupTerm(term)}
+                type="button"
+              >
+                {labels.signup.termNames[term]}
+              </button>
+            ))}
+          </div>
+
           {/* Three columns cannot live in a phone-width column, so the grid steps outside it *itself*
               on `md`+ rather than forcing every other step of the funnel to be wide. */}
           <div className="md:relative md:left-1/2 md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2">
             <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {plans.map((plan) => {
-                const isSelected = plan.code === selectedPlanCode;
+              {visiblePlans.map((plan) => {
+                const isSelected = plan.code === previewPlan?.code;
 
                 return (
                   <li key={plan.code}>
@@ -1100,7 +1125,7 @@ export function CredentialAuthPanel({
                         checked={isSelected}
                         className="sr-only"
                         name="signup-plan"
-                        onChange={() => setSelectedPlanCode(plan.code)}
+                        onChange={() => setSignupTier(plan.tier)}
                         type="radio"
                         value={plan.code}
                       />
@@ -1146,15 +1171,19 @@ export function CredentialAuthPanel({
           <div className="mx-auto flex w-full max-w-md flex-col gap-3">
             <button
               className={PRIMARY_BUTTON_CLASSES}
-              disabled={!selectedPlan}
-              onClick={() => setSignupStage("account")}
+              disabled={!previewPlan}
+              onClick={() => {
+                if (!previewPlan) return;
+                setSelectedPlanCode(previewPlan.code);
+                setSignupStage("account");
+              }}
               type="button"
             >
               {labels.signup.next}
             </button>
             <button
               className="text-center text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setSignupStage("reassure")}
+              onClick={() => setSignupStage(opensAccountForm ? "account" : "reassure")}
               type="button"
             >
               {labels.signup.back}
@@ -1168,31 +1197,48 @@ export function CredentialAuthPanel({
     return (
       <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
         <div className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p>
+          {selectedPlan ? <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p> : null}
           <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
             {labels.signUpTitle}
           </h1>
         </div>
 
         {selectedPlan ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-3">
-            <div className="flex flex-col">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
-                {labels.signup.selectedPlan}
-              </span>
-              <strong className="text-sm font-bold text-on-surface">
-                {selectedPlan.name} · {selectedPlan.price}
-              </strong>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-3">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                  {labels.signup.selectedPlan}
+                </span>
+                <strong className="text-sm font-bold text-on-surface">
+                  {selectedPlan.name} · {selectedPlan.price}
+                </strong>
+              </div>
+              <button
+                className="text-xs font-bold text-primary hover:underline"
+                onClick={() => setSignupStage("planGrid")}
+                type="button"
+              >
+                {labels.signup.changePlan}
+              </button>
             </div>
             <button
-              className="text-xs font-bold text-primary hover:underline"
-              onClick={() => setSignupStage("planGrid")}
+              className="text-xs font-semibold text-on-surface-variant underline hover:text-primary"
+              onClick={() => setSelectedPlanCode("")}
               type="button"
             >
-              {labels.signup.changePlan}
+              {labels.signup.continueFree}
             </button>
           </div>
-        ) : null}
+        ) : (
+          <button
+            className="text-xs font-semibold text-primary underline"
+            onClick={() => setSignupStage("planGrid")}
+            type="button"
+          >
+            {labels.signup.choosePlan}
+          </button>
+        )}
 
         <StatusAlert message={statusMessage} tone={statusTone} />
 
@@ -1224,9 +1270,11 @@ export function CredentialAuthPanel({
             <>
               <div className="space-y-1.5">
                 <FloatingField
+                  autoComplete="name"
                   id="display-name"
                   label={labels.fieldDisplayName}
                   onChange={(event) => setDisplayName(event.target.value)}
+                  required
                   value={displayName}
                 />
               </div>
@@ -1289,7 +1337,7 @@ export function CredentialAuthPanel({
             onClick={() => setMode("login")}
             type="button"
           >
-            {labels.loginContinue}
+            {labels.signIn}
           </button>
         </p>
       </section>
@@ -1336,13 +1384,6 @@ export function CredentialAuthPanel({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6">
             <button
               className="font-bold underline hover:text-error/80"
-              onClick={() => setMode("reset")}
-              type="button"
-            >
-              {labels.forgotPassword}
-            </button>
-            <button
-              className="font-bold underline hover:text-error/80"
               onClick={() => setSignInError(null)}
               type="button"
             >
@@ -1374,11 +1415,16 @@ export function CredentialAuthPanel({
             <button
               className={SECONDARY_BUTTON_CLASSES.replace("w-full ", "px-3 py-1.5 w-auto ")}
               onClick={async () => {
-                await logoutSession();
-                setActiveSession(null);
-                setStatusTone("neutral");
-                setStatusMessage(labels.sessionCleared);
-                router.refresh();
+                try {
+                  await logoutSession();
+                  setActiveSession(null);
+                  setStatusTone("neutral");
+                  setStatusMessage(labels.sessionCleared);
+                  router.refresh();
+                } catch {
+                  setStatusTone("error");
+                  setStatusMessage(labels.requestFailed);
+                }
               }}
               type="button"
             >
@@ -1444,43 +1490,13 @@ export function CredentialAuthPanel({
         </button>
       </form>
 
-      {/* Netflix-style "Get Help": a bare text toggle (no card) that reveals plain underlined links,
-          so recovery stays one quiet step away from the single primary action. */}
-      <div className="space-y-2">
-        <button
-          aria-controls="credential-help"
-          aria-expanded={helpOpen}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-on-surface hover:opacity-80"
-          onClick={() => setHelpOpen((value) => !value)}
-          type="button"
-        >
-          {labels.getHelp}
-          <svg
-            aria-hidden="true"
-            className={`h-3.5 w-3.5 transition-transform ${helpOpen ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.5"
-            viewBox="0 0 24 24"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
-
-        {helpOpen ? (
-          <div className="flex flex-col items-start gap-2" id="credential-help">
-            <button
-              className="text-sm text-on-surface-variant underline hover:text-on-surface"
-              onClick={() => setMode("reset")}
-              type="button"
-            >
-              {labels.forgotPassword}
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <button
+        className="text-sm font-semibold text-on-surface-variant underline hover:text-on-surface"
+        onClick={() => setMode("reset")}
+        type="button"
+      >
+        {labels.forgotPassword}
+      </button>
     </section>
   );
 }
