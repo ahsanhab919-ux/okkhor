@@ -168,6 +168,8 @@ describe("CredentialAuthPanel reset wizard", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
+    // The disclosure holds only the reset path; there is no phantom passwordless "sign-in code".
+    expect(screen.queryByRole("button", { name: "Use a sign-in code" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
@@ -184,6 +186,12 @@ describe("CredentialAuthPanel reset wizard", () => {
     for (let index = 1; index <= 6; index += 1) {
       expect(resetBox(index)).toHaveValue("");
     }
+
+    // Every box is addressable (a unique id and name), not just the first.
+    const boxIds = Array.from({ length: 6 }, (_, index) => resetBox(index + 1).id);
+    expect(boxIds.every(Boolean)).toBe(true);
+    expect(new Set(boxIds).size).toBe(6);
+
     expect(screen.queryByDisplayValue("654321")).not.toBeInTheDocument();
   });
 

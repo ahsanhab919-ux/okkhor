@@ -288,11 +288,14 @@ function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
 
 /**
  * The Netflix-shaped sign-in card with the app's real credential authentication underneath: one
- * card, no tab strip — email and password on one screen, a "Get Help" disclosure holding the
- * recovery paths ("Forgot password?" and the app's real emailed-code flow), and a "New to Okkhor?
+ * card, no tab strip — email and password on one screen, a "Get Help" disclosure holding the single
+ * recovery path ("Forgot password?" → the emailed-code reset wizard), and a "New to Okkhor?
  * Sign up" footer. Register and the three-screen password-reset wizard (email → code → new password
  * → done) are their own linked sub-views. The wizard keeps account-enumeration-safe copy, never
  * echoes a reset-token preview, and never pre-fills the new password into the sign-in form.
+ *
+ * There is no passwordless sign-in: the emailed-code reset wizard is the only code path, so the
+ * disclosure does not offer a separate "Use a sign-in code" control that would only mirror it.
  */
 export function CredentialAuthPanel({
   initialPhoneNumber,
@@ -1340,13 +1343,6 @@ export function CredentialAuthPanel({
               type="button"
             >
               {labels.forgotPassword}
-            </button>
-            <button
-              className="text-sm text-on-surface-variant underline hover:text-on-surface"
-              onClick={() => setMode("reset")}
-              type="button"
-            >
-              {labels.useSignInCode}
             </button>
           </div>
         ) : null}
