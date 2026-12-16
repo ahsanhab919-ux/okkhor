@@ -30,7 +30,7 @@ response:
           "assetId": "string",
           "objectKey": "string",
           "uploadUrl": "string",
-          "expiresIn": 7953,
+          "expiresIn": 3675,
           "contentDisposition": "string"
         }
       }

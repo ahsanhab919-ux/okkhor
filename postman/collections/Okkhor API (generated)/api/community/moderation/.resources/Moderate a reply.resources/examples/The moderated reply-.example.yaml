@@ -18,7 +18,7 @@ request:
     type: json
     content: |-
       {
-        "action": "hide",
+        "action": "restore",
         "note": "string"
       }
 response:
@@ -35,10 +35,10 @@ response:
           "threadId": "string",
           "authorId": "string",
           "body": "string",
-          "createdAt": "1954-10-16T03:30:49.469Z",
-          "moderationState": "hidden",
+          "createdAt": "1983-02-13T23:45:29.865Z",
+          "moderationState": "visible",
           "moderatedBy": "string",
-          "moderatedAt": "1969-11-20T10:38:11.298Z",
+          "moderatedAt": "1996-08-15T23:33:21.242Z",
           "moderationNote": "string"
         }
       }

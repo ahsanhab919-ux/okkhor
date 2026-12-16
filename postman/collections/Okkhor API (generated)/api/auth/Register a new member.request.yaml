@@ -1,8 +1,5 @@
 $kind: http-request
-description: >-
-  Creates a self-service learner account and sets limited session cookies.
-  Request a verification code at `/api/auth/verify-email` and confirm it at
-  `/api/auth/verify-email/confirm` to unlock the full session.
+description: Creates a self-service account. Roles are assigned server-side (always `learner`); the body cannot choose them. The body is validated against the registration schema and a known-breached password is rejected. The email stays unverified until the member requests a code at `/api/auth/verify-email` and confirms it at `/api/auth/verify-email/confirm`. On success the response sets the limited session's `okkhor_access` and `okkhor_refresh` cookies and, when the caller presented no known `okkhor_device` cookie, mints and sets a new one. Public.
 url: "{{baseUrl}}/api/auth/register"
 method: POST
 headers:
@@ -12,7 +9,7 @@ body:
   type: json
   content: |-
     {
-      "email": "CfQUXf@IxqqYJssxhTOKfB.rcc",
+      "email": "yFVGyTBtFU1@JBGZLtSgjDhyTXISDmdskXQ.zxjq",
       "displayName": "string",
       "password": "stringstring",
       "phoneNumber": "string",

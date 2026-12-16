@@ -398,6 +398,26 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/community/categories:
+    get:
+      tags: [Community]
+      summary: List the community category index
+      description: >-
+        The members-only category index: the distinct categories in circulation, for the topic-browse
+        filter. Requires an authenticated member, and the read is authorized and never cached
+        (`Cache-Control: no-store`).
+      operationId: getCommunityCategories
+      responses:
+        '200':
+          description: The distinct community categories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityCategoriesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/communications:
     post:
       tags: [Communications]
@@ -475,6 +495,30 @@ paths:
                 $ref: '#/components/schemas/NotificationsResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications/{id}:
+    delete:
+      tags: [Notifications]
+      summary: Dismiss a notification
+      description: >-
+        Dismisses one of the caller's notifications — a member-scoped hard delete. An unknown id, or
+        one belonging to another member, is the same 404, so the endpoint can neither delete nor probe
+        another member's row. Requires an authenticated member.
+      operationId: deleteNotification
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether a notification row was removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDismissedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/notifications/{id}/read:
@@ -612,6 +656,27 @@ paths:
                 $ref: '#/components/schemas/InstitutionalInquiryResponse'
         '400':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/viewer:
+    get:
+      tags: [Platform]
+      summary: Read the viewer cluster
+      description: >-
+        The per-visitor viewer cluster the consumer chrome's island fetches on every page: the
+        signed-in viewer, the unread notification count, and whether the membership is active.
+        Deliberately NOT cached. A session-less caller gets `viewer: null` with the default
+        `unread`/`membershipActive`, rather than a 401, so the island's anonymous state is a normal
+        response and not an error.
+      operationId: getViewer
+      security: []
+      responses:
+        '200':
+          description: The viewer cluster; `viewer` is null for a session-less caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewerResponse'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/csp-report:
@@ -1210,3 +1275,54 @@ components:
         csp-report:
           type: object
           additionalProperties: true
+    CommunityCategoriesResponse:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          description: The distinct categories in circulation, for the topic-browse filter.
+          items:
+            type: string
+    NotificationDismissedResponse:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          type: boolean
+          description: Whether a notification row was removed; false when none matched.
+    ViewerRole:
+      type: string
+      enum: [learner, scholar]
+      description: The member role carried on the viewer. A staff principal carries none.
+    Viewer:
+      type: object
+      required: [id, name, initials, roles]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: The account display name.
+        initials:
+          type: string
+          description: Up to two initials derived from the display name, for the avatar.
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViewerRole'
+    ViewerResponse:
+      type: object
+      required: [viewer, unread, membershipActive]
+      properties:
+        viewer:
+          description: The signed-in viewer; null for a session-less caller.
+          oneOf:
+            - $ref: '#/components/schemas/Viewer'
+            - type: "null"
+        unread:
+          type: integer
+          description: The viewer's unread notification count; 0 for a session-less caller.
+        membershipActive:
+          type: boolean
+          description: Whether the viewer's membership is active; false for a session-less caller.

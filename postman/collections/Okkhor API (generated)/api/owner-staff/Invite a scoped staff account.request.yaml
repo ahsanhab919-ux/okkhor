@@ -1,0 +1,19 @@
+$kind: http-request
+description: Owner only. Creates a staff account with a temporary password, gated by a fresh second factor (`freshTotp`). The invitee must replace the temporary password on first sign-in.
+url: "{{baseUrl}}/api/owner/staff"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "u9y@caIwOtqeKCEJUPNpHDwEI.wb",
+      "displayName": "string",
+      "temporaryPassword": "string",
+      "freshTotp": "string"
+    }
+settings: {}
+examples: ./.resources/Invite a scoped staff account.resources/examples
+order: 2000

@@ -24,7 +24,7 @@ response:
         "application": {
           "id": "string",
           "applicantId": "string",
-          "status": "rejected",
+          "status": "approved",
           "displayName": "string",
           "degrees": [
             {
@@ -51,12 +51,12 @@ response:
             "string",
             "string"
           ],
-          "createdAt": "1948-05-14T19:22:48.041Z",
-          "updatedAt": "1994-11-24T21:08:14.540Z",
+          "createdAt": "1960-12-21T21:01:12.127Z",
+          "updatedAt": "2017-06-30T06:00:10.556Z",
           "reviewNote": "string",
           "reviewedBy": "string",
-          "submittedAt": "2003-12-06T09:46:04.581Z",
-          "reviewedAt": "1970-06-02T10:29:24.960Z"
+          "submittedAt": "1952-09-07T23:21:21.362Z",
+          "reviewedAt": "1990-08-01T05:38:32.564Z"
         }
       }
 order: 1000

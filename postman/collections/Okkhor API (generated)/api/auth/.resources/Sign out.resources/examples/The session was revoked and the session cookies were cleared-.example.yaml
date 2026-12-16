@@ -21,6 +21,6 @@ response:
     type: json
     content: |-
       {
-        "success": false
+        "success": true
       }
 order: 1000

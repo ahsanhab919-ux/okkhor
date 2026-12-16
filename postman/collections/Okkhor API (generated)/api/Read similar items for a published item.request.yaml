@@ -1,0 +1,18 @@
+$kind: http-request
+description: "Public similar-items read: the tag-affinity rail for one published item. No auth — the ranker reads only the published surface, so every caller gets the same body. An unknown or unpublished id returns `{ items: [] }` with a 200, so the CDN caches the negative result too. Served with a public `s-maxage` directive."
+url: "{{baseUrl}}/api/recommendations?itemId=string&limit=198"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: itemId
+    value: string
+    disabled: false
+    description: (Required) The source published item id.
+  - key: limit
+    value: "198"
+    disabled: false
+    description: Maximum number of items to return.
+settings: {}
+examples: ./.resources/Read similar items for a published item.resources/examples
+order: 13000

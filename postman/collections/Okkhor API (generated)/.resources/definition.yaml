@@ -4,7 +4,7 @@ variables:
   baseUrl: http://localhost:3000
   apiKey: ""
 auth:
-  - id: 2d92119b-6ce1-4f45-a136-275537648d83
+  - id: c92c44f7-c284-44bd-aada-0e944ca3a005
     type: apikey
     name: Session cookie (okkhor_access)
     credentials:

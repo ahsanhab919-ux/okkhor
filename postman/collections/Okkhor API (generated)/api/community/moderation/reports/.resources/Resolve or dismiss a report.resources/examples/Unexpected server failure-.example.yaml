@@ -18,7 +18,7 @@ request:
     type: json
     content: |-
       {
-        "action": "resolve",
+        "action": "dismiss",
         "note": "string"
       }
 response:

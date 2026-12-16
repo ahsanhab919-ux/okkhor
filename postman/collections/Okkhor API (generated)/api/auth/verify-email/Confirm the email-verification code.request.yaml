@@ -9,7 +9,7 @@ body:
   type: json
   content: |-
     {
-      "code": "476186"
+      "code": "278055"
     }
 settings: {}
 examples: ./.resources/Confirm the email-verification code.resources/examples

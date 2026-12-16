@@ -1,0 +1,59 @@
+$kind: http-example
+name: The staff directory.
+request:
+  url: "{{baseUrl}}/api/owner/staff"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "staff": [
+          {
+            "id": "string",
+            "email": "aOPE33x6qy2pL6U@IXekuwLEofqoqRhDQ.fk",
+            "displayName": "string",
+            "staffTier": "admin",
+            "scopes": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ],
+            "active": false,
+            "mustChangePassword": true
+          },
+          {
+            "id": "string",
+            "email": "jn90GV@r.ad",
+            "displayName": "string",
+            "staffTier": "owner",
+            "scopes": [
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            ],
+            "active": true,
+            "mustChangePassword": true
+          }
+        ]
+      }
+order: 1000

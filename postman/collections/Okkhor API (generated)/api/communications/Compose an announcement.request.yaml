@@ -11,7 +11,7 @@ body:
     {
       "title": "string",
       "body": "string",
-      "segment": "all",
+      "segment": "scholars",
       "channel": "in_app"
     }
 settings: {}

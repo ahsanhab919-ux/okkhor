@@ -1,7 +1,7 @@
 $kind: http-example
 name: The sessions.
 request:
-  url: "{{baseUrl}}/api/sessions?limit=5899"
+  url: "{{baseUrl}}/api/sessions?limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
   body:
     type: text
     content: ""
@@ -34,7 +34,7 @@ response:
             "durationMinutes": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "goingCount": 3023,
+            "goingCount": 4828,
             "hostId": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
@@ -73,7 +73,7 @@ response:
             "durationMinutes": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "goingCount": 114,
+            "goingCount": 112,
             "hostId": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },

@@ -14,7 +14,7 @@ request:
     content: |-
       {
         "title": "string",
-        "level": "hsc",
+        "level": "class-10",
         "subject": "string",
         "summary": "string"
       }

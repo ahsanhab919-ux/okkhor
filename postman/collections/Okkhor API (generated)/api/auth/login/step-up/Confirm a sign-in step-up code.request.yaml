@@ -9,7 +9,7 @@ body:
   type: json
   content: |-
     {
-      "code": "923321"
+      "code": "980581"
     }
 settings: {}
 examples: ./.resources/Confirm a sign-in step-up code.resources/examples

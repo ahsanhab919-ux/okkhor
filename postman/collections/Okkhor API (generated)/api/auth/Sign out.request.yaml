@@ -1,8 +1,5 @@
 $kind: http-request
-description: >-
-  Revokes the refresh-token family and clears the session cookies on success.
-  An absent or invalid refresh token also returns success. If revocation fails,
-  the response keeps the cookies so the caller can retry.
+description: "Revokes the refresh-token family behind the `okkhor_refresh` cookie and clears the `okkhor_access` and `okkhor_refresh` cookies. Idempotent: it still returns success when the refresh token is absent or already invalid. If revocation fails, the response keeps the session cookies so the caller can retry."
 url: "{{baseUrl}}/api/auth/logout"
 method: POST
 headers:

@@ -1,7 +1,7 @@
 $kind: http-example
 name: Unexpected server failure.
 request:
-  url: "{{baseUrl}}/api/community/moderation/reports?limit=5899&status=resolved"
+  url: "{{baseUrl}}/api/community/moderation/reports?limit=198&status=resolved"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
     status: resolved
   body:
     type: text

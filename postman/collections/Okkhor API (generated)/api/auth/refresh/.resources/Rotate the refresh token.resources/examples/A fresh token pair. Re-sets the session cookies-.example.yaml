@@ -1,0 +1,47 @@
+$kind: http-example
+name: A fresh token pair. Re-sets the session cookies.
+request:
+  url: "{{baseUrl}}/api/auth/refresh"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "string",
+          "email": "A6t4EuQjhLPE5p@CavaNGFzzlYMN.mc",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "learner",
+            "scholar"
+          ],
+          "createdAt": "1954-08-29T10:44:25.770Z",
+          "updatedAt": "2024-11-29T18:51:31.690Z",
+          "passwordUpdatedAt": "1960-11-22T21:01:11.982Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "1955-12-08T20:55:22.478Z",
+          "emailVerifiedAt": "1976-08-16T07:13:51.248Z",
+          "phoneVerifiedAt": "1994-03-13T18:33:52.398Z"
+        },
+        "tokenMeta": {
+          "accessExpiresAt": "2025-10-06T04:10:59.004Z",
+          "refreshExpiresAt": "1965-04-10T02:33:41.825Z"
+        }
+      }
+order: 1000

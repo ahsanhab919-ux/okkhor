@@ -1,0 +1,9 @@
+$kind: http-request
+description: Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token points at must carry `audience === "staff"`, so a member session presented here is refused; this route mints only the owner cookie class. On success the owner session cookies are re-set; on any failure the owner session cookies are cleared.
+url: "{{baseUrl}}/api/auth/owner/refresh"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Rotate the owner refresh token.resources/examples
+order: 3000

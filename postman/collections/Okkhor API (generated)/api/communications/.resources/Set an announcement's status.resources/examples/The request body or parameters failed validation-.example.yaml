@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "id": "string",
+        "id": "st",
         "status": "published"
       }
 response:

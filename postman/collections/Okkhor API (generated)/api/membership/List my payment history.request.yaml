@@ -1,0 +1,26 @@
+$kind: http-request
+description: Member-scoped. The next page of the caller's own settled payment history behind "Load more", fully resolved into display rows (`ADR-002`). The keyset `nextCursor` resumes strictly after the last row so paging never skips or repeats a payment.
+url: "{{baseUrl}}/api/membership/payments?limit=13&locale=string&beforeCreatedAt=string&beforeId=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: limit
+    value: "13"
+    disabled: false
+    description: Page size, clamped to at most 50.
+  - key: locale
+    value: string
+    disabled: false
+    description: Locale for the resolved labels.
+  - key: beforeCreatedAt
+    value: string
+    disabled: false
+    description: Keyset cursor component — the `createdAt` of the last row seen.
+  - key: beforeId
+    value: string
+    disabled: false
+    description: Keyset cursor component — the `id` of the last row seen.
+settings: {}
+examples: ./.resources/List my payment history.resources/examples
+order: 3000

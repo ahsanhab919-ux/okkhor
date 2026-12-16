@@ -1,0 +1,9 @@
+$kind: http-request
+description: "The members-only category index: the distinct categories in circulation, for the topic-browse filter. Requires an authenticated member, and the read is authorized and never cached (`Cache-Control: no-store`)."
+url: "{{baseUrl}}/api/community/categories"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the community category index.resources/examples
+order: 4000

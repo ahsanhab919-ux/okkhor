@@ -17,7 +17,7 @@ request:
           {
             "filename": "string",
             "contentType": "string",
-            "sizeBytes": 8522
+            "sizeBytes": 6758
           }
         ],
         "label": "string"

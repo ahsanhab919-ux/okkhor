@@ -1,7 +1,7 @@
 $kind: http-example
 name: The request body or parameters failed validation.
 request:
-  url: "{{baseUrl}}/api/admin/users/:id/roles?role=learner"
+  url: "{{baseUrl}}/api/admin/users/:id/roles?role=admin"
   method: DELETE
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    role: learner
+    role: admin
   pathVariables:
     - key: id
       value: string

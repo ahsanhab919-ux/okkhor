@@ -1,12 +1,12 @@
 $kind: http-request
 description: Administrators only. Every item regardless of status, newest-edited first, optionally narrowed to a single lifecycle `status`.
-url: "{{baseUrl}}/api/content/reviews?status=published"
+url: "{{baseUrl}}/api/content/reviews?status=changes_requested"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   - key: status
-    value: published
+    value: changes_requested
     disabled: false
     description: Narrow the queue to one lifecycle status.
 settings: {}

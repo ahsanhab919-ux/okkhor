@@ -1,0 +1,21 @@
+$kind: http-request
+description: Owner only. Deactivates a staff account and revokes its sessions, gated by a fresh second factor (`freshTotp`). The account row survives — a staff account is never deletable.
+url: "{{baseUrl}}/api/owner/staff/:id/deactivate"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "freshTotp": "string"
+    }
+settings: {}
+examples: ./.resources/Deactivate a staff account.resources/examples
+order: 1000

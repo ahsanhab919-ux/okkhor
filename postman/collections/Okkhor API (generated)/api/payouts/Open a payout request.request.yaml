@@ -1,0 +1,18 @@
+$kind: http-request
+description: Opens a new withdrawal request for the caller. A scholar requests their own payout; it starts as `requested` and an administrator decides it later.
+url: "{{baseUrl}}/api/payouts"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 4257,
+      "method": "nagad",
+      "accountReference": "string"
+    }
+settings: {}
+examples: ./.resources/Open a payout request.resources/examples
+order: 2000

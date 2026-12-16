@@ -30,9 +30,9 @@ response:
           "id": "string",
           "researchItemId": "string",
           "title": "string",
-          "narrationLanguage": "en",
+          "narrationLanguage": "bn",
           "accessLevel": "free",
-          "status": "published",
+          "status": "draft",
           "tags": [
             "string",
             "string"
@@ -61,20 +61,20 @@ response:
               }
             }
           ],
-          "createdAt": "2017-09-07T07:39:59.378Z",
-          "updatedAt": "1957-05-09T14:49:34.294Z",
+          "createdAt": "1983-07-04T16:07:15.444Z",
+          "updatedAt": "2016-04-23T07:17:25.888Z",
           "description": "string",
           "videoProvider": "string",
           "videoReference": "string",
-          "durationSeconds": 9208,
+          "durationSeconds": 8425,
           "discipline": "string",
           "notesEn": "string",
           "notesBn": "string",
           "editorialBrief": "string",
           "coverAssetId": "string",
           "approvedBy": "string",
-          "publishedAt": "1966-02-07T00:07:20.875Z",
-          "reviewedAt": "1970-03-27T16:37:02.536Z",
+          "publishedAt": "1983-12-04T04:02:04.589Z",
+          "reviewedAt": "1950-10-20T04:37:11.936Z",
           "reviewNote": "string"
         },
         "locked": true

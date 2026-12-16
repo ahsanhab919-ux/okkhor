@@ -1,7 +1,7 @@
 $kind: http-example
 name: The applications.
 request:
-  url: "{{baseUrl}}/api/verification/applications?status=rejected"
+  url: "{{baseUrl}}/api/verification/applications?status=submitted"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    status: rejected
+    status: submitted
   body:
     type: text
     content: ""
@@ -27,7 +27,7 @@ response:
           {
             "id": "string",
             "applicantId": "string",
-            "status": "draft",
+            "status": "rejected",
             "displayName": "string",
             "degrees": [
               {
@@ -54,17 +54,17 @@ response:
               "string",
               "string"
             ],
-            "createdAt": "1974-11-29T03:06:50.362Z",
-            "updatedAt": "1999-12-17T21:32:18.953Z",
+            "createdAt": "1999-01-03T00:45:36.355Z",
+            "updatedAt": "1993-05-08T08:49:18.015Z",
             "reviewNote": "string",
             "reviewedBy": "string",
-            "submittedAt": "2002-04-09T02:19:04.977Z",
-            "reviewedAt": "2012-12-29T12:14:31.216Z"
+            "submittedAt": "1959-03-31T08:56:57.093Z",
+            "reviewedAt": "1967-10-26T17:56:50.734Z"
           },
           {
             "id": "string",
             "applicantId": "string",
-            "status": "submitted",
+            "status": "rejected",
             "displayName": "string",
             "degrees": [
               {
@@ -91,12 +91,12 @@ response:
               "string",
               "string"
             ],
-            "createdAt": "2018-05-25T17:31:13.769Z",
-            "updatedAt": "2001-12-22T06:12:39.124Z",
+            "createdAt": "1961-08-27T19:36:25.866Z",
+            "updatedAt": "1961-11-07T18:08:33.463Z",
             "reviewNote": "string",
             "reviewedBy": "string",
-            "submittedAt": "2002-01-22T03:52:39.615Z",
-            "reviewedAt": "1982-02-03T14:50:01.779Z"
+            "submittedAt": "2002-12-07T21:15:53.572Z",
+            "reviewedAt": "1952-06-27T22:36:10.775Z"
           }
         ]
       }

@@ -12,9 +12,11 @@ request:
     content: |-
       {
         "csp-report": {
-          "key_0": false
+          "key_0": "string",
+          "key_1": 5882.719291839749,
+          "key_2": false
         },
-        "key_0": 6888.182517141104,
+        "key_0": 2720,
         "key_1": "string"
       }
 response:

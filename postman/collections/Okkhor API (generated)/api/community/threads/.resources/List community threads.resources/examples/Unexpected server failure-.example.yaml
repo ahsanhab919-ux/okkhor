@@ -1,7 +1,7 @@
 $kind: http-example
 name: Unexpected server failure.
 request:
-  url: "{{baseUrl}}/api/community/threads?limit=5899&cursor=string&sort=newest"
+  url: "{{baseUrl}}/api/community/threads?limit=198&cursor=string&sort=trending"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,9 +10,9 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
     cursor: string
-    sort: newest
+    sort: trending
   body:
     type: text
     content: ""

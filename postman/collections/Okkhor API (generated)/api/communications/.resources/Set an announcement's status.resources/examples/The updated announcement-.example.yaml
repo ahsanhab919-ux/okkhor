@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "id": "string",
+        "id": "st",
         "status": "published"
       }
 response:
@@ -29,12 +29,12 @@ response:
           "id": "string",
           "title": "string",
           "body": "string",
-          "segment": "all",
-          "channel": "in_app",
-          "status": "draft",
+          "segment": "scholars",
+          "channel": "email",
+          "status": "published",
           "createdBy": "string",
-          "createdAt": "1995-12-26T20:57:52.496Z",
-          "updatedAt": "1958-02-08T18:57:33.295Z"
+          "createdAt": "2007-01-09T12:53:23.322Z",
+          "updatedAt": "2019-07-21T07:17:26.628Z"
         }
       }
 order: 1000

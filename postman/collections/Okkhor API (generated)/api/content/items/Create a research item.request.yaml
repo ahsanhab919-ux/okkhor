@@ -26,10 +26,10 @@ body:
         "string"
       ],
       "paperVenue": "string",
-      "paperYear": 1309,
+      "paperYear": 6064,
       "paperPdfAssetId": "string",
       "paperPdfRedistributionAllowed": false,
-      "status": "submitted"
+      "status": "draft"
     }
 settings: {}
 examples: ./.resources/Create a research item.resources/examples

@@ -1,0 +1,9 @@
+$kind: http-request
+description: "Administrator only. Returns the process-local metrics registry — the counters and gauges that make background work legible (outbox publish outcomes, scheduler job runs, leadership changes). The registry is not a metrics framework: counters only increase, a gauge is the last set value, and the numbers reset on process restart."
+url: "{{baseUrl}}/api/metrics"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read in-process counters and gauges.resources/examples
+order: 31000

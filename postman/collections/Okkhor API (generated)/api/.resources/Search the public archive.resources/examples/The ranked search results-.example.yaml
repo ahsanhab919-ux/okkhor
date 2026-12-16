@@ -1,7 +1,7 @@
 $kind: http-example
 name: The ranked search results.
 request:
-  url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=newest&limit=5899"
+  url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=relevance&limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -13,8 +13,8 @@ request:
     q: string
     tag: string
     author: string
-    sort: newest
-    limit: "5899"
+    sort: relevance
+    limit: "198"
   body:
     type: text
     content: ""
@@ -37,13 +37,13 @@ response:
               "string",
               "string"
             ],
-            "createdAt": "2003-03-16T06:20:11.106Z",
+            "createdAt": "2024-03-28T17:24:16.935Z",
             "href": "string",
-            "score": 1891.6414165869355,
+            "score": 7749.435980804265,
             "authorId": "string"
           },
           {
-            "kind": "thread",
+            "kind": "research",
             "id": "string",
             "title": "string",
             "excerpt": "string",
@@ -51,12 +51,12 @@ response:
               "string",
               "string"
             ],
-            "createdAt": "1962-11-01T23:29:10.264Z",
+            "createdAt": "1996-03-24T14:32:09.760Z",
             "href": "string",
-            "score": 1030.9385834261775,
+            "score": 439.90661622956395,
             "authorId": "string"
           }
         ],
-        "total": 1000
+        "total": 8600
       }
 order: 1000

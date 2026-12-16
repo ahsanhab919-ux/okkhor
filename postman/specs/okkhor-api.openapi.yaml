@@ -70,6 +70,8 @@ tags:
     description: The caller's account preferences.
   - name: Platform
     description: Cross-cutting platform endpoints.
+  - name: Payouts
+    description: Scholar withdrawal requests and the administrator payout queue.
 paths:
   /api/health:
     get:
@@ -861,6 +863,147 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/auth/owner/login:
+    post:
+      tags:
+        - Auth
+      summary: Begin an owner sign-in
+      description: >-
+        The owner portal's first factor. The owner's authenticator is always required, so this route never returns
+        `authenticated`: a 200 is either `totp_required` (a bare `{ status }`) or `totp_enroll_required` (carrying the
+        fresh `secret` and `otpauth://` URI on a first sign-in). Both set the signed `okkhor_owner_totp` handle cookie
+        that binds the second step, never the body. A cross-portal attempt answers the same 401 as a wrong password.
+        Public.
+      operationId: postAuthOwnerLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: The owner second-factor challenge, either a code prompt or a first-time enrolment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerSecondFactorResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp:
+    post:
+      tags:
+        - Auth
+      summary: Confirm an owner authenticator code
+      description: >-
+        Confirms or recovers the owner's authenticator step. The account is bound by the signed `okkhor_owner_totp`
+        handle cookie, never the body; a code cannot be replayed within its window. On success the owner session and
+        device cookies are set and the handle is cleared; on the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: >-
+            The code was accepted and an owner session was minted. Sets the owner session (and device) cookies and
+            clears `okkhor_owner_totp`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp/enroll:
+    post:
+      tags:
+        - Auth
+      summary: Confirm a first-time owner authenticator enrolment
+      description: >-
+        Confirms a first-time owner enrolment: the pending secret is proven, the credential is marked confirmed, and a
+        single-use batch of recovery codes is returned in the body exactly once (only their hashes are stored). The
+        account is bound by the signed `okkhor_owner_totp` handle cookie; on the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotpEnroll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: Enrolment confirmed. Returns the one-time recovery codes and sets the owner session (and device) cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAdminTotpEnrollResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Rotate the owner refresh token
+      description: >-
+        Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token points at must
+        carry `audience === "staff"`, so a member session presented here is refused; this route mints only the owner
+        cookie class. On success the owner session cookies are re-set; on any failure the owner session cookies are
+        cleared.
+      operationId: postAuthOwnerRefresh
+      responses:
+        '200':
+          description: A fresh owner token pair. Re-sets the owner session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthRefreshResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/logout:
+    post:
+      tags:
+        - Auth
+      summary: Sign the owner out
+      description: >-
+        Revokes the refresh-token family behind the `okkhor_owner_refresh` cookie and clears only the owner cookie
+        class. Idempotent: it still returns success when the refresh token is absent or already invalid. The owner
+        cookies are cleared even when revocation fails, so a failed revoke never leaves the owner signed in.
+      operationId: postAuthOwnerLogout
+      responses:
+        '200':
+          description: The owner session was revoked and the owner cookies were cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLogoutResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/content/items:
     get:
       tags:
@@ -1199,34 +1342,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/episodes/publishers:
-    post:
-      tags:
-        - Episodes
-      summary: Grant publishing permission
-      description: Administrators only. Grants explicit publishing permission to the named user, recording who granted it.
-      operationId: postEpisodesPublishers
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GrantPublishingPermissionRequest'
-      responses:
-        '200':
-          description: The grant was recorded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GrantPublishingPermissionResponse'
-        '400':
-          $ref: '#/components/responses/ValidationFailed'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/ServerError'
   /api/episodes/reviews:
     get:
       tags:
@@ -1473,6 +1588,25 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
   /api/library/items:
+    get:
+      tags:
+        - Library
+      summary: List the member's saved item ids
+      description: >-
+        The caller's saved research-item ids, for the watch screen's island to seed itself with. Authorized and never
+        cached; a session-less caller gets a 401, which the island reads as "not signed in" rather than as an error.
+      operationId: getLibraryItemIds
+      responses:
+        '200':
+          description: The caller's saved item ids.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedItemIdsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags:
         - Library
@@ -1509,6 +1643,27 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
   /api/library/items/{id}:
+    get:
+      tags:
+        - Library
+      summary: Read whether an item is saved
+      description: >-
+        Whether the caller has saved one research item — the state the detail page's save island seeds itself with.
+        Authorized and never cached.
+      operationId: getLibraryItemSaved
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether the item is saved by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySavedStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     delete:
       tags:
         - Library
@@ -1942,6 +2097,473 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Watch
+      summary: Remove watch history
+      description: >-
+        Removes the caller's watch history: `?itemId=<id>` removes that one title's history, while the complete absence
+        of `itemId` clears everything. A present-but-blank `itemId=` is a 400, never a silent clear-all. Session-gated,
+        not subscription-gated — a lapsed member can still clear their own data. The removal is a hard delete, and the
+        response reports how many rows were removed.
+      operationId: deleteWatchProgress
+      parameters:
+        - name: itemId
+          in: query
+          required: false
+          description: The published item whose history is removed; omit to clear all history.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: How many watch-progress rows were removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProgressRemovedResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/notes:
+    patch:
+      tags:
+        - Content
+      summary: Correct the notes on a published item
+      description: >-
+        The narrow post-publish correction: a `content-review` holder fixes the editorial notes and the paper link on a
+        `published` item without reopening full review. The item stays published — only the corrected fields and the
+        update trail change. Correcting an item that is not published is a 409 and a non-reviewer a 403.
+      operationId: patchContentItemNotes
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectContentNotesRequest'
+      responses:
+        '200':
+          description: The corrected item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/restore:
+    post:
+      tags:
+        - Content
+      summary: Restore a trashed item
+      description: >-
+        Undoes a creator trash inside the ~30-day window. A staff takedown is not restorable, so the terminal `removed`
+        state stays terminal.
+      operationId: postContentItemRestore
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The restored item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/takedown:
+    post:
+      tags:
+        - Content
+      summary: Take a content item down
+      description: >-
+        The administrator takedown: an immediate, permanent removal of any item for copyright, abuse, or another policy
+        violation. A stated reason is required and recorded in the immutable audit ledger.
+      operationId: postContentItemTakedown
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakedownRequest'
+      responses:
+        '200':
+          description: The removed item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/trash:
+    post:
+      tags:
+        - Content
+      summary: Trash my item
+      description: >-
+        The creator's trash: a scholar moves their own item out of circulation, published or not. Another scholar's item
+        is a 404, so the route is not an existence oracle.
+      operationId: postContentItemTrash
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The trashed item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/unpublish:
+    post:
+      tags:
+        - Content
+      summary: Unpublish a content item
+      description: >-
+        The administrator unpublish: a published item returns to `draft` and leaves the public catalogue immediately.
+        The transition is recorded in the immutable audit ledger.
+      operationId: postContentItemUnpublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The unpublished item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/publish:
+    post:
+      tags:
+        - Episodes
+      summary: Publish an episode
+      description: >-
+        The owner's direct publish. An episode owner (or an administrator) publishes once every required field is
+        present; an owner whose account holds for review is refused here and must clear the administrator review queue
+        instead.
+      operationId: postEpisodePublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The published episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/restore:
+    post:
+      tags:
+        - Episodes
+      summary: Restore a trashed episode
+      description: >-
+        Undoes a creator trash inside the ~30-day window. A staff takedown is not restorable, so the terminal `removed`
+        state stays terminal.
+      operationId: postEpisodeRestore
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The restored episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/takedown:
+    post:
+      tags:
+        - Episodes
+      summary: Take an episode down
+      description: >-
+        The administrator takedown: an immediate, permanent removal for copyright, abuse, or another policy violation. A
+        stated reason is required and recorded in the immutable audit ledger.
+      operationId: postEpisodeTakedown
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakedownRequest'
+      responses:
+        '200':
+          description: The removed episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/trash:
+    post:
+      tags:
+        - Episodes
+      summary: Trash my episode
+      description: >-
+        The creator's trash: a scholar moves their own episode out of circulation, published or not. Another scholar's
+        episode is a 404, so the route is not an existence oracle.
+      operationId: postEpisodeTrash
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The trashed episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/unpublish:
+    post:
+      tags:
+        - Episodes
+      summary: Unpublish an episode
+      description: >-
+        Retract a published episode. The owner (or an administrator) may unpublish; the episode returns to `draft` so it
+        can be corrected and published again.
+      operationId: postEpisodeUnpublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The unpublished episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/preferences/{authorId}:
+    get:
+      tags:
+        - Episodes
+      summary: Read an author's publishing preference
+      description: >-
+        Reads an author's "hold for review" preference. An author reads their own; an administrator reads any. Absence
+        of a row means the default — self-publish (`holdForReview: false`).
+      operationId: getEpisodePreferences
+      parameters:
+        - name: authorId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The author whose preference is read.
+      responses:
+        '200':
+          description: The author's publishing preference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishingPreferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+        - Episodes
+      summary: Set an author's publishing preference
+      description: >-
+        Administrators only. Sets an author's "hold for review" preference — the control that routes a specific
+        scholar's submissions through manual review before publication.
+      operationId: putEpisodePreferences
+      parameters:
+        - name: authorId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The author whose preference is set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPublishingPreferenceRequest'
+      responses:
+        '200':
+          description: The stored publishing preference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishingPreferenceResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/stream/{episodeId}/token:
+    post:
+      tags:
+        - Media
+      summary: Mint a Stream playback token
+      description: >-
+        Mints a short-lived Cloudflare Stream playback token for a gated episode. The token is scoped to the episode's
+        Stream uid and returned on its own — the Stream API token and signing key never leave the server. A non-Stream
+        episode is a 404; a member without access is a 403; a token-mint failure is a controlled 503 with a retry hint.
+      operationId: postMediaStreamToken
+      parameters:
+        - name: episodeId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The episode whose Stream token is minted.
+      responses:
+        '200':
+          description: The scoped playback token and the Stream customer code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaStreamTokenResponse'
+        '403':
+          description: Playback was refused — an active membership (or an admitted playback stream) is required.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: Video delivery is temporarily unavailable. Carries a `retry-after` hint.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/recommendations:
+    get:
+      tags:
+        - Content
+      summary: Read similar items for a published item
+      description: >-
+        Public similar-items read: the tag-affinity rail for one published item. No auth — the ranker reads only the
+        published surface, so every caller gets the same body. An unknown or unpublished id returns `{ items: [] }` with
+        a 200, so the CDN caches the negative result too. Served with a public `s-maxage` directive.
+      operationId: getRecommendations
+      security: []
+      parameters:
+        - name: itemId
+          in: query
+          required: true
+          description: The source published item id.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The similar-items rail, empty when the source is unknown or unpublished.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/community/threads:
     get:
       tags:
@@ -2339,6 +2961,26 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/community/categories:
+    get:
+      tags:
+        - Community
+      summary: List the community category index
+      description: >-
+        The members-only category index: the distinct categories in circulation, for the topic-browse filter. Requires
+        an authenticated member, and the read is authorized and never cached (`Cache-Control: no-store`).
+      operationId: getCommunityCategories
+      responses:
+        '200':
+          description: The distinct community categories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityCategoriesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/communications:
     post:
       tags:
@@ -2418,6 +3060,31 @@ paths:
                 $ref: '#/components/schemas/NotificationsResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications/{id}:
+    delete:
+      tags:
+        - Notifications
+      summary: Dismiss a notification
+      description: >-
+        Dismisses one of the caller's notifications — a member-scoped hard delete. An unknown id, or one belonging to
+        another member, is the same 404, so the endpoint can neither delete nor probe another member's row. Requires an
+        authenticated member.
+      operationId: deleteNotification
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether a notification row was removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDismissedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/notifications/{id}/read:
@@ -2558,6 +3225,27 @@ paths:
                 $ref: '#/components/schemas/InstitutionalInquiryResponse'
         '400':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/viewer:
+    get:
+      tags:
+        - Platform
+      summary: Read the viewer cluster
+      description: >-
+        The per-visitor viewer cluster the consumer chrome's island fetches on every page: the signed-in viewer, the
+        unread notification count, and whether the membership is active. Deliberately NOT cached. A session-less caller
+        gets `viewer: null` with the default `unread`/`membershipActive`, rather than a 401, so the island's anonymous
+        state is a normal response and not an error.
+      operationId: getViewer
+      security: []
+      responses:
+        '200':
+          description: The viewer cluster; `viewer` is null for a session-less caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewerResponse'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/csp-report:
@@ -3444,9 +4132,7 @@ paths:
         The browser-redirect callback used by redirect providers (bKash `callbackURL?paymentID=…&status=…`), invoked by
         the customer's browser rather than a session. The query string is only a hint: the adapter confirms the payment
         with the provider before anything is applied, then the customer is redirected (303) to the billing page with the
-        verified outcome. The redirect's host is the public origin the proxies forwarded (`X-Forwarded-Host` /
-        `X-Forwarded-Proto`), never the connection's own `Host`, which behind the reverse proxy is the internal
-        container address. A provider that does not use a browser redirect answers 405.
+        verified outcome. A provider that does not use a browser redirect answers 405.
       operationId: getPaymentsWebhookByProvider
       security: []
       parameters:
@@ -3463,7 +4149,7 @@ paths:
             or `cancelled`).
           headers:
             Location:
-              description: The billing page URL on the public origin (resolved from `X-Forwarded-Host`) carrying the verified outcome.
+              description: The billing page URL carrying the verified outcome.
               schema:
                 type: string
         '405':
@@ -3687,6 +4373,370 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/content-audit:
+    get:
+      tags:
+        - Admin
+      summary: Read the content audit ledger
+      description: >-
+        Administrator only. Returns the immutable publishing, unpublishing, and takedown ledger, newest first. An
+        unauthenticated caller gets 401 and a non-admin 403 (the service re-checks the role). An optional
+        `entityType`/`entityId` pair narrows the read to one episode or content item.
+      operationId: getAdminContentAudit
+      parameters:
+        - name: entityType
+          in: query
+          required: false
+          description: Narrow the ledger to one content kind. Pair it with `entityId`.
+          schema:
+            type: string
+            enum:
+              - episode
+              - content_item
+        - name: entityId
+          in: query
+          required: false
+          description: Narrow the ledger to a single entity. Pair it with `entityType`.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The content audit entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentAuditResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff:
+    get:
+      tags:
+        - Admin
+      summary: List the scoped staff directory
+      description: >-
+        Owner only. Returns every staff account with its granted scopes and its `active` and `mustChangePassword`
+        markers. Staff management itself is owner-only and never delegated.
+      operationId: getOwnerStaff
+      responses:
+        '200':
+          description: The staff directory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDirectoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Admin
+      summary: Invite a scoped staff account
+      description: >-
+        Owner only. Creates a staff account with a temporary password, gated by a fresh second factor (`freshTotp`). The
+        invitee must replace the temporary password on first sign-in.
+      operationId: postOwnerStaff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInviteInput'
+      responses:
+        '201':
+          description: The created staff account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffAccountResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff/{id}/deactivate:
+    post:
+      tags:
+        - Admin
+      summary: Deactivate a staff account
+      description: >-
+        Owner only. Deactivates a staff account and revokes its sessions, gated by a fresh second factor (`freshTotp`).
+        The account row survives — a staff account is never deletable.
+      operationId: postOwnerStaffDeactivate
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffFreshTotpInput'
+      responses:
+        '200':
+          description: The account was deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMutationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff/{id}/scopes:
+    post:
+      tags:
+        - Admin
+      summary: Grant a staff scope
+      description: >-
+        Owner only. Grants one curated scope to a staff account, gated by a fresh second factor (`freshTotp`). The
+        account's sessions are revoked so it re-mints with the new scope. A misspelled or missing scope is a 400 rather
+        than a silent no-op.
+      operationId: postOwnerStaffScopes
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffScopeMutationInput'
+      responses:
+        '200':
+          description: The account's scopes after the grant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Admin
+      summary: Revoke a staff scope
+      description: >-
+        Owner only. Revokes one curated scope from a staff account, gated by a fresh second factor (`freshTotp`). The
+        account's sessions are revoked so it re-mints without the scope.
+      operationId: deleteOwnerStaffScopes
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffScopeMutationInput'
+      responses:
+        '200':
+          description: The account's scopes after the revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payouts:
+    get:
+      tags:
+        - Payouts
+      summary: List payout requests
+      description: >-
+        Lists the payout requests visible to the caller, newest first and capped by `limit`: an administrator sees the
+        whole queue, a scholar sees only their own.
+      operationId: getPayouts
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The visible payout requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Payouts
+      summary: Open a payout request
+      description: >-
+        Opens a new withdrawal request for the caller. A scholar requests their own payout; it starts as `requested` and
+        an administrator decides it later.
+      operationId: postPayouts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPayoutInput'
+      responses:
+        '201':
+          description: The created payout request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payouts/{id}:
+    patch:
+      tags:
+        - Payouts
+      summary: Decide a payout request
+      description: >-
+        Administrator only. Applies a decision to an existing payout request: approve it, mark it paid, or reject it.
+        The request id travels in the path; the decision in the body.
+      operationId: patchPayoutsById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecidePayoutInput'
+      responses:
+        '200':
+          description: The decided payout request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/membership/cancel:
+    post:
+      tags:
+        - Membership
+      summary: Cancel my membership
+      description: >-
+        Member-scoped. Schedules a cancellation at the end of the current paid window: the member keeps the window they
+        paid for and the membership simply does not renew. No id is taken from the body — the actor is the signed-in
+        member.
+      operationId: postMembershipCancel
+      responses:
+        '200':
+          description: The membership state with a pending cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipCancelResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Membership
+      summary: Resume my membership
+      description: Member-scoped. Clears a pending cancellation ("Resume membership"). Idempotent when none is pending.
+      operationId: deleteMembershipCancel
+      responses:
+        '200':
+          description: The membership state with no pending cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipCancelResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/membership/payments:
+    get:
+      tags:
+        - Membership
+      summary: List my payment history
+      description: >-
+        Member-scoped. The next page of the caller's own settled payment history behind "Load more", fully resolved into
+        display rows (`ADR-002`). The keyset `nextCursor` resumes strictly after the last row so paging never skips or
+        repeats a payment.
+      operationId: getMembershipPayments
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Page size, clamped to at most 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - name: locale
+          in: query
+          required: false
+          description: Locale for the resolved labels.
+          schema:
+            type: string
+        - name: beforeCreatedAt
+          in: query
+          required: false
+          description: Keyset cursor component — the `createdAt` of the last row seen.
+          schema:
+            type: string
+        - name: beforeId
+          in: query
+          required: false
+          description: Keyset cursor component — the `id` of the last row seen.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of the caller's payment history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipPaymentsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -4477,6 +5527,18 @@ components:
             type: string
         tokenMeta:
           $ref: '#/components/schemas/AuthTokenMeta'
+    OwnerSecondFactorResponse:
+      description: >-
+        The owner second-factor challenge. The owner's authenticator is always required, so a sign-in never returns
+        `authenticated` here — only the code prompt or the first-time enrolment.
+      oneOf:
+        - $ref: '#/components/schemas/AuthLoginTotpRequired'
+        - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
+      discriminator:
+        propertyName: status
+        mapping:
+          totp_required: '#/components/schemas/AuthLoginTotpRequired'
+          totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'
     AccountSessionsResponse:
       description: Exactly one of `sessions` (default) or `history` (`?history=1`) is present.
       oneOf:
@@ -5011,20 +6073,6 @@ components:
           type: string
         updatedAt:
           type: string
-    GrantPublishingPermissionRequest:
-      type: object
-      required:
-        - userId
-      properties:
-        userId:
-          type: string
-    GrantPublishingPermissionResponse:
-      type: object
-      required:
-        - granted
-      properties:
-        granted:
-          type: boolean
     SearchHit:
       type: object
       required:
@@ -5133,6 +6181,24 @@ components:
         itemId:
           type: string
           description: The published research item to save.
+    SavedItemIdsResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          description: The caller's saved research-item ids.
+          items:
+            type: string
+    LibrarySavedStateResponse:
+      type: object
+      required:
+        - saved
+      properties:
+        saved:
+          type: boolean
+          description: Whether the caller has saved this item.
     MediaBatch:
       type: object
       required:
@@ -5459,6 +6525,14 @@ components:
       properties:
         progress:
           $ref: '#/components/schemas/WatchProgressRecord'
+    WatchProgressRemovedResponse:
+      type: object
+      required:
+        - removed
+      properties:
+        removed:
+          type: integer
+          description: How many watch-progress rows were removed.
     RecordWatchProgressRequest:
       type: object
       required:
@@ -5472,6 +6546,118 @@ components:
           minimum: 0
         completed:
           type: boolean
+    CorrectContentNotesRequest:
+      type: object
+      description: >-
+        The narrow post-publish correction (`§4.9`): the editorial notes and the paper link only. A correction cannot
+        touch the title, abstract, tags, or status.
+      properties:
+        notesEn:
+          type: string
+          description: The English editorial notes; replacing the stored value.
+        notesBn:
+          type: string
+          description: The Bangla editorial notes; replacing the stored value.
+        paperDoi:
+          type: string
+          description: The source-paper DOI.
+        sourceUrl:
+          type: string
+          description: The source link.
+        updatedAt:
+          type: string
+          description: The value the client last read; the optimistic-concurrency token.
+    TakedownRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The stated policy reason, recorded in the immutable audit ledger.
+    PublishingPreference:
+      type: object
+      required:
+        - authorId
+        - holdForReview
+      properties:
+        authorId:
+          type: string
+        holdForReview:
+          type: boolean
+          description: >-
+            When true, this author's submissions are held for manual review before publication. An author with no stored
+            row is reported as the default — `false`.
+        updatedBy:
+          type: string
+          description: The administrator who last set the preference; absent on the default.
+        updatedAt:
+          type: string
+          format: date-time
+    PublishingPreferenceResponse:
+      type: object
+      required:
+        - preference
+      properties:
+        preference:
+          $ref: '#/components/schemas/PublishingPreference'
+    SetPublishingPreferenceRequest:
+      type: object
+      required:
+        - holdForReview
+      properties:
+        holdForReview:
+          type: boolean
+    MediaStreamTokenResponse:
+      type: object
+      required:
+        - token
+        - customerCode
+      properties:
+        token:
+          type: string
+          description: The short-lived Cloudflare Stream playback token, scoped to the episode's uid.
+        customerCode:
+          type: string
+          description: The Stream customer code the player needs alongside the token.
+    RecommendationItem:
+      type: object
+      description: >-
+        A deliberate projection of `ResearchItem` — internal fields (`status`, `reviewNote`, `reviewedBy`, …) can never
+        ride along by accident.
+      required:
+        - id
+        - title
+        - abstract
+        - tags
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        abstract:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        authorId:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+    RecommendationsResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          description: The tag-affinity rail; empty when the source item is unknown or unpublished.
+          items:
+            $ref: '#/components/schemas/RecommendationItem'
     CommunityModerationState:
       type: string
       enum:
@@ -6170,6 +7356,68 @@ components:
         csp-report:
           type: object
           additionalProperties: true
+    CommunityCategoriesResponse:
+      type: object
+      required:
+        - categories
+      properties:
+        categories:
+          type: array
+          description: The distinct categories in circulation, for the topic-browse filter.
+          items:
+            type: string
+    NotificationDismissedResponse:
+      type: object
+      required:
+        - removed
+      properties:
+        removed:
+          type: boolean
+          description: Whether a notification row was removed; false when none matched.
+    ViewerRole:
+      type: string
+      enum:
+        - learner
+        - scholar
+      description: The member role carried on the viewer. A staff principal carries none.
+    Viewer:
+      type: object
+      required:
+        - id
+        - name
+        - initials
+        - roles
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: The account display name.
+        initials:
+          type: string
+          description: Up to two initials derived from the display name, for the avatar.
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViewerRole'
+    ViewerResponse:
+      type: object
+      required:
+        - viewer
+        - unread
+        - membershipActive
+      properties:
+        viewer:
+          description: The signed-in viewer; null for a session-less caller.
+          oneOf:
+            - $ref: '#/components/schemas/Viewer'
+            - type: 'null'
+        unread:
+          type: integer
+          description: The viewer's unread notification count; 0 for a session-less caller.
+        membershipActive:
+          type: boolean
+          description: Whether the viewer's membership is active; false for a session-less caller.
     AdminAuditRecord:
       type: object
       required:
@@ -7726,3 +8974,359 @@ components:
             - outcome: published
         value:
           type: number
+    ContentAuditRecord:
+      type: object
+      required:
+        - id
+        - entityType
+        - entityId
+        - action
+        - details
+        - createdAt
+      properties:
+        id:
+          type: string
+        entityType:
+          type: string
+          enum:
+            - episode
+            - content_item
+        entityId:
+          type: string
+        action:
+          type: string
+          enum:
+            - episode.published
+            - episode.unpublished
+            - episode.removed
+            - content_item.published
+            - content_item.unpublished
+            - content_item.removed
+        actorId:
+          type: string
+          description: The staff member who acted; absent only when the actor has since been deleted.
+        reason:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    ContentAuditResponse:
+      type: object
+      required:
+        - entries
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentAuditRecord'
+    StaffTier:
+      type: string
+      enum:
+        - owner
+        - admin
+      description: The internal rank of a `staff` account.
+    StaffScope:
+      type: string
+      enum:
+        - content-review
+        - moderation
+        - media-manager
+        - finance
+        - membership-admin
+        - scholar-review
+        - curriculum-editor
+        - community-manager
+        - analytics-viewer
+        - audit-viewer
+        - settings-admin
+        - communications
+        - task-manager
+      description: The curated admin scope catalogue. Staff management itself is deliberately absent.
+    StaffDirectoryEntry:
+      type: object
+      required:
+        - id
+        - email
+        - displayName
+        - staffTier
+        - scopes
+        - active
+        - mustChangePassword
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        staffTier:
+          $ref: '#/components/schemas/StaffTier'
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+        active:
+          type: boolean
+          description: False once the owner has deactivated the account; the row survives.
+        mustChangePassword:
+          type: boolean
+          description: True until the invitee replaces the temporary password the invite generated.
+    StaffDirectoryResponse:
+      type: object
+      required:
+        - staff
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDirectoryEntry'
+    StaffAccountResponse:
+      type: object
+      required:
+        - staff
+      properties:
+        staff:
+          $ref: '#/components/schemas/StaffDirectoryEntry'
+    StaffInviteInput:
+      type: object
+      required:
+        - email
+        - displayName
+        - temporaryPassword
+        - freshTotp
+      properties:
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        temporaryPassword:
+          type: string
+          description: The temporary password the invitee must replace on first sign-in.
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+    StaffFreshTotpInput:
+      type: object
+      required:
+        - freshTotp
+      properties:
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+    StaffScopeMutationInput:
+      type: object
+      required:
+        - scope
+        - freshTotp
+      properties:
+        scope:
+          $ref: '#/components/schemas/StaffScope'
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+    StaffScopesResponse:
+      type: object
+      required:
+        - scopes
+      properties:
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+    StaffMutationResponse:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          const: true
+    PayoutRequest:
+      type: object
+      required:
+        - id
+        - scholarId
+        - amount
+        - method
+        - accountReference
+        - status
+        - requestedAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        scholarId:
+          type: string
+        amount:
+          type: integer
+          description: The requested amount in whole BDT taka; always a positive integer.
+        method:
+          type: string
+          enum:
+            - bkash
+            - nagad
+            - beftn
+        accountReference:
+          type: string
+        status:
+          type: string
+          enum:
+            - requested
+            - approved
+            - paid
+            - rejected
+        note:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PayoutRequestsResponse:
+      type: object
+      required:
+        - requests
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayoutRequest'
+    PayoutRequestResponse:
+      type: object
+      required:
+        - request
+      properties:
+        request:
+          $ref: '#/components/schemas/PayoutRequest'
+    RequestPayoutInput:
+      type: object
+      required:
+        - amount
+        - method
+        - accountReference
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+        method:
+          type: string
+          enum:
+            - bkash
+            - nagad
+            - beftn
+        accountReference:
+          type: string
+    DecidePayoutInput:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - approved
+            - paid
+            - rejected
+        note:
+          type: string
+          description: An optional decision note recorded on the request.
+    MembershipCancelResponse:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          $ref: '#/components/schemas/MembershipState'
+    MembershipHistoryRowDetail:
+      type: object
+      properties:
+        transactionId:
+          type:
+            - string
+            - 'null'
+        reference:
+          type:
+            - string
+            - 'null'
+        paidOn:
+          type:
+            - string
+            - 'null'
+        term:
+          type:
+            - string
+            - 'null'
+        servicePeriod:
+          type:
+            - string
+            - 'null'
+        refundedOn:
+          type:
+            - string
+            - 'null'
+        refundReference:
+          type:
+            - string
+            - 'null'
+    MembershipHistoryRow:
+      type: object
+      required:
+        - id
+        - date
+        - planName
+        - amount
+        - method
+        - status
+        - statusLabel
+        - detail
+      properties:
+        id:
+          type: string
+        date:
+          type: string
+          examples:
+            - '2026-03-04'
+        planName:
+          type: string
+        amount:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - confirmed
+            - failed
+            - cancelled
+            - refunded
+        statusLabel:
+          type: string
+        detail:
+          $ref: '#/components/schemas/MembershipHistoryRowDetail'
+    MembershipPaymentsResponse:
+      type: object
+      required:
+        - rows
+        - nextCursor
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipHistoryRow'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: Keyset cursor for the next page; null on the last page.

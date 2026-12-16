@@ -1,12 +1,12 @@
 $kind: http-request
 description: Lists session summaries, soonest first, each with its derived `goingCount`. The optional `limit` narrows the page and is clamped.
-url: "{{baseUrl}}/api/sessions?limit=5899"
+url: "{{baseUrl}}/api/sessions?limit=198"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   - key: limit
-    value: "5899"
+    value: "198"
     disabled: false
     description: Maximum number of items to return.
 settings: {}

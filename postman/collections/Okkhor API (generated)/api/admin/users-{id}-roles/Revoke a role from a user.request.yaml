@@ -1,13 +1,13 @@
 $kind: http-request
 description: Administrator only. The role to revoke may be supplied either as the `role` query parameter or in the JSON body; a request carrying neither is a 400.
-url: "{{baseUrl}}/api/admin/users/:id/roles?role=learner"
+url: "{{baseUrl}}/api/admin/users/:id/roles?role=admin"
 method: DELETE
 headers:
   Content-Type: application/json
   Accept: application/json
 queryParams:
   - key: role
-    value: learner
+    value: admin
     disabled: false
     description: The role to revoke (alternative to the JSON body).
 pathVariables:

@@ -1,0 +1,16 @@
+$kind: http-request
+description: Confirms or recovers the owner's authenticator step. The account is bound by the signed `okkhor_owner_totp` handle cookie, never the body; a code cannot be replayed within its window. On success the owner session and device cookies are set and the handle is cleared; on the fifth wrong code the handle is burned.
+url: "{{baseUrl}}/api/auth/owner/totp"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "801214"
+    }
+settings: {}
+examples: ./.resources/Confirm an owner authenticator code.resources/examples
+order: 1000

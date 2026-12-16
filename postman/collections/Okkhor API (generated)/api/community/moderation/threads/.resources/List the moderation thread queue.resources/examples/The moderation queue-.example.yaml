@@ -1,7 +1,7 @@
 $kind: http-example
 name: The moderation queue.
 request:
-  url: "{{baseUrl}}/api/community/moderation/threads?limit=5899"
+  url: "{{baseUrl}}/api/community/moderation/threads?limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
   body:
     type: text
     content: ""
@@ -46,8 +46,8 @@ response:
             "moderationState": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "replyCount": 8222,
-            "score": 7123,
+            "replyCount": 3919,
+            "score": 3460,
             "title": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
@@ -86,8 +86,8 @@ response:
             "moderationState": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "replyCount": 1365,
-            "score": 8570,
+            "replyCount": 4338,
+            "score": 2276,
             "title": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },

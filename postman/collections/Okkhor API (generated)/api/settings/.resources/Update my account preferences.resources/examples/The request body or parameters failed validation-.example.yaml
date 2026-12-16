@@ -13,17 +13,17 @@ request:
     type: json
     content: |-
       {
-        "theme": "system",
-        "fontScale": 22,
+        "theme": "light",
+        "fontScale": 12,
         "emailDispatch": true,
-        "systemPush": true,
+        "systemPush": false,
         "weeklyRoundups": true,
         "screenReaderOptimized": false,
-        "notifySecurity": true,
+        "notifySecurity": false,
         "notifyMembership": true,
-        "notifyContent": false,
-        "notifyCommunity": true,
-        "notifySessions": true,
+        "notifyContent": true,
+        "notifyCommunity": false,
+        "notifySessions": false,
         "brandSound": true
       }
 response:

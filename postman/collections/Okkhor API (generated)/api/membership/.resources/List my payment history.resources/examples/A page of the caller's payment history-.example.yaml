@@ -1,0 +1,97 @@
+$kind: http-example
+name: A page of the caller's payment history.
+request:
+  url: "{{baseUrl}}/api/membership/payments?limit=13&locale=string&beforeCreatedAt=string&beforeId=string"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "13"
+    locale: string
+    beforeCreatedAt: string
+    beforeId: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "rows": [
+          {
+            "id": "string",
+            "date": "2026-03-04",
+            "planName": "string",
+            "amount": "string",
+            "method": "string",
+            "status": "refunded",
+            "statusLabel": "string",
+            "detail": {
+              "transactionId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paidOn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "term": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "servicePeriod": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "refundedOn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "refundReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            }
+          },
+          {
+            "id": "string",
+            "date": "2026-03-04",
+            "planName": "string",
+            "amount": "string",
+            "method": "string",
+            "status": "confirmed",
+            "statusLabel": "string",
+            "detail": {
+              "transactionId": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "reference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "paidOn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "term": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "servicePeriod": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "refundedOn": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              },
+              "refundReference": {
+                "value": "<Error: Too many levels of nesting to fake this schema>"
+              }
+            }
+          }
+        ],
+        "nextCursor": "string"
+      }
+order: 1000

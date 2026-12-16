@@ -10,7 +10,7 @@ body:
   content: |-
     {
       "eventId": "string",
-      "kind": "reduce_background_jobs",
+      "kind": "warm_manifest",
       "note": "string"
     }
 settings: {}

@@ -15,7 +15,7 @@ request:
       {
         "targetType": "thread",
         "targetId": "string",
-        "reason": "harassment",
+        "reason": "off-topic",
         "detail": "string"
       }
 response:

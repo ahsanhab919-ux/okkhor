@@ -32,12 +32,12 @@ response:
           "title": "string",
           "body": "string",
           "category": "string",
-          "createdAt": "1992-03-30T06:47:38.817Z",
-          "updatedAt": "1993-08-15T19:51:56.719Z",
-          "moderationState": "hidden",
+          "createdAt": "1978-10-31T21:04:12.467Z",
+          "updatedAt": "1954-05-03T02:15:04.055Z",
+          "moderationState": "visible",
           "locked": true,
           "moderatedBy": "string",
-          "moderatedAt": "1971-08-17T21:56:30.124Z",
+          "moderatedAt": "2009-04-13T20:16:50.931Z",
           "moderationNote": "string"
         }
       }

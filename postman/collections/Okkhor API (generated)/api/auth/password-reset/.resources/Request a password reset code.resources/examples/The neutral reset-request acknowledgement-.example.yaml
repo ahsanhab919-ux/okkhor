@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "email": "zygNInny8d-TBmU@l.ljhl"
+        "email": "mDc60i@SVPJKfn.oq"
       }
 response:
   statusCode: 200
@@ -24,9 +24,9 @@ response:
     type: json
     content: |-
       {
-        "accepted": false,
+        "accepted": true,
         "message": "string",
         "resetTokenPreview": "string",
-        "expiresAt": "2008-02-13T05:00:34.250Z"
+        "expiresAt": "1965-09-26T07:27:17.001Z"
       }
 order: 1000

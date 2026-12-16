@@ -1,6 +1,6 @@
 $kind: http-request
 description: Authenticated search across published research items and community threads. Requires a valid session.
-url: "{{baseUrl}}/api/search?q=string&kind=research&tag=string&category=string&author=string&sort=newest&limit=5899"
+url: "{{baseUrl}}/api/search?q=string&kind=thread&tag=string&category=string&author=string&sort=relevance&limit=198"
 method: GET
 headers:
   Accept: application/json
@@ -10,7 +10,7 @@ queryParams:
     disabled: false
     description: Search query; required when present and non-blank.
   - key: kind
-    value: research
+    value: thread
     disabled: false
     description: Which corpora to search.
   - key: tag
@@ -26,11 +26,11 @@ queryParams:
     disabled: false
     description: Restrict to an author id.
   - key: sort
-    value: newest
+    value: relevance
     disabled: false
     description: Result ordering.
   - key: limit
-    value: "5899"
+    value: "198"
     disabled: false
     description: Maximum number of hits (clamped to 50).
 settings: {}

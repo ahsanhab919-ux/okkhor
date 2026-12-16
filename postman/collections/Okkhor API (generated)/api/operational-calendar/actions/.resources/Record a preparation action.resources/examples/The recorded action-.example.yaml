@@ -14,7 +14,7 @@ request:
     content: |-
       {
         "eventId": "string",
-        "kind": "reduce_background_jobs",
+        "kind": "warm_manifest",
         "note": "string"
       }
 response:
@@ -29,9 +29,9 @@ response:
         "action": {
           "id": "string",
           "eventId": "string",
-          "kind": "warm_manifest",
+          "kind": "warm_cache",
           "confirmedBy": "string",
-          "createdAt": "2021-11-15T22:02:18.410Z",
+          "createdAt": "1949-08-01T10:18:37.684Z",
           "note": "string"
         }
       }

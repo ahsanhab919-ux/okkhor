@@ -14,7 +14,8 @@ request:
     content: |-
       {
         "planCode": "string",
-        "next": "string"
+        "next": "string",
+        "provider": "stripe"
       }
 response:
   statusCode: 500

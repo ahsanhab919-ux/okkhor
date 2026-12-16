@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Removes the caller's watch history: `?itemId=<id>` removes that one title's history, while the complete absence of `itemId` clears everything. A present-but-blank `itemId=` is a 400, never a silent clear-all. Session-gated, not subscription-gated — a lapsed member can still clear their own data. The removal is a hard delete, and the response reports how many rows were removed."
+url: "{{baseUrl}}/api/watch/progress?itemId=string"
+method: DELETE
+headers:
+  Accept: application/json
+queryParams:
+  - key: itemId
+    value: string
+    disabled: false
+    description: The published item whose history is removed; omit to clear all history.
+settings: {}
+examples: ./.resources/Remove watch history.resources/examples
+order: 2000

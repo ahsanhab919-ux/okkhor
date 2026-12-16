@@ -27,6 +27,6 @@ response:
     type: json
     content: |-
       {
-        "outcome": "updated"
+        "outcome": "ignored"
       }
 order: 1000

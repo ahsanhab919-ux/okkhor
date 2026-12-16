@@ -1,0 +1,9 @@
+$kind: http-request
+description: Member-scoped. Clears a pending cancellation ("Resume membership"). Idempotent when none is pending.
+url: "{{baseUrl}}/api/membership/cancel"
+method: DELETE
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Resume my membership.resources/examples
+order: 2000

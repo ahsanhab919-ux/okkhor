@@ -1,0 +1,21 @@
+$kind: http-request
+description: "The administrator takedown: an immediate, permanent removal for copyright, abuse, or another policy violation. A stated reason is required and recorded in the immutable audit ledger."
+url: "{{baseUrl}}/api/episodes/:id/takedown"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "reason": "string"
+    }
+settings: {}
+examples: ./.resources/Take an episode down.resources/examples
+order: 5000

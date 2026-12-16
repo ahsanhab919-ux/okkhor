@@ -20,16 +20,21 @@ request:
       {
         "researchItemId": "string",
         "title": "string",
-        "narrationLanguage": "bn",
-        "accessLevel": "free",
+        "description": "string",
+        "narrationLanguage": "en",
+        "accessLevel": "members_only",
         "videoProvider": "string",
         "videoReference": "string",
-        "durationSeconds": 7531,
+        "durationSeconds": 8529,
         "discipline": "string",
         "notesEn": "string",
         "notesBn": "string",
         "editorialBrief": "string",
         "coverAssetId": "string",
+        "tags": [
+          "string",
+          "string"
+        ],
         "captionTracks": [
           {
             "language": "bn",
@@ -37,12 +42,12 @@ request:
             "providerReference": "string"
           },
           {
-            "language": "bn",
+            "language": "en",
             "assetId": "string",
             "providerReference": "string"
           }
         ],
-        "status": "draft",
+        "status": "submitted",
         "updatedAt": "string"
       }
 response:

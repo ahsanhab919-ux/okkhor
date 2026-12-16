@@ -16,28 +16,33 @@ request:
         "researchItemId": "string",
         "title": "string",
         "narrationLanguage": "en",
+        "description": "string",
         "accessLevel": "members_only",
         "videoProvider": "string",
         "videoReference": "string",
-        "durationSeconds": 1779,
+        "durationSeconds": 4228,
         "discipline": "string",
         "notesEn": "string",
         "notesBn": "string",
         "editorialBrief": "string",
         "coverAssetId": "string",
+        "tags": [
+          "string",
+          "string"
+        ],
         "captionTracks": [
-          {
-            "language": "bn",
-            "assetId": "string",
-            "providerReference": "string"
-          },
           {
             "language": "en",
             "assetId": "string",
             "providerReference": "string"
+          },
+          {
+            "language": "bn",
+            "assetId": "string",
+            "providerReference": "string"
           }
         ],
-        "status": "submitted"
+        "status": "draft"
       }
 response:
   statusCode: 400

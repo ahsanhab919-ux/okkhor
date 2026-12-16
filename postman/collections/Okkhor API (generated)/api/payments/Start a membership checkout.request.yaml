@@ -11,7 +11,7 @@ body:
     {
       "planCode": "string",
       "next": "string",
-      "provider": "bkash"
+      "provider": "stripe"
     }
 settings: {}
 examples: ./.resources/Start a membership checkout.resources/examples

@@ -14,7 +14,7 @@ request:
     content: |-
       {
         "message": "string",
-        "category": "bug",
+        "category": "accuracy",
         "email": "string"
       }
 response:

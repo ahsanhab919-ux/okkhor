@@ -1,0 +1,9 @@
+$kind: http-request
+description: The caller's saved research-item ids, for the watch screen's island to seed itself with. Authorized and never cached; a session-less caller gets a 401, which the island reads as "not signed in" rather than as an error.
+url: "{{baseUrl}}/api/library/items"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the member's saved item ids.resources/examples
+order: 1000

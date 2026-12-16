@@ -41,9 +41,9 @@ response:
             "string",
             "string"
           ],
-          "status": "published",
-          "createdAt": "1996-06-16T23:20:51.242Z",
-          "updatedAt": "1994-08-03T16:59:33.962Z",
+          "status": "changes_requested",
+          "createdAt": "1961-02-17T04:53:45.423Z",
+          "updatedAt": "1952-09-05T12:19:35.203Z",
           "sourceUrl": "string",
           "notesEn": "string",
           "notesBn": "string",
@@ -53,16 +53,16 @@ response:
             "string"
           ],
           "paperVenue": "string",
-          "paperYear": 2148,
+          "paperYear": 5492,
           "paperPdfAssetId": "string",
-          "paperPdfRedistributionAllowed": true,
-          "publishedAt": "1969-03-22T02:02:45.290Z",
+          "paperPdfRedistributionAllowed": false,
+          "publishedAt": "1964-01-03T14:24:28.606Z",
           "authorId": "string",
           "updatedBy": "string",
           "reviewNote": "string",
           "reviewedBy": "string",
-          "submittedAt": "2015-03-24T13:19:32.059Z",
-          "reviewedAt": "1973-12-10T18:16:41.382Z"
+          "submittedAt": "1967-10-03T12:12:37.212Z",
+          "reviewedAt": "2025-04-15T06:21:20.765Z"
         }
       }
 order: 1000

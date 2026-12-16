@@ -35,10 +35,10 @@ request:
           "string"
         ],
         "paperVenue": "string",
-        "paperYear": 4616,
+        "paperYear": 166,
         "paperPdfAssetId": "string",
         "paperPdfRedistributionAllowed": false,
-        "status": "submitted",
+        "status": "draft",
         "updatedAt": "string"
       }
 response:
@@ -61,8 +61,8 @@ response:
             "string"
           ],
           "status": "published",
-          "createdAt": "2003-02-04T03:35:24.057Z",
-          "updatedAt": "2016-04-08T11:09:13.480Z",
+          "createdAt": "1966-01-22T20:21:09.665Z",
+          "updatedAt": "1974-11-11T05:28:22.795Z",
           "sourceUrl": "string",
           "notesEn": "string",
           "notesBn": "string",
@@ -72,16 +72,16 @@ response:
             "string"
           ],
           "paperVenue": "string",
-          "paperYear": 6489,
+          "paperYear": 8642,
           "paperPdfAssetId": "string",
-          "paperPdfRedistributionAllowed": false,
-          "publishedAt": "2008-09-02T08:36:05.740Z",
+          "paperPdfRedistributionAllowed": true,
+          "publishedAt": "1984-09-15T20:04:01.814Z",
           "authorId": "string",
           "updatedBy": "string",
           "reviewNote": "string",
           "reviewedBy": "string",
-          "submittedAt": "2007-06-23T16:42:59.702Z",
-          "reviewedAt": "1985-02-19T22:54:53.803Z"
+          "submittedAt": "1985-07-26T10:34:41.532Z",
+          "reviewedAt": "2018-01-03T20:47:48.120Z"
         },
         "summary": {
           "summaryEn": "string",

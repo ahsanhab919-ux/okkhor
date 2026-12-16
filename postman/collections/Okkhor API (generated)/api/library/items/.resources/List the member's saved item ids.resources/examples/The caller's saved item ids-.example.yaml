@@ -1,0 +1,29 @@
+$kind: http-example
+name: The caller's saved item ids.
+request:
+  url: "{{baseUrl}}/api/library/items"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          "string",
+          "string"
+        ]
+      }
+order: 1000

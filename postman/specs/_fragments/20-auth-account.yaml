@@ -753,6 +753,143 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/auth/owner/login:
+    post:
+      tags: [Auth]
+      summary: Begin an owner sign-in
+      description: >-
+        The owner portal's first factor. The owner's authenticator is always required, so this route
+        never returns `authenticated`: a 200 is either `totp_required` (a bare `{ status }`) or
+        `totp_enroll_required` (carrying the fresh `secret` and `otpauth://` URI on a first sign-in).
+        Both set the signed `okkhor_owner_totp` handle cookie that binds the second step, never the
+        body. A cross-portal attempt answers the same 401 as a wrong password. Public.
+      operationId: postAuthOwnerLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: The owner second-factor challenge, either a code prompt or a first-time enrolment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerSecondFactorResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp:
+    post:
+      tags: [Auth]
+      summary: Confirm an owner authenticator code
+      description: >-
+        Confirms or recovers the owner's authenticator step. The account is bound by the signed
+        `okkhor_owner_totp` handle cookie, never the body; a code cannot be replayed within its
+        window. On success the owner session and device cookies are set and the handle is cleared; on
+        the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: The code was accepted and an owner session was minted. Sets the owner session (and device) cookies and clears `okkhor_owner_totp`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp/enroll:
+    post:
+      tags: [Auth]
+      summary: Confirm a first-time owner authenticator enrolment
+      description: >-
+        Confirms a first-time owner enrolment: the pending secret is proven, the credential is marked
+        confirmed, and a single-use batch of recovery codes is returned in the body exactly once
+        (only their hashes are stored). The account is bound by the signed `okkhor_owner_totp` handle
+        cookie; on the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotpEnroll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: Enrolment confirmed. Returns the one-time recovery codes and sets the owner session (and device) cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAdminTotpEnrollResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the owner refresh token
+      description: >-
+        Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token
+        points at must carry `audience === "staff"`, so a member session presented here is refused;
+        this route mints only the owner cookie class. On success the owner session cookies are re-set;
+        on any failure the owner session cookies are cleared.
+      operationId: postAuthOwnerRefresh
+      responses:
+        '200':
+          description: A fresh owner token pair. Re-sets the owner session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthRefreshResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/logout:
+    post:
+      tags: [Auth]
+      summary: Sign the owner out
+      description: >-
+        Revokes the refresh-token family behind the `okkhor_owner_refresh` cookie and clears only the
+        owner cookie class. Idempotent: it still returns success when the refresh token is absent or
+        already invalid. The owner cookies are cleared even when revocation fails, so a failed revoke
+        never leaves the owner signed in.
+      operationId: postAuthOwnerLogout
+      responses:
+        '200':
+          description: The owner session was revoked and the owner cookies were cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLogoutResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     accessTokenCookie:
@@ -1241,6 +1378,18 @@ components:
             type: string
         tokenMeta:
           $ref: '#/components/schemas/AuthTokenMeta'
+    OwnerSecondFactorResponse:
+      description: >-
+        The owner second-factor challenge. The owner's authenticator is always required, so a sign-in
+        never returns `authenticated` here — only the code prompt or the first-time enrolment.
+      oneOf:
+        - $ref: '#/components/schemas/AuthLoginTotpRequired'
+        - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
+      discriminator:
+        propertyName: status
+        mapping:
+          totp_required: '#/components/schemas/AuthLoginTotpRequired'
+          totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'
     AccountSessionsResponse:
       description: Exactly one of `sessions` (default) or `history` (`?history=1`) is present.
       oneOf:

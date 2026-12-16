@@ -9,7 +9,7 @@ body:
   type: json
   content: |-
     {
-      "code": "439261"
+      "code": "801214"
     }
 settings: {}
 examples: ./.resources/Confirm an administrator authenticator code.resources/examples

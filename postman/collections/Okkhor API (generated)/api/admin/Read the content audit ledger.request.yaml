@@ -1,0 +1,22 @@
+$kind: http-request
+description: Administrator only. Returns the immutable publishing, unpublishing, and takedown ledger, newest first. An unauthenticated caller gets 401 and a non-admin 403 (the service re-checks the role). An optional `entityType`/`entityId` pair narrows the read to one episode or content item.
+url: "{{baseUrl}}/api/admin/content-audit?entityType=content_item&entityId=string&limit=198"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: entityType
+    value: content_item
+    disabled: false
+    description: Narrow the ledger to one content kind. Pair it with `entityId`.
+  - key: entityId
+    value: string
+    disabled: false
+    description: Narrow the ledger to a single entity. Pair it with `entityType`.
+  - key: limit
+    value: "198"
+    disabled: false
+    description: Maximum number of items to return.
+settings: {}
+examples: ./.resources/Read the content audit ledger.resources/examples
+order: 5000

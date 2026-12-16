@@ -1,0 +1,37 @@
+$kind: http-example
+name: The stored watch-progress record.
+request:
+  url: "{{baseUrl}}/api/watch/progress"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "episodeId": "string",
+        "positionSeconds": 7768.804032821208,
+        "completed": false
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "progress": {
+          "userId": "string",
+          "episodeId": "string",
+          "positionSeconds": 6702,
+          "updatedAt": "1953-04-19T21:08:13.695Z",
+          "completedAt": "1992-08-16T11:14:34.457Z"
+        }
+      }
+order: 1000
