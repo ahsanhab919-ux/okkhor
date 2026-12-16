@@ -94,6 +94,29 @@ export async function POST(request: NextRequest) {
 }
 
 /**
+ * The origin the browser used, for the hop's absolute `Location`. Next.js resolves `request.nextUrl`
+ * from the forwarded host inside `middleware.ts`, but a Node route handler derives it from the
+ * connection's own `Host` — behind Caddy + Cloudflare that is the internal container address
+ * (`https://0.0.0.0:3000`), and a `Location` built from it sends a real browser to an unreachable host
+ * (`ERR_ADDRESS_INVALID`). The proxies always set `X-Forwarded-Host` / `X-Forwarded-Proto` — the CSRF
+ * filter already trusts the former for its own host check — so prefer them and fall back to
+ * `request.nextUrl.origin` for direct-to-app and local development.
+ */
+function resolveRequestOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+
+  if (!forwardedHost) {
+    return request.nextUrl.origin;
+  }
+
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    request.nextUrl.protocol.replace(":", "");
+
+  return `${proto}://${forwardedHost}`;
+}
+
+/**
  * The silent refresh hop the edge redirects a lapsed document navigation through
  * (`session-refresh-filter.ts`). A redirect can only be a `GET`, and the refresh cookie is scoped to
  * `/api/auth`, so this route is the one place a *navigation* — which never carries the refresh token —
@@ -103,16 +126,17 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   const next = resolveSafeNextPath(request.nextUrl.searchParams.get("next"), "/home");
+  const origin = resolveRequestOrigin(request);
 
   try {
     const result = await rotateSession(request);
-    const response = NextResponse.redirect(new URL(next, request.nextUrl.origin), 307);
+    const response = NextResponse.redirect(new URL(next, origin), 307);
 
     setAuthCookies(response, result.tokens);
 
     return response;
   } catch {
-    const bounce = new URL("/auth", request.nextUrl.origin);
+    const bounce = new URL("/auth", origin);
     bounce.searchParams.set("next", next);
     const response = NextResponse.redirect(bounce, 307);
 

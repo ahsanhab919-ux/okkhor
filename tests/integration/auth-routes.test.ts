@@ -196,6 +196,33 @@ describe("auth routes", () => {
     expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).not.toBe(refreshCookie);
   });
 
+  it("builds the hop's redirect on the forwarded public origin, not the internal one", async () => {
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
+    );
+    const refreshCookie = registerResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+    const forwarded = { "x-forwarded-host": "qa.okkhor.io", "x-forwarded-proto": "https" };
+
+    const request = new NextRequest("http://0.0.0.0:3000/api/auth/refresh?next=%2Fen%2Flibrary", {
+      headers: forwarded,
+    });
+    request.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    request.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const response = await refreshHop(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://qa.okkhor.io/en/library");
+
+    const failed = await refreshHop(
+      new NextRequest("http://0.0.0.0:3000/api/auth/refresh?next=%2Fen%2Flibrary", {
+        headers: forwarded,
+      }),
+    );
+
+    expect(failed.headers.get("location")).toBe("https://qa.okkhor.io/auth?next=%2Fen%2Flibrary");
+  });
+
   it("lands on /auth with the same destination when the hop cannot rotate", async () => {
     const response = await refreshHop(
       new NextRequest("http://localhost/api/auth/refresh?next=%2Fen%2Flibrary"),
