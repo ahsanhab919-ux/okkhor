@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { MembershipPaymentStatus } from "@/src/modules/membership/domain/membership-types";
 
 import { ConfirmDialog, HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
@@ -127,10 +126,10 @@ export function AccountMembershipScreen({
   }
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
-      <HeroFrame variant="immersive" eyebrow={labels.planTitle} title={title} lead={lead} />
-      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
-      {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}
+    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
+        <HeroFrame eyebrow={labels.planTitle} title={title} lead={lead} />
+        {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">

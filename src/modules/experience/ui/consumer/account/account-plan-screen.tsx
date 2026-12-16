@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { fetchWithSession } from "@/src/modules/identity/client/session-client";
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
@@ -130,20 +129,19 @@ export function AccountPlanScreen({
   }
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.currentTier}
-        title={title}
-        lead={lead}
-        actions={
-          <>
-            <PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>
-            {!tier && <SecondaryAction href={localizePath(locale, "/archive")}>{labels.continueFree}</SecondaryAction>}
-          </>
-        }
-      />
-      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
+    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
+        <HeroFrame
+          eyebrow={labels.currentTier}
+          title={title}
+          lead={lead}
+          actions={
+            <>
+              <PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>
+              {!tier && <SecondaryAction href={localizePath(locale, "/archive")}>{labels.continueFree}</SecondaryAction>}
+            </>
+          }
+        />
       {showReturn && status && (
         <div
           role="alert"

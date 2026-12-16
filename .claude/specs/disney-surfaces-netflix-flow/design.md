@@ -195,8 +195,12 @@ surfaces both rely on it. So `ImmersiveSurface` gains an **opt-in palette**:
 
 The account surfaces and onboarding opt into `"product"`. This is recorded as decision 4 in §7.
 
-`AuthBackdrop` is kept — a dimmed cover wall under a dark navy field is consistent with both
-references.
+`AuthBackdrop` stays only where it belongs: the `/auth` sign-in wall and the marketing landing
+hero (which is kept exactly as it is). The **account hub does not reuse it** — every `/account`
+surface (Overview, Membership, Plan & billing, Welcome) renders the flat `palette="product"`
+field with the modest `dense` `HeroFrame` the Devices/Security tabs already use. Neither
+Netflix's nor Disney+'s account screens carry background artwork, so reusing the landing cover
+wall on a utility page read as a defect; the account hub is one flat Disney+ dark field.
 
 The token set also gains a **`--okkhor-success`** role (dark `#46d369`, light `#15803d`) mapped to
 `--color-success`, so §3.4's success banner is a token rather than a hard-coded green.

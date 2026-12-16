@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
 import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
 import type { AccountWelcomeLabels, AccountWelcomeView } from "./account-labels";
 
@@ -29,7 +27,7 @@ export function AccountWelcomeScreen({
 }: AccountWelcomeScreenProps) {
   if (view.state === "pending" || !view.receipt) {
     return (
-      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
         <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
           <StatusPanel
             tone={view.state === "failed" ? "error" : "neutral"}
@@ -46,23 +44,20 @@ export function AccountWelcomeScreen({
   const receipt = view.receipt;
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.eyebrow}
-        title={labels.title}
-        lead={labels.lead}
-        actions={
-          <>
-            <PrimaryAction href={startHref}>{labels.start}</PrimaryAction>
-            <SecondaryAction href={planHref} variant="immersive">
-              {labels.plan}
-            </SecondaryAction>
-          </>
-        }
-      />
-      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
+    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
         <div className="flex flex-col gap-6">
+          <HeroFrame
+            eyebrow={labels.eyebrow}
+            title={labels.title}
+            lead={labels.lead}
+            actions={
+              <>
+                <PrimaryAction href={startHref}>{labels.start}</PrimaryAction>
+                <SecondaryAction href={planHref}>{labels.plan}</SecondaryAction>
+              </>
+            }
+          />
           <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
             <h3 className="font-headline text-sm font-bold text-on-surface">{labels.receiptTitle}</h3>
             <dl className="mt-3 divide-y divide-outline-variant/20">
