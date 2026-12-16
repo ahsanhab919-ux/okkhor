@@ -6,7 +6,7 @@ import { useState } from "react";
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { MembershipPaymentStatus } from "@/src/modules/membership/domain/membership-types";
 
-import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { ConfirmDialog, HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
 import { AccountBanner } from "../primitives/account-banner";
 import type {
   AccountMembershipHistoryCursor,
@@ -182,30 +182,7 @@ export function AccountMembershipScreen({
             </button>
           </div>
         ) : view.expiresOn ? (
-          confirmingCancel ? (
-            <div className="mt-4 rounded-xl border border-error/30 bg-error/5 p-4">
-              <p className="text-sm text-on-surface">
-                {labels.cancelHint.replace("{date}", view.expiresOn)}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void setCancellation(true)}
-                  disabled={busy !== null}
-                  className="rounded-xl bg-error px-4 py-2 text-xs font-bold text-on-error hover:bg-error/90 disabled:opacity-60"
-                >
-                  {labels.cancelConfirm}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingCancel(false)}
-                  className="rounded-xl border border-outline-variant/30 px-4 py-2 text-xs font-bold text-on-surface-variant hover:text-on-surface"
-                >
-                  {labels.cancelKeep}
-                </button>
-              </div>
-            </div>
-          ) : (
+          <>
             <button
               type="button"
               onClick={() => setConfirmingCancel(true)}
@@ -213,7 +190,18 @@ export function AccountMembershipScreen({
             >
               {labels.cancel}
             </button>
-          )
+            <ConfirmDialog
+              body={labels.cancelHint.replace("{date}", view.expiresOn)}
+              busy={busy !== null}
+              cancelLabel={labels.cancelKeep}
+              confirmLabel={labels.cancelConfirm}
+              onCancel={() => setConfirmingCancel(false)}
+              onConfirm={() => void setCancellation(true)}
+              open={confirmingCancel}
+              title={labels.cancel}
+              tone="danger"
+            />
+          </>
         ) : null}
       </section>
 
