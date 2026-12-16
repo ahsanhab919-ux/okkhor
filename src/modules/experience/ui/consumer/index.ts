@@ -101,4 +101,6 @@ export { PosterCard } from "./primitives/card";
 export { Badge, MetadataRow } from "./primitives/meta";
 export { PrimaryAction, SecondaryAction } from "./primitives/action";
 export { ChromeBar } from "./primitives/chrome";
+export { ConfirmDialog } from "./primitives/confirm-dialog";
+export type { ConfirmDialogProps, ConfirmDialogTone } from "./primitives/confirm-dialog";
 export * from "./onboarding";
