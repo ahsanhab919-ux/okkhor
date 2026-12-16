@@ -21,6 +21,15 @@ function bkashCallback(query: string) {
   return new NextRequest(`http://localhost/api/payments/webhooks/bkash?${query}`, { method: "GET" });
 }
 
+/** A callback as it actually arrives in production: behind Caddy + Cloudflare, whose connection Host
+ * is the internal container address and which carry the public host in the forwarded headers. */
+function proxiedBkashCallback(query: string) {
+  return new NextRequest(`http://0.0.0.0:3000/api/payments/webhooks/bkash?${query}`, {
+    method: "GET",
+    headers: { "x-forwarded-host": "qa.okkhor.io", "x-forwarded-proto": "https" },
+  });
+}
+
 function context(provider: string) {
   return { params: Promise.resolve({ provider }) };
 }
@@ -72,6 +81,28 @@ describe("payment webhook browser redirect", () => {
     expect(response.status).toBe(303);
     // No `okkhor_locale` cookie on this callback, so the return leg falls back to the default locale.
     expect(response.headers.get("location")).toBe("http://localhost/en/account/welcome?status=success");
+  });
+
+  it("builds the return leg from the forwarded host, not the internal container origin", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const path = String(input).replace(`${BASE}/tokenized/checkout`, "");
+      if (path === "/token/grant") {
+        return jsonResponse({ statusCode: "0000", id_token: "tok", expires_in: 3600 });
+      }
+      if (path === "/execute") {
+        return jsonResponse(COMPLETED);
+      }
+      return jsonResponse({ statusCode: "9999" }, 404);
+    });
+
+    const response = await webhookGet(proxiedBkashCallback("paymentID=P1&status=success"), context("bkash"));
+
+    expect(response.status).toBe(303);
+    // Behind Caddy the connection Host is the internal `0.0.0.0:3000`; the browser must be sent to
+    // the public host the proxies forwarded, or the return leg can never resolve.
+    expect(response.headers.get("location")).toBe(
+      "https://qa.okkhor.io/en/account/welcome?status=success",
+    );
   });
 
   it("redirects a cancelled bKash callback back to the plan grid", async () => {

@@ -119,7 +119,12 @@ method, transaction id and date — read from the member's own most recent confi
 **Return leg.** The checkout success leg now targets `/account/welcome?status=success`; the
 failure and cancel legs target `/account/plan?status=failed|cancelled`, where the grid renders an
 assertive alert and clears the query for a clean URL. The bKash browser redirect follows the same
-two targets.
+two targets. Both legs are built from `resolveRequestOrigin(request)` — the public origin the
+proxies forwarded (`X-Forwarded-Host` / `X-Forwarded-Proto`), never the connection's own `Host`,
+which behind Caddy is the internal container address (`https://0.0.0.0:3000`). Building the
+redirect from the connection host sends the buyer to a host the browser cannot resolve, so the
+post-payment screen is unreachable even on a successful payment; the checkout route and the
+`auth/refresh` route already resolve the origin this way, and the browser callback now matches.
 
 **Receipt read.** `MembershipRepository.getLatestPaymentForUser(userId, status?)` (memory and
 postgres) scoped by `user_id`; `getLatestConfirmedPayment(userId)` in the membership service. No

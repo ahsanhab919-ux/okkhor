@@ -3444,7 +3444,9 @@ paths:
         The browser-redirect callback used by redirect providers (bKash `callbackURL?paymentID=…&status=…`), invoked by
         the customer's browser rather than a session. The query string is only a hint: the adapter confirms the payment
         with the provider before anything is applied, then the customer is redirected (303) to the billing page with the
-        verified outcome. A provider that does not use a browser redirect answers 405.
+        verified outcome. The redirect's host is the public origin the proxies forwarded (`X-Forwarded-Host` /
+        `X-Forwarded-Proto`), never the connection's own `Host`, which behind the reverse proxy is the internal
+        container address. A provider that does not use a browser redirect answers 405.
       operationId: getPaymentsWebhookByProvider
       security: []
       parameters:
@@ -3461,7 +3463,7 @@ paths:
             or `cancelled`).
           headers:
             Location:
-              description: The billing page URL carrying the verified outcome.
+              description: The billing page URL on the public origin (resolved from `X-Forwarded-Host`) carrying the verified outcome.
               schema:
                 type: string
         '405':
