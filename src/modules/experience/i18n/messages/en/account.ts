@@ -195,6 +195,7 @@ export const accountMessages = {
   "account.membership.detail.reference": "Reference",
   "account.membership.detail.paidOn": "Paid on",
   "account.membership.detail.term": "Term",
+  "account.membership.detail.servicePeriod": "Service period",
   "account.membership.detail.days": "{days} days",
   "account.membership.detail.refundedOn": "Refunded on",
   "account.membership.detail.refundReference": "Refund reference",

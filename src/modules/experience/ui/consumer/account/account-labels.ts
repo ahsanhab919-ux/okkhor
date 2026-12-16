@@ -252,6 +252,8 @@ export type AccountMembershipLabels = {
   detailReference: string;
   detailPaidOn: string;
   detailTerm: string;
+  /** The label above a receipt's covered window — Netflix's Billing Details column. */
+  detailServicePeriod: string;
   /** `"{days} days"` — the value beside `detailTerm`. */
   detailDays: string;
   detailRefundedOn: string;
@@ -270,6 +272,8 @@ export type AccountMembershipHistoryDetail = {
   paidOn: string | null;
   /** e.g. `"90 days"`. */
   term: string | null;
+  /** e.g. `"2026-03-04 → 2026-06-02"` — the window the payment covers, or `null` when none. */
+  servicePeriod: string | null;
   refundedOn: string | null;
   refundReference: string | null;
 };

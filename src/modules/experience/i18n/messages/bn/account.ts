@@ -190,6 +190,7 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.membership.detail.reference": "রেফারেন্স",
   "account.membership.detail.paidOn": "পরিশোধের তারিখ",
   "account.membership.detail.term": "মেয়াদ",
+  "account.membership.detail.servicePeriod": "সেবার সময়কাল",
   "account.membership.detail.days": "{days} দিন",
   "account.membership.detail.refundedOn": "ফেরতের তারিখ",
   "account.membership.detail.refundReference": "ফেরত রেফারেন্স",

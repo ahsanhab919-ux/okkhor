@@ -261,6 +261,10 @@ export function AccountMembershipScreen({
                         label={labels.detailTerm}
                         value={row.detail.term ?? labels.detailEmpty}
                       />
+                      <ReceiptLine
+                        label={labels.detailServicePeriod}
+                        value={row.detail.servicePeriod ?? labels.detailEmpty}
+                      />
                       {(row.detail.refundedOn || row.detail.refundReference) && (
                         <>
                           <ReceiptLine

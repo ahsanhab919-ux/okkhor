@@ -669,6 +669,7 @@ export function buildAccountMembershipLabels(locale: Locale): AccountMembershipL
     detailReference: t(locale, "account.membership.detail.reference"),
     detailPaidOn: t(locale, "account.membership.detail.paidOn"),
     detailTerm: t(locale, "account.membership.detail.term"),
+    detailServicePeriod: t(locale, "account.membership.detail.servicePeriod"),
     detailDays: t(locale, "account.membership.detail.days"),
     detailRefundedOn: t(locale, "account.membership.detail.refundedOn"),
     detailRefundReference: t(locale, "account.membership.detail.refundReference"),
@@ -680,6 +681,14 @@ export function buildAccountMembershipLabels(locale: Locale): AccountMembershipL
 function planDisplayName(labels: AccountPlanLabels, code: string | undefined): string | null {
   const plan = code ? resolvePlanByCode(code) : undefined;
   return plan ? `${labels.tierNames[plan.tier]} · ${labels.termNames[plan.term]}` : null;
+}
+
+/** `"2026-03-04"` + 90 → `"2026-06-02"`, in UTC so the window never shifts by timezone. */
+function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+
+  return date.toISOString().slice(0, 10);
 }
 
 /**
@@ -709,6 +718,10 @@ export function buildAccountMembershipHistoryRows(
       term: payment.accessDays
         ? labels.detailDays.replace("{days}", String(payment.accessDays))
         : null,
+      servicePeriod:
+        payment.confirmedAt && payment.accessDays
+          ? `${payment.confirmedAt.slice(0, 10)} → ${addDays(payment.confirmedAt.slice(0, 10), payment.accessDays)}`
+          : null,
       refundedOn: payment.refundedAt ? payment.refundedAt.slice(0, 10) : null,
       refundReference: payment.refundReference ?? null,
     },
