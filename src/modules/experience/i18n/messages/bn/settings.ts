@@ -78,6 +78,12 @@ export const settingsMessagesBn: Record<SettingsKey, string> = {
   "settings.workbench.notifyCommunityDescription": "উত্তর ও মডারেশনের ফলাফল",
   "settings.workbench.notifySessionsLabel": "জার্নাল ক্লাব",
   "settings.workbench.notifySessionsDescription": "RSVP নিশ্চিতকরণ ও সেশনের পরিবর্তন",
+  "settings.workbench.unsubscribeAll": "সব থেকে আনসাবস্ক্রাইব",
+  "settings.workbench.unsubscribeAllTitle": "সব বিজ্ঞপ্তি থেকে আনসাবস্ক্রাইব করবেন?",
+  "settings.workbench.unsubscribeAllBody":
+    "এটি সব ঐচ্ছিক বিজ্ঞপ্তি চ্যানেল বন্ধ করে দেবে। অ্যাকাউন্ট-নিরাপত্তা সতর্কতা চালু থাকবে যাতে আমরা অ্যাকাউন্ট পরিবর্তন সম্পর্কে আপনাকে জানাতে পারি।",
+  "settings.workbench.unsubscribeAllConfirm": "সব থেকে আনসাবস্ক্রাইব",
+  "settings.workbench.unsubscribeAllCancel": "চালু রাখুন",
   "settings.workbench.accessibilityTitle": "অভিগম্যতা",
   "settings.workbench.screenReaderLabel": "স্ক্রিন রিডার অপ্টিমাইজেশন",
   "settings.workbench.screenReaderDescription":

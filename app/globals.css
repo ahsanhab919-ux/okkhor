@@ -4230,6 +4230,11 @@ a.tab-row__tab--active {
   color: var(--color-primary);
 }
 
+.settings-group__footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .settings-field {
   display: grid;
   gap: 10px;

@@ -77,6 +77,12 @@ export const settingsMessages = {
   "settings.workbench.notifyCommunityDescription": "Replies and moderation outcomes",
   "settings.workbench.notifySessionsLabel": "Journal club",
   "settings.workbench.notifySessionsDescription": "RSVP confirmations and session changes",
+  "settings.workbench.unsubscribeAll": "Unsubscribe from all",
+  "settings.workbench.unsubscribeAllTitle": "Unsubscribe from all notifications?",
+  "settings.workbench.unsubscribeAllBody":
+    "This turns off every optional notification channel. Security alerts stay on so we can still warn you about account changes.",
+  "settings.workbench.unsubscribeAllConfirm": "Unsubscribe from all",
+  "settings.workbench.unsubscribeAllCancel": "Keep them on",
   "settings.workbench.accessibilityTitle": "Accessibility",
   "settings.workbench.screenReaderLabel": "Screen reader optimization",
   "settings.workbench.screenReaderDescription":

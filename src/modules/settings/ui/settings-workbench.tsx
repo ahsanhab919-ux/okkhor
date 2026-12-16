@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { ConfirmDialog } from "@/src/modules/experience/ui/consumer/primitives";
 import { applyViewerPreferences } from "@/src/modules/experience/ui/consumer/viewer-preferences";
 import type { ArchiveTheme, MemberPreferences } from "@/src/modules/settings/domain/settings-types";
 
@@ -52,6 +53,11 @@ export type SettingsWorkbenchLabels = {
   notifyCommunityDescription: string;
   notifySessionsLabel: string;
   notifySessionsDescription: string;
+  unsubscribeAll: string;
+  unsubscribeAllTitle: string;
+  unsubscribeAllBody: string;
+  unsubscribeAllConfirm: string;
+  unsubscribeAllCancel: string;
   accessibilityTitle: string;
   screenReaderLabel: string;
   screenReaderDescription: string;
@@ -106,6 +112,12 @@ const DEFAULT_LABELS: SettingsWorkbenchLabels = {
   notifyCommunityDescription: "Replies and moderation outcomes",
   notifySessionsLabel: "Journal club",
   notifySessionsDescription: "RSVP confirmations and session changes",
+  unsubscribeAll: "Unsubscribe from all",
+  unsubscribeAllTitle: "Unsubscribe from all notifications?",
+  unsubscribeAllBody:
+    "This turns off every optional notification channel. Security alerts stay on so we can still warn you about account changes.",
+  unsubscribeAllConfirm: "Unsubscribe from all",
+  unsubscribeAllCancel: "Keep them on",
   accessibilityTitle: "Accessibility",
   screenReaderLabel: "Screen reader optimization",
   screenReaderDescription:
@@ -201,6 +213,7 @@ export function SettingsWorkbench({
   const [brandSound, setBrandSound] = useState(initialPreferences.brandSound);
   const [screenReaderOptimized, setScreenReaderOptimized] = useState(initialPreferences.screenReaderOptimized);
   const [saving, setSaving] = useState(false);
+  const [confirmUnsubscribeOpen, setConfirmUnsubscribeOpen] = useState(false);
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [statusMessage, setStatusMessage] = useState(labels.statusDefault);
 
@@ -221,6 +234,19 @@ export function SettingsWorkbench({
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
     setStatusTone("neutral");
     setStatusMessage(labels.statusDiscarded);
+  }
+
+  /** Mute every optional channel at once. `notifySecurity` is deliberately never written off: it is
+   * the one alert the member cannot lose, so the escape hatch stops short of it. */
+  function handleUnsubscribeAll() {
+    setEmailDispatch(false);
+    setSystemPush(false);
+    setWeeklyRoundups(false);
+    setNotifyMembership(false);
+    setNotifyContent(false);
+    setNotifyCommunity(false);
+    setNotifySessions(false);
+    setConfirmUnsubscribeOpen(false);
   }
 
   async function handleSave() {
@@ -435,6 +461,15 @@ export function SettingsWorkbench({
                 onChange={setNotifySecurity}
               />
             </fieldset>
+            <div className="settings-group__footer">
+              <button
+                className="button button--ghost"
+                onClick={() => setConfirmUnsubscribeOpen(true)}
+                type="button"
+              >
+                {labels.unsubscribeAll}
+              </button>
+            </div>
           </div>
         </section>
       </div>
@@ -463,6 +498,16 @@ export function SettingsWorkbench({
           {saving ? labels.saving : labels.save}
         </button>
       </div>
+
+      <ConfirmDialog
+        body={labels.unsubscribeAllBody}
+        cancelLabel={labels.unsubscribeAllCancel}
+        confirmLabel={labels.unsubscribeAllConfirm}
+        onCancel={() => setConfirmUnsubscribeOpen(false)}
+        onConfirm={handleUnsubscribeAll}
+        open={confirmUnsubscribeOpen}
+        title={labels.unsubscribeAllTitle}
+      />
     </div>
   );
 }
