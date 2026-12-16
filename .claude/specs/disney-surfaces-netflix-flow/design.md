@@ -167,8 +167,9 @@ Netflix's shape is a 4px radius with a solid fill. Two edits:
   `bg-primary` so it matches the Netflix shape rather than fighting it. `SECONDARY_BUTTON_CLASSES`
   and the term-toggle chips move to the same 4px radius.
 
-The gradient is not lost from the product: `TIER_GRADIENT` on the plan cards is Netflix's own
-gradient treatment and stays.
+The plan-grid header gradient (`TIER_GRADIENT`, Netflix's radial blue→violet→red family) is
+**replaced**, not kept: the plan grid is a Disney+ surface, so its cards take the Disney+ card
+treatment in §3.5. The constant becomes unused and is removed rather than left as dead code.
 
 ### 3.3 Canvas — stop the funnel escaping the token layer
 
