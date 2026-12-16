@@ -101,3 +101,4 @@ export { PosterCard } from "./primitives/card";
 export { Badge, MetadataRow } from "./primitives/meta";
 export { PrimaryAction, SecondaryAction } from "./primitives/action";
 export { ChromeBar } from "./primitives/chrome";
+export * from "./onboarding";
