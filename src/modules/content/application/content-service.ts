@@ -469,8 +469,15 @@ export async function updateContentItem(
 }
 
 /**
- * The review queue: every item regardless of status, newest-edited first, optionally narrowed to a
- * single status. Administrators only.
+ * The review queue's display ceiling. The queue is bounded on top of the exact `countItemsByStatus`
+ * aggregate, and the status filter runs in SQL ahead of the cap so a filtered view still surfaces an
+ * older submission (audit D7).
+ */
+export const REVIEW_QUEUE_LIST_LIMIT = 200;
+
+/**
+ * The review queue: the newest `REVIEW_QUEUE_LIST_LIMIT` items, optionally narrowed to a single
+ * status — filtered in SQL, not in memory. Administrators only.
  */
 export async function listItemsForReview(actor: ContentAuthor, status?: string): Promise<ResearchItem[]> {
   assertCanReview(actor);
@@ -479,9 +486,9 @@ export async function listItemsForReview(actor: ContentAuthor, status?: string):
     throw new ContentError("Unknown content status filter.", "CONTENT_VALIDATION_FAILED", 400);
   }
 
-  const items = await getContentRepository().listItems({ kind: "all" });
-
-  return status ? items.filter((item) => item.status === status) : items;
+  return getContentRepository().listItemsByStatus(status ? (status as ResearchItemStatus) : undefined, {
+    limit: REVIEW_QUEUE_LIST_LIMIT,
+  });
 }
 
 /**

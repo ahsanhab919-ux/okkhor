@@ -103,6 +103,12 @@ function createMemoryContentRepository(): ContentRepository {
         .filter((item) => isWithinScope(scope, item))
         .sort(compareItemsByUpdatedDesc);
     },
+    async listItemsByStatus(status, { limit }) {
+      return Array.from(getContentStore().items.values())
+        .filter((item) => (status === undefined ? true : item.status === status))
+        .sort(compareItemsByUpdatedDesc)
+        .slice(0, limit);
+    },
     async getPublishedItemById(id) {
       const item = getContentStore().items.get(id);
 

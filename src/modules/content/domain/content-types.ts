@@ -206,6 +206,10 @@ export type ListPublishedItemsByTagOptions = {
   limit: number;
 };
 
+export type ListItemsByStatusOptions = {
+  limit: number;
+};
+
 export type ContentRepository = {
   listPublishedItems(options: ListPublishedItemsOptions): Promise<ListPublishedItemsResult>;
   /**
@@ -221,6 +225,12 @@ export type ContentRepository = {
   countPublishedItemsWithSummary(): Promise<number>;
   /** All items visible to `scope`, newest-edited first. The authoring view. */
   listItems(scope: ContentScope): Promise<ResearchItem[]>;
+  /**
+   * At most `limit` items, newest-edited first, narrowed to `status` **in SQL** when given. The
+   * filter runs before the cap, so a status view is never emptied by newer rows of another status;
+   * the review queue's headline figures come from `countItemsByStatus` regardless (audit D7).
+   */
+  listItemsByStatus(status: ResearchItemStatus | undefined, options: ListItemsByStatusOptions): Promise<ResearchItem[]>;
   getPublishedItemById(id: string): Promise<ResearchItem | undefined>;
   /**
    * Published items for the given ids, in the order requested; ids that do not resolve to a

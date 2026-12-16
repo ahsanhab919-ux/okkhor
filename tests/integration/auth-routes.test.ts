@@ -233,7 +233,7 @@ describe("auth routes", () => {
     expect(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
   });
 
-  it("keeps session cookies when sign-out fails so the same request can retry", async () => {
+  it("clears the session cookies even when sign-out fails, so the same request can still retry", async () => {
     const account = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
     const refreshToken = account.cookies.get(REFRESH_TOKEN_COOKIE)!.value;
     const request = withCookie(new NextRequest("http://localhost/api/auth/logout", { method: "POST" }),
@@ -243,7 +243,10 @@ describe("auth routes", () => {
 
     const failed = await logout(request);
     expect(failed.status).toBe(500);
-    expect(failed.headers.has("set-cookie")).toBe(false);
+    // A failed server-side revoke must not leave the member signed in: the cookies are cleared even
+    // on the 500, matching the owner route (backend-audit F-8).
+    expect(failed.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBe("");
+    expect(failed.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
 
     const retried = await logout(request);
     expect(retried.status).toBe(200);
