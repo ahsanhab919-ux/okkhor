@@ -1114,6 +1114,13 @@ export async function deactivateStaffAccount(
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
   }
 
+  // The owner is the only account that can reach this surface and no other path mints one, so
+  // deactivating it would put staff management beyond recovery. The console already disables the
+  // control; refusing it here too stops a direct call from bypassing that (§6.4).
+  if (user.accountKind === "staff" && user.staffTier === "owner") {
+    throw new AuthError("The owner account cannot be deactivated.", "AUTH_FORBIDDEN", 403);
+  }
+
   const now = new Date().toISOString();
   user.deactivatedAt = now;
   user.updatedAt = now;

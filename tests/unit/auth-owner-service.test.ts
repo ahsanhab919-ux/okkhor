@@ -258,13 +258,31 @@ describe("the owner's staff management", () => {
     ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
   });
 
-  it("refuses a deactivated owner at the owner portal", async () => {
+  it("refuses to deactivate the owner, the only account that can manage staff", async () => {
     const { actor, secret } = await seedOwner();
-    const ownerId = actor.sub;
 
-    await deactivateStaffAccount(actor, {
-      userId: ownerId,
-      freshTotp: generateTotpCode(secret),
+    // The console disables the control, but nothing else mints an owner, so a direct call must not be
+    // able to put staff management beyond reach.
+    await expect(
+      deactivateStaffAccount(actor, {
+        userId: actor.sub,
+        freshTotp: generateTotpCode(secret),
+      }),
+    ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+
+    const owner = await getMemoryAuthRepository().getUserById(actor.sub);
+    expect(owner?.deactivatedAt).toBeUndefined();
+  });
+
+  it("refuses a deactivated owner at the owner portal", async () => {
+    const { actor } = await seedOwner();
+    const owner = await getMemoryAuthRepository().getUserById(actor.sub);
+
+    // Deactivation is refused over the API, so the only route into this state is a direct write; the
+    // sign-in guard must still hold for it.
+    await getMemoryAuthRepository().updateUser({
+      ...owner!,
+      deactivatedAt: new Date().toISOString(),
     });
 
     await expect(

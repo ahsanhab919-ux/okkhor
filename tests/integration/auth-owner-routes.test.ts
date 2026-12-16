@@ -470,6 +470,24 @@ describe("the owner's staff-management routes", () => {
     expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("staff_deactivated");
   });
 
+  it("refuses to deactivate the owner itself (403)", async () => {
+    const secret = await seedOwnerAuthenticator();
+
+    const response = await deactivateStaff(
+      jsonRequest(
+        `http://localhost/api/owner/staff/${ownerGrant.user.id}/deactivate`,
+        { freshTotp: generateTotpCode(secret) },
+        ownerCookie(),
+      ),
+      ownerContext(ownerGrant.user.id),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("AUTH_FORBIDDEN");
+    expect(getAuthStore().usersById.get(ownerGrant.user.id)?.deactivatedAt).toBeUndefined();
+  });
+
   it("returns 404 when deactivating an unknown account", async () => {
     const secret = await seedOwnerAuthenticator();
 
