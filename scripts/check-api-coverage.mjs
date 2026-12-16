@@ -1,10 +1,12 @@
 // OpenAPI coverage gate (contract-first guard).
 //
-// Two things must stay true, and neither is checkable by the fragments alone:
+// Three things must stay true, and none is checkable by the fragments alone:
 //   1. the assembled spec artifact is not stale — every fragment edit has been rebuilt into
 //      postman/specs/okkhor-api.openapi.yaml (`npm run spec:build`);
 //   2. every route handler under app/api is described in that spec — so a new route cannot ship
-//      undocumented, and a spec path cannot outlive the route it describes.
+//      undocumented, and a spec path cannot outlive the route it describes;
+//   3. every `$ref` in the assembled spec resolves — the merge drops no component, so a moved or
+//      renamed schema cannot leave a dangling reference for a caller (or the collection generator).
 //
 // The spec is the contract the Postman collection is generated from (see postman/skills/
 // api-engineer). A route that exists only in code is a contract gap; the reviewer cannot see it.
@@ -127,6 +129,46 @@ for (const template of specPaths.keys()) {
   if (!routeTemplates.has(template)) {
     errors.push(`spec path ${template} has no matching app/api route handler`);
   }
+}
+
+// --- 3. Every local $ref must resolve to a component in the merged document --
+/** Every `$ref` string anywhere in the document, including nested ones. */
+function collectRefs(node, refs = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectRefs(item, refs);
+  } else if (node && typeof node === "object") {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$ref" && typeof value === "string") refs.push(value);
+      else collectRefs(value, refs);
+    }
+  }
+  return refs;
+}
+
+/** Whether a JSON pointer (e.g. `#/components/schemas/Foo`) addresses a node in the document. */
+function pointerResolves(doc, pointer) {
+  const segments = pointer
+    .slice(2)
+    .split("/")
+    .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+  let cursor = doc;
+  for (const segment of segments) {
+    if (cursor === null || typeof cursor !== "object" || !(segment in cursor)) return false;
+    cursor = cursor[segment];
+  }
+  return true;
+}
+
+const dangling = new Set();
+for (const ref of collectRefs(spec)) {
+  if (!ref.startsWith("#/")) {
+    errors.push(`spec $ref "${ref}" is not a local reference — the merged spec cannot resolve it`);
+    continue;
+  }
+  if (!pointerResolves(spec, ref)) dangling.add(ref);
+}
+for (const ref of [...dangling].sort()) {
+  errors.push(`spec $ref "${ref}" resolves to no component`);
 }
 
 // --- report ------------------------------------------------------------------
