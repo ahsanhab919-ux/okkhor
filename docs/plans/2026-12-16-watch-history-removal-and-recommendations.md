@@ -340,10 +340,12 @@ Command: `npm test -- tests/unit/watch-progress.test.ts` (same as Step 2)
 Expected output:
 
 ```
- ✓ tests/unit/watch-progress.test.ts (13 tests)
+ ✓ tests/unit/watch-progress.test.ts (15 tests)
 Test Files  1 passed (1)
-     Tests  13 passed (13)
+     Tests  15 passed (15)
 ```
+
+(The file held **10** tests before this task, not 8 as first estimated, so the post-task count is 15.)
 
 ### Step 5 — Commit
 
