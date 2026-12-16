@@ -307,3 +307,31 @@ export type AccountMembershipView = {
   expiresOn: string | null;
   history: AccountMembershipHistoryRow[];
 };
+
+/** The pre-resolved copy for the `/account/overview` screen. */
+export type AccountOverviewLabels = {
+  /** "Membership details" — the heading of the plan card. */
+  membershipTitle: string;
+  /** "Quick links" — the heading of the shortcut list. */
+  quickLinksTitle: string;
+  /** The plan card's CTA. */
+  changePlan: string;
+};
+
+/** One quick-link row: its localized label and its destination. */
+export type AccountOverviewLink = {
+  label: string;
+  href: string;
+};
+
+/**
+ * The `/account/overview` view (Netflix's Account landing, adapted): the member's plan name, the
+ * one-line membership standing, and the shortcut list — all as client-safe strings.
+ */
+export type AccountOverviewView = {
+  /** The current plan's display name, or `null` when the member has no plan. */
+  planName: string | null;
+  /** `"{amount} on {date}"` when a charge is due, else the no-charge line. */
+  membershipLine: string;
+  quickLinks: AccountOverviewLink[];
+};

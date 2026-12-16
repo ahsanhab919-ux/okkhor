@@ -45,6 +45,8 @@ export const accountMessagesBn: Record<AccountKey, string> = {
 
   "account.page.profile.title": "আপনার প্রোফাইল",
   "account.page.profile.lead": "আর্কাইভ ও কমিউনিটিতে আপনি যেভাবে দেখা যান।",
+  "account.page.overview.title": "অ্যাকাউন্ট",
+  "account.page.overview.lead": "এক নজরে আপনার সদস্যপদ, আর অ্যাকাউন্ট চালানোর শর্টকাট।",
   "account.page.plan.title": "প্ল্যান ও বিলিং",
   "account.page.plan.lead": "আপনার সদস্যপদ, সীমা এবং আপগ্রেডের সুযোগ।",
   "account.page.welcome.title": "স্বাগতম",
@@ -141,6 +143,16 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.welcome.failed.title": "আপনার পেমেন্ট নিশ্চিত করা যায়নি",
   "account.welcome.failed.lead": "কোনো টাকা কাটা হয়নি। প্ল্যান পৃষ্ঠায় ফিরে আবার চেষ্টা করুন।",
   "account.welcome.back": "প্ল্যানে ফিরে যান",
+
+  // The Overview landing (`/account/overview`)।
+  "account.overview.membershipTitle": "সদস্যপদের বিবরণ",
+  "account.overview.quickLinksTitle": "দ্রুত লিংক",
+  "account.overview.changePlan": "প্ল্যান পরিবর্তন করুন",
+  "account.overview.managePayment": "পেমেন্ট পদ্ধতি পরিচালনা করুন",
+  "account.overview.manageDevices": "অ্যাক্সেস ও ডিভাইস পরিচালনা করুন",
+  "account.overview.updatePassword": "পাসওয়ার্ড আপডেট করুন",
+  "account.overview.editProfile": "প্রোফাইল সম্পাদনা করুন",
+  "account.overview.noPlan": "আপনি ফ্রি প্ল্যানে আছেন।",
 
   "account.membership.planTitle": "প্ল্যানের বিবরণ",
   "account.membership.changePlan": "প্ল্যান বদলান",

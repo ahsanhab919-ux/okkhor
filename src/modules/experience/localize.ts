@@ -12,6 +12,8 @@ import type {
   AccountMembershipView,
   AccountMenuLabels,
   AccountNavLabels,
+  AccountOverviewLabels,
+  AccountOverviewView,
   AccountPlanLabels,
   AccountWelcomeLabels,
   AccountWelcomeView,
@@ -754,6 +756,39 @@ export function buildAccountMembershipView(
     expiresOn:
       state.status === "active" && state.accessEndsAt ? state.accessEndsAt.slice(0, 10) : null,
     history: buildAccountMembershipHistoryRows(locale, history),
+  };
+}
+
+/** The `/account/overview` copy for a locale. Called by the overview page at the composition root. */
+export function buildAccountOverviewLabels(locale: Locale): AccountOverviewLabels {
+  return {
+    membershipTitle: t(locale, "account.overview.membershipTitle"),
+    quickLinksTitle: t(locale, "account.overview.quickLinksTitle"),
+    changePlan: t(locale, "account.overview.changePlan"),
+  };
+}
+
+/**
+ * The `/account/overview` view (Netflix's Account landing, adapted): the plan card and the Quick
+ * Links list. The membership line is written by `buildAccountMembershipView` so the two screens
+ * share one source for the "next charge" phrasing (`ADR-002` — every string pre-resolved).
+ */
+export function buildAccountOverviewView(
+  locale: Locale,
+  state: MembershipState,
+  latestPayment: MembershipPayment | undefined,
+): AccountOverviewView {
+  const membership = buildAccountMembershipView(locale, state, latestPayment, []);
+
+  return {
+    planName: membership.planName,
+    membershipLine: membership.hasPlan ? membership.nextPayment : t(locale, "account.overview.noPlan"),
+    quickLinks: [
+      { label: t(locale, "account.overview.changePlan"), href: "/account/plan" },
+      { label: t(locale, "account.overview.manageDevices"), href: "/account/devices" },
+      { label: t(locale, "account.overview.updatePassword"), href: "/account/security" },
+      { label: t(locale, "account.overview.editProfile"), href: "/account/profile" },
+    ],
   };
 }
 

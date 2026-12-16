@@ -44,6 +44,8 @@ export const accountMessages = {
 
   "account.page.profile.title": "Your profile",
   "account.page.profile.lead": "How you appear across the archive and community.",
+  "account.page.overview.title": "Account",
+  "account.page.overview.lead": "Your membership at a glance, and shortcuts to manage your account.",
   "account.page.plan.title": "Plan & billing",
   "account.page.plan.lead": "Your membership, limits, and upgrade options.",
   "account.page.welcome.title": "Welcome",
@@ -145,6 +147,16 @@ export const accountMessages = {
   "account.welcome.failed.lead":
     "You have not been charged. Head back to the plans and try again.",
   "account.welcome.back": "Back to plans",
+
+  // The Overview landing (`/account/overview`) — Membership details + Quick links.
+  "account.overview.membershipTitle": "Membership details",
+  "account.overview.quickLinksTitle": "Quick links",
+  "account.overview.changePlan": "Change plan",
+  "account.overview.managePayment": "Manage payment method",
+  "account.overview.manageDevices": "Manage access and devices",
+  "account.overview.updatePassword": "Update password",
+  "account.overview.editProfile": "Edit profile",
+  "account.overview.noPlan": "You're on the free plan.",
 
   // The Membership screen (`/account/membership`) — Netflix's Membership screen, read-only.
   "account.membership.planTitle": "Plan details",

@@ -75,6 +75,8 @@ export { AccountMenu } from "./account/account-menu";
 export { AccountPlanScreen } from "./account/account-plan-screen";
 export { AccountMembershipScreen } from "./account/account-membership-screen";
 export type { AccountMembershipScreenProps } from "./account/account-membership-screen";
+export { AccountOverviewScreen } from "./account/account-overview-screen";
+export type { AccountOverviewScreenProps } from "./account/account-overview-screen";
 export { AccountWelcomeScreen } from "./account/account-welcome-screen";
 export type { AccountWelcomeScreenProps } from "./account/account-welcome-screen";
 export { AccountDevicesScreen } from "./account/account-devices-screen";
@@ -88,6 +90,9 @@ export type {
   AccountMembershipView,
   AccountMenuLabels,
   AccountNavLabels,
+  AccountOverviewLabels,
+  AccountOverviewLink,
+  AccountOverviewView,
   AccountPlanLabels,
   AccountWelcomeLabels,
   AccountWelcomeReceipt,
