@@ -310,6 +310,7 @@ export function buildStepRailLabels(locale: Locale): StepRailLabels {
 export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
   return {
     ariaLabel: t(locale, "account.nav.ariaLabel"),
+    overview: t(locale, "account.nav.overview"),
     profile: t(locale, "account.nav.profile"),
     plan: t(locale, "account.nav.plan"),
     membership: t(locale, "account.nav.membership"),
@@ -340,6 +341,7 @@ export function buildShellLabels(locale: Locale): ConsumerShellLabels {
 export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
   return {
     ariaLabel: t(locale, "account.menu.ariaLabel"),
+    overview: t(locale, "account.menu.overview"),
     profile: t(locale, "account.menu.profile"),
     plan: t(locale, "account.menu.plan"),
     membership: t(locale, "account.menu.membership"),

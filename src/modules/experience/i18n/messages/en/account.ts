@@ -4,6 +4,7 @@
  */
 export const accountMessages = {
   "account.nav.ariaLabel": "Account sections",
+  "account.nav.overview": "Overview",
   "account.nav.profile": "Profile",
   "account.nav.plan": "Plan & billing",
   "account.nav.membership": "Membership",
@@ -13,6 +14,7 @@ export const accountMessages = {
   "account.nav.preferences": "Preferences",
 
   "account.menu.ariaLabel": "Account menu",
+  "account.menu.overview": "Overview",
   "account.menu.profile": "Profile",
   "account.menu.plan": "Plan & billing",
   "account.menu.membership": "Membership",

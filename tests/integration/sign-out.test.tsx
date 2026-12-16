@@ -37,6 +37,7 @@ const MENU_LABELS: AccountMenuLabels = {
   signingOut: "Signing out…",
   signOutFailed: "We couldn't sign you out. Please try again.",
   retrySignOut: "Retry sign-out",
+  overview: "Overview",
   profile: "Profile",
   plan: "Plan & billing",
   membership: "Membership",
