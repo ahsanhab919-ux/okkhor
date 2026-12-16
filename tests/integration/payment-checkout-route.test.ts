@@ -23,10 +23,10 @@ async function learnerToken() {
   ).tokens.accessToken;
 }
 
-function checkoutRequest(body: unknown, token?: string) {
+function checkoutRequest(body: unknown, token?: string, headers: Record<string, string> = {}) {
   const request = new NextRequest(CHECKOUT, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 
@@ -255,5 +255,35 @@ describe("payment checkout route", () => {
     // payment is newest on the account.
     expect(payment).toBeDefined();
     expect(body).toContain(`success_url=http://localhost/en/account/welcome?status=success&payment=${payment?.id}`);
+  });
+
+  it("builds the gateway legs on the forwarded public origin, not the internal container host", async () => {
+    // Behind Caddy + Cloudflare the Node handler's own `Host` is the internal container address, so
+    // `new URL(request.url).origin` produced `https://0.0.0.0:3000/...` legs — and bKash's WAF
+    // rejects a `callbackURL` on that host (an HTML "Request Rejected" page our `post()` then fails
+    // to parse as JSON, surfacing as a 502). The proxies set `X-Forwarded-Host`/`-Proto`.
+    process.env.MEMBERSHIP_PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = "sk_test_1";
+    process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_1";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/cs_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const token = await learnerToken();
+    const response = await checkoutRoute(
+      checkoutRequest({ planCode: "annual" }, token, {
+        "x-forwarded-host": "qa.okkhor.io",
+        "x-forwarded-proto": "https",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    const body = decodeURIComponent(String(fetchSpy.mock.calls[0]?.[1]?.body ?? ""));
+    expect(body).toContain("success_url=https://qa.okkhor.io/en/account/welcome?status=success");
+    expect(body).toContain("cancel_url=https://qa.okkhor.io/en/account/plan?status=cancelled");
+    expect(body).not.toContain("localhost");
   });
 });

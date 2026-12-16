@@ -14,6 +14,7 @@ import { DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identit
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { verifyRefreshToken } from "@/src/modules/identity/domain/auth-jwt";
 import { getAuthRepository } from "@/src/modules/identity/infrastructure/auth-repository";
+import { resolveRequestOrigin } from "@/src/shared/http/request-origin";
 
 export const runtime = "nodejs";
 
@@ -91,29 +92,6 @@ export async function POST(request: NextRequest) {
 
     return response;
   }
-}
-
-/**
- * The origin the browser used, for the hop's absolute `Location`. Next.js resolves `request.nextUrl`
- * from the forwarded host inside `middleware.ts`, but a Node route handler derives it from the
- * connection's own `Host` — behind Caddy + Cloudflare that is the internal container address
- * (`https://0.0.0.0:3000`), and a `Location` built from it sends a real browser to an unreachable host
- * (`ERR_ADDRESS_INVALID`). The proxies always set `X-Forwarded-Host` / `X-Forwarded-Proto` — the CSRF
- * filter already trusts the former for its own host check — so prefer them and fall back to
- * `request.nextUrl.origin` for direct-to-app and local development.
- */
-function resolveRequestOrigin(request: NextRequest): string {
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-
-  if (!forwardedHost) {
-    return request.nextUrl.origin;
-  }
-
-  const proto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    request.nextUrl.protocol.replace(":", "");
-
-  return `${proto}://${forwardedHost}`;
 }
 
 /**

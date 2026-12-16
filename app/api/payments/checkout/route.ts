@@ -10,6 +10,7 @@ import { SELECTABLE_PAYMENT_PROVIDERS } from "@/src/modules/membership/domain/me
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import { resolveRequestOrigin } from "@/src/shared/http/request-origin";
 
 import { resolveMembershipActor } from "../../membership/membership-actor";
 
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const providerName = resolveProviderName(body.provider);
     const locale = isLocale(body.locale) ? body.locale : DEFAULT_LOCALE;
-    const origin = new URL(request.url).origin;
+    const origin = resolveRequestOrigin(request);
     // `US-3.3`: a buyer who began checkout from an episode is returned to it after a verified
     // payment, not the generic confirmation page. Only a safe, same-origin internal path is honoured
     // (an open-redirect guard), and the provider's success URL is the only channel that survives
