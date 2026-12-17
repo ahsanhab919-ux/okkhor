@@ -31,7 +31,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment:
       name: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa') }}
       url: ${{ (github.event_name == 'workflow_dispatch' && inputs.target || (github.event.workflow_run.head_branch == 'main' && 'production' || 'qa')) == 'production' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
@@ -40,6 +40,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       server_env: ${{ steps.target.outputs.server_env }}
+      sha: ${{ steps.target.outputs.sha }}
     steps:
       - name: Resolve target and commit
         id: target
@@ -80,8 +81,30 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The key is restricted server-side to: deploy <qa|prod> <sha>
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
-            "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"
+          #
+          # The remote call builds the image on the VPS, and that build is not always cached: a
+          # changed base image or a pruned layer cache invalidates it, and then `npm ci` runs twice
+          # plus a full `next build` for several minutes. Next prints *nothing* during its
+          # "Collecting page data" phase, so the client's default server-alive timeout
+          # (ServerAliveCountMax 3 × ServerAliveInterval 30s ≈ 90s) fired while the build was still
+          # running and killed it mid-flight, failing the deploy. Widen the tolerance to 10 minutes
+          # per attempt (15s × 40) so a slow build can finish.
+          #
+          # Retry transient connectivity failures too: a single SSH connect timeout used to abort
+          # the run and silently leave the environment on the previous release. The remote `deploy`
+          # call is idempotent for a given SHA, so retrying is safe.
+          for attempt in 1 2 3; do
+            if ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes \
+                 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 \
+                 -o ConnectTimeout=30 \
+                 "root@$VPS_HOST" "deploy $SERVER_ENV $SHA"; then
+              exit 0
+            fi
+            echo "deploy attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "deploy to $SERVER_ENV failed after 3 attempts"
+          exit 1
 
       - name: Smoke test
         env:
@@ -121,8 +144,13 @@ jobs:
     env:
       OKKHOR_BASE_URL: ${{ needs.deploy.outputs.server_env == 'prod' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
     steps:
-      - name: Checkout repository
+      # Check out the *deployed* commit, not the default branch. Without `ref`, checkout uses the
+      # default branch (`main`), so the smoke suite ran `main`'s stale specs against the freshly
+      # deployed `development` build and failed on assertions the new build had already changed.
+      - name: Checkout deployed commit
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.deploy.outputs.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -141,7 +169,7 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: playwright-report
           path: |
