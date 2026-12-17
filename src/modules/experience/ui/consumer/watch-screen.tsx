@@ -742,7 +742,12 @@ export function WatchScreen({
           ? selectedFilter
           : "Filtered Monographs";
 
-  const pageHeader = <HeroFrame eyebrow={labels.eyebrow} title={pageTitle} lead={labels.lead} />;
+  // The catalogue's own copy is kept off-screen: the Featured Monograph billboard is the page's
+  // visual lead, so the eyebrow, headline and lead stay only as the document's single accessible
+  // headline (the HeroFrame contract) rather than a visible band above it.
+  const pageHeader = (
+    <HeroFrame eyebrow={labels.eyebrow} title={pageTitle} lead={labels.lead} className="sr-only" />
+  );
 
   if (episodes.length === 0) {
     // A filtered search that found nothing is a different story from an empty catalogue.
