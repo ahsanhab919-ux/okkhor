@@ -1,0 +1,22 @@
+-- Drop a redundant index on auth_staff_scope_grants.
+--
+-- `auth_staff_scope_grants_user_idx (user_id)` is a strict prefix of the table's primary key
+-- `auth_staff_scope_grants_pkey (user_id, scope)`. Every access path the application uses is served
+-- by that PK prefix (src/modules/identity/infrastructure/staff-scope-repository.ts):
+--   * listScopesByUserId -> WHERE user_id = $1
+--   * grantScope         -> INSERT ... ON CONFLICT (user_id, scope)
+--   * revokeScope        -> WHERE user_id = $1 AND scope = $2
+--   * replaceScopes      -> DELETE WHERE user_id = $1
+-- and the `user_id` foreign key's referential check is also `WHERE user_id = $1`, which the PK
+-- prefix satisfies. The standalone btree therefore adds write amplification on every grant/revoke
+-- with no query it uniquely serves.
+--
+-- Found by the D2 re-audit (docs/ROADMAP.md §4). Of 134 public indexes on QA, 58 reported zero
+-- scans — including 16 primary-key / unique-constraint indexes — so the Supabase `unused_index`
+-- advisory is a low-traffic false positive there and its 39 flagged indexes were kept. This is the
+-- one index the re-audit found to be *structurally* redundant (a strict prefix of its own PK), so
+-- dropping it is safe regardless of scan counts.
+--
+-- Index-only change: the table's RLS policy and the `okkhor_app` grants are untouched.
+
+DROP INDEX IF EXISTS "public"."auth_staff_scope_grants_user_idx";
