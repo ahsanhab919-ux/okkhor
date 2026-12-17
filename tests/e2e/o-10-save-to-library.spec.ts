@@ -16,7 +16,10 @@ test.describe("O-10 · A member saves an episode and finds it in their Library @
 
   test("saves an episode, sees it in My Library, then removes it", async ({ page }) => {
     await page.goto("/archive");
-    await expect(page.getByRole("heading", { name: "Watch", exact: true }).first()).toBeVisible();
+    // The archive is Netflix-style: the hero is a featured monograph with no visible page-title
+    // band, so "Watch" survives only as the document's single accessible headline (the `sr-only`
+    // `HeroFrame` contract in `watch-screen.tsx`). Assert it is attached, not visible — see o-2.
+    await expect(page.getByRole("heading", { name: "Watch", exact: true }).first()).toBeAttached();
 
     // F9: the card body opens the Quick Preview dialog now, so reach the episode page from the
     // card's own play affordance.
