@@ -44,7 +44,6 @@ function renderCatalog() {
       <WatchScreen
         items={ITEMS}
         labels={LABELS}
-        tagFacets={[{ name: "oceanography", count: 1 }]}
         initialSavedIds={[]}
         isAuthenticated={false}
       />

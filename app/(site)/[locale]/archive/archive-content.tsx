@@ -1,5 +1,4 @@
 import {
-  listDistinctPublishedTags,
   listPublishedItems,
   listPublishedItemsByTag,
 } from "@/src/modules/content/application/content-service";
@@ -7,7 +6,6 @@ import type { PublishedItemsSort } from "@/src/modules/content/domain/content-ty
 import type {
   ArchiveCardItem,
   ArchiveItemFacet,
-  DisciplineFacet,
 } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { WatchScreen } from "@/src/modules/experience/ui/consumer/watch-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
@@ -54,7 +52,7 @@ export async function ArchiveContent({
   sort: PublishedItemsSort;
   cursor?: string;
 }) {
-  const [publishedPage, tagCounts, episodePage] = await Promise.all([
+  const [publishedPage, episodePage] = await Promise.all([
     // A tag browse is served by the dedicated by-tag read; every other facet combines on the
     // filtered keyset read. Both are the real published catalogue.
     tag
@@ -63,7 +61,6 @@ export async function ArchiveContent({
           nextCursor: undefined,
         }))
       : listPublishedItems({ limit: ARCHIVE_PAGE_SIZE, cursor, query, discipline, sort }),
-    listDistinctPublishedTags(),
     listPublishedEpisodes({ limit: ARCHIVE_PAGE_SIZE }),
   ]);
   const published = publishedPage.items;
@@ -113,24 +110,6 @@ export async function ArchiveContent({
     sourceUrl: item.sourceUrl,
   }));
 
-  // The real published tags, shown by the catalog sidebar as its topic index.
-  const tagFacets: DisciplineFacet[] = tagCounts.map((entry) => ({
-    name: entry.tag,
-    count: entry.count,
-  }));
-
-  // The real published disciplines, grouped from the published episodes so the sidebar's index is a
-  // catalogue-wide facet rather than only the disciplines present on this page.
-  const disciplineCounts = new Map<string, number>();
-  for (const entry of episodePage.episodes) {
-    if (entry.discipline) {
-      disciplineCounts.set(entry.discipline, (disciplineCounts.get(entry.discipline) ?? 0) + 1);
-    }
-  }
-  const disciplineFacets: DisciplineFacet[] = [...disciplineCounts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
   return (
     <ConsumerShellServer locale={locale}>
       <WatchScreen
@@ -139,8 +118,6 @@ export async function ArchiveContent({
           title: t(locale, "content.catalogue.title"),
           lead: t(locale, "content.catalogue.lead"),
         }}
-        tagFacets={tagFacets}
-        disciplineFacets={disciplineFacets}
         episodeFacetsByItemId={episodeFacetsByItemId}
         heroPlaybackByItemId={heroPlaybackByItemId}
         initialQuery={query}

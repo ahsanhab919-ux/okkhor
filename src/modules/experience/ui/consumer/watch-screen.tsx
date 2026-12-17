@@ -69,12 +69,6 @@ const MONTHS = [
 /** The public-list orderings the archive accepts; mirrors the server's `sort` search param. */
 type ArchiveSort = "newest" | "oldest" | "title";
 
-const SORT_LABELS: Record<ArchiveSort, string> = {
-  newest: "Newest",
-  oldest: "Oldest",
-  title: "Title A–Z",
-};
-
 function formatEpisodeDate(iso: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
@@ -155,11 +149,15 @@ export type WatchCatalogueLabels = {
 };
 
 /**
- * The Watch catalog: sticky archive index sidebar with a mobile drawer, scoped search,
- * length/offline/unwatched facets, removable active chips, an auto-rotating featured billboard with
- * a muted preview, Continue Watching / Free to Watch / New Releases rails, a discipline spotlight,
- * one rail per real discipline, a tag index, a floating back-to-top control, and the Quick-Peek
- * preview modal with row navigation and "More like this".
+ * The Watch catalog: the Featured Monograph billboard leads the page, followed by the Continue
+ * Watching / Free to Watch / New Releases rails, a discipline spotlight, one rail per real
+ * discipline, a floating back-to-top control, and the Quick-Peek preview modal with row navigation
+ * and "More like this".
+ *
+ * There is deliberately no index/discipline sidebar, sort control or facet bar above the catalogue:
+ * discovery is the header's job (the ⌘K / '/' search overlay runs the real `GET /api/archive/search`
+ * and lands on `/archive?q=…`), and the rails below carry the browse taxonomy, so the first thing a
+ * visitor sees is the featured monograph rather than a wall of chrome.
  *
  * The catalog is the app's real published monographs (`listPublishedItems`) and the Library save
  * action hits the real `POST /api/library/items` endpoint. Every catalogue attribute — discipline,
@@ -182,8 +180,6 @@ export function WatchScreen({
   nextCursor,
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
-  tagFacets = [],
-  disciplineFacets = [],
 }: {
   items: ArchiveCardItem[];
   labels: WatchCatalogueLabels;
@@ -199,10 +195,6 @@ export function WatchScreen({
   initialSort?: ArchiveSort;
   /** The keyset cursor for the next page of the filtered catalogue, when more exist. */
   nextCursor?: string;
-  /** The real published tag facets from the page, shown as the sidebar's topic index. */
-  tagFacets?: DisciplineFacet[];
-  /** The real published discipline facets, shown as the sidebar's discipline index. */
-  disciplineFacets?: DisciplineFacet[];
   heroPlaybackByItemId?: ReadonlyMap<
     string,
     { episodeId?: string; videoProvider?: string; videoReference?: string }
@@ -223,11 +215,8 @@ export function WatchScreen({
   );
 
   // The catalogue-wide facets live in the URL and are resolved by the server; the island keeps only
-  // device-local facets (saved, offline, queue, unwatched, resume) as client state.
+  // device-local facets (saved, offline, queue, resume) as client state.
   const [selectedFilter, setSelectedFilter] = useState("All");
-  const [offlineOnly, setOfflineOnly] = useState(false);
-  const [unwatchedOnly, setUnwatchedOnly] = useState(false);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -593,10 +582,7 @@ export function WatchScreen({
   const hasQuery = initialQuery.trim().length > 0;
   const isServerFiltered =
     hasQuery || initialTag !== "" || initialDiscipline !== "" || initialSort !== "newest";
-  const isFilteredView = isServerFiltered || selectedFilter !== "All" || offlineOnly || unwatchedOnly;
-
-  const activeFilterCount =
-    (selectedFilter !== "All" ? 1 : 0) + (offlineOnly ? 1 : 0) + (unwatchedOnly ? 1 : 0);
+  const isFilteredView = isServerFiltered || selectedFilter !== "All";
 
   const resumeWatchingEpisodes = useMemo(
     () =>
@@ -630,20 +616,13 @@ export function WatchScreen({
     [queueIds, episodes],
   );
 
-  const unwatchedCount = useMemo(
-    () => episodes.filter((ep) => !isEpisodeWatched(ep, watchProgress[ep.id])).length,
-    [episodes, watchProgress],
-  );
-
   // The island filters only over the server-returned page: the device-local shelves (saved, queue,
-  // resume) and the device-local facets (offline, unwatched). The catalogue-wide search, topic,
-  // discipline and sort facets are already applied by the server, so the page arrives pre-filtered
-  // and pre-ordered.
+  // resume). The catalogue-wide search, topic, discipline and sort facets are already applied by the
+  // server, so the page arrives pre-filtered and pre-ordered.
   const filteredEpisodes = useMemo(() => {
-    const offlineSet = new Set(offlineIds);
     const list = episodes.filter((ep) => {
       const watchedSec = watchProgress[ep.id] ?? 0;
-      const matchesFilter =
+      return (
         selectedFilter === "All" ||
         (selectedFilter === "Continue Watching" &&
           watchedSec > 0 &&
@@ -651,21 +630,8 @@ export function WatchScreen({
         (selectedFilter === "Free to Watch" && ep.isFree) ||
         (selectedFilter === "New Releases" && latestIds.has(ep.id)) ||
         (selectedFilter === "Saved" && savedIds.has(ep.id)) ||
-        (selectedFilter === "Up Next" && queueIds.includes(ep.id));
-
-      if (!matchesFilter) {
-        return false;
-      }
-
-      if (offlineOnly && !offlineSet.has(ep.id)) {
-        return false;
-      }
-
-      if (unwatchedOnly && isEpisodeWatched(ep, watchedSec)) {
-        return false;
-      }
-
-      return true;
+        (selectedFilter === "Up Next" && queueIds.includes(ep.id))
+      );
     });
 
     // "Continue Watching" is a device-local recency ordering; every other mode keeps the server's.
@@ -674,17 +640,7 @@ export function WatchScreen({
     }
 
     return list;
-  }, [
-    episodes,
-    selectedFilter,
-    savedIds,
-    queueIds,
-    watchProgress,
-    offlineOnly,
-    unwatchedOnly,
-    offlineIds,
-    latestIds,
-  ]);
+  }, [episodes, selectedFilter, savedIds, queueIds, watchProgress, latestIds]);
 
   const activeHero = heroBillboards[heroIndex % heroBillboards.length] ?? episodes[0];
   const heroWatchedSeconds = activeHero ? watchProgress[activeHero.id] ?? 0 : 0;
@@ -718,27 +674,6 @@ export function WatchScreen({
   const disciplineSpotlight =
     disciplineSections.find((section) => section.episodes.length >= 2) ?? null;
 
-  const offlineCachedCount = offlineIds.length;
-
-  const primaryIndexTabs: { label: string; icon: string; count?: number }[] = [
-    { label: "All", icon: "library_books" },
-    ...(resumeWatchingEpisodes.length > 0
-      ? [
-          {
-            label: "Continue Watching",
-            icon: "play_circle",
-            count: resumeWatchingEpisodes.length,
-          },
-        ]
-      : []),
-    ...(customQueueEpisodes.length > 0
-      ? [{ label: "Up Next", icon: "playlist_play", count: customQueueEpisodes.length }]
-      : []),
-    { label: "Free to Watch", icon: "auto_awesome", count: sampleEpisodes.length },
-    { label: "New Releases", icon: "schedule", count: latestEpisodes.length },
-    { label: "Saved", icon: "bookmark", count: savedIds.size },
-  ];
-
   // A catalogue-wide facet change is a navigation back to the server; device-local facets reset here.
   const buildArchiveHref = (
     overrides: Partial<Record<"q" | "tag" | "discipline" | "sort", string | undefined>>,
@@ -770,172 +705,22 @@ export function WatchScreen({
 
   const resetAllFilters = () => {
     setSelectedFilter("All");
-    setOfflineOnly(false);
-    setUnwatchedOnly(false);
     router.push("/archive");
   };
 
+  // A device-local shelf switch (the rails' browse actions): it only re-orders the island's own
+  // list, so it never leaves the page.
   const handleSelectSidebarFilter = (label: string) => {
     setSelectedFilter(label);
-    setMobileFiltersOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleJumpToLatest = () => {
     setSelectedFilter("All");
-    setOfflineOnly(false);
-    setUnwatchedOnly(false);
     window.setTimeout(() => {
       recentSectionRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 50);
   };
-
-  // The catalogue-wide facets currently in the URL, each removable via a server round-trip.
-  const serverChips: { key: string; label: string; href: string }[] = [];
-  if (hasQuery) {
-    serverChips.push({
-      key: "query",
-      label: `Search: "${initialQuery.trim()}"`,
-      href: buildArchiveHref({ q: undefined }),
-    });
-  }
-  if (initialDiscipline) {
-    serverChips.push({
-      key: "discipline",
-      label: `Discipline: ${initialDiscipline}`,
-      href: buildArchiveHref({ discipline: undefined }),
-    });
-  }
-  if (initialTag) {
-    serverChips.push({
-      key: "tag",
-      label: `Topic: ${initialTag}`,
-      href: buildArchiveHref({ tag: undefined }),
-    });
-  }
-  if (initialSort !== "newest") {
-    serverChips.push({
-      key: "sort",
-      label: `Sort: ${SORT_LABELS[initialSort]}`,
-      href: buildArchiveHref({ sort: undefined }),
-    });
-  }
-
-  const activeChips: { key: string; label: string; onClear: () => void }[] = [];
-  if (selectedFilter !== "All") {
-    activeChips.push({
-      key: "filter",
-      label: `Index: ${selectedFilter}`,
-      onClear: () => setSelectedFilter("All"),
-    });
-  }
-  if (offlineOnly) {
-    activeChips.push({ key: "offline", label: "Reading List", onClear: () => setOfflineOnly(false) });
-  }
-  if (unwatchedOnly) {
-    activeChips.push({ key: "unwatched", label: "Unwatched Only", onClear: () => setUnwatchedOnly(false) });
-  }
-
-  // The sidebar discipline index: the catalogue-wide facet when the page provides one, else the
-  // disciplines present on this page.
-  const sidebarDisciplines: DisciplineFacet[] =
-    disciplineFacets.length > 0
-      ? disciplineFacets
-      : disciplineSections.map((section) => ({
-          name: section.discipline,
-          count: section.episodes.length,
-        }));
-
-  const renderSidebarContent = () => (
-    <>
-      <div className="space-y-1">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-outline px-2 mb-2">
-          Archive Index
-        </p>
-        {primaryIndexTabs.map((item) => {
-          const isActive = selectedFilter === item.label;
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => handleSelectSidebarFilter(item.label)}
-              aria-pressed={isActive}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                isActive
-                  ? "bg-primary/15 text-primary border border-primary/25"
-                  : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent"
-              }`}
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <span className="material-symbols-outlined text-base shrink-0">{item.icon}</span>
-                <span className="truncate">{item.label}</span>
-              </span>
-              {typeof item.count === "number" && item.count > 0 && (
-                <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
-                  {item.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-outline px-2">
-          Disciplines
-        </p>
-        <div className="flex flex-wrap lg:flex-col gap-1">
-          {sidebarDisciplines.map((facet) => {
-            const isActive = initialDiscipline === facet.name;
-            return (
-              <Link
-                key={facet.name}
-                href={buildArchiveHref({ discipline: facet.name })}
-                onClick={() => setMobileFiltersOpen(false)}
-                aria-current={isActive ? "true" : undefined}
-                className={`flex items-center justify-between gap-2 text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${
-                  isActive
-                    ? "bg-tertiary/15 text-tertiary font-bold"
-                    : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
-                }`}
-              >
-                <span className="truncate">{facet.name}</span>
-                <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
-                  {facet.count}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-
-      {tagFacets.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-outline px-2">
-            Topics
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {tagFacets.map((tag) => (
-              <Link
-                key={tag.name}
-                href={buildArchiveHref({ tag: tag.name })}
-                onClick={() => setMobileFiltersOpen(false)}
-                aria-current={initialTag === tag.name ? "true" : undefined}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] transition-colors ${
-                  initialTag === tag.name
-                    ? "bg-primary/15 text-primary font-bold"
-                    : "bg-surface-container text-on-surface-variant hover:text-on-surface"
-                }`}
-              >
-                <span className="truncate max-w-[9rem]">{tag.name}</span>
-                <span className="font-mono tabular-nums text-outline">{tag.count}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
-  );
 
   const pageTitle =
     initialDiscipline ||
@@ -1002,201 +787,8 @@ export function WatchScreen({
 
   return (
     <>
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
-        {/* Desktop Sticky Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto custom-scrollbar space-y-6 rounded-2xl bg-surface-container-low border border-outline-variant/20 p-5">
-          {renderSidebarContent()}
-        </aside>
-
-        {/* Mobile Collapsible Filter Bar */}
-        <div className="lg:hidden rounded-2xl border border-outline-variant/20 bg-surface-container-low/60 px-4 py-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen((v) => !v)}
-              aria-expanded={mobileFiltersOpen}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-container border border-outline-variant/30 text-xs font-bold text-on-surface"
-            >
-              <span className="material-symbols-outlined text-base text-primary">tune</span>
-              <span>Index &amp; Disciplines</span>
-              {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary text-[10px] font-mono tabular-nums">
-                  {activeFilterCount}
-                </span>
-              )}
-              <span className="material-symbols-outlined text-base">
-                {mobileFiltersOpen ? "expand_less" : "expand_more"}
-              </span>
-            </button>
-
-            <div className="flex items-center gap-2 min-w-0">
-              {selectedFilter !== "All" && (
-                <span className="text-xs font-semibold text-primary truncate">
-                  {selectedFilter}
-                </span>
-              )}
-              {isFilteredView && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-xs font-bold text-tertiary hover:underline shrink-0"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-
-          {mobileFiltersOpen && (
-            <div className="pt-2 space-y-5 animate-okkhor-fade-in">{renderSidebarContent()}</div>
-          )}
-        </div>
-
-        <main className="flex-1 min-w-0 space-y-8">
+      <main className="space-y-8">
           {pageHeader}
-
-          {/* Search lives in the header magnifier (⌘K / '/'), which already runs the real archive
-              search (GET /api/archive/search) and lands on /archive?q=… — so this page keeps no
-              second search field of its own (Netflix and Disney+ each carry exactly one). What
-              remains is the result count and the sort control; the sort form still round-trips to
-              the server, carrying any active query or facet so sorting a search keeps the search. */}
-          <section aria-label="Archive filters" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-on-surface-variant">
-                <span className="font-mono tabular-nums text-on-surface">{episodes.length}</span>{" "}
-                {episodes.length === 1 ? "title" : "titles"}
-              </p>
-              <form method="get" action="/archive" className="flex items-center gap-2 shrink-0">
-                <label htmlFor="archive-sort-select" className="text-xs text-on-surface-variant">
-                  Sort:
-                </label>
-                <select
-                  id="archive-sort-select"
-                  name="sort"
-                  defaultValue={initialSort}
-                  onChange={(event) => event.currentTarget.form?.requestSubmit()}
-                  className="px-2.5 py-1.5 rounded-lg bg-surface-container border border-outline-variant/30 text-xs font-semibold text-on-surface focus:outline-none focus:border-primary"
-                >
-                  <option value="newest">{SORT_LABELS.newest}</option>
-                  <option value="oldest">{SORT_LABELS.oldest}</option>
-                  <option value="title">{SORT_LABELS.title}</option>
-                </select>
-                {initialQuery && <input type="hidden" name="q" value={initialQuery} />}
-                {initialTag && <input type="hidden" name="tag" value={initialTag} />}
-                {initialDiscipline && (
-                  <input type="hidden" name="discipline" value={initialDiscipline} />
-                )}
-              </form>
-            </div>
-
-            {/* Pre-search browse taxonomy — the references lead their browse surface with Popular /
-                Trending / Explore. Here it is the real published disciplines and topics as one-tap
-                shortcuts, shown only before a query or facet narrows the grid; it also gives mobile a
-                visible index that the sidebar otherwise keeps behind its drawer. */}
-            {!isServerFiltered && (disciplineFacets.length > 0 || tagFacets.length > 0) ? (
-              <div className="flex flex-wrap items-center gap-2" aria-label="Popular topics">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                  <span className="material-symbols-outlined text-sm text-primary">
-                    local_fire_department
-                  </span>
-                  Popular
-                </span>
-                {disciplineFacets.slice(0, 4).map((facet) => (
-                  <Link
-                    key={`discipline-${facet.name}`}
-                    href={buildArchiveHref({ discipline: facet.name })}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 bg-surface-container px-3 py-1 text-[11px] font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors"
-                  >
-                    {facet.name}
-                    <span className="tabular-nums text-on-surface-variant">{facet.count}</span>
-                  </Link>
-                ))}
-                {tagFacets.slice(0, 6).map((facet) => (
-                  <Link
-                    key={`tag-${facet.name}`}
-                    href={buildArchiveHref({ tag: facet.name })}
-                    className="inline-flex items-center rounded-full border border-outline-variant/25 px-3 py-1 text-[11px] font-medium text-on-surface-variant hover:border-primary hover:text-primary transition-colors"
-                  >
-                    #{facet.name}
-                  </Link>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Device-local facet bar: Offline & Unwatched */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOfflineOnly((v) => !v)}
-                  aria-pressed={offlineOnly}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
-                    offlineOnly
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-surface-container text-on-surface-variant border-outline-variant/25 hover:text-on-surface"
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-sm">offline_pin</span>
-                  <span>Reading List</span>
-                  {offlineCachedCount > 0 && (
-                    <span className="font-mono tabular-nums opacity-85">({offlineCachedCount})</span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setUnwatchedOnly((v) => !v)}
-                  aria-pressed={unwatchedOnly}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
-                    unwatchedOnly
-                      ? "bg-primary text-on-primary border-primary"
-                      : "bg-surface-container text-on-surface-variant border-outline-variant/25 hover:text-on-surface"
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-sm">visibility_off</span>
-                  <span>Unwatched</span>
-                  <span className="font-mono tabular-nums opacity-80">({unwatchedCount})</span>
-                </button>
-              </div>
-
-              {isFilteredView && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-xs font-bold text-primary hover:underline whitespace-nowrap"
-                >
-                  Reset all filters
-                </button>
-              )}
-            </div>
-
-            {/* Removable active chips: catalogue-wide facets (server) and device-local facets */}
-            {(serverChips.length > 0 || activeChips.length > 0) && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {serverChips.map((chip) => (
-                  <Link
-                    key={chip.key}
-                    href={chip.href}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/12 text-primary border border-primary/25 text-[11px] font-semibold hover:bg-primary/20 transition-colors"
-                  >
-                    <span>{chip.label}</span>
-                    <span className="material-symbols-outlined text-xs">close</span>
-                  </Link>
-                ))}
-                {activeChips.map((chip) => (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    onClick={chip.onClear}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary/12 text-primary border border-primary/25 text-[11px] font-semibold hover:bg-primary/20 transition-colors"
-                  >
-                    <span>{chip.label}</span>
-                    <span className="material-symbols-outlined text-xs">close</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
 
           {/* Custom Cross-Discipline Up Next Queue Strip */}
           {customQueueEpisodes.length > 0 && (
@@ -1284,9 +876,7 @@ export function WatchScreen({
                     No matching monographs found
                   </p>
                   <p className="text-xs text-on-surface-variant max-w-md mx-auto">
-                    {offlineOnly && offlineCachedCount === 0
-                      ? "You have not added any monographs to your reading list yet. Click the download icon on any card to save it to this device."
-                      : "Try adjusting your search or filters, or reset the view."}
+                    Try adjusting your search or filters, or reset the view.
                   </p>
                   <button
                     type="button"
@@ -1856,8 +1446,7 @@ export function WatchScreen({
               )}
             </>
           )}
-        </main>
-      </div>
+      </main>
 
       {/* Floating Back-to-Top Button */}
       {showBackToTop && !previewEpisode && (
