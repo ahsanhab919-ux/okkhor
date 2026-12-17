@@ -1370,30 +1370,16 @@ export function WatchScreen({
                     subtitle={section.subtitle}
                     episodes={section.episodes}
                     headerRight={
-                      <div className="flex flex-wrap items-center justify-end gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const starter = section.episodes[0];
-                            if (starter) {
-                              openEpisode(starter.id);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold text-on-surface hover:border-primary/50 hover:text-primary transition-colors whitespace-nowrap"
-                        >
-                          <span className="material-symbols-outlined text-sm material-symbols-filled text-primary">
-                            play_arrow
-                          </span>
-                          Play All
-                        </button>
-                        <Link
-                          href={buildArchiveHref({ discipline: section.discipline })}
-                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 whitespace-nowrap"
-                        >
-                          Browse {section.discipline}
-                          <span className="material-symbols-outlined text-base">chevron_right</span>
-                        </Link>
-                      </div>
+                      /* A single row-header affordance, the way a Netflix row works: the rail shows
+                         the titles and the cards start playback, so the header only offers the way
+                         out of the row — into every monograph of this discipline. */
+                      <Link
+                        href={buildArchiveHref({ discipline: section.discipline })}
+                        className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        Explore all
+                        <span className="material-symbols-outlined text-base">chevron_right</span>
+                      </Link>
                     }
                     renderCard={(ep) => (
                       <ArchiveShowcaseCard
