@@ -186,6 +186,37 @@ jobs:
       - name: Run real PostgreSQL repository integration tests
         run: npm run test:postgres
 
+  workers:
+    name: workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: repository-standards
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+          # The edge Workers are separate npm projects (their own lockfiles), outside the root
+          # project and its `tsconfig.json`/ESLint scope, so nothing else in this workflow checks
+          # them. Type-check both here; a broken Worker then fails CI, which gates the deploy.
+          cache-dependency-path: |
+            workers/page-edge/package-lock.json
+            workers/media-edge/package-lock.json
+
+      - name: Install page-edge dependencies
+        run: npm --prefix workers/page-edge ci
+
+      - name: Install media-edge dependencies
+        run: npm --prefix workers/media-edge ci
+
+      - name: Type-check both edge Workers
+        run: npm run edge:typecheck:all
+
   build:
     name: build
     runs-on: ubuntu-latest

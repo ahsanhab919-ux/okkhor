@@ -63,7 +63,14 @@
     "edge:typecheck": "npm --prefix workers/page-edge run typecheck",
     "edge:deploy:qa": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy -- --mode qa",
     "edge:deploy:prod": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy",
-    "edge:status": "wrangler deployments status --name okkhor-page-edge"
+    "edge:status": "wrangler deployments status --name okkhor-page-edge",
+    "edge:typecheck:all": "npm run edge:typecheck && npm run media-edge:typecheck",
+    "media-edge:dev": "npm --prefix workers/media-edge run dev",
+    "media-edge:build": "npm --prefix workers/media-edge run build",
+    "media-edge:typecheck": "npm --prefix workers/media-edge run typecheck",
+    "media-edge:deploy:qa": "doppler run --project okkhor --config dev -- npm --prefix workers/media-edge run deploy -- --mode qa",
+    "media-edge:deploy:prod": "doppler run --project okkhor --config dev -- npm --prefix workers/media-edge run deploy",
+    "media-edge:status": "wrangler deployments status --name okkhor-media-edge"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
