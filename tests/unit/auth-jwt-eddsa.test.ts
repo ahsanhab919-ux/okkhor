@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { exportPKCS8, exportSPKI, generateKeyPair } from "jose";
+import { SignJWT, decodeJwt, exportPKCS8, exportSPKI, generateKeyPair, importPKCS8 } from "jose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -65,6 +65,32 @@ describe("EdDSA access tokens", () => {
       sessionId: "session-1",
       type: "access",
     });
+  });
+
+  it("carries the issuer claim on an EdDSA access token", async () => {
+    await stubEdDsaKeys();
+
+    const token = await signAccessToken(makeUser(), "session-1", "member");
+
+    expect(decodeJwt(token).iss).toBe("okkhor");
+  });
+
+  it("rejects an EdDSA access token issued by a foreign authority", async () => {
+    await stubEdDsaKeys();
+    const privateKey = await importPKCS8(process.env.AUTH_JWT_PRIVATE_KEY!, "EdDSA");
+
+    // A signature-valid EdDSA token this platform never minted (wrong `iss`). The issuer check runs
+    // after the EdDSA verify but outside its fall-through, so the token is refused outright.
+    const foreign = await new SignJWT({ aud: "member", sessionId: "session-1", type: "access", roles: ["learner"] })
+      .setProtectedHeader({ alg: "EdDSA" })
+      .setSubject("user-1")
+      .setIssuer("someone-else")
+      .setIssuedAt()
+      .setExpirationTime("300s")
+      .sign(privateKey);
+
+    await expect(verifyAccessToken(foreign)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyAccessTokenEdge(foreign)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
   });
 
   it("still signs and verifies HS256 when EdDSA is not configured", async () => {

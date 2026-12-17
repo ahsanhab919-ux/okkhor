@@ -145,6 +145,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 - required for non-demo environments
 - signs access and refresh tokens
 
+### `AUTH_JWT_ISSUER`
+
+- the `iss` claim every minted JWT carries and every verify path asserts (`getAuthIssuer`, backend-audit F-4)
+- default: `okkhor`; set a distinct value only when a deployment is one authority among several that share the signing secret — a token whose `iss` names a different authority is then refused with `AUTH_TOKEN_INVALID` (401) instead of being accepted as ours
+- optional and not listed in `.env.example`: the platform default is correct for the single-service deployment, so set it in Doppler only to override
+- an **absent** `iss` is accepted, so a token minted before the binding shipped keeps working until it expires (the same absent-tolerant contract the access-token `aud` read follows); a present `iss` must match exactly
+- the access token's `aud` is a **domain** audience (`member`/`staff`), not a JWT service audience; a present `aud` outside that closed set is rejected
+
 ### `ADMIN_TOTP_BYPASS`
 
 - development-only switch that skips the admin authenticator step-up: with a valid password an administrator is signed in directly, so a local session needs no paired device

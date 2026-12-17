@@ -1,7 +1,13 @@
+import { SignJWT, decodeJwt } from "jose";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
-import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import {
+  ACCESS_TOKEN_COOKIE,
+  DEVICE_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  getAuthSecretKey,
+} from "@/src/modules/identity/domain/auth-config";
 import { AUTH_RATE_LIMITS } from "@/src/modules/identity/application/auth-rate-limit";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
 import { getMemoryAuthRepository, resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
@@ -72,6 +78,26 @@ function loginRequestFromIp(email: string, ip: string) {
 function withCookie(request: NextRequest, name: string, value: string) {
   request.cookies.set(name, value);
   return request;
+}
+
+/**
+ * Re-signs a freshly minted token under the platform's real test secret but with a chosen (or omitted)
+ * issuer, so a test can present a token this origin would never have minted — the only way to exercise
+ * the `iss` binding end-to-end through a real route.
+ */
+async function resignToken(token: string, issuer?: string) {
+  const { iss: _iss, exp: _exp, iat: _iat, nbf: _nbf, ...claims } = decodeJwt(token);
+  const jwt = new SignJWT(claims)
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(String(claims.sub))
+    .setIssuedAt()
+    .setExpirationTime("300s");
+
+  if (issuer !== undefined) {
+    jwt.setIssuer(issuer);
+  }
+
+  return jwt.sign(await getAuthSecretKey());
 }
 
 const MEMBER_EMAIL = "member@example.com";
@@ -582,5 +608,71 @@ describe("auth routes", () => {
     expect(
       ((await blockedReset.json()) as { error: { code: string } }).error.code,
     ).toBe("AUTH_PASSWORD_BREACHED");
+  });
+});
+
+describe("the token issuer binding on the auth routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetEphemeralStoreForTesting();
+    resetLogNotificationChannelForTesting();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("mints the session's access and refresh tokens under the platform issuer", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+
+    const accessToken = String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+    const refreshToken = String(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value);
+
+    expect(decodeJwt(accessToken).iss).toBe("okkhor");
+    expect(decodeJwt(refreshToken).iss).toBe("okkhor");
+  });
+
+  it("refuses a session cookie minted by a foreign authority", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const foreign = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value), "someone-else");
+
+    const sessionRequest = new NextRequest("http://localhost/api/auth/session");
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, foreign);
+    const sessionResponse = await session(sessionRequest);
+
+    expect(sessionResponse.status).toBe(401);
+    expect(
+      ((await sessionResponse.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_TOKEN_INVALID");
+  });
+
+  it("refuses a refresh cookie minted by a foreign authority", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const foreign = await resignToken(String(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value), "someone-else");
+
+    const refreshRequest = new NextRequest("http://localhost/api/auth/refresh", { method: "POST" });
+    refreshRequest.cookies.set(REFRESH_TOKEN_COOKIE, foreign);
+    const refreshResponse = await refresh(refreshRequest);
+
+    expect(refreshResponse.status).toBe(401);
+    expect(
+      ((await refreshResponse.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_TOKEN_INVALID");
+  });
+
+  it("still accepts a session cookie minted before the issuer binding existed", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const legacy = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value));
+
+    expect(decodeJwt(legacy).iss).toBeUndefined();
+
+    const sessionRequest = new NextRequest("http://localhost/api/auth/session");
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, legacy);
+    const sessionResponse = await session(sessionRequest);
+
+    expect(sessionResponse.status).toBe(200);
+    expect(((await sessionResponse.json()) as { user: { email: string } }).user.email).toBe(MEMBER_EMAIL);
   });
 });

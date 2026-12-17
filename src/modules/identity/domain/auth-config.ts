@@ -162,6 +162,17 @@ export function getAuthSigningAlgorithm(): "HS256" | "EdDSA" {
 }
 
 /**
+ * The token issuer (`iss`) every minted JWT carries and every verify path asserts (backend-audit F-4).
+ * Pinning the issuer means a token minted by a different authority — another service or environment
+ * that happens to share the signing secret — is rejected rather than accepted as one of ours.
+ * Configurable so a future split sets a distinct `AUTH_JWT_ISSUER` per service; a single-process
+ * deployment keeps the one platform default.
+ */
+export function getAuthIssuer(): string {
+  return process.env.AUTH_JWT_ISSUER?.trim() || "okkhor";
+}
+
+/**
  * The Ed25519 private key (PKCS8 PEM) that signs access tokens. Origin-only: it is never shipped to the
  * Worker, which receives only the public JWKS.
  */

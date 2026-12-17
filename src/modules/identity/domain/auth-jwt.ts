@@ -6,6 +6,7 @@ import {
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
+  getAuthIssuer,
   getAuthPublicKey,
   getAuthSecretKey,
   getAuthSigningAlgorithm,
@@ -55,6 +56,7 @@ export async function signAccessToken(
     return new SignJWT({ ...claims })
       .setProtectedHeader({ alg: "EdDSA" })
       .setSubject(user.id)
+      .setIssuer(getAuthIssuer())
       .setIssuedAt()
       .setExpirationTime(`${maxAge}s`)
       .sign(privateKey);
@@ -63,6 +65,7 @@ export async function signAccessToken(
   return new SignJWT({ ...claims })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
+    .setIssuer(getAuthIssuer())
     .setIssuedAt()
     .setExpirationTime(`${maxAge}s`)
     .sign(await getAuthSecretKey());
@@ -76,9 +79,22 @@ export async function signRefreshToken(
   return new SignJWT({ sessionId, deviceId, type: "refresh" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
+    .setIssuer(getAuthIssuer())
     .setIssuedAt()
     .setExpirationTime(`${REFRESH_TOKEN_MAX_AGE_SECONDS}s`)
     .sign(await getAuthSecretKey());
+}
+
+/**
+ * Asserts the token's issuer (backend-audit F-4). A token carrying a *different* `iss` is rejected; an
+ * **absent** `iss` is accepted so a token minted before this binding shipped keeps working until it
+ * expires — the same compatibility contract the absent-`aud` read below follows (spec §3.7, §7). The
+ * check is a plain string compare run after the signature is verified, so it adds no second verify.
+ */
+function assertIssuer(payload: JWTPayload): void {
+  if (payload.iss !== undefined && payload.iss !== getAuthIssuer()) {
+    throw new AuthError("Token was issued by an unknown authority.", "AUTH_TOKEN_INVALID", 401);
+  }
 }
 
 /**
@@ -88,6 +104,13 @@ export async function signRefreshToken(
 function toAccessClaims(payload: JWTPayload): AccessClaims {
   if (payload.type !== ACCESS_TOKEN_CLAIM_TYPE || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
     throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  // The audience is a closed set (backend-audit F-4): this origin mints only `member` and `staff`. An
+  // absent `aud` still reads as `member` for a pre-deploy token, but any *other* present audience is a
+  // foreign token and is rejected — never silently downgraded to a member session.
+  if (payload.aud !== undefined && payload.aud !== "member" && payload.aud !== "staff") {
+    throw new AuthError("Access token carries an unknown audience.", "AUTH_TOKEN_INVALID", 401);
   }
 
   if (payload.aud === "staff") {
@@ -126,6 +149,8 @@ export async function verifyRefreshToken(token: string): Promise<RefreshTokenCla
   try {
     const { payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] });
 
+    assertIssuer(payload);
+
     if (payload.type !== "refresh" || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
     }
@@ -147,6 +172,7 @@ export async function signStepUpToken(userId: string): Promise<string> {
   return new SignJWT({ type: STEPUP_TOKEN_TYPE })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
+    .setIssuer(getAuthIssuer())
     .setIssuedAt()
     .setExpirationTime(`${LOGIN_STEPUP_MAX_AGE_SECONDS}s`)
     .sign(await getAuthSecretKey());
@@ -155,6 +181,8 @@ export async function signStepUpToken(userId: string): Promise<string> {
 /** Verifies the step-up handle and returns its subject; throws on a bad signature, expiry, or type. */
 export async function verifyStepUpToken(token: string): Promise<{ userId: string }> {
   const { payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] });
+
+  assertIssuer(payload);
 
   if (payload.type !== STEPUP_TOKEN_TYPE || typeof payload.sub !== "string") {
     throw new Error("Invalid step-up token.");
@@ -174,6 +202,7 @@ export async function signAdminTotpToken(userId: string): Promise<string> {
   return new SignJWT({ type: ADMIN_TOTP_TOKEN_TYPE })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
+    .setIssuer(getAuthIssuer())
     .setIssuedAt()
     .setExpirationTime(`${ADMIN_TOTP_MAX_AGE_SECONDS}s`)
     .sign(await getAuthSecretKey());
@@ -183,6 +212,8 @@ export async function signAdminTotpToken(userId: string): Promise<string> {
 export async function verifyAdminTotpToken(token: string): Promise<{ userId: string }> {
   try {
     const { payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] });
+
+    assertIssuer(payload);
 
     if (payload.type !== ADMIN_TOTP_TOKEN_TYPE || typeof payload.sub !== "string") {
       throw new AuthError("The admin verification handle is invalid.", "AUTH_TOKEN_INVALID", 401);
@@ -211,21 +242,27 @@ export async function verifyAccessTokenEdge(token: string): Promise<AccessClaims
  * Verifies the signature and returns the raw payload; throws on a bad token. It is jose-only and touches
  * no Node builtin, so the Edge-runtime middleware can call it. During the cutover overlap the configured
  * algorithm is EdDSA while an in-flight token may still be HS256, so the EdDSA attempt falls through to
- * the symmetric check rather than failing the request (hybrid spec §12).
+ * the symmetric check rather than failing the request (hybrid spec §12). The issuer check runs once on
+ * whichever branch verified the signature — it is deliberately *outside* the EdDSA try/catch so a
+ * wrong-issuer EdDSA token is rejected outright rather than falling through to the HS256 attempt.
  */
 async function verifyAccessTokenPayload(token: string) {
+  let payload: JWTPayload | undefined;
+
   if (getAuthSigningAlgorithm() === "EdDSA") {
     try {
       const publicKey = await importSPKI(getAuthPublicKey(), "EdDSA");
-      const { payload } = await jwtVerify(token, publicKey, { algorithms: ["EdDSA"] });
-
-      return payload;
+      ({ payload } = await jwtVerify(token, publicKey, { algorithms: ["EdDSA"] }));
     } catch {
       // Fall through to the HS256 dual-accept below (a live pre-cutover token).
     }
   }
 
-  const { payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] });
+  if (!payload) {
+    ({ payload } = await jwtVerify(token, await getAuthSecretKey(), { algorithms: ["HS256"] }));
+  }
+
+  assertIssuer(payload);
 
   return payload;
 }

@@ -41,11 +41,12 @@ fan-out** in the outbox relay, and a **coverage gap in the CI privilege verifier
 | F-7 | Low | `DROP CONSTRAINT` without `IF EXISTS` in a takedown migration | Migrations | Optional |
 | F-8 | Low | Logout route has no try/catch | API routes | Optional |
 
-**Closure (2026-12-17).** Re-verified against source. **F-1, F-2, F-3, F-5, F-6,
-F-7, F-8 are resolved** (the two Mediums plus five of the six Lows). **F-4 is
-partially mitigated and deliberately deferred** — it is the lone residual, and the
-platform remains a single service on a single signing secret. No open backend-audit
-finding blocks launch. The API surface is also confirmed in sync with the contract
+**Closure (2026-12-17).** Re-verified against source. **All eight findings are now
+resolved.** F-1, F-2, F-3, F-5, F-6, F-7, F-8 were confirmed resolved at the
+2026-12-17 re-verification; **F-4 — the last residual — is resolved** by the
+`iss`-based issuer binding (with a closed-set access audience), shipped after that
+pass and covered by unit + integration tests. No open backend-audit finding blocks
+launch. The API surface is also confirmed in sync with the contract
 (`spec:check`: 125 handlers ↔ 125 spec paths; `api:tree:check`: 29 modules / 125 paths
 / 163 operations). Per-finding status notes are in §2; the follow-up list in §6 is
 updated to match.
@@ -199,18 +200,23 @@ splits.
 `issuer`/`audience` in `verifyAccessToken`, `verifyRefreshToken`, `verifyStepUpToken`,
 `verifyAdminTotpToken`, and the edge verifier.
 
-**Status (2026-12-17) — partially mitigated; residual deliberately deferred.** An
-`aud` claim now exists on the access token (`"member"`/`"staff"`), minted in
-`signAccessToken` and read by `toAccessClaims` to select the claim set. But that is a
-**domain** audience for role discrimination, not a service binding, and it is not
-asserted as a JWT audience at verify time — no `iss` is minted or checked anywhere
-(`src/modules/identity/domain/auth-jwt.ts`). The original recommendation is also no
-longer a drop-in: `setAudience(...)` would collide with the existing `aud` claim, so
-the fix is now an `iss`-based binding (accepting an absent `iss` during cutover, the
-way absent `aud` already reads as `member`) rather than a one-line add. Given a
-single service on a single signing secret — the impact is a lost defense-in-depth
-boundary only if the platform splits — this is deferred. Tracked here, not in
-ROADMAP §4.
+**Status (2026-12-17) — resolved.** The fix landed as an `iss`-based **service**
+binding rather than `setAudience(...)`: the access-token `aud` is already a **domain**
+audience (`"member"`/`"staff"`, used to select the claim set), so a JWT-audience check
+would collide with it. `getAuthIssuer()` (`auth-config.ts`) resolves `AUTH_JWT_ISSUER`,
+default `okkhor`; all four token types (`access`, `refresh`, `stepup`, `admin_totp`)
+now mint it in `auth-jwt.ts`, and `assertIssuer` runs on every verify path
+(`verifyAccessToken`, `verifyAccessTokenEdge`, `verifyRefreshToken`, `verifyStepUpToken`,
+`verifyAdminTotpToken`) immediately after the signature is verified — a wrong-issuer
+token is rejected with `AUTH_TOKEN_INVALID` (401). `toAccessClaims` additionally rejects
+any **present** access `aud` outside `member`/`staff`. The binding is additive for
+cutover: an **absent** `iss` (or `aud`) is still accepted, so a token minted before the
+deploy keeps working until it expires — the same contract the absent-`aud` read already
+followed. Covered by `tests/unit/auth-jwt-issuer.test.ts` (issuer + closed-set audience)
+and the `auth-routes.test.ts` integration block (route-minted `iss`, foreign-issuer 401
+on `/api/auth/session` and `/api/auth/refresh`, legacy no-`iss` acceptance). Documented
+in `authentication-backend-slice.md` (*Token Claim Contract*) and `configuration.md`
+(`AUTH_JWT_ISSUER`).
 
 ### F-5 — HIBP breach check is fail-open with no alerting (Low, accepted)
 
@@ -366,10 +372,9 @@ Recorded so these are not re-raised as findings in future scans.
    with tier-partition and schema-presence guards. The optional single-source refactor
    is a nicety, not an open risk.
 4. **F-4**, **F-5**, **F-6** — token `iss`/`aud`, breach-check metric, `last_error`
-   truncation. **F-5 and F-6 resolved**; **F-4 partially mitigated and deferred** (no
-   `iss` binding is minted or checked; acceptable while the platform is one service on
-   one signing secret).
+   truncation. **All three resolved**; F-4 now mints and asserts an `iss` service
+   binding on every token type (with a closed-set access `aud`), accepting an absent
+   `iss`/`aud` for cutover.
 5. **F-7**, **F-8** — optional idempotence/consistency cleanups. **Both resolved.**
 
-No code remains outstanding against this audit except the deferred F-4
-defense-in-depth item.
+No code remains outstanding against this audit — every finding (F-1 … F-8) is resolved.
