@@ -903,12 +903,10 @@ export function WatchScreen({
                           episode={ep}
                           progressSeconds={watchedSec}
                           isSaved={savedIds.has(ep.id)}
-                          isQueued={queueIds.includes(ep.id)}
                           isOfflineCached={offlineIds.includes(ep.id)}
                           searchQuery={initialQuery}
                           showSummary={hasQuery}
                           isResumeCard={isResume}
-                          onCardClick={rememberArchiveScroll}
                           onPlayClick={() => openEpisode(ep.id)}
                           onPreviewClick={() =>
                             openPreview(
@@ -918,8 +916,6 @@ export function WatchScreen({
                             )
                           }
                           onToggleSave={() => void toggleSaveEpisode(ep)}
-                          onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                          onToggleOffline={() => toggleOfflineEpisode(ep)}
                           onDetailClick={isResume ? () => openEpisode(ep.id) : undefined}
                           onClearProgress={
                             isResume
@@ -1144,14 +1140,10 @@ export function WatchScreen({
                       key={ep.id}
                       episode={ep}
                       isSaved
-                      isQueued={queueIds.includes(ep.id)}
                       isOfflineCached={offlineIds.includes(ep.id)}
-                      onCardClick={rememberArchiveScroll}
                       onPlayClick={() => openEpisode(ep.id)}
                       onPreviewClick={() => openPreview(ep, episodes, "My List")}
                       onToggleSave={() => void toggleSaveEpisode(ep)}
-                      onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                      onToggleOffline={() => toggleOfflineEpisode(ep)}
                     />
                   )}
                 />
@@ -1180,17 +1172,13 @@ export function WatchScreen({
                         episode={ep}
                         progressSeconds={watchedSec}
                         isSaved={savedIds.has(ep.id)}
-                        isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
                         isResumeCard
-                        onCardClick={rememberArchiveScroll}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() =>
                           openPreview(ep, resumeWatchingEpisodes, "Continue Watching")
                         }
                         onToggleSave={() => void toggleSaveEpisode(ep)}
-                        onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                        onToggleOffline={() => toggleOfflineEpisode(ep)}
                         onDetailClick={() => openEpisode(ep.id)}
                         onClearProgress={() => {
                           setWatchProgressFor(ep.id, 0);
@@ -1222,14 +1210,10 @@ export function WatchScreen({
                     episode={ep}
                     progressSeconds={watchProgress[ep.id]}
                     isSaved={savedIds.has(ep.id)}
-                    isQueued={queueIds.includes(ep.id)}
                     isOfflineCached={offlineIds.includes(ep.id)}
-                    onCardClick={rememberArchiveScroll}
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, sampleEpisodes, "Free to Watch")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
-                    onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                    onToggleOffline={() => toggleOfflineEpisode(ep)}
                   />
                 )}
               />
@@ -1256,14 +1240,10 @@ export function WatchScreen({
                     badgeText="New"
                     progressSeconds={watchProgress[ep.id]}
                     isSaved={savedIds.has(ep.id)}
-                    isQueued={queueIds.includes(ep.id)}
                     isOfflineCached={offlineIds.includes(ep.id)}
-                    onCardClick={rememberArchiveScroll}
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, latestEpisodes, "New Releases")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
-                    onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                    onToggleOffline={() => toggleOfflineEpisode(ep)}
                   />
                 )}
               />
@@ -1363,9 +1343,7 @@ export function WatchScreen({
                             badgeAccent="tertiary"
                             progressSeconds={watchProgress[spotlightCompanion.id]}
                             isSaved={savedIds.has(spotlightCompanion.id)}
-                            isQueued={queueIds.includes(spotlightCompanion.id)}
                             isOfflineCached={offlineIds.includes(spotlightCompanion.id)}
-                            onCardClick={rememberArchiveScroll}
                             onPlayClick={() => openEpisode(spotlightCompanion.id)}
                             onPreviewClick={() =>
                               openPreview(
@@ -1375,8 +1353,6 @@ export function WatchScreen({
                               )
                             }
                             onToggleSave={() => void toggleSaveEpisode(spotlightCompanion)}
-                            onToggleQueue={() => toggleQueueEpisode(spotlightCompanion.id)}
-                            onToggleOffline={() => toggleOfflineEpisode(spotlightCompanion)}
                           />
                         </div>
                       </div>
@@ -1424,14 +1400,10 @@ export function WatchScreen({
                         episode={ep}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
-                        isQueued={queueIds.includes(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
-                        onCardClick={rememberArchiveScroll}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() => openPreview(ep, section.episodes, section.discipline)}
                         onToggleSave={() => void toggleSaveEpisode(ep)}
-                        onToggleQueue={() => toggleQueueEpisode(ep.id)}
-                        onToggleOffline={() => toggleOfflineEpisode(ep)}
                       />
                     )}
                   />

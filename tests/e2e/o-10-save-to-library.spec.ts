@@ -18,8 +18,14 @@ test.describe("O-10 · A member saves an episode and finds it in their Library @
     await page.goto("/archive");
     await expect(page.getByRole("heading", { name: "Watch", exact: true }).first()).toBeVisible();
 
-    // F6: the showcase card's title is a real anchor stretched over the whole card.
-    await page.getByRole("article").first().getByRole("link").first().click();
+    // F9: the card body opens the Quick Preview dialog now, so reach the episode page from the
+    // card's own play affordance.
+    await page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^(Watch|Resume) / })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/archive\/[0-9a-zA-Z-]+$/);
     const episodeUrl = page.url();
 

@@ -30,14 +30,10 @@ function renderCard() {
     <ArchiveShowcaseCard
       episode={EPISODE}
       isSaved={false}
-      isQueued={false}
       isOfflineCached={false}
-      onCardClick={noop}
       onPlayClick={noop}
       onPreviewClick={noop}
       onToggleSave={noop}
-      onToggleQueue={noop}
-      onToggleOffline={noop}
     />,
   );
 }

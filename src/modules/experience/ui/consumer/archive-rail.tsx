@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -700,20 +699,17 @@ export interface ArchiveShowcaseCardProps {
   badgeAccent?: "default" | "primary" | "tertiary";
   progressSeconds?: number;
   isSaved: boolean;
-  isQueued: boolean;
   isOfflineCached: boolean;
   searchQuery?: string;
   showSummary?: boolean;
   isResumeCard?: boolean;
-  /** Where the card's own link points. Defaults to the item's Watch page. */
-  href?: string;
-  /** Runs on click before the card's link navigates (callers use it to remember scroll). */
-  onCardClick?: () => void;
   onPlayClick: () => void;
+  /**
+   * Opens the Quick Preview dialog. The card body activates this rather than navigating, because
+   * the dialog owns the play, save, queue and reading-list actions the card would otherwise repeat.
+   */
   onPreviewClick: () => void;
   onToggleSave: () => void;
-  onToggleQueue: () => void;
-  onToggleOffline: () => void;
   onDetailClick?: () => void;
   onClearProgress?: () => void;
 }
@@ -724,18 +720,13 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   badgeAccent = "default",
   progressSeconds,
   isSaved,
-  isQueued,
   isOfflineCached,
   searchQuery = "",
   showSummary = false,
   isResumeCard = false,
-  href,
-  onCardClick,
   onPlayClick,
   onPreviewClick,
   onToggleSave,
-  onToggleQueue,
-  onToggleOffline,
   onDetailClick,
   onClearProgress,
 }) => {
@@ -762,8 +753,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
       : badgeAccent === "tertiary"
         ? "bg-tertiary text-on-tertiary"
         : "bg-black/75 text-white backdrop-blur-sm";
-
-  const cardHref = href ?? `/archive/${episode.id}`;
 
   return (
     <article
@@ -799,67 +788,6 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               <span className="material-symbols-outlined text-sm">menu_book</span>
             </button>
           )}
-
-          <button
-            type="button"
-            aria-label={`Quick preview ${episode.title}`}
-            title="Quick preview"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPreviewClick();
-            }}
-            className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="material-symbols-outlined text-sm">visibility</span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={
-              isQueued
-                ? `Remove ${episode.title} from Up Next`
-                : `Add ${episode.title} to Up Next`
-            }
-            aria-pressed={isQueued}
-            title={isQueued ? "In Up Next" : "Add to Up Next"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleQueue();
-            }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isQueued
-                ? "bg-tertiary text-on-tertiary"
-                : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-            }`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {isQueued ? "playlist_add_check" : "playlist_add"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={
-              isOfflineCached
-                ? `Remove ${episode.title} from your reading list`
-                : `Add ${episode.title} to your reading list`
-            }
-            aria-pressed={isOfflineCached}
-            title={isOfflineCached ? "In your reading list (Click to remove)" : "Save to reading list"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleOffline();
-            }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isOfflineCached
-                ? "bg-emerald-500/90 text-white"
-                : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-            }`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {isOfflineCached ? "offline_pin" : "download_for_offline"}
-            </span>
-          </button>
 
           {onClearProgress && hasProgress && (
             <button
@@ -941,15 +869,17 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             )}
           </div>
           <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
-            {/* The card's own affordance is a real anchor (middle-click, SEO, keyboard), stretched
-                over the whole card by its `::after` so it never wraps the action buttons. */}
-            <Link
-              href={cardHref}
-              onClick={onCardClick}
-              className="cursor-pointer after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+            {/* The card's body opens the Quick Preview dialog rather than navigating to the player.
+                The dialog owns the play, save, queue and reading-list actions, so the card stays a
+                preview surface. The title is a real button stretched over the whole card by its
+                `::after`, so it never wraps the remaining action buttons. */}
+            <button
+              type="button"
+              onClick={onPreviewClick}
+              className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
             >
               <HighlightedText text={episode.title} query={searchQuery} />
-            </Link>
+            </button>
           </h3>
           {showSummary ? (
             <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
