@@ -34,6 +34,9 @@ const optionalBlank = new Set([
   "MEDIA_CDN_TOKEN_SECRET",
   "MEDIA_VIEWER_COOKIE_DOMAIN",
   "ADMIN_TOTP_BYPASS",
+  // The delivery-webhook ingest endpoint fails closed (401) when its signing secret is unset, so a
+  // blank secret is a valid "no inbound bounce callback configured yet" state in any environment.
+  "NOTIFICATION_DELIVERY_WEBHOOK_SECRET",
   // The QoE ingest path is dark unless all three K2 keys are set (qoe-config.ts), so they may
   // legitimately be blank in an environment that has not provisioned a K2 stream yet.
   "QOE_K2_STREAM_ID",

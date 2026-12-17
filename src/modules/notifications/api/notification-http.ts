@@ -12,6 +12,7 @@ export function notificationErrorResponse(error: unknown, request?: NextRequest)
     label: "notifications",
     isDomainError: (candidate): candidate is NotificationError =>
       candidate instanceof NotificationError,
+    validationCode: "NOTIFICATION_VALIDATION_FAILED",
     unknownCode: "NOTIFICATION_UNKNOWN",
     unknownMessage: "Unexpected notification service failure.",
   });

@@ -13,7 +13,7 @@ security:
   - accessTokenCookie: []
 tags:
   - name: Admin
-    description: Administrator-only operations (audit trail, tasks, roles, refunds).
+    description: Administrator-only operations (audit trail, tasks, roles, refunds, delivery suppressions).
   - name: Verification
     description: Scholar verification applications and review.
   - name: Sessions
@@ -53,6 +53,57 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/notifications/suppressions:
+    get:
+      tags: [Admin]
+      summary: List notification delivery suppressions
+      description: >-
+        Administrator only, requiring the `communications` scope. Returns every
+        suppressed delivery destination, newest first — a `(channel, address)` that
+        bounced or was complained about (reported by the delivery gateway) or that
+        an administrator blocked. The actor is resolved from the access-token
+        cookie and the scope is re-checked; an unauthenticated caller gets 401 and
+        a non-holder 403.
+      operationId: getAdminNotificationSuppressions
+      responses:
+        '200':
+          description: The suppressions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSuppressionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/notifications/suppressions/{id}:
+    delete:
+      tags: [Admin]
+      summary: Clear a notification delivery suppression
+      description: >-
+        Administrator only, requiring the `communications` scope. Clears one
+        suppression so the destination is deliverable again. An unknown id is a
+        404, never a confirmation.
+      operationId: deleteAdminNotificationSuppression
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The cleared suppression.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSuppressionClearedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/admin/tasks:

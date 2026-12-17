@@ -683,3 +683,92 @@ row also carries a **dismiss** control that optimistically removes the row and `
 
 No new migration variable and no new channel are added; the columns shipped with `20261205160000`.
 See [configuration.md](../configuration.md) for the operator-facing summary.
+
+## 17. Delivery suppressions (bounce / complaint)
+
+### 17.1 The gap
+
+Every outbound notification is fire-and-forget: a channel makes its network call, a failure is logged
+and swallowed (§5), and the next notification to the same destination tries again. Nothing remembers
+that a mailbox hard-bounced or a recipient marked a message spam. The email/SMS gateway knows — it
+sees the bounce and the complaint — but that knowledge never reaches the app, so the platform keeps
+sending to a dead or hostile address.
+
+### 17.2 What shipped
+
+A small suppression store the fan-out consults before every outbound send, fed by a **signed ingest
+endpoint** the gateway can call, plus an administrator surface to view and clear entries:
+
+- a **new table** `notification_suppressions` (migration `20261217000000_notification_suppressions.sql`);
+- a **signed ingest** route `POST /api/notifications/webhooks/delivery`;
+- a **fan-out check** in `deliverNotification` that skips a suppressed destination;
+- an **admin list/clear** pair under `/api/admin/notifications/suppressions`.
+
+No new channel and no new table column on `notifications` are added; the store is a **separate table**
+because a suppression is about an address, not a message, and must survive the inbox row it suppresses.
+
+### 17.3 The suppression store
+
+`notification_suppressions` is keyed by **`(channel, address)`** — a unique index makes adding the same
+destination twice idempotent. `channel ∈ {email, sms}` (the `log` channel never leaves the process, so
+it is never suppressed), `reason ∈ {bounce, complaint, manual}`, `source ∈ {webhook, admin}`, plus
+`created_at`. The row holds the address alone; no contact point is ever joined back into identity.
+
+`address` is stored **normalized** (`normalizeSuppressionAddress`): email is trimmed and lowercased,
+a phone number keeps only its digits. The fan-out normalizes the same way through
+`suppressionAddressFor(kind, destination)`, so a bounce reported as `Ops@Example.com ` and a check for
+`ops@example.com` compare equal. Both the in-memory store
+(`notification-suppression-store.ts`) and the Postgres repository
+(`postgres-notification-suppression-repository.ts`) upsert on `(channel, address)` and **preserve the
+original `id`/`createdAt`** on a re-record, so a repeated bounce refreshes the row rather than
+duplicating it. The repository is selected by the existing `NOTIFICATIONS_STORAGE_DRIVER`
+(`notification-suppression-repository.ts`), so the suppression store rides the same driver switch as
+the inbox.
+
+### 17.4 The signed ingest (`POST /api/notifications/webhooks/delivery`)
+
+The gateway POSTs `{ channel, address, reason }` with `reason ∈ {bounce, complaint}` (`manual` is an
+administrator action, never a webhook). The route (`app/api/notifications/webhooks/delivery/route.ts`)
+is `runtime = "nodejs"`, reads `rawBody = await request.text()` **untouched** — mirroring the payment
+webhooks' raw-body precedent — and verifies the signature before parsing.
+
+`verifyDeliveryWebhookSignature` (`notification-webhook-signature.ts`) computes
+`createHmac("sha256", NOTIFICATION_DELIVERY_WEBHOOK_SECRET)` over the exact bytes and compares it, in
+constant time, against the `x-okkhorsignature` header (bare lowercase hex or the `sha256=<hex>` form
+both accepted). It **fails closed**: an unset secret, a missing header, or a bad digest all raise
+`NOTIFICATION_SIGNATURE_INVALID` (401) and nothing is recorded. A malformed body or an out-of-set
+`reason` is a `NOTIFICATION_VALIDATION_FAILED` (400).
+
+Because the endpoint is server-to-server, its path is added to `CSRF_EXEMPT_PREFIXES` in
+`src/modules/gateway/filters/csrf-filter.ts` (`/api/notifications/webhooks/`), alongside the payment
+webhooks — without that the edge would reject the POST with `CSRF_FORBIDDEN`.
+
+### 17.5 The fan-out check
+
+`deliverNotification` (`notification-service.ts`) computes the channel's `(channel, address)` with
+`suppressionAddressFor` and, when present, asks `isDestinationSuppressed` before calling
+`channel.send`. A suppressed destination is skipped with a log line and the delivery returns cleanly.
+The check is **best-effort**: a suppression-store read failure logs and **delivers anyway**, preserving
+the §5 invariant that a notification never fails its producer nor silently disappears because of a
+store outage. Only `email` and `sms` are ever suppressed; the `log` channel always proceeds.
+
+### 17.6 The administrator surface
+
+Two endpoints, gated on the `communications` staff scope (`hasScope`; the owner is implicit) via a
+shared resolver `resolveNotificationAdmin` (`app/api/notifications/notification-admin-actor.ts`) that
+reads the owner cookie first:
+
+- `GET /api/admin/notifications/suppressions` — every suppression, newest first (`{ suppressions }`);
+- `DELETE /api/admin/notifications/suppressions/{id}` — clears one (`{ removed: true, suppression }`);
+  an unknown id is a `NOTIFICATION_SUPPRESSION_NOT_FOUND` (404), so the endpoint is not an existence
+  oracle.
+
+### 17.7 Configuration added by §17
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `NOTIFICATION_DELIVERY_WEBHOOK_SECRET` | HMAC-SHA256 secret the gateway signs its bounce/complaint callback with (over the raw body, in `x-okkhorsignature`). Unset ⇒ the ingest endpoint fails closed (401). | unset |
+
+`.env.example` lists the key and `scripts/check-env-parity.mjs` treats a blank value as valid
+(`optionalBlank`), since a blank secret simply means "no inbound bounce callback configured yet".
+See [configuration.md](../configuration.md) for the operator-facing summary.

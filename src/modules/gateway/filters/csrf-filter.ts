@@ -3,7 +3,7 @@ import type { EdgeResponse } from "../domain/edge-context";
 import type { EdgeFilter } from "../domain/edge-filter";
 
 const SAFE_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const CSRF_EXEMPT_PREFIXES = ["/api/payments/webhooks/"];
+const CSRF_EXEMPT_PREFIXES = ["/api/payments/webhooks/", "/api/notifications/webhooks/"];
 const CSRF_EXEMPT_EXACT = new Set(["/api/csp-report"]);
 
 // Moved verbatim from middleware.ts (L55–136). `validateCsrf` returns EdgeResponse | null; a non-null

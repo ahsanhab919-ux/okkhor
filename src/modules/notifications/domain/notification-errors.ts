@@ -1,4 +1,8 @@
-export type NotificationErrorCode = "NOTIFICATION_NOT_FOUND";
+export type NotificationErrorCode =
+  | "NOTIFICATION_NOT_FOUND"
+  | "NOTIFICATION_SUPPRESSION_NOT_FOUND"
+  | "NOTIFICATION_VALIDATION_FAILED"
+  | "NOTIFICATION_SIGNATURE_INVALID";
 
 export class NotificationError extends Error {
   constructor(

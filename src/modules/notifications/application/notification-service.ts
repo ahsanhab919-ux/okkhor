@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { isDestinationSuppressed } from "@/src/modules/notifications/application/notification-suppression-service";
 import { NotificationError } from "@/src/modules/notifications/domain/notification-errors";
+import { suppressionAddressFor } from "@/src/modules/notifications/domain/notification-suppression";
 import { listNotificationsSchema } from "@/src/modules/notifications/domain/notification-schemas";
 import { categoryForType } from "@/src/modules/notifications/domain/notification-types";
 import type {
@@ -27,7 +29,11 @@ import { getEventPublisher, userChannel } from "@/src/modules/platform/infrastru
 /**
  * Delivers a message through every resolved channel, isolating failures: a failing channel is
  * logged and never thrown, so it cannot stop another channel and never changes the caller's
- * response (`notifications-slice.md` §7, §9.2).
+ * response (`notifications-slice.md` §7, §9.2). A channel whose destination is **suppressed** — an
+ * address that bounced or was complained about, or an administrator's own block — is skipped before
+ * the send, so a known-bad contact point never reaches the gateway again. The suppression lookup is
+ * best-effort: if the store cannot be read the send proceeds, so a store outage never silently
+ * drops a legitimate message.
  */
 async function deliverNotification(channels: NotificationChannel[], message: NotificationMessage) {
   if (channels.length === 0) {
@@ -37,6 +43,19 @@ async function deliverNotification(channels: NotificationChannel[], message: Not
 
   await Promise.all(
     channels.map(async (channel) => {
+      const target = suppressionAddressFor(channel.kind, message.destination);
+
+      if (target) {
+        try {
+          if (await isDestinationSuppressed(target.channel, target.address)) {
+            console.info(`[notification] ${channel.kind} delivery skipped for a suppressed destination.`);
+            return;
+          }
+        } catch (error) {
+          console.error("[notification] Suppression lookup failed; delivering anyway.", error);
+        }
+      }
+
       try {
         await channel.send(message);
       } catch (error) {

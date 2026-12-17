@@ -571,6 +571,18 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 - how long a single email send may run before it is aborted
 - default: `10000`
 
+### `NOTIFICATION_DELIVERY_WEBHOOK_SECRET`
+
+- the shared HMAC-SHA256 secret the outbound gateway signs its **bounce/complaint** callback with
+- the callback (`POST /api/notifications/webhooks/delivery`) carries the hex digest in the
+  `x-okkhorsignature` header (a leading `sha256=` is accepted); the endpoint reads the **raw** body
+  and verifies the signature over those exact bytes before it trusts the payload
+  ([notifications-slice.md](architecture/notifications-slice.md) §6.7, §7)
+- when unset the ingest endpoint **fails closed** with `401 NOTIFICATION_SIGNATURE_INVALID`, so a blank
+  value is a valid "no inbound bounce callback configured yet" state in any environment
+- a verified event records a suppression, and the fan-out then skips that destination, so a
+  known-bad contact point is never messaged again ([notifications-slice.md](architecture/notifications-slice.md) §9.2)
+
 ### Notification categories & member preferences (WP3)
 
 The Account & Identity Hub's Notifications work package

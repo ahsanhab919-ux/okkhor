@@ -578,6 +578,47 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/notifications/webhooks/delivery:
+    post:
+      tags: [Notifications]
+      summary: Delivery gateway bounce/complaint callback
+      description: >-
+        The outbound notification gateway's server-to-server callback. Invoked by an external
+        service, not by a session: it is exempt from the browser CSRF filter and instead carries an
+        HMAC-SHA256 signature over the raw body. A verified event records a suppression for the
+        destination, so the fan-out skips it thereafter. Idempotent on `(channel, address)` — a
+        gateway retry neither duplicates the entry nor reorders the administrator list. `manual` is
+        not accepted here (it is an administrator action).
+      operationId: postNotificationDeliveryWebhook
+      security: []
+      parameters:
+        - name: x-okkhorsignature
+          in: header
+          required: true
+          schema:
+            type: string
+          description: >-
+            The hex HMAC-SHA256 of the raw request body, keyed by
+            `NOTIFICATION_DELIVERY_WEBHOOK_SECRET`. A leading `sha256=` is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationDeliveryWebhookRequest'
+      responses:
+        '200':
+          description: The recorded suppression.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDeliveryWebhookResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/feedback:
     post:
       tags: [Feedback]
@@ -1099,6 +1140,73 @@ components:
         unread:
           type: integer
           description: The number of unread notifications.
+    NotificationSuppressibleChannel:
+      type: string
+      enum: [email, sms]
+      description: The deliverable channels a suppression can name; the `log` channel carries no address.
+    NotificationSuppressionReason:
+      type: string
+      enum: [bounce, complaint, manual]
+      description: >-
+        `bounce`/`complaint` are reported by the delivery gateway; `manual` is an administrator block.
+    NotificationSuppressionSource:
+      type: string
+      enum: [webhook, admin]
+      description: How the suppression was recorded.
+    NotificationSuppression:
+      type: object
+      required: [id, channel, address, reason, source, createdAt]
+      properties:
+        id:
+          type: string
+        channel:
+          $ref: '#/components/schemas/NotificationSuppressibleChannel'
+        address:
+          type: string
+          description: The canonicalized destination (email lower-cased, phone digits only).
+        reason:
+          $ref: '#/components/schemas/NotificationSuppressionReason'
+        source:
+          $ref: '#/components/schemas/NotificationSuppressionSource'
+        createdAt:
+          type: string
+          format: date-time
+    NotificationDeliveryWebhookRequest:
+      type: object
+      required: [channel, address, reason]
+      properties:
+        channel:
+          $ref: '#/components/schemas/NotificationSuppressibleChannel'
+        address:
+          type: string
+          minLength: 1
+          description: The destination the gateway could not deliver to.
+        reason:
+          type: string
+          enum: [bounce, complaint]
+          description: The delivery outcome the gateway reports. `manual` is not accepted here.
+    NotificationDeliveryWebhookResponse:
+      type: object
+      required: [suppression]
+      properties:
+        suppression:
+          $ref: '#/components/schemas/NotificationSuppression'
+    NotificationSuppressionsResponse:
+      type: object
+      required: [suppressions]
+      properties:
+        suppressions:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationSuppression'
+    NotificationSuppressionClearedResponse:
+      type: object
+      required: [removed, suppression]
+      properties:
+        removed:
+          type: boolean
+        suppression:
+          $ref: '#/components/schemas/NotificationSuppression'
     CommunicationsAnnouncementSegment:
       type: string
       enum: [all, scholars]

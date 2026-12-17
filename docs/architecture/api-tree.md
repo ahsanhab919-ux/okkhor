@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 122 paths, 160 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **29 modules, 125 paths, 163 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -210,7 +210,7 @@ Direct communications.
 | `POST` | `/api/communications` | session | 400, 401, 403, 500 | Compose an announcement |
 | `PATCH` | `/api/communications` | session | 400, 401, 403, 404, 500 | Set an announcement's status |
 
-## Notifications (5)
+## Notifications (6)
 
 Member notifications.
 
@@ -221,6 +221,7 @@ Member notifications.
 | `POST` | `/api/notifications/{id}/read` | session | 401, 404, 500 | Mark a notification read |
 | `POST` | `/api/notifications/read-all` | session | 401, 500 | Mark all notifications read |
 | `GET` | `/api/notifications/unread-count` | session | 401, 500 | Get the unread count |
+| `POST` | `/api/notifications/webhooks/delivery` | public | 400, 401, 500 | Delivery gateway bounce/complaint callback |
 
 ## Feedback (1)
 
@@ -246,7 +247,7 @@ Institutional inquiries.
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (15)
+## Admin (17)
 
 Administrator-only operations.
 
@@ -255,6 +256,8 @@ Administrator-only operations.
 | `GET` | `/api/admin/audit` | session | 401, 403, 500 | Read the admin authn audit trail |
 | `GET` | `/api/admin/content-audit` | session | 401, 403, 500 | Read the content audit ledger |
 | `POST` | `/api/admin/membership-payments/{id}/refund` | session | 400, 401, 403, 404, 409, 500 | Refund a membership payment |
+| `GET` | `/api/admin/notifications/suppressions` | session | 401, 403, 500 | List notification delivery suppressions |
+| `DELETE` | `/api/admin/notifications/suppressions/{id}` | session | 401, 403, 404, 500 | Clear a notification delivery suppression |
 | `GET` | `/api/admin/tasks` | session | 401, 403, 500 | List admin tasks |
 | `POST` | `/api/admin/tasks` | session | 400, 401, 403, 500 | Create an admin task |
 | `PATCH` | `/api/admin/tasks` | session | 400, 401, 403, 404, 500 | Update an admin task |
