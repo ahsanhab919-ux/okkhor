@@ -80,15 +80,30 @@ function spawnStep(label, args, extraEnv) {
   return result.status ?? 1;
 }
 
-async function waitForPostgres() {
+/**
+ * Readiness is probed with a real connection from *this* host, not `pg_isready` inside the container.
+ * The entrypoint runs a throwaway server over the unix socket while it creates the role and database,
+ * and `pg_isready` is satisfied by it — polling that way once let the wrapper through before the real
+ * server existed, and the following TCP connection died as the throwaway shut down ("Connection
+ * terminated unexpectedly"). Probing the same TCP endpoint the suite uses cannot observe that false
+ * ready.
+ */
+async function waitForPostgres(ownerUrl) {
   const deadline = Date.now() + 60_000;
+  let lastError = "no connection attempt succeeded";
   while (Date.now() < deadline) {
-    if (docker(["exec", containerName, "pg_isready", "-U", OWNER_USER, "-d", OWNER_DATABASE]).status === 0) {
+    const probe = new Pool({ connectionString: ownerUrl, max: 1, connectionTimeoutMillis: 2_000 });
+    try {
+      await probe.query("SELECT 1");
       return;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    } finally {
+      await probe.end().catch(() => {});
     }
     await delay(500);
   }
-  throw new Error(`${containerName} did not accept connections within 60s.`);
+  throw new Error(`${containerName} did not accept connections within 60s (last error: ${lastError}).`);
 }
 
 /** `ALTER ROLE` is a utility statement, so the password is inlined via `format()` rather than bound. */
@@ -141,8 +156,6 @@ try {
   }
   started = true;
 
-  await waitForPostgres();
-
   const published = docker(["port", containerName, "5432"]);
   const endpoint = (published.stdout || "").trim().split("\n")[0];
   if (published.status !== 0 || !endpoint) {
@@ -152,6 +165,8 @@ try {
 
   const ownerUrl = `postgres://${OWNER_USER}:${OWNER_PASSWORD}@${host}:${port}/${OWNER_DATABASE}`;
   const appUrl = `postgres://${APP_ROLE}:${OWNER_PASSWORD}@${host}:${port}/${OWNER_DATABASE}`;
+
+  await waitForPostgres(ownerUrl);
   console.log(`Owner  : ${ownerUrl}`);
   console.log(`Runtime: ${appUrl}`);
 
