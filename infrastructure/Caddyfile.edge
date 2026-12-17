@@ -1,0 +1,70 @@
+# Shared edge reverse proxy for the VPS — okkhor.io (production) and qa.okkhor.io (QA).
+#
+# This is the version-controlled source of truth for the VPS file deployed at
+# `/etc/okkhor/Caddyfile`, which fronts BOTH applications through one Caddy on the
+# shared `okkhor-edge` network (`/opt/okkhor-edge.yml`). It supersedes the single-site
+# `Caddyfile` next to it, which belongs to the in-stack, single-node
+# `docker-compose.prod.yml` deployment and serves production only.
+#
+# Why this file exists: the QA origin returned `403 EDGE_UNTRUSTED` on every page and API
+# route because the `qa.okkhor.io` site had no `header_up X-Real-IP` line, so the app saw an
+# empty client IP and the trusted-edge gate (src/modules/gateway/filters/trusted-edge-filter.ts)
+# rejected the request. Keeping both site blocks here, under review, stops that class of
+# per-host drift from recurring silently. See docs/archive/reports/2026-12-13-phase-verification.md §3.
+#
+# Trust model: browser -> Cloudflare edge -> Caddy -> Next app. Caddy sits *behind* Cloudflare,
+# so only Cloudflare's published edge ranges (plus loopback) may present proxy/edge headers.
+# `trusted_proxies` makes Caddy accept and derive the real client IP only from those peers, and
+# `client_ip_headers` tells it which inbound header carries that IP. Caddy rewrites the incoming
+# `X-Real-IP` to the immediate TCP peer it observed (`{http.request.remote.host}`) — an address a
+# direct client cannot forge — and the app then applies the trust decision: it reads `X-Real-IP`
+# and only when that peer is a verified Cloudflare range does it prefer the edge-injected
+# `CF-Connecting-IP` (see src/modules/gateway/domain/client-ip.ts). Note: `{http.request.client_ip}`
+# is NOT a real Caddy placeholder — using it sets `X-Real-IP` to the literal string
+# `{http.request.client_ip}`, which the app rejects as a non-IP and the edge gate then answers 403.
+# Keep the Cloudflare CIDRs in sync with https://www.cloudflare.com/ips-v4 and /ips-v6 (and with
+# src/modules/gateway/domain/client-ip.ts, which applies the same trust decision in the app).
+#
+# Upstreams: each `reverse_proxy` target resolves on the shared `okkhor-edge` network by the
+# compose service name of its project. Override with the environment variables below at deploy
+# time if those names differ — the deploy script may set them from the project/service layout.
+#
+# OPERATIONAL REQUIREMENT (not expressible in this file): ports 80/443 must NOT be reachable from
+# the public internet except through Cloudflare. Enforce that at the network layer — a host
+# firewall / cloud security group that allows inbound only from Cloudflare's ranges, and/or
+# Cloudflare Authenticated Origin Pulls (mTLS) so the origin only answers the CF edge. Without it,
+# an attacker who reaches the origin directly still connects, but their forged edge headers are
+# ignored by the app (see src/modules/gateway/domain/client-ip.ts).
+{
+	email admin@okkhor.io
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32 127.0.0.1/8 ::1
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
+# Production — the `okkhor-prod` stack (checkout `/opt/okkhor`, branch `main`).
+okkhor.io {
+	encode zstd gzip
+	reverse_proxy {$PROD_APP_UPSTREAM:okkhor-prod-app:3000} {
+		header_up X-Real-IP {http.request.remote.host}
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# QA — the `okkhor-qa` stack (checkout `/opt/okkhor-qa`, branch `development`).
+# The `header_up X-Real-IP` line is required here too: its absence is what produced the QA
+# `403 EDGE_UNTRUSTED` outage. Every site block that fronts the app needs it.
+qa.okkhor.io {
+	encode zstd gzip
+	reverse_proxy {$QA_APP_UPSTREAM:okkhor-qa-app:3000} {
+		header_up X-Real-IP {http.request.remote.host}
+	}
+	log {
+		output stdout
+		format json
+	}
+}
