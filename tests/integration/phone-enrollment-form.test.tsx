@@ -13,6 +13,7 @@ const labels: PhoneEnrollmentFormLabels = {
   statusUnverified: "This number is waiting for verification.",
   statusVerified: "This mobile number is verified.",
   send: "Send code",
+  sendHint: "Enter your mobile number to receive a code.",
   sending: "Sending...",
   fieldCode: "Verification code",
   confirm: "Confirm",

@@ -104,6 +104,7 @@ export default async function AccountProfilePage({
           saving: t(locale, "account.profile.saving"),
           saved: t(locale, "account.profile.saved"),
           saveFailed: t(locale, "account.profile.saveFailed"),
+          unchangedHint: t(locale, "account.profile.unchangedHint"),
         }}
       />
 

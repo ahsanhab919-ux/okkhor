@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 
 import { ConfirmDialog } from "@/src/modules/experience/ui/consumer/primitives";
-import { applyViewerPreferences } from "@/src/modules/experience/ui/consumer/viewer-preferences";
+import { applyViewerPreferences, type ViewerViewPreferences } from "@/src/modules/experience/ui/consumer/viewer-preferences";
 import type { ArchiveTheme, MemberPreferences } from "@/src/modules/settings/domain/settings-types";
 
 type StatusTone = "neutral" | "success" | "error";
@@ -217,6 +217,15 @@ export function SettingsWorkbench({
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [statusMessage, setStatusMessage] = useState(labels.statusDefault);
 
+  /**
+   * Pushes the appearance choices to the live document right away, so Dark/Light/System, the font
+   * size, and screen-reader mode preview as the member picks them instead of only after Save.
+   * Persistence stays Save's job; Discard re-applies the server-rendered values.
+   */
+  function applyAppearance(overrides: Partial<ViewerViewPreferences>) {
+    applyViewerPreferences({ theme, fontScale, screenReaderOptimized, ...overrides });
+  }
+
   function handleDiscard() {
     setDisplayName(initialDisplayName);
     setEmail(initialEmail ?? "");
@@ -232,6 +241,11 @@ export function SettingsWorkbench({
     setNotifySessions(initialPreferences.notifySessions);
     setBrandSound(initialPreferences.brandSound);
     setScreenReaderOptimized(initialPreferences.screenReaderOptimized);
+    applyAppearance({
+      theme: initialPreferences.theme,
+      fontScale: initialPreferences.fontScale,
+      screenReaderOptimized: initialPreferences.screenReaderOptimized,
+    });
     setStatusTone("neutral");
     setStatusMessage(labels.statusDiscarded);
   }
@@ -349,7 +363,7 @@ export function SettingsWorkbench({
           <div className="settings-card">
             <div className="settings-field">
               <span className="settings-field__label">{labels.themeLabel}</span>
-              <div className="settings-theme-grid">
+              <div aria-label={labels.themeLabel} className="settings-theme-grid" role="group">
                 {THEME_OPTIONS.map((option) => (
                   <button
                     aria-pressed={theme === option.value}
@@ -357,7 +371,10 @@ export function SettingsWorkbench({
                       theme === option.value ? " settings-theme-option--active" : ""
                     }`}
                     key={option.value}
-                    onClick={() => setTheme(option.value)}
+                    onClick={() => {
+                      setTheme(option.value);
+                      applyAppearance({ theme: option.value });
+                    }}
                     type="button"
                   >
                     <span
@@ -376,9 +393,14 @@ export function SettingsWorkbench({
                 <span className="settings-field__value">{fontScale}px</span>
               </span>
               <input
+                aria-label={labels.fontScaleLabel}
                 max={24}
                 min={12}
-                onChange={(event) => setFontScale(Number(event.target.value))}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setFontScale(next);
+                  applyAppearance({ fontScale: next });
+                }}
                 step={1}
                 type="range"
                 value={fontScale}
@@ -481,7 +503,10 @@ export function SettingsWorkbench({
             checked={screenReaderOptimized}
             description={labels.screenReaderDescription}
             label={labels.screenReaderLabel}
-            onChange={setScreenReaderOptimized}
+            onChange={(next) => {
+              setScreenReaderOptimized(next);
+              applyAppearance({ screenReaderOptimized: next });
+            }}
           />
         </div>
       </section>

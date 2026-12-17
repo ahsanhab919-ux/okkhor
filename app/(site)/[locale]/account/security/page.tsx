@@ -74,6 +74,7 @@ export default async function AccountSecurityPage({
           statusUnverified: t(locale, "identity.phoneForm.statusUnverified"),
           statusVerified: t(locale, "identity.phoneForm.statusVerified"),
           send: t(locale, "identity.phoneForm.send"),
+          sendHint: t(locale, "identity.phoneForm.sendHint"),
           sending: t(locale, "identity.phoneForm.sending"),
           fieldCode: t(locale, "identity.phoneForm.fieldCode"),
           confirm: t(locale, "identity.phoneForm.confirm"),

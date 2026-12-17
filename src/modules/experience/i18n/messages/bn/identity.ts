@@ -143,6 +143,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.phoneForm.statusUnverified": "এই নম্বরটি যাচাইয়ের অপেক্ষায় আছে।",
   "identity.phoneForm.statusVerified": "এই মোবাইল নম্বরটি যাচাইকৃত।",
   "identity.phoneForm.send": "কোড পাঠান",
+  "identity.phoneForm.sendHint": "কোড পেতে আপনার মোবাইল নম্বর লিখুন।",
   "identity.phoneForm.sending": "পাঠানো হচ্ছে...",
   "identity.phoneForm.fieldCode": "যাচাইকরণ কোড",
   "identity.phoneForm.confirm": "নিশ্চিত করুন",

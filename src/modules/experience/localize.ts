@@ -400,6 +400,7 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     limitDeviceTypes: t(locale, "account.plan.limit.deviceTypes"),
     compare: t(locale, "account.plan.compare"),
     subscribe: t(locale, "account.plan.subscribe"),
+    subscribeAria: t(locale, "account.plan.subscribeAria"),
     starting: t(locale, "account.plan.starting"),
     checkoutFailed: t(locale, "account.plan.checkoutFailed"),
     unreachable: t(locale, "account.plan.unreachable"),
@@ -577,6 +578,7 @@ export function buildOnboardingLabels(locale: Locale): OnboardingLabels {
       saving: t(locale, "account.profile.saving"),
       saved: t(locale, "account.profile.saved"),
       saveFailed: t(locale, "account.profile.saveFailed"),
+      unchangedHint: t(locale, "account.profile.unchangedHint"),
     },
     taste: {
       title: t(locale, "account.onboarding.taste.title"),

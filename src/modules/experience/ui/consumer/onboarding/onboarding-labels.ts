@@ -22,6 +22,8 @@ export type OnboardingLabels = {
     saving: string;
     saved: string;
     saveFailed: string;
+    /** Explains why the editor's Save is disabled while nothing has changed. */
+    unchangedHint: string;
   };
   taste: {
     title: string;

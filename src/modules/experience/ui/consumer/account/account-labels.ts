@@ -76,6 +76,8 @@ export type AccountPlanLabels = {
   limitDeviceTypes: string;
   compare: string;
   subscribe: string;
+  /** The subscribe button's accessible name; carries the `{plan}` so the three cards' CTAs differ. */
+  subscribeAria: string;
   starting: string;
   checkoutFailed: string;
   unreachable: string;

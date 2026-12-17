@@ -145,6 +145,7 @@ export const identityMessages = {
   "identity.phoneForm.statusUnverified": "This number is waiting for verification.",
   "identity.phoneForm.statusVerified": "This mobile number is verified.",
   "identity.phoneForm.send": "Send code",
+  "identity.phoneForm.sendHint": "Enter your mobile number to receive a code.",
   "identity.phoneForm.sending": "Sending...",
   "identity.phoneForm.fieldCode": "Verification code",
   "identity.phoneForm.confirm": "Confirm",

@@ -13,6 +13,8 @@ export type ProfileDetailsFormLabels = {
   saving: string;
   saved: string;
   saveFailed: string;
+  /** Explains why Save is disabled while the form still matches what the server rendered. */
+  unchangedHint: string;
 };
 
 const BIO_MAX_LENGTH = 280;
@@ -98,6 +100,8 @@ export function ProfileDetailsForm({
           />
         </label>
       </div>
+
+      {unchanged && !saving ? <p className="settings-hint">{labels.unchangedHint}</p> : null}
 
       <p className={`auth-status auth-status--${statusTone}`} role={statusTone === "error" ? "alert" : "status"}>
         {statusMessage}

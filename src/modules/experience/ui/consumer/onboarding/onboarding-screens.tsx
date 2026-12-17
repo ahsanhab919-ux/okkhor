@@ -150,6 +150,7 @@ function ProfileStep({
                 saving: labels.profile.saving,
                 saved: labels.profile.saved,
                 saveFailed: labels.profile.saveFailed,
+                unchangedHint: labels.profile.unchangedHint,
               }}
             />
             <div className="mt-6 flex items-center gap-3">

@@ -19,6 +19,8 @@ export type PhoneEnrollmentFormLabels = {
   statusUnverified: string;
   statusVerified: string;
   send: string;
+  /** Explains why Send is disabled before a number has been typed. */
+  sendHint: string;
   sending: string;
   fieldCode: string;
   confirm: string;
@@ -186,6 +188,10 @@ export function PhoneEnrollmentForm({
       <p className={statusToneClass} role={statusTone === "error" ? "alert" : "status"}>
         {statusMessage}
       </p>
+
+      {phase === "idle" && phoneNumber.trim().length === 0 ? (
+        <p className="settings-hint">{labels.sendHint}</p>
+      ) : null}
 
       <div className="hero-actions hero-actions--stackable">
         {phase === "idle" ? (

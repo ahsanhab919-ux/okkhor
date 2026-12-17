@@ -316,23 +316,30 @@ export function AccountPlanScreen({
           </p>
         )}
 
-        <h3 className="font-headline text-xs font-bold uppercase tracking-wide text-on-surface-variant mt-4 mb-2">
-          {labels.usage}
-        </h3>
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-          <UsageMeter
-            label={labels.limitDevices}
-            template={labels.usageDevices}
-            used={usage.devices}
-            limit={usage.deviceLimit}
-          />
-          <UsageMeter
-            label={labels.limitStreams}
-            template={labels.usageStreams}
-            used={usage.streams}
-            limit={usage.streamLimit}
-          />
-        </dl>
+        {/* Usage is measured against the member's tier cap, so a plan-less member has nothing to
+            measure against: showing e.g. "10 of 3 devices" would invent a limit they never had and
+            contradict the sign-in gate (no tier → no device cap). Only render it with an active tier. */}
+        {tier && (
+          <>
+            <h3 className="font-headline text-xs font-bold uppercase tracking-wide text-on-surface-variant mt-4 mb-2">
+              {labels.usage}
+            </h3>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              <UsageMeter
+                label={labels.limitDevices}
+                template={labels.usageDevices}
+                used={usage.devices}
+                limit={usage.deviceLimit}
+              />
+              <UsageMeter
+                label={labels.limitStreams}
+                template={labels.usageStreams}
+                used={usage.streams}
+                limit={usage.streamLimit}
+              />
+            </dl>
+          </>
+        )}
       </section>
 
       <section className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
@@ -434,6 +441,7 @@ export function AccountPlanScreen({
                 <div className="px-5 pb-5">
                   <button
                     type="button"
+                    aria-label={labels.subscribeAria.replace("{plan}", card.name)}
                     onClick={() => {
                       setError(null);
                       setMethodPlan(price?.code ?? null);
