@@ -89,6 +89,18 @@ jobs:
       - name: Run documentation drift guard
         run: npm run docs:check
 
+      # These three guards are part of `npm run ci` but were never wired here, so spec/API-tree
+      # drift and rendering-lane regressions could merge unnoticed. All are pure static node
+      # scripts (no secrets, no build), so they belong in the same cheap static-analysis job.
+      - name: Run API spec coverage guard
+        run: npm run spec:check
+
+      - name: Run API tree drift guard
+        run: npm run api:tree:check
+
+      - name: Run rendering guard
+        run: npm run render:check
+
   tests:
     name: tests
     runs-on: ubuntu-latest

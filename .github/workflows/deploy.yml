@@ -40,6 +40,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       server_env: ${{ steps.target.outputs.server_env }}
+      sha: ${{ steps.target.outputs.sha }}
     steps:
       - name: Resolve target and commit
         id: target
@@ -143,8 +144,13 @@ jobs:
     env:
       OKKHOR_BASE_URL: ${{ needs.deploy.outputs.server_env == 'prod' && 'https://okkhor.io' || 'https://qa.okkhor.io' }}
     steps:
-      - name: Checkout repository
+      # Check out the *deployed* commit, not the default branch. Without `ref`, checkout uses the
+      # default branch (`main`), so the smoke suite ran `main`'s stale specs against the freshly
+      # deployed `development` build and failed on assertions the new build had already changed.
+      - name: Checkout deployed commit
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.deploy.outputs.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
