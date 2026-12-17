@@ -1,5 +1,5 @@
 import { ACCOUNT_SECTIONS } from "@/src/modules/experience/ui/consumer/account/account-sections";
-import { buildAccountNavLabels } from "@/src/modules/experience/localize";
+import { buildAccountMenuLabels } from "@/src/modules/experience/localize";
 
 describe("account hub sections", () => {
   it("lists the eight Hub routes in order", () => {
@@ -15,9 +15,9 @@ describe("account hub sections", () => {
     ]);
   });
 
-  it("resolves every nav label in both locales", () => {
-    const en = buildAccountNavLabels("en");
-    const bn = buildAccountNavLabels("bn");
+  it("resolves every account-menu label in both locales", () => {
+    const en = buildAccountMenuLabels("en");
+    const bn = buildAccountMenuLabels("bn");
 
     for (const key of [
       "ariaLabel",

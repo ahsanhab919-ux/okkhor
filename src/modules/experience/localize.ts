@@ -12,7 +12,6 @@ import type {
   AccountMembershipLabels,
   AccountMembershipView,
   AccountMenuLabels,
-  AccountNavLabels,
   AccountOverviewLabels,
   AccountOverviewView,
   AccountPlanLabels,
@@ -328,21 +327,6 @@ export function buildAccountCancelBannerLabels(locale: Locale): AccountCancelBan
     message: t(locale, "account.membership.cancelledUntil"),
     resume: t(locale, "account.membership.resume"),
     resumeFailed: t(locale, "account.membership.cancelFailed"),
-  };
-}
-
-/** The Hub sub-nav copy for a locale. Called by the account layout at the composition root. */
-export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
-  return {
-    ariaLabel: t(locale, "account.nav.ariaLabel"),
-    overview: t(locale, "account.nav.overview"),
-    profile: t(locale, "account.nav.profile"),
-    plan: t(locale, "account.nav.plan"),
-    membership: t(locale, "account.nav.membership"),
-    devices: t(locale, "account.nav.devices"),
-    security: t(locale, "account.nav.security"),
-    notifications: t(locale, "account.nav.notifications"),
-    preferences: t(locale, "account.nav.preferences"),
   };
 }
 

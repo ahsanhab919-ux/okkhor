@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 
-import { AccountCancelBanner, AccountNav } from "@/src/modules/experience/ui/consumer";
-import {
-  buildAccountCancelBannerLabels,
-  buildAccountNavLabels,
-} from "@/src/modules/experience/localize";
+import { AccountCancelBanner } from "@/src/modules/experience/ui/consumer";
+import { buildAccountCancelBannerLabels } from "@/src/modules/experience/localize";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 
 import { getLocaleFromParams } from "../../../i18n";
@@ -12,9 +9,9 @@ import { getSettingsViewer } from "../../../settings-session";
 import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 /**
- * The Account & Identity Hub shell: every `/account/*` page renders inside the consumer shell with
- * the shared `AccountNav` and, while a cancellation is pending, the hub-wide cancellation banner.
- * Copy is resolved server-side so the catalog never crosses the boundary.
+ * The Account & Identity Hub shell: every `/account/*` page renders inside the consumer shell,
+ * whose account menu is the hub's only section nav, plus the hub-wide cancellation banner while a
+ * cancellation is pending. Copy is resolved server-side so the catalog never crosses the boundary.
  */
 export default async function AccountLayout({
   children,
@@ -46,7 +43,6 @@ export default async function AccountLayout({
 
   return (
     <ConsumerShellServer locale={locale} palette="product">
-      <AccountNav labels={buildAccountNavLabels(locale)} />
       {cancelBanner}
       {children}
     </ConsumerShellServer>

@@ -3,11 +3,6 @@ import type { SelectablePaymentProvider } from "@/src/modules/membership/domain/
 
 import type { AccountSectionKey } from "./account-sections";
 
-/** The Hub sub-nav copy, resolved server-side (`ADR-002`) and passed in as plain strings. */
-export type AccountNavLabels = {
-  ariaLabel: string;
-} & Record<AccountSectionKey, string>;
-
 /** The shell account-menu copy, resolved server-side. */
 export type AccountMenuLabels = {
   ariaLabel: string;
