@@ -282,6 +282,15 @@ function ConsumerShellBody({
         return;
       }
 
+      // A bare '/' opens the search overlay — the same '/'-to-search convention the archive page's
+      // own field used to advertise. The header magnifier is now the single search affordance, so
+      // the shortcut lives here with the overlay rather than on any one page.
+      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+
       if (event.key === "?") {
         event.preventDefault();
         setShortcutsOpen((prev) => !prev);

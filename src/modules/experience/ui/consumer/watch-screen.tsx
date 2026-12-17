@@ -244,7 +244,6 @@ export function WatchScreen({
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
 
   const recentSectionRef = useRef<HTMLElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const previewModalScrollRef = useRef<HTMLDivElement>(null);
   const previewDialogRef = useRef<HTMLDivElement>(null);
   const previewTriggerRef = useRef<HTMLElement | null>(null);
@@ -427,7 +426,8 @@ export function WatchScreen({
     return () => window.clearInterval(timer);
   }, [heroPaused, previewEpisode, heroBillboards.length]);
 
-  // Keyboard shortcuts: '/' focuses search, 'Escape' closes preview, Left/Right step the modal.
+  // Keyboard shortcuts: 'Escape' closes the preview, Left/Right step the modal. ('/' and ⌘K open
+  // the header search overlay, which the consumer shell owns.)
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (previewContext) {
@@ -452,21 +452,6 @@ export function WatchScreen({
             prev ? { ...prev, index: (prev.index + 1) % prev.list.length } : null,
           );
           return;
-        }
-      }
-
-      const target = document.activeElement;
-      const isField =
-        target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT";
-
-      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isField) {
-        event.preventDefault();
-        searchInputRef.current?.focus();
-      } else if (event.key === "Escape" && target === searchInputRef.current) {
-        if (searchInputRef.current?.value) {
-          searchInputRef.current.value = "";
-        } else {
-          searchInputRef.current?.blur();
         }
       }
     }
@@ -1070,35 +1055,18 @@ export function WatchScreen({
         <main className="flex-1 min-w-0 space-y-8">
           {pageHeader}
 
-          {/* Top Archive Search Bar — a GET form so search and sort round-trip to the server */}
-          <section aria-label="Archive article search and filters" className="space-y-3">
-            <form
-              method="get"
-              action="/archive"
-              className="flex flex-col xl:flex-row xl:items-center gap-3"
-            >
-              <div className="relative flex-1 flex items-center">
-                <span className="material-symbols-outlined text-xl text-primary absolute left-4 pointer-events-none">
-                  search
-                </span>
-                <input
-                  ref={searchInputRef}
-                  id="archive-search-input"
-                  name="q"
-                  type="search"
-                  defaultValue={initialQuery}
-                  aria-label="Search papers by title, abstract, or summary"
-                  placeholder="Search papers by title, abstract, or summary... (Press / to focus)"
-                  className="w-full pl-12 pr-24 py-3 rounded-xl bg-surface-container border border-outline-variant/35 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary transition-colors"
-                />
-                <div className="absolute right-3 flex items-center gap-2">
-                  <span className="text-[11px] font-mono tabular-nums text-on-surface-variant">
-                    {episodes.length} {episodes.length === 1 ? "title" : "titles"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Search lives in the header magnifier (⌘K / '/'), which already runs the real archive
+              search (GET /api/archive/search) and lands on /archive?q=… — so this page keeps no
+              second search field of its own (Netflix and Disney+ each carry exactly one). What
+              remains is the result count and the sort control; the sort form still round-trips to
+              the server, carrying any active query or facet so sorting a search keeps the search. */}
+          <section aria-label="Archive filters" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-semibold text-on-surface-variant">
+                <span className="font-mono tabular-nums text-on-surface">{episodes.length}</span>{" "}
+                {episodes.length === 1 ? "title" : "titles"}
+              </p>
+              <form method="get" action="/archive" className="flex items-center gap-2 shrink-0">
                 <label htmlFor="archive-sort-select" className="text-xs text-on-surface-variant">
                   Sort:
                 </label>
@@ -1113,20 +1081,13 @@ export function WatchScreen({
                   <option value="oldest">{SORT_LABELS.oldest}</option>
                   <option value="title">{SORT_LABELS.title}</option>
                 </select>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-base">search</span>
-                  <span>Search</span>
-                </button>
-              </div>
-
-              {initialTag && <input type="hidden" name="tag" value={initialTag} />}
-              {initialDiscipline && (
-                <input type="hidden" name="discipline" value={initialDiscipline} />
-              )}
-            </form>
+                {initialQuery && <input type="hidden" name="q" value={initialQuery} />}
+                {initialTag && <input type="hidden" name="tag" value={initialTag} />}
+                {initialDiscipline && (
+                  <input type="hidden" name="discipline" value={initialDiscipline} />
+                )}
+              </form>
+            </div>
 
             {/* Pre-search browse taxonomy — the references lead their browse surface with Popular /
                 Trending / Explore. Here it is the real published disciplines and topics as one-tap
