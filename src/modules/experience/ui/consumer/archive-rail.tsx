@@ -705,8 +705,10 @@ export interface ArchiveShowcaseCardProps {
   isResumeCard?: boolean;
   onPlayClick: () => void;
   /**
-   * Opens the Quick Preview dialog. The card body activates this rather than navigating, because
-   * the dialog owns the play, save, queue and reading-list actions the card would otherwise repeat.
+   * Opens the Quick Preview dialog. Every card body activates this by default, because the dialog
+   * owns the play, save, queue and reading-list actions the card would otherwise repeat. A
+   * Continue Watching card (`isResumeCard`) is the exception: its body starts playback instead, so
+   * the visitor resumes from the exact saved position.
    */
   onPreviewClick: () => void;
   onToggleSave: () => void;
@@ -869,13 +871,15 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             )}
           </div>
           <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
-            {/* The card's body opens the Quick Preview dialog rather than navigating to the player.
-                The dialog owns the play, save, queue and reading-list actions, so the card stays a
-                preview surface. The title is a real button stretched over the whole card by its
-                `::after`, so it never wraps the remaining action buttons. */}
+            {/* The card body is the primary action. Most rails open the Quick Preview dialog — the
+                dialog owns the play, save, queue and reading-list actions, so the card stays a
+                preview surface. A Continue Watching card resumes playback instead, dropping the
+                visitor back at the exact position they left off. The title is a real button
+                stretched over the whole card by its `::after`, so it never wraps the remaining
+                action buttons. */}
             <button
               type="button"
-              onClick={onPreviewClick}
+              onClick={isResumeCard ? onPlayClick : onPreviewClick}
               className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
             >
               <HighlightedText text={episode.title} query={searchQuery} />

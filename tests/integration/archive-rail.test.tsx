@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ArchiveShowcaseCard,
@@ -58,5 +58,47 @@ describe("archive showcase card", () => {
     expect(
       screen.getByRole("button", { name: /^(Watch|Resume) Why did the deep Atlantic/i }),
     ).toBeInTheDocument();
+  });
+
+  it("opens the quick preview from the card body by default", () => {
+    const onPlayClick = vi.fn();
+    const onPreviewClick = vi.fn();
+    render(
+      <ArchiveShowcaseCard
+        episode={EPISODE}
+        isSaved={false}
+        isOfflineCached={false}
+        onPlayClick={onPlayClick}
+        onPreviewClick={onPreviewClick}
+        onToggleSave={noop}
+      />,
+    );
+
+    // The card body's accessible name is the episode title; the play button is named "Watch …".
+    screen.getByRole("button", { name: EPISODE.title }).click();
+
+    expect(onPreviewClick).toHaveBeenCalledTimes(1);
+    expect(onPlayClick).not.toHaveBeenCalled();
+  });
+
+  it("resumes playback from the card body on a Continue Watching card", () => {
+    const onPlayClick = vi.fn();
+    const onPreviewClick = vi.fn();
+    render(
+      <ArchiveShowcaseCard
+        episode={EPISODE}
+        isSaved={false}
+        isOfflineCached={false}
+        isResumeCard
+        onPlayClick={onPlayClick}
+        onPreviewClick={onPreviewClick}
+        onToggleSave={noop}
+      />,
+    );
+
+    screen.getByRole("button", { name: EPISODE.title }).click();
+
+    expect(onPlayClick).toHaveBeenCalledTimes(1);
+    expect(onPreviewClick).not.toHaveBeenCalled();
   });
 });
