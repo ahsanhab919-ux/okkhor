@@ -33,7 +33,7 @@ export async function generateMetadata({
 
 /**
  * The post-signup onboarding sequence (`/onboarding`). It sits **outside** `/account/*` on purpose,
- * so it inherits the bare site shell (no `AccountNav`, no Hub chrome) and reads as a full-bleed
+ * so it inherits the bare site shell (no Hub chrome) and reads as a full-bleed
  * first-run sequence rather than a settings tab.
  *
  * The route resolves its own actor from the access-token cookie and redirects an anonymous visitor

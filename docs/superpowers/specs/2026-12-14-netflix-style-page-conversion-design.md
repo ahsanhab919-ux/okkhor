@@ -106,13 +106,15 @@ Five rules, applied per family:
 
 ### 6.1 The Account Hub — coverage & file inventory
 
-Every `/account/*` page renders inside `app/(site)/[locale]/account/layout.tsx` → `ConsumerShellServer`
-plus the shared `AccountNav`. **Billing has no page of its own** — its depth lives in
+Every `/account/*` page renders inside `app/(site)/[locale]/account/layout.tsx` → `ConsumerShellServer`.
+The Hub sections are reached from the shell account menu dropdown (`account-menu.tsx`), which is the
+single section nav — the in-page `AccountNav` strip was removed so the eight sections are not rendered
+twice. **Billing has no page of its own** — its depth lives in
 `/account/membership` (plan, renewal, payment history, cancel). **No `/account/billing` route is created.**
 
 | Surface | Wave | Treatment | Files (presentation) |
 |---|---|---|---|
-| Account hub nav | 4 | dense | `experience/ui/consumer/account/account-nav.tsx`, `account-menu.tsx` |
+| Account hub nav | 4 | dense | `experience/ui/consumer/account/account-menu.tsx` |
 | `/account/profile` | 4 | dense | `identity/ui/profile-hero.tsx`, `profile-stats.tsx`, `profile-details-form.tsx`, `identity/ui/member-avatar.ts` |
 | `/account/preferences` | 4 | dense | `settings/ui/settings-workbench.tsx` |
 | `/account/security` — password change · active sessions · email/phone | 4 | dense | `identity/ui/security-workbench.tsx`, `email-settings-form.tsx`, `phone-enrollment-form.tsx` |

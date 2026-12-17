@@ -1,18 +1,8 @@
 /**
- * The `account` message area: the Account & Identity Hub shell — its sub-nav, the shell account
- * menu, the Hub page headings, and the interim device list. Filled by the Account Hub wave (WP1).
+ * The `account` message area: the Account & Identity Hub shell — the shell account menu, the Hub
+ * page headings, and the interim device list. Filled by the Account Hub wave (WP1).
  */
 export const accountMessages = {
-  "account.nav.ariaLabel": "Account sections",
-  "account.nav.overview": "Overview",
-  "account.nav.profile": "Profile",
-  "account.nav.plan": "Plan & billing",
-  "account.nav.membership": "Membership",
-  "account.nav.devices": "Devices",
-  "account.nav.security": "Security",
-  "account.nav.notifications": "Notifications",
-  "account.nav.preferences": "Preferences",
-
   "account.menu.ariaLabel": "Account menu",
   "account.menu.overview": "Overview",
   "account.menu.profile": "Profile",
@@ -248,6 +238,7 @@ export const accountMessages = {
   "account.profile.bioEmpty": "Add a short bio so members know who you are.",
   "account.profile.bioLabel": "Bio",
   "account.profile.editTitle": "Profile details",
+  "account.profile.editEyebrow": "Profile",
   "account.profile.editLead": "Update how you appear across the archive and community.",
   "account.profile.editDisplayName": "Display name",
   "account.profile.editBio": "Bio",

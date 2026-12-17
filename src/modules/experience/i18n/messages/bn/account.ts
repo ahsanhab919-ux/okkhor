@@ -4,16 +4,6 @@ type AccountKey = keyof typeof accountMessages;
 
 /** Bangla translations for the `account` area. Exhaustive over the English keys. */
 export const accountMessagesBn: Record<AccountKey, string> = {
-  "account.nav.ariaLabel": "অ্যাকাউন্ট বিভাগসমূহ",
-  "account.nav.overview": "সারসংক্ষেপ",
-  "account.nav.profile": "প্রোফাইল",
-  "account.nav.plan": "প্ল্যান ও বিলিং",
-  "account.nav.membership": "সদস্যপদ",
-  "account.nav.devices": "ডিভাইস",
-  "account.nav.security": "নিরাপত্তা",
-  "account.nav.notifications": "বিজ্ঞপ্তি",
-  "account.nav.preferences": "পছন্দ",
-
   "account.menu.ariaLabel": "অ্যাকাউন্ট মেনু",
   "account.menu.overview": "সারসংক্ষেপ",
   "account.menu.profile": "প্রোফাইল",
@@ -238,6 +228,7 @@ export const accountMessagesBn: Record<AccountKey, string> = {
   "account.profile.bioEmpty": "সংক্ষিপ্ত পরিচিতি যোগ করুন যাতে সদস্যরা আপনাকে চিনতে পারেন।",
   "account.profile.bioLabel": "পরিচিতি",
   "account.profile.editTitle": "প্রোফাইলের বিবরণ",
+  "account.profile.editEyebrow": "প্রোফাইল",
   "account.profile.editLead": "আর্কাইভ ও কমিউনিটিতে আপনি যেভাবে দেখা যান তা হালনাগাদ করুন।",
   "account.profile.editDisplayName": "প্রদর্শিত নাম",
   "account.profile.editBio": "পরিচিতি",

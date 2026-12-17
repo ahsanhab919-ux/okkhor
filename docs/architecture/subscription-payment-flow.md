@@ -145,9 +145,9 @@ still land on the hub — they are not part of the funnel, so they keep the hub'
 ## 5. Member-facing membership surface
 
 Netflix keeps its durable billing surface behind *Account → Membership* (§1.3). Okkhor mirrors it
-with an interactive `/account/membership` page, reached from the Account Hub tab bar
-(`ACCOUNT_SECTIONS` in `account-sections.ts`, which drives both `AccountNav` and `AccountMenu`, so
-the surface is reachable from the tab bar and the account menu without touching either component).
+with an interactive `/account/membership` page, reached from the shell account menu's section list
+(`ACCOUNT_SECTIONS` in `account-sections.ts`, which drives `AccountMenu`, so the surface is
+reachable from the account menu without touching that component).
 
 **What it shows.** Plan details (current plan name + a *Change plan* / *Choose a plan* CTA, and the
 tier entitlement rows), Payment info (next-payment amount + date, payment method, *Manage payment

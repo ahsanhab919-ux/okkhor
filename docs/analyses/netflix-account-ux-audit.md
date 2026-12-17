@@ -85,7 +85,7 @@ and `output_destination: "doc"`. 17 canonical references were saved.
 | # | Netflix | Okkhor today | Recommendation |
 | --- | --- | --- | --- |
 | **A1** | Overview landing — `/account` is a real page: a membership card + Quick Links | `/account` **redirects** to `/account/profile` (`app/(site)/[locale]/account/page.tsx`); no landing | Add an **Overview** tab at the Hub root with a plan card + Quick Links. **P1.** |
-| **A2** | Persistent **left-rail** nav | Horizontal tab bar (`account-nav.tsx`) | Consider a left rail at `≥lg`. Deferred (layout risk). |
+| **A2** | Persistent **left-rail** nav | Section nav lives in the shell account menu dropdown (`account-menu.tsx`); the old in-page `AccountNav` strip was removed so the eight sections are not rendered twice | Consider a left rail at `≥lg`. Deferred (layout risk). |
 | **A3** | Green success banner pinned to the top of the page ("Profile Lock saved.") | Inline `<p role="status">` coloured text (`account-membership-screen.tsx` L132–139; `profile-details-form.tsx` L102) | A shared `AccountBanner`, pinned above the page content. **P1 (primitive + membership adoption).** |
 | **A4** | Cancellation banner across the **whole** hub (+ "Restart Membership") | Cancellation shows only inside the Membership tab (`account-membership-screen.tsx` L176–223) | Surface hub-wide when `cancelAtPeriodEnd`, via the account **layout**. **P1.** |
 | **A5** | Recovery-phone nudge (highlighted prompt in Security) | The phone form exists, but nothing nudges an unset recovery phone | Add a nudge when no verified recovery phone. Deferred. |
@@ -111,8 +111,8 @@ and `output_destination: "doc"`. 17 canonical references were saved.
   screen later, so the primary action is never ambiguous. The key itself is unchanged.
 - **One deterministic avatar.** Netflix's profile picker has no Okkhor analogue: the avatar is a
   generated mark derived from the member id (`member-profile-slice.md`). No profile-switcher to add.
-- **Hub-wide chips, not a left rail (for now).** The horizontal `AccountNav` is shipped and tested;
-  A2's left rail is a visual change deferred behind A1/A3/A4.
+- **Hub-wide chips, not a left rail (for now).** The shell account menu dropdown is the single
+  section nav; A2's left rail is a visual change deferred behind A1/A3/A4.
 
 ## Leverage order
 

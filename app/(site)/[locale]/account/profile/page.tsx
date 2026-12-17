@@ -89,7 +89,7 @@ export default async function AccountProfilePage({
 
       <div className="section-heading">
         <div>
-          <p className="eyebrow eyebrow--blue">{t(locale, "account.nav.profile")}</p>
+          <p className="eyebrow eyebrow--blue">{t(locale, "account.profile.editEyebrow")}</p>
           <h2>{t(locale, "account.profile.editTitle")}</h2>
         </div>
         <p>{t(locale, "account.profile.editLead")}</p>
