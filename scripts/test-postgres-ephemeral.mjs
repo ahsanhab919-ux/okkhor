@@ -34,7 +34,11 @@ import { Pool } from "pg";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const POSTGRES_IMAGE = "postgres:17-alpine";
+// Pulled through Google's Docker Hub mirror, not `docker.io` directly, for the same reason CI's
+// `postgres-integration` service container is: anonymous pulls from the shared GitHub-hosted runner
+// IPs intermittently fail with `429 Too Many Requests`, which reds the whole `CI` run and — because
+// `deploy.yml` gates on `workflow_run.conclusion == 'success'` — silently skips the QA deploy.
+const POSTGRES_IMAGE = "mirror.gcr.io/library/postgres:17-alpine";
 const APP_ROLE = "okkhor_app";
 const OWNER_USER = "okkhor_test";
 const OWNER_PASSWORD = "okkhor_test_password";
