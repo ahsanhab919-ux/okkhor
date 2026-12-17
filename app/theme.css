@@ -87,6 +87,12 @@
   --okkhor-primary: #f9f9f9;
   --okkhor-primary-container: #e5e5e5;
   --okkhor-on-primary: #0b0c0f;
+  /* The dark ramp was missing the primary-container's "on" role. In dark mode the container is a
+     *light* surface (#e5e5e5), so its foreground must be dark — but it inherited the light-mode
+     `#e8f0ff`, so every `bg-primary`/gradient button that pairs the two (the landing `Sign In`, the
+     plan CTAs, scholar-os/admin actions) rendered near-white text on a near-white fill. Mirror
+     `--okkhor-on-primary`. */
+  --okkhor-on-primary-container: #0b0c0f;
   --okkhor-secondary: #b6c7ea;
   --okkhor-secondary-container: #0072d2;
   --okkhor-on-secondary-container: #f9f9f9;

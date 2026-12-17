@@ -393,17 +393,18 @@ function ConsumerShellBody({
             <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
           ) : (
             <>
+              {/* Netflix and Disney+ both keep a *single* search affordance in the bar — an
+                  icon-only magnifier — rather than a second search field. The old pill ("Search
+                  archive… ⌘K") read as a duplicate of the archive page's own search bar. The ⌘K
+                  shortcut still opens the overlay. */}
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
-                aria-label="Open global search"
+                aria-label="Search archive"
+                title="Search archive (⌘K)"
+                className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
-                <span className="material-symbols-outlined text-base">search</span>
-                <span className="hidden md:inline">Search archive…</span>
-                <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
-                  ⌘K
-                </kbd>
+                <span className="material-symbols-outlined text-xl">search</span>
               </button>
 
               <button
