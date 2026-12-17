@@ -100,6 +100,12 @@ export const marketingMessages = {
   "marketing.landing.featuredMeta":
     "{minutes} min overview • Bilingual Bangla & English annotations",
   "marketing.landing.trendingTitle": "Trending Now",
+  "marketing.landing.previewDialogAria": "Preview of {title}",
+  "marketing.landing.previewWatch": "Watch",
+  "marketing.landing.previewReadPaper": "Read Paper",
+  "marketing.landing.previewCloseAria": "Close preview",
+  "marketing.landing.previewPrevAria": "Previous trending monograph",
+  "marketing.landing.previewNextAria": "Next trending monograph",
   "marketing.landing.ctaBandTitle": "Start reading free today",
   "marketing.landing.featuredEpisodes": "Featured Research Episodes",
   "marketing.landing.browseFullArchive": "Browse Full Archive",

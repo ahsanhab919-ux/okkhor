@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -65,6 +66,13 @@ export type LandingLabels = {
   featuredMeta: string;
   /** The numbered "Trending Now" rail heading (the Netflix-style ranked shelf). */
   trendingTitle: string;
+  /** The Trending Now preview modal: its dialog label, navigation, close and the two actions. */
+  previewDialogAria: string;
+  previewWatch: string;
+  previewReadPaper: string;
+  previewCloseAria: string;
+  previewPrevAria: string;
+  previewNextAria: string;
   /** The heading of the second billboard under the ranked shelf (Netflix's repeated call to action). */
   ctaBandTitle: string;
   featuredEpisodes: string;
@@ -159,6 +167,8 @@ export function ArchiveLandingScreen({
   const [strategistModalOpen, setStrategistModalOpen] = useState(false);
   const [strategistEmail, setStrategistEmail] = useState("");
   const [strategistSubmitting, setStrategistSubmitting] = useState(false);
+  /** The index into `trendingCards` whose preview sheet is open, or null when none is. */
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   useEffect(() => setSignupReady(true), []);
   const numberFormat = new Intl.NumberFormat(labels.numberLocale);
@@ -212,6 +222,43 @@ export function ArchiveLandingScreen({
   // The ranked "Trending Now" row — Netflix's ten-deep top list, drawn from the public archive so a
   // signed-out visitor can browse real, clickable research without an account.
   const trendingCards = items.slice(0, 10);
+
+  // A Trending card opens the title's preview sheet rather than jumping straight into the player,
+  // so a visitor reads the abstract first and then chooses to watch — the Netflix row flow. The
+  // preview reads only the real item and its published episode facet; nothing is invented.
+  const previewItem = previewIndex === null ? null : trendingCards[previewIndex] ?? null;
+  const previewFacet = previewItem ? episodeFacetsByItemId.get(previewItem.id) : undefined;
+  const previewAccessLabel = previewItem ? accessBadgeLabel(previewFacet, labels) : undefined;
+
+  function closePreview() {
+    setPreviewIndex(null);
+  }
+
+  function stepPreview(delta: number) {
+    setPreviewIndex((prev) => {
+      if (prev === null) {
+        return prev;
+      }
+      const count = trendingCards.length;
+      return (prev + delta + count) % count;
+    });
+  }
+
+  // Escape closes the preview, matching the archive's Quick-Peek dialog.
+  useEffect(() => {
+    if (previewIndex === null) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewIndex(null);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewIndex]);
 
   // "More Reasons to Join" — four benefit cards. The `icon` is a Material Symbols ligature.
   const reasons = [
@@ -310,7 +357,7 @@ export function ArchiveLandingScreen({
               return (
                 <PosterCard
                   key={item.id}
-                  href={`/archive/${item.id}`}
+                  onSelect={() => setPreviewIndex(index)}
                   title={item.title}
                   imageSrc={resolveResearchCover(item)}
                   rank={index + 1}
@@ -555,6 +602,118 @@ export function ArchiveLandingScreen({
                 {strategistSubmitting ? labels.sending : labels.requestBriefing}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Trending Now preview — a card opens this sheet instead of the player, so a visitor reads
+          the abstract first and then decides to watch (the Netflix row flow). */}
+      {previewItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={labels.previewDialogAria.replace("{title}", previewItem.title)}
+          onClick={closePreview}
+          className="animate-okkhor-fade-in fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="custom-scrollbar my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-outline-variant/35 bg-surface-container shadow-2xl"
+          >
+            <div className="relative aspect-[16/9] bg-black">
+              <Image
+                src={resolveResearchCover(previewItem)}
+                alt={previewItem.title}
+                fill
+                sizes="(max-width: 768px) 100vw, 768px"
+                className="object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-surface-container via-black/35 to-black/25" />
+
+              {trendingCards.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => stepPreview(-1)}
+                    aria-label={labels.previewPrevAria}
+                    className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
+                  >
+                    <span className="material-symbols-outlined text-xl">chevron_left</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepPreview(1)}
+                    aria-label={labels.previewNextAria}
+                    className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
+                  >
+                    <span className="material-symbols-outlined text-xl">chevron_right</span>
+                  </button>
+                </>
+              )}
+
+              <div className="absolute left-4 top-3 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white/90 backdrop-blur-sm">
+                  {labels.trendingTitle} · #{trendingCards.indexOf(previewItem) + 1}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={closePreview}
+                aria-label={labels.previewCloseAria}
+                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white transition-colors hover:bg-primary hover:text-on-primary"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+
+              <div className="absolute bottom-4 left-6 right-6 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/90">
+                  <span className="rounded bg-primary px-2 py-0.5 text-[10px] uppercase tracking-wider text-on-primary">
+                    {previewFacet?.discipline ?? previewItem.tags[0] ?? labels.tagFallback}
+                  </span>
+                  {previewAccessLabel && (
+                    <span className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {previewAccessLabel}
+                    </span>
+                  )}
+                </div>
+                <h2 className="font-headline text-xl font-extrabold leading-snug text-white sm:text-2xl">
+                  {previewItem.title}
+                </h2>
+              </div>
+            </div>
+
+            <div className="space-y-5 p-6">
+              {previewItem.tags.length > 0 && (
+                <p className="text-xs font-semibold text-primary">
+                  {previewItem.tags.slice(0, 3).join(" · ")}
+                </p>
+              )}
+
+              <p className="text-sm leading-relaxed text-on-surface-variant">
+                {previewItem.abstract}
+              </p>
+
+              <p className="text-xs text-on-surface-variant">{previewItem.authorName}</p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Link
+                  href={`/archive/${previewItem.id}`}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-on-primary hover:opacity-95"
+                >
+                  <span className="material-symbols-outlined material-symbols-filled text-base">
+                    play_arrow
+                  </span>
+                  {labels.previewWatch}
+                </Link>
+                <Link
+                  href={`/archive/${previewItem.id}`}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-outline-variant/30 bg-surface-container-high px-4 py-2.5 text-xs font-bold hover:bg-surface-container-highest"
+                >
+                  <span className="material-symbols-outlined text-base">menu_book</span>
+                  {labels.previewReadPaper}
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       )}

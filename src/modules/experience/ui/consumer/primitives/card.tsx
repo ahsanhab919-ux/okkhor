@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
  */
 export function PosterCard({
   href,
+  onSelect,
   title,
   imageSrc,
   imageAlt,
@@ -24,7 +25,14 @@ export function PosterCard({
   action,
   className = "",
 }: {
-  href: string;
+  /** The navigation target. Required unless `onSelect` is given. */
+  href?: string;
+  /**
+   * Opens an in-page preview instead of navigating. When set, the tile renders as a button rather
+   * than a link, so a signed-out shelf can show a title preview before the visitor commits to the
+   * player (the Netflix landing behaviour).
+   */
+  onSelect?: () => void;
   title: string;
   imageSrc: string;
   imageAlt?: string;
@@ -41,11 +49,11 @@ export function PosterCard({
 }) {
   const hasProgress = typeof progress === "number";
 
-  return (
-    <Link
-      href={href}
-      className={`group relative block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim()}
-    >
+  const shellClass =
+    `group relative block text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim();
+
+  const body = (
+    <>
       <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
         <Image
           src={imageSrc}
@@ -86,6 +94,20 @@ export function PosterCard({
           <p className="mt-1.5 text-[11px] font-bold text-primary">{fallbackLabel}</p>
         ) : null}
       </div>
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <button type="button" onClick={onSelect} aria-label={`Preview ${title}`} className={shellClass}>
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link href={href ?? "#"} className={shellClass}>
+      {body}
     </Link>
   );
 }
