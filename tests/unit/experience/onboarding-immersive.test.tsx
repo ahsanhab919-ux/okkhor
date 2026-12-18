@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildOnboardingLabels } from "@/src/modules/experience/localize";
@@ -28,8 +28,11 @@ const BASE = {
 describe("onboarding immersive canvas", () => {
   it.each(["language", "profile", "taste"] as const)(
     "paints the black canvas, one h1 and exactly one blue primary on the %s step",
-    (step) => {
-      const { container } = render(<OnboardingScreen step={step} {...BASE} />);
+    async (step) => {
+      let container!: HTMLElement;
+      await act(async () => {
+        ({ container } = render(<OnboardingScreen step={step} {...BASE} />));
+      });
       const root = container.firstElementChild as HTMLElement;
 
       expect(root.className.split(/\s+/)).toContain("bg-surface");
@@ -40,8 +43,11 @@ describe("onboarding immersive canvas", () => {
     },
   );
 
-  it("lays the profile step out as form-left / avatar-right", () => {
-    const { container } = render(<OnboardingScreen step="profile" {...BASE} />);
+  it("lays the profile step out as form-left / avatar-right", async () => {
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = render(<OnboardingScreen step="profile" {...BASE} />));
+    });
 
     // The backdrop poster wall is also a `.grid`, so target the step's two-column container by its
     // distinguishing column class instead of the first `.grid` in the tree.

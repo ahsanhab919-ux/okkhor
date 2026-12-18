@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminSigninPanel, type AdminSigninPanelLabels } from "@/src/modules/identity/ui/admin-signin-panel";
@@ -77,7 +77,9 @@ async function signInWithCredentials() {
     target: { value: "admin@example.com" },
   });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-1" } });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  });
 }
 
 describe("the admin sign-in panel", () => {

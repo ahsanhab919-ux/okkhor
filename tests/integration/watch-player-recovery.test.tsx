@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WatchPlayer } from "@/src/modules/experience/ui/consumer/watch-player";
@@ -76,7 +76,7 @@ describe("watch player recovery", () => {
   it("retries a fatal network error and emits playback_recovery", async () => {
     renderHlsPlayer();
 
-    await vi.waitFor(() => expect(errorHandler).toBeDefined());
+    await waitFor(() => expect(errorHandler).toBeDefined());
     act(() => {
       errorHandler?.({}, { fatal: true, type: "networkError" });
     });
@@ -88,7 +88,7 @@ describe("watch player recovery", () => {
   it("re-brokers the playlist on a 403 and only fails past the budget", async () => {
     renderHlsPlayer();
 
-    await vi.waitFor(() => expect(errorHandler).toBeDefined());
+    await waitFor(() => expect(errorHandler).toBeDefined());
 
     // The attach itself calls `loadSource` once; clear it so the count reflects only recoveries.
     loadSource.mockClear();

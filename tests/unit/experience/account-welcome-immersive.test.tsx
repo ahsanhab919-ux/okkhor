@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { mockRefresh } = vi.hoisted(() => ({ mockRefresh: vi.fn() }));
@@ -52,7 +52,9 @@ describe("welcome immersive head", () => {
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByText("progress_activity")).toHaveClass("animate-spin");
 
-    vi.advanceTimersByTime(5100);
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
     expect(mockRefresh).toHaveBeenCalledTimes(2);
   });
 
