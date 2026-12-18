@@ -228,23 +228,31 @@ describe("CSP header (L1)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("attaches a report-only CSP with a nonce to a document response", async () => {
+  it("attaches a report-only CSP with a nonce to a document response and forwards it to App Router", async () => {
     const response = await middleware(new NextRequest("http://localhost/"));
     const csp = response.headers.get("content-security-policy-report-only");
+    const forwardedNonce = response.headers.get("x-middleware-request-x-nonce");
+    const forwardedCsp = response.headers.get("x-middleware-request-content-security-policy-report-only");
 
     expect(csp).toContain("script-src 'self' 'nonce-");
     expect(csp).toContain("'strict-dynamic'");
     expect(csp).toContain("report-uri /api/csp-report");
     expect(csp).not.toBeNull();
+    expect(forwardedNonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(forwardedCsp).toBe(csp);
+    expect(forwardedCsp).toContain(`'nonce-${forwardedNonce}'`);
   });
 
-  it("uses the enforcing header name when CSP_MODE=enforce", async () => {
+  it("uses the enforcing header name when CSP_MODE=enforce and forwards it on the request", async () => {
     vi.stubEnv("CSP_MODE", "enforce");
 
     const response = await middleware(new NextRequest("http://localhost/"));
+    const csp = response.headers.get("content-security-policy");
 
-    expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(csp).toContain("default-src 'self'");
     expect(response.headers.get("content-security-policy-report-only")).toBeNull();
+    expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(csp);
+    expect(response.headers.get("x-middleware-request-content-security-policy-report-only")).toBeNull();
   });
 
   it("emits nothing when CSP_MODE=off", async () => {
