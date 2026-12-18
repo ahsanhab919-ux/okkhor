@@ -1,5 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { mockRefresh } = vi.hoisted(() => ({ mockRefresh: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: mockRefresh }),
+}));
 
 import { buildAccountWelcomeLabels } from "@/src/modules/experience/localize";
 import { AccountWelcomeScreen } from "@/src/modules/experience/ui/consumer/account/account-welcome-screen";
@@ -28,5 +33,41 @@ describe("welcome immersive head", () => {
     expect(root.className).toContain("okhor-shell");
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    mockRefresh.mockReset();
+  });
+
+  it("renders pending status with spinner and auto-polls router.refresh()", () => {
+    vi.useFakeTimers();
+    render(
+      <AccountWelcomeScreen
+        view={{ state: "pending", receipt: null }}
+        labels={buildAccountWelcomeLabels("en")}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByText("progress_activity")).toHaveClass("animate-spin");
+
+    vi.advanceTimersByTime(5100);
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders failed state with role=alert and primary retry link", () => {
+    const { container } = render(
+      <AccountWelcomeScreen
+        view={{ state: "failed", receipt: null }}
+        labels={buildAccountWelcomeLabels("en")}
+        planHref="/en/account/plan"
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    const link = container.querySelector('a[href="/en/account/plan"]');
+    expect(link).not.toBeNull();
+    expect(link!.className).toContain("bg-primary");
   });
 });
