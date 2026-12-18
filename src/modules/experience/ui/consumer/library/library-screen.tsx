@@ -24,6 +24,16 @@ export type LibraryEntry = {
 };
 
 /**
+ * One resumable title for the Continue Watching tab: the same card fields plus the viewer's own
+ * account-backed resume position. `durationSeconds` is absent when the linked episode reports no
+ * runtime, so the card shows a plain "Resume" label instead of inventing a percentage.
+ */
+export type LibraryResumeItem = LibrarySavedItem & {
+  positionSeconds: number;
+  durationSeconds?: number;
+};
+
+/**
  * The `My Library` copy, resolved server-side so the catalog never enters the client bundle
  * (`ADR-002`). `savedOn` keeps its `{date}` placeholder and is filled per card by the island.
  */
@@ -41,6 +51,13 @@ export type LibraryScreenLabels = {
   remove: string;
   removing: string;
   removeError: string;
+  tabsAria: string;
+  tabSaved: string;
+  tabWatching: string;
+  watchingEmptyLead: string;
+  watchingEmptyLink: string;
+  watchingEmptyTrail: string;
+  resume: string;
 };
 
 /** The remove island each card owns: one DELETE, then a server refresh so the card drops out. */
@@ -155,18 +172,89 @@ function LibraryCard({ entry, labels }: { entry: LibraryEntry; labels: LibrarySc
 }
 
 /**
+ * One resumable card: the cover, the title, and the truthful resume bar. It reuses the saved-item
+ * fields but links to the watch surface (`/archive/<id>`) so the player resumes from the position
+ * the member left off at, and it carries no remove control — un-finishing a title is done from the
+ * player, not the reading list.
+ */
+function LibraryResumeCard({
+  item,
+  labels,
+}: {
+  item: LibraryResumeItem;
+  labels: LibraryScreenLabels;
+}) {
+  const progress =
+    item.durationSeconds && item.durationSeconds > 0
+      ? Math.min(100, Math.max(0, Math.round((item.positionSeconds / item.durationSeconds) * 100)))
+      : undefined;
+
+  return (
+    <article className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 transition-colors hover:border-white/25">
+      <div className="flex flex-wrap items-center gap-2">
+        {item.tags.slice(0, 2).map((tag) => (
+          <span
+            className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-on-surface-variant"
+            key={tag}
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+
+      <h3 className="font-headline font-bold text-base text-on-surface">
+        <Link className="hover:text-primary transition-colors" href={`/archive/${item.id}`}>
+          {item.title}
+        </Link>
+      </h3>
+
+      <p className="text-xs text-on-surface-variant leading-relaxed line-clamp-3" lang="bn">
+        {item.summaryBn}
+      </p>
+
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+        <span className="text-[11px] text-white/55">{item.sourceLanguage.toUpperCase()}</span>
+        <Link
+          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline"
+          href={`/archive/${item.id}`}
+        >
+          {labels.resume}
+          <span className="material-symbols-outlined text-base">play_arrow</span>
+        </Link>
+      </div>
+
+      <div className="h-1 overflow-hidden rounded-full bg-white/15">
+        <div
+          className="h-full rounded-full bg-primary"
+          style={{ width: `${progress ?? 0}%` }}
+        />
+      </div>
+    </article>
+  );
+}
+
+/**
  * The `okhor-new` `My Library`. The shell supplies the header, sidebar, and mobile nav; this screen
- * owns the hero and the saved-items grid. It shows only real fields — the library module returns
- * saves, so clusters, sort tabs, and pagination are deliberately omitted rather than faked. Every
- * remove posts to the unchanged `DELETE /api/library/items/[id]` and refreshes the server read.
+ * owns the hero and the Saved / Continue Watching tab set. Both panels render only real fields: the
+ * Saved tab is the library module's saves and the Continue Watching tab is the member's own
+ * account-backed resume state — no synthesized clusters, sort orders, or counts. Every remove posts
+ * to the unchanged `DELETE /api/library/items/[id]` and refreshes the server read.
  */
 export function LibraryScreen({
   entries,
+  resumeItems,
   labels,
 }: {
   entries: LibraryEntry[];
+  resumeItems: LibraryResumeItem[];
   labels: LibraryScreenLabels;
 }) {
+  const [tab, setTab] = useState<"saved" | "watching">("saved");
+  const tabs: Array<["saved" | "watching", string]> = [
+    ["saved", labels.tabSaved],
+    ["watching", labels.tabWatching],
+  ];
+
   return (
     <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
       <HeroFrame
@@ -183,21 +271,56 @@ export function LibraryScreen({
         }
       />
       <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
-        {entries.length === 0 ? (
-          <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
-            {labels.emptyLead}{" "}
-            <Link className="font-bold text-primary hover:underline" href="/archive">
-              {labels.emptyLink}
-            </Link>{" "}
-            {labels.emptyTrail}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {entries.map((entry) => (
-              <LibraryCard entry={entry} key={entry.item.id} labels={labels} />
-            ))}
-          </div>
-        )}
+        <div role="tablist" aria-label={labels.tabsAria} className="mb-6 inline-flex gap-1 rounded-xl bg-white/5 p-1">
+          {tabs.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                tab === value ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "saved" &&
+          (entries.length === 0 ? (
+            <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
+              {labels.emptyLead}{" "}
+              <Link className="font-bold text-primary hover:underline" href="/archive">
+                {labels.emptyLink}
+              </Link>{" "}
+              {labels.emptyTrail}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {entries.map((entry) => (
+                <LibraryCard entry={entry} key={entry.item.id} labels={labels} />
+              ))}
+            </div>
+          ))}
+
+        {tab === "watching" &&
+          (resumeItems.length === 0 ? (
+            <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
+              {labels.watchingEmptyLead}{" "}
+              <Link className="font-bold text-primary hover:underline" href="/archive">
+                {labels.watchingEmptyLink}
+              </Link>{" "}
+              {labels.watchingEmptyTrail}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {resumeItems.map((item) => (
+                <LibraryResumeCard item={item} key={item.id} labels={labels} />
+              ))}
+            </div>
+          ))}
       </div>
     </ImmersiveSurface>
   );

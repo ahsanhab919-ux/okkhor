@@ -61,6 +61,7 @@ export type HomeLabels = {
   viewAllSaved: string;
   continueWatching: string;
   continueWatchingAll: string;
+  becauseYouWatched: string;
   resume: string;
   latestTitle: string;
   fullCatalog: string;
@@ -88,6 +89,7 @@ export function ConsumerHomeScreen({
   roles,
   savedItems,
   continueWatching,
+  becauseYouWatched,
   latestItems,
   sessions,
   threads,
@@ -97,6 +99,13 @@ export function ConsumerHomeScreen({
   roles: readonly string[];
   savedItems: ArchiveCardItem[];
   continueWatching: HomeResumeItem[];
+  /**
+   * The Netflix-style follow-up shelf to Continue Watching: the title the member most recently
+   * watched, paired with the published items most similar to it (ranked by tag overlap, then
+   * recency). `null` — the row is omitted — until the member has started a title that the
+   * recommender can resolve, so a fresh account never sees an invented shelf.
+   */
+  becauseYouWatched?: { sourceTitle: string; items: ArchiveCardItem[] } | null;
   latestItems: ArchiveCardItem[];
   sessions: HomeSessionItem[];
   threads: HomeThreadItem[];
@@ -204,6 +213,26 @@ export function ConsumerHomeScreen({
                 />
               );
             })}
+          </TitleRail>
+        )}
+
+        {/* Because you watched X — the personalized follow-up to Continue Watching. Real data only:
+            the source title is the member's most-recent watch, and the cards are the published items
+            the recommender ranks as most similar to it. */}
+        {becauseYouWatched && becauseYouWatched.items.length > 0 && (
+          <TitleRail
+            title={labels.becauseYouWatched.replace("{title}", becauseYouWatched.sourceTitle)}
+          >
+            {becauseYouWatched.items.slice(0, 6).map((item) => (
+              <PosterCard
+                key={item.id}
+                href={`/archive/${item.id}`}
+                title={item.title}
+                imageSrc={resolveResearchCover(item)}
+                meta={item.authorName}
+                className={RAIL_CARD_CLASS}
+              />
+            ))}
           </TitleRail>
         )}
 

@@ -242,6 +242,7 @@ export function buildHomeLabels(locale: Locale): HomeLabels {
     viewAllSaved: t(locale, "marketing.desk.viewAllSaved"),
     continueWatching: t(locale, "marketing.desk.continueWatching"),
     continueWatchingAll: t(locale, "marketing.desk.continueWatchingAll"),
+    becauseYouWatched: t(locale, "marketing.desk.becauseYouWatched"),
     resume: t(locale, "marketing.desk.resume"),
     latestTitle: t(locale, "marketing.desk.latestTitle"),
     fullCatalog: t(locale, "marketing.desk.fullCatalog"),

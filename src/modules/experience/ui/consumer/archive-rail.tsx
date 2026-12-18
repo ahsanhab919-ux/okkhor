@@ -84,6 +84,38 @@ const COVER_HEIGHT = 768;
 /** A rail card is 82vw on phones, half the rail on tablets, and a quarter of it on wide screens. */
 const COVER_SIZES = "(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw";
 
+/**
+ * How long the pointer must rest on a card before its muted preview starts — Netflix's own hover
+ * delay, so a cursor merely crossing a rail does not spawn a video on every card it passes.
+ */
+const HOVER_PREVIEW_DELAY_MS = 700;
+
+/**
+ * Whether the visitor has asked for reduced motion. A video that starts by itself is exactly the
+ * kind of motion that preference is about, so the preview is skipped entirely when it is set.
+ * Guarded because jsdom (the test environment) does not always implement `matchMedia`.
+ */
+function formatDiscipline(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+
+  return trimmed
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function getThumbnailSeed(id: string): number {
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) {
@@ -699,19 +731,29 @@ export interface ArchiveShowcaseCardProps {
   badgeAccent?: "default" | "primary" | "tertiary";
   progressSeconds?: number;
   isSaved: boolean;
+  isHelpful?: boolean;
   isOfflineCached: boolean;
   searchQuery?: string;
   showSummary?: boolean;
   isResumeCard?: boolean;
+  /**
+   * The browser-playable source for the hover preview. When set, resting the pointer on the card
+   * for `HOVER_PREVIEW_DELAY_MS` fades in a muted, looping clip over the cover. Absent for episodes
+   * that resolve to no directly playable file (an HLS ladder or a Stream asset needs the full
+   * player's engine), so those cards keep their still cover rather than ship a second half-working
+   * pipeline.
+   */
+  previewSrc?: string;
   onPlayClick: () => void;
   /**
    * Opens the Quick Preview dialog. Every card body activates this by default, because the dialog
-   * owns the play, save, queue and reading-list actions the card would otherwise repeat. A
+   * owns the play, save, queue and offline actions the card would otherwise repeat. A
    * Continue Watching card (`isResumeCard`) is the exception: its body starts playback instead, so
    * the visitor resumes from the exact saved position.
    */
   onPreviewClick: () => void;
   onToggleSave: () => void;
+  onToggleHelpful?: () => void;
   onDetailClick?: () => void;
   onClearProgress?: () => void;
 }
@@ -722,13 +764,16 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   badgeAccent = "default",
   progressSeconds,
   isSaved,
+  isHelpful = false,
   isOfflineCached,
   searchQuery = "",
   showSummary = false,
   isResumeCard = false,
+  previewSrc,
   onPlayClick,
   onPreviewClick,
   onToggleSave,
+  onToggleHelpful,
   onDetailClick,
   onClearProgress,
 }) => {
@@ -737,6 +782,43 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   const hasProgress = watchStats.isInProgress;
   const progressPercent = watchStats.percent;
   const remainingMinutes = hasProgress ? watchStats.remainingMinutes : null;
+
+  // Hover preview: a delayed, muted, looping clip over the cover. The timer and the element are both
+  // cleared the moment the pointer leaves, so at most one card in a rail holds a video at a time.
+  const [previewActive, setPreviewActive] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const previewTimerRef = useRef<number | null>(null);
+
+  const cancelPreviewTimer = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+  }, []);
+
+  const startPreview = useCallback(() => {
+    if (!previewSrc || previewTimerRef.current !== null) {
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      return;
+    }
+
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      setPreviewActive(true);
+    }, HOVER_PREVIEW_DELAY_MS);
+  }, [previewSrc]);
+
+  const stopPreview = useCallback(() => {
+    cancelPreviewTimer();
+    setPreviewActive(false);
+    setPreviewReady(false);
+  }, [cancelPreviewTimer]);
+
+  // A card unmounted mid-hover (the rail scrolled, the dialog opened) must not leave a pending timer.
+  useEffect(() => cancelPreviewTimer, [cancelPreviewTimer]);
 
   const accessChip = episode.isFree ? (
     <span className="shrink-0 rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold text-on-surface-variant">
@@ -758,6 +840,8 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
 
   return (
     <article
+      onMouseEnter={startPreview}
+      onMouseLeave={stopPreview}
       className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full"
     >
       <div className="aspect-[16/10] overflow-hidden relative bg-surface-container-low">
@@ -767,6 +851,22 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           style={{ objectPosition: cropPosition }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
+        {/* The hover preview sits under the tint wash and the action buttons, so the discipline
+            gradient and every control stay legible while the clip plays. */}
+        {previewActive && previewSrc ? (
+          <video
+            aria-hidden="true"
+            autoPlay
+            loop
+            muted
+            playsInline
+            src={previewSrc}
+            onPlaying={() => setPreviewReady(true)}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+              previewReady ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        ) : null}
         <div className={`absolute inset-0 bg-gradient-to-b ${disciplineWash} pointer-events-none`} />
 
         <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-7.5rem)]">
@@ -803,6 +903,32 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-error hover:text-on-error backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span className="material-symbols-outlined text-sm">close</span>
+            </button>
+          )}
+
+          {onToggleHelpful && (
+            <button
+              type="button"
+              aria-label={
+                isHelpful
+                  ? `Remove helpful reaction from ${episode.title}`
+                  : `Mark ${episode.title} as helpful`
+              }
+              aria-pressed={isHelpful}
+              title={isHelpful ? "Marked helpful" : "Helpful"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleHelpful();
+              }}
+              className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isHelpful
+                  ? "bg-primary text-on-primary"
+                  : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+              }`}
+            >
+              <span className={`material-symbols-outlined text-sm ${isHelpful ? "material-symbols-filled" : ""}`}>
+                thumb_up
+              </span>
             </button>
           )}
 
@@ -852,7 +978,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary truncate">
-            <span>{episode.discipline}</span>
+            <span>{formatDiscipline(episode.discipline)}</span>
             {completed && (
               <>
                 <span aria-hidden="true" className="text-outline">
@@ -866,13 +992,13 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 <span aria-hidden="true" className="text-outline">
                   ·
                 </span>
-                <span className="text-emerald-500 font-semibold">In List</span>
+                <span className="text-emerald-500 font-semibold">Offline</span>
               </>
             )}
           </div>
           <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
             {/* The card body is the primary action. Most rails open the Quick Preview dialog — the
-                dialog owns the play, save, queue and reading-list actions, so the card stays a
+                dialog owns the play, save, queue and offline actions, so the card stays a
                 preview surface. A Continue Watching card resumes playback instead, dropping the
                 visitor back at the exact position they left off. The title is a real button
                 stretched over the whole card by its `::after`, so it never wraps the remaining

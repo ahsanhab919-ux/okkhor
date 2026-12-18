@@ -43,9 +43,16 @@ export type WatchPlayerProps = {
   /**
    * Hero backdrop variant: fills its positioned parent edge-to-edge (no 16:9 card, `object-cover`)
    * and renders no interactive chrome — no title bar, transport buttons, or control bar. The
-   * autoplay-muted playback and the brand buffering indicator are kept.
+   * autoplay-muted playback and the brand buffering indicator are kept. `showMuteControl` is the one
+   * explicit opt-in exception.
    */
   compact?: boolean;
+  /**
+   * The compact backdrop's one opt-in control: a mute/unmute toggle in the top-right corner, so a
+   * visitor can silence the autoplay-muted billboard. Off by default, so `compact` stays chrome-free
+   * unless a caller asks for exactly this control.
+   */
+  showMuteControl?: boolean;
   /**
    * The account-backed resume position (seconds), resolved by the server page for a signed-in
    * member. Device-local storage takes precedence, so a per-device position is never clobbered.
@@ -271,6 +278,7 @@ export function WatchPlayer({
   nextUp,
   autoplayMuted = false,
   compact = false,
+  showMuteControl = false,
   initialResumeSeconds,
   episodeId,
   isAuthenticated = true,
@@ -1492,6 +1500,22 @@ export function WatchPlayer({
       </p>
 
       {!compact && <BrandWatermark />}
+
+      {/* The compact backdrop's sole control (`showMuteControl`): an autoplaying billboard must let
+          the visitor silence it, and the full player's own mute button lives in the bar below —
+          which `compact` never renders. */}
+      {compact && showMuteControl && (
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-label={muted ? labels.unmute : labels.mute}
+          className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <span className="material-symbols-outlined text-lg">
+            {muted ? "volume_off" : "volume_up"}
+          </span>
+        </button>
+      )}
 
       {!compact && (
         <div

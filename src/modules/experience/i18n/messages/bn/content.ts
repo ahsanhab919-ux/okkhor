@@ -167,5 +167,8 @@ export const contentMessagesBn: Record<ContentKey, string> = {
   "search.results.communityBadge": "সম্প্রদায়",
   "search.results.byline": "{name} কর্তৃক",
   "search.results.prompt": "প্রকাশিত গবেষণা ও সম্প্রদায়ের আলোচনা অনুসন্ধান করতে একটি প্রশ্ন লিখুন।",
+  "search.prompt.title": "আর্কাইভ ঘুরে দেখুন",
+  "search.prompt.popular": "জনপ্রিয় বিষয়",
+  "search.prompt.spotlight": "সদ্য প্রকাশিত",
   "search.unknownAuthor": "অজানা লেখক",
 };

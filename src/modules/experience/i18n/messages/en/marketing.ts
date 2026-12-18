@@ -191,6 +191,7 @@ export const marketingMessages = {
   "marketing.desk.viewAllSaved": "View All Saved →",
   "marketing.desk.continueWatching": "Continue Watching",
   "marketing.desk.continueWatchingAll": "Browse All →",
+  "marketing.desk.becauseYouWatched": "Because you watched {title}",
   "marketing.desk.resume": "Resume",
   "marketing.desk.latestTitle": "Latest from Okkhor",
   "marketing.desk.fullCatalog": "Full Catalog →",

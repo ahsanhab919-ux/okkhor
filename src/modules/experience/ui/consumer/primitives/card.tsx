@@ -52,34 +52,44 @@ export function PosterCard({
   const shellClass =
     `group relative block text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim();
 
+  const hasRank = typeof rank === "number";
+
+  const poster = (
+    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
+      <Image
+        src={imageSrc}
+        alt={imageAlt ?? title}
+        width={640}
+        height={360}
+        sizes="(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw"
+        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+      />
+      {eyebrow ? (
+        <span className="absolute left-2.5 top-2.5 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+          {eyebrow}
+        </span>
+      ) : null}
+      {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
+    </div>
+  );
+
   const body = (
     <>
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
-        <Image
-          src={imageSrc}
-          alt={imageAlt ?? title}
-          width={640}
-          height={360}
-          sizes="(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-        />
-        {eyebrow ? (
-          <span className="absolute left-2.5 top-2.5 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
-            {eyebrow}
-          </span>
-        ) : null}
-        {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
-        {typeof rank === "number" ? (
-          /* Netflix's "Trending Now" numeral: a large hollow (outlined) digit sitting over the
-             bottom-left of the cover, so the shelf reads as a ranked Top-10 list. */
+      {hasRank ? (
+        /* Netflix's "Trending Now" numeral: a large outlined digit beside the poster so the
+           shelf reads as a ranked Top-10 list without obscuring the artwork. */
+        <div className="flex items-end">
           <span
             aria-hidden
-            className="pointer-events-none absolute bottom-0 left-1.5 font-headline text-6xl font-black leading-none text-transparent [-webkit-text-stroke:3px_rgba(255,255,255,0.92)] [filter:drop-shadow(0_2px_4px_rgba(0,0,0,0.85))] sm:text-7xl"
+            className="pointer-events-none relative z-10 -mr-3 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
           >
             {rank}
           </span>
-        ) : null}
-      </div>
+          <div className="min-w-0 flex-1">{poster}</div>
+        </div>
+      ) : (
+        poster
+      )}
 
       <div className="space-y-1.5 pt-3">
         <h3 className="font-headline text-sm font-bold leading-snug text-on-surface transition-colors group-hover:text-primary">

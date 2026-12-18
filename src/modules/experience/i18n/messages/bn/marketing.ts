@@ -189,6 +189,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.desk.viewAllSaved": "সব সংরক্ষিত দেখুন →",
   "marketing.desk.continueWatching": "দেখা চালিয়ে যান",
   "marketing.desk.continueWatchingAll": "সব দেখুন →",
+  "marketing.desk.becauseYouWatched": "আপনি {title} দেখেছিলেন বলে",
   "marketing.desk.resume": "পুনরায় শুরু করুন",
   "marketing.desk.latestTitle": "অক্ষরের সর্বশেষ",
   "marketing.desk.fullCatalog": "সম্পূর্ণ ক্যাটালগ →",

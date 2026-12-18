@@ -37,6 +37,9 @@ const LABELS: SearchScreenLabels = {
   query: 'for "climate"',
   empty: "No results matched your search.",
   prompt: "Enter a query to search the archive.",
+  promptTitle: "Start exploring the archive",
+  suggestionsTitle: "Popular topics",
+  spotlightTitle: "Newly published",
   researchBadge: "Research",
   communityBadge: "Discussion",
   byline: "by {name}",
@@ -52,6 +55,8 @@ describe("search dense head", () => {
         hasQuery={false}
         errorMessage=""
         labels={LABELS}
+        suggestions={[]}
+        spotlight={[]}
       />,
     );
 

@@ -248,6 +248,39 @@ describe("watch player brand watermark", () => {
 });
 
 /*
+ * The compact backdrop is chrome-free except for one explicit opt-in: `showMuteControl` adds a
+ * single Mute/Unmute button so an autoplay-muted billboard can be silenced. It is off by default,
+ * so the chrome-free contract above stays intact unless a caller asks for exactly this control.
+ */
+describe("watch player compact mute control", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders no mute button under compact unless the caller opts in", () => {
+    const { container } = renderPlayer({ compact: true });
+
+    expect(screen.queryByRole("button", { name: /mute/i })).toBeNull();
+    expect(container.querySelector('[aria-label="Mute"]')).toBeNull();
+  });
+
+  it("toggles mute when opted in on the compact backdrop", () => {
+    const { container } = renderPlayer({
+      compact: true,
+      showMuteControl: true,
+      autoplayMuted: true,
+    });
+
+    // Autoplay-muted leaves the billboard silent and offering to unmute.
+    expect(container.querySelector("video")).toHaveProperty("muted", true);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+
+    expect(container.querySelector("video")).toHaveProperty("muted", false);
+    expect(screen.getByRole("button", { name: "Mute" })).toBeInTheDocument();
+  });
+});
+
+/*
  * D3/D6 — the intro sting. It must hold past the beat when the video has not reached canplay, and
  * yield only once canplay has fired AND the beat has elapsed; reduced motion skips the beat.
  */

@@ -24,6 +24,13 @@ const LABELS: LibraryScreenLabels = {
   remove: "Remove",
   removing: "Removing...",
   removeError: "The request could not be completed.",
+  tabsAria: "Library sections",
+  tabSaved: "Saved",
+  tabWatching: "Continue Watching",
+  watchingEmptyLead: "Nothing in progress yet. Open a title in the",
+  watchingEmptyLink: "research archive",
+  watchingEmptyTrail: "and anything you leave unfinished appears here.",
+  resume: "Resume",
 };
 
 const ENTRIES = [
@@ -41,7 +48,7 @@ const ENTRIES = [
 
 describe("library immersive head", () => {
   it("paints the black canvas, one h1, and keeps the saved-item link", () => {
-    const { container } = render(<LibraryScreen entries={ENTRIES} labels={LABELS} />);
+    const { container } = render(<LibraryScreen entries={ENTRIES} resumeItems={[]} labels={LABELS} />);
 
     const root = container.firstElementChild as HTMLElement;
     expect(root.className).toContain("bg-black");

@@ -99,4 +99,15 @@ describe("watch catalog", () => {
     expect(screen.getByText(/Nothing published yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/episode/i)).not.toBeInTheDocument();
   });
+
+  it("shows guests a blurred catalogue teaser with Sign in and Get Started CTAs", () => {
+    renderCatalog();
+
+    expect(screen.getByText(/Unlock all 2 research monographs/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get Started" })).toHaveAttribute(
+      "href",
+      "/auth/register",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/auth/login");
+  });
 });

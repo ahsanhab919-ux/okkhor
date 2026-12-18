@@ -104,6 +104,22 @@ describe("search pages", () => {
     expect(screen.getByText(/Enter a query to search/i)).toBeInTheDocument();
   });
 
+  it("offers the corpus' real topics and its newest monographs before a query is typed", async () => {
+    await seed();
+
+    await renderServer(
+      SearchPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+    );
+
+    expect(screen.getByText(/Popular topics/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "climate" })).toHaveAttribute("href", "/search?q=climate");
+    expect(screen.getByText(/Newly published/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Climate adaptation in Bengal/i })).toHaveAttribute(
+      "href",
+      "/content/i1",
+    );
+  });
+
   it("navigates with the chosen query and filters", () => {
     render(
       <ConsumerSearchForm

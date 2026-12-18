@@ -30,7 +30,7 @@ export { SignInGateCard } from "./sign-in-gate-card";
 export { SignedOutScreen } from "./signed-out-screen";
 export type { SignedOutLabels } from "./signed-out-screen";
 export { LibraryScreen } from "./library/library-screen";
-export type { LibraryEntry, LibrarySavedItem, LibraryScreenLabels } from "./library/library-screen";
+export type { LibraryEntry, LibraryResumeItem, LibrarySavedItem, LibraryScreenLabels } from "./library/library-screen";
 export { LearningPathScreen } from "./learning/learning-path-screen";
 export type {
   LearningGroup,
@@ -62,7 +62,11 @@ export type {
   ConsumerSearchFormValues,
 } from "./search/search-form";
 export { SearchScreen } from "./search/search-screen";
-export type { SearchScreenHit, SearchScreenLabels } from "./search/search-screen";
+export type {
+  SearchScreenHit,
+  SearchScreenLabels,
+  SearchScreenSpotlightCard,
+} from "./search/search-screen";
 export { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
 export { resolveResearchCover } from "./cover-art";
 export {

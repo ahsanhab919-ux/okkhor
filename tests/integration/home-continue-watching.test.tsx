@@ -58,6 +58,14 @@ function publishedItem(id: string, authorId: string): ResearchItem {
   };
 }
 
+/** A second published monograph sharing the seed `quantum` tag, so the recommender has a real peer. */
+function similarItem(id: string): ResearchItem {
+  return {
+    ...publishedItem(id, "author-similar"),
+    title: "Entangled Sensors Over the Jamuna",
+  };
+}
+
 /** A published episode linked to a monograph; `durationSeconds` is optional (a runtime may be absent). */
 function publishedEpisode(
   id: string,
@@ -226,5 +234,55 @@ describe("signed-in home — Continue Watching rail", () => {
     const rails = container.querySelectorAll("section h2");
     expect(rails.length).toBeGreaterThanOrEqual(2);
     expect(container.querySelectorAll('a[href^="/archive/"]').length).toBeGreaterThan(0);
+  });
+});
+
+describe("signed-in home — Because you watched shelf", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetContentStoreForTesting();
+    resetEpisodeStoreForTesting();
+    resetLibraryStoreForTesting();
+    resetNotificationStoreForTesting();
+    resetSettingsStoreForTesting();
+    resetWatchProgressStoreForTesting();
+    cookieState.accessToken = undefined;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("heads a similar-titles shelf with the most recently watched monograph", async () => {
+    const seed = await seedResumable({ id: "item-a", positionSeconds: 600, durationSeconds: 1200 });
+    // A distinct published monograph sharing the seed tag, so the recommender ranks it as similar.
+    await getMemoryContentRepository().createItem(similarItem("item-similar"));
+
+    await renderHome();
+
+    const heading = screen.getByRole("heading", {
+      name: `Because you watched ${seed.itemTitle}`,
+    });
+    const rail = heading.closest("section") as HTMLElement;
+
+    expect(
+      within(rail).getByRole("link", { name: /Entangled Sensors Over the Jamuna/ }),
+    ).toHaveAttribute("href", "/archive/item-similar");
+  });
+
+  it("omits the shelf for a member who has watched nothing", async () => {
+    const member = await provisionUser({
+      email: "member-01712345678@example.com",
+      phoneNumber: "01712345678",
+      displayName: "Ahsan Habib",
+      password: "Okkhor2026",
+      locale: "bn-BD",
+      roles: ["learner"],
+    });
+    cookieState.accessToken = member.tokens.accessToken;
+
+    await renderHome();
+
+    expect(screen.queryByRole("heading", { name: /Because you watched/i })).not.toBeInTheDocument();
   });
 });

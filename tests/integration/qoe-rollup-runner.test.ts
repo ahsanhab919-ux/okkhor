@@ -109,4 +109,16 @@ describe("runQoeRollup", () => {
   it("stays dark when no consumer is configured", async () => {
     expect(await runQoeRollup({ consumer: null })).toBe(0);
   });
+
+  it("skips the tick cleanly in non-production when K2 is unreachable (TypeError: fetch failed)", async () => {
+    const unreachable: QoeConsumer = {
+      async consume() {
+        throw new TypeError("fetch failed");
+      },
+      async ack() {},
+      async nack() {},
+    };
+
+    expect(await runQoeRollup({ consumer: unreachable })).toBe(0);
+  });
 });

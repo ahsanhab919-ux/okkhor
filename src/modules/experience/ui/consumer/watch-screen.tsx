@@ -27,9 +27,11 @@ import { useViewerChrome } from "./viewer-chrome";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
+  readHelpful,
   readOffline,
   readUpNext,
   readWatchProgress,
+  writeHelpful,
   writeOffline,
   writeUpNext,
   writeWatchProgress,
@@ -85,6 +87,25 @@ function extractTakeaways(text: string, limit = 3): string[] {
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length >= 40)
     .slice(0, limit);
+}
+
+/**
+ * The hover-preview source for one archive card. It resolves the same episode reference the hero
+ * billboard already receives through the shared adapter, so no new playback data reaches the client
+ * — the map is the one the archive already ships. Only a progressive file previews in a bare
+ * `<video>`; an HLS ladder or a Cloudflare Stream asset needs the full player's engine, so those
+ * cards return `undefined` and keep their still cover.
+ */
+function hoverPreviewSrc(
+  playback: { episodeId?: string; videoProvider?: string; videoReference?: string } | undefined,
+): string | undefined {
+  if (!playback) {
+    return undefined;
+  }
+
+  const source = resolvePlaybackSource(playback);
+
+  return source.kind === "file" ? source.src : undefined;
 }
 
 /**
@@ -230,6 +251,7 @@ export function WatchScreen({
   const [signedIn, setSignedIn] = useState(isAuthenticated);
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [offlineIds, setOfflineIds] = useState<string[]>([]);
+  const [helpfulIds, setHelpfulIds] = useState<Set<string>>(() => new Set());
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
 
   const recentSectionRef = useRef<HTMLElement>(null);
@@ -250,6 +272,7 @@ export function WatchScreen({
   useEffect(() => {
     setQueueIds(readUpNext());
     setOfflineIds(readOffline());
+    setHelpfulIds(new Set(readHelpful()));
 
     const stored = readWatchProgress();
     const progress: Record<string, number> = {};
@@ -490,14 +513,30 @@ export function WatchScreen({
     const exists = offlineIds.includes(episode.id);
     showToast(
       exists
-        ? `Removed ${episode.title} from your reading list.`
-        : `Added ${episode.title} to your reading list.`,
+        ? `Removed ${episode.title} from your offline titles.`
+        : `Saved ${episode.title} to watch offline.`,
       exists ? "info" : "success",
     );
     persistOffline(
       exists
         ? offlineIds.filter((id) => id !== episode.id)
         : [...offlineIds, episode.id],
+    );
+  };
+
+  const toggleHelpfulEpisode = (episode: ArchiveEpisode) => {
+    const exists = helpfulIds.has(episode.id);
+    const next = new Set(helpfulIds);
+    if (exists) {
+      next.delete(episode.id);
+    } else {
+      next.add(episode.id);
+    }
+    setHelpfulIds(next);
+    writeHelpful([...next]);
+    showToast(
+      exists ? `Removed helpful reaction from ${episode.title}.` : `Marked ${episode.title} as helpful.`,
+      exists ? "info" : "success",
     );
   };
 
@@ -901,6 +940,7 @@ export function WatchScreen({
                         <ArchiveShowcaseCard
                           key={ep.id}
                           episode={ep}
+                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                           progressSeconds={watchedSec}
                           isSaved={savedIds.has(ep.id)}
                           isOfflineCached={offlineIds.includes(ep.id)}
@@ -916,6 +956,8 @@ export function WatchScreen({
                             )
                           }
                           onToggleSave={() => void toggleSaveEpisode(ep)}
+                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                      isHelpful={helpfulIds.has(ep.id)}
                           onDetailClick={isResume ? () => openEpisode(ep.id) : undefined}
                           onClearProgress={
                             isResume
@@ -981,6 +1023,34 @@ export function WatchScreen({
                         <p className="text-sm text-on-surface-variant max-w-xl leading-relaxed line-clamp-2">
                           {activeHero.summary}
                         </p>
+
+                        {/* The hero's trust row. Only three claims are made, and each is backed by a
+                            real field: the author comes from the monograph's resolved author, the
+                            access chip from the published episode's access level, and the source
+                            link from the item's own recorded original URL. A monograph with no
+                            source URL simply shows no link — no chip is ever invented. */}
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
+                          {activeHero.authors.trim() ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span className="material-symbols-outlined text-sm">person</span>
+                              {activeHero.authors}
+                            </span>
+                          ) : null}
+                          <span className="rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold">
+                            {activeHero.isFree ? "Free to watch" : "Members only"}
+                          </span>
+                          {activeHero.sections[0]?.citation ? (
+                            <a
+                              href={activeHero.sections[0].citation}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold transition-colors hover:border-primary/50 hover:text-primary"
+                            >
+                              <span className="material-symbols-outlined text-sm">open_in_new</span>
+                              Original paper
+                            </a>
+                          ) : null}
+                        </div>
                       </div>
 
                       <div className="space-y-4">
@@ -1103,6 +1173,7 @@ export function WatchScreen({
                           captions={[]}
                           autoplayMuted
                           compact
+                          showMuteControl
                         />
                       ) : (
                         // A members-only episode is delivered only through the gated broker, which
@@ -1118,8 +1189,10 @@ export function WatchScreen({
                           className="object-cover"
                         />
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
+                      {/* Decorative washes — `pointer-events-none` so they never swallow a click
+                          meant for the backdrop's own controls. */}
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
                       <ThumbnailProgressOverlay
                         episode={activeHero}
                         watchedSeconds={heroWatchedSeconds}
@@ -1139,11 +1212,14 @@ export function WatchScreen({
                     <ArchiveShowcaseCard
                       key={ep.id}
                       episode={ep}
+                      previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                       isSaved
                       isOfflineCached={offlineIds.includes(ep.id)}
                       onPlayClick={() => openEpisode(ep.id)}
                       onPreviewClick={() => openPreview(ep, episodes, "My List")}
                       onToggleSave={() => void toggleSaveEpisode(ep)}
+                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                      isHelpful={helpfulIds.has(ep.id)}
                     />
                   )}
                 />
@@ -1170,6 +1246,7 @@ export function WatchScreen({
                     return (
                       <ArchiveShowcaseCard
                         episode={ep}
+                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                         progressSeconds={watchedSec}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
@@ -1179,6 +1256,8 @@ export function WatchScreen({
                           openPreview(ep, resumeWatchingEpisodes, "Continue Watching")
                         }
                         onToggleSave={() => void toggleSaveEpisode(ep)}
+                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                      isHelpful={helpfulIds.has(ep.id)}
                         onDetailClick={() => openEpisode(ep.id)}
                         onClearProgress={() => {
                           setWatchProgressFor(ep.id, 0);
@@ -1208,12 +1287,15 @@ export function WatchScreen({
                 renderCard={(ep) => (
                   <ArchiveShowcaseCard
                     episode={ep}
+                    previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                     progressSeconds={watchProgress[ep.id]}
                     isSaved={savedIds.has(ep.id)}
                     isOfflineCached={offlineIds.includes(ep.id)}
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, sampleEpisodes, "Free to Watch")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
+                    onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                    isHelpful={helpfulIds.has(ep.id)}
                   />
                 )}
               />
@@ -1237,6 +1319,7 @@ export function WatchScreen({
                 renderCard={(ep) => (
                   <ArchiveShowcaseCard
                     episode={ep}
+                    previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                     badgeText="New"
                     progressSeconds={watchProgress[ep.id]}
                     isSaved={savedIds.has(ep.id)}
@@ -1244,6 +1327,8 @@ export function WatchScreen({
                     onPlayClick={() => openEpisode(ep.id)}
                     onPreviewClick={() => openPreview(ep, latestEpisodes, "New Releases")}
                     onToggleSave={() => void toggleSaveEpisode(ep)}
+                    onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                    isHelpful={helpfulIds.has(ep.id)}
                   />
                 )}
               />
@@ -1339,6 +1424,7 @@ export function WatchScreen({
                         <div className="w-full">
                           <ArchiveShowcaseCard
                             episode={spotlightCompanion}
+                            previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(spotlightCompanion.id))}
                             badgeText="Companion Study"
                             badgeAccent="tertiary"
                             progressSeconds={watchProgress[spotlightCompanion.id]}
@@ -1353,6 +1439,8 @@ export function WatchScreen({
                               )
                             }
                             onToggleSave={() => void toggleSaveEpisode(spotlightCompanion)}
+                            onToggleHelpful={() => toggleHelpfulEpisode(spotlightCompanion)}
+                            isHelpful={helpfulIds.has(spotlightCompanion.id)}
                           />
                         </div>
                       </div>
@@ -1384,12 +1472,15 @@ export function WatchScreen({
                     renderCard={(ep) => (
                       <ArchiveShowcaseCard
                         episode={ep}
+                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
                         onPlayClick={() => openEpisode(ep.id)}
                         onPreviewClick={() => openPreview(ep, section.episodes, section.discipline)}
                         onToggleSave={() => void toggleSaveEpisode(ep)}
+                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                      isHelpful={helpfulIds.has(ep.id)}
                       />
                     )}
                   />
@@ -1406,6 +1497,58 @@ export function WatchScreen({
                     <span className="material-symbols-outlined text-base">expand_more</span>
                   </Link>
                 </div>
+              )}
+
+              {!signedIn && episodes.length > 0 && (
+                <section
+                  aria-label="Unlock the full Okkhor research archive"
+                  className="relative overflow-hidden rounded-2xl border border-outline-variant/30 bg-surface-container-low"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 opacity-35 blur-[2px] pointer-events-none select-none"
+                  >
+                    {episodes.slice(0, 6).map((ep) => (
+                      <div
+                        key={`teaser-${ep.id}`}
+                        className="aspect-[16/10] relative overflow-hidden rounded-xl bg-surface-container"
+                      >
+                        <Image
+                          src={ep.image}
+                          alt=""
+                          fill
+                          sizes="(max-width: 640px) 50vw, 16vw"
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/85 to-surface/65 flex flex-col items-center justify-center text-center px-6 py-8">
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
+                      Full Archive Access
+                    </p>
+                    <h2 className="mt-1 font-headline text-xl sm:text-2xl font-extrabold text-on-surface text-balance">
+                      Unlock all {episodes.length} research monographs
+                    </h2>
+                    <p className="mt-2 max-w-xl text-xs sm:text-sm text-on-surface-variant">
+                      Sign in or create an account to watch members-only studio briefings, save to My Library, and sync progress across devices.
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                      <Link
+                        href="/auth/register"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-on-primary hover:opacity-95 whitespace-nowrap"
+                      >
+                        Get Started
+                      </Link>
+                      <Link
+                        href="/auth/login"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-surface-container-high border border-outline-variant/40 px-5 py-2.5 text-xs font-bold text-on-surface hover:border-primary/60 whitespace-nowrap"
+                      >
+                        Sign in
+                      </Link>
+                    </div>
+                  </div>
+                </section>
               )}
             </>
           )}
@@ -1635,6 +1778,22 @@ export function WatchScreen({
 
                 <button
                   type="button"
+                  onClick={() => toggleHelpfulEpisode(previewEpisode)}
+                  aria-pressed={helpfulIds.has(previewEpisode.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
+                >
+                  <span
+                    className={`material-symbols-outlined text-base ${
+                      helpfulIds.has(previewEpisode.id) ? "text-primary material-symbols-filled" : ""
+                    }`}
+                  >
+                    thumb_up
+                  </span>
+                  {helpfulIds.has(previewEpisode.id) ? "Marked helpful" : "Helpful"}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => toggleOfflineEpisode(previewEpisode)}
                   aria-pressed={offlineIds.includes(previewEpisode.id)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
@@ -1642,7 +1801,7 @@ export function WatchScreen({
                   <span className="material-symbols-outlined text-base text-emerald-500">
                     {offlineIds.includes(previewEpisode.id) ? "offline_pin" : "download_for_offline"}
                   </span>
-                  {offlineIds.includes(previewEpisode.id) ? "In Reading List" : "Save to Reading List"}
+                  {offlineIds.includes(previewEpisode.id) ? "Available offline" : "Save offline"}
                 </button>
 
                 <button
