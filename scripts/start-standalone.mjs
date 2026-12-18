@@ -3,16 +3,19 @@
 // next to the emitted `server.js`, then run it.
 //
 // In production, Cloudflare `workers/page-edge/src/nonce.ts` stamps the per-request CSP nonce onto
-// `<script>` tags in statically-prerendered Lane A/B HTML (`/` and `/scholars`) via `HTMLRewriter`.
-// When running standalone locally without `page-edge` in front, this wrapper mirrors that behavior
-// on `text/html` responses so static SSG pages carry the exact nonce emitted by `middleware.ts`
-// without weakening `script-src` or making Lane A/B routes dynamic.
+// `<script>` and `[nonce]` elements in statically-prerendered or ISR-cached HTML (`/` and
+// `/scholars`) via `HTMLRewriter`. When running standalone locally without `page-edge` in front,
+// this wrapper mirrors that behavior on `text/html` responses so cached HTML always carries the
+// fresh nonce emitted by `middleware.ts` without weakening `script-src` or making Lane A/B routes
+// dynamic.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { decodeHtmlBody, extractCspNonce, stampHtmlNonces } from "./standalone-nonce.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const standaloneDir = path.join(root, ".next", "standalone");
@@ -32,21 +35,6 @@ for (const [from, to] of assets) {
   if (existsSync(from)) {
     cpSync(from, to, { recursive: true });
   }
-}
-
-const CSP_NONCE_RE = /'nonce-([A-Za-z0-9+/_-]+={0,2})'/;
-
-/** Extracts the CSP nonce from a response's CSP or CSP-Report-Only header, if present. */
-function extractCspNonce(headers) {
-  const csp = headers["content-security-policy"] ?? headers["content-security-policy-report-only"];
-  if (typeof csp !== "string") return null;
-  const match = csp.match(CSP_NONCE_RE);
-  return match ? match[1] : null;
-}
-
-/** Stamps `nonce` onto every `<script>` tag that does not already carry one (mirrors page-edge). */
-function stampHtmlScriptNonces(html, nonce) {
-  return html.replace(/<script\b(?![^>]*\bnonce=)([^>]*)>/gi, `<script nonce="${nonce}"$1>`);
 }
 
 function getFreePort() {
@@ -127,7 +115,7 @@ proxyServer = http.createServer((req, res) => {
     typeof req.headers.accept === "string" &&
     req.headers.accept.includes("text/html");
 
-  // Request uncompressed HTML from loopback `server.js` so we can stamp nonces without decoding.
+  // Prefer uncompressed HTML from loopback `server.js`; compressed responses are still decoded below.
   if (wantsHtml) {
     forwardHeaders["accept-encoding"] = "identity";
   }
@@ -143,9 +131,8 @@ proxyServer = http.createServer((req, res) => {
     (upstreamRes) => {
       const contentType = String(upstreamRes.headers["content-type"] ?? "");
       const nonce = contentType.includes("text/html") ? extractCspNonce(upstreamRes.headers) : null;
-      const isCompressed = Boolean(upstreamRes.headers["content-encoding"]);
 
-      if (!nonce || isCompressed || req.method === "HEAD") {
+      if (!nonce || req.method === "HEAD") {
         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
         upstreamRes.pipe(res);
         return;
@@ -154,10 +141,20 @@ proxyServer = http.createServer((req, res) => {
       const chunks = [];
       upstreamRes.on("data", (chunk) => chunks.push(chunk));
       upstreamRes.on("end", () => {
-        const html = Buffer.concat(chunks).toString("utf8");
-        const rewritten = stampHtmlScriptNonces(html, nonce);
+        const raw = Buffer.concat(chunks);
+        const encoding = upstreamRes.headers["content-encoding"];
+        const html = decodeHtmlBody(raw, encoding);
+
+        if (html === null) {
+          res.writeHead(upstreamRes.statusCode ?? 200, upstreamRes.headers);
+          res.end(raw);
+          return;
+        }
+
+        const rewritten = stampHtmlNonces(html, nonce);
         const body = Buffer.from(rewritten, "utf8");
         const headers = { ...upstreamRes.headers };
+        delete headers["content-encoding"];
         delete headers["transfer-encoding"];
         headers["content-length"] = String(body.byteLength);
         res.writeHead(upstreamRes.statusCode ?? 200, headers);
