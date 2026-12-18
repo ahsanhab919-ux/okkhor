@@ -58,6 +58,20 @@ describe("GET /api/health/ready readiness signals", () => {
     const body = await (await GET()).json();
 
     expect(body.outbox).toBeNull();
+    expect(body.redis).toBe("memory");
     expect(body.checkedAt).toEqual(expect.any(String));
+  });
+
+  it("reports redis: degraded but stays 200 when Redis is unreachable (fail-open)", async () => {
+    delete process.env.DATABASE_URL;
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    const response = await GET();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.status).toBe("ready");
+    expect(body.redis).toBe("degraded");
   });
 });
