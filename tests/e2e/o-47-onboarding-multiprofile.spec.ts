@@ -1,12 +1,11 @@
 import { test, expect, MEMBER_DEVICE_TOKEN, MEMBER_SKIP_REASON } from "./support/member";
 
 /**
- * TestFarm cases O-47 & O-50 — 4-step Onboarding (language -> devices -> profile -> taste) and
- * multi-profile management.
+ * TestFarm case O-47 — 4-step Onboarding (language -> devices -> profile -> taste).
  *
  * Run with: `npm run test:e2e:member`.
  */
-test.describe("O-47 & O-50 · 4-step onboarding and multi-profile flow @member", () => {
+test.describe("O-47 · 4-step onboarding flow @member", () => {
   test.skip(!MEMBER_DEVICE_TOKEN, MEMBER_SKIP_REASON);
 
   test("walks language, devices (mobile/desktop/web/tv), profile, and taste steps", async ({
