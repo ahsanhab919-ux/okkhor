@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WatchPlayer } from "@/src/modules/experience/ui/consumer/watch-player";
@@ -77,7 +77,9 @@ describe("watch player recovery", () => {
     renderHlsPlayer();
 
     await vi.waitFor(() => expect(errorHandler).toBeDefined());
-    errorHandler?.({}, { fatal: true, type: "networkError" });
+    act(() => {
+      errorHandler?.({}, { fatal: true, type: "networkError" });
+    });
 
     expect(startLoad).toHaveBeenCalledTimes(1);
     expect(beacon).toHaveBeenCalled();
@@ -92,9 +94,11 @@ describe("watch player recovery", () => {
     loadSource.mockClear();
 
     // Three 403s: two recoveries, then terminal.
-    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
-    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
-    errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+    act(() => {
+      errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+      errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+      errorHandler?.({}, { fatal: true, type: "networkError", response: { code: 403 } });
+    });
 
     expect(loadSource).toHaveBeenCalledTimes(2);
   });

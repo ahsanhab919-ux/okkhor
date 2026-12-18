@@ -84,6 +84,51 @@ describe("watch player island", () => {
     expect(root.className).toContain("bg-black");
     expect(root.className).toContain("border-white/10");
   });
+
+  it("stacks player chrome in a non-overlapping flex column with mobile-visible mute and sticky-header clearance", () => {
+    const { container } = renderPlayer();
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("isolate");
+    expect(root.className).toContain("scroll-mt-20");
+
+    const chrome = screen.getByTestId("player-chrome");
+    expect(chrome.className).toContain("flex");
+    expect(chrome.className).toContain("flex-col");
+    expect(chrome.className).toContain("justify-between");
+    expect(chrome.className).toContain("z-10");
+
+    // Top bar, center transport, and bottom control bar are distinct flex siblings so the seek bar
+    // cannot cover the center Play/Pause button on 390px viewports.
+    const [topBar, centerTransport, bottomBar] = Array.from(chrome.children) as HTMLElement[];
+    expect(topBar.className).toContain("shrink-0");
+    expect(centerTransport.className).toContain("flex-1");
+    expect(bottomBar.className).toContain("shrink-0");
+
+    const seek = screen.getByRole("slider", { name: /seek/i });
+    expect(bottomBar.contains(seek)).toBe(true);
+    expect(seek.className).toContain("h-7");
+    expect(seek.className).toContain("scroll-mt-20");
+
+    const playButtons = screen.getAllByRole("button", { name: /^play$/i });
+    expect(playButtons).toHaveLength(2);
+    expect(centerTransport.contains(playButtons[0])).toBe(true);
+    expect(bottomBar.contains(playButtons[1])).toBe(true);
+    for (const button of playButtons) {
+      expect(button.className).toContain("scroll-mt-20");
+    }
+
+    const muteButton = screen.getByRole("button", { name: /^mute$/i });
+    expect(bottomBar.contains(muteButton)).toBe(true);
+    expect(muteButton.className.split(/\s+/)).not.toContain("hidden");
+    expect(muteButton.className).toContain("scroll-mt-20");
+
+    fireEvent.click(playButtons[0]);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(muteButton);
+    expect(container.querySelector("video")).toHaveProperty("muted", true);
+  });
 });
 
 /*

@@ -15,6 +15,8 @@
 // Playwright; `--grep @member` is added unless the caller already passed one.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { connect } from "./_db.mjs";
@@ -31,8 +33,22 @@ if (!forwardedArgs.some((arg) => arg === "--grep" || arg.startsWith("--grep=")))
   args.push("--grep", "@member");
 }
 
+if (
+  !forwardedArgs.some(
+    (arg) =>
+      arg === "--workers" ||
+      arg.startsWith("--workers=") ||
+      arg === "-j" ||
+      arg.startsWith("-j"),
+  )
+) {
+  args.push("--workers=4");
+}
+
 const { client, label } = await connect();
 const deviceId = randomUUID();
+const storageStatePath =
+  process.env.MEMBER_STORAGE_STATE_PATH ?? path.join("test-results", ".auth", `member-${deviceId}.json`);
 let token;
 let child;
 let interruptedBy;
@@ -71,7 +87,11 @@ try {
   const exitCode = await new Promise((resolve) => {
     child = spawn(process.execPath, [PLAYWRIGHT_CLI, ...args], {
       stdio: "inherit",
-      env: { ...process.env, MEMBER_DEVICE_TOKEN: token },
+      env: {
+        ...process.env,
+        MEMBER_DEVICE_TOKEN: token,
+        MEMBER_STORAGE_STATE_PATH: storageStatePath,
+      },
     });
 
     child.on("error", (error) => {
@@ -83,6 +103,7 @@ try {
 
   process.exitCode = exitCode;
 } finally {
+  await rm(storageStatePath, { force: true });
   await client.query("DELETE FROM auth_devices WHERE id = $1", [deviceId]);
   console.log(`[e2e:member] revoked ephemeral trusted device ${deviceId}`);
   await client.end();
