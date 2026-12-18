@@ -33,6 +33,7 @@ function runCommand(command, args, env) {
       cwd: root,
       stdio: "inherit",
       env,
+      shell: process.platform === "win32" && command.endsWith(".cmd"),
     });
 
     child.on("error", (error) => {
