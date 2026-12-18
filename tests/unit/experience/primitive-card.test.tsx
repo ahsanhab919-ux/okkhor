@@ -36,4 +36,21 @@ describe("PosterCard", () => {
     expect(screen.getByText("Resume")).toBeTruthy();
     expect(container.querySelector('div[style*="width"]')).toBeNull();
   });
+
+  it("renders the Top-10 rank numeral beside the poster container rather than inside it", () => {
+    const { container } = render(
+      <PosterCard
+        href="/archive/ranked"
+        title="Ranked monograph"
+        imageSrc="/images/archive-hero.webp"
+        rank={1}
+      />,
+    );
+
+    const numeral = screen.getByText("1");
+    expect(numeral).toHaveAttribute("aria-hidden", "true");
+    const posterBox = container.querySelector(".aspect-video");
+    expect(posterBox).not.toBeNull();
+    expect(posterBox!.contains(numeral)).toBe(false);
+  });
 });

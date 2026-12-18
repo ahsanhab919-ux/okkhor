@@ -871,7 +871,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
 
         <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-7.5rem)]">
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
-            {badgeText ?? episode.discipline}
+            {badgeText ?? formatDiscipline(episode.discipline)}
           </span>
         </div>
 

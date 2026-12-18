@@ -121,4 +121,37 @@ describe("runQoeRollup", () => {
 
     expect(await runQoeRollup({ consumer: unreachable })).toBe(0);
   });
+
+  it("rethrows TypeError in production when K2 is unreachable", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    try {
+      const unreachable: QoeConsumer = {
+        async consume() {
+          throw new TypeError("fetch failed");
+        },
+        async ack() {},
+        async nack() {},
+      };
+
+      const stubRepo: QoeRollupRepository = {
+        async upsertSession() {
+          return false;
+        },
+        async incrementRollups() {},
+        async qoeSummary() {
+          return { platform: [], sessions: [] };
+        },
+        async perEpisodeQoe() {
+          return [];
+        },
+      };
+
+      await expect(
+        runQoeRollup({ consumer: unreachable, repository: stubRepo }),
+      ).rejects.toThrow(/fetch failed/);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+    }
+  });
 });
