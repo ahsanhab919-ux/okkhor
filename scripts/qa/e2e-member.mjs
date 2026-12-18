@@ -14,16 +14,10 @@
 // Doppler supplies the database URL (see scripts/qa/_db.mjs). Extra CLI args are forwarded to
 // Playwright; `--grep @member` is added unless the caller already passed one.
 import { spawn } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { connect } from "./_db.mjs";
+import { mintEphemeralMemberDevice } from "./_member-device.mjs";
 
-const EMAIL = process.env.MEMBER_EMAIL ?? "miriam.gault@demo.okkhor.io";
-const DEVICE_TYPE = "computer";
-const DEVICE_NAME = "okkhor-e2e-ephemeral";
 const PLAYWRIGHT_CLI = fileURLToPath(new URL("../../node_modules/@playwright/test/cli.js", import.meta.url));
 
 const forwardedArgs = process.argv.slice(2);
@@ -45,11 +39,7 @@ if (
   args.push("--workers=4");
 }
 
-const { client, label } = await connect();
-const deviceId = randomUUID();
-const storageStatePath =
-  process.env.MEMBER_STORAGE_STATE_PATH ?? path.join("test-results", ".auth", `member-${deviceId}.json`);
-let token;
+const device = await mintEphemeralMemberDevice({ logPrefix: "e2e:member" });
 let child;
 let interruptedBy;
 
@@ -64,33 +54,13 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 try {
-  const { rows } = await client.query("SELECT id FROM auth_users WHERE email = $1", [EMAIL]);
-
-  if (!rows[0]) {
-    throw new Error(`no user with email ${EMAIL} — run \`npm run qa:bootstrap\` first`);
-  }
-
-  const userId = rows[0].id;
-  token = randomBytes(32).toString("base64url");
-  const hash = createHash("sha256").update(token).digest("hex");
-  const now = new Date().toISOString();
-
-  await client.query(
-    `INSERT INTO auth_devices
-       (id, user_id, device_hash, created_at, last_seen_at, device_type, device_name, user_agent, first_seen_at, last_ip)
-     VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::timestamptz, $10)`,
-    [deviceId, userId, hash, now, now, DEVICE_TYPE, DEVICE_NAME, "okkhor-e2e-member/1.0", now, "127.0.0.1"],
-  );
-
-  console.log(`[e2e:member] minted ephemeral trusted device ${deviceId} for ${EMAIL} on ${label}`);
-
   const exitCode = await new Promise((resolve) => {
     child = spawn(process.execPath, [PLAYWRIGHT_CLI, ...args], {
       stdio: "inherit",
       env: {
         ...process.env,
-        MEMBER_DEVICE_TOKEN: token,
-        MEMBER_STORAGE_STATE_PATH: storageStatePath,
+        MEMBER_DEVICE_TOKEN: device.token,
+        MEMBER_STORAGE_STATE_PATH: device.storageStatePath,
       },
     });
 
@@ -103,10 +73,7 @@ try {
 
   process.exitCode = exitCode;
 } finally {
-  await rm(storageStatePath, { force: true });
-  await client.query("DELETE FROM auth_devices WHERE id = $1", [deviceId]);
-  console.log(`[e2e:member] revoked ephemeral trusted device ${deviceId}`);
-  await client.end();
+  await device.revoke();
 }
 
 if (interruptedBy) {
