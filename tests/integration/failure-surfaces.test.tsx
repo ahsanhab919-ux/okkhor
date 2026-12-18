@@ -132,12 +132,18 @@ describe("failure surfaces", () => {
   });
 
   it("provides localized failure copy and hosts the brand sting on every shell destination (J4)", async () => {
-    await renderServer(
-      SiteLayout({
-        children: <FailureCopyProbe />,
-        params: Promise.resolve({ locale: "bn" }),
-      }),
-    );
+    const htmlElement = (await SiteLayout({
+      children: <FailureCopyProbe />,
+      params: Promise.resolve({ locale: "bn" }),
+    })) as React.ReactElement<{ children?: React.ReactElement<{ children?: React.ReactNode }> }>;
+    const bodyElement = htmlElement.props.children;
+
+    expect(htmlElement.type).toBe("html");
+    expect(bodyElement?.type).toBe("body");
+
+    // Render the <body> contents directly so React Testing Library does not mount <html>/<body>
+    // inside its default <div> container (which triggers a React hydration warning in jsdom).
+    await renderServer(<>{bodyElement?.props.children}</>);
 
     // The layout resolves the localized failure copy and hands it to the client boundary.
     expect(screen.getByText(t("bn", "failure.error.title"))).toBeInTheDocument();
