@@ -73,6 +73,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: BASE_URL,
+    extraHTTPHeaders: isLocalOrigin(BASE_URL) ? { "x-real-ip": "127.0.0.1" } : undefined,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "off",
