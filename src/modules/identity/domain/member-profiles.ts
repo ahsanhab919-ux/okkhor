@@ -1,22 +1,15 @@
 import { z } from "zod";
 
-export const PROFILE_DEVICES = ["mobile", "desktop", "web", "tv"] as const;
-export type ProfileDevice = (typeof PROFILE_DEVICES)[number];
+import { PROFILE_AVATAR_KEYS, PROFILE_DEVICES } from "./member-profile-types";
 
-export const PROFILE_AVATAR_KEYS = ["scholar", "ocean", "amber", "emerald", "violet"] as const;
-export type ProfileAvatarKey = (typeof PROFILE_AVATAR_KEYS)[number];
-
-export type MemberSubProfile = {
-  id: string;
-  userId: string;
-  name: string;
-  avatarKey: ProfileAvatarKey;
-  isKids: boolean;
-  preferredDevices: ProfileDevice[];
-  isDefault: boolean;
-  createdAt: string;
-  updatedAt: string;
-};
+export {
+  maxProfilesForTier,
+  PROFILE_AVATAR_KEYS,
+  PROFILE_DEVICES,
+  type MemberSubProfile,
+  type ProfileAvatarKey,
+  type ProfileDevice,
+} from "./member-profile-types";
 
 export const createMemberProfileSchema = z.object({
   name: z.string().trim().min(1, "Profile name is required.").max(40, "Profile name is too long."),
@@ -31,10 +24,3 @@ export const updateMemberProfileSchema = z.object({
   isKids: z.boolean().optional(),
   preferredDevices: z.array(z.enum(PROFILE_DEVICES)).min(1).optional(),
 });
-
-/** Maps membership tier to maximum allowed profiles (Netflix-style household cap). */
-export function maxProfilesForTier(tier: string | undefined | null): number {
-  if (tier === "premium") return 5;
-  if (tier === "mobile") return 1;
-  return 3;
-}

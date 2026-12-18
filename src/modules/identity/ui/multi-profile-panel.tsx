@@ -8,7 +8,7 @@ import {
   type MemberSubProfile,
   type ProfileAvatarKey,
   type ProfileDevice,
-} from "../domain/member-profiles";
+} from "../domain/member-profile-types";
 
 const DEVICE_META: Record<
   ProfileDevice,
