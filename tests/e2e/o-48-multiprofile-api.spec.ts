@@ -6,6 +6,7 @@ import {
   BASE_URL,
   MEMBER_DEVICE_TOKEN,
   MEMBER_SKIP_REASON,
+  MEMBER_STORAGE_STATE_PATH,
   expect,
   test,
 } from "./support/member";
@@ -21,11 +22,10 @@ test.describe("O-48 · Multi-profile API enforces tier limits (1/3/5) and protec
 
   test("enforces maxProfilesForTier cap on POST and rejects DELETE on primary profile", async ({
     playwright,
-    memberSessionCookies,
   }) => {
     const api = await playwright.request.newContext({
       baseURL: BASE_URL,
-      storageState: { cookies: memberSessionCookies, origins: [] },
+      storageState: MEMBER_STORAGE_STATE_PATH,
       extraHTTPHeaders: {
         origin: BASE_URL,
         "sec-fetch-site": "same-origin",
