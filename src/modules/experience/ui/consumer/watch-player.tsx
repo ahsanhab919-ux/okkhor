@@ -1538,7 +1538,7 @@ export function WatchPlayer({
 
       {!compact && (
         <div
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-3 transition-opacity sm:gap-6 ${
+          className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-3 pb-16 transition-opacity sm:gap-6 sm:pb-0 ${
             chromeShown ? "opacity-100" : "opacity-0"
           }`}
         >

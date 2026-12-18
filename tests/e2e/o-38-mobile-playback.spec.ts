@@ -60,6 +60,7 @@ test.describe("O-38 · Mobile constrained-network playback", () => {
     const playBtn = page.getByRole("button", { name: /^(Play|Pause)$/i }).first();
     if ((await playBtn.count()) > 0) {
       await expect(playBtn).toBeVisible();
+      await playBtn.click();
     }
 
     expect(pageErrors).toEqual([]);
