@@ -2,6 +2,16 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+/** Pure `.test.ts` files that touch browser globals (`window`, `document`, `localStorage`, hooks). */
+const JSDOM_TS_TESTS = [
+  "tests/unit/watch-state.test.ts",
+  "tests/unit/watch-notes.test.ts",
+  "tests/unit/use-live-events.test.ts",
+  "tests/unit/experience/viewer-preferences.test.ts",
+  "tests/unit/experience/theme.test.ts",
+  "tests/unit/experience/watch-state-helpful.test.ts",
+];
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -20,14 +30,33 @@ export default defineConfig({
     postcss: { plugins: [] },
   },
   test: {
-    environment: "jsdom",
     globals: true,
-    setupFiles: ["./vitest.setup.ts"],
-    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    pool: "threads",
     // jsdom + React render under v8 coverage instrumentation is materially slower than a plain
     // run; the 5s default is tight enough that a jsdom integration test can time out on a loaded
     // CI worker (observed on the watch-player recovery suite). 15s is a ceiling, not an expectation.
     testTimeout: 15000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          setupFiles: ["./vitest.setup.node.ts"],
+          include: ["tests/**/*.test.ts"],
+          exclude: JSDOM_TS_TESTS,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          setupFiles: ["./vitest.setup.ts"],
+          include: ["tests/**/*.test.tsx", ...JSDOM_TS_TESTS],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
