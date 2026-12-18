@@ -11,13 +11,12 @@ import { defineConfig, devices } from "@playwright/test";
  *   the suite runs against that origin and Playwright starts nothing.
  * - A local origin (`http://localhost:3000` — the recipe in `docs/qa/testing-playbook.md`),
  *   Playwright starts the app itself rather than requiring a hand-started server. It defaults to
- *   `npm run dev` (the same dev server the playbook uses), which needs no build. To validate a built
- *   artifact instead, set `PLAYWRIGHT_WEBSERVER_COMMAND="npm run start"`: that runs the
- *   `output: "standalone"` build via `scripts/start-standalone.mjs`, so run `npm run build` first and
- *   provide the production notification-delivery env (`NOTIFICATION_EMAIL_WEBHOOK_URL` or
- *   `NOTIFICATION_SMS_WEBHOOK_URL`), which the standalone boot requires under `NODE_ENV=production`.
- *   Outside CI an already-running server on that origin is reused, so a developer's own `npm run dev`
- *   is left alone.
+ *   `npm run dev` (the same dev server the playbook uses), which needs no build; under `npm run dev`
+ *   default workers are capped at 2 so parallel workers do not stampede Next.js's on-demand route
+ *   compiler. For fast parallel local runs (`--workers=4`) against precompiled routes, use
+ *   `npm run test:e2e:local` (or set `PLAYWRIGHT_WEBSERVER_COMMAND="npm run start"` after
+ *   `npm run build`). Outside CI an already-running server on that origin is reused, so a
+ *   developer's own `npm run dev` is left alone.
  * - Unset — falls back to the hosted QA origin.
  *
  * The JSON reporter writes `test-results/results.json`, which TestFarm's
@@ -36,10 +35,14 @@ function isLocalOrigin(raw: string): boolean {
   }
 }
 
+const webServerCommand = process.env.PLAYWRIGHT_WEBSERVER_COMMAND ?? "npm run dev";
+
 const webServer = isLocalOrigin(BASE_URL)
   ? {
-      command: process.env.PLAYWRIGHT_WEBSERVER_COMMAND ?? "npm run dev",
-      url: BASE_URL,
+      command: webServerCommand,
+      // Poll the lightweight health endpoint so Playwright does not trigger a cold `/` SSR compile
+      // just to detect server boot.
+      url: `${BASE_URL.replace(/\/$/, "")}/api/health`,
       // Reuse a server the developer already has running (their `npm run dev`); in CI a stale server
       // must never be trusted, so always start a fresh one.
       reuseExistingServer: !process.env.CI,
@@ -51,13 +54,18 @@ const webServer = isLocalOrigin(BASE_URL)
     }
   : undefined;
 
+const isLocalDevServer =
+  Boolean(webServer) &&
+  !webServerCommand.includes("start") &&
+  !webServerCommand.includes("server.js");
+
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: process.env.CI ? 1 : isLocalDevServer ? 2 : undefined,
   reporter: [
     ["list"],
     ["html", { open: "never" }],
