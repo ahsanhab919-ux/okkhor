@@ -12,7 +12,10 @@ const multiMock = {
 
 const redisClientMock = {
   isOpen: true,
+  isReady: true,
   on: vi.fn(),
+  once: vi.fn(),
+  off: vi.fn(),
   connect: vi.fn().mockResolvedValue(undefined),
   hGet: vi.fn().mockResolvedValue(null),
   hGetAll: vi.fn().mockResolvedValue({}),
@@ -110,6 +113,7 @@ describe("cache tag store (redis driver + health)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     redisClientMock.isOpen = true;
+    redisClientMock.isReady = true;
     redisClientMock.hGet.mockResolvedValue(null);
     redisClientMock.ping.mockResolvedValue("PONG");
     globalThis.__okkhorRedisClient = undefined;

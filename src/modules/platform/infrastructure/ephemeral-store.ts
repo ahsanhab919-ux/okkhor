@@ -1,4 +1,4 @@
-import { createClient } from "redis";
+import { getReadyRedisClient } from "./redis-client";
 
 /**
  * Redis is adopted for cache and ephemeral state, and only for that (ADR-005).
@@ -28,8 +28,6 @@ type MemoryCounter = {
 
 declare global {
   var __okkhorMemoryEphemeralStore: EphemeralStore | undefined;
-  var __okkhorRedisClient: ReturnType<typeof createClient> | undefined;
-  var __okkhorRedisConnectPromise: Promise<unknown> | undefined;
 }
 
 const MEMORY_COUNTER_PRUNE_THRESHOLD = 1000;
@@ -97,40 +95,12 @@ function getMemoryEphemeralStore(): EphemeralStore {
 }
 
 async function getRedisClient() {
-  const url = process.env.REDIS_URL;
-
-  if (!url) {
-    throw new Error("REDIS_URL is required when EPHEMERAL_STORAGE_DRIVER=redis.");
-  }
-
-  let client = globalThis.__okkhorRedisClient;
-
-  if (!client) {
-    client = createClient({
-      url,
-      disableOfflineQueue: true,
-      socket: {
-        connectTimeout: 2000,
-        reconnectStrategy: (retries) => Math.min(retries * 100, 2000),
-      },
-    });
-    client.on("error", (error) => {
-      console.error("[redis] Ephemeral store client error.", error);
-    });
-    globalThis.__okkhorRedisClient = client;
-  }
-
-  if (!client.isOpen) {
-    if (!globalThis.__okkhorRedisConnectPromise) {
-      globalThis.__okkhorRedisConnectPromise = client.connect().finally(() => {
-        globalThis.__okkhorRedisConnectPromise = undefined;
-      });
-    }
-
-    await globalThis.__okkhorRedisConnectPromise;
-  }
-
-  return client;
+  return getReadyRedisClient({
+    missingUrlMessage: "REDIS_URL is required when EPHEMERAL_STORAGE_DRIVER=redis.",
+    clientSlot: "__okkhorRedisClient",
+    connectPromiseSlot: "__okkhorRedisConnectPromise",
+    errorLogPrefix: "[redis] Ephemeral store client error.",
+  });
 }
 
 const ATOMIC_INCR_EXPIRE_LUA = `

@@ -13,7 +13,7 @@ test.describe("O-7 · A wrong password is rejected at sign-in", () => {
 
     await expect(page.getByRole("heading", { name: "Sign In to Okkhor" })).toBeVisible();
 
-    await page.locator("#credential-email").fill("miriam.gault@demo.okkhor.io");
+    await page.locator("#credential-email").fill("wrong-password-e2e@example.test");
     await page.locator("#credential-password").fill("definitely-the-wrong-password");
     await page.getByRole("button", { name: "Sign In" }).click();
 
