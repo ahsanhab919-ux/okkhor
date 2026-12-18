@@ -282,6 +282,58 @@ describe("CredentialAuthPanel reset wizard", () => {
     expect(loginPassword).toHaveValue("");
   });
 
+  it("auto-signs in and lands on /archive after password reset confirmation", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("/api/auth/password-reset/request")) {
+        return new Response(JSON.stringify({ accepted: true }), { status: 200 });
+      }
+
+      if (url.includes("/api/auth/password-reset/confirm")) {
+        return new Response(
+          JSON.stringify({ success: true, status: "authenticated" }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset code" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter the reset code")).toBeInTheDocument();
+    });
+
+    fireEvent.paste(resetBox(1), { clipboardData: { getData: () => "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Choose a new password")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "Str0ngPass" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "Str0ngPass" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/archive");
+    });
+  });
+
   it("opens Create account with the landing email and a sign-in option", async () => {
     searchParams = new URLSearchParams("mode=signup&next=/home");
     sessionStorage.setItem(SIGNUP_EMAIL_STORAGE_KEY, "member@example.com");

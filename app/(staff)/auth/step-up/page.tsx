@@ -52,7 +52,7 @@ export default async function LoginStepUpPage({
 
         <StepUpPanel
           labels={stepUpLabels}
-          nextPath={resolveSafeNextPath(params.next)}
+          nextPath={resolveSafeNextPath(params.next, "/archive")}
           sentTo={params.to}
           sentToPhone={params.also === "phone"}
         />

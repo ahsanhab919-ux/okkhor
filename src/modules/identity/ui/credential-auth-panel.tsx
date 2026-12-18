@@ -346,7 +346,7 @@ export function CredentialAuthPanel({
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedNextPath = searchParams.get("next");
-  const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
+  const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath, "/archive"), [requestedNextPath]);
   const opensAccountForm = searchParams.get("mode") === "signup";
   const planPath = localizePath(locale, "/account/plan");
 
@@ -487,6 +487,23 @@ export function CredentialAuthPanel({
     return valid;
   }
 
+  function completeAuthenticatedRedirect(nextAction?: string) {
+    setStatusTone("success");
+    setStatusMessage(labels.loginSuccess);
+    markSignInSting();
+
+    if (nextAction === "choose_plan") {
+      const nextUrl = new URL(nextPath, window.location.origin);
+      const isPlanDestination = nextUrl.pathname === planPath || nextUrl.pathname === "/account/plan";
+      router.replace(isPlanDestination ? nextPath : `${planPath}?next=${encodeURIComponent(nextPath)}`);
+      router.refresh();
+      return;
+    }
+
+    router.replace(nextPath);
+    router.refresh();
+  }
+
   async function handleLogin() {
     setSignInError(null);
 
@@ -529,24 +546,10 @@ export function CredentialAuthPanel({
         return;
       }
 
-      if (result.nextAction === "choose_plan") {
-        // Signed in, but no active plan: the member meets the plan chooser first, carrying their
-        // intended destination so a successful checkout returns them to it.
-        setStatusTone("success");
-        setStatusMessage(labels.loginSuccess);
-        markSignInSting();
-        const nextUrl = new URL(nextPath, window.location.origin);
-        const isPlanDestination = nextUrl.pathname === planPath || nextUrl.pathname === "/account/plan";
-        router.replace(isPlanDestination ? nextPath : `${planPath}?next=${encodeURIComponent(nextPath)}`);
-        router.refresh();
+      if (result.nextAction === "choose_plan" || result.status === "authenticated") {
+        completeAuthenticatedRedirect(result.nextAction);
         return;
       }
-
-      setStatusTone("success");
-      setStatusMessage(labels.loginSuccess);
-      markSignInSting();
-      router.replace(nextPath);
-      router.refresh();
     } catch (error) {
       // The server's message stays account-agnostic on purpose — it is the same for a wrong password
       // and a wrong portal, so neither is an enumeration oracle — so the panel pairs it with the
@@ -676,11 +679,20 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      await postJson(
+      const result = (await postJson(
         "/api/auth/password-reset/confirm",
         { email, token: resetCode, newPassword },
         labels.reset.confirmFailed,
-      );
+      )) as { status?: string; nextAction?: string };
+
+      if (result.status === "authenticated") {
+        setNewPassword("");
+        setConfirmPassword("");
+        setResetCode("");
+        completeAuthenticatedRedirect(result.nextAction);
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage("");
       setResetStep("done");

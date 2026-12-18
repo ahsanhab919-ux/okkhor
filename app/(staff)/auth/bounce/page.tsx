@@ -16,7 +16,7 @@ export default function AuthBouncePage() {
 
   useEffect(() => {
     const next = new URLSearchParams(window.location.search).get("next");
-    router.replace(resolveSafeNextPath(next));
+    router.replace(resolveSafeNextPath(next, "/archive"));
   }, [router]);
 
   return null;

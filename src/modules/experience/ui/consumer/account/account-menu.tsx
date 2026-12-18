@@ -91,6 +91,16 @@ export function AccountMenu({
             <span className="text-xs text-on-surface-variant">{planLabel}</span>
           </div>
 
+          <Link
+            href={localizePath(parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE, "/profiles")}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-lg">switch_account</span>
+            <span>Switch profile</span>
+          </Link>
+
           {ACCOUNT_SECTIONS.map((section) => (
             <Link
               key={section.key}

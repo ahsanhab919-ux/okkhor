@@ -655,7 +655,10 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
       await withTransaction(async (client) => {
         await client.query(
           `UPDATE auth_users
-              SET password_hash = $2, password_updated_at = $3, updated_at = $3
+              SET password_hash = $2,
+                  password_updated_at = $3,
+                  email_verified_at = COALESCE(email_verified_at, $3),
+                  updated_at = $3
             WHERE id = $1`,
           [commit.userId, commit.passwordHash, commit.passwordUpdatedAt],
         );

@@ -2259,7 +2259,35 @@ export async function requestPasswordReset(input: PasswordResetRequestInput): Pr
  * code's validity, and only one code is ever active per account (enforced by a partial unique index,
  * `20261211130000_auth_verification_code_invariant.sql`).
  */
-export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
+export type PasswordResetConfirmOutcome =
+  | { status: "reset" }
+  | {
+      status: "authenticated";
+      tokens: AuthSuccess["tokens"];
+      user: UserProfile;
+      deviceToken?: string;
+      nextAction?: "choose_plan";
+    };
+
+export async function confirmPasswordReset(input: PasswordResetConfirmInput): Promise<void>;
+export async function confirmPasswordReset(
+  input: PasswordResetConfirmInput,
+  options: {
+    mintSession: true;
+    deviceContext?: DeviceSignInOptions["deviceContext"];
+    resolveDeviceLimit?: DeviceSignInOptions["resolveDeviceLimit"];
+    resolveHasActivePlan?: (userId: string) => Promise<boolean>;
+  },
+): Promise<PasswordResetConfirmOutcome>;
+export async function confirmPasswordReset(
+  input: PasswordResetConfirmInput,
+  options?: {
+    mintSession?: boolean;
+    deviceContext?: DeviceSignInOptions["deviceContext"];
+    resolveDeviceLimit?: DeviceSignInOptions["resolveDeviceLimit"];
+    resolveHasActivePlan?: (userId: string) => Promise<boolean>;
+  },
+): Promise<PasswordResetConfirmOutcome | void> {
   const parsed = parseSchema(passwordResetConfirmSchema, input);
   await assertPasswordNotBreached(parsed.newPassword);
   const repository = getAuthRepository();
@@ -2301,6 +2329,41 @@ export async function confirmPasswordReset(input: PasswordResetConfirmInput) {
     resetCodeUsedAt: now,
     revokeReason: "password_reset",
   });
+
+  // The member just proved email ownership with the reset code. When called from the HTTP confirm
+  // route, trust the current browser device and mint a fresh member session so they aren't forced
+  // to log in again and complete a second email step-up challenge. Staff accounts still sign in
+  // through their dedicated TOTP portal.
+  if (
+    options?.mintSession &&
+    user.accountKind !== "staff" &&
+    user.staffTier === undefined &&
+    !user.deactivatedAt
+  ) {
+    const updatedUser: UserRecord = {
+      ...user,
+      passwordUpdatedAt: now,
+      emailVerifiedAt: user.emailVerifiedAt ?? now,
+      updatedAt: now,
+    };
+    const grant = await birthSessionFamily(updatedUser, {
+      deviceContext: options.deviceContext,
+      resolveDeviceLimit: options.resolveDeviceLimit,
+    });
+    const hasActivePlan = options.resolveHasActivePlan
+      ? await options.resolveHasActivePlan(updatedUser.id)
+      : true;
+
+    return {
+      status: "authenticated",
+      tokens: grant.tokens,
+      user: grant.user,
+      ...(grant.deviceToken ? { deviceToken: grant.deviceToken } : {}),
+      ...(hasActivePlan ? {} : { nextAction: "choose_plan" as const }),
+    };
+  }
+
+  return options?.mintSession ? { status: "reset" } : undefined;
 }
 
 /**

@@ -57,7 +57,7 @@ export default async function VerifyEmailPage({
 }) {
   const locale = await getLocale();
   const params = await searchParams;
-  const nextPath = resolveSafeNextPath(params.next);
+  const nextPath = resolveSafeNextPath(params.next, "/archive");
   const viewer = await resolveVerifyViewer();
 
   if (!viewer) {

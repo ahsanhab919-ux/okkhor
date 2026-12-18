@@ -675,4 +675,45 @@ describe("the token issuer binding on the auth routes", () => {
     expect(sessionResponse.status).toBe(200);
     expect(((await sessionResponse.json()) as { user: { email: string } }).user.email).toBe(MEMBER_EMAIL);
   });
+
+  it("trusts the resetting browser and mints a member session on password reset confirm", async () => {
+    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    await requestReset(jsonRequest("http://localhost/api/auth/password-reset/request", { email: MEMBER_EMAIL }));
+
+    const messages = getNotificationMessagesForTesting();
+    const resetMessage = messages
+      .filter((m) => m.body.includes("password reset code"))
+      .at(-1);
+    const code = resetMessage?.body.match(/\b(\d{6})\b/)?.[1];
+    expect(code).toBeDefined();
+
+    const confirmRes = await confirmReset(
+      jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        email: MEMBER_EMAIL,
+        token: code,
+        newPassword: "Updated#Password2026",
+      }),
+    );
+
+    expect(confirmRes.status).toBe(200);
+    const confirmBody = (await confirmRes.json()) as { status?: string };
+    expect(confirmBody.status).toBe("authenticated");
+
+    const accessCookie = confirmRes.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+    const refreshCookie = confirmRes.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = confirmRes.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+    expect(accessCookie).toBeTruthy();
+    expect(refreshCookie).toBeTruthy();
+    expect(deviceCookie).toBeTruthy();
+
+    // Signing in again with the same browser's device cookie should NOT trigger step_up_required.
+    const nextLoginReq = jsonRequest("http://localhost/api/auth/login", {
+      email: MEMBER_EMAIL,
+      password: "Updated#Password2026",
+    });
+    nextLoginReq.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const nextLoginRes = await login(nextLoginReq);
+    expect(nextLoginRes.status).toBe(200);
+    expect(((await nextLoginRes.json()) as { status: string }).status).toBe("authenticated");
+  });
 });
