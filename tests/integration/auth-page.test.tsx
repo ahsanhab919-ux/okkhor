@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AuthPage from "@/app/(staff)/auth/page";
@@ -132,7 +132,10 @@ describe("AuthPage", () => {
   it("paints the plan grid as Disney+ cards with one solid primary and no gradient header", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
 
-    const { container } = await renderServer(AuthPage());
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = await renderServer(AuthPage()));
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -159,7 +162,10 @@ describe("AuthPage", () => {
   it("puts the account step on the Disney+ ramp with a flat primary and summary box", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
 
-    const { container } = await renderServer(AuthPage());
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = await renderServer(AuthPage()));
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
