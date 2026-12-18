@@ -1,4 +1,7 @@
-import { SignJWT, importPKCS8, importSPKI, jwtVerify, type JWTPayload } from "jose";
+import type { JWTPayload } from "jose";
+import { SignJWT } from "jose/jwt/sign";
+import { jwtVerify } from "jose/jwt/verify";
+import { importPKCS8, importSPKI } from "jose/key/import";
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
