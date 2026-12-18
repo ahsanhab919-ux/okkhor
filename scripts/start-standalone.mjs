@@ -50,24 +50,87 @@ function getFreePort() {
   });
 }
 
-function waitForPort(port, timeoutMs = 30_000) {
+function waitForPort(port, child, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
+    const onExit = (code) => {
+      reject(new Error(`Standalone server exited with code ${code ?? 1} before listening on 127.0.0.1:${port}`));
+    };
+    child.once("exit", onExit);
+
     const attempt = () => {
+      if (child.exitCode !== null) {
+        child.off("exit", onExit);
+        reject(new Error(`Standalone server exited with code ${child.exitCode} before listening on 127.0.0.1:${port}`));
+        return;
+      }
+
       const socket = net.connect({ host: "127.0.0.1", port });
       socket.once("connect", () => {
         socket.end();
+        child.off("exit", onExit);
         resolve();
       });
       socket.once("error", () => {
         socket.destroy();
         if (Date.now() >= deadline) {
+          child.off("exit", onExit);
           reject(new Error(`Timed out waiting for standalone server on 127.0.0.1:${port}`));
           return;
         }
         setTimeout(attempt, 100);
       });
     };
+    attempt();
+  });
+}
+
+/**
+ * Warms the upstream App Router runtime, shared PostgreSQL pool, and Redis client via
+ * `/api/health/ready` before opening the public proxy port. Without this warmup, Playwright's
+ * `/api/health` probe passes before any DB/Redis connection exists and immediately unleashes 4
+ * parallel workers against a cold pool.
+ */
+function waitForUpstreamReady(port, child, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+
+  return new Promise((resolve) => {
+    const attempt = () => {
+      if (child.exitCode !== null || Date.now() >= deadline) {
+        resolve();
+        return;
+      }
+
+      const req = http.get(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: "/api/health/ready",
+          headers: { "x-real-ip": "127.0.0.1" },
+          timeout: 5_000,
+        },
+        (res) => {
+          res.resume();
+          const status = res.statusCode ?? 0;
+          // 200 (ready) or 503 (DB unconfigured in a DB-less local run) both mean Next.js handled
+          // the route and completed its warmup pass; retry on transient 500/502 boot faults.
+          if (status === 200 || status === 503) {
+            resolve();
+            return;
+          }
+          setTimeout(attempt, 150);
+        },
+      );
+
+      req.on("timeout", () => {
+        req.destroy();
+        setTimeout(attempt, 150);
+      });
+      req.on("error", () => {
+        setTimeout(attempt, 150);
+      });
+    };
+
     attempt();
   });
 }
@@ -106,7 +169,8 @@ child.on("exit", (code) => {
   process.exit(code ?? 0);
 });
 
-await waitForPort(upstreamPort);
+await waitForPort(upstreamPort, child);
+await waitForUpstreamReady(upstreamPort, child);
 
 proxyServer = http.createServer((req, res) => {
   const forwardHeaders = { ...req.headers };
@@ -132,6 +196,15 @@ proxyServer = http.createServer((req, res) => {
       const contentType = String(upstreamRes.headers["content-type"] ?? "");
       const nonce = contentType.includes("text/html") ? extractCspNonce(upstreamRes.headers) : null;
 
+      upstreamRes.on("error", () => {
+        if (!res.headersSent) {
+          res.writeHead(502);
+        }
+        if (!res.writableEnded) {
+          res.end();
+        }
+      });
+
       if (!nonce || req.method === "HEAD") {
         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
         upstreamRes.pipe(res);
@@ -141,9 +214,25 @@ proxyServer = http.createServer((req, res) => {
       const chunks = [];
       upstreamRes.on("data", (chunk) => chunks.push(chunk));
       upstreamRes.on("end", () => {
+        if (!upstreamRes.complete) {
+          if (!res.headersSent) {
+            res.writeHead(502);
+          }
+          if (!res.writableEnded) {
+            res.end();
+          }
+          return;
+        }
+
         const raw = Buffer.concat(chunks);
         const encoding = upstreamRes.headers["content-encoding"];
-        const html = decodeHtmlBody(raw, encoding);
+        let html = null;
+
+        try {
+          html = decodeHtmlBody(raw, encoding);
+        } catch {
+          html = null;
+        }
 
         if (html === null) {
           res.writeHead(upstreamRes.statusCode ?? 200, upstreamRes.headers);
@@ -167,7 +256,15 @@ proxyServer = http.createServer((req, res) => {
     if (!res.headersSent) {
       res.writeHead(502);
     }
-    res.end();
+    if (!res.writableEnded) {
+      res.end();
+    }
+  });
+
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      upstreamReq.destroy();
+    }
   });
 
   req.pipe(upstreamReq);

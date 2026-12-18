@@ -14,6 +14,7 @@ import {
   countVerifiedScholars,
   getUserProfilesByIds,
 } from "@/src/modules/identity/application/auth-service";
+import { withTransientPostgresRetry } from "@/src/modules/platform/infrastructure/postgres-config";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../i18n";
@@ -49,12 +50,15 @@ export default async function RootArchiveHomePage({
   params: Promise<{ locale: string }>;
 }) {
   const locale = await getLocaleFromParams(params);
-  const [publishedPage, episodeCount, scholarCount, episodePage] = await Promise.all([
-    listPublishedItems({ limit: 12 }),
-    countPublishedItems(),
-    countVerifiedScholars(),
-    listPublishedEpisodes({ limit: 12 }),
-  ]);
+  const [publishedPage, episodeCount, scholarCount, episodePage] = await withTransientPostgresRetry(
+    () =>
+      Promise.all([
+        listPublishedItems({ limit: 12 }),
+        countPublishedItems(),
+        countVerifiedScholars(),
+        listPublishedEpisodes({ limit: 12 }),
+      ]),
+  );
 
   const published = publishedPage.items;
 
@@ -70,7 +74,10 @@ export default async function RootArchiveHomePage({
   const authorIds = published
     .map((item) => item.authorId)
     .filter((id): id is string => Boolean(id));
-  const profiles = authorIds.length > 0 ? await getUserProfilesByIds(authorIds) : [];
+  const profiles =
+    authorIds.length > 0
+      ? await withTransientPostgresRetry(() => getUserProfilesByIds(authorIds))
+      : [];
   const authorMap = new Map(profiles.map((p) => [p.id, p.displayName]));
 
   const items: ArchiveCardItem[] = published.map((item) => ({

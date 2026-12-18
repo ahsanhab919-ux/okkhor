@@ -76,3 +76,68 @@ export async function closeSharedPostgresPool(): Promise<void> {
     await pool.end();
   }
 }
+
+const TRANSIENT_POSTGRES_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "08000",
+  "08003",
+  "08006",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
+const TRANSIENT_POSTGRES_MESSAGE_RE =
+  /connection terminated unexpectedly|timeout exceeded when trying to connect|client has encountered a connection error|socket hang up/i;
+
+/**
+ * True when an error reflects a transient PostgreSQL pool or socket hiccup (such as a cold-boot
+ * connection burst or idle backend recycle), never a configuration, SQL, or authorization error.
+ */
+export function isTransientPostgresError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const record = error as { code?: unknown; message?: unknown; cause?: unknown };
+
+  if (typeof record.code === "string" && TRANSIENT_POSTGRES_CODES.has(record.code)) {
+    return true;
+  }
+
+  if (typeof record.message === "string" && TRANSIENT_POSTGRES_MESSAGE_RE.test(record.message)) {
+    return true;
+  }
+
+  return record.cause ? isTransientPostgresError(record.cause) : false;
+}
+
+/**
+ * Runs a read-only PostgreSQL operation with a bounded retry on transient connection/pool errors so
+ * a cold-start request burst cannot transiently trip the page error boundary.
+ */
+export async function withTransientPostgresRetry<T>(
+  operation: () => Promise<T>,
+  options: { retries?: number; delayMs?: number } = {},
+): Promise<T> {
+  const retries = options.retries ?? 1;
+  const delayMs = options.delayMs ?? 150;
+
+  let attempt = 0;
+
+  while (true) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (attempt >= retries || !isTransientPostgresError(error)) {
+        throw error;
+      }
+
+      attempt += 1;
+      await new Promise((resolve) => setTimeout(resolve, delayMs * attempt));
+    }
+  }
+}
