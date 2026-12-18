@@ -20,7 +20,10 @@ test.describe("O-39 · Untrusted device triggers step-up verification and device
   test("untrusted device without okkhor_device cookie triggers step_up_required", async ({
     playwright,
   }) => {
-    const api = await playwright.request.newContext({ baseURL: BASE_URL });
+    const api = await playwright.request.newContext({
+      baseURL: BASE_URL,
+      storageState: { cookies: [], origins: [] },
+    });
 
     try {
       const response = await api.post("/api/auth/login", {
