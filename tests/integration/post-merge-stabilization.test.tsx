@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
@@ -119,7 +119,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
     const input = screen.getByRole("searchbox");
     fireEvent.change(input, { target: { value: "Monsoon" } });
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/archive/search?q=Monsoon&limit=8",
         expect.objectContaining({ credentials: "include" }),
@@ -164,7 +164,7 @@ describe("post-merge stabilization (Wave A + Wave B)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save Broadcast Draft" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/communications",
         expect.objectContaining({

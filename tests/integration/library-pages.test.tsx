@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import { renderServer } from "@/tests/support/render-server";
@@ -143,7 +143,9 @@ describe("library pages", () => {
     await getMemoryContentRepository().createItem(publishedItem({ id: "a" }));
     await saveItem({ id: userId, roles: ["learner"] }, { itemId: "a" });
 
-    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     expect(screen.getByRole("heading", { name: /My Library/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/a");
@@ -152,7 +154,9 @@ describe("library pages", () => {
   it("shows an empty state when nothing is saved", async () => {
     await signInAs();
 
-    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     expect(screen.getByText(/Nothing saved yet/i)).toBeInTheDocument();
   });
@@ -169,7 +173,9 @@ describe("library pages", () => {
       updatedAt: "2026-03-12T00:00:00.000Z",
     });
 
-    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     // The Saved tab is the landing tab, so a started-but-unsaved title is not visible until asked for.
     expect(screen.getByRole("tab", { name: "Saved" })).toHaveAttribute("aria-selected", "true");
@@ -191,7 +197,9 @@ describe("library pages", () => {
   it("shows an empty state on the Continue Watching tab when nothing is in progress", async () => {
     await signInAs();
 
-    await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(LibraryPage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     fireEvent.click(screen.getByRole("tab", { name: "Continue Watching" }));
 
