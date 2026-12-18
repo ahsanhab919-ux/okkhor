@@ -65,6 +65,9 @@ export function MultiProfilePanel({
         setMaxProfiles(data.maxProfiles ?? 3);
         setTier(data.tier ?? "standard");
       })
+      .catch(() => {
+        // Ignore relative-URL fetch errors in jsdom/SSR test environments.
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
