@@ -7,6 +7,7 @@ import { listContentItems } from "@/src/modules/content/application/content-serv
 import { ContentItemList, type ContentItemListLabels } from "@/src/modules/content/ui/content-views";
 import { t } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
+import { MultiProfilePanel } from "@/src/modules/identity/ui/multi-profile-panel";
 import { ProfileDetailsForm } from "@/src/modules/identity/ui/profile-details-form";
 import { ProfileHero } from "@/src/modules/identity/ui/profile-hero";
 import { ProfileStats } from "@/src/modules/identity/ui/profile-stats";
@@ -107,6 +108,10 @@ export default async function AccountProfilePage({
           unchangedHint: t(locale, "account.profile.unchangedHint"),
         }}
       />
+
+      <div className="mt-8">
+        <MultiProfilePanel mode="profiles" />
+      </div>
 
       <div className="section-heading">
         <div>

@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 125 paths, 163 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **29 modules, 127 paths, 167 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -56,7 +56,7 @@ Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 | `DELETE` | `/api/auth/verify-phone` | public | 401, 500 | Remove the mobile number |
 | `POST` | `/api/auth/verify-phone/confirm` | public | 400, 401, 429, 500 | Confirm the phone-verification code |
 
-## Account (4)
+## Account (8)
 
 The caller's own sessions and remembered devices.
 
@@ -65,6 +65,10 @@ The caller's own sessions and remembered devices.
 | `GET` | `/api/account/devices` | session | 401, 500 | List the caller's devices |
 | `PATCH` | `/api/account/devices/{id}` | session | 400, 401, 404, 500 | Rename one of the caller's devices |
 | `DELETE` | `/api/account/devices/{id}` | session | 401, 404, 500 | Sign out one of the caller's devices |
+| `GET` | `/api/account/profiles` | session | 401, 500 | List member sub-profiles and tier profile allowance |
+| `POST` | `/api/account/profiles` | session | 400, 401, 403, 500 | Create a member sub-profile within plan allowance |
+| `PATCH` | `/api/account/profiles/{id}` | session | 400, 401, 404, 500 | Update a member sub-profile |
+| `DELETE` | `/api/account/profiles/{id}` | session | 400, 401, 404, 500 | Delete a non-default member sub-profile |
 | `GET` | `/api/account/sessions` | session | 401, 500 | List the caller's sessions or activity history |
 
 ## Content (13)

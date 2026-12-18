@@ -9,8 +9,8 @@ import {
 } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-steps";
 
 describe("onboarding step machine", () => {
-  it("orders the sequence language → profile → taste", () => {
-    expect(ONBOARDING_STEPS).toEqual(["language", "profile", "taste"]);
+  it("orders the sequence language → devices → profile → taste", () => {
+    expect(ONBOARDING_STEPS).toEqual(["language", "devices", "profile", "taste"]);
   });
 
   it("defaults an absent or unknown step to the first step, never throws", () => {
@@ -18,11 +18,13 @@ describe("onboarding step machine", () => {
     expect(resolveOnboardingStep(null)).toBe("language");
     expect(resolveOnboardingStep("")).toBe("language");
     expect(resolveOnboardingStep("nope")).toBe("language");
+    expect(resolveOnboardingStep("devices")).toBe("devices");
     expect(resolveOnboardingStep("taste")).toBe("taste");
   });
 
   it("advances and terminates at the last step", () => {
-    expect(nextOnboardingStep("language")).toBe("profile");
+    expect(nextOnboardingStep("language")).toBe("devices");
+    expect(nextOnboardingStep("devices")).toBe("profile");
     expect(nextOnboardingStep("profile")).toBe("taste");
     expect(nextOnboardingStep("taste")).toBeNull();
   });

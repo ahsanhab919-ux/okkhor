@@ -327,6 +327,116 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/account/profiles:
+    get:
+      tags:
+        - Account
+      summary: List member sub-profiles and tier profile allowance
+      operationId: getAccountProfiles
+      responses:
+        '200':
+          description: The member's sub-profiles and plan allowance.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+        - Account
+      summary: Create a member sub-profile within plan allowance
+      operationId: postAccountProfiles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                avatarKey:
+                  type: string
+                  enum:
+                    - scholar
+                    - ocean
+                    - amber
+                    - emerald
+                    - violet
+                isKids:
+                  type: boolean
+                preferredDevices:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - mobile
+                      - desktop
+                      - web
+                      - tv
+      responses:
+        '201':
+          description: Created sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/profiles/{id}:
+    patch:
+      tags:
+        - Account
+      summary: Update a member sub-profile
+      operationId: patchAccountProfileById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+        - Account
+      summary: Delete a non-default member sub-profile
+      operationId: deleteAccountProfileById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/auth/profile:
     patch:
       tags:

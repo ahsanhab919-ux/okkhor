@@ -566,6 +566,11 @@ export function buildOnboardingLabels(locale: Locale): OnboardingLabels {
       lead: t(locale, "account.onboarding.language.lead"),
       continue: t(locale, "account.onboarding.language.continue"),
     },
+    devices: {
+      title: t(locale, "account.onboarding.devices.title"),
+      lead: t(locale, "account.onboarding.devices.lead"),
+      continue: t(locale, "account.onboarding.devices.continue"),
+    },
     profile: {
       title: t(locale, "account.onboarding.profile.title"),
       lead: t(locale, "account.onboarding.profile.lead"),

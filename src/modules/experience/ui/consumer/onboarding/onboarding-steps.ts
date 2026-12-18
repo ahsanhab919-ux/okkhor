@@ -10,7 +10,7 @@ export const ONBOARDING_PATH = "/onboarding";
  * `/<locale>/onboarding` with no query, which resolves back to `language`), then the profile the
  * member's saves and citations will carry, then the taste montage that seeds the home rails.
  */
-export const ONBOARDING_STEPS = ["language", "profile", "taste"] as const;
+export const ONBOARDING_STEPS = ["language", "devices", "profile", "taste"] as const;
 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 

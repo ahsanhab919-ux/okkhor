@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
 import type { AccountWelcomeLabels, AccountWelcomeView } from "./account-labels";
+import { WelcomePendingRefresher } from "./welcome-pending-refresher";
 
 export type AccountWelcomeScreenProps = {
   view: AccountWelcomeView;
@@ -26,14 +27,17 @@ export function AccountWelcomeScreen({
   planHref = "/account/plan",
 }: AccountWelcomeScreenProps) {
   if (view.state === "pending" || !view.receipt) {
+    const isFailed = view.state === "failed";
     return (
       <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
         <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
+          {!isFailed ? <WelcomePendingRefresher /> : null}
           <StatusPanel
-            tone={view.state === "failed" ? "error" : "neutral"}
-            icon={view.state === "failed" ? "error" : "hourglass_top"}
-            title={view.state === "failed" ? labels.failedTitle : labels.pendingTitle}
-            lead={view.state === "failed" ? labels.failedLead : labels.pendingLead}
+            tone={isFailed ? "error" : "neutral"}
+            icon={isFailed ? "error" : "progress_activity"}
+            spin={!isFailed}
+            title={isFailed ? labels.failedTitle : labels.pendingTitle}
+            lead={isFailed ? labels.failedLead : labels.pendingLead}
             action={{ href: planHref, label: labels.back }}
           />
         </div>
@@ -86,12 +90,14 @@ export function AccountWelcomeScreen({
 function StatusPanel({
   tone,
   icon,
+  spin = false,
   title,
   lead,
   action,
 }: {
   tone: "neutral" | "error";
   icon: string;
+  spin?: boolean;
   title: string;
   lead: string;
   action: { href: string; label: string };
@@ -105,16 +111,22 @@ function StatusPanel({
     >
       <span
         className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${
-          isError ? "bg-tertiary/10 text-tertiary" : "bg-primary/10 text-primary"
+          isError ? "bg-error/10 text-error" : "bg-primary/10 text-primary"
         }`}
       >
-        <span className="material-symbols-outlined text-2xl">{icon}</span>
+        <span className={`material-symbols-outlined text-2xl ${spin ? "animate-spin" : ""}`}>
+          {icon}
+        </span>
       </span>
       <h2 className="mt-4 font-headline text-xl font-bold text-on-surface">{title}</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-on-surface-variant">{lead}</p>
       <Link
         href={action.href}
-        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-outline-variant/30 px-5 py-2.5 text-sm font-bold text-on-surface"
+        className={`mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+          isError
+            ? "bg-primary text-on-primary hover:opacity-95"
+            : "border border-outline-variant/30 text-on-surface"
+        }`}
       >
         {action.label}
       </Link>

@@ -1,4 +1,5 @@
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+import { MultiProfilePanel } from "@/src/modules/identity/ui/multi-profile-panel";
 import { ProfileDetailsForm } from "@/src/modules/identity/ui/profile-details-form";
 import { LocaleSwitch } from "@/src/modules/experience/ui/locale-switch";
 import { t, type Locale } from "@/src/modules/experience/i18n";
@@ -10,7 +11,7 @@ import type { OnboardingLabels } from "./onboarding-labels";
 import { TastePicker, type TastePickerItem } from "./taste-picker";
 
 export type OnboardingScreenProps = {
-  step: "language" | "profile" | "taste";
+  step: "language" | "devices" | "profile" | "taste";
   labels: OnboardingLabels;
   locale: Locale;
   /** "Step N of M", already interpolated server-side. */
@@ -56,6 +57,9 @@ export function OnboardingScreen({
 
       {step === "language" ? (
         <LanguageStep labels={labels} locale={locale} nextStepHref={nextStepHref} />
+      ) : null}
+      {step === "devices" ? (
+        <DevicesStep labels={labels} nextStepHref={nextStepHref} />
       ) : null}
       {step === "profile" ? (
         <ProfileStep labels={labels} profileDefaults={profileDefaults} nextStepHref={nextStepHref} />
@@ -106,6 +110,32 @@ function LanguageStep({
   );
 }
 
+function DevicesStep({
+  labels,
+  nextStepHref,
+}: {
+  labels: OnboardingLabels;
+  nextStepHref: string;
+}) {
+  return (
+    <>
+      <HeroFrame
+        variant="immersive"
+        eyebrow={labels.title}
+        title={labels.devices.title}
+        lead={labels.devices.lead}
+      />
+      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
+        <MultiProfilePanel
+          mode="devices"
+          nextStepHref={nextStepHref}
+          continueLabel={labels.devices.continue}
+        />
+      </div>
+    </>
+  );
+}
+
 function ProfileStep({
   labels,
   profileDefaults,
@@ -153,6 +183,9 @@ function ProfileStep({
                 unchangedHint: labels.profile.unchangedHint,
               }}
             />
+            <div className="mt-8">
+              <MultiProfilePanel mode="profiles" />
+            </div>
             <div className="mt-6 flex items-center gap-3">
               <PrimaryAction href={nextStepHref}>{labels.profile.continue}</PrimaryAction>
               <SecondaryAction href={nextStepHref} variant="immersive">

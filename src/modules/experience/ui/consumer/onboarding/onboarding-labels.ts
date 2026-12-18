@@ -10,6 +10,11 @@ export type OnboardingLabels = {
     lead: string;
     continue: string;
   };
+  devices: {
+    title: string;
+    lead: string;
+    continue: string;
+  };
   profile: {
     title: string;
     lead: string;
