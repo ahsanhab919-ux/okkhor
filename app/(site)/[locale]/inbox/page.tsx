@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
-import { NotificationCenterScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  NotificationCenterScreen,
+} from "@/src/modules/experience/ui/consumer/notification-center-screen";
 import { listNotifications } from "@/src/modules/notifications/application/notification-service";
 import { nextNotificationCursor } from "@/src/modules/notifications/domain/notification-pagination";
 

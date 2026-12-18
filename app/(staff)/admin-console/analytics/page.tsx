@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { buildActivationMetrics, buildQoeMetrics } from "@/src/modules/analytics/application/analytics-dashboard";
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { countItemsByStatus, listItemTagCounts } from "@/src/modules/content/application/content-service";
-import { AdminAnalyticsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminAnalyticsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-ops-screens";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { countApplicationsByStatus } from "@/src/modules/verification/application/verification-service";
 

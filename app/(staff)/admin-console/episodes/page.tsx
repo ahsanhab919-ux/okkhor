@@ -14,7 +14,7 @@ import {
   AdminEpisodesConsoleScreen,
   type AdminEpisodeRow,
   type AdminStaffPreference,
-} from "@/src/modules/experience/ui/admin-console";
+} from "@/src/modules/experience/ui/admin-console/admin-episodes-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 

@@ -6,7 +6,9 @@ import {
   buildAccountOverviewLabels,
   buildAccountOverviewView,
 } from "@/src/modules/experience/localize";
-import { AccountOverviewScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountOverviewScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-overview-screen";
 import {
   getLatestConfirmedPayment,
   getMembershipState,

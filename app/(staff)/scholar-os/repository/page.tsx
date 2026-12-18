@@ -3,8 +3,8 @@ import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { canAuthorEdit } from "@/src/modules/content/domain/content-state";
 import {
   ScholarOsRepositoryScreen,
-  type ScholarOsRepositoryItem,
-} from "@/src/modules/experience/ui/scholar-os";
+} from "@/src/modules/experience/ui/scholar-os/repository-screen";
+import type { ScholarOsRepositoryItem } from "@/src/modules/experience/ui/scholar-os/types";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 
 import { getLocale } from "../../../i18n-cookie";

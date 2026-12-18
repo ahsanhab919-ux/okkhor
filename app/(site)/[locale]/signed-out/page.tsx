@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildSignedOutLabels } from "@/src/modules/experience/localize";
-import { SignedOutScreen } from "@/src/modules/experience/ui/consumer";
+import { SignedOutScreen } from "@/src/modules/experience/ui/consumer/signed-out-screen";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 

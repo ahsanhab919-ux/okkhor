@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminSettingsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminSettingsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-ops-screens";
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,

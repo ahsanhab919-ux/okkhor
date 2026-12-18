@@ -10,13 +10,13 @@ import {
 import { getPublishedEpisode } from "@/src/modules/episodes/application/episode-service";
 import { t } from "@/src/modules/experience/i18n";
 import { buildHomeLabels } from "@/src/modules/experience/localize";
+import type { ArchiveCardItem } from "@/src/modules/experience/ui/consumer/catalog-types";
 import {
   ConsumerHomeScreen,
-  type ArchiveCardItem,
   type HomeResumeItem,
   type HomeSessionItem,
   type HomeThreadItem,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/home-screen";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { listSavedItems } from "@/src/modules/library/application/library-service";
 import { listSessions } from "@/src/modules/sessions/application/session-service";

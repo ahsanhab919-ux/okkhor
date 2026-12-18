@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
-import { AdminCommunityThreadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunityThreadConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-community-screens";
 import { getModerationThread } from "@/src/modules/community/application/community-service";
 import {
   canManageCommunity,

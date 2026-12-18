@@ -1,9 +1,7 @@
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { listContentItems } from "@/src/modules/content/application/content-service";
-import {
-  ScholarOsRevenueScreen,
-  type ScholarOsRevenuePortfolioItem,
-} from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsRevenueScreen } from "@/src/modules/experience/ui/scholar-os/revenue-screen";
+import type { ScholarOsRevenuePortfolioItem } from "@/src/modules/experience/ui/scholar-os/types";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 
 import { getLocale } from "../../../i18n-cookie";

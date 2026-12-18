@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
-import {
-  ADMIN_CONSOLE_NAV,
-  AdminConsoleShell,
-} from "@/src/modules/experience/ui/admin-console";
+import { AdminConsoleShell } from "@/src/modules/experience/ui/admin-console/admin-console-shell";
+import { ADMIN_CONSOLE_NAV } from "@/src/modules/experience/ui/admin-console/console-nav";
 import { visibleConsoleNav } from "@/src/modules/experience/ui/admin-console/console-nav-scopes";
 import { isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";

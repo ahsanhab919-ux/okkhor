@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminCommunityConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunityConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-community-screens";
 import { listModerationQueue } from "@/src/modules/community/application/community-service";
 import { canManageCommunity } from "@/src/modules/community/domain/community-authorization";
 

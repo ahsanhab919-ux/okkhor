@@ -5,15 +5,15 @@ import type { ReactNode } from "react";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { t, type MessageKey } from "@/src/modules/experience/i18n";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
+import { ScholarOsShell } from "@/src/modules/experience/ui/scholar-os/scholar-os-shell";
 import {
   SCHOLAR_OS_SCREENS,
   SCHOLAR_OS_SCREEN_ICONS,
   SCHOLAR_OS_SIDEBAR_ICON,
-  ScholarOsShell,
   type ScholarOsNavItem,
   type ScholarOsShellLabels,
   type ScholarOsTab,
-} from "@/src/modules/experience/ui/scholar-os";
+} from "@/src/modules/experience/ui/scholar-os/types";
 import type { UserRole } from "@/src/modules/identity/domain/auth-types";
 import { countUnreadNotifications } from "@/src/modules/notifications/application/notification-service";
 import { getPreferences } from "@/src/modules/settings/application/settings-service";

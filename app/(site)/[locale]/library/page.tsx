@@ -5,7 +5,7 @@ import {
   type LibraryEntry,
   type LibraryResumeItem,
   type LibraryScreenLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/library/library-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { listSavedItems } from "@/src/modules/library/application/library-service";
 import { listResumableWatchProgress } from "@/src/modules/watch-progress/application/watch-progress-service";

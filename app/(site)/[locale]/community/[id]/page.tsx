@@ -10,7 +10,7 @@ import type { ReportControlsLabels } from "@/src/modules/community/ui/report-con
 import {
   CommunityThreadScreen,
   type CommunityThreadLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/community/community-thread-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 
 import { getCommunityViewer } from "../../../../community-session";

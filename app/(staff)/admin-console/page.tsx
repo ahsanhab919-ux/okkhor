@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { listModerationReports } from "@/src/modules/community/application/community-service";
 import { countItemsByStatus } from "@/src/modules/content/application/content-service";
-import { AdminOverviewConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminOverviewConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-overview-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listBatches } from "@/src/modules/media/application/media-service";

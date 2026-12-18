@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminUploadConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminUploadConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-ops-screens";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listBatches } from "@/src/modules/media/application/media-service";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";

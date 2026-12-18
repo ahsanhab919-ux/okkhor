@@ -7,7 +7,7 @@ import type {
   ScholarOsRevenueLabels,
   ScholarOsScreen,
   ScholarOsWalletLabels,
-} from "@/src/modules/experience/ui/scholar-os";
+} from "@/src/modules/experience/ui/scholar-os/types";
 
 /**
  * The Scholar OS shell's copy keys and routes, shared by the shell layout and the screen pages so

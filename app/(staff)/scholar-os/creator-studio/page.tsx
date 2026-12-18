@@ -1,5 +1,7 @@
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
-import { ScholarOsCreatorStudioScreen } from "@/src/modules/experience/ui/scholar-os";
+import {
+  ScholarOsCreatorStudioScreen,
+} from "@/src/modules/experience/ui/scholar-os/creator-studio-screen";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 
 import { getLocale } from "../../../i18n-cookie";

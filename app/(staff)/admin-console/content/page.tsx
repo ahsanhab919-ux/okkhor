@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
-import { AdminContentConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminContentConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-content-screen";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";

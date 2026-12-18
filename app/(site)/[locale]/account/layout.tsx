@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-import { AccountCancelBanner } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountCancelBanner,
+} from "@/src/modules/experience/ui/consumer/account/account-cancel-banner";
 import { buildAccountCancelBannerLabels } from "@/src/modules/experience/localize";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 

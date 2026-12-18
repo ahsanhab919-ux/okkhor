@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminPermissionsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminPermissionsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-ops-screens";
 import {
   listMembers,
   listStaffDirectory,

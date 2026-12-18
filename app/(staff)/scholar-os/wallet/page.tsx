@@ -1,9 +1,9 @@
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
-import {
-  ScholarOsWalletScreen,
-  type ScholarOsLedgerRow,
-  type ScholarOsPayoutRow,
-} from "@/src/modules/experience/ui/scholar-os";
+import type {
+  ScholarOsLedgerRow,
+  ScholarOsPayoutRow,
+} from "@/src/modules/experience/ui/scholar-os/types";
+import { ScholarOsWalletScreen } from "@/src/modules/experience/ui/scholar-os/wallet-screen";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listPayoutRequests } from "@/src/modules/payouts/application/payout-service";
 import {

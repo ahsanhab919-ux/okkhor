@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountMenuLabels, buildShellLabels } from "@/src/modules/experience/localize";
-import { OkkhorConsumerShell, type ShellPalette } from "@/src/modules/experience/ui/consumer";
+import {
+  OkkhorConsumerShell,
+  type ShellPalette,
+} from "@/src/modules/experience/ui/consumer/consumer-shell";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**

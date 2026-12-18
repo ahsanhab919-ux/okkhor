@@ -6,10 +6,8 @@ import {
 } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
 import { buildLandingLabels } from "@/src/modules/experience/localize";
-import {
-  ArchiveLandingScreen,
-  type ArchiveCardItem,
-} from "@/src/modules/experience/ui/consumer";
+import { ArchiveLandingScreen } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
+import type { ArchiveCardItem } from "@/src/modules/experience/ui/consumer/catalog-types";
 import type { ArchiveItemFacet } from "@/src/modules/experience/ui/consumer/catalog-types";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {

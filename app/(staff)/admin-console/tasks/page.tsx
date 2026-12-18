@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminTasksConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminTasksConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-tasks-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listAdminTasks } from "@/src/modules/tasks/application/task-service";

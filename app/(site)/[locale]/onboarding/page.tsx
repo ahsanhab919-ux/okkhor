@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { t } from "@/src/modules/experience/i18n";
 import { buildOnboardingLabels } from "@/src/modules/experience/localize";
-import { resolveResearchCover } from "@/src/modules/experience/ui/consumer";
+import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
 import { OnboardingScreen } from "@/src/modules/experience/ui/consumer/onboarding";
 import {
   ONBOARDING_PATH,

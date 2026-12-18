@@ -13,7 +13,7 @@ import {
   type CommunityHubCategory,
   type CommunityHubLabels,
   type CommunityHubReply,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/community/community-hub-screen";
 import { t, type Locale, type MessageKey } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 

@@ -6,7 +6,9 @@ import {
   buildAccountWelcomeLabels,
   buildAccountWelcomeView,
 } from "@/src/modules/experience/localize";
-import { AccountWelcomeScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountWelcomeScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-welcome-screen";
 import { ONBOARDING_PATH } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-steps";
 import {
   getLatestConfirmedPayment,

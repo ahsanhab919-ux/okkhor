@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountDeviceLabels, buildAccountHistoryLabels } from "@/src/modules/experience/localize";
-import { AccountDevicesScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountDevicesScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-devices-screen";
 import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { listSessionHistory } from "@/src/modules/identity/application/auth-service";
 import { listDevices } from "@/src/modules/identity/application/device-service";

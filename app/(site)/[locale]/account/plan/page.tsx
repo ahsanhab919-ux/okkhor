@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountPlanLabels, buildTierCards } from "@/src/modules/experience/localize";
-import { AccountPlanScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountPlanScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-plan-screen";
 import { listDevices } from "@/src/modules/identity/application/device-service";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";

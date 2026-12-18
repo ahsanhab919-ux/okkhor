@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminCommunityReportsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunityReportsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-community-screens";
 import { listModerationReports } from "@/src/modules/community/application/community-service";
 import { canModerateCommunity } from "@/src/modules/community/domain/community-authorization";
 

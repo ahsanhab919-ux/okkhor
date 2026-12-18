@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { listAnnouncements } from "@/src/modules/communications/application/announcement-service";
-import { AdminCommunicationsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunicationsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-communications-screen";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getSettingsViewer } from "../../../settings-session";

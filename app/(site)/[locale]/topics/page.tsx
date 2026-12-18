@@ -4,7 +4,7 @@ import React from "react";
 
 import { listDistinctPublishedTags } from "@/src/modules/content/application/content-service";
 import { t } from "@/src/modules/experience/i18n";
-import { HeroFrame } from "@/src/modules/experience/ui/consumer";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives/hero";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../../i18n";

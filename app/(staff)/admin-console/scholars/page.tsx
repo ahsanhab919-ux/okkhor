@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminScholarsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminScholarsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-scholars-screen";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listApplicationsForReview } from "@/src/modules/verification/application/verification-service";
 

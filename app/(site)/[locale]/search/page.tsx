@@ -2,15 +2,17 @@ import React from "react";
 
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { listDistinctPublishedTags, listPublishedItems } from "@/src/modules/content/application/content-service";
+import { resolveResearchCover } from "@/src/modules/experience/ui/consumer/cover-art";
+import type {
+  ConsumerSearchFormLabels,
+  ConsumerSearchFormValues,
+} from "@/src/modules/experience/ui/consumer/search/search-form";
 import {
-  resolveResearchCover,
   SearchScreen,
-  type ConsumerSearchFormLabels,
-  type ConsumerSearchFormValues,
   type SearchScreenHit,
   type SearchScreenLabels,
   type SearchScreenSpotlightCard,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/search/search-screen";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
 import { search } from "@/src/modules/search/application/search-service";
 import { SearchError } from "@/src/modules/search/domain/search-errors";

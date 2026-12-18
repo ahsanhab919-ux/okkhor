@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
-import { AdminPaymentsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminPaymentsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-payments-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
