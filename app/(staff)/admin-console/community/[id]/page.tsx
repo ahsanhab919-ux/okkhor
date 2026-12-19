@@ -12,7 +12,7 @@ import {
 } from "@/src/modules/community/domain/community-authorization";
 import { CommunityError } from "@/src/modules/community/domain/community-errors";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ type AdminConsoleCommunityThreadPageProps = {
   params: Promise<{ id: string }>;
 };
 
-const loadViewer = cache(getSettingsViewer);
+const loadViewer = cache(getStaffViewer);
 const loadModerationThread = cache(getModerationThread);
 
 function excerpt(body: string) {
@@ -60,7 +60,7 @@ export default async function AdminConsoleCommunityThreadPage({
   const viewer = await loadViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!canManageCommunity(viewer.claims)) {

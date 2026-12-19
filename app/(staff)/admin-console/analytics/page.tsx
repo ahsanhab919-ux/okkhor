@@ -8,7 +8,7 @@ import {
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { countApplicationsByStatus } from "@/src/modules/verification/application/verification-service";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +16,10 @@ const ROLLING_WINDOW_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
 
 export default async function AdminConsoleAnalyticsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "analytics-viewer")) {

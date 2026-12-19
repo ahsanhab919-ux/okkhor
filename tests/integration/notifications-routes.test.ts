@@ -773,7 +773,7 @@ describe("notification routes", () => {
     const adminApplicant = await adminPersona("01710000001");
     const applicationId = await submitApplicationFor(adminApplicant.token);
 
-    const response = await decideFor(adminApplicant.token, applicationId, { status: "approved" });
+    const response = await decideFor(adminApplicant.token, applicationId, { status: "rejected" });
 
     expect(response.status).toBe(200);
     expect((await listInbox(adminApplicant.token)).notifications).toEqual([]);

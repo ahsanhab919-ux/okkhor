@@ -8,7 +8,7 @@ import {
   OWNER_ACCESS_TOKEN_COOKIE,
 } from "@/src/modules/identity/domain/auth-config";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
-import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import {
   getWatchSpotlightDiscipline,
   setWatchSpotlightDiscipline,
@@ -16,16 +16,39 @@ import {
 
 export const runtime = "nodejs";
 
-async function requireSettingsAdmin(request: NextRequest) {
-  const token =
-    request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ||
-    request.cookies.get(OWNER_ACCESS_TOKEN_COOKIE)?.value;
+async function resolveStaffSession(request: NextRequest) {
+  const ownerToken = request.cookies.get(OWNER_ACCESS_TOKEN_COOKIE)?.value;
+  const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
-  if (!token) {
+  if (!ownerToken && !accessToken) {
     throw new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401);
   }
 
-  const session = await getSessionFromAccessToken(token);
+  let firstError: unknown;
+  let fallbackSession: Awaited<ReturnType<typeof getSessionFromAccessToken>> | undefined;
+
+  for (const token of [ownerToken, accessToken]) {
+    if (!token) continue;
+    try {
+      const session = await getSessionFromAccessToken(token);
+      if (isStaff(session.claims)) {
+        return session;
+      }
+      fallbackSession ??= session;
+    } catch (error) {
+      firstError ??= error;
+    }
+  }
+
+  if (fallbackSession) {
+    return fallbackSession;
+  }
+
+  throw firstError ?? new AuthError("Authentication is required.", "AUTH_UNAUTHORIZED", 401);
+}
+
+async function requireSettingsAdmin(request: NextRequest) {
+  const session = await resolveStaffSession(request);
   if (!hasScope(session.claims, "settings-admin")) {
     throw new AuthError(
       "You do not have permission to manage Watch spotlight settings.",

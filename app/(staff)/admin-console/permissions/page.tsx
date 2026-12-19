@@ -8,12 +8,12 @@ import {
 } from "@/src/modules/identity/application/auth-service";
 import { isOwner } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsolePermissionsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer || !isOwner(viewer.claims)) {
     redirect("/auth");
@@ -27,8 +27,8 @@ export default async function AdminConsolePermissionsPage() {
       counts={{
         learners: members.filter((m) => m.roles.includes("learner")).length,
         scholars: members.filter((m) => m.roles.includes("scholar")).length,
-        // The third card is the internal roster. The owner is not an administrator (§3.1), so only
-        // `staffTier === "admin"` rows are counted — the same owner/admin distinction the console
+        // The third card is the internal roster. The owner is not an administrator (Â§3.1), so only
+        // `staffTier === "admin"` rows are counted â€” the same owner/admin distinction the console
         // nav and the owner console already draw.
         admins: staff.filter((entry) => entry.staffTier === "admin").length,
       }}

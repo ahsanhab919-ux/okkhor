@@ -18,7 +18,7 @@ import {
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +51,7 @@ function toRow(episode: Episode): AdminEpisodeRow {
 }
 
 export default async function AdminConsoleEpisodesPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer || !hasScope(viewer.claims, "content-review")) {
     redirect("/auth");

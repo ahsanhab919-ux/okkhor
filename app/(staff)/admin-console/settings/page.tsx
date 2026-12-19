@@ -16,15 +16,15 @@ import { getReadinessView } from "@/src/modules/operational-calendar/application
 import { getRuntimeStatus } from "@/src/modules/platform/domain/runtime-status";
 import { getWatchSpotlightDiscipline } from "@/src/modules/watch-progress/infrastructure/watch-editorial-store";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsoleSettingsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "settings-admin")) {

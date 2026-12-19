@@ -8,7 +8,7 @@ import { ContentReviewDecisionForm, ContentTakedownForm } from "@/src/modules/co
 import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ type AdminConsoleContentDetailPageProps = {
  * React's `cache` dedupes both lookups so the page still performs one session read and one item
  * read.
  */
-const loadViewer = cache(getSettingsViewer);
+const loadViewer = cache(getStaffViewer);
 const loadItemForReview = cache(getItemForReview);
 
 export async function generateMetadata({
@@ -61,7 +61,7 @@ export default async function AdminConsoleContentDetailPage({
   const viewer = await loadViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "content-review")) {

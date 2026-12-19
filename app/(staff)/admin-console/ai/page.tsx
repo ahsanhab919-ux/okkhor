@@ -14,7 +14,7 @@ import {
   type SummaryProviderName,
 } from "@/src/modules/summarization/domain/summarization-config";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +45,10 @@ function formatTimeout(ms: number): string {
  * resolve and the coverage the archive has actually achieved, and offers no control (`ADR-001`).
  */
 export default async function AdminConsoleAiPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "content-review")) {
@@ -95,7 +95,7 @@ export default async function AdminConsoleAiPage() {
         className="mb-6"
         eyebrow="Administration"
         title="AI Summarization"
-        lead="The summarization provider this process resolves — and how much of the archive carries a Bangla summary. Every value is read from the running configuration and the records."
+        lead="The summarization provider this process resolves â€” and how much of the archive carries a Bangla summary. Every value is read from the running configuration and the records."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -150,8 +150,8 @@ export default async function AdminConsoleAiPage() {
       </div>
 
       <p className="text-xs text-on-surface-variant mt-4">
-        This surface is read-only. The platform does not author, draft, or regenerate research — it
-        summarizes on submit — so this view reports the resolved provider and the coverage, and offers
+        This surface is read-only. The platform does not author, draft, or regenerate research â€” it
+        summarizes on submit â€” so this view reports the resolved provider and the coverage, and offers
         no pipeline to run.
       </p>
     </>

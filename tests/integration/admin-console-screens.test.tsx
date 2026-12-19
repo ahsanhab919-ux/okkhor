@@ -120,7 +120,7 @@ describe("Unified Admin Console (/admin-console/*)", () => {
 
   it("redirects anonymous visitors, and sends a member to /home (Task 12's staff gate)", async () => {
     await expect(AdminConsoleLayout({ children: <p>Admin Body</p> })).rejects.toThrow(
-      "NEXT_REDIRECT:/auth?next=%2Fadmin-console",
+      "NEXT_REDIRECT:/auth/admin?next=%2Fadmin-console",
     );
 
     const scholar = await provisionUser({

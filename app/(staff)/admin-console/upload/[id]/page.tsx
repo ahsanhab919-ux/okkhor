@@ -9,7 +9,7 @@ import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
 import { mediaBatchStatusLabel } from "@/src/modules/media/ui/media-status-labels";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ type AdminConsoleUploadDetailPageProps = {
  * React's `cache` dedupes both lookups so the page still performs one session read and one batch
  * read.
  */
-const loadViewer = cache(getSettingsViewer);
+const loadViewer = cache(getStaffViewer);
 const loadBatchDetail = cache(getBatchDetail);
 
 export async function generateMetadata({

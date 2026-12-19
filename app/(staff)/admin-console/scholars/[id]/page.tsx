@@ -8,7 +8,7 @@ import { getApplicationForReview } from "@/src/modules/verification/application/
 import { VerificationError } from "@/src/modules/verification/domain/verification-errors";
 import { VerificationDecisionForm } from "@/src/modules/verification/ui/verification-review";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ type AdminConsoleScholarDetailPageProps = {
   params: Promise<{ id: string }>;
 };
 
-const loadViewer = cache(getSettingsViewer);
+const loadViewer = cache(getStaffViewer);
 const loadApplication = cache(getApplicationForReview);
 
 export async function generateMetadata({
@@ -53,7 +53,7 @@ export default async function AdminConsoleScholarDetailPage({
   const viewer = await loadViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "scholar-review")) {
