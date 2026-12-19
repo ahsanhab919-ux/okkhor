@@ -696,22 +696,19 @@ export function ArchiveLandingScreen({
 
               <p className="text-xs text-on-surface-variant">{previewItem.authorName}</p>
 
-              <div className="flex flex-wrap items-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <Link
-                  href={`/archive/${previewItem.id}`}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-on-primary hover:opacity-95"
+                  href={`/auth?mode=signup&next=${encodeURIComponent(`/archive/${previewItem.id}`)}`}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] px-5 py-2.5 text-xs font-bold text-white transition-colors"
                 >
-                  <span className="material-symbols-outlined material-symbols-filled text-base">
-                    play_arrow
-                  </span>
-                  {labels.previewWatch}
+                  <span>{labels.heroGetStarted}</span>
+                  <span className="material-symbols-outlined text-base">chevron_right</span>
                 </Link>
                 <Link
-                  href={`/archive/${previewItem.id}`}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-outline-variant/30 bg-surface-container-high px-4 py-2.5 text-xs font-bold hover:bg-surface-container-highest"
+                  href={`/auth?next=${encodeURIComponent(`/archive/${previewItem.id}`)}`}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20 transition-colors"
                 >
-                  <span className="material-symbols-outlined text-base">menu_book</span>
-                  {labels.previewReadPaper}
+                  <span>Sign in</span>
                 </Link>
               </div>
             </div>
