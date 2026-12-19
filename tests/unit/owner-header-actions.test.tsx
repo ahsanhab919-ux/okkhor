@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OwnerHeaderActions } from "@/src/modules/experience/ui/owner/owner-header-actions";
 import OwnerConsoleLayout from "@/app/(staff)/owner/layout";
+import { ownerReplaceScopes, SessionClientError } from "@/src/modules/identity/client/session-client";
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -91,7 +92,9 @@ describe("OwnerHeaderActions & OwnerConsoleLayout (Finding #2)", () => {
     });
 
     const element = await OwnerConsoleLayout({ children: <div>Console Body</div> });
-    render(element);
+    const { container } = render(element);
+
+    expect(container.firstElementChild).toHaveClass("okhor-shell", "dark");
 
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("link", { name: "Admin Console" })).toHaveAttribute(
@@ -101,5 +104,58 @@ describe("OwnerHeaderActions & OwnerConsoleLayout (Finding #2)", () => {
     expect(within(header).getByText("Chief Owner")).toBeInTheDocument();
     expect(within(header).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(screen.getByText("Console Body")).toBeInTheDocument();
+  });
+
+  it("shows an inline error and stays on the page when POST /api/auth/owner/logout fails (P2 #9)", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "Logout unavailable." } }), { status: 500 }),
+    );
+
+    render(<OwnerHeaderActions displayName="Platform Owner" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Logout unavailable.");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("silently refreshes owner session on 401 and retries the mutation once (P1 #6)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "Owner access token is required." } }), {
+          status: 401,
+        }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ scopes: ["finance"] }), { status: 200 }));
+
+    const result = await ownerReplaceScopes({
+      userId: "u-admin-1",
+      scopes: ["finance"],
+      freshTotp: "123456",
+    });
+
+    expect(result).toEqual(["finance"]);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/auth/owner/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("throws SessionClientError(401) when silent owner refresh also fails (P1 #6)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "Session expired." } }), { status: 401 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Invalid refresh." } }), { status: 401 }));
+
+    await expect(
+      ownerReplaceScopes({ userId: "u-admin-1", scopes: ["finance"], freshTotp: "123456" }),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof SessionClientError && err.status === 401,
+    );
   });
 });

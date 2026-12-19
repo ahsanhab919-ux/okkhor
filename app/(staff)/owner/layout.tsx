@@ -37,7 +37,7 @@ export default async function OwnerConsoleLayout({ children }: { children: React
   const locale = await getLocale();
 
   return (
-    <div className="okhor-shell min-h-screen bg-surface text-on-surface flex flex-col">
+    <div className="okhor-shell dark min-h-screen bg-surface text-on-surface flex flex-col">
       <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-outline-variant/20 bg-surface/80 backdrop-blur-md">
         <span className="text-xl font-extrabold font-headline tracking-tight text-on-surface">
           {t(locale, "identity.ownerConsole.title")}

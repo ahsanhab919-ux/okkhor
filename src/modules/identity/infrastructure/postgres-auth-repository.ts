@@ -658,6 +658,7 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
               SET password_hash = $2,
                   password_updated_at = $3,
                   email_verified_at = COALESCE(email_verified_at, $3),
+                  must_change_password = FALSE,
                   updated_at = $3
             WHERE id = $1`,
           [commit.userId, commit.passwordHash, commit.passwordUpdatedAt],

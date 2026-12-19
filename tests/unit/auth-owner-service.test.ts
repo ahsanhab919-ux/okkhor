@@ -3,18 +3,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   beginOwnerSignIn,
+  changePassword,
   confirmOwnerEnrollment,
   confirmOwnerTotp,
   deactivateStaffAccount,
+  getSessionFromAccessToken,
   grantStaffScope,
+  grantUserRole,
   inviteStaffAccount,
   listStaffDirectory,
   loginUser,
   provisionUser,
+  refreshUserSession,
   replaceStaffScopes,
   revokeStaffScope,
+  revokeUserRole,
 } from "@/src/modules/identity/application/auth-service";
 import { encryptTotpSecret } from "@/src/modules/identity/domain/admin-totp";
+import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
 import { generateTotpCode, generateTotpSecret } from "@/src/modules/identity/domain/totp";
 import {
@@ -489,5 +495,130 @@ describe("the owner's staff management", () => {
         deactivateStaffAccount(nonOwner, { userId: "target", freshTotp: "123456" }),
       ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
     }
+  });
+
+  it("does not burn the owner's 30s TOTP step when target validation fails (P2)", async () => {
+    const { actor, secret } = await seedOwner();
+    const validAdmin = await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const code = generateTotpCode(secret);
+
+    // 404 target error must not consume `code`
+    await expect(
+      replaceStaffScopes(actor, { userId: "missing-user", scopes: ["finance"], freshTotp: code }),
+    ).rejects.toMatchObject({ code: "AUTH_USER_NOT_FOUND", status: 404 });
+
+    // The exact same TOTP code still succeeds immediately on a valid target
+    const saved = await replaceStaffScopes(actor, {
+      userId: validAdmin.user.id,
+      scopes: ["finance"],
+      freshTotp: code,
+    });
+    expect(saved).toEqual(["finance"]);
+  });
+
+  it("rejects zero-scope admin and staff targets in grantUserRole/revokeUserRole (P1 #4)", async () => {
+    const member = await provisionUser({
+      email: "m-role@example.com",
+      displayName: "Member",
+      password: "correct-horse-1",
+      locale: "en",
+      roles: ["learner"],
+      accountKind: "member",
+    });
+    const staffTarget = await provisionUser({
+      ...ADMIN,
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    const zeroScopeAdmin = {
+      id: "admin-zero",
+      roles: [] as [],
+      claims: {
+        sub: "admin-zero",
+        sessionId: "s-0",
+        emailVerified: true,
+        aud: "staff" as const,
+        staffTier: "admin" as const,
+        scopes: [],
+        type: "access" as const,
+      },
+    };
+
+    const scopedAdmin = {
+      id: "admin-scoped",
+      roles: [] as [],
+      claims: {
+        sub: "admin-scoped",
+        sessionId: "s-1",
+        emailVerified: true,
+        aud: "staff" as const,
+        staffTier: "admin" as const,
+        scopes: ["membership-admin"],
+        type: "access" as const,
+      },
+    };
+
+    await expect(grantUserRole(zeroScopeAdmin, member.user.id, "scholar")).rejects.toMatchObject({
+      code: "AUTH_FORBIDDEN",
+      status: 403,
+    });
+    await expect(revokeUserRole(zeroScopeAdmin, member.user.id, "scholar")).rejects.toMatchObject({
+      code: "AUTH_FORBIDDEN",
+      status: 403,
+    });
+
+    // Scoped admin succeeds on a member target
+    const promoted = await grantUserRole(scopedAdmin, member.user.id, "scholar");
+    expect(promoted.roles).toContain("scholar");
+
+    // Even a scoped admin cannot attach member roles to a staff account
+    await expect(grantUserRole(scopedAdmin, staffTarget.user.id, "scholar")).rejects.toMatchObject({
+      code: "AUTH_FORBIDDEN",
+      status: 403,
+    });
+  });
+
+  it("rejects deactivated accounts in getSessionFromAccessToken and refreshUserSession (P2 #7)", async () => {
+    const admin = await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const stored = await getMemoryAuthRepository().getUserById(admin.user.id);
+    await getMemoryAuthRepository().updateUser({
+      ...stored!,
+      deactivatedAt: new Date().toISOString(),
+    });
+
+    await expect(getSessionFromAccessToken(admin.tokens.accessToken)).rejects.toMatchObject({
+      code: "AUTH_ACCOUNT_DISABLED",
+      status: 403,
+    });
+    await expect(
+      refreshUserSession(admin.tokens.refreshToken, {
+        deviceHash: admin.deviceToken ? hashDeviceId(admin.deviceToken) : undefined,
+      }),
+    ).rejects.toMatchObject({
+      code: "AUTH_ACCOUNT_DISABLED",
+      status: 403,
+    });
+  });
+
+  it("clears mustChangePassword when an invited admin changes their temporary password (P1 #2)", async () => {
+    const { actor, secret } = await seedOwner();
+    const invited = await inviteStaffAccount(actor, {
+      email: "temp-pass@example.com",
+      displayName: "Temp Pass Admin",
+      temporaryPassword: "TempPassword1!",
+      freshTotp: generateTotpCode(secret),
+    });
+    expect(invited.mustChangePassword).toBe(true);
+
+    await changePassword(
+      { id: invited.id },
+      "non-existent-session",
+      { currentPassword: "TempPassword1!", newPassword: "NewStrongPassword2!" },
+    );
+
+    const updated = await getMemoryAuthRepository().getUserById(invited.id);
+    expect(updated?.mustChangePassword).toBe(false);
   });
 });

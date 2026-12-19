@@ -196,27 +196,48 @@ export const authGateFilter: EdgeFilter = {
     const path = stripLocale(ctx.pathname);
     const required = requiredAudience(path);
 
-    // The owner session writes a distinct cookie class from members and admins (spec §4.3, §4.5), so an
-    // owner-only path reads the owner cookie first and every other protected path the member/admin one.
-    // Each falls back to the other class, and the verified token still carries its own `aud`, so
-    // `admits` stays the final authority: a member token on an owner path, or an owner token on a member
-    // path, is bounced to that session's own home rather than looping back through `/auth`.
+    // The owner session writes a distinct cookie class from members and admins (spec §4.3, §4.5).
+    // On any staff path (`/owner`, `/admin-console`, `/admin`) prefer the owner cookie first and
+    // fall back to the member/admin cookie if the first fails verification or admission, so an
+    // owner who also holds a member session in the same browser is admitted to `/admin-console`
+    // without being bounced to `/home`. Member paths prefer the member cookie first and fall back
+    // to the owner cookie. `admits` stays the final authority on every verified token.
     const cookieHeader = ctx.headers.get("cookie");
     const ownerToken = readCookie(cookieHeader, OWNER_ACCESS_TOKEN_COOKIE);
     const memberToken = readCookie(cookieHeader, ACCESS_TOKEN_COOKIE);
-    const accessToken = required.ownerOnly === true ? (ownerToken ?? memberToken) : (memberToken ?? ownerToken);
+    const candidates = (
+      required.aud === "staff" ? [ownerToken, memberToken] : [memberToken, ownerToken]
+    ).filter((token, index, list): token is string => Boolean(token) && list.indexOf(token) === index);
 
-    if (!accessToken) {
+    if (candidates.length === 0) {
       return redirectToAuth(ctx, required);
     }
 
-    try {
-      const claims = await verifyAccessTokenEdge(accessToken);
-      const isVerifyArea = ctx.pathname === "/auth/verify" || ctx.pathname.startsWith("/auth/verify/");
+    const isVerifyArea = ctx.pathname === "/auth/verify" || ctx.pathname.startsWith("/auth/verify/");
+    let fallbackClaims: AccessClaims | undefined;
 
-      // The gate: an unproven email is confined to the verify screen. The verify screen itself is
-      // exempt, so the redirect cannot loop (2b §6.5).
-      if (!claims.emailVerified && !isVerifyArea) {
+    for (const token of candidates) {
+      try {
+        const claims = await verifyAccessTokenEdge(token);
+
+        if (admits(claims, required)) {
+          // The gate: an unproven email is confined to the verify screen. The verify screen itself
+          // is exempt, so the redirect cannot loop (2b §6.5).
+          if (!claims.emailVerified && !isVerifyArea) {
+            return redirectToVerify(ctx);
+          }
+
+          return undefined;
+        }
+
+        fallbackClaims ??= claims;
+      } catch {
+        // Try the next cookie class before concluding the visitor is signed out.
+      }
+    }
+
+    if (fallbackClaims) {
+      if (!fallbackClaims.emailVerified && !isVerifyArea) {
         return redirectToVerify(ctx);
       }
 
@@ -224,13 +245,9 @@ export const authGateFilter: EdgeFilter = {
       // stamped at mint and cannot change during a token's life. A *scope* can be revoked inside the
       // access-token TTL, so the edge deliberately does not consult it — the server-side scope checks
       // stay authoritative (ADR-011).
-      if (!admits(claims, required)) {
-        return redirectHome(ctx, homeFor(claims, ctx.pathname));
-      }
-
-      return undefined;
-    } catch {
-      return redirectToAuth(ctx, required);
+      return redirectHome(ctx, homeFor(fallbackClaims, ctx.pathname));
     }
+
+    return redirectToAuth(ctx, required);
   },
 };

@@ -4950,7 +4950,7 @@ paths:
                 scopes:
                   type: array
                   items:
-                    type: string
+                    $ref: '#/components/schemas/StaffScope'
                 freshTotp:
                   type: string
       responses:
@@ -9720,7 +9720,16 @@ components:
         - staff
       properties:
         staff:
-          $ref: '#/components/schemas/StaffDirectoryEntry'
+          allOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: object
+              required:
+                - scopes
+              properties:
+                scopes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/StaffScope'
     StaffInviteInput:
       type: object
       required:
@@ -9740,6 +9749,11 @@ components:
         freshTotp:
           type: string
           description: A fresh second-factor code proving the owner's presence.
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+          description: Optional initial scopes assigned atomically under the invite second factor.
     StaffFreshTotpInput:
       type: object
       required:

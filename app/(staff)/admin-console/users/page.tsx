@@ -5,15 +5,15 @@ import {
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { isOwner } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsoleUsersPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console%2Fusers");
   }
 
   if (!isOwner(viewer.claims)) {

@@ -1,6 +1,17 @@
 "use client";
 
 import type { StaffDirectoryEntry, UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
+
+export class SessionClientError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "SessionClientError";
+    this.status = status;
+  }
+}
 
 export type SessionPayload = {
   user: UserProfile;
@@ -338,8 +349,34 @@ export async function confirmOwnerEnrollment(
   return { user: payload.user, recoveryCodes: payload.recoveryCodes };
 }
 
+let inFlightOwnerRefresh: Promise<boolean> | null = null;
+
+export async function refreshOwnerSession(): Promise<boolean> {
+  if (!inFlightOwnerRefresh) {
+    inFlightOwnerRefresh = fetch("/api/auth/owner/refresh", {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => {
+        inFlightOwnerRefresh = null;
+      });
+  }
+
+  return inFlightOwnerRefresh;
+}
+
 export async function ownerLogout(): Promise<void> {
-  await fetch("/api/auth/owner/logout", { method: "POST", credentials: "include" });
+  const response = await fetch("/api/auth/owner/logout", {
+    method: "POST",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new SessionClientError(payload?.error?.message || "Sign out failed.", response.status);
+  }
 }
 
 /**
@@ -348,27 +385,41 @@ export async function ownerLogout(): Promise<void> {
  * stolen console session alone cannot change anyone's powers.
  */
 async function sendOwnerJson<T>(method: "POST" | "PUT" | "DELETE", url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const execute = () =>
+    fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  let response = await execute();
+
+  if (response.status === 401 && (await refreshOwnerSession())) {
+    response = await execute();
+  }
 
   if (!response.ok) {
     const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
-    throw new Error(payload?.error?.message || "The request failed.");
+    throw new SessionClientError(payload?.error?.message || "The request failed.", response.status);
   }
 
   return parseJson<T>(response);
 }
 
 export async function ownerListStaff(): Promise<StaffDirectoryEntry[]> {
-  const response = await fetch("/api/owner/staff", { method: "GET", credentials: "include", cache: "no-store" });
+  const execute = () =>
+    fetch("/api/owner/staff", { method: "GET", credentials: "include", cache: "no-store" });
+
+  let response = await execute();
+
+  if (response.status === 401 && (await refreshOwnerSession())) {
+    response = await execute();
+  }
 
   if (!response.ok) {
     const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
-    throw new Error(payload?.error?.message || "The request failed.");
+    throw new SessionClientError(payload?.error?.message || "The request failed.", response.status);
   }
 
   return (await parseJson<{ staff: StaffDirectoryEntry[] }>(response)).staff;
@@ -380,8 +431,12 @@ export async function ownerInviteStaff(input: {
   temporaryPassword: string;
   freshTotp: string;
   scopes?: string[];
-}): Promise<UserProfile> {
-  const payload = await sendOwnerJson<{ staff: UserProfile }>("POST", "/api/owner/staff", input);
+}): Promise<UserProfile & { scopes?: StaffScope[] }> {
+  const payload = await sendOwnerJson<{ staff: UserProfile & { scopes?: StaffScope[] } }>(
+    "POST",
+    "/api/owner/staff",
+    input,
+  );
 
   return payload.staff;
 }

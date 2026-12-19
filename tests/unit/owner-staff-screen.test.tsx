@@ -6,23 +6,29 @@ import {
   OwnerStaffScreen,
   type OwnerStaffScreenLabels,
 } from "@/src/modules/experience/ui/owner/owner-staff-screen";
+import { SessionClientError } from "@/src/modules/identity/client/session-client";
 import type { StaffDirectoryEntry } from "@/src/modules/identity/domain/auth-types";
 
+const replace = vi.fn();
 const refresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh }),
+  useRouter: () => ({ replace, refresh }),
 }));
 
 const ownerInviteStaff = vi.fn();
 const ownerReplaceScopes = vi.fn();
 const ownerDeactivateStaff = vi.fn();
 
-vi.mock("@/src/modules/identity/client/session-client", () => ({
-  ownerInviteStaff: (...args: unknown[]) => ownerInviteStaff(...args),
-  ownerReplaceScopes: (...args: unknown[]) => ownerReplaceScopes(...args),
-  ownerDeactivateStaff: (...args: unknown[]) => ownerDeactivateStaff(...args),
-}));
+vi.mock("@/src/modules/identity/client/session-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/src/modules/identity/client/session-client")>();
+  return {
+    ...actual,
+    ownerInviteStaff: (...args: unknown[]) => ownerInviteStaff(...args),
+    ownerReplaceScopes: (...args: unknown[]) => ownerReplaceScopes(...args),
+    ownerDeactivateStaff: (...args: unknown[]) => ownerDeactivateStaff(...args),
+  };
+});
 
 const SCOPES = ["content-review", "moderation", "finance", "audit-viewer"];
 
@@ -96,6 +102,7 @@ describe("OwnerStaffScreen (Findings #3 UI & #6)", () => {
         displayName: "Tariq Hasan",
         staffTier: "admin",
         mustChangePassword: true,
+        scopes: ["moderation", "finance"],
       });
 
       const { container } = render(
@@ -232,8 +239,14 @@ describe("OwnerStaffScreen (Findings #3 UI & #6)", () => {
   });
 
   describe("Finding #6 — Deactivate inline confirmation guard & Temp password Show/Hide + Generate", () => {
-    it("requires inline confirmation before calling ownerDeactivateStaff and supports Cancel", async () => {
-      ownerDeactivateStaff.mockResolvedValue(undefined);
+    it("requires inline confirmation, renders Deactivating… while in flight, and supports Cancel", async () => {
+      let resolveDeactivate!: () => void;
+      ownerDeactivateStaff.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveDeactivate = resolve;
+          }),
+      );
 
       render(<OwnerStaffScreen labels={labels} scopes={SCOPES} staff={baseStaff} />);
 
@@ -260,6 +273,9 @@ describe("OwnerStaffScreen (Findings #3 UI & #6)", () => {
       fireEvent.click(within(adminRow).getByRole("button", { name: "Deactivate" }));
       fireEvent.click(within(adminRow).getByRole("button", { name: "Confirm deactivate" }));
 
+      expect(within(adminRow).getByRole("button", { name: "Deactivating…" })).toBeDisabled();
+      resolveDeactivate();
+
       await waitFor(() => {
         expect(ownerDeactivateStaff).toHaveBeenCalledTimes(1);
       });
@@ -271,7 +287,7 @@ describe("OwnerStaffScreen (Findings #3 UI & #6)", () => {
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
-    it("toggles temporary password visibility and generates a strong 16-char password", () => {
+    it("toggles temporary password visibility with aria-label and always generates policy-compliant 16-char passwords", () => {
       const { container } = render(
         <OwnerStaffScreen labels={labels} scopes={SCOPES} staff={baseStaff} />,
       );
@@ -280,22 +296,59 @@ describe("OwnerStaffScreen (Findings #3 UI & #6)", () => {
       expect(passwordInput).toBeInTheDocument();
       expect(passwordInput.type).toBe("password");
 
-      const showButton = screen.getByRole("button", { name: "Show" });
+      const showButton = screen.getByRole("button", { name: "Show password" });
+      expect(showButton).toHaveTextContent("Show");
       fireEvent.click(showButton);
       expect(passwordInput.type).toBe("text");
-      expect(screen.getByRole("button", { name: "Hide" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Hide password" })).toHaveTextContent("Hide");
 
-      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
       expect(passwordInput.type).toBe("password");
-      expect(screen.getByRole("button", { name: "Show" })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Generate" }));
-      expect(passwordInput.value).toHaveLength(16);
-      expect(passwordInput.value).toMatch(
-        /^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*]{16}$/,
-      );
+      const generateBtn = screen.getByRole("button", { name: "Generate" });
+      for (let i = 0; i < 20; i += 1) {
+        fireEvent.click(generateBtn);
+        expect(passwordInput.value).toHaveLength(16);
+        expect(passwordInput.value).toMatch(/[A-Z]/);
+        expect(passwordInput.value).toMatch(/[a-z]/);
+        expect(passwordInput.value).toMatch(/[0-9]/);
+        expect(passwordInput.value).toMatch(/[!@#$%&*]/);
+      }
       expect(passwordInput.type).toBe("text");
-      expect(screen.getByRole("button", { name: "Hide" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Hide password" })).toBeInTheDocument();
+    });
+  });
+
+  describe("Error handling & 401 session expiry redirect (P1 #6 & Peer Review)", () => {
+    it("preserves directory and staged edits and shows alert when ownerReplaceScopes fails", async () => {
+      ownerReplaceScopes.mockRejectedValue(new SessionClientError("Code expired.", 400));
+
+      render(<OwnerStaffScreen labels={labels} scopes={SCOPES} staff={baseStaff} />);
+
+      const row = getRowByName("Amina Rahman");
+      fireEvent.click(within(row).getByRole("button", { name: "moderation" }));
+      fireEvent.change(screen.getByLabelText("Authenticator code"), { target: { value: "111222" } });
+      fireEvent.click(within(row).getByRole("button", { name: "Save scopes" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Code expired.");
+      expect(within(row).getByRole("button", { name: "Save scopes" })).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Reset" })).toBeInTheDocument();
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("redirects to /auth/owner?next=%2Fowner on unrecoverable 401 SessionClientError", async () => {
+      ownerReplaceScopes.mockRejectedValue(new SessionClientError("Owner access token is required.", 401));
+
+      render(<OwnerStaffScreen labels={labels} scopes={SCOPES} staff={baseStaff} />);
+
+      const row = getRowByName("Amina Rahman");
+      fireEvent.click(within(row).getByRole("button", { name: "moderation" }));
+      fireEvent.change(screen.getByLabelText("Authenticator code"), { target: { value: "111222" } });
+      fireEvent.click(within(row).getByRole("button", { name: "Save scopes" }));
+
+      await waitFor(() => {
+        expect(replace).toHaveBeenCalledWith("/auth/owner?next=%2Fowner");
+      });
     });
   });
 });

@@ -221,6 +221,7 @@ function createMemoryAuthRepository(): AuthRepository {
         user.passwordHash = commit.passwordHash;
         user.passwordUpdatedAt = commit.passwordUpdatedAt;
         user.emailVerifiedAt = user.emailVerifiedAt ?? commit.passwordUpdatedAt;
+        user.mustChangePassword = false;
         user.updatedAt = commit.passwordUpdatedAt;
       }
 

@@ -1131,8 +1131,11 @@ export async function grantStaffScope(
   actor: AccessClaims,
   input: { userId: string; scope: StaffScope; freshTotp: string },
 ): Promise<StaffScope[]> {
-  await assertOwnerMutation(actor, input.freshTotp);
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
   await assertMutableStaffTarget(input.userId);
+  await assertOwnerSecondFactor(actor.sub, { code: input.freshTotp });
 
   const scopeRepo = getStaffScopeRepository();
   await scopeRepo.grantScope({
@@ -1153,8 +1156,11 @@ export async function revokeStaffScope(
   actor: AccessClaims,
   input: { userId: string; scope: StaffScope; freshTotp: string },
 ): Promise<StaffScope[]> {
-  await assertOwnerMutation(actor, input.freshTotp);
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
   await assertMutableStaffTarget(input.userId);
+  await assertOwnerSecondFactor(actor.sub, { code: input.freshTotp });
 
   const scopeRepo = getStaffScopeRepository();
   await scopeRepo.revokeScope(input.userId, input.scope);
@@ -1170,8 +1176,11 @@ export async function replaceStaffScopes(
   actor: AccessClaims,
   input: { userId: string; scopes: StaffScope[]; freshTotp: string },
 ): Promise<StaffScope[]> {
-  await assertOwnerMutation(actor, input.freshTotp);
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
   await assertMutableStaffTarget(input.userId);
+  await assertOwnerSecondFactor(actor.sub, { code: input.freshTotp });
 
   const uniqueScopes = Array.from(new Set(input.scopes));
   const scopeRepo = getStaffScopeRepository();
@@ -1883,6 +1892,10 @@ export async function getSessionFromAccessToken(
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
 
+  if (user.deactivatedAt) {
+    throw new AuthError("This account has been deactivated.", "AUTH_ACCOUNT_DISABLED", 403);
+  }
+
   if (!user.emailVerifiedAt && !options?.allowUnverified) {
     throw new AuthError("Verify your email address to continue.", "AUTH_EMAIL_UNVERIFIED", 403);
   }
@@ -1914,8 +1927,12 @@ export async function grantUserRole(
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!isStaff(actor.claims)) {
-    throw new AuthError("Only staff can grant roles.", "AUTH_FORBIDDEN", 403);
+  if (
+    !isOwner(actor.claims) &&
+    !hasScope(actor.claims, "membership-admin") &&
+    !hasScope(actor.claims, "scholar-review")
+  ) {
+    throw new AuthError("Only authorized staff can grant member roles.", "AUTH_FORBIDDEN", 403);
   }
 
   const repository = getAuthRepository();
@@ -1923,6 +1940,10 @@ export async function grantUserRole(
 
   if (!user) {
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
+  }
+
+  if (user.accountKind !== "member") {
+    throw new AuthError("Member roles can only be granted to member accounts.", "AUTH_FORBIDDEN", 403);
   }
 
   const desiredRoles: UserRole[] = [role];
@@ -1955,8 +1976,12 @@ export async function revokeUserRole(
   userId: string,
   role: UserRole,
 ): Promise<UserProfile> {
-  if (!isStaff(actor.claims)) {
-    throw new AuthError("Only staff can revoke roles.", "AUTH_FORBIDDEN", 403);
+  if (
+    !isOwner(actor.claims) &&
+    !hasScope(actor.claims, "membership-admin") &&
+    !hasScope(actor.claims, "scholar-review")
+  ) {
+    throw new AuthError("Only authorized staff can revoke member roles.", "AUTH_FORBIDDEN", 403);
   }
 
   if (role === "learner") {
@@ -1968,6 +1993,10 @@ export async function revokeUserRole(
 
   if (!user) {
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
+  }
+
+  if (user.accountKind !== "member") {
+    throw new AuthError("Member roles can only be revoked from member accounts.", "AUTH_FORBIDDEN", 403);
   }
 
   if (user.roles.includes(role)) {
@@ -2133,6 +2162,10 @@ export async function refreshUserSession(
 
   if (!user || new Date(session.expiresAt).getTime() <= Date.now()) {
     throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+  }
+
+  if (user.deactivatedAt) {
+    throw new AuthError("This account has been deactivated.", "AUTH_ACCOUNT_DISABLED", 403);
   }
 
   // Dead row (logout / password change / cap / theft): never grace-eligible (D-10).
@@ -2544,6 +2577,7 @@ export async function confirmPasswordReset(
       ...user,
       passwordUpdatedAt: now,
       emailVerifiedAt: user.emailVerifiedAt ?? now,
+      mustChangePassword: false,
       updatedAt: now,
     };
     const grant = await birthSessionFamily(updatedUser, {
@@ -2815,6 +2849,7 @@ export async function changePassword(
   const now = new Date().toISOString();
   user.passwordHash = await hash(parsed.newPassword, PASSWORD_SALT_ROUNDS);
   user.passwordUpdatedAt = now;
+  user.mustChangePassword = false;
   user.updatedAt = now;
   // The deciding instant is carried in the event, so the handler's dedupe key is stable across a
   // relay retry (`transactional-outbox-design.md` §5, D4).

@@ -215,4 +215,26 @@ describe("the admin sign-in panel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(labels.notAdmin);
     expect(replace).not.toHaveBeenCalled();
   });
+
+  it("toggles password visibility between masked and plaintext (P2 #11)", () => {
+    render(<AdminSigninPanel labels={labels} nextPath="/admin-console" />);
+
+    const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+
+    fireEvent.change(passwordInput, { target: { value: "admin-secret-1" } });
+
+    const showToggle = screen.getByRole("button", { name: "Show password" });
+    expect(showToggle).toHaveTextContent("Show");
+    fireEvent.click(showToggle);
+
+    expect(passwordInput.type).toBe("text");
+    expect(passwordInput.value).toBe("admin-secret-1");
+
+    const hideToggle = screen.getByRole("button", { name: "Hide password" });
+    expect(hideToggle).toHaveTextContent("Hide");
+    fireEvent.click(hideToggle);
+
+    expect(passwordInput.type).toBe("password");
+  });
 });

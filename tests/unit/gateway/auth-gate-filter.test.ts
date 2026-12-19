@@ -304,5 +304,30 @@ describe("authGateFilter", () => {
 
       expect(destination).not.toContain("/auth");
     });
+
+    it("admits a dual-cookie Owner (holding both member and owner cookies) to /admin-console, /owner, and /home (P1 #3)", async () => {
+      const memberJwt = await signAccessToken(member(), "s-member", "member", []);
+      const ownerJwt = await signAccessToken(owner(), "s-owner", "staff", []);
+      const dualCookie = `${ACCESS_TOKEN_COOKIE}=${memberJwt}; ${OWNER_ACCESS_TOKEN_COOKIE}=${ownerJwt}`;
+
+      await expect(
+        authGateFilter.run(makeContext("/admin-console", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+      await expect(
+        authGateFilter.run(makeContext("/owner", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+      await expect(
+        authGateFilter.run(makeContext("/home", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+    });
+
+    it("falls back to a valid admin cookie on /admin-console if the owner cookie is invalid (P1 #3)", async () => {
+      const adminJwt = await signAccessToken(admin(), "s-admin", "staff", ["content-review"]);
+      const cookie = `${OWNER_ACCESS_TOKEN_COOKIE}=expired-or-corrupt; ${ACCESS_TOKEN_COOKIE}=${adminJwt}`;
+
+      await expect(
+        authGateFilter.run(makeContext("/admin-console", { headers: new Map([["cookie", cookie]]) })),
+      ).resolves.toBeUndefined();
+    });
   });
 });

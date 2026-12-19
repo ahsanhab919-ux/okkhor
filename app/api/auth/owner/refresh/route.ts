@@ -40,6 +40,11 @@ export async function POST(request: NextRequest) {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
     }
 
+    const user = await getAuthRepository().getUserById(session.userId);
+    if (!user || user.accountKind !== "staff" || user.staffTier !== "owner") {
+      throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+    }
+
     await enforceAuthRateLimit("refresh", payload.sessionId);
 
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;

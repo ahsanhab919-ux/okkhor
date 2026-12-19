@@ -7,6 +7,7 @@ import {
   ownerDeactivateStaff,
   ownerInviteStaff,
   ownerReplaceScopes,
+  SessionClientError,
 } from "@/src/modules/identity/client/session-client";
 import type { StaffDirectoryEntry } from "@/src/modules/identity/domain/auth-types";
 
@@ -60,11 +61,38 @@ export type OwnerStaffScreenLabels = {
  * every call, so this is ergonomics, not a weakening — and because a TOTP step is single-use, the
  * field is cleared after each successful mutation (`assertOwnerSecondFactor` rejects a replay).
  */
+function pickRandomChar(charset: string): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return charset[buf[0]! % charset.length]!;
+}
+
 function generateTemporaryPassword(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*";
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+
+  const chars = [
+    pickRandomChar(upper),
+    pickRandomChar(lower),
+    pickRandomChar(digits),
+    pickRandomChar(symbols),
+  ];
+
+  for (let i = chars.length; i < 16; i += 1) {
+    chars.push(pickRandomChar(all));
+  }
+
+  const shuffleBytes = new Uint32Array(chars.length);
+  crypto.getRandomValues(shuffleBytes);
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = shuffleBytes[i]! % (i + 1);
+    [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+  }
+
+  return chars.join("");
 }
 
 export function OwnerStaffScreen({
@@ -134,6 +162,10 @@ export function OwnerStaffScreen({
       setMessage(done);
       router.refresh();
     } catch (error) {
+      if (error instanceof SessionClientError && error.status === 401) {
+        router.replace("/auth/owner?next=%2Fowner");
+        return;
+      }
       setTone("error");
       setMessage(error instanceof Error ? error.message : labels.requestFailed);
     } finally {
@@ -164,7 +196,7 @@ export function OwnerStaffScreen({
                     email: created.email,
                     displayName: created.displayName,
                     staffTier: created.staffTier ?? "admin",
-                    scopes: selectedScopes,
+                    scopes: Array.isArray(created.scopes) ? created.scopes : selectedScopes,
                     active: true,
                     mustChangePassword: created.mustChangePassword ?? true,
                   },
@@ -278,6 +310,7 @@ export function OwnerStaffScreen({
               />
               <button
                 type="button"
+                aria-label={showTempPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowTempPassword((v) => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-on-surface-variant hover:text-on-surface"
               >
@@ -364,7 +397,7 @@ export function OwnerStaffScreen({
                       </button>
                     );
                   })}
-                  {stagedScopesByUser[entry.id] ? (
+                  {entry.active && stagedScopesByUser[entry.id] ? (
                     <div className="inline-flex items-center gap-1.5 pl-1">
                       <button
                         type="button"
@@ -396,7 +429,7 @@ export function OwnerStaffScreen({
                             labels.scopeGranted,
                           )
                         }
-                        className="px-3 py-1 rounded-lg bg-[#0072d2] text-white text-[11px] font-bold hover:bg-[#0063e5] disabled:opacity-50"
+                        className="px-3 py-1 rounded-lg bg-primary text-on-primary text-[11px] font-bold hover:opacity-95 disabled:opacity-50"
                       >
                         {busy === `${entry.id}:save-scopes` ? "Saving…" : "Save scopes"}
                       </button>
@@ -424,25 +457,28 @@ export function OwnerStaffScreen({
                       className={`${PILL_CLASSES} bg-error text-on-error border-error`}
                       disabled={!ready || busy !== null}
                       onClick={() => {
-                        setConfirmDeactivateId(null);
                         void mutate(
                           entry.id,
                           async () => {
-                            await ownerDeactivateStaff({
-                              userId: entry.id,
-                              freshTotp: freshTotp.trim(),
-                            });
-                            setDirectory((prev) =>
-                              prev.map((row) =>
-                                row.id === entry.id ? { ...row, active: false, scopes: [] } : row,
-                              ),
-                            );
-                            setStagedScopesByUser((prev) => {
-                              if (!(entry.id in prev)) return prev;
-                              const copy = { ...prev };
-                              delete copy[entry.id];
-                              return copy;
-                            });
+                            try {
+                              await ownerDeactivateStaff({
+                                userId: entry.id,
+                                freshTotp: freshTotp.trim(),
+                              });
+                              setDirectory((prev) =>
+                                prev.map((row) =>
+                                  row.id === entry.id ? { ...row, active: false, scopes: [] } : row,
+                                ),
+                              );
+                              setStagedScopesByUser((prev) => {
+                                if (!(entry.id in prev)) return prev;
+                                const copy = { ...prev };
+                                delete copy[entry.id];
+                                return copy;
+                              });
+                            } finally {
+                              setConfirmDeactivateId(null);
+                            }
                           },
                           labels.deactivated,
                         );

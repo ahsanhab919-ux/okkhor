@@ -26,9 +26,12 @@ import { resetLogNotificationChannelForTesting } from "@/src/modules/platform/in
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as adminTotp } from "@/app/api/auth/admin/totp/route";
 import { POST as ownerLogin } from "@/app/api/auth/owner/login/route";
+import { POST as ownerRefresh } from "@/app/api/auth/owner/refresh/route";
 import { POST as ownerEnroll } from "@/app/api/auth/owner/totp/enroll/route";
 import { POST as ownerTotp } from "@/app/api/auth/owner/totp/route";
 import { POST as ownerLogout } from "@/app/api/auth/owner/logout/route";
+import { GET as adminAudit } from "@/app/api/admin/audit/route";
+import { POST as grantMemberRole } from "@/app/api/admin/users/[id]/roles/route";
 import { POST as deactivateStaff } from "@/app/api/owner/staff/[id]/deactivate/route";
 import { DELETE as revokeScope, POST as grantScope, PUT as replaceScopes } from "@/app/api/owner/staff/[id]/scopes/route";
 import { GET as listStaff, POST as inviteStaff } from "@/app/api/owner/staff/route";
@@ -753,6 +756,10 @@ describe("the owner's staff-management routes", () => {
 
     for (const { cookies, expectedStatus } of cases) {
       expect(
+        (await listStaff(getRequest("http://localhost/api/owner/staff", cookies))).status,
+      ).toBe(expectedStatus);
+
+      expect(
         (
           await inviteStaff(
             jsonRequest(
@@ -884,5 +891,84 @@ describe("the owner's staff-management routes", () => {
       const res = await runPut(admin.user.id, secret);
       expect(res.status).toBe(403);
     }
+  });
+
+  it("rejects replaying the same freshTotp on a second PUT /api/owner/staff/[id]/scopes (400)", async () => {
+    const secret = await seedOwnerAuthenticator();
+    const target = await provisionAdmin();
+    const code = generateTotpCode(secret);
+
+    const first = await replaceScopes(
+      putRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scopes: ["finance"], freshTotp: code },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    expect(first.status).toBe(200);
+
+    const replay = await replaceScopes(
+      putRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scopes: ["moderation"], freshTotp: code },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    const replayPayload = (await replay.json()) as { error: { code: string } };
+    expect(replay.status).toBe(400);
+    expect(replayPayload.error.code).toBe("AUTH_VERIFICATION_INVALID");
+  });
+
+  it("rejects a regular admin refresh token at POST /api/auth/owner/refresh and clears owner cookies (P1 #5)", async () => {
+    const admin = await provisionAdmin();
+
+    const response = await ownerRefresh(
+      jsonRequest(
+        "http://localhost/api/auth/owner/refresh",
+        {},
+        { [OWNER_REFRESH_TOKEN_COOKIE]: admin.tokens.refreshToken },
+      ),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(403);
+    expect(payload.error.code).toBe("AUTH_FORBIDDEN");
+    expect(cookieValue(response, OWNER_ACCESS_TOKEN_COOKIE)).toBe("");
+    expect(cookieValue(response, OWNER_REFRESH_TOKEN_COOKIE)).toBe("");
+  });
+
+  it("admits OWNER_ACCESS_TOKEN_COOKIE (even alongside a member cookie) on /api/admin/users/[id]/roles and /api/admin/audit (P0)", async () => {
+    const member = await provisionUser({
+      email: "role-target@example.com",
+      displayName: "Role Target",
+      password: "Okkhor2026",
+      locale: "en",
+      roles: ["learner"],
+      accountKind: "member",
+    });
+
+    const dualCookies = {
+      [ACCESS_TOKEN_COOKIE]: member.tokens.accessToken,
+      [OWNER_ACCESS_TOKEN_COOKIE]: ownerGrant.tokens.accessToken,
+    };
+
+    const roleRes = await grantMemberRole(
+      jsonRequest(
+        `http://localhost/api/admin/users/${member.user.id}/roles`,
+        { role: "scholar" },
+        dualCookies,
+      ),
+      ownerContext(member.user.id),
+    );
+    expect(roleRes.status).toBe(200);
+    const rolePayload = (await roleRes.json()) as { user: { roles: string[] } };
+    expect(rolePayload.user.roles).toContain("scholar");
+
+    const auditRes = await adminAudit(
+      getRequest("http://localhost/api/admin/audit", dualCookies),
+    );
+    expect(auditRes.status).toBe(200);
   });
 });
