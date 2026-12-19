@@ -484,11 +484,45 @@ function ConsumerShellBody({
         className={
           heroOverlay
             ? "flex-1 w-full"
-            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 sm:pt-8 md:pb-8"
         }
       >
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
+
+      {/* Mobile Bottom Navigation Bar (Netflix mobile tab bar pattern) */}
+      {!heroOverlay && (
+        <nav
+          aria-label="Mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 py-2 backdrop-blur-md md:hidden"
+        >
+          {(
+            [
+              { href: viewer ? "/home" : "/archive", label: viewer ? labels.home : labels.watch, icon: viewer ? "home" : "play_circle" },
+              { href: "/archive", label: labels.watch, icon: "play_circle" },
+              { href: "/new", label: "New", icon: "local_fire_department" },
+              { href: viewer ? "/library" : "/community", label: viewer ? labels.library : labels.community, icon: viewer ? "bookmark" : "forum" },
+              { href: viewer ? "/profiles" : "/auth", label: viewer ? "Profiles" : "Sign In", icon: viewer ? "switch_account" : "login" },
+            ]
+          ).map((item, idx) => {
+            const active = pathname === item.href || pathname.endsWith(item.href);
+            return (
+              <Link
+                key={`${item.href}-${idx}`}
+                href={item.href}
+                className={`flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                  active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <span aria-hidden className="material-symbols-outlined text-xl">
+                  {item.icon}
+                </span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
       <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

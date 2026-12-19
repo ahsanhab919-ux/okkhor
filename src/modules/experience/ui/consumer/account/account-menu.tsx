@@ -111,6 +111,26 @@ export function AccountMenu({
             <span>Switch profile</span>
           </Link>
 
+          <Link
+            href={localizePath(parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE, "/account/history")}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-lg">history</span>
+            <span>Watch history</span>
+          </Link>
+
+          <Link
+            href={localizePath(parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE, "/library/downloads")}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-lg">download</span>
+            <span>Downloads</span>
+          </Link>
+
           {ACCOUNT_SECTIONS.map((section) => (
             <Link
               key={section.key}
