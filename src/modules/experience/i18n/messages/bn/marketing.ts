@@ -81,7 +81,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.tags.empty": 'এখনো "{tag}" ট্যাগে কোনো প্রকাশিত গবেষণা নেই।',
 
   // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
-  "marketing.landing.badge": "আলোকিত গবেষণা আর্কাইভ",
+  "marketing.landing.badge": "জ্ঞানের নতুন বর্ণমালা",
   "marketing.landing.heroTitleLead": "সর্বশেষ গবেষণা,",
   "marketing.landing.heroTitleAccent": "সহজ ইংরেজি ও বাংলায় ব্যাখ্যা।",
   "marketing.landing.heroPriceAnchor": "৳১৪৯ / মাস থেকে শুরু। যেকোনো সময় বাতিল করুন।",

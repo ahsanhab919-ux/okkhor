@@ -470,7 +470,7 @@ export function ArchiveLandingScreen({
       </section>
 
       {/* Frequently Asked Questions — Netflix's accordion, one row open at a time. */}
-      <section className="px-6 pb-20">
+      <section id="faq" className="scroll-mt-20 px-6 pb-20">
         <div className="mx-auto w-full max-w-[960px] space-y-6">
           <h2 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">
             {labels.faqTitle}

@@ -80,7 +80,7 @@ export const marketingMessages = {
   "marketing.tags.empty": 'No published research carries the "{tag}" tag yet.',
 
   // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
-  "marketing.landing.badge": "The Illuminated Research Archive",
+  "marketing.landing.badge": "New Alphabet of Knowledge",
   "marketing.landing.heroTitleLead": "The latest research,",
   "marketing.landing.heroTitleAccent": "explained in English and Bangla.",
   "marketing.landing.heroPriceAnchor": "Starts at ৳149 / month. Cancel anytime.",
