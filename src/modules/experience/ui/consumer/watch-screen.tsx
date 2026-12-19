@@ -1753,7 +1753,7 @@ export function WatchScreen({
                 );
               })()}
 
-              {/* Guest Conversion Funnel — earlier blurred-poster teaser design placed at page midpoint (after Spotlight) */}
+              {/* Guest Conversion Funnel — blurred-poster teaser at midpoint; foreground drives height so CTAs never clip */}
               {!signedIn && episodes.length > 0 && (
                 <section
                   aria-label="Unlock the full Okkhor research archive"
@@ -1761,12 +1761,12 @@ export function WatchScreen({
                 >
                   <div
                     aria-hidden="true"
-                    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 opacity-35 blur-[2px] pointer-events-none select-none"
+                    className="pointer-events-none absolute inset-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 opacity-35 blur-[2px] select-none"
                   >
                     {episodes.slice(0, 6).map((ep) => (
                       <div
                         key={`teaser-${ep.id}`}
-                        className="aspect-[16/10] relative overflow-hidden rounded-xl bg-surface-container"
+                        className="relative h-full min-h-[120px] overflow-hidden rounded-xl bg-surface-container"
                       >
                         <Image
                           src={ep.image}
@@ -1778,7 +1778,7 @@ export function WatchScreen({
                       </div>
                     ))}
                   </div>
-                  <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/85 to-surface/65 flex flex-col items-center justify-center text-center px-6 py-8">
+                  <div className="relative z-10 bg-gradient-to-t from-surface/95 via-surface/85 to-surface/70 flex flex-col items-center justify-center text-center px-6 py-9 sm:py-10">
                     <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
                       Full Archive Access
                     </p>
