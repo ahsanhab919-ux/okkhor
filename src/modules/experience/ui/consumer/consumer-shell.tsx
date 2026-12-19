@@ -184,6 +184,18 @@ function ConsumerShellBody({
   const [theme, setTheme] = useState<ShellTheme>("dark");
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ScholarOsToast[]>([]);
@@ -490,8 +502,9 @@ function ConsumerShellBody({
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Netflix mobile tab bar pattern) */}
-      {!heroOverlay && (
+      {/* Mobile Bottom Navigation Bar (Netflix mobile tab bar pattern) — mounted only on mobile
+          viewports so desktop & assistive-tech trees never receive duplicate navigation landmarks. */}
+      {!heroOverlay && isMobileViewport && (
         <nav
           aria-label="Mobile navigation"
           className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 py-2 backdrop-blur-md md:hidden"

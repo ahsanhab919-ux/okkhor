@@ -94,7 +94,7 @@ export function AccountMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-56 rounded-2xl bg-surface-container-lowest border border-outline-variant/25 shadow-lg p-2 flex flex-col z-50"
+          className="absolute right-0 mt-2 w-56 max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl bg-surface-container-lowest border border-outline-variant/25 shadow-lg p-2 flex flex-col z-50"
         >
           <div className="px-3 py-2">
             <strong className="block text-sm text-on-surface">{name}</strong>
