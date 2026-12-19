@@ -114,9 +114,12 @@ function StatusPanel({
           isError ? "bg-error/10 text-error" : "bg-primary/10 text-primary"
         }`}
       >
-        <span className={`material-symbols-outlined text-2xl ${spin ? "animate-spin" : ""}`}>
-          {icon}
-        </span>
+        {spin ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- unified brand SVG loader (M8) */
+          <img alt="" className="h-8 w-8" height={32} src="/brand/okkhor-loader.svg" width={32} />
+        ) : (
+          <span className="material-symbols-outlined text-2xl">{icon}</span>
+        )}
       </span>
       <h2 className="mt-4 font-headline text-xl font-bold text-on-surface">{title}</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-on-surface-variant">{lead}</p>

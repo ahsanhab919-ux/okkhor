@@ -1534,6 +1534,15 @@ export function WatchPlayer({
             >
               <span className="material-symbols-outlined">arrow_back</span>
             </Link>
+            {/* eslint-disable-next-line @next/next/no-img-element -- compact brand monogram in player bar */}
+            <img
+              alt=""
+              aria-hidden="true"
+              className="h-5 w-5 shrink-0 opacity-90"
+              height={20}
+              src="/brand/okkhor-mark-reverse.svg"
+              width={20}
+            />
             <p className="min-w-0 flex-1 truncate text-sm font-bold text-white sm:text-base">
               {title}
             </p>

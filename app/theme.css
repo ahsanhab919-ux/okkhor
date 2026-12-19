@@ -423,16 +423,19 @@
   display: inline-flex;
   align-items: center;
   gap: 14px;
-  animation: okkhor-fade-in var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) both;
 }
 .okkhor-brand-intro__mark {
   width: clamp(36px, 7vw, 52px);
   height: auto;
+  opacity: 0;
+  animation: okkhor-sting-rise var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) 0ms both;
 }
 .okkhor-brand-intro__wordmark {
   width: clamp(110px, 24vw, 172px);
   height: auto;
   filter: brightness(0) invert(1);
+  opacity: 0;
+  animation: okkhor-fade-in var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) 280ms both;
 }
 .okkhor-brand-intro-lockup {
   width: clamp(160px, 40%, 260px);

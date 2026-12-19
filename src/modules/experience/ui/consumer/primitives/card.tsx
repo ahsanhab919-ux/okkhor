@@ -65,10 +65,29 @@ export function PosterCard({
         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
       />
       {eyebrow ? (
-        <span className="absolute left-2.5 top-2.5 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
-          {eyebrow}
+        <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="h-3.5 w-3.5 shrink-0"
+            height={14}
+            src="/brand/okkhor-mark-reverse.svg"
+            width={14}
+          />
+          <span>{eyebrow}</span>
         </span>
-      ) : null}
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram on poster */
+        <img
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute left-2.5 top-2.5 h-5 w-5 opacity-90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+          height={20}
+          src="/brand/okkhor-mark-reverse.svg"
+          width={20}
+        />
+      )}
       {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
     </div>
   );

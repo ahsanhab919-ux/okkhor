@@ -60,8 +60,20 @@ export function AuthCanvas({
 
       <header className="relative z-10 py-6">
         <div className="mx-auto w-full max-w-[1188px] px-6 lg:px-12">
-          <Link href="/" className="text-2xl font-extrabold font-headline tracking-tight text-on-surface">
-            Okkhor
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 text-2xl font-extrabold font-headline tracking-tight text-on-surface"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand mark */}
+            <img
+              alt=""
+              aria-hidden="true"
+              className="h-7 w-7 shrink-0"
+              height={28}
+              src="/brand/okkhor-mark.svg"
+              width={28}
+            />
+            <span>Okkhor</span>
           </Link>
         </div>
       </header>
