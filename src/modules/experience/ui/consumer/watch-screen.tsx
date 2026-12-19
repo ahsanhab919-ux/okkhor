@@ -976,11 +976,11 @@ export function WatchScreen({
       </div>
 
       {disciplineSections.length > 0 && (
-        <div className="space-y-1 pt-3 border-t border-outline-variant/20">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-outline px-2 mb-1">
+        <div className="space-y-1.5 pt-3 border-t border-outline-variant/20">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-outline px-1">
             Disciplines
           </p>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-wrap gap-1.5">
             {disciplineSections.map((section) => {
               const active = selectedDisciplineKey === section.key;
               return (
@@ -989,13 +989,13 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectDiscipline(section.key)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg text-xs transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
                     active
-                      ? "bg-tertiary/15 text-tertiary font-bold"
-                      : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                      ? "bg-tertiary/15 text-tertiary font-bold ring-1 ring-tertiary/30"
+                      : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                   }`}
                 >
-                  <span className="truncate">{section.discipline}</span>
+                  <span className="truncate max-w-[9.5rem]">{section.discipline}</span>
                   <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
                     {section.episodes.length}
                   </span>
