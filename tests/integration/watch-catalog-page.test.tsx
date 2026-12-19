@@ -100,14 +100,15 @@ describe("watch catalog", () => {
     expect(screen.queryByText(/episode/i)).not.toBeInTheDocument();
   });
 
-  it("shows guests a blurred catalogue teaser with Sign in and Get Started CTAs", () => {
+  it("shows guests a full-archive signup funnel with email Get Started form and Sign in link", () => {
     renderCatalog();
 
-    expect(screen.getByText(/Unlock all 2 research monographs/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Get Started" })).toHaveAttribute(
+    expect(screen.getByText(/Unlock the full Okkhor research archive/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Email address")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Get Started/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      "/auth/register",
+      "/auth?next=%2Fen%2Farchive",
     );
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/auth/login");
   });
 });
