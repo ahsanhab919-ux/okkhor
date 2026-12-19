@@ -9,7 +9,7 @@ import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 import type { ArchiveCardItem } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
 import type { PlaybackSource } from "./playback-source";
-import { Badge, ImmersiveSurface, MetadataRow, PosterCard, TitleRail } from "./primitives";
+import { Badge, MetadataRow, PosterCard, TitleRail } from "./primitives";
 import {
   buildResearchBibtex,
   downloadResearchBibtex,
@@ -245,16 +245,7 @@ export function WatchTitleScreen({
   ];
 
   return (
-    <ImmersiveSurface
-      backdrop={
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)]"
-        />
-      }
-      className="-mx-4 sm:-mx-6 lg:-mx-8"
-    >
-      <div className="mx-auto w-full max-w-[1188px] px-6 py-10 lg:px-12">
+    <div className="mx-auto w-full max-w-[1188px] py-6">
         <div className="mb-5">
           <Link
             href="/archive"
@@ -267,7 +258,7 @@ export function WatchTitleScreen({
 
         <section className="mb-8">
           {locked ? (
-            <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-white/5">
+            <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/30 bg-surface-container-high">
               <Image
                 src={title.posterSrc}
                 alt={title.title}
@@ -345,7 +336,7 @@ export function WatchTitleScreen({
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
                   saved
                     ? "border-primary bg-primary text-on-primary"
-                    : "border-white/25 bg-white/10 text-white hover:border-white/50"
+                    : "border-outline-variant/50 bg-surface-container-high text-on-surface hover:border-outline"
                 }`}
               >
                 <span className="material-symbols-outlined text-base">
@@ -360,7 +351,7 @@ export function WatchTitleScreen({
                 {title.tags.slice(0, 10).map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
+                    className="rounded-full border border-outline-variant/30 bg-surface-container-high px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
                   >
                     #{tag}
                   </span>
@@ -373,7 +364,7 @@ export function WatchTitleScreen({
         <div
           role="tablist"
           aria-label={labels.detailsAria}
-          className="mb-6 inline-flex gap-1 rounded-xl bg-white/5 p-1"
+          className="mb-6 inline-flex gap-1 rounded-xl border border-outline-variant/30 bg-surface-container-high p-1"
         >
           {tabs.map(([value, label]) => (
             <button
@@ -396,7 +387,7 @@ export function WatchTitleScreen({
         {tab === "overview" && (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
             <section className="space-y-6 xl:col-span-8">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-6">
+              <div className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6">
                 <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
                   {labels.synopsis}
                 </h2>
@@ -418,7 +409,7 @@ export function WatchTitleScreen({
             </section>
 
             <aside className="xl:col-span-4">
-              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+              <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-5">
                 <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                   <span className="material-symbols-outlined text-lg text-primary">menu_book</span>
                   {labels.sourcePaper}
@@ -432,7 +423,7 @@ export function WatchTitleScreen({
                     href={paper.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-bold text-white backdrop-blur transition-colors hover:border-white/50 hover:bg-white/20"
+                    className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-outline-variant/50 bg-surface-container-high px-4 py-2.5 text-xs font-bold text-on-surface transition-colors hover:border-outline hover:bg-surface-container-highest"
                   >
                     <span className="material-symbols-outlined text-base">open_in_new</span>
                     <span>{labels.openOriginalPaper}</span>
@@ -451,7 +442,7 @@ export function WatchTitleScreen({
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
             <div className="space-y-5 xl:col-span-8">
               {title.notesBn && (
-                <section className="rounded-2xl border border-primary/25 bg-white/5 p-6">
+                <section className="rounded-2xl border border-primary/25 bg-surface-container p-6">
                   <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
                     বাংলা নোট
                   </h2>
@@ -462,7 +453,7 @@ export function WatchTitleScreen({
               )}
 
               {title.notesEn && (
-                <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6">
                   <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
                     English notes
                   </h2>
@@ -474,7 +465,7 @@ export function WatchTitleScreen({
             </div>
 
             <aside className="xl:col-span-4">
-              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+              <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                     <span className="material-symbols-outlined text-lg text-primary">edit_note</span>
@@ -501,11 +492,11 @@ export function WatchTitleScreen({
                     value={noteDraft}
                     onChange={(event) => setNoteDraft(event.target.value)}
                     placeholder={labels.notePlaceholder}
-                    className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                    className="w-full rounded-xl border border-outline-variant/40 bg-surface-container-low p-3 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="w-full rounded-xl border border-white/25 bg-white/10 py-2 text-xs font-bold text-white transition-colors hover:border-white/50"
+                    className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-high py-2 text-xs font-bold text-on-surface transition-colors hover:border-outline"
                   >
                     {labels.addNote}
                   </button>
@@ -518,7 +509,7 @@ export function WatchTitleScreen({
                     {notes.map((note) => (
                       <li
                         key={note.id}
-                        className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-on-surface"
+                        className="rounded-xl border border-outline-variant/30 bg-surface-container-low p-3 text-xs text-on-surface"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="flex-1">{note.text}</p>
@@ -546,7 +537,7 @@ export function WatchTitleScreen({
         {tab === "paper" && (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
             <div className="space-y-5 xl:col-span-8">
-              <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+              <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6">
                 <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-primary">
                   {labels.englishAbstract}
                 </h2>
@@ -556,7 +547,7 @@ export function WatchTitleScreen({
               </section>
 
               {paper.summaryBn && (
-                <section className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-6">
                   <h2 className="mb-3 font-headline text-sm font-bold uppercase tracking-wider text-tertiary">
                     সারসংক্ষেপ
                   </h2>
@@ -568,7 +559,7 @@ export function WatchTitleScreen({
             </div>
 
             <aside className="xl:col-span-4">
-              <section className="rounded-2xl border border-white/10 bg-white/5 p-5">
+              <section className="rounded-2xl border border-outline-variant/30 bg-surface-container p-5">
                 <h2 className="mb-3 flex items-center gap-2 font-headline text-sm font-bold text-on-surface">
                   <span className="material-symbols-outlined text-lg text-tertiary">download</span>
                   {labels.citeAndExport}
@@ -580,7 +571,7 @@ export function WatchTitleScreen({
                       downloadResearchBibtex(exportable);
                       showToast(labels.toastBibtex, "success");
                     }}
-                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                    className="rounded-xl border border-outline-variant/50 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-outline"
                   >
                     {labels.exportBibtex}
                   </button>
@@ -590,7 +581,7 @@ export function WatchTitleScreen({
                       downloadResearchMonographHtml(exportable);
                       showToast(labels.toastMonograph, "success");
                     }}
-                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                    className="rounded-xl border border-outline-variant/50 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-outline"
                   >
                     {labels.exportHtml}
                   </button>
@@ -600,7 +591,7 @@ export function WatchTitleScreen({
                       void navigator.clipboard?.writeText(buildResearchBibtex(exportable));
                       showToast(labels.toastCitationCopied, "info");
                     }}
-                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-bold text-white hover:border-white/50"
+                    className="rounded-xl border border-outline-variant/50 bg-surface-container-high px-3 py-2 text-xs font-bold text-on-surface hover:border-outline"
                   >
                     {labels.copyCite}
                   </button>
@@ -625,6 +616,5 @@ export function WatchTitleScreen({
           </TitleRail>
         )}
       </div>
-    </ImmersiveSurface>
   );
 }

@@ -450,6 +450,7 @@ export function WatchPlayer({
       // scoped per request and so cannot drop the credentials a presigned R2 URL must not send.
       if (!Hls.isSupported()) {
         if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.crossOrigin = "use-credentials";
           video.src = src;
 
           return;
@@ -1360,13 +1361,14 @@ export function WatchPlayer({
           : "group relative isolate aspect-video w-full scroll-mt-20 overflow-hidden rounded-3xl border border-white/10 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       }
     >
-      {/* HLS segment fetches go cross-origin to the media host, which verifies the signed viewer
-          cookie (`M8`), so the native-HLS (Safari) path must send credentials. A plain `file` source
-          keeps `anonymous` — it carries no viewer binding and its host may not echo credentials. */}
+      {/* Default to `anonymous` so cross-origin posters on the public R2 image host load cleanly
+          (R2 does not emit `Access-Control-Allow-Credentials`). When `hls.js` is active, segment
+          credentials are scoped per-XHR in `xhrSetup`; only the native-HLS fallback switches the
+          element to `use-credentials` right before assigning `video.src`. */}
       <video
         ref={videoRef}
         className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
-        crossOrigin={source.kind === "hls" ? "use-credentials" : "anonymous"}
+        crossOrigin="anonymous"
         poster={posterSrc}
         preload="metadata"
         playsInline
