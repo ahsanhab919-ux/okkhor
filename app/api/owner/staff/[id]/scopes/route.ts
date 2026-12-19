@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
 import {
   grantStaffScope,
+  replaceStaffScopes,
   revokeStaffScope,
 } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
@@ -40,6 +41,36 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const input = parseScopeInput(await request.json());
 
     return authJson({ scopes: await grantStaffScope(actor, { ...input, userId: id }) });
+  } catch (error) {
+    return authErrorResponse(error, request);
+  }
+}
+
+/** Replaces a staff account's full scope set under one fresh TOTP; revokes active sessions. */
+export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { actor } = await resolveOwnerActor(request);
+    const { id } = await context.params;
+    const candidate = ((await request.json()) ?? {}) as { scopes?: unknown; freshTotp?: unknown };
+
+    if (
+      !Array.isArray(candidate.scopes) ||
+      !candidate.scopes.every((s) => typeof s === "string" && isStaffScope(s))
+    ) {
+      throw new AuthError("A valid scopes array is required.", "AUTH_VALIDATION_FAILED", 400);
+    }
+
+    if (typeof candidate.freshTotp !== "string") {
+      throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+    }
+
+    return authJson({
+      scopes: await replaceStaffScopes(actor, {
+        userId: id,
+        scopes: candidate.scopes as StaffScope[],
+        freshTotp: candidate.freshTotp,
+      }),
+    });
   } catch (error) {
     return authErrorResponse(error, request);
   }

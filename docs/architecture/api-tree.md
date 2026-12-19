@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 131 paths, 173 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **29 modules, 131 paths, 174 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -255,7 +255,7 @@ Institutional inquiries.
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (19)
+## Admin (20)
 
 Administrator-only operations.
 
@@ -279,6 +279,7 @@ Administrator-only operations.
 | `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 500 | Invite a scoped staff account |
 | `POST` | `/api/owner/staff/{id}/deactivate` | session | 400, 401, 403, 404, 500 | Deactivate a staff account |
 | `POST` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Grant a staff scope |
+| `PUT` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Replace a staff account's full scope set |
 | `DELETE` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Revoke a staff scope |
 
 ## Verification (6)

@@ -347,7 +347,7 @@ export async function ownerLogout(): Promise<void> {
  * `freshTotp` — the owner's current authenticator code, re-checked server-side per call (§6.4) — so a
  * stolen console session alone cannot change anyone's powers.
  */
-async function sendOwnerJson<T>(method: "POST" | "DELETE", url: string, body: unknown): Promise<T> {
+async function sendOwnerJson<T>(method: "POST" | "PUT" | "DELETE", url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
     method,
     credentials: "include",
@@ -379,10 +379,25 @@ export async function ownerInviteStaff(input: {
   displayName: string;
   temporaryPassword: string;
   freshTotp: string;
+  scopes?: string[];
 }): Promise<UserProfile> {
   const payload = await sendOwnerJson<{ staff: UserProfile }>("POST", "/api/owner/staff", input);
 
   return payload.staff;
+}
+
+export async function ownerReplaceScopes(input: {
+  userId: string;
+  scopes: string[];
+  freshTotp: string;
+}): Promise<string[]> {
+  const { userId, ...body } = input;
+  const payload = await sendOwnerJson<{ scopes: string[] }>(
+    "PUT",
+    `/api/owner/staff/${userId}/scopes`,
+    body,
+  );
+  return payload.scopes;
 }
 
 export async function ownerGrantScope(input: {

@@ -1047,7 +1047,11 @@ async function createStaffAccount(input: {
  * mutation calls it, so a revoked or re-scoped admin stops being usable immediately rather than
  * lingering for the access-token TTL (spec §6.3, D9).
  */
-async function revokeSessionsForScopeChange(userId: string, actorId: string): Promise<void> {
+async function revokeSessionsForScopeChange(
+  userId: string,
+  actorId: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
   const repository = getAuthRepository();
   const now = new Date().toISOString();
   const sessions = await repository.listSessionsByUserId(userId);
@@ -1058,7 +1062,27 @@ async function revokeSessionsForScopeChange(userId: string, actorId: string): Pr
     }
   }
 
-  await recordAdminAudit("staff_scopes_changed", { userId, metadata: { actorId } });
+  await recordAdminAudit("staff_scopes_changed", {
+    userId,
+    metadata: { actorId, ...details },
+  });
+}
+
+async function assertMutableStaffTarget(userId: string): Promise<UserProfile> {
+  const user = await getAuthRepository().getUserById(userId);
+  if (!user) {
+    throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
+  }
+  if (user.accountKind !== "staff") {
+    throw new AuthError("Scopes can only be assigned to staff accounts.", "AUTH_FORBIDDEN", 403);
+  }
+  if (user.staffTier === "owner") {
+    throw new AuthError("Owner scopes cannot be modified.", "AUTH_FORBIDDEN", 403);
+  }
+  if (user.deactivatedAt) {
+    throw new AuthError("Cannot modify scopes on a deactivated staff account.", "AUTH_FORBIDDEN", 403);
+  }
+  return user;
 }
 
 /**
@@ -1067,7 +1091,13 @@ async function revokeSessionsForScopeChange(userId: string, actorId: string): Pr
  */
 export async function inviteStaffAccount(
   actor: AccessClaims,
-  input: { email: string; displayName: string; temporaryPassword: string; freshTotp: string },
+  input: {
+    email: string;
+    displayName: string;
+    temporaryPassword: string;
+    freshTotp: string;
+    scopes?: StaffScope[];
+  },
 ): Promise<UserProfile> {
   await assertOwnerMutation(actor, input.freshTotp);
 
@@ -1078,7 +1108,15 @@ export async function inviteStaffAccount(
     mustChangePassword: true,
   });
 
-  await recordAdminAudit("staff_invited", { userId: account.id, metadata: { actorId: actor.sub } });
+  const initialScopes = input.scopes ? Array.from(new Set(input.scopes)) : [];
+  if (initialScopes.length > 0) {
+    await getStaffScopeRepository().replaceScopes(account.id, initialScopes, actor.sub);
+  }
+
+  await recordAdminAudit("staff_invited", {
+    userId: account.id,
+    metadata: { actorId: actor.sub, scopes: initialScopes },
+  });
 
   return account;
 }
@@ -1086,26 +1124,58 @@ export async function inviteStaffAccount(
 export async function grantStaffScope(
   actor: AccessClaims,
   input: { userId: string; scope: StaffScope; freshTotp: string },
-): Promise<void> {
+): Promise<StaffScope[]> {
   await assertOwnerMutation(actor, input.freshTotp);
+  await assertMutableStaffTarget(input.userId);
 
-  await getStaffScopeRepository().grantScope({
+  const scopeRepo = getStaffScopeRepository();
+  await scopeRepo.grantScope({
     userId: input.userId,
     scope: input.scope,
     grantedBy: actor.sub,
   });
 
-  await revokeSessionsForScopeChange(input.userId, actor.sub);
+  await revokeSessionsForScopeChange(input.userId, actor.sub, {
+    action: "grant",
+    scope: input.scope,
+  });
+
+  return (await scopeRepo.listScopesByUserId(input.userId)).map((grant) => grant.scope);
 }
 
 export async function revokeStaffScope(
   actor: AccessClaims,
   input: { userId: string; scope: StaffScope; freshTotp: string },
-): Promise<void> {
+): Promise<StaffScope[]> {
   await assertOwnerMutation(actor, input.freshTotp);
+  await assertMutableStaffTarget(input.userId);
 
-  await getStaffScopeRepository().revokeScope(input.userId, input.scope);
-  await revokeSessionsForScopeChange(input.userId, actor.sub);
+  const scopeRepo = getStaffScopeRepository();
+  await scopeRepo.revokeScope(input.userId, input.scope);
+  await revokeSessionsForScopeChange(input.userId, actor.sub, {
+    action: "revoke",
+    scope: input.scope,
+  });
+
+  return (await scopeRepo.listScopesByUserId(input.userId)).map((grant) => grant.scope);
+}
+
+export async function replaceStaffScopes(
+  actor: AccessClaims,
+  input: { userId: string; scopes: StaffScope[]; freshTotp: string },
+): Promise<StaffScope[]> {
+  await assertOwnerMutation(actor, input.freshTotp);
+  await assertMutableStaffTarget(input.userId);
+
+  const uniqueScopes = Array.from(new Set(input.scopes));
+  const scopeRepo = getStaffScopeRepository();
+  await scopeRepo.replaceScopes(input.userId, uniqueScopes, actor.sub);
+  await revokeSessionsForScopeChange(input.userId, actor.sub, {
+    action: "replace",
+    scopes: uniqueScopes,
+  });
+
+  return (await scopeRepo.listScopesByUserId(input.userId)).map((grant) => grant.scope);
 }
 
 /** Deactivation keeps the account so its audit trail survives (spec §6.4 step 4). */

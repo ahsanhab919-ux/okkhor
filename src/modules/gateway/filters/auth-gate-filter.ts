@@ -89,7 +89,7 @@ function localeCookieHeader(pathname: string): string | undefined {
   return `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax${secure}`;
 }
 
-function redirectToAuth(ctx: EdgeContext): EdgeOutcome {
+function redirectToAuth(ctx: EdgeContext, required?: RequiredAudience): EdgeOutcome {
   const next = `${ctx.pathname}${ctx.search}`;
   const localeCookie = localeCookieHeader(ctx.pathname);
 
@@ -103,7 +103,13 @@ function redirectToAuth(ctx: EdgeContext): EdgeOutcome {
     return respondWithRedirect(bounceUrl, localeCookie);
   }
 
-  const authUrl = new URL("/auth", ctx.origin);
+  const portalPath =
+    required?.ownerOnly === true
+      ? "/auth/owner"
+      : required?.aud === "staff"
+        ? "/auth/admin"
+        : "/auth";
+  const authUrl = new URL(portalPath, ctx.origin);
   authUrl.searchParams.set("next", next);
 
   return respondWithRedirect(authUrl, localeCookie);
@@ -201,7 +207,7 @@ export const authGateFilter: EdgeFilter = {
     const accessToken = required.ownerOnly === true ? (ownerToken ?? memberToken) : (memberToken ?? ownerToken);
 
     if (!accessToken) {
-      return redirectToAuth(ctx);
+      return redirectToAuth(ctx, required);
     }
 
     try {
@@ -224,7 +230,7 @@ export const authGateFilter: EdgeFilter = {
 
       return undefined;
     } catch {
-      return redirectToAuth(ctx);
+      return redirectToAuth(ctx, required);
     }
   },
 };

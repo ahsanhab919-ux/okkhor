@@ -5,6 +5,8 @@ import {
   inviteStaffAccount,
   listStaffDirectory,
 } from "@/src/modules/identity/application/auth-service";
+import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { isStaffScope, type StaffScope } from "@/src/modules/identity/domain/staff-scopes";
 
 import { resolveOwnerActor } from "@/app/api/auth/owner/security-actor";
 
@@ -21,13 +23,27 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Creates a scoped staff account. The body carries a fresh second factor (`freshTotp`). */
+/** Creates a scoped staff account with optional initial scopes under a single fresh second factor (`freshTotp`). */
 export async function POST(request: NextRequest) {
   try {
     const { actor } = await resolveOwnerActor(request);
-    const body = await request.json();
+    const body = (await request.json()) as {
+      email: string;
+      displayName: string;
+      temporaryPassword: string;
+      freshTotp: string;
+      scopes?: unknown;
+    };
 
-    return authJson({ staff: await inviteStaffAccount(actor, body) });
+    let scopes: StaffScope[] | undefined;
+    if (body.scopes !== undefined) {
+      if (!Array.isArray(body.scopes) || !body.scopes.every((s) => typeof s === "string" && isStaffScope(s))) {
+        throw new AuthError("All initial scopes must be valid staff scopes.", "AUTH_VALIDATION_FAILED", 400);
+      }
+      scopes = body.scopes as StaffScope[];
+    }
+
+    return authJson({ staff: await inviteStaffAccount(actor, { ...body, scopes }) });
   } catch (error) {
     return authErrorResponse(error, request);
   }

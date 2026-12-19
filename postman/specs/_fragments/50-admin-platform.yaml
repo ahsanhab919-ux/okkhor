@@ -1367,6 +1367,44 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
   /api/owner/staff/{id}/scopes:
+    put:
+      tags: [Admin]
+      summary: Replace a staff account's full scope set
+      description: >-
+        Owner only. Atomically replaces all curated scopes for a staff account under one fresh
+        second factor (`freshTotp`) and revokes active sessions so the account re-mints.
+      operationId: putOwnerStaffScopes
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopes, freshTotp]
+              properties:
+                scopes:
+                  type: array
+                  items: { type: string }
+                freshTotp: { type: string }
+      responses:
+        '200':
+          description: The account's scopes after replacement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [Admin]
       summary: Grant a staff scope
