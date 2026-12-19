@@ -1,6 +1,7 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
 import type { ConsumerShellLabels } from "@/src/modules/experience/ui/consumer/consumer-shell";
+import type { QuickDestinationLabels } from "@/src/modules/experience/ui/consumer/global-search-overlay";
 import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
 import type { SignedOutLabels } from "@/src/modules/experience/ui/consumer/signed-out-screen";
 import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
@@ -344,6 +345,15 @@ export function buildShellLabels(locale: Locale): ConsumerShellLabels {
     community: t(locale, "nav.community"),
     sessions: t(locale, "nav.sessions"),
     library: t(locale, "nav.library"),
+    quickDestinations: Object.fromEntries(
+      (["watch", "scholars", "home", "community", "sessions", "library"] as const).map((key) => [
+        key,
+        {
+          label: t(locale, `search.quick.${key}.label`),
+          hint: t(locale, `search.quick.${key}.hint`),
+        },
+      ]),
+    ) as QuickDestinationLabels,
   };
 }
 

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "./scholar-os-chrome";
@@ -134,6 +134,16 @@ export function ScholarOsCreatorStudioScreen({
   const [mediaSource, setMediaSource] = useState<"native" | "youtube">("youtube");
   const [youtubeUrl, setYoutubeUrl] = useState<string>("");
   const [nativeFile, setNativeFile] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!nativeFile || !nativeFile.type.startsWith("image/")) {
+      setCoverPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(nativeFile);
+    setCoverPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [nativeFile]);
 
   const [englishTitle, setEnglishTitle] = useState<string>("");
   const [banglaSummary, setBanglaSummary] = useState<string>("");
@@ -527,9 +537,7 @@ export function ScholarOsCreatorStudioScreen({
                   {labels.assets.title}
                 </h2>
                 <p className="text-xs text-on-surface-variant mt-1">
-                  Upload a source PDF, video, or dataset directly — the bytes go straight to
-                  encrypted Cloudflare R2 storage and attach to this item when you submit. A public
-                  stream URL above publishes a playable reference immediately.
+                  {labels.assets.uploadHint}
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-surface-container-high text-[11px] font-bold text-on-surface-variant shrink-0">
@@ -554,8 +562,7 @@ export function ScholarOsCreatorStudioScreen({
                 {labels.preview.openAccess}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Archive submissions publish as Open Access monographs. Institutional licensing and
-                royalty settlements are tracked in the BDT Revenue &amp; Wallet ledger.
+                {labels.preview.openAccessNote}
               </p>
             </div>
           </section>
@@ -614,8 +621,9 @@ export function ScholarOsCreatorStudioScreen({
             <div className="rounded-xl overflow-hidden border border-outline-variant/20 bg-surface-container-lowest">
               <div className="relative h-32">
                 <Image
-                  src={PREVIEW_COVER_SRC}
-                  alt="Research Preview Cover"
+                  src={coverPreviewUrl ?? PREVIEW_COVER_SRC}
+                  alt={labels.preview.coverAlt}
+                  unoptimized={coverPreviewUrl !== null}
                   fill
                   priority
                   sizes="(max-width: 768px) 100vw, 460px"

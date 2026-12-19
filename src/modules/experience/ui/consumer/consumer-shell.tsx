@@ -14,7 +14,7 @@ import {
 } from "../scholar-os/toast-container";
 
 import type { AccountMenuLabels } from "./account/account-labels";
-import { GlobalSearchOverlay } from "./global-search-overlay";
+import { GlobalSearchOverlay, type QuickDestinationLabels } from "./global-search-overlay";
 import { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
 import { ChromeBar } from "./primitives/chrome";
 import { prefersDarkScheme, resolveTheme, writeThemeCookie, type ShellTheme } from "./theme";
@@ -33,6 +33,7 @@ export type ConsumerShellLabels = {
   community: string;
   sessions: string;
   library: string;
+  quickDestinations?: QuickDestinationLabels;
 };
 
 const DEFAULT_SHELL_LABELS: ConsumerShellLabels = {
@@ -61,7 +62,7 @@ export type ShellPalette = "light" | "product";
  */
 const NAV_LINKS: readonly {
   href: string;
-  labelKey: keyof ConsumerShellLabels;
+  labelKey: Exclude<keyof ConsumerShellLabels, "quickDestinations">;
   icon: string;
   requiresAuth: boolean;
 }[] = [
@@ -564,7 +565,11 @@ function ConsumerShellBody({
         </nav>
       )}
 
-      <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <GlobalSearchOverlay
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          quickDestinationLabels={labels.quickDestinations}
+        />
       <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ScholarOsToastContainer
         toasts={toasts}

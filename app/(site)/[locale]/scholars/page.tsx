@@ -84,7 +84,10 @@ export default async function ScholarsDirectoryPage({
 
   return (
     <ConsumerShellServer locale={locale}>
-      <ScholarsDirectoryScreen scholars={cards} />
+      <ScholarsDirectoryScreen
+        scholars={cards}
+        searchPlaceholder={t(locale, "scholars.directory.searchPlaceholder")}
+      />
     </ConsumerShellServer>
   );
 }

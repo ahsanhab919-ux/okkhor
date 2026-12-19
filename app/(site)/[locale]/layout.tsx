@@ -20,6 +20,7 @@ import {
   SITE_TITLE,
 } from "@/src/shared/site-metadata";
 
+import { getSiteOrigin } from "@/src/shared/site-url";
 import { getLocaleFromParams } from "../../i18n";
 
 import "../../theme.css";
@@ -48,7 +49,7 @@ const hindSiliguri = Hind_Siliguri({
 // app/icon.png, app/apple-icon.png, app/favicon.ico, app/manifest.ts), so only the Open Graph /
 // Twitter card needs an explicit declaration; `metadataBase` resolves its relative image URL.
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(getSiteOrigin()),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,

@@ -153,7 +153,24 @@ export function getEpisodeWatchStats(
     typeof episodeOrDuration === "number"
       ? episodeOrDuration
       : episodeOrDuration?.audioDurationSeconds;
-  const totalSeconds = Math.max(rawTotal || 600, 1);
+  const hasDuration = typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal > 0;
+
+  if (!hasDuration) {
+    // No known duration: never invent one. Report raw watched time with no percent/remaining.
+    const unknownWatched =
+      typeof watchedSeconds === "number" && watchedSeconds > 0 ? watchedSeconds : 0;
+    return {
+      watchedSeconds: unknownWatched,
+      totalSeconds: 0,
+      percent: 0,
+      isCompleted: false,
+      isInProgress: unknownWatched > 0,
+      hasProgress: unknownWatched > 0,
+      remainingMinutes: 0,
+    };
+  }
+
+  const totalSeconds = Math.max(rawTotal, 1);
 
   const safeWatched =
     typeof watchedSeconds === "number" && watchedSeconds > 0

@@ -170,6 +170,7 @@ export function creatorStudioLabels(locale: Locale): ScholarOsCreatorStudioLabel
     assets: {
       title: t(locale, "shell.scholarOs.creatorStudio.assets.title"),
       lead: t(locale, "shell.scholarOs.creatorStudio.assets.lead"),
+      uploadHint: t(locale, "shell.scholarOs.creatorStudio.assets.uploadHint"),
       addFile: t(locale, "shell.scholarOs.creatorStudio.assets.addFile"),
       paidBundleItem: t(locale, "shell.scholarOs.creatorStudio.assets.paidBundleItem"),
       attach: t(locale, "shell.scholarOs.creatorStudio.assets.attach"),
@@ -213,6 +214,8 @@ export function creatorStudioLabels(locale: Locale): ScholarOsCreatorStudioLabel
       streamBadge: t(locale, "shell.scholarOs.creatorStudio.preview.streamBadge"),
       openAccess: t(locale, "shell.scholarOs.creatorStudio.preview.openAccess"),
       untitled: t(locale, "shell.scholarOs.creatorStudio.preview.untitled"),
+      coverAlt: t(locale, "shell.scholarOs.creatorStudio.preview.coverAlt"),
+      openAccessNote: t(locale, "shell.scholarOs.creatorStudio.preview.openAccessNote"),
       filesCountTemplate: t(locale, "shell.scholarOs.creatorStudio.preview.files"),
     },
     publishing: t(locale, "shell.scholarOs.creatorStudio.publishing"),

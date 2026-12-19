@@ -20,7 +20,13 @@ export type ScholarDirectoryCard = {
  * Ported `okhor-new` `ScholarsDirectoryScreen`, backed by real public-safe verified scholar
  * profiles (`listVerifiedScholars`) and their published monograph counts.
  */
-export function ScholarsDirectoryScreen({ scholars }: { scholars: ScholarDirectoryCard[] }) {
+export function ScholarsDirectoryScreen({
+  scholars,
+  searchPlaceholder = "Search scholars by name or research discipline…",
+}: {
+  scholars: ScholarDirectoryCard[];
+  searchPlaceholder?: string;
+}) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("ALL");
 
@@ -76,7 +82,7 @@ export function ScholarsDirectoryScreen({ scholars }: { scholars: ScholarDirecto
             name="q"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search scholars by name or research discipline…"
+            placeholder={searchPlaceholder}
             className="w-full bg-surface-container border border-outline-variant/25 rounded-xl pl-10 pr-4 py-2.5 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
           />
         </div>
