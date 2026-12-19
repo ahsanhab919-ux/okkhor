@@ -1,0 +1,13 @@
+$kind: http-request
+name: '15 GET /api/notifications/unread-count'
+method: GET
+url: '{{base_url}}/api/notifications/unread-count'
+order: 15000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('unread is a number', () => {
+        const body = pm.response.json();
+        pm.expect(body.unread).to.be.a('number');
+      });

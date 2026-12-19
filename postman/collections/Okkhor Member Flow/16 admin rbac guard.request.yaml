@@ -1,0 +1,9 @@
+$kind: http-request
+name: '16 GET /api/admin/audit (RBAC member -> 403)'
+method: GET
+url: '{{base_url}}/api/admin/audit'
+order: 16000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects non-admin member with 403', () => pm.response.to.have.status(403));

@@ -1,0 +1,9 @@
+$kind: http-request
+name: '12 GET /api/watch/progress'
+method: GET
+url: '{{base_url}}/api/watch/progress'
+order: 12000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

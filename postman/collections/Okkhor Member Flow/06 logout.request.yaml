@@ -2,7 +2,7 @@ $kind: http-request
 name: '06 POST /api/auth/logout'
 method: POST
 url: '{{base_url}}/api/auth/logout'
-order: 6000
+order: 17000
 scripts:
   - type: afterResponse
     code: |-

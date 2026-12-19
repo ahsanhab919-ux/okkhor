@@ -1,0 +1,13 @@
+$kind: http-request
+name: '13 GET /api/community/threads'
+method: GET
+url: '{{base_url}}/api/community/threads'
+order: 13000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('returns threads array', () => {
+        const body = pm.response.json();
+        pm.expect(body.threads).to.be.an('array');
+      });
