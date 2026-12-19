@@ -722,6 +722,10 @@ export interface ArchiveShowcaseCardProps {
   episode: ArchiveEpisode;
   badgeText?: string;
   badgeAccent?: "default" | "primary" | "tertiary";
+  /** 1-based Netflix-style outlined rank numeral (e.g. Trending Now 1..10). */
+  rank?: number;
+  /** True when the title is automatically ranked in the real most-watched set. */
+  isTrending?: boolean;
   progressSeconds?: number;
   isSaved: boolean;
   isHelpful?: boolean;
@@ -755,6 +759,8 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   episode,
   badgeText,
   badgeAccent = "default",
+  rank,
+  isTrending = false,
   progressSeconds,
   isSaved,
   isHelpful = false,
@@ -831,11 +837,13 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         ? "bg-tertiary text-on-tertiary"
         : "bg-black/75 text-white backdrop-blur-sm";
 
-  return (
+  const hasRank = typeof rank === "number";
+
+  const card = (
     <article
       onMouseEnter={startPreview}
       onMouseLeave={stopPreview}
-      className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full"
+      className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full min-w-0 flex-1"
     >
       <div className="aspect-[16/10] overflow-hidden relative bg-surface-container-low">
         <SmartImage
@@ -872,9 +880,18 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             src="/brand/okkhor-mark-reverse.svg"
             width={16}
           />
-          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
-            {badgeText ?? formatDiscipline(episode.discipline)}
-          </span>
+          {isTrending ? (
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#0072d2] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
+              <span aria-hidden="true" className="material-symbols-outlined text-xs">
+                local_fire_department
+              </span>
+              Trending
+            </span>
+          ) : (
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
+              {badgeText ?? formatDiscipline(episode.discipline)}
+            </span>
+          )}
         </div>
 
         <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
@@ -1060,6 +1077,22 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
       </div>
     </article>
   );
+
+  if (hasRank) {
+    return (
+      <div className="flex items-end h-full">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none relative z-10 -mr-3 mb-2 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(15,23,42,0.82)] dark:[-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.22))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
+        >
+          {rank}
+        </span>
+        {card}
+      </div>
+    );
+  }
+
+  return card;
 };
 
 export interface ArchiveShelfRowProps {

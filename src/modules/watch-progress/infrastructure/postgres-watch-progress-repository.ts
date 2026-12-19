@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import type {
+  MostWatchedEpisodeStat,
   WatchProgressRecord,
   WatchProgressRepository,
   WatchRetentionCohort,
@@ -238,6 +239,34 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
           toPercent(row.w3, row.users),
           toPercent(row.w4, row.users),
         ] as WatchRetentionCohort["retention"],
+      }));
+    },
+    async listMostWatched({ limit, windowDays }): Promise<MostWatchedEpisodeStat[]> {
+      const result = await pool.query<{
+        episode_id: string;
+        unique_viewers: number;
+        completions: number;
+        total_watch_seconds: string;
+      }>(
+        `
+          SELECT episode_id,
+                 COUNT(DISTINCT user_id)::int AS unique_viewers,
+                 COUNT(completed_at)::int AS completions,
+                 COALESCE(SUM(position_seconds), 0)::bigint AS total_watch_seconds
+          FROM watch_progress
+          WHERE updated_at >= now() - ($1::int * INTERVAL '1 day')
+          GROUP BY episode_id
+          ORDER BY unique_viewers DESC, completions DESC, total_watch_seconds DESC, episode_id ASC
+          LIMIT $2
+        `,
+        [windowDays, limit],
+      );
+
+      return result.rows.map((row) => ({
+        episodeId: row.episode_id,
+        uniqueViewers: row.unique_viewers,
+        completions: row.completions,
+        totalWatchSeconds: Number(row.total_watch_seconds),
       }));
     },
   };

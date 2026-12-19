@@ -195,6 +195,42 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
           return { weekStart, users, retention };
         });
     },
+    async listMostWatched({ limit, windowDays }) {
+      const cutoffMs = Date.now() - windowDays * 24 * 60 * 60 * 1000;
+      const stats = new Map<
+        string,
+        { viewers: Set<string>; completions: number; totalWatchSeconds: number }
+      >();
+
+      for (const record of getWatchProgressStore().progress.values()) {
+        if (Date.parse(record.updatedAt) < cutoffMs) continue;
+        const entry = stats.get(record.episodeId) ?? {
+          viewers: new Set<string>(),
+          completions: 0,
+          totalWatchSeconds: 0,
+        };
+        entry.viewers.add(record.userId);
+        if (record.completedAt) entry.completions += 1;
+        entry.totalWatchSeconds += record.positionSeconds;
+        stats.set(record.episodeId, entry);
+      }
+
+      return Array.from(stats.entries())
+        .map(([episodeId, entry]) => ({
+          episodeId,
+          uniqueViewers: entry.viewers.size,
+          completions: entry.completions,
+          totalWatchSeconds: entry.totalWatchSeconds,
+        }))
+        .sort(
+          (a, b) =>
+            b.uniqueViewers - a.uniqueViewers ||
+            b.completions - a.completions ||
+            b.totalWatchSeconds - a.totalWatchSeconds ||
+            a.episodeId.localeCompare(b.episodeId),
+        )
+        .slice(0, limit);
+    },
   };
 }
 

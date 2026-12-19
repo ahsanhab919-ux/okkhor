@@ -4,6 +4,7 @@ import {
   clearWatchProgress,
   DEFAULT_RESUMABLE_LIMIT,
   getWatchProgress,
+  listMostWatchedEpisodes,
   listResumableWatchProgress,
   listWatchHistory,
   listWatchRetentionCohorts,
@@ -253,5 +254,42 @@ describe("watch-progress history removal", () => {
     expect(() => parseRemoveWatchProgressQuery({ itemId: "" })).toThrow(
       expect.objectContaining({ code: "WATCH_PROGRESS_VALIDATION_FAILED", status: 400 }),
     );
+  });
+
+  it("ranks most-watched episodes by unique viewers, completions, and watch seconds", async () => {
+    const now = new Date().toISOString();
+    const repository = getMemoryWatchProgressRepository();
+
+    await repository.saveProgress({
+      userId: "u-1",
+      episodeId: "ep-hot",
+      positionSeconds: 120,
+      updatedAt: now,
+    });
+    await repository.saveProgress({
+      userId: "u-2",
+      episodeId: "ep-hot",
+      positionSeconds: 200,
+      updatedAt: now,
+    });
+    await repository.saveProgress({
+      userId: "u-1",
+      episodeId: "ep-long",
+      positionSeconds: 900,
+      completedAt: now,
+      updatedAt: now,
+    });
+    await repository.saveProgress({
+      userId: "u-9",
+      episodeId: "ep-old",
+      positionSeconds: 5000,
+      updatedAt: "2024-01-01T00:00:00.000Z",
+    });
+
+    const ranked = await listMostWatchedEpisodes({ limit: 10, windowDays: 30 });
+
+    expect(ranked.map((r) => r.episodeId)).toEqual(["ep-hot", "ep-long"]);
+    expect(ranked[0]?.uniqueViewers).toBe(2);
+    expect(ranked[1]?.completions).toBe(1);
   });
 });

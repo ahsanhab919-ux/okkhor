@@ -205,6 +205,7 @@ export function WatchScreen({
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
   promotedSpotlightDiscipline = null,
+  trendingItemIds = [],
   locale = "en",
 }: {
   items: ArchiveCardItem[];
@@ -228,6 +229,8 @@ export function WatchScreen({
   episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
   /** Admin-promoted discipline slug for the single Watch Spotlight (`null` = Auto). */
   promotedSpotlightDiscipline?: string | null;
+  /** Research item ids automatically ranked by real watch_progress volume (most-watched first). */
+  trendingItemIds?: string[];
   locale?: Locale;
 }) {
   const router = useRouter();
@@ -686,7 +689,30 @@ export function WatchScreen({
 
   const latestIds = useMemo(() => new Set(latestEpisodes.map((ep) => ep.id)), [latestEpisodes]);
 
-  const trendingEpisodes = useMemo(() => episodes.slice(0, 10), [episodes]);
+  const realTrendingSet = useMemo(() => new Set(trendingItemIds), [trendingItemIds]);
+
+  // Automatic Trending Now: real most-watched items occupy #1, #2, ... first, with remaining slots
+  // gracefully filled from newest published episodes during cold start.
+  const trendingEpisodes = useMemo(() => {
+    const byId = new Map(episodes.map((ep) => [ep.id, ep]));
+    const ordered: ArchiveEpisode[] = [];
+    const picked = new Set<string>();
+    for (const id of trendingItemIds) {
+      const ep = byId.get(id);
+      if (ep && !picked.has(ep.id)) {
+        picked.add(ep.id);
+        ordered.push(ep);
+      }
+    }
+    for (const ep of episodes) {
+      if (ordered.length >= 10) break;
+      if (!picked.has(ep.id)) {
+        picked.add(ep.id);
+        ordered.push(ep);
+      }
+    }
+    return ordered.slice(0, 10);
+  }, [episodes, trendingItemIds]);
   const trendingIds = useMemo(() => new Set(trendingEpisodes.map((ep) => ep.id)), [trendingEpisodes]);
 
   const sampleEpisodes = useMemo(() => episodes.filter((ep) => ep.isFree), [episodes]);
@@ -1268,6 +1294,14 @@ export function WatchScreen({
                           width={16}
                         />
                         <span className="uppercase tracking-widest">Featured Monograph</span>
+                        {realTrendingSet.has(activeHero.id) ? (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[#0072d2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            <span aria-hidden="true" className="material-symbols-outlined text-xs">
+                              local_fire_department
+                            </span>
+                            Trending
+                          </span>
+                        ) : null}
                         <span aria-hidden="true" className="text-white/40">
                           ·
                         </span>
@@ -1488,11 +1522,11 @@ export function WatchScreen({
                     />
                   )}
 
-                  {/* Trending Now (Top 10) Rail — Netflix-style ranked horizontal row */}
+                  {/* Trending Now (Top 10) Rail — replicates Landing's large outlined 1-10 numerals */}
                   {trendingEpisodes.length > 0 && (
                     <ArchiveShelfRow
                       title="Trending Now"
-                      subtitle="Most-watched and curated monographs across the Okkhor archive"
+                      subtitle="Most-watched monographs across the Okkhor archive"
                       episodes={trendingEpisodes}
                       headerRight={
                         <button
@@ -1508,8 +1542,8 @@ export function WatchScreen({
                         <ArchiveShowcaseCard
                           episode={ep}
                           previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                          badgeText={`Top ${idx + 1}`}
-                          badgeAccent="primary"
+                          rank={idx + 1}
+                          isTrending={realTrendingSet.has(ep.id)}
                           progressSeconds={watchProgress[ep.id]}
                           isSaved={savedIds.has(ep.id)}
                           isOfflineCached={offlineIds.includes(ep.id)}
@@ -1544,6 +1578,7 @@ export function WatchScreen({
                         episode={ep}
                         previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                         badgeText="New"
+                        isTrending={realTrendingSet.has(ep.id)}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
@@ -1622,6 +1657,14 @@ export function WatchScreen({
                           <div className="space-y-2.5">
                             <div className="flex items-center gap-2 text-[11px] font-bold text-tertiary">
                               <span className="uppercase tracking-widest">Featured Monograph</span>
+                        {realTrendingSet.has(activeHero.id) ? (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[#0072d2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            <span aria-hidden="true" className="material-symbols-outlined text-xs">
+                              local_fire_department
+                            </span>
+                            Trending
+                          </span>
+                        ) : null}
                               <span aria-hidden="true" className="text-outline">
                                 ·
                               </span>
@@ -1730,6 +1773,7 @@ export function WatchScreen({
                       <ArchiveShowcaseCard
                         episode={ep}
                         previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        isTrending={realTrendingSet.has(ep.id)}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}

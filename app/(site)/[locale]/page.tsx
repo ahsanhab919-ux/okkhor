@@ -15,6 +15,7 @@ import {
   getUserProfilesByIds,
 } from "@/src/modules/identity/application/auth-service";
 import { withTransientPostgresRetry } from "@/src/modules/platform/infrastructure/postgres-config";
+import { listMostWatchedEpisodes } from "@/src/modules/watch-progress/application/watch-progress-service";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 import { getLocaleFromParams } from "../../i18n";
@@ -50,17 +51,28 @@ export default async function RootArchiveHomePage({
   params: Promise<{ locale: string }>;
 }) {
   const locale = await getLocaleFromParams(params);
-  const [publishedPage, episodeCount, scholarCount, episodePage] = await withTransientPostgresRetry(
-    () =>
+  const [publishedPage, episodeCount, scholarCount, episodePage, mostWatched] =
+    await withTransientPostgresRetry(() =>
       Promise.all([
         listPublishedItems({ limit: 12 }),
         countPublishedItems(),
         countVerifiedScholars(),
         listPublishedEpisodes({ limit: 12 }),
+        listMostWatchedEpisodes({ limit: 10, windowDays: 30 }).catch(() => []),
       ]),
-  );
+    );
 
   const published = publishedPage.items;
+  const itemIdByEpisodeId = new Map(
+    episodePage.episodes.map((entry) => [entry.id, entry.researchItemId]),
+  );
+  const rankByItemId = new Map<string, number>();
+  for (const stat of mostWatched) {
+    const itemId = itemIdByEpisodeId.get(stat.episodeId);
+    if (itemId && !rankByItemId.has(itemId)) {
+      rankByItemId.set(itemId, rankByItemId.size);
+    }
+  }
 
   // The real access level (free / members-only) of each monograph's published episode, so the
   // featured hero and every curated card carries its access marker (`US-1.1`). An item with no
@@ -80,7 +92,16 @@ export default async function RootArchiveHomePage({
       : [];
   const authorMap = new Map(profiles.map((p) => [p.id, p.displayName]));
 
-  const items: ArchiveCardItem[] = published.map((item) => ({
+  const items: ArchiveCardItem[] = [...published]
+    .sort((a, b) => {
+      const rankA = rankByItemId.get(a.id);
+      const rankB = rankByItemId.get(b.id);
+      if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+      if (rankA !== undefined) return -1;
+      if (rankB !== undefined) return 1;
+      return 0;
+    })
+    .map((item) => ({
     id: item.id,
     title: item.title,
     abstract: item.abstract,

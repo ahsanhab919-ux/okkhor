@@ -11,6 +11,7 @@ import { WatchScreen } from "@/src/modules/experience/ui/consumer/watch-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-service";
+import { listMostWatchedEpisodes } from "@/src/modules/watch-progress/application/watch-progress-service";
 import { getWatchSpotlightDiscipline } from "@/src/modules/watch-progress/infrastructure/watch-editorial-store";
 
 import { ConsumerShellServer } from "../../../consumer-shell-server";
@@ -53,7 +54,7 @@ export async function ArchiveContent({
   sort: PublishedItemsSort;
   cursor?: string;
 }) {
-  const [publishedPage, episodePage, promotedSpotlightDiscipline] = await Promise.all([
+  const [publishedPage, episodePage, promotedSpotlightDiscipline, mostWatched] = await Promise.all([
     // A tag browse is served by the dedicated by-tag read; every other facet combines on the
     // filtered keyset read. Both are the real published catalogue.
     tag
@@ -64,8 +65,22 @@ export async function ArchiveContent({
       : listPublishedItems({ limit: ARCHIVE_PAGE_SIZE, cursor, query, discipline, sort }),
     listPublishedEpisodes({ limit: ARCHIVE_PAGE_SIZE }),
     getWatchSpotlightDiscipline(),
+    listMostWatchedEpisodes({ limit: 10, windowDays: 30 }).catch(() => []),
   ]);
   const published = publishedPage.items;
+
+  const itemIdByEpisodeId = new Map(
+    episodePage.episodes.map((entry) => [entry.id, entry.researchItemId]),
+  );
+  const trendingItemIds: string[] = [];
+  const seenTrending = new Set<string>();
+  for (const stat of mostWatched) {
+    const itemId = itemIdByEpisodeId.get(stat.episodeId);
+    if (itemId && !seenTrending.has(itemId)) {
+      seenTrending.add(itemId);
+      trendingItemIds.push(itemId);
+    }
+  }
 
   const heroPlaybackByItemId = new Map(
     episodePage.episodes.map((entry) => [
@@ -117,6 +132,7 @@ export async function ArchiveContent({
       <WatchScreen
         locale={locale}
         promotedSpotlightDiscipline={promotedSpotlightDiscipline}
+        trendingItemIds={trendingItemIds}
         labels={{
           eyebrow: t(locale, "content.hero.eyebrow"),
           title: t(locale, "content.catalogue.title"),

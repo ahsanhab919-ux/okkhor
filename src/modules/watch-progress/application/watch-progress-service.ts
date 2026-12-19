@@ -9,6 +9,7 @@ import {
 } from "@/src/modules/watch-progress/domain/watch-progress-schemas";
 import type {
   ListResumableOptions,
+  MostWatchedEpisodeStat,
   RecordWatchProgressInput,
   SummarizeWatchRangeOptions,
   WatchProgressActor,
@@ -149,4 +150,17 @@ export async function listWatchRetentionCohorts(
     limit: normalizeLimit(input.limit, DEFAULT_RETENTION_COHORTS),
     episodeIds: input.episodeIds,
   });
+}
+
+/** Public aggregate of most-watched episodes over a rolling window (unique viewers → completions → watch seconds). */
+export async function listMostWatchedEpisodes(
+  input: { limit?: number; windowDays?: number } = {},
+): Promise<MostWatchedEpisodeStat[]> {
+  const limit = normalizeLimit(input.limit, 10);
+  const windowDays =
+    input.windowDays && Number.isFinite(input.windowDays) && input.windowDays > 0
+      ? Math.min(Math.floor(input.windowDays), 365)
+      : 30;
+
+  return getWatchProgressRepository().listMostWatched({ limit, windowDays });
 }

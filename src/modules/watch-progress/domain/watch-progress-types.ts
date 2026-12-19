@@ -82,6 +82,19 @@ export type ListRetentionCohortsOptions = {
   episodeIds?: string[];
 };
 
+export type MostWatchedEpisodeStat = {
+  episodeId: string;
+  uniqueViewers: number;
+  completions: number;
+  totalWatchSeconds: number;
+};
+
+export type ListMostWatchedOptions = {
+  limit: number;
+  /** Rolling lookback window in days (e.g. 30). */
+  windowDays: number;
+};
+
 export type WatchProgressRepository = {
   /** The member's resume state for one episode, if any has been recorded. */
   getProgress(userId: string, episodeId: string): Promise<WatchProgressRecord | undefined>;
@@ -105,6 +118,8 @@ export type WatchProgressRepository = {
   summarizeRange(options: SummarizeWatchRangeOptions): Promise<WatchRangeSummary>;
   /** Weekly return-rate cohorts, newest first, derived from each member's first watch week. */
   listRetentionCohorts(options: ListRetentionCohortsOptions): Promise<WatchRetentionCohort[]>;
+  /** Episodes ranked by real watch engagement (unique viewers → completions → watch seconds). */
+  listMostWatched(options: ListMostWatchedOptions): Promise<MostWatchedEpisodeStat[]>;
 };
 
 export type WatchProgressStore = {
