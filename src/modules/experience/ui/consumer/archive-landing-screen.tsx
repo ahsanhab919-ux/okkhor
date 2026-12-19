@@ -314,9 +314,6 @@ export function ArchiveLandingScreen({
                 <span className="material-symbols-outlined text-xl">chevron_right</span>
               </button>
             </form>
-            <SecondaryAction href="/archive" variant="immersive">
-              {labels.exploreLibrary}
-            </SecondaryAction>
           </div>
         }
       />
@@ -349,7 +346,11 @@ export function ArchiveLandingScreen({
           its 1-based rank numeral in the outlined Top-10 style. */}
       {trendingCards.length > 0 ? (
         <div className="mx-auto w-full max-w-[1400px] px-6 pt-14 lg:px-12">
-          <TitleRail title={labels.trendingTitle}>
+          <TitleRail
+            title={labels.trendingTitle}
+            titleHref="/archive"
+            titleHrefLabel={labels.exploreLibrary}
+          >
             {trendingCards.map((item, index) => {
               const facet = episodeFacetsByItemId.get(item.id);
               const accessLabel = accessBadgeLabel(facet, labels);

@@ -414,7 +414,15 @@ function ConsumerShellBody({
           // The marketing landing keeps only the viewer cluster (Sign In / account) — no search,
           // keyboard-shortcuts, or theme toggle, and `minimal` drops the "Go Premium" link too.
           heroOverlay ? (
-            <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
+            <div className="flex items-center gap-4">
+              <Link
+                href={localizePath(locale, "/archive")}
+                className="text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
+              >
+                {labels.watch}
+              </Link>
+              <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
+            </div>
           ) : (
             <>
               {/* Netflix and Disney+ both keep a *single* search affordance in the bar — an
