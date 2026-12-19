@@ -35,7 +35,7 @@ type ApiErrorShape = {
 };
 
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded bg-[#0072d2] text-white text-sm font-bold hover:bg-[#0063e5] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
+  "w-full py-3 rounded bg-primary !bg-[#0072d2] !text-white text-sm font-bold hover:!bg-[#0063e5] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
   "w-full py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 /**
@@ -483,6 +483,12 @@ export function CredentialAuthPanel({
   }, [secondsLeft]);
 
   useEffect(() => {
+    // New visitors arriving from landing "Get Started" (`?mode=signup`) do not hold a session;
+    // skipping the eager probe while in signup mode prevents two noisy 401 console errors on mount.
+    if (mode === "signup") {
+      return;
+    }
+
     let active = true;
 
     async function loadExistingSession() {
@@ -519,7 +525,7 @@ export function CredentialAuthPanel({
     return () => {
       active = false;
     };
-  }, [nextPath, requestedNextPath, router, labels.sessionRestored, labels.sessionFound]);
+  }, [mode, nextPath, requestedNextPath, router, labels.sessionRestored, labels.sessionFound]);
 
   /**
    * The sign-in form's inline gate: an address that is not an address, or a blank password, is

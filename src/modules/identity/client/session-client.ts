@@ -93,7 +93,18 @@ export async function ensureSession(): Promise<SessionPayload> {
 }
 
 export async function logoutSession() {
-  await postAuthJson<{ success: boolean }>("/api/auth/logout");
+  try {
+    await postAuthJson<{ success: boolean }>("/api/auth/logout");
+  } finally {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("okkhor:active-profile");
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      document.cookie = "okkhor_profile=; path=/; max-age=0; samesite=lax";
+    }
+  }
 }
 
 /**

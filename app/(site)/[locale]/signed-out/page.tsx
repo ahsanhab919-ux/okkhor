@@ -12,6 +12,10 @@ import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 const REDIRECT_SECONDS = 10;
 
+// Always render fresh chunk hashes (matches Netflix's `no-cache, no-store` logout farewell) so a
+// cached prerender never serves stale 404 JS/CSS after a deploy.
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({
   params,
 }: {

@@ -75,19 +75,19 @@ export function AuthCanvas({
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link
               className="hover:text-on-surface hover:underline"
-              href={localizePath(locale, "/feedback")}
+              href={localizePath(locale, "/#faq")}
             >
               {footerLabels.help}
             </Link>
             <Link
               className="hover:text-on-surface hover:underline"
-              href={localizePath(locale, "/home#privacy")}
+              href={localizePath(locale, "/#privacy")}
             >
               {footerLabels.privacy}
             </Link>
             <Link
               className="hover:text-on-surface hover:underline"
-              href={localizePath(locale, "/home#terms")}
+              href={localizePath(locale, "/#terms")}
             >
               {footerLabels.terms}
             </Link>
