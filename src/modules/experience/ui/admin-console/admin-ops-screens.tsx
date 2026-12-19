@@ -4,6 +4,10 @@ import Link from "next/link";
 
 import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsMediaBatchRow } from "../scholar-os/types";
+import {
+  WatchSpotlightControl,
+  type SpotlightDisciplineOption,
+} from "./watch-spotlight-control";
 
 export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaBatchRow[] }) {
   return (
@@ -235,6 +239,8 @@ export function AdminSettingsConsoleScreen({
   accessTokenMinutes,
   refreshTokenDays,
   readinessEvents,
+  spotlightDiscipline = null,
+  spotlightOptions = [],
 }: {
   runtimeName: string;
   architecture: string;
@@ -248,6 +254,8 @@ export function AdminSettingsConsoleScreen({
     impact: string;
     windowStart: string;
   }[];
+  spotlightDiscipline?: string | null;
+  spotlightOptions?: SpotlightDisciplineOption[];
 }) {
   return (
     <>
@@ -282,6 +290,11 @@ export function AdminSettingsConsoleScreen({
           </div>
         </div>
       </div>
+
+      <WatchSpotlightControl
+        initialSpotlight={spotlightDiscipline}
+        options={spotlightOptions}
+      />
 
       <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
         <h2 className="font-headline font-bold text-base text-on-surface mb-4">

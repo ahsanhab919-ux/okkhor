@@ -1047,6 +1047,38 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/watch/progress:
+    get:
+      tags: [Watch]
+      summary: List watch progress
+      description: >-
+        Authenticated. Returns the member's account-backed watch progress mapped to published
+        research item ids, powering cross-device Continue Watching on the Watch catalog.
+      operationId: getWatchProgress
+      responses:
+        '200':
+          description: The member's recent watch progress entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [itemId, episodeId, positionSeconds, updatedAt]
+                      properties:
+                        itemId: { type: string }
+                        episodeId: { type: string }
+                        positionSeconds: { type: integer }
+                        durationSeconds: { type: integer }
+                        completedAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [Watch]
       summary: Record watch progress

@@ -23,6 +23,7 @@ import {
 } from "./archive-rail";
 import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
+import { formatDisciplineLabel, normalizeDisciplineKey } from "./discipline-format";
 import { resolvePlaybackSource } from "./playback-source";
 import { HeroFrame } from "./primitives";
 import { useViewerChrome } from "./viewer-chrome";
@@ -161,13 +162,6 @@ export function toArchiveEpisodes(
   });
 }
 
-export type WatchUpcomingSession = {
-  id: string;
-  title: string;
-  startsAt: string;
-  hostName: string;
-};
-
 /**
  * The catalogue hero copy, resolved to plain strings by the route (`ADR-002`). `title` also heads
  * the filtered views, where the active filter or query is appended verbatim.
@@ -210,7 +204,7 @@ export function WatchScreen({
   nextCursor,
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
-  upcomingSessions = [],
+  promotedSpotlightDiscipline = null,
   locale = "en",
 }: {
   items: ArchiveCardItem[];
@@ -232,7 +226,8 @@ export function WatchScreen({
     { episodeId?: string; videoProvider?: string; videoReference?: string }
   >;
   episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
-  upcomingSessions?: WatchUpcomingSession[];
+  /** Admin-promoted discipline slug for the single Watch Spotlight (`null` = Auto). */
+  promotedSpotlightDiscipline?: string | null;
   locale?: Locale;
 }) {
   const router = useRouter();
@@ -251,7 +246,10 @@ export function WatchScreen({
   // The catalogue-wide facets live in the URL and are resolved by the server; the island keeps only
   // device-local facets (saved, offline, queue, resume) as client state.
   const [selectedFilter, setSelectedFilter] = useState("All");
-  const [genresOpen, setGenresOpen] = useState(false);
+  const [selectedDisciplineKey, setSelectedDisciplineKey] = useState<string>(() =>
+    initialDiscipline ? normalizeDisciplineKey(initialDiscipline) : "",
+  );
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"rails" | "grid">("rails");
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [heroPaused, setHeroPaused] = useState(false);
@@ -346,6 +344,34 @@ export function WatchScreen({
       .catch(() => {
         // A failed read leaves the initial state in place; the save action still reports its own
         // outcome, so an anonymous visitor is unaffected.
+      });
+
+    // Hydrate account-backed Continue Watching progress from Postgres so signed-in members see
+    // their resume rail across all browsers and devices (merged with local device progress).
+    void fetch("/api/watch/progress", { credentials: "include" })
+      .then(async (response) => {
+        if (cancelled || !response.ok) return;
+        const payload = (await response.json()) as {
+          items?: Array<{
+            itemId: string;
+            positionSeconds: number;
+            completedAt?: string;
+          }>;
+        };
+        if (cancelled || !Array.isArray(payload.items)) return;
+
+        setWatchProgress((prev) => {
+          const merged = { ...prev };
+          for (const row of payload.items ?? []) {
+            if (!row.completedAt && row.positionSeconds > 0) {
+              merged[row.itemId] = Math.max(merged[row.itemId] ?? 0, row.positionSeconds);
+            }
+          }
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Non-fatal: local device progress still works.
       });
 
     return () => {
@@ -636,7 +662,8 @@ export function WatchScreen({
   const hasQuery = initialQuery.trim().length > 0;
   const isServerFiltered =
     hasQuery || initialTag !== "" || initialDiscipline !== "" || initialSort !== "newest";
-  const isFilteredView = isServerFiltered || selectedFilter !== "All";
+  const isFilteredView =
+    isServerFiltered || selectedFilter !== "All" || selectedDisciplineKey !== "";
 
   const resumeWatchingEpisodes = useMemo(
     () =>
@@ -660,6 +687,9 @@ export function WatchScreen({
 
   const latestIds = useMemo(() => new Set(latestEpisodes.map((ep) => ep.id)), [latestEpisodes]);
 
+  const trendingEpisodes = useMemo(() => episodes.slice(0, 10), [episodes]);
+  const trendingIds = useMemo(() => new Set(trendingEpisodes.map((ep) => ep.id)), [trendingEpisodes]);
+
   const sampleEpisodes = useMemo(() => episodes.filter((ep) => ep.isFree), [episodes]);
 
   const customQueueEpisodes = useMemo(
@@ -675,12 +705,19 @@ export function WatchScreen({
   // server, so the page arrives pre-filtered and pre-ordered.
   const filteredEpisodes = useMemo(() => {
     const list = episodes.filter((ep) => {
+      if (
+        selectedDisciplineKey &&
+        normalizeDisciplineKey(ep.discipline) !== selectedDisciplineKey
+      ) {
+        return false;
+      }
       const watchedSec = watchProgress[ep.id] ?? 0;
       return (
         selectedFilter === "All" ||
         (selectedFilter === "Continue Watching" &&
           watchedSec > 0 &&
           !isEpisodeWatched(ep, watchedSec)) ||
+        (selectedFilter === "Trending Now" && trendingIds.has(ep.id)) ||
         (selectedFilter === "Free to Watch" && ep.isFree) ||
         (selectedFilter === "New Releases" && latestIds.has(ep.id)) ||
         (selectedFilter === "Saved" && savedIds.has(ep.id)) ||
@@ -694,39 +731,66 @@ export function WatchScreen({
     }
 
     return list;
-  }, [episodes, selectedFilter, savedIds, queueIds, watchProgress, latestIds]);
+  }, [episodes, selectedFilter, selectedDisciplineKey, savedIds, queueIds, watchProgress, latestIds, trendingIds]);
 
   const activeHero = heroBillboards[heroIndex % heroBillboards.length] ?? episodes[0];
   const heroWatchedSeconds = activeHero ? watchProgress[activeHero.id] ?? 0 : 0;
   const isHeroSaved = activeHero ? savedIds.has(activeHero.id) : false;
 
-  // The catalog's real disciplines, grouped from the episodes themselves and ordered by how many
-  // monographs each holds — never from a hardcoded taxonomy.
+  // The catalog's real disciplines, normalized & deduplicated by slug (`climate` + `Climate` merge
+  // into `Climate`) and ordered by monograph count.
   const disciplineSections = useMemo(() => {
-    const groups = new Map<string, ArchiveEpisode[]>();
+    const groups = new Map<string, { label: string; episodes: ArchiveEpisode[] }>();
     for (const ep of episodes) {
-      const bucket = groups.get(ep.discipline);
-      if (bucket) {
-        bucket.push(ep);
+      const key = normalizeDisciplineKey(ep.discipline);
+      const existing = groups.get(key);
+      if (existing) {
+        existing.episodes.push(ep);
       } else {
-        groups.set(ep.discipline, [ep]);
+        groups.set(key, {
+          label: formatDisciplineLabel(ep.discipline),
+          episodes: [ep],
+        });
       }
     }
     return [...groups.entries()]
-      .map(([discipline, groupEpisodes]) => ({
-        discipline,
-        title: discipline,
-        subtitle: `Curated research monographs and studio briefings in ${discipline}`,
-        episodes: groupEpisodes,
+      .map(([key, group]) => ({
+        key,
+        discipline: group.label,
+        title: group.label,
+        subtitle: `Curated research monographs and studio briefings in ${group.label}`,
+        episodes: group.episodes,
       }))
       .sort(
         (a, b) => b.episodes.length - a.episodes.length || a.discipline.localeCompare(b.discipline),
       );
   }, [episodes]);
 
-  // The most-populated real discipline, spotlighted only when it holds a companion study.
+  // One editorial Spotlight controlled by Admin Settings (`promotedSpotlightDiscipline`), falling
+  // back to the most-populated discipline with a companion study. Excluded from the rails below
+  // so no discipline is ever duplicated.
+  const promotedKey = promotedSpotlightDiscipline
+    ? normalizeDisciplineKey(promotedSpotlightDiscipline)
+    : null;
   const disciplineSpotlight =
-    disciplineSections.find((section) => section.episodes.length >= 2) ?? null;
+    (promotedKey
+      ? disciplineSections.find((section) => section.key === promotedKey && section.episodes.length >= 2) ??
+        disciplineSections.find((section) => section.key === promotedKey)
+      : null) ??
+    disciplineSections.find((section) => section.episodes.length >= 2) ??
+    null;
+
+  // Curated horizontal rails below the Spotlight: exclude the spotlighted discipline (zero
+  // duplication) and require >= 3 titles so the Watch page stays dense like Netflix; all
+  // disciplines remain 1-click accessible in the sticky left Disciplines sidebar.
+  const curatedDisciplineRails = useMemo(
+    () =>
+      disciplineSections.filter(
+        (section) =>
+          section.key !== disciplineSpotlight?.key && section.episodes.length >= 3,
+      ),
+    [disciplineSections, disciplineSpotlight],
+  );
 
   // A catalogue-wide facet change is a navigation back to the server; device-local facets reset here.
   const buildArchiveHref = (
@@ -759,25 +823,44 @@ export function WatchScreen({
 
   const resetAllFilters = () => {
     setSelectedFilter("All");
-    router.push("/archive");
+    setSelectedDisciplineKey("");
+    setMobileFiltersOpen(false);
+    if (isServerFiltered) {
+      router.push(localizePath(locale, "/archive"));
+    }
   };
 
-  // A device-local shelf switch (the rails' browse actions): it only re-orders the island's own
-  // list, so it never leaves the page.
+  // A device-local shelf switch (the sidebar's & rails' browse actions): it only re-orders the
+  // island's own list, so it never leaves the page.
   const handleSelectSidebarFilter = (label: string) => {
+    setSelectedDisciplineKey("");
     setSelectedFilter(label);
+    setMobileFiltersOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSelectDiscipline = (key: string) => {
+    setSelectedFilter("All");
+    setSelectedDisciplineKey((prev) => (prev === key ? "" : key));
+    setMobileFiltersOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleJumpToLatest = () => {
     setSelectedFilter("All");
+    setSelectedDisciplineKey("");
     window.setTimeout(() => {
       recentSectionRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 50);
   };
 
+  const activeDisciplineLabel = selectedDisciplineKey
+    ? disciplineSections.find((s) => s.key === selectedDisciplineKey)?.discipline ??
+      formatDisciplineLabel(selectedDisciplineKey)
+    : "";
+
   const pageTitle =
-    initialDiscipline ||
+    activeDisciplineLabel ||
     initialTag ||
     (hasQuery
       ? `Search: ${initialQuery.trim()}`
@@ -785,9 +868,9 @@ export function WatchScreen({
         ? selectedFilter
         : labels.title);
 
-  // The heading of the focused results grid, derived from the server-side facets in the URL.
-  const resultsHeading = initialDiscipline
-    ? `${initialDiscipline} Monographs`
+  // The heading of the focused results grid, derived from the active discipline or shelf filter.
+  const resultsHeading = activeDisciplineLabel
+    ? `${activeDisciplineLabel} Monographs`
     : initialTag
       ? `Topic: ${initialTag}`
       : hasQuery
@@ -844,9 +927,126 @@ export function WatchScreen({
     );
   }
 
+  const sidebarBrowseItems: Array<{ label: string; icon: string; count?: number }> = [
+    { label: "All", icon: "home", count: episodes.length },
+    ...(resumeWatchingEpisodes.length > 0
+      ? [{ label: "Continue Watching", icon: "play_circle", count: resumeWatchingEpisodes.length }]
+      : []),
+    { label: "Trending Now", icon: "trending_up", count: trendingEpisodes.length },
+    { label: "New Releases", icon: "local_fire_department", count: latestEpisodes.length },
+    ...(sampleEpisodes.length > 0
+      ? [{ label: "Free to Watch", icon: "lock_open", count: sampleEpisodes.length }]
+      : []),
+    ...(savedIds.size > 0
+      ? [{ label: "Saved", icon: "bookmark", count: savedIds.size }]
+      : []),
+  ];
+
+  const renderSidebarContent = () => (
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-on-surface-variant px-2">
+          Browse
+        </p>
+        <div className="flex flex-col gap-0.5">
+          {sidebarBrowseItems.map((item) => {
+            const active = selectedDisciplineKey === "" && selectedFilter === item.label;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectSidebarFilter(item.label)}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-primary/12 text-primary font-bold"
+                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <span className="material-symbols-outlined text-base">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {typeof item.count === "number" ? (
+                  <span className="text-[10px] font-mono tabular-nums opacity-75">{item.count}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {disciplineSections.length > 0 && (
+        <div className="space-y-1.5 pt-3 border-t border-outline-variant/20">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-on-surface-variant px-2">
+            Disciplines
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {disciplineSections.map((section) => {
+              const active = selectedDisciplineKey === section.key;
+              return (
+                <button
+                  key={section.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectDiscipline(section.key)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-primary/12 text-primary font-bold"
+                      : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                  }`}
+                >
+                  <span className="truncate">{section.discipline}</span>
+                  <span className="text-[10px] font-mono tabular-nums opacity-75">
+                    {section.episodes.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
-      <main className="space-y-8">
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Sticky Left Disciplines & Browse Sidebar (Desktop) */}
+        <aside
+          aria-label="Disciplines and browse filters"
+          className="hidden lg:block w-60 shrink-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container-low border border-outline-variant/25 p-4"
+        >
+          {renderSidebarContent()}
+        </aside>
+
+        {/* Mobile Index & Disciplines Drawer Toggle */}
+        <div className="w-full lg:hidden">
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((open) => !open)}
+            className="w-full flex items-center justify-between gap-2 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-xs font-bold text-on-surface"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="material-symbols-outlined text-base text-primary">tune</span>
+              <span>
+                Index &amp; Disciplines
+                {activeDisciplineLabel ? ` · ${activeDisciplineLabel}` : ""}
+              </span>
+            </span>
+            <span className="material-symbols-outlined text-base">
+              {mobileFiltersOpen ? "expand_less" : "expand_more"}
+            </span>
+          </button>
+          {mobileFiltersOpen && (
+            <div className="mt-2 rounded-2xl border border-outline-variant/25 bg-surface-container-low p-4">
+              {renderSidebarContent()}
+            </div>
+          )}
+        </div>
+
+        <main className="min-w-0 flex-1 w-full space-y-8">
           {pageHeader}
 
           {/* Custom Cross-Discipline Up Next Queue Strip */}
@@ -1055,50 +1255,11 @@ export function WatchScreen({
                     />
                   </div>
 
-                  {/* Netflix-style Sub-Header Overlay: Disciplines Dropdown + Rails/Grid View Switcher */}
+                  {/* Netflix-style Sub-Header Overlay: Watch label + Rails/Grid View Switcher */}
                   <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 sm:px-10 sm:pt-6">
-                    <div className="relative flex items-center gap-3">
-                      <span className="font-headline text-sm font-extrabold tracking-tight text-white/95">
-                        Watch
-                      </span>
-                      {disciplineSections.length > 0 && (
-                        <div className="relative">
-                          <button
-                            type="button"
-                            aria-expanded={genresOpen}
-                            aria-haspopup="menu"
-                            onClick={() => setGenresOpen((open) => !open)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md hover:border-white/50 hover:bg-black/75 transition-colors"
-                          >
-                            <span>Disciplines</span>
-                            <span className="material-symbols-outlined text-sm">
-                              {genresOpen ? "expand_less" : "expand_more"}
-                            </span>
-                          </button>
-                          {genresOpen && (
-                            <div
-                              role="menu"
-                              className="absolute left-0 mt-2 grid w-72 sm:w-96 grid-cols-2 sm:grid-cols-3 gap-1 rounded-xl border border-white/15 bg-[#0b101b]/95 p-2.5 shadow-2xl backdrop-blur-xl z-30"
-                            >
-                              {disciplineSections.map((section) => (
-                                <Link
-                                  key={section.discipline}
-                                  role="menuitem"
-                                  href={localizePath(
-                                    locale,
-                                    buildArchiveHref({ discipline: section.discipline }),
-                                  )}
-                                  onClick={() => setGenresOpen(false)}
-                                  className="truncate rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white/85 hover:bg-white/10 hover:text-white transition-colors"
-                                >
-                                  {section.discipline}
-                                </Link>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <span className="font-headline text-sm font-extrabold tracking-tight text-white/95">
+                      Watch
+                    </span>
 
                     <div
                       role="group"
@@ -1397,7 +1558,42 @@ export function WatchScreen({
                     />
                   )}
 
-                  {/* New Releases Rail — always leads above the fold with a dense 5-up Netflix row */}
+                  {/* Trending Now (Top 10) Rail — Netflix-style ranked horizontal row */}
+                  {trendingEpisodes.length > 0 && (
+                    <ArchiveShelfRow
+                      title="Trending Now"
+                      subtitle="Most-watched and curated monographs across the Okkhor archive"
+                      episodes={trendingEpisodes}
+                      headerRight={
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSidebarFilter("Trending Now")}
+                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        >
+                          Browse All
+                          <span className="material-symbols-outlined text-base">chevron_right</span>
+                        </button>
+                      }
+                      renderCard={(ep, idx) => (
+                        <ArchiveShowcaseCard
+                          episode={ep}
+                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                          badgeText={`Top ${idx + 1}`}
+                          badgeAccent="primary"
+                          progressSeconds={watchProgress[ep.id]}
+                          isSaved={savedIds.has(ep.id)}
+                          isOfflineCached={offlineIds.includes(ep.id)}
+                          onPlayClick={() => openEpisode(ep.id)}
+                          onPreviewClick={() => openPreview(ep, trendingEpisodes, "Trending Now")}
+                          onToggleSave={() => void toggleSaveEpisode(ep)}
+                          onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                          isHelpful={helpfulIds.has(ep.id)}
+                        />
+                      )}
+                    />
+                  )}
+
+                  {/* New Releases Rail */}
                   <ArchiveShelfRow
                     sectionRef={recentSectionRef}
                     title="New Releases"
@@ -1429,66 +1625,6 @@ export function WatchScreen({
                       />
                     )}
                   />
-
-                  {/* Live & Upcoming Scholar Sessions Rail (Netflix iOS Live & Upcoming pattern) */}
-                  {upcomingSessions.length > 0 && (
-                    <section aria-label="Live and upcoming sessions" className="space-y-3">
-                      <div className="flex items-end justify-between gap-4">
-                        <div>
-                          <h2 className="text-xl font-extrabold font-headline text-on-surface">
-                            Live &amp; Upcoming Sessions
-                          </h2>
-                          <p className="text-xs text-on-surface-variant">
-                            Upcoming live scholar discussions and archive briefings
-                          </p>
-                        </div>
-                        <Link
-                          href={localizePath(locale, "/sessions")}
-                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                        >
-                          All Sessions
-                          <span className="material-symbols-outlined text-base">chevron_right</span>
-                        </Link>
-                      </div>
-                      <div className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory">
-                        {upcomingSessions.map((session) => (
-                          <article
-                            key={session.id}
-                            className="shrink-0 w-[82%] sm:w-[320px] snap-start flex flex-col justify-between rounded-xl border border-outline-variant/30 bg-surface-container p-4 hover:border-primary/50 transition-colors"
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                                  Upcoming
-                                </span>
-                                <span className="text-[11px] font-semibold text-on-surface-variant tabular-nums">
-                                  {session.startsAt.slice(0, 10)}
-                                </span>
-                              </div>
-                              <h3 className="font-headline text-sm font-bold text-on-surface line-clamp-2">
-                                {session.title}
-                              </h3>
-                              <p className="text-xs text-on-surface-variant truncate">
-                                {session.hostName}
-                              </p>
-                            </div>
-                            <div className="mt-4">
-                              <Link
-                                href={localizePath(locale, `/sessions/${session.id}`)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-1.5 text-xs font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
-                              >
-                                <span className="material-symbols-outlined text-sm">
-                                  notifications_active
-                                </span>
-                                <span>Remind Me / RSVP</span>
-                              </Link>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    </section>
-                  )}
 
                   {/* Free to Watch Rail — positioned below New Releases so sparse open-access sets never leave the first viewport empty */}
                   <ArchiveShelfRow
@@ -1608,41 +1744,44 @@ export function WatchScreen({
                         </div>
                       </div>
 
-                      <div className="lg:col-span-4 flex">
-                        <div className="w-full">
-                          <ArchiveShowcaseCard
-                            episode={spotlightCompanion}
-                            previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(spotlightCompanion.id))}
-                            badgeText="Companion Study"
-                            badgeAccent="tertiary"
-                            progressSeconds={watchProgress[spotlightCompanion.id]}
-                            isSaved={savedIds.has(spotlightCompanion.id)}
-                            isOfflineCached={offlineIds.includes(spotlightCompanion.id)}
-                            onPlayClick={() => openEpisode(spotlightCompanion.id)}
-                            onPreviewClick={() =>
-                              openPreview(
-                                spotlightCompanion,
-                                [spotlightLead, spotlightCompanion],
-                                `${disciplineSpotlight.discipline} Spotlight`,
-                              )
-                            }
-                            onToggleSave={() => void toggleSaveEpisode(spotlightCompanion)}
-                            onToggleHelpful={() => toggleHelpfulEpisode(spotlightCompanion)}
-                            isHelpful={helpfulIds.has(spotlightCompanion.id)}
-                          />
+                      {spotlightCompanion ? (
+                        <div className="lg:col-span-4 flex">
+                          <div className="w-full">
+                            <ArchiveShowcaseCard
+                              episode={spotlightCompanion}
+                              previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(spotlightCompanion.id))}
+                              badgeText="Companion Study"
+                              badgeAccent="tertiary"
+                              progressSeconds={watchProgress[spotlightCompanion.id]}
+                              isSaved={savedIds.has(spotlightCompanion.id)}
+                              isOfflineCached={offlineIds.includes(spotlightCompanion.id)}
+                              onPlayClick={() => openEpisode(spotlightCompanion.id)}
+                              onPreviewClick={() =>
+                                openPreview(
+                                  spotlightCompanion,
+                                  [spotlightLead, spotlightCompanion],
+                                  `${disciplineSpotlight.discipline} Spotlight`,
+                                )
+                              }
+                              onToggleSave={() => void toggleSaveEpisode(spotlightCompanion)}
+                              onToggleHelpful={() => toggleHelpfulEpisode(spotlightCompanion)}
+                              isHelpful={helpfulIds.has(spotlightCompanion.id)}
+                            />
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
                     </div>
                   </section>
                 );
               })()}
 
-              {/* All Curated Discipline Arrow-Slide Rails */}
-              <div className="space-y-9 pb-10">
-                {disciplineSections.map((section) => (
-                  <ArchiveShelfRow
-                    key={section.discipline}
-                    title={section.title}
+              {/* Curated Discipline Arrow-Slide Rails (excludes promoted Spotlight; >= 3 titles each) */}
+              {curatedDisciplineRails.length > 0 && (
+                <div className="space-y-9 pb-10">
+                  {curatedDisciplineRails.map((section) => (
+                    <ArchiveShelfRow
+                      key={section.key}
+                      title={section.title}
                     subtitle={section.subtitle}
                     episodes={section.episodes}
                     headerRight={
@@ -1673,7 +1812,8 @@ export function WatchScreen({
                     )}
                   />
                 ))}
-              </div>
+                </div>
+              )}
                 </>
               )}
 
@@ -1743,6 +1883,7 @@ export function WatchScreen({
             </>
           )}
       </main>
+      </div>
 
       {/* Floating Back-to-Top Button */}
       {showBackToTop && !previewEpisode && (

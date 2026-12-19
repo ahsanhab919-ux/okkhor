@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 130 paths, 170 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **29 modules, 131 paths, 173 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -178,12 +178,13 @@ Server-sent event stream.
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/stream/events` | session | 401 | Subscribe to the member event stream |
 
-## Watch (2)
+## Watch (3)
 
 Playback progress.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/watch/progress` | session | 401, 500 | List watch progress |
 | `POST` | `/api/watch/progress` | session | 400, 401, 404, 500 | Record watch progress |
 | `DELETE` | `/api/watch/progress` | session | 400, 401, 404, 500 | Remove watch history |
 
@@ -254,7 +255,7 @@ Institutional inquiries.
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (17)
+## Admin (19)
 
 Administrator-only operations.
 
@@ -271,6 +272,8 @@ Administrator-only operations.
 | `DELETE` | `/api/admin/tasks` | session | 400, 401, 403, 404, 500 | Delete an admin task |
 | `POST` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Grant a role to a user |
 | `DELETE` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Revoke a role from a user |
+| `GET` | `/api/admin/watch-spotlight` | session | 401, 403, 500 | Read the Watch discipline spotlight setting |
+| `PUT` | `/api/admin/watch-spotlight` | session | 400, 401, 403, 500 | Update the Watch discipline spotlight setting |
 | `GET` | `/api/metrics` | session | 401, 403, 500 | Read in-process counters and gauges |
 | `GET` | `/api/owner/staff` | session | 401, 403, 500 | List the scoped staff directory |
 | `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 500 | Invite a scoped staff account |

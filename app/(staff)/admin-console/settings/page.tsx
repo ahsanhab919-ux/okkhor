@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
+import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {
   AdminSettingsConsoleScreen,
 } from "@/src/modules/experience/ui/admin-console/admin-ops-screens";
+import {
+  formatDisciplineLabel,
+  normalizeDisciplineKey,
+} from "@/src/modules/experience/ui/consumer/discipline-format";
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
@@ -9,6 +14,7 @@ import {
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { getReadinessView } from "@/src/modules/operational-calendar/application/calendar-service";
 import { getRuntimeStatus } from "@/src/modules/platform/domain/runtime-status";
+import { getWatchSpotlightDiscipline } from "@/src/modules/watch-progress/infrastructure/watch-editorial-store";
 
 import { getSettingsViewer } from "../../../settings-session";
 
@@ -26,7 +32,28 @@ export default async function AdminConsoleSettingsPage() {
   }
 
   const runtime = getRuntimeStatus();
-  const readiness = await getReadinessView({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims });
+  const [readiness, spotlightDiscipline, episodePage] = await Promise.all([
+    getReadinessView({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }),
+    getWatchSpotlightDiscipline(),
+    listPublishedEpisodes({ limit: 50 }).catch(() => ({ episodes: [] })),
+  ]);
+
+  const countsByKey = new Map<string, { label: string; count: number }>();
+  for (const ep of episodePage.episodes) {
+    const raw = ep.discipline?.trim();
+    if (!raw) continue;
+    const key = normalizeDisciplineKey(raw);
+    const prev = countsByKey.get(key);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      countsByKey.set(key, { label: formatDisciplineLabel(raw), count: 1 });
+    }
+  }
+
+  const spotlightOptions = [...countsByKey.entries()]
+    .map(([key, info]) => ({ key, label: info.label, count: info.count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
   return (
     <AdminSettingsConsoleScreen
@@ -42,6 +69,8 @@ export default async function AdminConsoleSettingsPage() {
       }))}
       refreshTokenDays={Math.round(REFRESH_TOKEN_MAX_AGE_SECONDS / (60 * 60 * 24))}
       runtimeName={runtime.name}
+      spotlightDiscipline={spotlightDiscipline}
+      spotlightOptions={spotlightOptions}
     />
   );
 }

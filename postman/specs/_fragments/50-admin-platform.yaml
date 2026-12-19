@@ -1180,6 +1180,70 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/admin/watch-spotlight:
+    get:
+      tags: [Admin]
+      summary: Read the Watch discipline spotlight setting
+      description: >-
+        Settings administrator only. Returns the currently promoted discipline slug for the Watch
+        catalog Spotlight (`null` means Auto).
+      operationId: getAdminWatchSpotlight
+      responses:
+        '200':
+          description: Current spotlight discipline setting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spotlightDiscipline]
+                properties:
+                  spotlightDiscipline:
+                    type: string
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Admin]
+      summary: Update the Watch discipline spotlight setting
+      description: >-
+        Settings administrator only. Sets or clears (`null` = Auto) the promoted discipline for the
+        Watch catalog Spotlight.
+      operationId: putAdminWatchSpotlight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [spotlightDiscipline]
+              properties:
+                spotlightDiscipline:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Updated spotlight discipline setting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spotlightDiscipline]
+                properties:
+                  spotlightDiscipline:
+                    type: string
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/admin/content-audit:
     get:
       tags: [Admin]
