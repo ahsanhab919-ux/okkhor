@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = {
@@ -26,6 +26,7 @@ const PROFILES: MemberSubProfile[] = [
     isKids: false,
     preferredDevices: ["web"],
     isDefault: true,
+    hasPin: false,
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: "2026-12-01T00:00:00Z",
   },
@@ -37,6 +38,7 @@ const PROFILES: MemberSubProfile[] = [
     isKids: false,
     preferredDevices: ["mobile", "tv"],
     isDefault: false,
+    hasPin: false,
     createdAt: "2026-12-02T00:00:00Z",
     updatedAt: "2026-12-02T00:00:00Z",
   },
@@ -90,5 +92,54 @@ describe("ProfileSwitcher", () => {
       "href",
       "/en/account/profile",
     );
+  });
+
+  it("gates a PIN-locked profile behind a 4-digit PIN modal before activating", async () => {
+    const lockedProfiles: MemberSubProfile[] = [
+      PROFILES[0],
+      { ...PROFILES[1], hasPin: true },
+    ];
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "Incorrect PIN." } }), { status: 403 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ verified: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ProfileSwitcher
+        profiles={lockedProfiles}
+        maxProfiles={3}
+        initialActiveProfileId="prof-1"
+        locale="en"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Study Group/i }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("Enter your PIN to access this profile.")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+
+    // Non-4-digit input shows inline validation error without calling the API.
+    fireEvent.change(screen.getByLabelText("Profile PIN"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Your PIN must be 4 numbers.");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Wrong 4-digit PIN shows "Incorrect PIN."
+    fireEvent.change(screen.getByLabelText("Profile PIN"), { target: { value: "0000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect PIN.");
+    expect(router.replace).not.toHaveBeenCalled();
+
+    // Correct 4-digit PIN verifies and activates the profile.
+    fireEvent.change(screen.getByLabelText("Profile PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/en/archive");
+    });
+    expect(document.cookie).toContain(`${ACTIVE_PROFILE_COOKIE}=prof-2`);
   });
 });

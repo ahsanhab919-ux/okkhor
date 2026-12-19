@@ -10,6 +10,7 @@ import {
   setDeviceCookie,
 } from "@/src/modules/identity/api/auth-http";
 import { confirmLoginStepUp } from "@/src/modules/identity/application/auth-service";
+import { countMemberProfiles } from "@/src/modules/identity/application/member-profiles-service";
 import {
   enforceAuthRateLimit,
   recordLoginStepUpFailure,
@@ -42,7 +43,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = (await request.json()) as { code?: unknown; rememberMe?: unknown };
+    const rememberMe = body?.rememberMe === false ? false : true;
     const deviceToken = request.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
 
     try {
@@ -60,17 +62,19 @@ export async function POST(request: NextRequest) {
         },
       );
 
+      const profileCount = await countMemberProfiles(result.user.id);
       const response = authJson({
         status: "authenticated",
         user: result.user,
         nextAction: result.nextAction,
+        profileCount,
         tokenMeta: {
           accessExpiresAt: result.tokens.accessExpiresAt,
           refreshExpiresAt: result.tokens.refreshExpiresAt,
         },
       });
 
-      setAuthCookies(response, result.tokens);
+      setAuthCookies(response, result.tokens, { rememberMe });
       clearStepUpCookie(response);
 
       if (result.deviceToken) {

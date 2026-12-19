@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import {
   PROFILE_AVATAR_KEYS,
@@ -9,6 +9,8 @@ import {
   type ProfileAvatarKey,
   type ProfileDevice,
 } from "../domain/member-profile-types";
+
+type ProfileWithPin = MemberSubProfile & { hasPin?: boolean };
 
 const DEVICE_META: Record<
   ProfileDevice,
@@ -37,7 +39,7 @@ export function MultiProfilePanel({
   nextStepHref?: string;
   continueLabel?: string;
 }) {
-  const [profiles, setProfiles] = useState<MemberSubProfile[]>([]);
+  const [profiles, setProfiles] = useState<ProfileWithPin[]>([]);
   const [maxProfiles, setMaxProfiles] = useState(3);
   const [tier, setTier] = useState("standard");
   const [loading, setLoading] = useState(true);
@@ -49,6 +51,9 @@ export function MultiProfilePanel({
   const [newIsKids, setNewIsKids] = useState(false);
   const [newDevices, setNewDevices] = useState<ProfileDevice[]>(["mobile", "desktop", "web"]);
   const [submitting, setSubmitting] = useState(false);
+  const [editingPinProfileId, setEditingPinProfileId] = useState<string | null>(null);
+  const [pinDraft, setPinDraft] = useState("");
+  const [pinSaving, setPinSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,6 +160,68 @@ export function MultiProfilePanel({
     setStatusMessage("Profile removed.");
   }
 
+  async function handleSavePin(profile: ProfileWithPin) {
+    const trimmed = pinDraft.trim();
+    if (!/^\d{4}$/.test(trimmed)) {
+      setError("Your PIN must be 4 numbers.");
+      return;
+    }
+
+    setPinSaving(true);
+    setError(null);
+    setStatusMessage(null);
+
+    try {
+      const res = await fetch(`/api/account/profiles/${profile.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pin: trimmed }),
+      });
+      if (!res.ok) {
+        setError("Could not update profile PIN.");
+        return;
+      }
+      const data = (await res.json()) as { profile?: ProfileWithPin };
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === profile.id ? { ...(data.profile ?? p), hasPin: true } : p)),
+      );
+      setEditingPinProfileId(null);
+      setPinDraft("");
+      setStatusMessage(`PIN saved for "${profile.name}".`);
+    } finally {
+      setPinSaving(false);
+    }
+  }
+
+  async function handleClearPin(profile: ProfileWithPin) {
+    setPinSaving(true);
+    setError(null);
+    setStatusMessage(null);
+
+    try {
+      const res = await fetch(`/api/account/profiles/${profile.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pin: null }),
+      });
+      if (!res.ok) {
+        setError("Could not remove profile PIN.");
+        return;
+      }
+      const data = (await res.json()) as { profile?: ProfileWithPin };
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === profile.id ? { ...(data.profile ?? p), hasPin: false } : p)),
+      );
+      setEditingPinProfileId(null);
+      setPinDraft("");
+      setStatusMessage(`PIN removed for "${profile.name}".`);
+    } finally {
+      setPinSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="rounded-2xl border border-outline-variant/40 bg-surface-container p-6 text-sm text-on-surface-variant">
@@ -241,48 +308,125 @@ export function MultiProfilePanel({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {profiles.map((p) => (
-          <div
-            key={p.id}
-            className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low p-3.5"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border font-headline text-sm font-extrabold ${AVATAR_COLORS[p.avatarKey]}`}
-              >
-                {p.name.slice(0, 2).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-on-surface">
-                  {p.name}
-                  {p.isDefault ? (
-                    <span className="ml-2 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                      Primary
-                    </span>
+        {profiles.map((p) => {
+          const isEditingPin = editingPinProfileId === p.id;
+          return (
+            <div
+              key={p.id}
+              className="flex flex-col gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low p-3.5"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border font-headline text-sm font-extrabold ${AVATAR_COLORS[p.avatarKey]}`}
+                  >
+                    {p.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-on-surface">
+                      {p.name}
+                      {p.isDefault ? (
+                        <span className="ml-2 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                          Primary
+                        </span>
+                      ) : null}
+                      {p.isKids ? (
+                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          Kids
+                        </span>
+                      ) : null}
+                      {p.hasPin ? (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-surface-container-high px-1.5 py-0.5 text-[10px] font-semibold text-on-surface-variant">
+                          <span aria-hidden="true" className="material-symbols-outlined text-[11px] leading-none">
+                            lock
+                          </span>
+                          PIN
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-[11px] text-on-surface-variant">
+                      {p.preferredDevices.map((d) => DEVICE_META[d].label).join(" · ")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label={p.hasPin ? `Change PIN for ${p.name}` : `Set PIN for ${p.name}`}
+                    onClick={() => {
+                      if (isEditingPin) {
+                        setEditingPinProfileId(null);
+                        setPinDraft("");
+                      } else {
+                        setEditingPinProfileId(p.id);
+                        setPinDraft("");
+                        setError(null);
+                      }
+                    }}
+                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                  >
+                    {p.hasPin ? "Change PIN" : "Set PIN"}
+                  </button>
+                  {!p.isDefault ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove profile ${p.name}`}
+                      onClick={() => void handleDeleteProfile(p.id)}
+                      className="rounded-lg p-1.5 text-on-surface-variant hover:bg-error/15 hover:text-error"
+                    >
+                      <span className="material-symbols-outlined text-base">delete</span>
+                    </button>
                   ) : null}
-                  {p.isKids ? (
-                    <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                      Kids
-                    </span>
-                  ) : null}
-                </p>
-                <p className="truncate text-[11px] text-on-surface-variant">
-                  {p.preferredDevices.map((d) => DEVICE_META[d].label).join(" · ")}
-                </p>
+                </div>
               </div>
+
+              {isEditingPin ? (
+                <div className="flex flex-wrap items-center gap-2 border-t border-outline-variant/25 pt-2.5">
+                  <input
+                    aria-label={`4-digit PIN for ${p.name}`}
+                    className="w-28 rounded-lg border border-outline-variant/50 bg-surface-container px-2.5 py-1.5 font-mono text-xs tracking-widest text-on-surface focus:border-primary focus:outline-none"
+                    disabled={pinSaving}
+                    inputMode="numeric"
+                    maxLength={4}
+                    onChange={(e) => setPinDraft(e.target.value)}
+                    placeholder="4-digit PIN"
+                    type="password"
+                    value={pinDraft}
+                  />
+                  <button
+                    className="rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-on-primary disabled:opacity-50"
+                    disabled={pinSaving}
+                    onClick={() => void handleSavePin(p)}
+                    type="button"
+                  >
+                    Save PIN
+                  </button>
+                  {p.hasPin ? (
+                    <button
+                      className="rounded-lg border border-outline-variant/40 px-2.5 py-1.5 text-xs font-semibold text-error hover:bg-error/10 disabled:opacity-50"
+                      disabled={pinSaving}
+                      onClick={() => void handleClearPin(p)}
+                      type="button"
+                    >
+                      Remove PIN
+                    </button>
+                  ) : null}
+                  <button
+                    className="rounded-lg px-2 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                    disabled={pinSaving}
+                    onClick={() => {
+                      setEditingPinProfileId(null);
+                      setPinDraft("");
+                    }}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : null}
             </div>
-            {!p.isDefault ? (
-              <button
-                type="button"
-                aria-label={`Remove profile ${p.name}`}
-                onClick={() => void handleDeleteProfile(p.id)}
-                className="rounded-lg p-1.5 text-on-surface-variant hover:bg-error/15 hover:text-error"
-              >
-                <span className="material-symbols-outlined text-base">delete</span>
-              </button>
-            ) : null}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {canAddMore ? (

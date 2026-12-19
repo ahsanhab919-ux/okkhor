@@ -43,6 +43,7 @@ export default async function AuthPage() {
     signUpTitle: t(locale, "identity.credential.signUpTitle"),
     forgotPassword: t(locale, "identity.auth.forgotPassword"),
     orContinueWith: t(locale, "identity.auth.orContinueWith"),
+    orDivider: t(locale, "identity.auth.orDivider"),
     useSignInCode: t(locale, "identity.auth.useSignInCode"),
     codeLead: t(locale, "identity.auth.codeLead"),
     newToArchive: t(locale, "identity.auth.newToArchive"),
@@ -61,6 +62,9 @@ export default async function AuthPage() {
     continue: t(locale, "identity.credential.continue"),
     logout: t(locale, "identity.credential.logout"),
     fieldEmail: t(locale, "identity.credential.fieldEmail"),
+    fieldEmailOrPhone: t(locale, "identity.credential.fieldEmailOrPhone"),
+    invalidEmailOrPhone: t(locale, "identity.credential.invalidEmailOrPhone"),
+    rememberMe: t(locale, "identity.credential.rememberMe"),
     fieldDisplayName: t(locale, "identity.credential.fieldDisplayName"),
     fieldPhoneOptional: t(locale, "identity.credential.fieldPhoneOptional"),
     fieldPassword: t(locale, "identity.credential.fieldPassword"),
@@ -101,6 +105,17 @@ export default async function AuthPage() {
       createPassword: t(locale, "identity.credential.unverified.createPassword"),
       back: t(locale, "identity.credential.unverified.back"),
     },
+    code: {
+      sendCode: t(locale, "identity.credential.code.sendCode"),
+      sending: t(locale, "identity.credential.code.sending"),
+      verifyTitle: t(locale, "identity.credential.code.verifyTitle"),
+      verifyLead: t(locale, "identity.credential.code.verifyLead"),
+      fieldCode: t(locale, "identity.credential.code.fieldCode"),
+      backToPassword: t(locale, "identity.credential.code.backToPassword"),
+      changeIdentifier: t(locale, "identity.credential.code.changeIdentifier"),
+      requestFailed: t(locale, "identity.credential.code.requestFailed"),
+      confirmFailed: t(locale, "identity.credential.code.confirmFailed"),
+    },
     reset: {
       title: t(locale, "identity.credential.reset.title"),
       step1Lead: t(locale, "identity.credential.reset.step1Lead"),
@@ -137,7 +152,16 @@ export default async function AuthPage() {
   };
 
   return (
-    <AuthCanvas>
+    <AuthCanvas
+      footerLabels={{
+        help: t(locale, "identity.auth.footerHelp"),
+        privacy: t(locale, "identity.auth.footerPrivacy"),
+        terms: t(locale, "identity.auth.footerTerms"),
+        languageLabel: t(locale, "chrome.localeLabel"),
+        copyright: t(locale, "identity.auth.copyright"),
+      }}
+      locale={locale}
+    >
       <Suspense fallback={null}>
         <AuthPageShell
           credentialLabels={credentialLabels}

@@ -36,13 +36,19 @@ function isSecureCookie() {
   return process.env.NODE_ENV === "production";
 }
 
-export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
+export function setAuthCookies(
+  response: NextResponse,
+  tokens: AuthTokens,
+  options?: { rememberMe?: boolean },
+) {
+  const persistent = options?.rememberMe !== false;
+
   response.cookies.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
     httpOnly: true,
     sameSite: "strict",
     secure: isSecureCookie(),
     path: "/",
-    maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    ...(persistent ? { maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS } : {}),
   });
 
   response.cookies.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
@@ -50,7 +56,7 @@ export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
     sameSite: "strict",
     secure: isSecureCookie(),
     path: AUTH_API_PATH,
-    maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
+    ...(persistent ? { maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS } : {}),
   });
 }
 

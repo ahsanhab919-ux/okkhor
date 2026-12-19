@@ -33,6 +33,9 @@ export const STEPUP_TOKEN_COOKIE = "okkhor_stepup";
 export const DEVICE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
 export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
+export const LOGIN_CODE_MAX_AGE_SECONDS = 600;
+export const LOGIN_CODE_RESEND_COOLDOWN_SECONDS = 60;
+export const LOGIN_CODE_MAX_FAILED_ATTEMPTS = readPositiveInt("AUTH_LOGIN_CODE_MAX_FAILED_ATTEMPTS", 5);
 
 /**
  * The one-shot marker the edge writes when it routes a document navigation through the silent

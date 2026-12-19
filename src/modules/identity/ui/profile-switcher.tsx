@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { resolveSafeNextPath } from "../domain/auth-navigation";
 import type { MemberSubProfile, ProfileAvatarKey } from "../domain/member-profile-types";
+
+type ProfileWithPin = MemberSubProfile & { hasPin?: boolean };
 
 export const ACTIVE_PROFILE_COOKIE = "okkhor_profile";
 export const ACTIVE_PROFILE_STORAGE_KEY = "okkhor:active-profile";
@@ -43,7 +45,7 @@ export function ProfileSwitcher({
   locale,
   nextPath,
 }: {
-  profiles: MemberSubProfile[];
+  profiles: ProfileWithPin[];
   maxProfiles: number;
   initialActiveProfileId?: string;
   locale: Locale;
@@ -53,11 +55,28 @@ export function ProfileSwitcher({
   const [selectedId, setSelectedId] = useState(
     initialActiveProfileId ?? profiles.find((p) => p.isDefault)?.id ?? profiles[0]?.id ?? "",
   );
+  const [pinTarget, setPinTarget] = useState<ProfileWithPin | null>(null);
+  const [pinValue, setPinValue] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [verifyingPin, setVerifyingPin] = useState(false);
 
   const destination = localizePath(locale, resolveSafeNextPath(nextPath, "/archive"));
   const manageHref = localizePath(locale, "/account/profile");
 
-  function selectProfile(profile: MemberSubProfile) {
+  useEffect(() => {
+    if (!pinTarget) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPinTarget(null);
+        setPinValue("");
+        setPinError("");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pinTarget]);
+
+  function activateProfile(profile: ProfileWithPin) {
     setSelectedId(profile.id);
     document.cookie = `${ACTIVE_PROFILE_COOKIE}=${encodeURIComponent(profile.id)}; path=/; max-age=31536000; samesite=lax`;
     try {
@@ -67,6 +86,59 @@ export function ProfileSwitcher({
     }
     router.replace(destination);
     router.refresh();
+  }
+
+  function selectProfile(profile: ProfileWithPin) {
+    if (profile.hasPin) {
+      setPinTarget(profile);
+      setPinValue("");
+      setPinError("");
+      return;
+    }
+
+    activateProfile(profile);
+  }
+
+  async function handlePinSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!pinTarget || verifyingPin) return;
+
+    const trimmed = pinValue.trim();
+    if (!/^\d{4}$/.test(trimmed)) {
+      setPinError("Your PIN must be 4 numbers.");
+      return;
+    }
+
+    setVerifyingPin(true);
+    setPinError("");
+
+    try {
+      const response = await fetch(`/api/account/profiles/${pinTarget.id}/verify-pin`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: trimmed }),
+      });
+
+      const payload = (await response.json().catch(() => undefined)) as
+        | { verified?: boolean; error?: { message?: string }; message?: string }
+        | undefined;
+
+      if (!response.ok || payload?.verified === false) {
+        setPinError("Incorrect PIN.");
+        setPinValue("");
+        return;
+      }
+
+      const target = pinTarget;
+      setPinTarget(null);
+      setPinValue("");
+      activateProfile(target);
+    } catch {
+      setPinError("Incorrect PIN.");
+    } finally {
+      setVerifyingPin(false);
+    }
   }
 
   return (
@@ -131,6 +203,17 @@ export function ProfileSwitcher({
                     Active
                   </span>
                 )}
+                {profile.hasPin && (
+                  <span
+                    aria-label="PIN locked"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-surface-container-high px-2 py-0.5 text-[10px] font-bold text-on-surface-variant"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-[12px] leading-none">
+                      lock
+                    </span>
+                    PIN
+                  </span>
+                )}
               </div>
             </button>
           );
@@ -163,6 +246,80 @@ export function ProfileSwitcher({
           Manage Profiles
         </Link>
       </div>
+
+      {pinTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="presentation"
+        >
+          <div
+            aria-labelledby="profile-pin-modal-title"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-outline-variant/40 bg-surface-container p-6 text-center shadow-2xl"
+            role="dialog"
+          >
+            <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              {pinTarget.name}
+            </p>
+            <h2
+              className="mt-2 font-headline text-xl font-extrabold text-on-surface"
+              id="profile-pin-modal-title"
+            >
+              Enter your PIN to access this profile.
+            </h2>
+
+            <form className="mt-6 space-y-4" noValidate onSubmit={(event) => void handlePinSubmit(event)}>
+              <div className="space-y-1.5">
+                <input
+                  aria-invalid={Boolean(pinError) || undefined}
+                  aria-label="Profile PIN"
+                  autoComplete="off"
+                  autoFocus
+                  className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                  disabled={verifyingPin}
+                  id="profile-pin-input"
+                  inputMode="numeric"
+                  maxLength={4}
+                  onChange={(event) => {
+                    setPinValue(event.target.value);
+                    setPinError("");
+                  }}
+                  placeholder="••••"
+                  type="password"
+                  value={pinValue}
+                />
+                {pinError ? (
+                  <p className="text-xs font-semibold text-error" role="alert">
+                    {pinError}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-50"
+                  disabled={verifyingPin}
+                  type="submit"
+                >
+                  {verifyingPin ? "Verifying…" : "Continue"}
+                </button>
+                <button
+                  className="rounded-xl border border-outline-variant/40 bg-surface-container-high px-5 py-2.5 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container-highest"
+                  disabled={verifyingPin}
+                  onClick={() => {
+                    setPinTarget(null);
+                    setPinValue("");
+                    setPinError("");
+                  }}
+                  type="button"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

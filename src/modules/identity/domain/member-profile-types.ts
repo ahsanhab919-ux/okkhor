@@ -12,6 +12,7 @@ export type MemberSubProfile = {
   isKids: boolean;
   preferredDevices: ProfileDevice[];
   isDefault: boolean;
+  hasPin: boolean;
   createdAt: string;
   updatedAt: string;
 };

@@ -106,7 +106,12 @@ export async function logoutSession() {
  * the `okkhor_admin_totp` cookie, never this body.
  */
 export type CredentialLoginResult =
-  | { status: "authenticated"; user: UserProfile; nextAction?: "choose_plan" }
+  | {
+      status: "authenticated";
+      user: UserProfile;
+      nextAction?: "choose_plan";
+      profileCount?: number;
+    }
   | { status: "email_unverified" }
   | {
       status: "step_up_required";
@@ -127,15 +132,17 @@ export async function login(
   email: string,
   password: string,
   portal: "member" | "admin" = "member",
+  rememberMe = true,
 ): Promise<CredentialLoginResult> {
   const payload = await postAuthJson<{
     status?: string;
     user?: UserProfile;
     nextAction?: string;
+    profileCount?: number;
     destinations?: { email: string; phoneNumber?: string };
     secret?: string;
     otpAuthUri?: string;
-  }>("/api/auth/login", { email, password, portal });
+  }>("/api/auth/login", { email, identifier: email, password, portal, rememberMe });
 
   if (payload.status === "email_unverified") {
     return { status: "email_unverified" };
@@ -157,11 +164,62 @@ export async function login(
     throw new Error("Authentication request failed.");
   }
 
-  if (payload.nextAction === "choose_plan") {
-    return { status: "authenticated", user: payload.user, nextAction: "choose_plan" };
+  return {
+    status: "authenticated",
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
+}
+
+/** Requests a passwordless 6-digit sign-in code for an email or mobile identifier. */
+export async function requestLoginCode(
+  identifier: string,
+): Promise<{ accepted?: boolean; message?: string; codePreview?: string; expiresAt?: string }> {
+  return postAuthJson<{
+    accepted?: boolean;
+    message?: string;
+    codePreview?: string;
+    expiresAt?: string;
+  }>("/api/auth/login-code/request", { identifier });
+}
+
+/** Confirms a 6-digit passwordless sign-in code and returns the authenticated member result. */
+export async function confirmLoginCode(
+  identifier: string,
+  code: string,
+  rememberMe = true,
+): Promise<CredentialLoginResult> {
+  const payload = await postAuthJson<{
+    status?: string;
+    user?: UserProfile;
+    nextAction?: string;
+    profileCount?: number;
+    destinations?: { email: string; phoneNumber?: string };
+  }>("/api/auth/login-code/confirm", {
+    identifier,
+    code,
+    rememberMe,
+  });
+
+  if (payload.status === "email_unverified") {
+    return { status: "email_unverified" };
   }
 
-  return { status: "authenticated", user: payload.user };
+  if (payload.status === "step_up_required" && payload.destinations) {
+    return { status: "step_up_required", destinations: payload.destinations };
+  }
+
+  if (!payload.user) {
+    throw new Error("Authentication request failed.");
+  }
+
+  return {
+    status: "authenticated",
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
 }
 
 /**
@@ -170,15 +228,18 @@ export async function login(
  */
 export async function confirmLoginStepUp(
   code: string,
-): Promise<{ user: UserProfile; nextAction?: "choose_plan" }> {
-  const payload = await postAuthJson<{ user: UserProfile; nextAction?: string }>(
-    "/api/auth/login/step-up",
-    { code },
-  );
+): Promise<{ user: UserProfile; nextAction?: "choose_plan"; profileCount?: number }> {
+  const payload = await postAuthJson<{
+    user: UserProfile;
+    nextAction?: string;
+    profileCount?: number;
+  }>("/api/auth/login/step-up", { code });
 
-  return payload.nextAction === "choose_plan"
-    ? { user: payload.user, nextAction: "choose_plan" }
-    : { user: payload.user };
+  return {
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
 }
 
 /**

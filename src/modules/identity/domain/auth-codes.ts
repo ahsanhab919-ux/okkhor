@@ -13,7 +13,12 @@ export const VERIFICATION_CODE_LENGTH = 6;
  * `email_verify` and `password_reset` land in 2b; `phone_verify` (2c) and `login_stepup` (2d) are the
  * purposes later sub-phases consume.
  */
-export type VerificationCodePurpose = "email_verify" | "phone_verify" | "login_stepup" | "password_reset";
+export type VerificationCodePurpose =
+  | "email_verify"
+  | "phone_verify"
+  | "login_stepup"
+  | "login_code"
+  | "password_reset";
 
 /**
  * Generates a cryptographically secure numeric code, zero-padded to a fixed length so every code is

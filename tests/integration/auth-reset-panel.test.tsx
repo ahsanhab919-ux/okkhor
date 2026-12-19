@@ -27,8 +27,9 @@ const labels: CredentialAuthPanelLabels = {
   lead: "Access your illuminated monographs, saved paths, and peer discussions.",
   forgotPassword: "Forgot Password?",
   orContinueWith: "Or continue with",
+  orDivider: "OR",
   signUpTitle: "Create your account",
-  useSignInCode: "Use a sign-in code",
+  useSignInCode: "Use a Sign-In Code",
   codeLead: "We'll email you a 6-digit code so you can sign in without a password.",
   newToArchive: "New to Okkhor?",
   createAccount: "Create an account",
@@ -46,6 +47,9 @@ const labels: CredentialAuthPanelLabels = {
   continue: "Continue",
   logout: "Logout",
   fieldEmail: "Email address",
+  fieldEmailOrPhone: "Email or mobile number",
+  invalidEmailOrPhone: "Enter a valid email address or mobile number.",
+  rememberMe: "Remember me",
   fieldDisplayName: "Display name",
   fieldPhoneOptional: "Phone number (optional)",
   fieldPassword: "Password",
@@ -185,7 +189,7 @@ describe("CredentialAuthPanel reset wizard", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    expect(screen.queryByRole("button", { name: "Use a sign-in code" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use a Sign-In Code" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
@@ -347,7 +351,7 @@ describe("CredentialAuthPanel reset wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: labels.signIn }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.getByRole("heading", { name: labels.heading })).toBeInTheDocument();
-    expect(screen.getByLabelText("Email address")).toHaveValue("member@example.com");
+    expect(screen.getByLabelText("Email or mobile number")).toHaveValue("member@example.com");
   });
 
   it("preserves the selected tier, term and destination through email verification", async () => {
@@ -423,7 +427,7 @@ describe("CredentialAuthPanel reset wizard", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.change(screen.getByLabelText("Email address"), {
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
       target: { value: "member@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Okkhor2026" } });
@@ -473,7 +477,7 @@ describe("CredentialAuthPanel reset wizard", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.change(screen.getByLabelText("Email address"), {
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
       target: { value: "member@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Okkhor2026" } });
@@ -499,23 +503,23 @@ describe("CredentialAuthPanel reset wizard", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "not-an-address" } });
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), { target: { value: "not-an-address" } });
     fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
 
     // Both reasons sit under their own field, both fields read as invalid, and no credential
     // request leaves the client.
-    expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a valid email address or mobile number.")).toBeInTheDocument();
     expect(screen.getByText("Enter your password.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Email or mobile number")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
     expect(requested.some((url) => url.includes("/api/auth/login"))).toBe(false);
 
     // Typing clears the reason and the invalid mark.
-    fireEvent.change(screen.getByLabelText("Email address"), {
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
       target: { value: "member@example.com" },
     });
-    expect(screen.queryByText("Enter a valid email address.")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText("Enter a valid email address or mobile number.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email or mobile number")).not.toHaveAttribute("aria-invalid");
   });
 
   it("names the account and offers the recovery paths when the credentials are refused", async () => {
@@ -537,7 +541,7 @@ describe("CredentialAuthPanel reset wizard", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.change(screen.getByLabelText("Email address"), {
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
       target: { value: "member@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong-password" } });
@@ -553,11 +557,147 @@ describe("CredentialAuthPanel reset wizard", () => {
         "We couldn't sign in with member@example.com. Reset your password or try again.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset your password" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Forgot Password?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
 
-    // "Try again" clears the failure so the same form is ready for another attempt.
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(screen.queryByText("Invalid email or password.")).not.toBeInTheDocument();
+    // Clicking "Reset your password" inside the alert switches to the reset wizard keeping the email.
+    fireEvent.click(screen.getByRole("button", { name: "Reset your password" }));
+    expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveValue("member@example.com");
+  });
+
+  it("toggles password visibility on Sign In and Sign Up", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    const signInPassword = screen.getByLabelText("Password");
+    expect(signInPassword).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(signInPassword).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(signInPassword).toHaveAttribute("type", "password");
+
+    // Sign Up password field also toggles Show / Hide.
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "member@example.com" },
+    });
+    const signUpPassword = screen.getByLabelText("Password");
+    expect(signUpPassword).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(signUpPassword).toHaveAttribute("type", "text");
+  });
+
+  it("supports mobile login, rememberMe toggle, and multi-profile redirect", async () => {
+    searchParams = new URLSearchParams("next=/library");
+    let loginBody: Record<string, unknown> | undefined;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/auth/login")) {
+        loginBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            status: "authenticated",
+            user: { id: "u-1" },
+            profileCount: 3,
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    const rememberCheckbox = screen.getByLabelText("Remember me");
+    expect(rememberCheckbox).toBeChecked();
+    fireEvent.click(rememberCheckbox);
+    expect(rememberCheckbox).not.toBeChecked();
+
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
+      target: { value: "01712345678" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Okkhor2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/en/profiles?next=%2Flibrary");
+    });
+    expect(loginBody).toMatchObject({
+      email: "01712345678",
+      identifier: "01712345678",
+      rememberMe: false,
+    });
+  });
+
+  it("completes the 2-step passwordless Sign-In Code flow", async () => {
+    let confirmBody: Record<string, unknown> | undefined;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/auth/login-code/request")) {
+        return new Response(JSON.stringify({ accepted: true, message: "Code sent" }), { status: 200 });
+      }
+      if (url.includes("/api/auth/login-code/confirm")) {
+        confirmBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            status: "authenticated",
+            user: { id: "u-1" },
+            profileCount: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ error: { message: "no session" } }), { status: 401 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CredentialAuthPanel labels={labels} locale="en" panelId="credential-auth-panel" plans={plans} />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Use a Sign-In Code" }));
+    fireEvent.change(screen.getByLabelText("Email or mobile number"), {
+      target: { value: "member@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send Sign-In Code" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter your sign-in code")).toBeInTheDocument();
+    });
+
+    fireEvent.paste(screen.getByLabelText("Sign-in code 1"), {
+      clipboardData: { getData: () => "654321" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Login and Continue" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/archive");
+    });
+    expect(confirmBody).toEqual({
+      identifier: "member@example.com",
+      code: "654321",
+      rememberMe: true,
+    });
   });
 });

@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 127 paths, 167 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **29 modules, 130 paths, 170 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -21,7 +21,7 @@ Liveness and readiness probes. Public.
 | `GET` | `/api/health` | public | — | Liveness probe |
 | `GET` | `/api/health/ready` | public | 503 | Readiness probe |
 
-## Auth (28)
+## Auth (30)
 
 Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 
@@ -31,6 +31,8 @@ Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 | `POST` | `/api/auth/admin/totp` | session | 400, 401, 403, 429, 500 | Confirm an administrator authenticator code |
 | `POST` | `/api/auth/admin/totp/enroll` | session | 400, 401, 403, 429, 500 | Confirm a first-time administrator authenticator enrolment |
 | `POST` | `/api/auth/login` | public | 400, 401, 409, 429, 500 | Sign in |
+| `POST` | `/api/auth/login-code/confirm` | public | 400, 401, 409, 429, 500 | Confirm a passwordless 6-digit sign-in code |
+| `POST` | `/api/auth/login-code/request` | public | 400, 429, 500 | Request a passwordless 6-digit sign-in code |
 | `POST` | `/api/auth/login/step-up` | session | 400, 401, 429, 500 | Confirm a sign-in step-up code |
 | `POST` | `/api/auth/login/step-up/request` | public | 401, 429, 500 | Resend a sign-in step-up code |
 | `POST` | `/api/auth/logout` | session | 500 | Sign out |
@@ -56,7 +58,7 @@ Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 | `DELETE` | `/api/auth/verify-phone` | public | 401, 500 | Remove the mobile number |
 | `POST` | `/api/auth/verify-phone/confirm` | public | 400, 401, 429, 500 | Confirm the phone-verification code |
 
-## Account (8)
+## Account (9)
 
 The caller's own sessions and remembered devices.
 
@@ -69,6 +71,7 @@ The caller's own sessions and remembered devices.
 | `POST` | `/api/account/profiles` | session | 400, 401, 403, 500 | Create a member sub-profile within plan allowance |
 | `PATCH` | `/api/account/profiles/{id}` | session | 400, 401, 404, 500 | Update a member sub-profile |
 | `DELETE` | `/api/account/profiles/{id}` | session | 400, 401, 404, 500 | Delete a non-default member sub-profile |
+| `POST` | `/api/account/profiles/{id}/verify-pin` | session | 400, 401, 403, 404, 500 | Verify a 4-digit Profile Lock PIN |
 | `GET` | `/api/account/sessions` | session | 401, 500 | List the caller's sessions or activity history |
 
 ## Content (13)

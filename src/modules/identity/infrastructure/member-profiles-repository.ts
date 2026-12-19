@@ -10,7 +10,19 @@ import {
   type ProfileDevice,
 } from "../domain/member-profiles";
 
-const memoryProfiles = new Map<string, MemberSubProfile[]>();
+type StoredMemoryProfile = MemberSubProfile & {
+  pinHash: string | null;
+};
+
+const memoryProfiles = new Map<string, StoredMemoryProfile[]>();
+
+function toPublicProfile(record: StoredMemoryProfile): MemberSubProfile {
+  const { pinHash, ...publicFields } = record;
+  return {
+    ...publicFields,
+    hasPin: Boolean(pinHash),
+  };
+}
 
 export function resetMemberProfilesForTesting(): void {
   memoryProfiles.clear();
@@ -24,6 +36,7 @@ type DbRow = {
   is_kids: boolean;
   preferred_devices: string[] | null;
   is_default: boolean;
+  pin_hash: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -47,6 +60,7 @@ function mapRow(row: DbRow): MemberSubProfile {
     isKids: row.is_kids,
     preferredDevices: preferredDevices.length > 0 ? preferredDevices : ["web"],
     isDefault: row.is_default,
+    hasPin: Boolean(row.pin_hash),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
@@ -61,12 +75,12 @@ function isMemoryMode(): boolean {
 
 export async function listProfilesByUserId(userId: string): Promise<MemberSubProfile[]> {
   if (isMemoryMode()) {
-    return [...(memoryProfiles.get(userId) ?? [])];
+    return (memoryProfiles.get(userId) ?? []).map(toPublicProfile);
   }
 
   const pool = getSharedPostgresPool();
   const { rows } = await pool.query<DbRow>(
-    `SELECT id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, created_at, updated_at
+    `SELECT id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, pin_hash, created_at, updated_at
      FROM public.member_profiles
      WHERE user_id = $1
      ORDER BY created_at ASC, id ASC`,
@@ -83,10 +97,12 @@ export async function insertProfile(
     isKids: boolean;
     preferredDevices: ProfileDevice[];
     isDefault: boolean;
+    pinHash?: string | null;
   },
 ): Promise<MemberSubProfile> {
   const now = new Date().toISOString();
-  const record: MemberSubProfile = {
+  const pinHash = input.pinHash ?? null;
+  const record: StoredMemoryProfile = {
     id: randomUUID(),
     userId,
     name: input.name,
@@ -94,6 +110,8 @@ export async function insertProfile(
     isKids: input.isKids,
     preferredDevices: input.preferredDevices,
     isDefault: input.isDefault,
+    hasPin: Boolean(pinHash),
+    pinHash,
     createdAt: now,
     updatedAt: now,
   };
@@ -102,15 +120,15 @@ export async function insertProfile(
     const list = memoryProfiles.get(userId) ?? [];
     list.push(record);
     memoryProfiles.set(userId, list);
-    return record;
+    return toPublicProfile(record);
   }
 
   const pool = getSharedPostgresPool();
   const { rows } = await pool.query<DbRow>(
     `INSERT INTO public.member_profiles
-       (id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6::text[], $7, $8::timestamptz, $9::timestamptz)
-     RETURNING id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, created_at, updated_at`,
+       (id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, pin_hash, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6::text[], $7, $8, $9::timestamptz, $10::timestamptz)
+     RETURNING id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, pin_hash, created_at, updated_at`,
     [
       record.id,
       record.userId,
@@ -119,6 +137,7 @@ export async function insertProfile(
       record.isKids,
       record.preferredDevices,
       record.isDefault,
+      pinHash,
       record.createdAt,
       record.updatedAt,
     ],
@@ -134,19 +153,28 @@ export async function updateProfileRow(
     avatarKey?: ProfileAvatarKey;
     isKids?: boolean;
     preferredDevices?: ProfileDevice[];
+    pinHash?: string | null;
   },
 ): Promise<MemberSubProfile | null> {
+  const hasPinPatch = Object.prototype.hasOwnProperty.call(patch, "pinHash") && patch.pinHash !== undefined;
+
   if (isMemoryMode()) {
     const list = memoryProfiles.get(userId) ?? [];
     const idx = list.findIndex((p) => p.id === profileId);
     if (idx === -1) return null;
-    const updated: MemberSubProfile = {
+    const nextPinHash = hasPinPatch ? (patch.pinHash ?? null) : list[idx].pinHash;
+    const updated: StoredMemoryProfile = {
       ...list[idx],
-      ...patch,
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.avatarKey !== undefined ? { avatarKey: patch.avatarKey } : {}),
+      ...(patch.isKids !== undefined ? { isKids: patch.isKids } : {}),
+      ...(patch.preferredDevices !== undefined ? { preferredDevices: patch.preferredDevices } : {}),
+      pinHash: nextPinHash,
+      hasPin: Boolean(nextPinHash),
       updatedAt: new Date().toISOString(),
     };
     list[idx] = updated;
-    return updated;
+    return toPublicProfile(updated);
   }
 
   const pool = getSharedPostgresPool();
@@ -156,9 +184,10 @@ export async function updateProfileRow(
          avatar_key = COALESCE($4, avatar_key),
          is_kids = COALESCE($5, is_kids),
          preferred_devices = COALESCE($6::text[], preferred_devices),
+         pin_hash = CASE WHEN $7::boolean THEN $8::text ELSE pin_hash END,
          updated_at = now()
      WHERE id = $1 AND user_id = $2
-     RETURNING id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, created_at, updated_at`,
+     RETURNING id, user_id, name, avatar_key, is_kids, preferred_devices, is_default, pin_hash, created_at, updated_at`,
     [
       profileId,
       userId,
@@ -166,9 +195,31 @@ export async function updateProfileRow(
       patch.avatarKey ?? null,
       patch.isKids ?? null,
       patch.preferredDevices ?? null,
+      hasPinPatch,
+      hasPinPatch ? (patch.pinHash ?? null) : null,
     ],
   );
   return rows[0] ? mapRow(rows[0]) : null;
+}
+
+export async function getProfilePinHash(
+  userId: string,
+  profileId: string,
+): Promise<{ exists: boolean; pinHash: string | null }> {
+  if (isMemoryMode()) {
+    const list = memoryProfiles.get(userId) ?? [];
+    const found = list.find((p) => p.id === profileId);
+    if (!found) return { exists: false, pinHash: null };
+    return { exists: true, pinHash: found.pinHash };
+  }
+
+  const pool = getSharedPostgresPool();
+  const { rows } = await pool.query<{ pin_hash: string | null }>(
+    `SELECT pin_hash FROM public.member_profiles WHERE id = $1 AND user_id = $2`,
+    [profileId, userId],
+  );
+  if (!rows[0]) return { exists: false, pinHash: null };
+  return { exists: true, pinHash: rows[0].pin_hash };
 }
 
 export async function deleteProfileRow(userId: string, profileId: string): Promise<boolean> {

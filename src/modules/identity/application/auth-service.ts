@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 import { ZodError } from "zod";
 
-import { recordPasswordResetFailure } from "@/src/modules/identity/application/auth-rate-limit";
+import {
+  recordLoginCodeFailure,
+  recordPasswordResetFailure,
+} from "@/src/modules/identity/application/auth-rate-limit";
 import {
   decryptTotpSecret,
   encryptTotpSecret,
@@ -15,6 +18,7 @@ import {
   ADMIN_RECOVERY_CODE_COUNT,
   ADMIN_TOTP_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
+  LOGIN_CODE_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   MAX_ACTIVE_SESSIONS,
   MAX_ACTIVE_SESSIONS_ADMIN,
@@ -57,6 +61,10 @@ import {
   type AdminTotpCodeInput,
   type EmailVerificationConfirmInput,
   emailVerificationConfirmSchema,
+  type LoginCodeConfirmInput,
+  loginCodeConfirmSchema,
+  type LoginCodeRequestInput,
+  loginCodeRequestSchema,
   type LoginInput,
   loginStepUpConfirmSchema,
   type LoginStepUpConfirmInput,
@@ -1374,13 +1382,22 @@ async function beginSignIn(user: UserRecord, options?: DeviceSignInOptions): Pro
   return { status: "step_up_required", ...stepUp };
 }
 
+async function resolveUserByLoginIdentifier(identifier: { kind: "email" | "phone"; value: string }) {
+  if (identifier.kind === "email") {
+    return getUserByEmail(identifier.value);
+  }
+
+  const candidate = await getUserByPhone(identifier.value);
+  return candidate?.phoneVerifiedAt ? candidate : undefined;
+}
+
 export async function loginUser(
   input: LoginInput,
   options?: DeviceSignInOptions,
   portal: SignInPortal = "member",
 ): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
-  const user = await getUserByEmail(parsed.email);
+  const user = await resolveUserByLoginIdentifier(parsed.identifier);
 
   if (!user) {
     await compare(parsed.password, DUMMY_PASSWORD_HASH).catch(() => false);
@@ -1462,6 +1479,113 @@ export async function requestLoginStepUp(stepUpToken: string): Promise<{ sent: t
   await issueLoginStepUp(user);
 
   return { sent: true };
+}
+
+const LOGIN_CODE_NEUTRAL_MESSAGE =
+  "If an account matches that email or mobile number, a sign-in code has been sent.";
+
+export type LoginCodeRequestResult = {
+  accepted: true;
+  message: string;
+  codePreview?: string;
+  expiresAt?: string;
+};
+
+/**
+ * Issues a passwordless 6-digit sign-in code (`login_code`, 10-min TTL) for an email or verified
+ * phone number. Always returns a neutral 200 shape for unknown, staff, or deactivated accounts to
+ * prevent account enumeration; `codePreview` is surfaced ONLY in non-production `log` channel mode.
+ */
+export async function requestLoginCode(input: LoginCodeRequestInput): Promise<LoginCodeRequestResult> {
+  const parsed = parseSchema(loginCodeRequestSchema, input);
+  const user = await resolveUserByLoginIdentifier(parsed.identifier);
+
+  if (!user || user.accountKind !== "member" || user.deactivatedAt) {
+    void hashOpaqueToken(generateVerificationCode());
+    return {
+      accepted: true,
+      message: LOGIN_CODE_NEUTRAL_MESSAGE,
+    };
+  }
+
+  const destination = parsed.identifier.kind === "phone" ? (user.phoneNumber ?? user.email) : user.email;
+  const { code, expiresAt } = await issueVerificationCode(
+    user,
+    "login_code",
+    destination,
+    LOGIN_CODE_MAX_AGE_SECONDS,
+  );
+  const channels = getNotificationChannels();
+  const expiresInMinutes = Math.round(LOGIN_CODE_MAX_AGE_SECONDS / 60);
+
+  await deliverNotification(channels, {
+    destination:
+      parsed.identifier.kind === "phone"
+        ? { phoneNumber: user.phoneNumber }
+        : { email: user.email },
+    subject: "Your Okkhor sign-in code",
+    body: `Your Okkhor sign-in code is ${code}. It expires in ${expiresInMinutes} minutes. If you did not request this code, you can ignore this message.`,
+  });
+
+  const previewAllowed =
+    process.env.NODE_ENV !== "production" && channels.some((channel) => channel.kind === "log");
+
+  return {
+    accepted: true,
+    message: LOGIN_CODE_NEUTRAL_MESSAGE,
+    ...(previewAllowed ? { codePreview: code, expiresAt } : {}),
+  };
+}
+
+/**
+ * Confirms a passwordless 6-digit `login_code`, marks it used, trusts the device, and births a
+ * session family. Rejects invalid, expired, or non-member attempts with 401.
+ */
+export async function confirmLoginCode(
+  input: LoginCodeConfirmInput,
+  options?: DeviceSignInOptions,
+): Promise<AuthSessionGrant & { status: "authenticated"; nextAction?: "choose_plan" }> {
+  const parsed = parseSchema(loginCodeConfirmSchema, input);
+  const repository = getAuthRepository();
+  const user = await resolveUserByLoginIdentifier(parsed.identifier);
+  const eligible = Boolean(user && user.accountKind === "member" && !user.deactivatedAt);
+  const expectedDestination =
+    parsed.identifier.kind === "phone" ? user?.phoneNumber : user?.email;
+
+  const record =
+    eligible && user ? await repository.getLatestVerificationCode(user.id, "login_code") : undefined;
+  const codeMatches = constantTimeEqualsHex(record?.codeHash ?? "", hashOpaqueToken(parsed.code));
+
+  if (
+    !eligible ||
+    !user ||
+    !record ||
+    record.usedAt ||
+    record.destination !== expectedDestination ||
+    !codeMatches ||
+    new Date(record.expiresAt).getTime() <= Date.now()
+  ) {
+    if (user && record && !record.usedAt && (await recordLoginCodeFailure(user.id))) {
+      record.usedAt = new Date().toISOString();
+      await repository.updateVerificationCode(record);
+    }
+
+    throw new AuthError("The sign-in code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 401);
+  }
+
+  const now = new Date().toISOString();
+  record.usedAt = now;
+  await repository.updateVerificationCode(record);
+
+  if (parsed.identifier.kind === "email" && !user.emailVerifiedAt) {
+    user.emailVerifiedAt = now;
+    user.updatedAt = now;
+    await repository.updateUser(user);
+  }
+
+  const grant = await birthSessionFamily(user, options);
+
+  return { status: "authenticated", ...grant, ...(await resolvePlanAction(user, options)) };
 }
 
 /**

@@ -16,6 +16,7 @@ vi.mock("@/src/modules/membership/application/membership-service", () => ({
 
 import { GET, POST } from "@/app/api/account/profiles/route";
 import { DELETE, PATCH } from "@/app/api/account/profiles/[id]/route";
+import { POST as verifyPin } from "@/app/api/account/profiles/[id]/verify-pin/route";
 import { resetMemberProfilesForTesting } from "@/src/modules/identity/infrastructure/member-profiles-repository";
 
 function makeReq(url: string, init?: { method?: string; body?: unknown; cookie?: string }) {
@@ -110,5 +111,71 @@ describe("/api/account/profiles routes", () => {
       { params: Promise.resolve({ id: second.id }) },
     );
     expect(delSecond.status).toBe(200);
+  });
+
+  it("supports optional 4-digit Profile Lock PIN set, clear, and verify without exposing pinHash", async () => {
+    const cookie = "okkhor_access=valid-token";
+    const created = await POST(
+      makeReq("http://localhost:3000/api/account/profiles", {
+        method: "POST",
+        cookie,
+        body: { name: "Locked Scholar", pin: "4821" },
+      }),
+    );
+    expect(created.status).toBe(201);
+    const { profile } = (await created.json()) as {
+      profile: { id: string; hasPin: boolean; pinHash?: unknown };
+    };
+    expect(profile.hasPin).toBe(true);
+    expect(profile.pinHash).toBeUndefined();
+
+    // Wrong PIN returns 403 PROFILE_PIN_INVALID
+    const wrongRes = await verifyPin(
+      makeReq(`http://localhost:3000/api/account/profiles/${profile.id}/verify-pin`, {
+        method: "POST",
+        cookie,
+        body: { pin: "0000" },
+      }),
+      { params: Promise.resolve({ id: profile.id }) },
+    );
+    expect(wrongRes.status).toBe(403);
+    const wrongBody = (await wrongRes.json()) as { error: { code: string; message: string } };
+    expect(wrongBody.error.code).toBe("PROFILE_PIN_INVALID");
+
+    // Correct PIN returns 200 { verified: true }
+    const okRes = await verifyPin(
+      makeReq(`http://localhost:3000/api/account/profiles/${profile.id}/verify-pin`, {
+        method: "POST",
+        cookie,
+        body: { pin: "4821" },
+      }),
+      { params: Promise.resolve({ id: profile.id }) },
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ verified: true });
+
+    // Invalid PIN format returns 400
+    const badFormat = await PATCH(
+      makeReq(`http://localhost:3000/api/account/profiles/${profile.id}`, {
+        method: "PATCH",
+        cookie,
+        body: { pin: "12ab" },
+      }),
+      { params: Promise.resolve({ id: profile.id }) },
+    );
+    expect(badFormat.status).toBe(400);
+
+    // Clearing PIN via null sets hasPin: false
+    const cleared = await PATCH(
+      makeReq(`http://localhost:3000/api/account/profiles/${profile.id}`, {
+        method: "PATCH",
+        cookie,
+        body: { pin: null },
+      }),
+      { params: Promise.resolve({ id: profile.id }) },
+    );
+    expect(cleared.status).toBe(200);
+    const clearedBody = (await cleared.json()) as { profile: { hasPin: boolean } };
+    expect(clearedBody.profile.hasPin).toBe(false);
   });
 });

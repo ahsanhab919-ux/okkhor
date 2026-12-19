@@ -1,7 +1,29 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
+
+import { setLocaleAction } from "@/app/locale-actions";
+import { LOCALE_COOKIE, type Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { AuthBackdrop } from "./auth-backdrop";
+
+export type AuthFooterLabels = {
+  help: string;
+  privacy: string;
+  terms: string;
+  languageLabel: string;
+  copyright: string;
+};
+
+const DEFAULT_FOOTER_LABELS: AuthFooterLabels = {
+  help: "Help Center",
+  privacy: "Privacy Policy",
+  terms: "Terms of Service",
+  languageLabel: "Language",
+  copyright: "© 2026 Okkhor",
+};
 
 /**
  * The shared canvas for the whole sign-in funnel (`/auth`, `/auth/step-up`, `/auth/verify`,
@@ -10,25 +32,28 @@ import { AuthBackdrop } from "./auth-backdrop";
  * Netflix keeps every step of its sign-in flow — credentials, one-time code, verification — on one
  * continuous canvas, so nothing reads as leaving the flow and re-entering the product. This is that
  * frame: the dimmed cover wall from `AuthBackdrop` under the brand alone, with a single centered
- * column for whichever panel the step renders. The marketing header, landing link, locale chip, and
- * federated footer the ported screens carried are deliberately gone — they pull the reader back out
- * of the funnel before they finish signing in.
- *
- * The palette is Disney+'s. The funnel used to repaint its own primary to a saturated blue and pin
- * a black field, which put the whole sign-in flow outside `app/theme.css` — the one reason a token
- * change could not reach it. That local override is gone: the canvas now paints `bg-surface` and
- * inherits the Disney+ dark tokens, so the funnel's white-fill CTA and `#040714` field are the same
- * ones every other surface reads.
- *
- * The column is a phone-width measure, which is every step's shape. The sign-up plan chooser is a
- * three-column comparison grid, so those steps widen *themselves* out of the column rather than the
- * canvas widening around every step.
- *
- * The brand sits on a centered band, not against the viewport edge: Netflix pins its logo ~167px in
- * from the left by centering a ~1188px track and insetting it, rather than letting the mark hug the
- * gutter, and the funnel reads as intentional rather than left-orphaned.
+ * column for whichever panel the step renders, and a compact utility footer with language toggle
+ * and legal/help links.
  */
-export function AuthCanvas({ children }: { children: ReactNode }) {
+export function AuthCanvas({
+  children,
+  locale = "en",
+  footerLabels = DEFAULT_FOOTER_LABELS,
+}: {
+  children: ReactNode;
+  locale?: Locale;
+  footerLabels?: AuthFooterLabels;
+}) {
+  async function handleLocaleChange(nextLocale: Locale) {
+    if (nextLocale === locale) {
+      return;
+    }
+
+    document.cookie = `${LOCALE_COOKIE}=${nextLocale}; path=/; max-age=31536000; samesite=lax`;
+    await setLocaleAction(nextLocale).catch(() => undefined);
+    window.location.reload();
+  }
+
   return (
     <div className="okhor-shell dark relative flex min-h-screen flex-col overflow-hidden bg-surface text-on-surface">
       <AuthBackdrop />
@@ -44,6 +69,65 @@ export function AuthCanvas({ children }: { children: ReactNode }) {
       <main className="relative z-10 flex flex-1 items-start justify-center px-4 pt-8 pb-16">
         <div className="w-full max-w-md">{children}</div>
       </main>
+
+      <footer className="relative z-10 border-t border-outline-variant/20 bg-surface/65 backdrop-blur-sm py-6">
+        <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-4 px-6 text-xs text-on-surface-variant sm:flex-row sm:items-center sm:justify-between lg:px-12">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link
+              className="hover:text-on-surface hover:underline"
+              href={localizePath(locale, "/feedback")}
+            >
+              {footerLabels.help}
+            </Link>
+            <Link
+              className="hover:text-on-surface hover:underline"
+              href={localizePath(locale, "/home#privacy")}
+            >
+              {footerLabels.privacy}
+            </Link>
+            <Link
+              className="hover:text-on-surface hover:underline"
+              href={localizePath(locale, "/home#terms")}
+            >
+              {footerLabels.terms}
+            </Link>
+            <span className="text-on-surface-variant/75">{footerLabels.copyright}</span>
+          </div>
+
+          <div
+            aria-label={footerLabels.languageLabel}
+            className="inline-flex items-center gap-1 rounded-lg border border-outline-variant/35 bg-surface-container-low p-0.5"
+            role="radiogroup"
+          >
+            <button
+              aria-checked={locale === "en"}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                locale === "en"
+                  ? "bg-surface-container-highest text-on-surface"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+              onClick={() => void handleLocaleChange("en")}
+              role="radio"
+              type="button"
+            >
+              EN
+            </button>
+            <button
+              aria-checked={locale === "bn"}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                locale === "bn"
+                  ? "bg-surface-container-highest text-on-surface"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+              onClick={() => void handleLocaleChange("bn")}
+              role="radio"
+              type="button"
+            >
+              বাংলা
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

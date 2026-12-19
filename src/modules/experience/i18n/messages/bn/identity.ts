@@ -8,7 +8,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.auth.language": "বাংলা",
   "identity.auth.welcome": "স্বাগতম",
   "identity.auth.intro": "যৌথ জ্ঞানের আলোকিত আর্কাইভে প্রবেশ করুন।",
-  "identity.auth.copyright": "© ২০২৪ অক্ষর। Learn Create Impact।",
+  "identity.auth.copyright": "© ২০২৬ অক্ষর। Learn Create Impact।",
   "identity.auth.footerPrivacy": "গোপনীয়তা নীতি",
   "identity.auth.footerTerms": "পরিষেবার শর্তাবলি",
   "identity.auth.footerHelp": "সহায়তা কেন্দ্র",
@@ -21,6 +21,7 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
     "আপনার আলোকিত মনোগ্রাফ, সংরক্ষিত পথ ও সহকর্মী আলোচনায় প্রবেশ করুন।",
   "identity.auth.forgotPassword": "পাসওয়ার্ড ভুলে গেছেন?",
   "identity.auth.orContinueWith": "অথবা চালিয়ে যান",
+  "identity.auth.orDivider": "অথবা",
   "identity.auth.useSignInCode": "সাইন-ইন কোড ব্যবহার করুন",
   "identity.auth.codeLead":
     "আমরা আপনার ইমেইলে একটি ৬ সংখ্যার কোড পাঠাব, যাতে পাসওয়ার্ড ছাড়াই সাইন ইন করতে পারেন।",
@@ -45,6 +46,9 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.continue": "চালিয়ে যান",
   "identity.credential.logout": "লগআউট",
   "identity.credential.fieldEmail": "ইমেইল ঠিকানা",
+  "identity.credential.fieldEmailOrPhone": "ইমেইল বা মোবাইল নম্বর",
+  "identity.credential.invalidEmailOrPhone": "একটি বৈধ ইমেইল ঠিকানা বা মোবাইল নম্বর লিখুন।",
+  "identity.credential.rememberMe": "আমাকে মনে রাখুন",
   "identity.credential.fieldDisplayName": "প্রদর্শিত নাম",
   "identity.credential.fieldPhoneOptional": "ফোন নম্বর (ঐচ্ছিক)",
   "identity.credential.fieldPassword": "পাসওয়ার্ড",
@@ -75,6 +79,18 @@ export const identityMessagesBn: Record<IdentityKey, string> = {
   "identity.credential.unverified.verify": "নিশ্চিতকরণ কোড পাঠান",
   "identity.credential.unverified.createPassword": "পরিবর্তে একটি পাসওয়ার্ড তৈরি করুন",
   "identity.credential.unverified.back": "সাইন ইনে ফিরে যান",
+
+  // credential-auth-panel.tsx — passwordless 6-digit sign-in code flow.
+  "identity.credential.code.sendCode": "সাইন-ইন কোড পাঠান",
+  "identity.credential.code.sending": "পাঠানো হচ্ছে...",
+  "identity.credential.code.verifyTitle": "আপনার সাইন-ইন কোড লিখুন",
+  "identity.credential.code.verifyLead":
+    "{identifier}-এর সাথে কোনো অ্যাকাউন্ট মিললে আমরা একটি ৬ সংখ্যার সাইন-ইন কোড পাঠিয়েছি।",
+  "identity.credential.code.fieldCode": "সাইন-ইন কোড",
+  "identity.credential.code.backToPassword": "পাসওয়ার্ড সাইন-ইনে ফিরে যান",
+  "identity.credential.code.changeIdentifier": "ইমেইল বা মোবাইল পরিবর্তন করুন",
+  "identity.credential.code.requestFailed": "সাইন-ইন কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+  "identity.credential.code.confirmFailed": "কোডটি ভুল বা মেয়াদোত্তীর্ণ।",
 
   // credential-auth-panel.tsx — the three-screen password-reset wizard.
   "identity.credential.reset.title": "আপনার পাসওয়ার্ড রিসেট করুন",

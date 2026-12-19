@@ -8,7 +8,7 @@ export const identityMessages = {
   "identity.auth.language": "English",
   "identity.auth.welcome": "Welcome",
   "identity.auth.intro": "Access the illuminated archives of collective knowledge.",
-  "identity.auth.copyright": "© 2024 Okkhor. Learn Create Impact.",
+  "identity.auth.copyright": "© 2026 Okkhor. Learn Create Impact.",
   "identity.auth.footerPrivacy": "Privacy Policy",
   "identity.auth.footerTerms": "Terms of Service",
   "identity.auth.footerHelp": "Help Center",
@@ -21,7 +21,8 @@ export const identityMessages = {
     "Access your illuminated monographs, saved paths, and peer discussions.",
   "identity.auth.forgotPassword": "Forgot Password?",
   "identity.auth.orContinueWith": "Or continue with",
-  "identity.auth.useSignInCode": "Use a sign-in code",
+  "identity.auth.orDivider": "OR",
+  "identity.auth.useSignInCode": "Use a Sign-In Code",
   "identity.auth.codeLead":
     "We'll email you a 6-digit code so you can sign in without a password.",
   "identity.auth.newToArchive": "New to Okkhor?",
@@ -44,6 +45,9 @@ export const identityMessages = {
   "identity.credential.continue": "Continue",
   "identity.credential.logout": "Logout",
   "identity.credential.fieldEmail": "Email address",
+  "identity.credential.fieldEmailOrPhone": "Email or mobile number",
+  "identity.credential.invalidEmailOrPhone": "Enter a valid email address or mobile number.",
+  "identity.credential.rememberMe": "Remember me",
   "identity.credential.fieldDisplayName": "Display name",
   "identity.credential.fieldPhoneOptional": "Phone number (optional)",
   "identity.credential.fieldPassword": "Password",
@@ -77,6 +81,18 @@ export const identityMessages = {
   "identity.credential.unverified.verify": "Send confirmation code",
   "identity.credential.unverified.createPassword": "Create a password instead",
   "identity.credential.unverified.back": "Back to sign in",
+
+  // credential-auth-panel.tsx — passwordless 6-digit sign-in code flow.
+  "identity.credential.code.sendCode": "Send Sign-In Code",
+  "identity.credential.code.sending": "Sending...",
+  "identity.credential.code.verifyTitle": "Enter your sign-in code",
+  "identity.credential.code.verifyLead":
+    "If an account matches {identifier}, we sent a 6-digit sign-in code.",
+  "identity.credential.code.fieldCode": "Sign-in code",
+  "identity.credential.code.backToPassword": "Back to password sign-in",
+  "identity.credential.code.changeIdentifier": "Change email or mobile",
+  "identity.credential.code.requestFailed": "Could not send a sign-in code. Please try again.",
+  "identity.credential.code.confirmFailed": "That code is incorrect or has expired.",
 
   // credential-auth-panel.tsx — the three-screen password-reset wizard.
   "identity.credential.reset.title": "Reset your password",

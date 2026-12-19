@@ -19,7 +19,8 @@ export class AuthError extends Error {
       | "AUTH_USER_NOT_FOUND"
       | "AUTH_DEVICE_NOT_FOUND"
       | "AUTH_DEVICE_LIMIT_REACHED"
-      | "AUTH_PASSWORD_BREACHED",
+      | "AUTH_PASSWORD_BREACHED"
+      | "PROFILE_PIN_INVALID",
     public readonly status: number,
     /**
      * Optional machine-readable context for the failure, surfaced verbatim as `error.details` in the

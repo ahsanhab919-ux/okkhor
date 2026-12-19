@@ -6,11 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import {
+  confirmLoginCode,
   ensureSession,
   getUserInitials,
   login,
   logoutSession,
   requestEmailVerification,
+  requestLoginCode,
   type SessionPayload,
 } from "@/src/modules/identity/client/session-client";
 import { resolveSafeNextPath, SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
@@ -20,8 +22,9 @@ import type { BillingTerm } from "@/src/modules/membership/domain/membership-tie
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
-type CredentialMode = "login" | "signup" | "reset" | "unverified";
+type CredentialMode = "login" | "signup" | "reset" | "unverified" | "code";
 type ResetStep = "identify" | "verify" | "renew" | "done";
+type CodeStep = "identify" | "verify";
 /** The sign-up funnel's stages: Netflix's reassurance interstitial → the plan grid → the account form. */
 type SignupStage = "reassure" | "planGrid" | "account";
 
@@ -70,8 +73,9 @@ function FloatingField({
   id,
   label,
   invalid = false,
+  trailing,
   ...inputProps
-}: { id: string; label: string; invalid?: boolean } & Omit<
+}: { id: string; label: string; invalid?: boolean; trailing?: React.ReactNode } & Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
   "className" | "id" | "name" | "placeholder"
 >) {
@@ -80,7 +84,7 @@ function FloatingField({
       <input
         {...inputProps}
         aria-invalid={invalid || undefined}
-        className={`${FLOATING_INPUT_BASE_CLASSES} ${
+        className={`${FLOATING_INPUT_BASE_CLASSES} ${trailing ? "pr-16" : ""} ${
           invalid ? FLOATING_INPUT_INVALID_CLASSES : FLOATING_INPUT_RESTING_CLASSES
         }`}
         id={id}
@@ -90,12 +94,25 @@ function FloatingField({
       <label className={FLOATING_LABEL_CLASSES} htmlFor={id}>
         {label}
       </label>
+      {trailing ? (
+        <div className="absolute right-3 top-1/2 -translate-y-1/2">{trailing}</div>
+      ) : null}
     </div>
   );
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+?[\d\s\-()]{7,20}$/;
 const PASSWORD_POLICY = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+function isValidEmailOrPhone(value: string): boolean {
+  const trimmed = value.trim();
+  if (EMAIL_PATTERN.test(trimmed)) {
+    return true;
+  }
+  const digits = trimmed.replace(/\D/g, "");
+  return PHONE_PATTERN.test(trimmed) && digits.length >= 7 && digits.length <= 15;
+}
 
 type PasswordStrength = "weak" | "fair" | "strong" | "";
 
@@ -151,6 +168,7 @@ export type CredentialAuthPanelLabels = {
   signUpTitle: string;
   forgotPassword: string;
   orContinueWith: string;
+  orDivider?: string;
   useSignInCode: string;
   codeLead: string;
   newToArchive: string;
@@ -169,6 +187,9 @@ export type CredentialAuthPanelLabels = {
   continue: string;
   logout: string;
   fieldEmail: string;
+  fieldEmailOrPhone?: string;
+  invalidEmailOrPhone?: string;
+  rememberMe?: string;
   fieldDisplayName: string;
   fieldPhoneOptional: string;
   fieldPassword: string;
@@ -226,6 +247,18 @@ export type CredentialAuthPanelLabels = {
     verify: string;
     createPassword: string;
     back: string;
+  };
+  code?: {
+    sendCode: string;
+    sending: string;
+    verifyTitle: string;
+    /** Contains `{identifier}`. */
+    verifyLead: string;
+    fieldCode: string;
+    backToPassword: string;
+    changeIdentifier: string;
+    requestFailed: string;
+    confirmFailed: string;
   };
   reset: {
     title: string;
@@ -365,12 +398,17 @@ export function CredentialAuthPanel({
   const [signupTier, setSignupTier] = useState<SignupPlanOption["tier"]>("premium");
   const [selectedPlanCode, setSelectedPlanCode] = useState("");
 
-  // Reset wizard.
+  // Reset wizard & passwordless sign-in code flow.
   const [resetStep, setResetStep] = useState<ResetStep>("identify");
   const [resetCode, setResetCode] = useState("");
+  const [codeStep, setCodeStep] = useState<CodeStep>("identify");
+  const [loginCode, setLoginCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showSignInPassword, setShowSignInPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   /** The sign-in error names the address that was tried and offers a retry. */
@@ -381,6 +419,11 @@ export function CredentialAuthPanel({
     setModeRaw(mode);
     setSignupStage("reassure");
     setResetStep("identify");
+    setCodeStep("identify");
+    setLoginCode("");
+    setShowSignInPassword(false);
+    setShowRegisterPassword(false);
+    setSecondsLeft(0);
     setEmailError("");
     setPasswordError("");
     setSignInError(null);
@@ -389,6 +432,25 @@ export function CredentialAuthPanel({
     // (Netflix shows no standing status line), so the shared region only reports a real event.
     setStatusMessage("");
   }
+
+  const codeLabels = {
+    sendCode: labels.code?.sendCode ?? "Send Sign-In Code",
+    sending: labels.code?.sending ?? labels.reset.sending,
+    verifyTitle: labels.code?.verifyTitle ?? "Enter your sign-in code",
+    verifyLead:
+      labels.code?.verifyLead ??
+      "If an account matches {identifier}, we sent a 6-digit sign-in code.",
+    fieldCode: labels.code?.fieldCode ?? "Sign-in code",
+    backToPassword: labels.code?.backToPassword ?? "Back to password sign-in",
+    changeIdentifier: labels.code?.changeIdentifier ?? "Change email or mobile",
+    requestFailed: labels.code?.requestFailed ?? labels.requestFailed,
+    confirmFailed: labels.code?.confirmFailed ?? labels.requestFailed,
+  };
+  const fieldEmailOrPhoneLabel = labels.fieldEmailOrPhone ?? "Email or mobile number";
+  const invalidEmailOrPhoneLabel =
+    labels.invalidEmailOrPhone ?? "Enter a valid email address or mobile number.";
+  const rememberMeLabel = labels.rememberMe ?? "Remember me";
+  const orDividerLabel = labels.orDivider ?? "OR";
 
   // The recommended column is pre-selected the way Netflix pre-selects its "Most Popular" plan, so a
   // new member can advance without first hunting for the choice; they can still change it on the grid.
@@ -474,8 +536,8 @@ export function CredentialAuthPanel({
   function validateCredentials(): boolean {
     let valid = true;
 
-    if (!EMAIL_PATTERN.test(email.trim())) {
-      setEmailError(labels.reset.invalidEmail);
+    if (!isValidEmailOrPhone(email)) {
+      setEmailError(invalidEmailOrPhoneLabel);
       valid = false;
     }
 
@@ -487,7 +549,7 @@ export function CredentialAuthPanel({
     return valid;
   }
 
-  function completeAuthenticatedRedirect(nextAction?: string) {
+  function completeAuthenticatedRedirect(nextAction?: string, profileCount?: number) {
     setStatusTone("success");
     setStatusMessage(labels.loginSuccess);
     markSignInSting();
@@ -496,6 +558,13 @@ export function CredentialAuthPanel({
       const nextUrl = new URL(nextPath, window.location.origin);
       const isPlanDestination = nextUrl.pathname === planPath || nextUrl.pathname === "/account/plan";
       router.replace(isPlanDestination ? nextPath : `${planPath}?next=${encodeURIComponent(nextPath)}`);
+      router.refresh();
+      return;
+    }
+
+    if ((profileCount ?? 0) > 1) {
+      const profilesPath = localizePath(locale, "/profiles");
+      router.replace(`${profilesPath}?next=${encodeURIComponent(nextPath)}`);
       router.refresh();
       return;
     }
@@ -514,7 +583,7 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      const result = await login(email, password);
+      const result = await login(email.trim(), password, "member", rememberMe);
 
       if (result.status === "step_up_required") {
         // 2d §6.8: an unrecognised device needs the emailed/SMS code first. Forward the masked
@@ -547,7 +616,7 @@ export function CredentialAuthPanel({
       }
 
       if (result.nextAction === "choose_plan" || result.status === "authenticated") {
-        completeAuthenticatedRedirect(result.nextAction);
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
         return;
       }
     } catch (error) {
@@ -558,6 +627,70 @@ export function CredentialAuthPanel({
         email: email.trim(),
         message: error instanceof Error ? error.message : labels.loginFailed,
       });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRequestLoginCode(isResend = false) {
+    if (!isValidEmailOrPhone(email)) {
+      setEmailError(invalidEmailOrPhoneLabel);
+      return;
+    }
+
+    setEmailError("");
+    setLoading(true);
+
+    try {
+      const payload = await requestLoginCode(email.trim());
+      if (!isProd && payload.codePreview) {
+        console.info("[auth] sign-in code preview (dev only):", payload.codePreview);
+      }
+      setStatusTone("neutral");
+      setStatusMessage(isResend ? labels.reset.resent : "");
+      setCodeStep("verify");
+      setSecondsLeft(PASSWORD_RESET_RESEND_COOLDOWN_SECONDS);
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : codeLabels.requestFailed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleConfirmLoginCode() {
+    if (loginCode.length !== 6) {
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const result = await confirmLoginCode(email.trim(), loginCode, rememberMe);
+
+      if (result.status === "email_unverified") {
+        setMode("unverified");
+        return;
+      }
+
+      if (result.status === "step_up_required") {
+        const params = new URLSearchParams({ next: nextPath });
+        params.set("to", result.destinations.email);
+        if (result.destinations.phoneNumber) {
+          params.set("also", "phone");
+        }
+        router.replace(`/auth/step-up?${params.toString()}`);
+        return;
+      }
+
+      if (result.status === "authenticated") {
+        setLoginCode("");
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
+        return;
+      }
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : codeLabels.confirmFailed);
     } finally {
       setLoading(false);
     }
@@ -683,13 +816,13 @@ export function CredentialAuthPanel({
         "/api/auth/password-reset/confirm",
         { email, token: resetCode, newPassword },
         labels.reset.confirmFailed,
-      )) as { status?: string; nextAction?: string };
+      )) as { status?: string; nextAction?: string; profileCount?: number };
 
       if (result.status === "authenticated") {
         setNewPassword("");
         setConfirmPassword("");
         setResetCode("");
-        completeAuthenticatedRedirect(result.nextAction);
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
         return;
       }
 
@@ -751,6 +884,152 @@ export function CredentialAuthPanel({
   /** Netflix's `Step X of Y` marker: the plan chooser (both its screens) is 1, the account form 2. */
   const signupStepLabel = (current: number) =>
     labels.signup.step.replace("{current}", String(current)).replace("{total}", "3");
+
+  if (mode === "code") {
+    return (
+      <section className="space-y-6" id={panelId}>
+        <StatusAlert message={statusMessage} tone={statusTone} />
+
+        {codeStep === "identify" ? (
+          <form
+            className="space-y-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRequestLoginCode();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.useSignInCode}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.codeLead}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="username"
+                id="login-code-email"
+                inputMode="email"
+                invalid={Boolean(emailError)}
+                label={fieldEmailOrPhoneLabel}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setEmailError("");
+                }}
+                type="text"
+                value={email}
+              />
+              {emailError ? (
+                <p className={FIELD_ERROR_CLASSES} role="alert">
+                  {emailError}
+                </p>
+              ) : null}
+            </div>
+
+            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+              {loading ? codeLabels.sending : codeLabels.sendCode}
+            </button>
+
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {codeLabels.backToPassword}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleConfirmLoginCode();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {codeLabels.verifyTitle}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">
+                {codeLabels.verifyLead.replace("{identifier}", email.trim())}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="login-code-otp">
+                {codeLabels.fieldCode}
+              </label>
+              <CodeInput
+                ariaLabel={codeLabels.fieldCode}
+                autoFocus
+                disabled={loading}
+                id="login-code-otp"
+                onChange={setLoginCode}
+                value={loginCode}
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer select-none">
+              <input
+                checked={rememberMe}
+                className="h-4 w-4 rounded border-outline-variant bg-surface-container accent-primary"
+                id="login-code-remember-me"
+                onChange={(event) => setRememberMe(event.target.checked)}
+                type="checkbox"
+              />
+              <span>{rememberMeLabel}</span>
+            </label>
+
+            <button
+              className={PRIMARY_BUTTON_CLASSES}
+              disabled={loading || loginCode.length !== 6}
+              type="submit"
+            >
+              {loading ? labels.signingIn : labels.loginContinue}
+            </button>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                className="font-semibold text-primary hover:underline disabled:opacity-50"
+                disabled={loading || secondsLeft > 0}
+                onClick={() => void handleRequestLoginCode(true)}
+                type="button"
+              >
+                {secondsLeft > 0
+                  ? labels.reset.resendIn.replace("{seconds}", String(secondsLeft))
+                  : labels.reset.resend}
+              </button>
+              <button
+                className="font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => {
+                  setCodeStep("identify");
+                  setLoginCode("");
+                  setStatusTone("neutral");
+                  setStatusMessage("");
+                }}
+                type="button"
+              >
+                {codeLabels.changeIdentifier}
+              </button>
+            </div>
+
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {codeLabels.backToPassword}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+    );
+  }
 
   if (mode === "reset") {
     return (
@@ -861,13 +1140,15 @@ export function CredentialAuthPanel({
               </button>
             </div>
 
-            <button
-              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setResetStep("identify")}
-              type="button"
-            >
-              {labels.reset.back}
-            </button>
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setResetStep("identify")}
+                type="button"
+              >
+                {labels.reset.back}
+              </button>
+            </div>
           </form>
         ) : null}
 
@@ -947,13 +1228,15 @@ export function CredentialAuthPanel({
               {loading ? labels.reset.updating : labels.reset.submit}
             </button>
 
-            <button
-              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setResetStep("verify")}
-              type="button"
-            >
-              {labels.reset.back}
-            </button>
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setResetStep("verify")}
+                type="button"
+              >
+                {labels.reset.back}
+              </button>
+            </div>
           </form>
         ) : null}
 
@@ -1302,7 +1585,17 @@ export function CredentialAuthPanel({
                     invalid={Boolean(password) && !registerPasswordValid}
                     label={labels.fieldPassword}
                     onChange={(event) => setPassword(event.target.value)}
-                    type="password"
+                    trailing={
+                      <button
+                        aria-pressed={showRegisterPassword}
+                        className="rounded px-1.5 py-1 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        onClick={() => setShowRegisterPassword((value) => !value)}
+                        type="button"
+                      >
+                        {showRegisterPassword ? labels.reset.hide : labels.reset.show}
+                      </button>
+                    }
+                    type={showRegisterPassword ? "text" : "password"}
                     value={password}
                   />
                   {password ? (
@@ -1376,7 +1669,7 @@ export function CredentialAuthPanel({
           was tried and the two ways out — reset the password, or clear it and try again. */}
       {signInError ? (
         <div
-          className="space-y-2 rounded-xl border border-error/40 bg-error/5 px-4 py-3 text-xs text-error"
+          className="space-y-1.5 rounded-xl border border-error/40 bg-error/5 px-4 py-2.5 text-xs text-error"
           role="alert"
         >
           <div className="flex items-start gap-2">
@@ -1390,7 +1683,14 @@ export function CredentialAuthPanel({
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6">
             <button
-              className="font-bold underline hover:text-error/80"
+              className="py-0.5 font-bold underline hover:text-error/80"
+              onClick={() => setMode("reset")}
+              type="button"
+            >
+              {labels.reset.title}
+            </button>
+            <button
+              className="py-0.5 font-bold underline hover:text-error/80"
               onClick={() => setSignInError(null)}
               type="button"
             >
@@ -1451,17 +1751,18 @@ export function CredentialAuthPanel({
       >
         <div className="space-y-1.5">
           <FloatingField
-            autoComplete="email"
+            autoComplete="username"
             id="credential-email"
+            inputMode="email"
             invalid={Boolean(emailError)}
-            label={labels.fieldEmail}
+            label={fieldEmailOrPhoneLabel}
             onChange={(event) => {
               setEmail(event.target.value);
               setEmailError("");
               setSignInError(null);
             }}
             required
-            type="email"
+            type="text"
             value={email}
           />
           {emailError ? (
@@ -1482,7 +1783,17 @@ export function CredentialAuthPanel({
               setPasswordError("");
               setSignInError(null);
             }}
-            type="password"
+            trailing={
+              <button
+                aria-pressed={showSignInPassword}
+                className="rounded px-1.5 py-1 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                onClick={() => setShowSignInPassword((value) => !value)}
+                type="button"
+              >
+                {showSignInPassword ? labels.reset.hide : labels.reset.show}
+              </button>
+            }
+            type={showSignInPassword ? "text" : "password"}
             value={password}
           />
           {passwordError ? (
@@ -1492,8 +1803,34 @@ export function CredentialAuthPanel({
           ) : null}
         </div>
 
+        <label className="inline-flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer select-none">
+          <input
+            checked={rememberMe}
+            className="h-4 w-4 rounded border-outline-variant bg-surface-container accent-primary"
+            id="credential-remember-me"
+            onChange={(event) => setRememberMe(event.target.checked)}
+            type="checkbox"
+          />
+          <span>{rememberMeLabel}</span>
+        </label>
+
         <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
           {loading ? labels.signingIn : labels.loginContinue}
+        </button>
+
+        <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+          <span className="h-px flex-1 bg-outline-variant/35" />
+          <span>{orDividerLabel}</span>
+          <span className="h-px flex-1 bg-outline-variant/35" />
+        </div>
+
+        <button
+          className={SECONDARY_BUTTON_CLASSES}
+          disabled={loading}
+          onClick={() => setMode("code")}
+          type="button"
+        >
+          {labels.useSignInCode}
         </button>
       </form>
 

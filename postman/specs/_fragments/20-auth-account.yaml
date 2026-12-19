@@ -144,6 +144,69 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/auth/login-code/request:
+    post:
+      tags: [Auth]
+      summary: Request a passwordless 6-digit sign-in code
+      description: >-
+        Issues a 6-digit sign-in code (10-minute TTL) for an email address or verified
+        Bangladesh mobile number and delivers it via the configured notification channel.
+        Always returns a neutral 200 shape for unknown accounts to prevent enumeration.
+        `codePreview` is surfaced only in non-production log mode. Public.
+      operationId: postAuthLoginCodeRequest
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginCodeRequest'
+      responses:
+        '200':
+          description: Request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLoginCodeRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/login-code/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm a passwordless 6-digit sign-in code
+      description: >-
+        Verifies a 6-digit sign-in code for an email address or verified mobile number,
+        births a session family, sets auth and device cookies (respecting `rememberMe`),
+        and returns the authenticated user with `profileCount`. Public.
+      operationId: postAuthLoginCodeConfirm
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginCodeConfirmRequest'
+      responses:
+        '200':
+          description: Sign-in code accepted and session minted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -259,6 +322,10 @@ paths:
                 preferredDevices:
                   type: array
                   items: { type: string, enum: [mobile, desktop, web, tv] }
+                pin:
+                  type: ['string', 'null']
+                  pattern: '^\d{4}$'
+                  description: Optional 4-digit Profile Lock PIN (or null).
       responses:
         '201':
           description: Created sub-profile.
@@ -313,6 +380,43 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/profiles/{id}/verify-pin:
+    post:
+      tags: [Account]
+      summary: Verify a 4-digit Profile Lock PIN
+      description: >-
+        Verifies the 4-digit Profile Lock PIN for one of the signed-in member's
+        sub-profiles. Returns `{ verified: true }` on match (or if the profile has no
+        PIN), or 403 `PROFILE_PIN_INVALID` on mismatch.
+      operationId: postAccountProfileVerifyPin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountProfileVerifyPinRequest'
+      responses:
+        '200':
+          description: PIN verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfileVerifyPinResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -1127,15 +1231,71 @@ components:
           default: bn-BD
     AuthLoginRequest:
       type: object
-      required: [email, password]
+      required: [password]
       properties:
         email:
           type: string
-          format: email
+          description: Email address (or mobile number for backwards-compatible clients). Either `email` or `identifier` is required.
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
         password:
           type: string
           minLength: 1
           maxLength: 128
+        rememberMe:
+          type: boolean
+          default: true
+          description: When false, session cookies omit Max-Age (session-only).
+    AuthLoginCodeRequest:
+      type: object
+      required: [identifier]
+      properties:
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
+    AuthLoginCodeRequestResponse:
+      type: object
+      required: [accepted, message]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+        message:
+          type: string
+        codePreview:
+          type: string
+          description: Present only in non-production log delivery mode.
+        expiresAt:
+          type: string
+          format: date-time
+    AuthLoginCodeConfirmRequest:
+      type: object
+      required: [identifier, code]
+      properties:
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
+        code:
+          type: string
+          pattern: '^\d{6}$'
+        rememberMe:
+          type: boolean
+          default: true
+    AccountProfileVerifyPinRequest:
+      type: object
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          pattern: '^\d{4}$'
+    AccountProfileVerifyPinResponse:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+          const: true
     AuthStepUpConfirmRequest:
       type: object
       required: [code]
@@ -1144,6 +1304,9 @@ components:
           type: string
           pattern: '^\d{6}$'
           description: The 6-digit sign-in code.
+        rememberMe:
+          type: boolean
+          default: true
     AuthVerifyEmailConfirmRequest:
       type: object
       required: [code]
@@ -1258,6 +1421,13 @@ components:
           const: authenticated
         user:
           $ref: '#/components/schemas/AuthUser'
+        nextAction:
+          type: string
+          enum: [choose_plan]
+        profileCount:
+          type: integer
+          minimum: 1
+          description: Number of sub-profiles for this member (defaults to 1).
         tokenMeta:
           $ref: '#/components/schemas/AuthTokenMeta'
     AuthLoginStepUpRequired:

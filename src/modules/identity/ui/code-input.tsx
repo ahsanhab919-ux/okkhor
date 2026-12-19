@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from "react";
 
 const BOX_CLASSES =
-  "h-12 w-11 rounded-xl bg-surface-container-low border border-outline-variant/35 text-center text-lg text-on-surface focus:outline-none focus:border-primary disabled:opacity-50";
+  "h-12 w-full rounded-xl bg-surface-container-low border border-outline-variant/35 text-center text-lg text-on-surface focus:outline-none focus:border-primary disabled:opacity-50";
 
 /**
  * The single segmented one-time-code input (`2b`/`2d` reset, verify-email, step-up). It replaces the
@@ -119,7 +119,7 @@ export function CodeInput({
   const boxId = (index: number) => (id ? (index === 0 ? id : `${id}-${index}`) : undefined);
 
   return (
-    <div className="flex gap-2" role="group" aria-label={ariaLabel}>
+    <div className="grid grid-cols-6 gap-2 w-full" role="group" aria-label={ariaLabel}>
       {digits.map((digit, index) => (
         <input
           key={index}

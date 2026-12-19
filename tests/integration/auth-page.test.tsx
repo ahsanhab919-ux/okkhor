@@ -225,4 +225,16 @@ describe("AuthPage", () => {
     expect(destination).toContain("/account/plan?plan=");
     expect(destination).toContain("step=payment");
   });
+
+  it("renders a compact utility footer with language toggle and help, privacy, and terms links", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    await renderServer(AuthPage());
+
+    expect(screen.getByRole("link", { name: "Help Center" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Terms of Service" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "EN" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "বাংলা" })).toHaveAttribute("aria-checked", "false");
+  });
 });

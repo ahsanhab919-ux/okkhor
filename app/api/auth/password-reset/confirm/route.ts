@@ -9,6 +9,7 @@ import {
 } from "@/src/modules/identity/api/auth-http";
 import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import { confirmPasswordReset } from "@/src/modules/identity/application/auth-service";
+import { countMemberProfiles } from "@/src/modules/identity/application/member-profiles-service";
 import { hasActiveAccess, resolveDeviceLimitForUser } from "@/src/modules/membership/application/access-service";
 
 export const runtime = "nodejs";
@@ -30,11 +31,13 @@ export async function POST(request: NextRequest) {
     });
 
     if (result.status === "authenticated") {
+      const profileCount = await countMemberProfiles(result.user.id);
       const response = authJson({
         success: true,
         status: "authenticated",
         message: "Password updated successfully.",
         user: result.user,
+        profileCount,
         ...(result.nextAction ? { nextAction: result.nextAction } : {}),
       });
 
