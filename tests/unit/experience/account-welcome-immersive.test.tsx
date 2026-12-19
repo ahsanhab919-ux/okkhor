@@ -50,8 +50,9 @@ describe("welcome immersive head", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByText("progress_activity")).toHaveClass("animate-spin");
+    const statusRegion = screen.getByRole("status");
+    expect(statusRegion).toBeInTheDocument();
+    expect(statusRegion.querySelector('img[src="/brand/okkhor-loader.svg"]')).not.toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(5100);
