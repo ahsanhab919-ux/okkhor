@@ -1,0 +1,9 @@
+$kind: http-request
+name: '06 POST /api/auth/logout'
+method: POST
+url: '{{base_url}}/api/auth/logout'
+order: 6000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

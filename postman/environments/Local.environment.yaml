@@ -3,3 +3,10 @@ values:
   - key: base_url
     value: 'http://127.0.0.1:3000'
     description: Okkhor local development base URL
+  - key: member_email
+    value: ''
+    description: Member email for authenticated flow (pass via --env-var member_email=...)
+  - key: member_password
+    value: ''
+    type: secret
+    description: Member password for authenticated flow (pass via --env-var member_password=...)

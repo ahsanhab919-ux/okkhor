@@ -1,5 +1,11 @@
 workspace:
-  id: ""
+  id: "dda3c659-0090-4a38-866b-a114d28b5309"
 resourceNameMappings:
   specs:
     - ../postman/specs/okkhor-api.openapi.yaml: Okkhor API
+    - ../postman/specs/_fragments/00-shared.yaml: 00-shared.yaml
+    - ../postman/specs/_fragments/10-health.yaml: 10-health.yaml
+    - ../postman/specs/_fragments/20-auth-account.yaml: 20-auth-account.yaml
+    - ../postman/specs/_fragments/30-content-media.yaml: 30-content-media.yaml
+    - ../postman/specs/_fragments/40-community-comms.yaml: 40-community-comms.yaml
+    - ../postman/specs/_fragments/50-admin-platform.yaml: 50-admin-platform.yaml

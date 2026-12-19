@@ -212,3 +212,19 @@ Member sign-in normally issues an email step-up on an unrecognised device. Local
 ## 6. Recording outcomes
 
 Each recheck writes a roll-up to `docs/archive/testing-playbook-recheck-<date>.md`: the story-by-story outcome table (`pass`/`fail`/`blocked` + evidence pointer), the findings list, and the gate result (`typecheck` / `lint` / `test`). A proven defect is captured as a finding and fixed as a separate, scoped change.
+
+## 7. Postman API Testing
+
+Collection: `postman/collections/Okkhor API`; environments in `postman/environments/` (`Local`, `QA`).
+
+- `npm run test:api:lint` — lint the collection (fails on errors).
+- `npm run test:api:smoke` — run the collection against Local (needs the local app/Supabase up).
+- `npm run test:api:qa` — run the collection against QA (read-only corroboration).
+
+Authenticated requests need member credentials. Pass them at run time, never commit them:
+
+```
+npm run test:api:smoke -- --env-var member_email=<email> --env-var member_password=<password>
+```
+
+Use `-i "<request name>"` after `--` to run a single request.

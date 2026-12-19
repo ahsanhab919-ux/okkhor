@@ -1,0 +1,13 @@
+$kind: http-request
+name: '02 GET /api/auth/session'
+method: GET
+url: '{{base_url}}/api/auth/session'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('session includes user', () => {
+        const body = pm.response.json();
+        pm.expect(body.user).to.be.an('object');
+      });
