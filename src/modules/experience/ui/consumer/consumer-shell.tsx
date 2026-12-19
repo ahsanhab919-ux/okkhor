@@ -496,19 +496,26 @@ function ConsumerShellBody({
           aria-label="Mobile navigation"
           className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 py-2 backdrop-blur-md md:hidden"
         >
-          {(
-            [
-              { href: viewer ? "/home" : "/archive", label: viewer ? labels.home : labels.watch, icon: viewer ? "home" : "play_circle" },
-              { href: "/archive", label: labels.watch, icon: "play_circle" },
-              { href: "/new", label: "New", icon: "local_fire_department" },
-              { href: viewer ? "/library" : "/community", label: viewer ? labels.library : labels.community, icon: viewer ? "bookmark" : "forum" },
-              { href: viewer ? "/profiles" : "/auth", label: viewer ? "Profiles" : "Sign In", icon: viewer ? "switch_account" : "login" },
-            ]
-          ).map((item, idx) => {
-            const active = pathname === item.href || pathname.endsWith(item.href);
+          {(viewer
+            ? [
+                { href: "/home", label: labels.home, icon: "home" },
+                { href: "/archive", label: labels.watch, icon: "play_circle" },
+                { href: "/new", label: "New", icon: "local_fire_department" },
+                { href: "/library", label: labels.library, icon: "bookmark" },
+                { href: "/profiles", label: "Profiles", icon: "switch_account" },
+              ]
+            : [
+                { href: "/", label: labels.home, icon: "home" },
+                { href: "/archive", label: labels.watch, icon: "play_circle" },
+                { href: "/new", label: "New", icon: "local_fire_department" },
+                { href: "/community", label: labels.community, icon: "forum" },
+                { href: "/auth", label: "Sign In", icon: "login" },
+              ]
+          ).map((item) => {
+            const active = pathname === item.href || (item.href !== "/" && pathname.endsWith(item.href));
             return (
               <Link
-                key={`${item.href}-${idx}`}
+                key={item.href}
                 href={item.href}
                 className={`flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1 text-[10px] font-bold transition-colors ${
                   active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
