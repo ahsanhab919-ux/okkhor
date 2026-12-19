@@ -3,13 +3,11 @@
 import { useState } from "react";
 
 import { fetchWithSession } from "@/src/modules/identity/client/session-client";
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import {
   HeroFrame,
-  ImmersiveSurface,
   PrimaryAction,
   SecondaryAction,
 } from "../primitives";
@@ -162,7 +160,7 @@ export function AccountPlanScreen({
       .replace("{term}", labels.termNames[stepPrice.term]);
 
     return (
-      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
         <div className="mx-auto w-full max-w-[46rem] px-6 pb-16 pt-10 lg:px-12">
           <p className="text-xs font-bold uppercase tracking-wide text-primary">
             {labels.checkoutStep.replace("{current}", "3").replace("{total}", "3")}
@@ -268,12 +266,12 @@ export function AccountPlanScreen({
             {labels.continueFree}
           </SecondaryAction>
         </div>
-      </ImmersiveSurface>
+      </div>
     );
   }
 
   return (
-    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
         <HeroFrame
           eyebrow={labels.currentTier}
@@ -397,7 +395,7 @@ export function AccountPlanScreen({
               <li
                 key={card.tier}
                 className={`flex flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest ${
-                  card.isCurrent ? "border-primary" : "border-white/10"
+                  card.isCurrent ? "border-primary" : "border-outline-variant/35"
                 }`}
               >
                 {card.tier === "premium" && (
@@ -552,7 +550,7 @@ export function AccountPlanScreen({
         </div>
       )}
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 
@@ -587,7 +585,7 @@ function UsageMeter({
     <div className="rounded-xl border border-outline-variant/20 p-3">
       <dt className="text-xs text-on-surface-variant">{label}</dt>
       <dd className="text-sm font-bold text-on-surface">{text}</dd>
-      <div className="mt-2 h-1.5 w-full rounded-full bg-white/10">
+      <div className="mt-2 h-1.5 w-full rounded-full bg-surface-container-high">
         <div
           className="h-full rounded-full bg-primary"
           style={{ width: `${Math.round(ratio * 100)}%` }}

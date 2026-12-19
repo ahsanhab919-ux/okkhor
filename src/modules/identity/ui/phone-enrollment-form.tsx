@@ -134,20 +134,38 @@ export function PhoneEnrollmentForm({
     }
   }
 
-  const statusToneClass = `auth-status auth-status--${statusTone}`;
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-xs font-semibold text-error"
+      : statusTone === "success"
+        ? "text-xs font-semibold text-success"
+        : "text-xs font-semibold text-on-surface-variant";
+
+  const secondaryButtonClass =
+    "rounded-xl border border-outline-variant/40 bg-surface-container-high px-4 py-2.5 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container-highest disabled:opacity-45";
 
   if (phase === "verified") {
     return (
-      <div className="credential-panel">
+      <div className="space-y-4 rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
         <p className={statusToneClass} role="status">
           {statusMessage}
         </p>
 
-        <div className="hero-actions hero-actions--stackable">
-          <button className="button" disabled={busy} onClick={() => setPhase("idle")} type="button">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className={secondaryButtonClass}
+            disabled={busy}
+            onClick={() => setPhase("idle")}
+            type="button"
+          >
             {labels.change}
           </button>
-          <button className="button" disabled={busy} onClick={() => void handleRemove()} type="button">
+          <button
+            className={secondaryButtonClass}
+            disabled={busy}
+            onClick={() => void handleRemove()}
+            type="button"
+          >
             {busy ? labels.removing : labels.remove}
           </button>
         </div>
@@ -156,11 +174,12 @@ export function PhoneEnrollmentForm({
   }
 
   return (
-    <div className="credential-panel">
-      <div className="field-grid">
-        <label className="field">
+    <div className="space-y-4 rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
+      <div className="space-y-4">
+        <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
           <span>{labels.fieldPhone}</span>
           <input
+            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             inputMode="tel"
             name="account-phone"
             onChange={(event) => setPhoneNumber(event.target.value)}
@@ -171,10 +190,11 @@ export function PhoneEnrollmentForm({
         </label>
 
         {phase === "code" ? (
-          <label className="field">
+          <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
             <span>{labels.fieldCode}</span>
             <input
               autoComplete="one-time-code"
+              className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
               inputMode="numeric"
               maxLength={6}
               name="phone-code"
@@ -190,13 +210,13 @@ export function PhoneEnrollmentForm({
       </p>
 
       {phase === "idle" && phoneNumber.trim().length === 0 ? (
-        <p className="settings-hint">{labels.sendHint}</p>
+        <p className="text-xs text-on-surface-variant">{labels.sendHint}</p>
       ) : null}
 
-      <div className="hero-actions hero-actions--stackable">
+      <div className="flex flex-wrap items-center gap-3">
         {phase === "idle" ? (
           <button
-            className="button button--primary"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-45"
             disabled={busy || phoneNumber.trim().length === 0}
             onClick={() => void sendCode(phoneNumber.trim(), false)}
             type="button"
@@ -206,7 +226,7 @@ export function PhoneEnrollmentForm({
         ) : (
           <>
             <button
-              className="button button--primary"
+              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-45"
               disabled={busy || code.length !== 6}
               onClick={() => void handleConfirm()}
               type="button"
@@ -214,14 +234,19 @@ export function PhoneEnrollmentForm({
               {busy ? labels.confirming : labels.confirm}
             </button>
             <button
-              className="button"
+              className={secondaryButtonClass}
               disabled={busy || secondsLeft > 0}
               onClick={() => void sendCode(phoneNumber.trim(), true)}
               type="button"
             >
               {secondsLeft > 0 ? labels.resendIn.replace("{seconds}", String(secondsLeft)) : labels.resend}
             </button>
-            <button className="button" disabled={busy} onClick={() => setPhase("idle")} type="button">
+            <button
+              className={secondaryButtonClass}
+              disabled={busy}
+              onClick={() => setPhase("idle")}
+              type="button"
+            >
               {labels.change}
             </button>
           </>

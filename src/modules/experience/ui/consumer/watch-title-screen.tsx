@@ -4,8 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import type { ArchiveCardItem } from "./catalog-types";
@@ -247,7 +245,15 @@ export function WatchTitleScreen({
   ];
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+    <ImmersiveSurface
+      backdrop={
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)]"
+        />
+      }
+      className="-mx-4 sm:-mx-6 lg:-mx-8"
+    >
       <div className="mx-auto w-full max-w-[1188px] px-6 py-10 lg:px-12">
         <div className="mb-5">
           <Link

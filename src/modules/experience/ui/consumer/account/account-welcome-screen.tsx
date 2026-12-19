@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
 import type { AccountWelcomeLabels, AccountWelcomeView } from "./account-labels";
 import { WelcomePendingRefresher } from "./welcome-pending-refresher";
 
@@ -29,7 +29,7 @@ export function AccountWelcomeScreen({
   if (view.state === "pending" || !view.receipt) {
     const isFailed = view.state === "failed";
     return (
-      <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+      <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
         <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
           {!isFailed ? <WelcomePendingRefresher /> : null}
           <StatusPanel
@@ -41,14 +41,14 @@ export function AccountWelcomeScreen({
             action={{ href: planHref, label: labels.back }}
           />
         </div>
-      </ImmersiveSurface>
+      </div>
     );
   }
 
   const receipt = view.receipt;
 
   return (
-    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
       <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
         <div className="flex flex-col gap-6">
           <HeroFrame
@@ -82,7 +82,7 @@ export function AccountWelcomeScreen({
           <p className="text-xs text-on-surface-variant">{labels.help}</p>
         </div>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 

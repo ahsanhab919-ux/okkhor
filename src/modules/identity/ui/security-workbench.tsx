@@ -144,26 +144,42 @@ export function SecurityWorkbench({
     }
   }
 
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-error"
+      : statusTone === "success"
+        ? "text-success"
+        : "text-on-surface-variant";
+
   return (
-    <div className="settings-workbench">
-      <section className="settings-section">
-        <h3 className="settings-section__title">{labels.activeSessions}</h3>
-        <div className="settings-card">
-          <ul className="session-list">
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h3 className="font-headline text-base font-bold text-on-surface">
+          {labels.activeSessions}
+        </h3>
+        <div className="rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
+          <ul className="divide-y divide-outline-variant/25">
             {sessions.map((session) => (
-              <li className="session-row" key={session.id}>
-                <div className="session-row__text">
-                  <strong>{labels.started.replace("{date}", formatDay(session.createdAt))}</strong>
+              <li
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                key={session.id}
+              >
+                <div className="flex flex-col gap-0.5 text-xs text-on-surface-variant">
+                  <strong className="text-sm font-bold text-on-surface">
+                    {labels.started.replace("{date}", formatDay(session.createdAt))}
+                  </strong>
                   <span>{labels.expires.replace("{date}", formatDay(session.expiresAt))}</span>
                   {session.lastSeenAt ? (
                     <span>{labels.lastSeen.replace("{date}", formatDay(session.lastSeenAt))}</span>
                   ) : null}
                 </div>
                 {session.isCurrent ? (
-                  <span className="chip chip--accent">{labels.thisDevice}</span>
+                  <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                    {labels.thisDevice}
+                  </span>
                 ) : (
                   <button
-                    className="button button--ghost"
+                    className="rounded-xl border border-outline-variant/40 bg-surface-container-high px-3.5 py-1.5 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-highest disabled:opacity-45"
                     disabled={busy}
                     onClick={() => handleRevoke(session.id)}
                     type="button"
@@ -177,34 +193,42 @@ export function SecurityWorkbench({
         </div>
       </section>
 
-      <section className="settings-section">
-        <h3 className="settings-section__title">{labels.changePasswordTitle}</h3>
-        <form className="settings-card" onSubmit={handleChangePassword}>
-          <div className="field-grid">
-            <label className="field">
+      <section className="space-y-3">
+        <h3 className="font-headline text-base font-bold text-on-surface">
+          {labels.changePasswordTitle}
+        </h3>
+        <form
+          className="space-y-4 rounded-2xl border border-outline-variant/40 bg-surface-container p-6"
+          onSubmit={handleChangePassword}
+        >
+          <div className="space-y-4">
+            <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
               <span>{labels.fieldCurrentPassword}</span>
               <input
                 autoComplete="current-password"
+                className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 name="current-password"
                 onChange={(event) => setCurrentPassword(event.target.value)}
                 type="password"
                 value={currentPassword}
               />
             </label>
-            <label className="field">
+            <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
               <span>{labels.fieldNewPassword}</span>
               <input
                 autoComplete="new-password"
+                className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 name="new-password"
                 onChange={(event) => setNewPassword(event.target.value)}
                 type="password"
                 value={newPassword}
               />
             </label>
-            <label className="field">
+            <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
               <span>{labels.fieldConfirmPassword}</span>
               <input
                 autoComplete="new-password"
+                className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 name="confirm-password"
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 type="password"
@@ -212,9 +236,13 @@ export function SecurityWorkbench({
               />
             </label>
           </div>
-          <p className="settings-hint">{labels.passwordHint}</p>
-          <div className="settings-actions">
-            <button className="button button--primary" disabled={busy} type="submit">
+          <p className="text-xs text-on-surface-variant">{labels.passwordHint}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-45"
+              disabled={busy}
+              type="submit"
+            >
               {busy ? labels.working : labels.changePassword}
             </button>
           </div>
@@ -222,7 +250,7 @@ export function SecurityWorkbench({
       </section>
 
       <p
-        className={`auth-status auth-status--${statusTone}`}
+        className={`text-xs font-semibold ${statusToneClass}`}
         role={statusTone === "error" ? "alert" : "status"}
       >
         {statusMessage}

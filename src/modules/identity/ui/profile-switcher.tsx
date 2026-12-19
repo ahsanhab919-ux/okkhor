@@ -17,10 +17,10 @@ export const ACTIVE_PROFILE_STORAGE_KEY = "okkhor:active-profile";
 
 const AVATAR_SURFACE: Record<ProfileAvatarKey, string> = {
   scholar: "bg-primary/15 text-primary border-primary/30",
-  ocean: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  amber: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  emerald: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  violet: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+  ocean: "bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/30",
+  amber: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
+  violet: "bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/30",
 };
 
 function initialsFor(name: string): string {
@@ -194,7 +194,7 @@ export function ProfileSwitcher({
                   </span>
                 )}
                 {profile.isKids && (
-                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
                     Kids
                   </span>
                 )}

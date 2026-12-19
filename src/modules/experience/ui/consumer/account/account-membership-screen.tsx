@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import type { MembershipPaymentStatus } from "@/src/modules/membership/domain/membership-types";
 
-import { ConfirmDialog, HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { ConfirmDialog, HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
 import { AccountBanner } from "../primitives/account-banner";
 import type {
   AccountMembershipHistoryCursor,
@@ -126,7 +126,7 @@ export function AccountMembershipScreen({
   }
 
   return (
-    <ImmersiveSurface className="-mx-4 sm:-mx-6 lg:-mx-8" palette="product">
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
       <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
         <HeroFrame eyebrow={labels.planTitle} title={title} lead={lead} />
         {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}
@@ -297,7 +297,7 @@ export function AccountMembershipScreen({
         )}
       </section>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 

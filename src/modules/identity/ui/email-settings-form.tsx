@@ -67,12 +67,20 @@ export function EmailSettingsForm({
     }
   }
 
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-error"
+      : statusTone === "success"
+        ? "text-success"
+        : "text-on-surface-variant";
+
   return (
-    <div className="credential-panel">
-      <div className="field-grid">
-        <label className="field">
+    <div className="space-y-4 rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
+      <div className="space-y-4">
+        <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
           <span>{labels.fieldEmail}</span>
           <input
+            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             name="account-email"
             onChange={(event) => setEmail(event.target.value)}
             placeholder="member@example.com"
@@ -82,12 +90,20 @@ export function EmailSettingsForm({
         </label>
       </div>
 
-      <p className={`auth-status auth-status--${statusTone}`} role={statusTone === "error" ? "alert" : "status"}>
+      <p
+        className={`text-xs font-semibold ${statusToneClass}`}
+        role={statusTone === "error" ? "alert" : "status"}
+      >
         {statusMessage}
       </p>
 
-      <div className="hero-actions hero-actions--stackable">
-        <button className="button button--primary" disabled={saving} onClick={handleSave} type="button">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-45"
+          disabled={saving}
+          onClick={handleSave}
+          type="button"
+        >
           {saving ? labels.saving : labels.save}
         </button>
       </div>

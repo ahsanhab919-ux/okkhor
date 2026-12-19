@@ -70,6 +70,7 @@ describe("title detail immersive head", () => {
     expect(root.className).toContain("bg-black");
     expect(root.className).toContain("okhor-shell");
     expect(root.getAttribute("style") ?? "").toContain("#3b82f6");
+    expect(root.firstElementChild?.querySelectorAll("img")).toHaveLength(0);
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "More like this" })).toBeTruthy();
     expect(container.querySelector('a[href="/archive/item-2"]')).not.toBeNull();
