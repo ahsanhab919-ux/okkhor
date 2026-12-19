@@ -119,6 +119,20 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
 
       return result.rows.map(mapProgressRow);
     },
+    async listHistory(userId, { limit }) {
+      const result = await pool.query<PostgresWatchProgressRow>(
+        `
+          SELECT user_id, episode_id, position_seconds, completed_at, updated_at
+          FROM watch_progress
+          WHERE user_id = $1
+          ORDER BY updated_at DESC, episode_id DESC
+          LIMIT $2
+        `,
+        [userId, limit],
+      );
+
+      return result.rows.map(mapProgressRow);
+    },
     async removeProgressByEpisodeIds(userId, episodeIds) {
       if (episodeIds.length === 0) {
         return 0;

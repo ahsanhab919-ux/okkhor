@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../../scholar-os/scholar-os-chrome";
 import {
   downloadResearchBibtex,
@@ -22,11 +24,15 @@ export type DownloadableMonograph = {
   sourceUrl?: string;
 };
 
-const OFFLINE_STORAGE_KEY = "okkhor:offline-downloads";
+const OFFLINE_STORAGE_KEY_PREFIX = "okkhor:offline-downloads";
 
-function readDownloadedIds(): string[] {
+function storageKeyFor(userId?: string): string {
+  return userId ? `${OFFLINE_STORAGE_KEY_PREFIX}:${userId}` : OFFLINE_STORAGE_KEY_PREFIX;
+}
+
+function readDownloadedIds(userId?: string): string[] {
   try {
-    const raw = window.localStorage.getItem(OFFLINE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKeyFor(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
@@ -35,9 +41,9 @@ function readDownloadedIds(): string[] {
   }
 }
 
-function writeDownloadedIds(ids: string[]) {
+function writeDownloadedIds(ids: string[], userId?: string) {
   try {
-    window.localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(ids));
+    window.localStorage.setItem(storageKeyFor(userId), JSON.stringify(ids));
   } catch {
     // Ignore restricted storage.
   }
@@ -52,17 +58,21 @@ export function DownloadsScreen({
   items,
   planName,
   maxDownloads,
+  locale = "en",
+  userId,
 }: {
   items: DownloadableMonograph[];
   planName: string;
   maxDownloads: number;
+  locale?: Locale;
+  userId?: string;
 }) {
   const { showToast } = useScholarOsChrome();
   const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
 
   useEffect(() => {
-    setDownloadedIds(readDownloadedIds());
-  }, []);
+    setDownloadedIds(readDownloadedIds(userId));
+  }, [userId]);
 
   const downloadedSet = new Set(downloadedIds);
   const usedCount = items.filter((item) => downloadedSet.has(item.id)).length;
@@ -81,7 +91,7 @@ export function DownloadsScreen({
     if (!downloadedSet.has(item.id)) {
       const next = [...downloadedIds, item.id];
       setDownloadedIds(next);
-      writeDownloadedIds(next);
+      writeDownloadedIds(next, userId);
     }
     showToast("Monograph saved for offline reading.", "success");
   }
@@ -89,7 +99,7 @@ export function DownloadsScreen({
   function handleRemove(itemId: string) {
     const next = downloadedIds.filter((id) => id !== itemId);
     setDownloadedIds(next);
-    writeDownloadedIds(next);
+    writeDownloadedIds(next, userId);
     showToast("Removed from offline downloads list.", "info");
   }
 
@@ -108,7 +118,7 @@ export function DownloadsScreen({
           </p>
         </div>
         <Link
-          href="/library"
+          href={localizePath(locale, "/library")}
           className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/40 bg-surface-container px-4 py-2 text-xs font-bold text-on-surface hover:border-primary"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
@@ -127,7 +137,7 @@ export function DownloadsScreen({
             </p>
           </div>
           <Link
-            href="/account/plan"
+            href={localizePath(locale, "/account/plan")}
             className="text-xs font-bold text-primary hover:underline"
           >
             Manage plan
@@ -147,7 +157,7 @@ export function DownloadsScreen({
             Save monographs to your library first to make them available for offline download.
           </p>
           <Link
-            href="/archive"
+            href={localizePath(locale, "/archive")}
             className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0072d2] px-4 py-2 text-xs font-bold text-white hover:bg-[#0063e5]"
           >
             Explore Archive
@@ -163,7 +173,7 @@ export function DownloadsScreen({
                 className="flex flex-col gap-4 rounded-2xl border border-outline-variant/30 bg-surface-container p-4 sm:flex-row sm:items-center"
               >
                 <Link
-                  href={`/archive/${item.id}`}
+                  href={localizePath(locale, `/archive/${item.id}`)}
                   className="relative aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black/40 sm:w-44"
                 >
                   <Image
@@ -186,7 +196,7 @@ export function DownloadsScreen({
                     <span className="text-[11px] text-on-surface-variant">{item.authorName}</span>
                   </div>
                   <h2 className="truncate font-headline text-base font-bold text-on-surface">
-                    <Link href={`/archive/${item.id}`} className="hover:text-primary">
+                    <Link href={localizePath(locale, `/archive/${item.id}`)} className="hover:text-primary">
                       {item.title}
                     </Link>
                   </h2>

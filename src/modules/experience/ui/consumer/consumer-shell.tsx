@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
+
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
   ScholarOsToastContainer,
@@ -173,6 +175,7 @@ function ConsumerShellBody({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const locale = parseLocaleFromPath(pathname) ?? "en";
   const router = useRouter();
   const labels: ConsumerShellLabels = { ...DEFAULT_SHELL_LABELS, ...labelOverrides };
   const { viewer } = useViewerChrome();
@@ -511,21 +514,23 @@ function ConsumerShellBody({
         >
           {(viewer
             ? [
-                { href: "/home", label: labels.home, icon: "home" },
-                { href: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: "/new", label: "New", icon: "local_fire_department" },
-                { href: "/library", label: labels.library, icon: "bookmark" },
-                { href: "/profiles", label: "Profiles", icon: "switch_account" },
+                { href: localizePath(locale, "/home"), match: "/home", label: labels.home, icon: "home" },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
+                { href: localizePath(locale, "/new"), match: "/new", label: "New", icon: "local_fire_department" },
+                { href: localizePath(locale, "/library"), match: "/library", label: labels.library, icon: "bookmark" },
+                { href: localizePath(locale, "/profiles"), match: "/profiles", label: "Profiles", icon: "switch_account" },
               ]
             : [
-                { href: "/", label: labels.home, icon: "home" },
-                { href: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: "/new", label: "New", icon: "local_fire_department" },
-                { href: "/community", label: labels.community, icon: "forum" },
-                { href: "/auth", label: "Sign In", icon: "login" },
+                { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home" },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
+                { href: localizePath(locale, "/new"), match: "/new", label: "New", icon: "local_fire_department" },
+                { href: localizePath(locale, "/community"), match: "/community", label: labels.community, icon: "forum" },
+                { href: "/auth", match: "/auth", label: "Sign In", icon: "login" },
               ]
           ).map((item) => {
-            const active = pathname === item.href || (item.href !== "/" && pathname.endsWith(item.href));
+            const active =
+              pathname === item.href ||
+              (item.match !== "/" && pathname.endsWith(item.match));
             return (
               <Link
                 key={item.href}

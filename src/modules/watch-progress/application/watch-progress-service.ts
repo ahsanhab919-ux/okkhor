@@ -102,6 +102,16 @@ export async function listResumableWatchProgress(
   return getWatchProgressRepository().listResumable(actor.id, options);
 }
 
+/** All of the acting member's watched titles (in-progress and completed), most-recently-watched first. */
+export async function listWatchHistory(
+  actor: WatchProgressActor,
+  input: { limit?: number } = {},
+): Promise<WatchProgressRecord[]> {
+  const options: ListResumableOptions = { limit: normalizeLimit(input.limit) };
+
+  return getWatchProgressRepository().listHistory(actor.id, options);
+}
+
 /** Validates a history-removal query, converting a schema failure into a 400. */
 export function parseRemoveWatchProgressQuery(input: unknown): RemoveWatchProgressQuery {
   return parseWatchProgressSchema(removeWatchProgressQuerySchema, input);

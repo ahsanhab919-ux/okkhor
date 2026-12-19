@@ -73,6 +73,7 @@ export default async function NewReleasesPage({
       <NewReleasesScreen
         isAuthenticated={Boolean(viewer)}
         items={items}
+        locale={locale}
         sessions={sessions}
       />
     </ConsumerShellServer>

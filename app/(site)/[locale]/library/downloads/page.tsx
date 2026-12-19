@@ -10,6 +10,7 @@ import { getUserProfilesByIds } from "@/src/modules/identity/application/auth-se
 import { listSavedItems } from "@/src/modules/library/application/library-service";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
 import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { ConsumerShellServer } from "../../../../consumer-shell-server";
 import { getLocaleFromParams } from "../../../../i18n";
@@ -31,7 +32,7 @@ export default async function LibraryDownloadsPage({
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Flibrary%2Fdownloads");
+    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/library/downloads"))}`);
   }
 
   const [membership, saves] = await Promise.all([
@@ -74,8 +75,10 @@ export default async function LibraryDownloadsPage({
     <ConsumerShellServer locale={locale}>
       <DownloadsScreen
         items={items}
+        locale={locale}
         maxDownloads={policy.maxDownloads}
         planName={planName}
+        userId={viewer.user.id}
       />
     </ConsumerShellServer>
   );

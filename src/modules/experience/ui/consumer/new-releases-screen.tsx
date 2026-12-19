@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 export type NewReleaseItem = {
@@ -43,10 +45,12 @@ export function NewReleasesScreen({
   items,
   sessions,
   isAuthenticated,
+  locale = "en",
 }: {
   items: NewReleaseItem[];
   sessions: UpcomingSessionItem[];
   isAuthenticated: boolean;
+  locale?: Locale;
 }) {
   const { showToast } = useScholarOsChrome();
   const [tab, setTab] = useState<NewTab>("latest");
@@ -158,7 +162,7 @@ export function NewReleasesScreen({
               No upcoming live scholar sessions scheduled right now.
             </p>
             <Link
-              href="/sessions"
+              href={localizePath(locale, "/sessions")}
               className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary"
             >
               View all sessions
@@ -187,7 +191,7 @@ export function NewReleasesScreen({
                 </div>
                 <div className="mt-4">
                   <Link
-                    href={`/sessions/${session.id}`}
+                    href={localizePath(locale, `/sessions/${session.id}`)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/40 bg-surface-container-high px-4 py-2 text-xs font-bold text-on-surface hover:border-primary"
                   >
                     <span className="material-symbols-outlined text-base">notifications_active</span>
@@ -210,7 +214,7 @@ export function NewReleasesScreen({
                 className="grid grid-cols-1 gap-4 overflow-hidden rounded-2xl border border-outline-variant/30 bg-surface-container p-4 sm:grid-cols-[260px_minmax(0,1fr)] sm:items-center"
               >
                 <Link
-                  href={`/archive/${item.id}`}
+                  href={localizePath(locale, `/archive/${item.id}`)}
                   className="group relative aspect-video w-full overflow-hidden rounded-xl bg-black/40"
                 >
                   <Image
@@ -251,7 +255,7 @@ export function NewReleasesScreen({
                       {runtime ? <span>· {runtime}</span> : null}
                     </div>
                     <h2 className="font-headline text-lg font-extrabold text-on-surface">
-                      <Link href={`/archive/${item.id}`} className="hover:text-primary">
+                      <Link href={localizePath(locale, `/archive/${item.id}`)} className="hover:text-primary">
                         {item.title}
                       </Link>
                     </h2>
@@ -262,7 +266,7 @@ export function NewReleasesScreen({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/archive/${item.id}`}
+                      href={localizePath(locale, `/archive/${item.id}`)}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#0072d2] px-4 py-2 text-xs font-bold text-white hover:bg-[#0063e5]"
                     >
                       <span className="material-symbols-outlined text-base">play_arrow</span>

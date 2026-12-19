@@ -92,6 +92,8 @@ export type WatchProgressRepository = {
   saveProgress(record: WatchProgressRecord): Promise<WatchProgressRecord>;
   /** The member's unfinished titles, most-recently-watched first — the continue-watching rail. */
   listResumable(userId: string, options: ListResumableOptions): Promise<WatchProgressRecord[]>;
+  /** All of the member's watched titles (in-progress and completed), most-recently-watched first. */
+  listHistory(userId: string, options: ListResumableOptions): Promise<WatchProgressRecord[]>;
   /**
    * Hard-deletes the member's rows for the given episodes, returning how many were removed. An empty
    * `episodeIds` is a zero no-op, and another member's rows are never touched.

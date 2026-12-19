@@ -5,6 +5,7 @@ import {
   DEFAULT_RESUMABLE_LIMIT,
   getWatchProgress,
   listResumableWatchProgress,
+  listWatchHistory,
   listWatchRetentionCohorts,
   MAX_RESUMABLE_LIMIT,
   parseRecordWatchProgressInput,
@@ -94,8 +95,11 @@ describe("watch-progress service", () => {
       await recordWatchProgress(member, { episodeId: "ep-c", positionSeconds: 10, completed: true });
 
       const resumable = await listResumableWatchProgress(member);
+      const history = await listWatchHistory(member);
 
       expect(resumable.map((record) => record.episodeId)).toEqual(["ep-b", "ep-a"]);
+      expect(history.map((record) => record.episodeId)).toEqual(["ep-c", "ep-b", "ep-a"]);
+      expect(history[0]?.completedAt).toBeDefined();
     } finally {
       vi.useRealTimers();
     }

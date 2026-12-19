@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../../scholar-os/scholar-os-chrome";
 
 export type WatchHistoryEntry = {
@@ -12,6 +14,7 @@ export type WatchHistoryEntry = {
   posterSrc: string;
   positionSeconds: number;
   durationSeconds?: number;
+  completedAt?: string;
   updatedAt: string;
 };
 
@@ -26,7 +29,13 @@ function formatTime(seconds: number): string {
  * Viewing Activity / Watch History (`/account/history`): backed by real Postgres `watch_progress`
  * and `DELETE /api/watch/progress` (per-title removal and clear-all).
  */
-export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistoryEntry[] }) {
+export function WatchHistoryScreen({
+  initialItems,
+  locale = "en",
+}: {
+  initialItems: WatchHistoryEntry[];
+  locale?: Locale;
+}) {
   const { showToast } = useScholarOsChrome();
   const [items, setItems] = useState<WatchHistoryEntry[]>(initialItems);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -100,7 +109,7 @@ export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistor
         <div className="rounded-2xl border border-outline-variant/30 bg-surface-container p-8 text-center">
           <p className="text-sm text-on-surface-variant">Your watch history is empty.</p>
           <Link
-            href="/archive"
+            href={localizePath(locale, "/archive")}
             className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0072d2] px-4 py-2 text-xs font-bold text-white hover:bg-[#0063e5]"
           >
             Browse Archive
@@ -109,10 +118,12 @@ export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistor
       ) : (
         <ul className="space-y-3">
           {items.map((item) => {
+            const isCompleted = Boolean(item.completedAt);
             const pct =
-              item.durationSeconds && item.durationSeconds > 0
+              !isCompleted && item.durationSeconds && item.durationSeconds > 0
                 ? Math.min(100, Math.round((item.positionSeconds / item.durationSeconds) * 100))
                 : undefined;
+            const archiveHref = localizePath(locale, `/archive/${item.itemId}`);
 
             return (
               <li
@@ -120,7 +131,7 @@ export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistor
                 className="flex flex-col gap-4 rounded-2xl border border-outline-variant/30 bg-surface-container p-4 sm:flex-row sm:items-center"
               >
                 <Link
-                  href={`/archive/${item.itemId}`}
+                  href={archiveHref}
                   className="relative aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black/40 sm:w-40"
                 >
                   <Image
@@ -133,12 +144,24 @@ export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistor
                 </Link>
 
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-[11px] font-medium text-on-surface-variant">
-                    Watched {item.updatedAt.slice(0, 10)} · {formatTime(item.positionSeconds)}
-                    {item.durationSeconds ? ` / ${formatTime(item.durationSeconds)}` : ""}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-on-surface-variant">
+                    {isCompleted ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                        <span className="material-symbols-outlined text-xs">check_circle</span>
+                        Completed
+                      </span>
+                    ) : null}
+                    <span>
+                      Watched {item.updatedAt.slice(0, 10)}
+                      {!isCompleted
+                        ? ` · ${formatTime(item.positionSeconds)}${
+                            item.durationSeconds ? ` / ${formatTime(item.durationSeconds)}` : ""
+                          }`
+                        : ""}
+                    </span>
+                  </div>
                   <h2 className="truncate font-headline text-base font-bold text-on-surface">
-                    <Link href={`/archive/${item.itemId}`} className="hover:text-primary">
+                    <Link href={archiveHref} className="hover:text-primary">
                       {item.title}
                     </Link>
                   </h2>
@@ -154,10 +177,10 @@ export function WatchHistoryScreen({ initialItems }: { initialItems: WatchHistor
 
                 <div className="flex shrink-0 items-center gap-2">
                   <Link
-                    href={`/archive/${item.itemId}`}
+                    href={archiveHref}
                     className="rounded-xl bg-[#0072d2] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0063e5]"
                   >
-                    Resume
+                    {isCompleted ? "Watch again" : "Resume"}
                   </Link>
                   <button
                     type="button"
