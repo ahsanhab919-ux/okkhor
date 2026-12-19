@@ -1096,7 +1096,7 @@ export const ArchiveShelfRow: React.FC<ArchiveShelfRowProps> = ({
     {episodes.map((ep, idx) => (
       <div
         key={ep.id}
-        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)] xl:w-[calc((100%-5rem)/5)] snap-start"
+        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] xl:w-[calc((100%-3.75rem)/4)] snap-start"
       >
         {renderCard(ep, idx)}
       </div>

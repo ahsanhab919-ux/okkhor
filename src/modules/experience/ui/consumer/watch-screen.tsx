@@ -250,7 +250,6 @@ export function WatchScreen({
     initialDiscipline ? normalizeDisciplineKey(initialDiscipline) : "",
   );
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"rails" | "grid">("rails");
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -943,10 +942,10 @@ export function WatchScreen({
   ];
 
   const renderSidebarContent = () => (
-    <div className="space-y-5">
-      <div className="space-y-1.5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-on-surface-variant px-2">
-          Browse
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-outline px-2 mb-1">
+          Archive Index
         </p>
         <div className="flex flex-col gap-0.5">
           {sidebarBrowseItems.map((item) => {
@@ -957,18 +956,18 @@ export function WatchScreen({
                 type="button"
                 aria-pressed={active}
                 onClick={() => handleSelectSidebarFilter(item.label)}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   active
                     ? "bg-primary/12 text-primary font-bold"
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
                 <span className="inline-flex items-center gap-2 truncate">
-                  <span className="material-symbols-outlined text-base">{item.icon}</span>
+                  <span className="material-symbols-outlined text-sm">{item.icon}</span>
                   <span className="truncate">{item.label}</span>
                 </span>
                 {typeof item.count === "number" ? (
-                  <span className="text-[10px] font-mono tabular-nums opacity-75">{item.count}</span>
+                  <span className="text-[10px] font-mono tabular-nums text-outline">{item.count}</span>
                 ) : null}
               </button>
             );
@@ -977,8 +976,8 @@ export function WatchScreen({
       </div>
 
       {disciplineSections.length > 0 && (
-        <div className="space-y-1.5 pt-3 border-t border-outline-variant/20">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-on-surface-variant px-2">
+        <div className="space-y-1 pt-3 border-t border-outline-variant/20">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-outline px-2 mb-1">
             Disciplines
           </p>
           <div className="flex flex-col gap-0.5">
@@ -990,14 +989,14 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectDiscipline(section.key)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg text-xs transition-colors ${
                     active
-                      ? "bg-primary/12 text-primary font-bold"
-                      : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      ? "bg-tertiary/15 text-tertiary font-bold"
+                      : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                   }`}
                 >
                   <span className="truncate">{section.discipline}</span>
-                  <span className="text-[10px] font-mono tabular-nums opacity-75">
+                  <span className="text-[10px] font-mono tabular-nums text-outline shrink-0">
                     {section.episodes.length}
                   </span>
                 </button>
@@ -1011,11 +1010,11 @@ export function WatchScreen({
 
   return (
     <>
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
+      <div className="flex flex-col lg:flex-row gap-5 items-start">
         {/* Sticky Left Disciplines & Browse Sidebar (Desktop) */}
         <aside
           aria-label="Disciplines and browse filters"
-          className="hidden lg:block w-60 shrink-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container-low border border-outline-variant/25 p-4"
+          className="hidden lg:block w-56 shrink-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container-low border border-outline-variant/20 p-3.5"
         >
           {renderSidebarContent()}
         </aside>
@@ -1203,7 +1202,7 @@ export function WatchScreen({
             </section>
           ) : (
             <>
-              {/* Netflix-Style Full-Bleed Cinematic Hero Billboard */}
+              {/* Netflix-Style Full-Bleed Cinematic Hero Billboard (earlier compact min-h-[340px] sizing) */}
               {activeHero && (
                 <section
                   aria-label="Featured archive monograph"
@@ -1211,7 +1210,7 @@ export function WatchScreen({
                   onMouseLeave={() => setHeroPaused(false)}
                   onFocus={() => setHeroPaused(true)}
                   onBlur={() => setHeroPaused(false)}
-                  className="relative rounded-2xl overflow-hidden bg-[#070b12] text-white shadow-2xl border border-white/10 min-h-[420px] sm:min-h-[470px] lg:min-h-[500px] flex flex-col justify-between"
+                  className="relative rounded-2xl overflow-hidden bg-[#070b12] text-white shadow-xl border border-white/10 min-h-[340px] flex flex-col justify-end"
                 >
                   {/* Full-bleed background artwork or muted autoplay preview */}
                   <div className="absolute inset-0 bg-[#070b12]">
@@ -1255,51 +1254,9 @@ export function WatchScreen({
                     />
                   </div>
 
-                  {/* Netflix-style Sub-Header Overlay: Watch label + Rails/Grid View Switcher */}
-                  <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 sm:px-10 sm:pt-6">
-                    <span className="font-headline text-sm font-extrabold tracking-tight text-white/95">
-                      Watch
-                    </span>
-
-                    <div
-                      role="group"
-                      aria-label="Catalog view mode"
-                      className="inline-flex items-center rounded-lg border border-white/20 bg-black/50 p-0.5 backdrop-blur-md"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={viewMode === "rails"}
-                        aria-label="Rails view"
-                        onClick={() => setViewMode("rails")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                          viewMode === "rails"
-                            ? "bg-white/20 text-white"
-                            : "text-white/65 hover:text-white"
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-sm">view_carousel</span>
-                        <span className="hidden sm:inline">Rails</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={viewMode === "grid"}
-                        aria-label="Grid view"
-                        onClick={() => setViewMode("grid")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                          viewMode === "grid"
-                            ? "bg-white/20 text-white"
-                            : "text-white/65 hover:text-white"
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-sm">grid_view</span>
-                        <span className="hidden sm:inline">Grid</span>
-                      </button>
-                    </div>
-                  </div>
-
                   {/* Hero Foreground Content */}
-                  <div className="relative z-10 p-6 sm:p-10 pt-10 flex flex-col justify-end gap-5 max-w-2xl">
-                    <div className="space-y-3">
+                  <div className="relative z-10 p-6 sm:p-8 flex flex-col justify-end gap-4 max-w-2xl">
+                    <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#60a5fa]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
                         <img
@@ -1325,7 +1282,7 @@ export function WatchScreen({
                         </span>
                       </div>
 
-                      <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold font-headline tracking-tight leading-[1.1] text-white text-balance drop-shadow-sm">
+                      <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold font-headline tracking-tight leading-tight text-white text-balance drop-shadow-sm">
                         {activeHero.title}
                       </h2>
                       <p className="text-sm sm:text-base text-white/80 max-w-xl leading-relaxed line-clamp-2">
@@ -1465,33 +1422,6 @@ export function WatchScreen({
                 </section>
               )}
 
-              {viewMode === "grid" ? (
-                <section aria-label="Archive catalog grid" className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-extrabold font-headline text-on-surface">
-                      All Monographs ({episodes.length})
-                    </h2>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                    {episodes.map((ep) => (
-                      <ArchiveShowcaseCard
-                        key={ep.id}
-                        episode={ep}
-                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                        progressSeconds={watchProgress[ep.id]}
-                        isSaved={savedIds.has(ep.id)}
-                        isOfflineCached={offlineIds.includes(ep.id)}
-                        onPlayClick={() => openEpisode(ep.id)}
-                        onPreviewClick={() => openPreview(ep, episodes, "All Monographs")}
-                        onToggleSave={() => void toggleSaveEpisode(ep)}
-                        onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                        isHelpful={helpfulIds.has(ep.id)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ) : (
-                <>
                   {/* Continue Watching Rail (Netflix leads with personal resume first) */}
                   {resumeWatchingEpisodes.length > 0 && (
                     <ArchiveShelfRow
@@ -1813,8 +1743,6 @@ export function WatchScreen({
                   />
                 ))}
                 </div>
-              )}
-                </>
               )}
 
               {loadMoreHref && (
