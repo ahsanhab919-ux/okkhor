@@ -111,7 +111,7 @@ export function ViewerChrome({
       {isScholar && (
         <Link
           href="/scholar-os"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 text-primary text-xs font-bold hover:bg-primary/25 transition-colors"
+          className="hidden sm:inline-flex items-center min-h-11 gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 text-primary text-xs font-bold hover:bg-primary/25 transition-colors"
         >
           <span className="material-symbols-outlined text-base">terminal</span>
           <span>Scholar OS</span>
@@ -123,7 +123,7 @@ export function ViewerChrome({
           <Link
             href="/inbox"
             aria-label="Notifications"
-            className="relative p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            className="relative inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
           >
             <span className="material-symbols-outlined text-xl">notifications</span>
             {state.unread > 0 && (
@@ -142,7 +142,7 @@ export function ViewerChrome({
           ) : (
             <Link
               href="/profile"
-              className="flex items-center gap-2 pl-2 border-l border-outline-variant/25"
+              className="flex min-h-11 min-w-11 items-center gap-2 pl-2 border-l border-outline-variant/25"
             >
               <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
             </Link>
@@ -156,14 +156,14 @@ export function ViewerChrome({
           {minimal ? null : (
             <Link
               href="/account/plan"
-              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-xl border border-primary/40 text-primary text-xs font-bold hover:bg-primary/10 transition-colors"
+              className="hidden sm:inline-flex items-center min-h-11 px-3.5 py-2 rounded-xl border border-primary/40 text-primary text-xs font-bold hover:bg-primary/10 transition-colors"
             >
               {planLabels.premium}
             </Link>
           )}
           <Link
             href={`/auth?next=${encodeURIComponent("/home")}`}
-            className="px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+            className="inline-flex min-h-11 items-center px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
           >
             Sign In
           </Link>

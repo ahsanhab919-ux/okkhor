@@ -572,7 +572,7 @@ export function ArchiveLandingScreen({
                 type="button"
                 onClick={() => setStrategistModalOpen(false)}
                 aria-label={labels.closeDeskAria}
-                className="p-1 text-on-surface-variant hover:text-on-surface"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-on-surface-variant hover:text-on-surface"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
@@ -618,7 +618,7 @@ export function ArchiveLandingScreen({
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className="custom-scrollbar my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-outline-variant/35 bg-surface-container shadow-2xl"
+            className="custom-scrollbar my-auto max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-outline-variant/35 bg-surface-container shadow-2xl"
           >
             <div className="relative aspect-[16/9] bg-black">
               <Image
@@ -636,7 +636,7 @@ export function ArchiveLandingScreen({
                     type="button"
                     onClick={() => stepPreview(-1)}
                     aria-label={labels.previewPrevAria}
-                    className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
+                    className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
                   >
                     <span className="material-symbols-outlined text-xl">chevron_left</span>
                   </button>
@@ -644,7 +644,7 @@ export function ArchiveLandingScreen({
                     type="button"
                     onClick={() => stepPreview(1)}
                     aria-label={labels.previewNextAria}
-                    className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
+                    className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-primary hover:text-on-primary"
                   >
                     <span className="material-symbols-outlined text-xl">chevron_right</span>
                   </button>
@@ -661,7 +661,7 @@ export function ArchiveLandingScreen({
                 type="button"
                 onClick={closePreview}
                 aria-label={labels.previewCloseAria}
-                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/75 text-white transition-colors hover:bg-primary hover:text-on-primary"
+                className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-black/75 text-white transition-colors hover:bg-primary hover:text-on-primary"
               >
                 <span className="material-symbols-outlined text-xl">close</span>
               </button>

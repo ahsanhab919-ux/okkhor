@@ -1053,7 +1053,7 @@ export function WatchScreen({
             type="button"
             aria-expanded={mobileFiltersOpen}
             onClick={() => setMobileFiltersOpen((open) => !open)}
-            className="w-full flex items-center justify-between gap-2 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-xs font-bold text-on-surface"
+            className="w-full min-h-11 flex items-center justify-between gap-2 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-xs font-bold text-on-surface"
           >
             <span className="inline-flex items-center gap-2">
               <span className="material-symbols-outlined text-base text-primary">tune</span>
@@ -1073,7 +1073,7 @@ export function WatchScreen({
           )}
         </div>
 
-        <main className="min-w-0 flex-1 w-full space-y-8">
+        <div className="min-w-0 flex-1 w-full space-y-8">
           {pageHeader}
 
           {/* Custom Cross-Discipline Up Next Queue Strip */}
@@ -1861,7 +1861,7 @@ export function WatchScreen({
               )}
             </>
           )}
-      </main>
+      </div>
       </div>
 
       {/* Floating Back-to-Top Button */}

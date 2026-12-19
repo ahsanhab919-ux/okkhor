@@ -362,7 +362,14 @@ function ConsumerShellBody({
       : "bg-surface";
 
   return (
-    <div className={`okhor-shell min-h-screen text-on-surface flex flex-col ${surfaceClass}`}>
+    <div className={`okhor-shell min-h-screen min-h-dvh text-on-surface flex flex-col ${surfaceClass}`}>
+      {/* WCAG 2.4.1 bypass block: first focusable element, visible only on focus. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-on-primary"
+      >
+        Skip to main content
+      </a>
       {/* Top Glassmorphic Bar */}
       <ChromeBar
         overlay={heroOverlay && !scrolled}
@@ -375,7 +382,7 @@ function ConsumerShellBody({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+              className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-high"
             >
               <span className="material-symbols-outlined">menu</span>
             </button>
@@ -397,7 +404,7 @@ function ConsumerShellBody({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex items-center min-h-6 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
+                    className={`inline-flex items-center min-h-11 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
                       active
                         ? "bg-primary/15 text-primary"
                         : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
@@ -417,7 +424,7 @@ function ConsumerShellBody({
             <div className="flex items-center gap-4">
               <Link
                 href={localizePath(locale, "/archive")}
-                className="text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
+                className="inline-flex min-h-11 items-center text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
               >
                 {labels.watch}
               </Link>
@@ -434,7 +441,7 @@ function ConsumerShellBody({
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search archive"
                 title="Search archive (⌘K)"
-                className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">search</span>
               </button>
@@ -443,7 +450,7 @@ function ConsumerShellBody({
                 type="button"
                 onClick={() => setShortcutsOpen(true)}
                 aria-label="Keyboard shortcuts"
-                className="hidden md:inline-flex p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                className="hidden md:inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">keyboard</span>
               </button>
@@ -452,7 +459,7 @@ function ConsumerShellBody({
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Toggle archive theme"
-                className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">
                   {theme === "dark" ? "light_mode" : "dark_mode"}
@@ -472,7 +479,7 @@ function ConsumerShellBody({
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-64 bg-surface-container-lowest h-full p-5 flex flex-col gap-2 border-r border-outline-variant/25"
+            className="w-64 max-w-[85vw] bg-surface-container-lowest h-full max-h-dvh overflow-y-auto p-5 flex flex-col gap-2 border-r border-outline-variant/25"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -480,7 +487,7 @@ function ConsumerShellBody({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1 text-on-surface-variant"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-on-surface-variant"
                 aria-label="Close menu"
               >
                 <span className="material-symbols-outlined">close</span>
@@ -491,7 +498,7 @@ function ConsumerShellBody({
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                className="flex items-center gap-3 min-h-11 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-lg">{item.icon}</span>
                 <span>{labels[item.labelKey]}</span>
@@ -504,10 +511,12 @@ function ConsumerShellBody({
       {/* Main Content — the marketing landing is edge-to-edge (the dark canvas runs to the frame,
           Netflix-style); every other surface keeps the inset, readable column. */}
       <main
+        id="main-content"
+        tabIndex={-1}
         className={
           heroOverlay
             ? "flex-1 w-full"
-            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 sm:pt-8 md:pb-8"
+            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pt-8 md:pb-8"
         }
       >
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
@@ -518,7 +527,7 @@ function ConsumerShellBody({
       {!heroOverlay && isMobileViewport && (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 py-2 backdrop-blur-md md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur-md md:hidden"
         >
           {(viewer
             ? [
@@ -541,7 +550,7 @@ function ConsumerShellBody({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1 text-[10px] font-bold transition-colors ${
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-bold leading-tight transition-colors ${
                   active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >

@@ -441,7 +441,7 @@ export function HorizontalScrollControl({
                       type="button"
                       onClick={() => scrollToPage(idx)}
                       aria-label={`Slide ${title} to page ${idx + 1}`}
-                      className="group h-6 min-w-6 flex items-center justify-center"
+                      className="group h-11 min-w-6 flex items-center justify-center"
                     >
                       <span
                         className={`h-1.5 rounded-full transition-all ${
@@ -460,7 +460,7 @@ export function HorizontalScrollControl({
                 onClick={() => slideBy(-1)}
                 disabled={!canScrollLeft}
                 aria-label={`Scroll ${title} left`}
-                className="w-8 h-8 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                className="w-11 h-11 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <span className="material-symbols-outlined text-lg">chevron_left</span>
               </button>
@@ -469,7 +469,7 @@ export function HorizontalScrollControl({
                 onClick={() => slideBy(1)}
                 disabled={!canScrollRight}
                 aria-label={`Scroll ${title} right`}
-                className="w-8 h-8 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                className="w-11 h-11 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <span className="material-symbols-outlined text-lg">chevron_right</span>
               </button>
@@ -904,7 +904,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 e.stopPropagation();
                 onDetailClick();
               }}
-              className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-11 h-11 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span className="material-symbols-outlined text-sm">menu_book</span>
             </button>
@@ -919,7 +919,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 e.stopPropagation();
                 onClearProgress();
               }}
-              className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-error hover:text-on-error backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-11 h-11 rounded-full bg-black/70 text-white hover:bg-error hover:text-on-error backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span className="material-symbols-outlined text-sm">close</span>
             </button>
@@ -939,7 +939,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 e.stopPropagation();
                 onToggleHelpful();
               }}
-              className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isHelpful
                   ? "bg-primary text-on-primary"
                   : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
@@ -962,7 +962,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               e.stopPropagation();
               onToggleSave();
             }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isSaved
                 ? "bg-primary text-on-primary"
                 : "bg-black/70 text-white hover:bg-primary hover:text-on-primary"

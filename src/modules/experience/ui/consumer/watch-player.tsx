@@ -261,7 +261,7 @@ export function pickCappedLevelIndex(
 const CONTROL_BASE_CLASS =
   "shrink-0 scroll-mt-20 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-const CONTROL_CLASS = `inline-flex h-9 w-9 sm:h-11 sm:w-11 ${CONTROL_BASE_CLASS}`;
+const CONTROL_CLASS = `inline-flex h-11 w-11 ${CONTROL_BASE_CLASS}`;
 
 /**
  * The consumer video player: custom Netflix-style chrome over a real `<video>` element, so the
@@ -331,6 +331,10 @@ export function WatchPlayer({
   const [focusWithin, setFocusWithin] = useState(false);
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [pipSupported, setPipSupported] = useState(false);
+  useEffect(() => {
+    setPipSupported(typeof document !== "undefined" && document.pictureInPictureEnabled === true);
+  }, []);
   const [dataSaver, setDataSaver] = useState(false);
 
   /**
@@ -1145,16 +1149,24 @@ export function WatchPlayer({
       return;
     }
 
-    await container.requestFullscreen?.();
+    if (container.requestFullscreen) {
+      await container.requestFullscreen();
+
+      return;
+    }
+
+    // iPhone Safari has no element Fullscreen API; only the video element can go fullscreen.
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    video?.webkitEnterFullscreen?.();
   }, []);
 
   const togglePip = useCallback(async () => {
     const video = videoRef.current as
       | (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })
       | null;
-    const doc = document as Document & { exitPictureInPicture?: () => Promise<void> };
+    const doc = document as Document & { exitPictureInPicture?: () => Promise<void>; pictureInPictureEnabled?: boolean };
 
-    if (!video?.requestPictureInPicture) {
+    if (!video?.requestPictureInPicture || doc.pictureInPictureEnabled === false) {
       return;
     }
 
@@ -1511,7 +1523,7 @@ export function WatchPlayer({
           type="button"
           onClick={toggleMute}
           aria-label={muted ? labels.unmute : labels.mute}
-          className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <span className="material-symbols-outlined text-lg">
             {muted ? "volume_off" : "volume_up"}
@@ -1726,14 +1738,14 @@ export function WatchPlayer({
                 </button>
               )}
 
-              <button
+              {pipSupported && (<button
                 type="button"
                 onClick={() => void togglePip()}
                 aria-label={labels.pictureInPicture}
-                className={`hidden h-9 w-9 sm:inline-flex sm:h-11 sm:w-11 ${CONTROL_BASE_CLASS}`}
+                className={`inline-flex h-11 w-11 ${CONTROL_BASE_CLASS}`}
               >
                 <span className="material-symbols-outlined">picture_in_picture_alt</span>
-              </button>
+              </button>)}
 
               <button
                 type="button"
