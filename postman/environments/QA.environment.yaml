@@ -10,3 +10,7 @@ values:
     value: ''
     type: secret
     description: Member password for authenticated flow (pass via --env-var member_password=...)
+  - key: member_device_token
+    value: ''
+    type: secret
+    description: Trusted okkhor_device cookie token from trust-device.mjs (pass via --env-var member_device_token=...)

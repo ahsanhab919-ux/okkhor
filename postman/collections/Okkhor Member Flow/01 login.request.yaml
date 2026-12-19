@@ -9,6 +9,12 @@ body:
   type: json
   content: '{"email":"{{member_email}}","password":"{{member_password}}"}'
 scripts:
+  - type: beforeRequest
+    code: |-
+      const devToken = pm.environment.get('member_device_token');
+      if (devToken) {
+        pm.request.headers.upsert({ key: 'Cookie', value: `okkhor_device=${devToken}` });
+      }
   - type: afterResponse
     code: |-
       pm.test('status is 200', () => pm.response.to.have.status(200));
