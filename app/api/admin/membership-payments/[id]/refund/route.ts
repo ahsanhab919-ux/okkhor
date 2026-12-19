@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     return NextResponse.json({ payment });
   } catch (error) {
+    if (error instanceof AuthError) {
+      return authErrorResponse(error, request);
+    }
     return membershipErrorResponse(error, request);
   }
 }
