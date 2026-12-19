@@ -3,6 +3,8 @@
 import Image from "next/image";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
+import { formatDisciplineLabel } from "./discipline-format";
+
 /**
  * Local ports of the `okhor-new` archive primitives that this app does not have:
  * `HorizontalScrollControl`, `SmartImage`, `ThumbnailProgressOverlay`, `getEpisodeWatchStats`,
@@ -96,16 +98,7 @@ const HOVER_PREVIEW_DELAY_MS = 700;
  * Guarded because jsdom (the test environment) does not always implement `matchMedia`.
  */
 function formatDiscipline(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return trimmed;
-  }
-
-  return trimmed
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
+  return formatDisciplineLabel(value);
 }
 
 function prefersReducedMotion(): boolean {
