@@ -1098,7 +1098,7 @@ export async function inviteStaffAccount(
     freshTotp: string;
     scopes?: StaffScope[];
   },
-): Promise<UserProfile> {
+): Promise<UserProfile & { scopes: StaffScope[] }> {
   await assertOwnerMutation(actor, input.freshTotp);
 
   const account = await createStaffAccount({
@@ -1109,16 +1109,22 @@ export async function inviteStaffAccount(
   });
 
   const initialScopes = input.scopes ? Array.from(new Set(input.scopes)) : [];
+  const scopeRepo = getStaffScopeRepository();
   if (initialScopes.length > 0) {
-    await getStaffScopeRepository().replaceScopes(account.id, initialScopes, actor.sub);
+    await scopeRepo.replaceScopes(account.id, initialScopes, actor.sub);
   }
+
+  const persistedScopes =
+    initialScopes.length > 0
+      ? (await scopeRepo.listScopesByUserId(account.id)).map((grant) => grant.scope)
+      : [];
 
   await recordAdminAudit("staff_invited", {
     userId: account.id,
-    metadata: { actorId: actor.sub, scopes: initialScopes },
+    metadata: { actorId: actor.sub, scopes: persistedScopes },
   });
 
-  return account;
+  return { ...account, scopes: persistedScopes };
 }
 
 export async function grantStaffScope(

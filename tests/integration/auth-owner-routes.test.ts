@@ -30,7 +30,7 @@ import { POST as ownerEnroll } from "@/app/api/auth/owner/totp/enroll/route";
 import { POST as ownerTotp } from "@/app/api/auth/owner/totp/route";
 import { POST as ownerLogout } from "@/app/api/auth/owner/logout/route";
 import { POST as deactivateStaff } from "@/app/api/owner/staff/[id]/deactivate/route";
-import { DELETE as revokeScope, POST as grantScope } from "@/app/api/owner/staff/[id]/scopes/route";
+import { DELETE as revokeScope, POST as grantScope, PUT as replaceScopes } from "@/app/api/owner/staff/[id]/scopes/route";
 import { GET as listStaff, POST as inviteStaff } from "@/app/api/owner/staff/route";
 
 const OWNER = { email: "owner@example.com", displayName: "Owner", password: "Okkhor2026", locale: "en" } as const;
@@ -65,6 +65,20 @@ function getRequest(url: string, cookies: Record<string, string> = {}) {
 function deleteRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
   const request = new NextRequest(url, {
     method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  for (const [name, value] of Object.entries(cookies)) {
+    request.cookies.set(name, value);
+  }
+
+  return request;
+}
+
+function putRequest(url: string, body: unknown, cookies: Record<string, string> = {}) {
+  const request = new NextRequest(url, {
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -286,6 +300,71 @@ describe("the owner auth routes", () => {
     expect(cookieValue(response, OWNER_ACCESS_TOKEN_COOKIE)).toBe("");
     expect(cookieValue(response, OWNER_REFRESH_TOKEN_COOKIE)).toBe("");
   });
+
+  it("completes steady-state owner sign-in (login + totp) and sign-out end-to-end (Finding #3)", async () => {
+    const secret = generateTotpSecret();
+    const now = new Date().toISOString();
+    await getMemoryAuthRepository().upsertTotpCredential({
+      userId: ownerGrant.user.id,
+      secretCiphertext: encryptTotpSecret(secret),
+      confirmedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const loginRes = await ownerLogin(
+      jsonRequest("http://localhost/api/auth/owner/login", { email: OWNER.email, password: OWNER.password }),
+    );
+    const loginPayload = (await loginRes.json()) as { status: string };
+    expect(loginRes.status).toBe(200);
+    expect(loginPayload.status).toBe("totp_required");
+
+    const totpHandle = String(cookieValue(loginRes, OWNER_TOTP_TOKEN_COOKIE));
+    expect(totpHandle).toBeTruthy();
+
+    const totpRes = await ownerTotp(
+      jsonRequest(
+        "http://localhost/api/auth/owner/totp",
+        { code: generateTotpCode(secret) },
+        { [OWNER_TOTP_TOKEN_COOKIE]: totpHandle },
+      ),
+    );
+    const totpPayload = (await totpRes.json()) as { status: string; user: { staffTier: string } };
+    expect(totpRes.status).toBe(200);
+    expect(totpPayload.status).toBe("authenticated");
+    expect(totpPayload.user.staffTier).toBe("owner");
+
+    const ownerAccess = String(cookieValue(totpRes, OWNER_ACCESS_TOKEN_COOKIE));
+    const ownerRefresh = String(cookieValue(totpRes, OWNER_REFRESH_TOKEN_COOKIE));
+    expect(ownerAccess).toBeTruthy();
+    expect(ownerRefresh).toBeTruthy();
+    expect(cookieValue(totpRes, OWNER_TOTP_TOKEN_COOKIE)).toBe("");
+    expect(cookieValue(totpRes, ACCESS_TOKEN_COOKIE)).toBeUndefined();
+
+    // The minted owner access cookie works on /api/owner/staff
+    const dirBeforeLogout = await listStaff(
+      getRequest("http://localhost/api/owner/staff", { [OWNER_ACCESS_TOKEN_COOKIE]: ownerAccess }),
+    );
+    expect(dirBeforeLogout.status).toBe(200);
+
+    // Sign out clears owner cookies and revokes the owner session
+    const logoutRes = await ownerLogout(
+      jsonRequest(
+        "http://localhost/api/auth/owner/logout",
+        {},
+        { [OWNER_REFRESH_TOKEN_COOKIE]: ownerRefresh },
+      ),
+    );
+    expect(logoutRes.status).toBe(200);
+    expect(cookieValue(logoutRes, OWNER_ACCESS_TOKEN_COOKIE)).toBe("");
+    expect(cookieValue(logoutRes, OWNER_REFRESH_TOKEN_COOKIE)).toBe("");
+
+    // The revoked access token is now rejected on /api/owner/staff
+    const dirAfterLogout = await listStaff(
+      getRequest("http://localhost/api/owner/staff", { [OWNER_ACCESS_TOKEN_COOKIE]: ownerAccess }),
+    );
+    expect(dirAfterLogout.status).toBe(401);
+  });
 });
 
 /**
@@ -396,7 +475,7 @@ describe("the owner's staff-management routes", () => {
     expect(sessions.every((session) => session.revokedAt === undefined)).toBe(true);
   });
 
-  it("grants a curated scope and revokes the target's live sessions", async () => {
+  it("grants a curated scope, returns { scopes }, revokes live sessions, and writes audit metadata (Findings #4, #5)", async () => {
     const secret = await seedOwnerAuthenticator();
     const target = await provisionAdmin();
 
@@ -408,25 +487,33 @@ describe("the owner's staff-management routes", () => {
       ),
       ownerContext(target.user.id),
     );
+    const payload = (await response.json()) as { scopes: string[] };
 
     expect(response.status).toBe(200);
+    expect(payload).toEqual({ scopes: ["finance"] });
 
     const grants = await getStaffScopeRepository().listScopesByUserId(target.user.id);
     expect(grants.map((grant) => grant.scope)).toEqual(["finance"]);
 
     const sessions = await getMemoryAuthRepository().listSessionsByUserId(target.user.id);
     expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
-    expect(getAuthStore().adminAudit.map((entry) => entry.event)).toContain("staff_scopes_changed");
+
+    const audit = getAuthStore().adminAudit.find((entry) => entry.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: target.user.id,
+      metadata: { actorId: ownerGrant.user.id, action: "grant", scope: "finance" },
+    });
   });
 
-  it("revokes a curated scope", async () => {
+  it("revokes a curated scope, returns { scopes }, and writes audit metadata (Findings #4, #5)", async () => {
     const secret = await seedOwnerAuthenticator();
     const target = await provisionAdmin();
-    await getStaffScopeRepository().grantScope({
-      userId: target.user.id,
-      scope: "finance",
-      grantedBy: ownerGrant.user.id,
-    });
+    await getStaffScopeRepository().replaceScopes(
+      target.user.id,
+      ["finance", "moderation"],
+      ownerGrant.user.id,
+    );
 
     const response = await revokeScope(
       deleteRequest(
@@ -436,9 +523,20 @@ describe("the owner's staff-management routes", () => {
       ),
       ownerContext(target.user.id),
     );
+    const payload = (await response.json()) as { scopes: string[] };
 
     expect(response.status).toBe(200);
-    expect(await getStaffScopeRepository().listScopesByUserId(target.user.id)).toHaveLength(0);
+    expect(payload).toEqual({ scopes: ["moderation"] });
+    expect((await getStaffScopeRepository().listScopesByUserId(target.user.id)).map((g) => g.scope)).toEqual([
+      "moderation",
+    ]);
+
+    const audit = getAuthStore().adminAudit.find((entry) => entry.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: target.user.id,
+      metadata: { actorId: ownerGrant.user.id, action: "revoke", scope: "finance" },
+    });
   });
 
   it("refuses a scope revoke without the owner session (401)", async () => {
@@ -503,5 +601,288 @@ describe("the owner's staff-management routes", () => {
 
     expect(response.status).toBe(404);
     expect(payload.error.code).toBe("AUTH_USER_NOT_FOUND");
+  });
+
+  it("invites a staff account with initial scopes under one TOTP, returning scopes matching GET /api/owner/staff (Finding #3)", async () => {
+    const secret = await seedOwnerAuthenticator();
+
+    const response = await inviteStaff(
+      jsonRequest(
+        "http://localhost/api/owner/staff",
+        {
+          email: "initial-scopes@example.com",
+          displayName: "Initial Scopes Admin",
+          temporaryPassword: "Okkhor2026",
+          freshTotp: generateTotpCode(secret),
+          scopes: ["finance", "moderation", "content-review"],
+        },
+        ownerCookie(),
+      ),
+    );
+    const payload = (await response.json()) as {
+      staff: { id: string; email: string; scopes: string[] };
+    };
+
+    expect(response.status).toBe(200);
+    expect(payload.staff.email).toBe("initial-scopes@example.com");
+    expect(payload.staff.scopes).toEqual(["finance", "moderation", "content-review"]);
+
+    const dirRes = await listStaff(getRequest("http://localhost/api/owner/staff", ownerCookie()));
+    const dirPayload = (await dirRes.json()) as {
+      staff: Array<{ id: string; scopes: string[] }>;
+    };
+    const listed = dirPayload.staff.find((entry) => entry.id === payload.staff.id);
+    expect(listed?.scopes).toEqual(["finance", "moderation", "content-review"]);
+  });
+
+  it("rejects invalid initial scopes on POST /api/owner/staff with 400", async () => {
+    const secret = await seedOwnerAuthenticator();
+
+    const response = await inviteStaff(
+      jsonRequest(
+        "http://localhost/api/owner/staff",
+        {
+          email: "bad-scopes@example.com",
+          displayName: "Bad Scopes",
+          temporaryPassword: "Okkhor2026",
+          freshTotp: generateTotpCode(secret),
+          scopes: ["finance", "not-a-real-scope"],
+        },
+        ownerCookie(),
+      ),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+  });
+
+  it("replaces scopes atomically via PUT /api/owner/staff/[id]/scopes under one TOTP (Findings #3, #4, #5)", async () => {
+    const secret = await seedOwnerAuthenticator();
+    const target = await provisionAdmin();
+    await getStaffScopeRepository().replaceScopes(target.user.id, ["finance"], ownerGrant.user.id);
+
+    const response = await replaceScopes(
+      putRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scopes: ["moderation", "audit-viewer", "moderation"], freshTotp: generateTotpCode(secret) },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    const payload = (await response.json()) as { scopes: string[] };
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ scopes: ["moderation", "audit-viewer"] });
+
+    // Matches listStaffDirectory
+    const dirRes = await listStaff(getRequest("http://localhost/api/owner/staff", ownerCookie()));
+    const dirPayload = (await dirRes.json()) as {
+      staff: Array<{ id: string; scopes: string[] }>;
+    };
+    const listed = dirPayload.staff.find((entry) => entry.id === target.user.id);
+    expect(listed?.scopes).toEqual(["moderation", "audit-viewer"]);
+
+    // Revokes target admin's active sessions
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(target.user.id);
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+
+    // Writes staff_scopes_changed audit record with metadata
+    const audit = getAuthStore().adminAudit.find((entry) => entry.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: target.user.id,
+      metadata: {
+        actorId: ownerGrant.user.id,
+        action: "replace",
+        scopes: ["moderation", "audit-viewer"],
+      },
+    });
+  });
+
+  it("rejects invalid scopes on PUT /api/owner/staff/[id]/scopes with 400 without revoking sessions", async () => {
+    const secret = await seedOwnerAuthenticator();
+    const target = await provisionAdmin();
+
+    const response = await replaceScopes(
+      putRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scopes: ["bogus-scope"], freshTotp: generateTotpCode(secret) },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    const payload = (await response.json()) as { error: { code: string } };
+
+    expect(response.status).toBe(400);
+    expect(payload.error.code).toBe("AUTH_VALIDATION_FAILED");
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(target.user.id);
+    expect(sessions.every((session) => session.revokedAt === undefined)).toBe(true);
+  });
+
+  it("enforces owner-only role authorization across invite, grant, revoke, replace, and deactivate (Finding #4)", async () => {
+    const member = await provisionUser({
+      email: "member@example.com",
+      displayName: "Member",
+      password: "Okkhor2026",
+      locale: "en",
+      roles: ["learner"],
+      accountKind: "member",
+    });
+    const admin = await provisionAdmin();
+
+    const cases: Array<{ label: string; cookies: Record<string, string>; expectedStatus: number }> = [
+      { label: "unauthenticated", cookies: {}, expectedStatus: 401 },
+      {
+        label: "owner token in member cookie",
+        cookies: { [ACCESS_TOKEN_COOKIE]: ownerGrant.tokens.accessToken },
+        expectedStatus: 401,
+      },
+      {
+        label: "member token in owner cookie",
+        cookies: { [OWNER_ACCESS_TOKEN_COOKIE]: member.tokens.accessToken },
+        expectedStatus: 403,
+      },
+      {
+        label: "regular admin token in owner cookie",
+        cookies: { [OWNER_ACCESS_TOKEN_COOKIE]: admin.tokens.accessToken },
+        expectedStatus: 403,
+      },
+    ];
+
+    for (const { cookies, expectedStatus } of cases) {
+      expect(
+        (
+          await inviteStaff(
+            jsonRequest(
+              "http://localhost/api/owner/staff",
+              {
+                email: "unauth@example.com",
+                displayName: "Unauth",
+                temporaryPassword: "Okkhor2026",
+                freshTotp: "000000",
+              },
+              cookies,
+            ),
+          )
+        ).status,
+      ).toBe(expectedStatus);
+
+      expect(
+        (
+          await grantScope(
+            jsonRequest(
+              `http://localhost/api/owner/staff/${admin.user.id}/scopes`,
+              { scope: "finance", freshTotp: "000000" },
+              cookies,
+            ),
+            ownerContext(admin.user.id),
+          )
+        ).status,
+      ).toBe(expectedStatus);
+
+      expect(
+        (
+          await revokeScope(
+            deleteRequest(
+              `http://localhost/api/owner/staff/${admin.user.id}/scopes`,
+              { scope: "finance", freshTotp: "000000" },
+              cookies,
+            ),
+            ownerContext(admin.user.id),
+          )
+        ).status,
+      ).toBe(expectedStatus);
+
+      expect(
+        (
+          await replaceScopes(
+            putRequest(
+              `http://localhost/api/owner/staff/${admin.user.id}/scopes`,
+              { scopes: ["finance"], freshTotp: "000000" },
+              cookies,
+            ),
+            ownerContext(admin.user.id),
+          )
+        ).status,
+      ).toBe(expectedStatus);
+
+      expect(
+        (
+          await deactivateStaff(
+            jsonRequest(
+              `http://localhost/api/owner/staff/${admin.user.id}/deactivate`,
+              { freshTotp: "000000" },
+              cookies,
+            ),
+            ownerContext(admin.user.id),
+          )
+        ).status,
+      ).toBe(expectedStatus);
+    }
+  });
+
+  it("enforces target validation (404 missing, 403 member, 403 owner, 403 deactivated) on PUT /api/owner/staff/[id]/scopes (Finding #4)", async () => {
+    const runPut = async (targetId: string, secret: string) =>
+      replaceScopes(
+        putRequest(
+          `http://localhost/api/owner/staff/${targetId}/scopes`,
+          { scopes: ["finance"], freshTotp: generateTotpCode(secret) },
+          ownerCookie(),
+        ),
+        ownerContext(targetId),
+      );
+
+    // 404 non-existent user
+    {
+      const secret = await seedOwnerAuthenticator();
+      const res = await runPut("does-not-exist", secret);
+      expect(res.status).toBe(404);
+    }
+
+    // 403 member user
+    {
+      resetAuthStoreForTesting();
+      resetStaffScopeRepositoryForTesting();
+      ownerGrant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+      const secret = await seedOwnerAuthenticator();
+      const member = await provisionUser({
+        email: "member@example.com",
+        displayName: "Member",
+        password: "Okkhor2026",
+        locale: "en",
+        roles: ["learner"],
+        accountKind: "member",
+      });
+      const res = await runPut(member.user.id, secret);
+      expect(res.status).toBe(403);
+    }
+
+    // 403 owner account
+    {
+      resetAuthStoreForTesting();
+      resetStaffScopeRepositoryForTesting();
+      ownerGrant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+      const secret = await seedOwnerAuthenticator();
+      const res = await runPut(ownerGrant.user.id, secret);
+      expect(res.status).toBe(403);
+    }
+
+    // 403 deactivated staff account
+    {
+      resetAuthStoreForTesting();
+      resetStaffScopeRepositoryForTesting();
+      ownerGrant = await provisionUser({ ...OWNER, roles: [], accountKind: "staff", staffTier: "owner" });
+      const secret = await seedOwnerAuthenticator();
+      const admin = await provisionAdmin();
+      const stored = await getMemoryAuthRepository().getUserById(admin.user.id);
+      await getMemoryAuthRepository().updateUser({
+        ...stored!,
+        deactivatedAt: new Date().toISOString(),
+      });
+      const res = await runPut(admin.user.id, secret);
+      expect(res.status).toBe(403);
+    }
   });
 });

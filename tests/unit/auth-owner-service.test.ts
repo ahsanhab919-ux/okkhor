@@ -8,8 +8,10 @@ import {
   deactivateStaffAccount,
   grantStaffScope,
   inviteStaffAccount,
+  listStaffDirectory,
   loginUser,
   provisionUser,
+  replaceStaffScopes,
   revokeStaffScope,
 } from "@/src/modules/identity/application/auth-service";
 import { encryptTotpSecret } from "@/src/modules/identity/domain/admin-totp";
@@ -176,11 +178,13 @@ describe("the owner's staff management", () => {
     await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
     const targetId = await userIdOf(ADMIN.email);
 
-    await grantStaffScope(actor, {
+    const returned = await grantStaffScope(actor, {
       userId: targetId,
       scope: "finance",
       freshTotp: generateTotpCode(secret),
     });
+
+    expect(returned).toEqual(["finance"]);
 
     const grants = await getStaffScopeRepository().listScopesByUserId(targetId);
     expect(grants.map((grant) => grant.scope)).toEqual(["finance"]);
@@ -189,6 +193,13 @@ describe("the owner's staff management", () => {
     const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
     expect(sessions.length).toBeGreaterThan(0);
     expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+
+    const audit = getAuthStore().adminAudit.find((entry) => entry.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: targetId,
+      metadata: { actorId: actor.sub, action: "grant", scope: "finance" },
+    });
   });
 
   it("revokes a scope and strips the admin's live sessions with it", async () => {
@@ -201,16 +212,24 @@ describe("the owner's staff management", () => {
       grantedBy: actor.sub,
     });
 
-    await revokeStaffScope(actor, {
+    const returned = await revokeStaffScope(actor, {
       userId: targetId,
       scope: "finance",
       freshTotp: generateTotpCode(secret),
     });
 
+    expect(returned).toEqual([]);
     expect(await getStaffScopeRepository().listScopesByUserId(targetId)).toHaveLength(0);
 
     const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
     expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+
+    const audit = getAuthStore().adminAudit.find((entry) => entry.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: targetId,
+      metadata: { actorId: actor.sub, action: "revoke", scope: "finance" },
+    });
   });
 
   it("invites an admin with no scopes — the staged state of spec §6.2", async () => {
@@ -288,5 +307,187 @@ describe("the owner's staff management", () => {
     await expect(
       beginOwnerSignIn({ email: OWNER.email, password: OWNER.password }),
     ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+  });
+
+  it("invites an admin with initial scopes under one TOTP, returning scopes matching listStaffDirectory (Finding #3)", async () => {
+    const { actor, secret } = await seedOwner();
+
+    const invited = await inviteStaffAccount(actor, {
+      email: "scoped-admin@example.com",
+      displayName: "Scoped Admin",
+      temporaryPassword: "correct-horse-1",
+      freshTotp: generateTotpCode(secret),
+      scopes: ["finance", "moderation", "finance"],
+    });
+
+    expect(invited.scopes).toEqual(["finance", "moderation"]);
+
+    const directory = await listStaffDirectory(actor);
+    const entry = directory.find((item) => item.id === invited.id);
+    expect(entry?.scopes).toEqual(["finance", "moderation"]);
+
+    const audit = getAuthStore().adminAudit.find(
+      (item) => item.event === "staff_invited" && item.userId === invited.id,
+    );
+    expect(audit?.metadata).toMatchObject({
+      actorId: actor.sub,
+      scopes: ["finance", "moderation"],
+    });
+  });
+
+  it("replaces scopes atomically under a single fresh TOTP, revokes sessions, and logs audit metadata (Findings #3, #4, #5)", async () => {
+    const { actor, secret } = await seedOwner();
+    await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+    const targetId = await userIdOf(ADMIN.email);
+    await getStaffScopeRepository().replaceScopes(targetId, ["finance"], actor.sub);
+
+    const updated = await replaceStaffScopes(actor, {
+      userId: targetId,
+      scopes: ["moderation", "content-review", "moderation"],
+      freshTotp: generateTotpCode(secret),
+    });
+
+    expect(updated).toEqual(["moderation", "content-review"]);
+
+    const directory = await listStaffDirectory(actor);
+    const entry = directory.find((item) => item.id === targetId);
+    expect(entry?.scopes).toEqual(["moderation", "content-review"]);
+
+    const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((session) => session.revokedAt !== undefined)).toBe(true);
+
+    const audit = getAuthStore().adminAudit.find((item) => item.event === "staff_scopes_changed");
+    expect(audit).toMatchObject({
+      event: "staff_scopes_changed",
+      userId: targetId,
+      metadata: {
+        actorId: actor.sub,
+        action: "replace",
+        scopes: ["moderation", "content-review"],
+      },
+    });
+  });
+
+  describe("target validation on scope mutations (Finding #4)", () => {
+    const MEMBER = {
+      email: "member@example.com",
+      displayName: "Member",
+      password: "correct-horse-1",
+      locale: "en",
+    } as const;
+
+    it.each([
+      {
+        name: "grantStaffScope",
+        run: (actor: AccessClaims, userId: string, freshTotp: string) =>
+          grantStaffScope(actor, { userId, scope: "finance", freshTotp }),
+      },
+      {
+        name: "revokeStaffScope",
+        run: (actor: AccessClaims, userId: string, freshTotp: string) =>
+          revokeStaffScope(actor, { userId, scope: "finance", freshTotp }),
+      },
+      {
+        name: "replaceStaffScopes",
+        run: (actor: AccessClaims, userId: string, freshTotp: string) =>
+          replaceStaffScopes(actor, { userId, scopes: ["finance"], freshTotp }),
+      },
+    ])("$name rejects non-existent (404), member (403), owner (403), and deactivated staff (403)", async ({ run }) => {
+      // 1. Non-existent user -> 404
+      {
+        resetAuthStoreForTesting();
+        resetStaffScopeRepositoryForTesting();
+        const { actor, secret } = await seedOwner();
+        await expect(run(actor, "missing-user-id", generateTotpCode(secret))).rejects.toMatchObject({
+          code: "AUTH_USER_NOT_FOUND",
+          status: 404,
+        });
+      }
+
+      // 2. Non-staff / member user -> 403
+      {
+        resetAuthStoreForTesting();
+        resetStaffScopeRepositoryForTesting();
+        const { actor, secret } = await seedOwner();
+        const memberGrant = await provisionUser({ ...MEMBER, roles: ["learner"], accountKind: "member" });
+        await expect(run(actor, memberGrant.user.id, generateTotpCode(secret))).rejects.toMatchObject({
+          code: "AUTH_FORBIDDEN",
+          status: 403,
+        });
+      }
+
+      // 3. Owner account -> 403
+      {
+        resetAuthStoreForTesting();
+        resetStaffScopeRepositoryForTesting();
+        const { actor, secret, userId } = await seedOwner();
+        await expect(run(actor, userId, generateTotpCode(secret))).rejects.toMatchObject({
+          code: "AUTH_FORBIDDEN",
+          status: 403,
+        });
+      }
+
+      // 4. Deactivated staff account -> 403
+      {
+        resetAuthStoreForTesting();
+        resetStaffScopeRepositoryForTesting();
+        const { actor, secret } = await seedOwner();
+        const staffGrant = await provisionUser({ ...ADMIN, roles: [], accountKind: "staff", staffTier: "admin" });
+        const stored = await getMemoryAuthRepository().getUserById(staffGrant.user.id);
+        await getMemoryAuthRepository().updateUser({
+          ...stored!,
+          deactivatedAt: new Date().toISOString(),
+        });
+        await expect(run(actor, staffGrant.user.id, generateTotpCode(secret))).rejects.toMatchObject({
+          code: "AUTH_FORBIDDEN",
+          status: 403,
+        });
+      }
+    });
+  });
+
+  it("rejects non-owner actors (member and regular admin) on every owner-only service operation (Finding #4)", async () => {
+    const adminActor: AccessClaims = {
+      sub: "admin-1",
+      sessionId: "s-admin",
+      emailVerified: true,
+      aud: "staff",
+      staffTier: "admin",
+      scopes: ["finance"],
+      type: "access",
+    };
+    const memberActor: AccessClaims = {
+      sub: "member-1",
+      sessionId: "s-member",
+      emailVerified: true,
+      aud: "member",
+      roles: ["learner"],
+      type: "access",
+    };
+
+    for (const nonOwner of [adminActor, memberActor]) {
+      await expect(listStaffDirectory(nonOwner)).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+      await expect(
+        inviteStaffAccount(nonOwner, {
+          email: "x@example.com",
+          displayName: "X",
+          temporaryPassword: "correct-horse-1",
+          freshTotp: "123456",
+        }),
+      ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+      await expect(
+        grantStaffScope(nonOwner, { userId: "target", scope: "finance", freshTotp: "123456" }),
+      ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+      await expect(
+        revokeStaffScope(nonOwner, { userId: "target", scope: "finance", freshTotp: "123456" }),
+      ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+      await expect(
+        replaceStaffScopes(nonOwner, { userId: "target", scopes: ["finance"], freshTotp: "123456" }),
+      ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+      await expect(
+        deactivateStaffAccount(nonOwner, { userId: "target", freshTotp: "123456" }),
+      ).rejects.toMatchObject({ code: "AUTH_FORBIDDEN", status: 403 });
+    }
   });
 });

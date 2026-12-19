@@ -200,4 +200,27 @@ describe("the owner sign-in panel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
     expect(screen.queryByText("Authenticator code")).not.toBeInTheDocument();
   });
+
+  it("toggles password visibility between masked and plaintext on the credentials step (Finding #7)", async () => {
+    render(<OwnerSigninPanel labels={labels} nextPath="/owner" />);
+
+    const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+
+    fireEvent.change(passwordInput, { target: { value: "super-secret-passphrase" } });
+
+    const showToggle = screen.getByRole("button", { name: "Show password" });
+    expect(showToggle).toHaveTextContent("Show");
+
+    fireEvent.click(showToggle);
+    expect(passwordInput.type).toBe("text");
+    expect(passwordInput.value).toBe("super-secret-passphrase");
+
+    const hideToggle = screen.getByRole("button", { name: "Hide password" });
+    expect(hideToggle).toHaveTextContent("Hide");
+
+    fireEvent.click(hideToggle);
+    expect(passwordInput.type).toBe("password");
+    expect(screen.getByRole("button", { name: "Show password" })).toHaveTextContent("Show");
+  });
 });

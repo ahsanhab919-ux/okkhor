@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -77,6 +77,7 @@ export function OwnerStaffScreen({
   labels: OwnerStaffScreenLabels;
 }) {
   const router = useRouter();
+  const [directory, setDirectory] = useState<StaffDirectoryEntry[]>(staff);
   const [freshTotp, setFreshTotp] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -88,6 +89,10 @@ export function OwnerStaffScreen({
   const [busy, setBusy] = useState<string | null>(null);
   const [tone, setTone] = useState<"neutral" | "success" | "error">("neutral");
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setDirectory(staff);
+  }, [staff]);
 
   const ready = freshTotp.trim().length === 6;
 
@@ -140,13 +145,32 @@ export function OwnerStaffScreen({
     await mutate(
       "invite",
       async () => {
-        await ownerInviteStaff({
+        const selectedScopes = [...inviteScopes];
+        const created = await ownerInviteStaff({
           email: email.trim(),
           displayName: displayName.trim(),
           temporaryPassword,
           freshTotp: freshTotp.trim(),
-          scopes: inviteScopes.length > 0 ? inviteScopes : undefined,
+          scopes: selectedScopes.length > 0 ? selectedScopes : undefined,
         });
+        if (created && typeof created.id === "string") {
+          setDirectory((prev) =>
+            prev.some((row) => row.id === created.id)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    id: created.id,
+                    email: created.email,
+                    displayName: created.displayName,
+                    staffTier: created.staffTier ?? "admin",
+                    scopes: selectedScopes,
+                    active: true,
+                    mustChangePassword: created.mustChangePassword ?? true,
+                  },
+                ],
+          );
+        }
         setEmail("");
         setDisplayName("");
         setTemporaryPassword("");
@@ -297,11 +321,11 @@ export function OwnerStaffScreen({
       <section className="space-y-3">
         <h2 className="font-headline font-bold text-lg text-on-surface">{labels.directoryTitle}</h2>
 
-        {staff.length === 0 ? (
+        {directory.length === 0 ? (
           <p className="text-xs text-on-surface-variant">{labels.noStaff}</p>
         ) : (
           <ul className="divide-y divide-outline-variant/25 rounded-2xl border border-outline-variant/35 bg-surface-container-low">
-            {staff.map((entry) => (
+            {directory.map((entry) => (
               <li className="flex flex-wrap items-center gap-3 p-4" key={entry.id}>
                 <div className="min-w-[12rem] flex-1">
                   <p className="text-sm font-bold text-on-surface">{entry.displayName}</p>
@@ -325,6 +349,7 @@ export function OwnerStaffScreen({
 
                     return (
                       <button
+                        aria-pressed={granted}
                         className={`${PILL_CLASSES} ${
                           granted
                             ? "bg-primary/15 border-primary/40 text-primary"
@@ -348,11 +373,20 @@ export function OwnerStaffScreen({
                           void mutate(
                             `${entry.id}:save-scopes`,
                             async () => {
-                              await ownerReplaceScopes({
+                              const targetScopes = stagedScopesByUser[entry.id] ?? entry.scopes;
+                              const savedScopes = await ownerReplaceScopes({
                                 userId: entry.id,
-                                scopes: stagedScopesByUser[entry.id] ?? entry.scopes,
+                                scopes: targetScopes,
                                 freshTotp: freshTotp.trim(),
                               });
+                              const resolvedScopes = Array.isArray(savedScopes)
+                                ? savedScopes
+                                : targetScopes;
+                              setDirectory((prev) =>
+                                prev.map((row) =>
+                                  row.id === entry.id ? { ...row, scopes: resolvedScopes } : row,
+                                ),
+                              );
                               setStagedScopesByUser((prev) => {
                                 const copy = { ...prev };
                                 delete copy[entry.id];
@@ -393,8 +427,23 @@ export function OwnerStaffScreen({
                         setConfirmDeactivateId(null);
                         void mutate(
                           entry.id,
-                          () =>
-                            ownerDeactivateStaff({ userId: entry.id, freshTotp: freshTotp.trim() }),
+                          async () => {
+                            await ownerDeactivateStaff({
+                              userId: entry.id,
+                              freshTotp: freshTotp.trim(),
+                            });
+                            setDirectory((prev) =>
+                              prev.map((row) =>
+                                row.id === entry.id ? { ...row, active: false, scopes: [] } : row,
+                              ),
+                            );
+                            setStagedScopesByUser((prev) => {
+                              if (!(entry.id in prev)) return prev;
+                              const copy = { ...prev };
+                              delete copy[entry.id];
+                              return copy;
+                            });
+                          },
                           labels.deactivated,
                         );
                       }}

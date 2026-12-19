@@ -96,6 +96,67 @@ describe("authGateFilter", () => {
     });
   });
 
+  it("redirects a signed-out visitor from /owner and /owner/* to /auth/owner with next (Finding #1)", async () => {
+    const rootOutcome = await authGateFilter.run(makeContext("/owner"));
+    expect(rootOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner" },
+    });
+
+    const nestedOutcome = await authGateFilter.run(
+      makeContext("/owner/staff", { search: "?tab=audit" }),
+    );
+    expect(nestedOutcome).toMatchObject({
+      kind: "respond",
+      response: {
+        status: 307,
+        redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner%2Fstaff%3Ftab%3Daudit",
+      },
+    });
+  });
+
+  it("redirects a signed-out visitor from /admin-console and /admin to /auth/admin with next (Finding #1)", async () => {
+    const consoleOutcome = await authGateFilter.run(makeContext("/admin-console"));
+    expect(consoleOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin-console" },
+    });
+
+    const adminOutcome = await authGateFilter.run(makeContext("/admin"));
+    expect(adminOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin" },
+    });
+
+    const adminNestedOutcome = await authGateFilter.run(makeContext("/admin/users"));
+    expect(adminNestedOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin%2Fusers" },
+    });
+  });
+
+  it("redirects an invalid token on /owner and /admin-console to their respective staff portals", async () => {
+    const badOwner = await authGateFilter.run(
+      makeContext("/owner", {
+        headers: new Map([["cookie", `${OWNER_ACCESS_TOKEN_COOKIE}=not-a-jwt`]]),
+      }),
+    );
+    expect(badOwner).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner" },
+    });
+
+    const badAdmin = await authGateFilter.run(
+      makeContext("/admin-console", {
+        headers: new Map([["cookie", `${ACCESS_TOKEN_COOKIE}=not-a-jwt`]]),
+      }),
+    );
+    expect(badAdmin).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin-console" },
+    });
+  });
+
   it("preserves a locale-prefixed path's locale in the okkhor_locale cookie (Q3)", async () => {
     const outcome = await authGateFilter.run(makeContext("/bn/search"));
 
