@@ -73,12 +73,20 @@ export function ProfileDetailsForm({
     }
   }
 
+  const statusToneClass =
+    statusTone === "error"
+      ? "text-error"
+      : statusTone === "success"
+        ? "text-success"
+        : "text-on-surface-variant";
+
   return (
-    <div className="credential-panel">
-      <div className="field-grid">
-        <label className="field">
+    <div className="space-y-4 rounded-2xl border border-outline-variant/40 bg-surface-container p-6">
+      <div className="space-y-4">
+        <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
           <span>{labels.displayName}</span>
           <input
+            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             maxLength={120}
             name="displayName"
             onChange={(event) => setDisplayName(event.target.value)}
@@ -87,11 +95,12 @@ export function ProfileDetailsForm({
           />
         </label>
 
-        <label className="field">
+        <label className="block space-y-1.5 text-xs font-semibold text-on-surface-variant">
           <span>
             {labels.bio} ({bio.length}/{BIO_MAX_LENGTH})
           </span>
           <textarea
+            className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low px-3.5 py-2.5 text-sm text-on-surface transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
             maxLength={BIO_MAX_LENGTH}
             name="bio"
             onChange={(event) => setBio(event.target.value)}
@@ -101,15 +110,20 @@ export function ProfileDetailsForm({
         </label>
       </div>
 
-      {unchanged && !saving ? <p className="settings-hint">{labels.unchangedHint}</p> : null}
+      {unchanged && !saving ? (
+        <p className="text-xs text-on-surface-variant">{labels.unchangedHint}</p>
+      ) : null}
 
-      <p className={`auth-status auth-status--${statusTone}`} role={statusTone === "error" ? "alert" : "status"}>
+      <p
+        className={`text-xs font-semibold ${statusToneClass}`}
+        role={statusTone === "error" ? "alert" : "status"}
+      >
         {statusMessage}
       </p>
 
-      <div className="hero-actions hero-actions--stackable">
+      <div className="flex flex-wrap items-center gap-3">
         <button
-          className="button button--primary"
+          className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary transition-opacity hover:opacity-95 disabled:opacity-45"
           disabled={saving || unchanged}
           onClick={handleSave}
           type="button"

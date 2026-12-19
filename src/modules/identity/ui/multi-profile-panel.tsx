@@ -24,10 +24,10 @@ const DEVICE_META: Record<
 
 const AVATAR_COLORS: Record<ProfileAvatarKey, string> = {
   scholar: "bg-primary/20 text-primary border-primary/40",
-  ocean: "bg-sky-500/20 text-sky-300 border-sky-500/40",
-  amber: "bg-amber-500/20 text-amber-300 border-amber-500/40",
-  emerald: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
-  violet: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+  ocean: "bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40",
+  amber: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40",
+  emerald: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40",
+  violet: "bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/40",
 };
 
 export function MultiProfilePanel({
@@ -272,7 +272,7 @@ export function MultiProfilePanel({
         </div>
 
         {error ? <p className="text-xs font-semibold text-error">{error}</p> : null}
-        {statusMessage ? <p className="text-xs font-semibold text-emerald-400">{statusMessage}</p> : null}
+        {statusMessage ? <p className="text-xs font-semibold text-success">{statusMessage}</p> : null}
 
         {nextStepHref ? (
           <div>
@@ -331,7 +331,7 @@ export function MultiProfilePanel({
                         </span>
                       ) : null}
                       {p.isKids ? (
-                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                           Kids
                         </span>
                       ) : null}
@@ -510,7 +510,7 @@ export function MultiProfilePanel({
       )}
 
       {error ? <p className="text-xs font-semibold text-error">{error}</p> : null}
-      {statusMessage ? <p className="text-xs font-semibold text-emerald-400">{statusMessage}</p> : null}
+      {statusMessage ? <p className="text-xs font-semibold text-success">{statusMessage}</p> : null}
     </section>
   );
 }

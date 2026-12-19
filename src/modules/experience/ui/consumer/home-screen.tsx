@@ -2,13 +2,10 @@
 
 import Link from "next/link";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
 import { resolveResearchCover } from "./cover-art";
 import type { ArchiveCardItem } from "./catalog-types";
 import {
   HeroFrame,
-  ImmersiveSurface,
   PosterCard,
   PrimaryAction,
   SecondaryAction,
@@ -119,36 +116,37 @@ export function ConsumerHomeScreen({
   ];
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      {/* Billboard — the desk's single `h1`, greeting the member by name. */}
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.deskEyebrow}
-        title={labels.welcome.replace("{name}", viewerName)}
-        lead={labels.deskLead}
-        actions={
-          <>
-            <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
-            <SecondaryAction href="/scholars" variant="immersive">
-              {labels.scholarsDirectory}
-            </SecondaryAction>
-            {isScholar && (
-              <SecondaryAction href="/scholar-os" variant="immersive">
-                {labels.openScholarOs}
+    <div className="-mx-4 bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      {/* Page hero — the desk's single `h1`, greeting the member by name. */}
+      <div className="mx-auto w-full max-w-[1188px] px-6 pt-6 lg:px-12">
+        <HeroFrame
+          eyebrow={labels.deskEyebrow}
+          title={labels.welcome.replace("{name}", viewerName)}
+          lead={labels.deskLead}
+          actions={
+            <>
+              <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
+              <SecondaryAction href="/scholars">
+                {labels.scholarsDirectory}
               </SecondaryAction>
-            )}
-          </>
-        }
-      />
+              {isScholar && (
+                <SecondaryAction href="/scholar-os">
+                  {labels.openScholarOs}
+                </SecondaryAction>
+              )}
+            </>
+          }
+        />
+      </div>
 
-      {/* Live desk figures, as the three-up band under the billboard. */}
-      <section className="border-y border-white/10 bg-white/5">
+      {/* Live desk figures, as the three-up band under the hero. */}
+      <section className="border-b border-outline-variant/35 bg-surface-container-low">
         <div className="mx-auto grid w-full max-w-[1188px] grid-cols-3 gap-3 px-6 py-8 lg:px-12">
           {stats.map((stat) => (
             <Link
               key={stat.href}
               href={stat.href}
-              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center transition-colors hover:border-primary/50"
+              className="rounded-2xl border border-outline-variant/35 bg-surface-container px-4 py-3 text-center transition-colors hover:border-primary/50"
             >
               <div className="font-headline text-2xl font-extrabold text-on-surface">
                 {stat.value}
@@ -243,7 +241,7 @@ export function ConsumerHomeScreen({
           titleHrefLabel={labels.fullCatalog}
         >
           {latestItems.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
               {labels.latestEmpty}
             </p>
           ) : (
@@ -267,7 +265,7 @@ export function ConsumerHomeScreen({
           titleHrefLabel={labels.sessionsAll}
         >
           {sessions.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
               {labels.sessionsEmpty}
             </p>
           ) : (
@@ -275,7 +273,7 @@ export function ConsumerHomeScreen({
               <Link
                 key={session.id}
                 href={`/sessions/${session.id}`}
-                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
               >
                 <div className="text-sm font-bold text-on-surface">{session.title}</div>
                 <div className="mt-1 text-[11px] text-on-surface-variant">
@@ -294,7 +292,7 @@ export function ConsumerHomeScreen({
           titleHrefLabel={labels.threadsHub}
         >
           {threads.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
               {labels.threadsEmpty}
             </p>
           ) : (
@@ -302,7 +300,7 @@ export function ConsumerHomeScreen({
               <Link
                 key={thread.id}
                 href={`/community/${thread.id}`}
-                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
               >
                 <div className="line-clamp-2 text-sm font-bold text-on-surface">
                   {thread.title}
@@ -318,6 +316,6 @@ export function ConsumerHomeScreen({
           )}
         </TitleRail>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }

@@ -32,6 +32,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
+  --color-line: rgba(15, 23, 42, 0.10);
+  --color-line-strong: rgba(15, 23, 42, 0.22);
+  --shadow-panel: 0 10px 30px rgba(15, 23, 42, 0.08);
   --okkhor-surface: #f4f6fb;
   --okkhor-surface-lowest: #ffffff;
   --okkhor-surface-low: #edf1f8;
@@ -77,6 +81,10 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+  --shadow-panel: 0 24px 60px rgba(0, 0, 0, 0.45);
   --okkhor-surface: #040714;
   --okkhor-surface-lowest: #040714;
   --okkhor-surface-low: #0b0c0f;

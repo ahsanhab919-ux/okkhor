@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
-import { HeroFrame, ImmersiveSurface } from "../primitives";
+import { HeroFrame } from "../primitives";
 
 /** One saved research item, already reduced to the fields the card renders (`ADR-002`). */
 export type LibrarySavedItem = {
@@ -127,14 +125,14 @@ function LibraryCard({ entry, labels }: { entry: LibraryEntry; labels: LibrarySc
   const { item, savedAt } = entry;
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 transition-colors hover:border-white/25">
+    <article className="flex flex-col gap-3 rounded-2xl border border-outline-variant/35 bg-surface-container p-5 transition-colors hover:border-primary/50">
       <div className="flex flex-wrap items-center gap-2">
         <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wide">
           {labels.badge}
         </span>
         {item.tags.slice(0, 2).map((tag) => (
           <span
-            className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-on-surface-variant"
+            className="px-2 py-0.5 rounded-full bg-surface-container-high text-[10px] font-semibold text-on-surface-variant"
             key={tag}
           >
             {tag}
@@ -152,8 +150,8 @@ function LibraryCard({ entry, labels }: { entry: LibraryEntry; labels: LibrarySc
         {item.summaryBn}
       </p>
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-        <span className="text-[11px] text-white/55">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/35 pt-3">
+        <span className="text-[11px] text-on-surface-variant">
           {item.sourceLanguage.toUpperCase()} · {labels.savedOn.replace("{date}", savedAt.slice(0, 10))}
         </span>
         <div className="flex items-center gap-4">
@@ -190,11 +188,11 @@ function LibraryResumeCard({
       : undefined;
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 transition-colors hover:border-white/25">
+    <article className="flex flex-col gap-3 rounded-2xl border border-outline-variant/35 bg-surface-container p-5 transition-colors hover:border-primary/50">
       <div className="flex flex-wrap items-center gap-2">
         {item.tags.slice(0, 2).map((tag) => (
           <span
-            className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-on-surface-variant"
+            className="px-2 py-0.5 rounded-full bg-surface-container-high text-[10px] font-semibold text-on-surface-variant"
             key={tag}
           >
             {tag}
@@ -212,8 +210,8 @@ function LibraryResumeCard({
         {item.summaryBn}
       </p>
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-        <span className="text-[11px] text-white/55">{item.sourceLanguage.toUpperCase()}</span>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/35 pt-3">
+        <span className="text-[11px] text-on-surface-variant">{item.sourceLanguage.toUpperCase()}</span>
         <Link
           className="inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline"
           href={`/archive/${item.id}`}
@@ -223,7 +221,7 @@ function LibraryResumeCard({
         </Link>
       </div>
 
-      <div className="h-1 overflow-hidden rounded-full bg-white/15">
+      <div className="h-1 overflow-hidden rounded-full bg-surface-container-high">
         <div
           className="h-full rounded-full bg-primary"
           style={{ width: `${progress ?? 0}%` }}
@@ -256,22 +254,27 @@ export function LibraryScreen({
   ];
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.eyebrow}
-        title={labels.title}
-        lead={labels.lead}
-        actions={
-          entries.length > 0 ? (
-            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold text-white/80">
-              {labels.count}
-            </span>
-          ) : undefined
-        }
-      />
-      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
-        <div role="tablist" aria-label={labels.tabsAria} className="mb-6 inline-flex gap-1 rounded-xl bg-white/5 p-1">
+    <div className="-mx-4 bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto w-full max-w-[1188px] px-6 pt-6 lg:px-12">
+        <HeroFrame
+          eyebrow={labels.eyebrow}
+          title={labels.title}
+          lead={labels.lead}
+          actions={
+            entries.length > 0 ? (
+              <span className="rounded-full border border-outline-variant/35 bg-surface-container-high px-3 py-1 text-[11px] font-bold text-on-surface-variant">
+                {labels.count}
+              </span>
+            ) : undefined
+          }
+        />
+      </div>
+      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 pt-6 lg:px-12">
+        <div
+          role="tablist"
+          aria-label={labels.tabsAria}
+          className="mb-6 inline-flex gap-1 rounded-xl border border-outline-variant/35 bg-surface-container-low p-1"
+        >
           {tabs.map(([value, label]) => (
             <button
               key={value}
@@ -290,7 +293,7 @@ export function LibraryScreen({
 
         {tab === "saved" &&
           (entries.length === 0 ? (
-            <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
+            <p className="rounded-2xl border border-outline-variant/35 bg-surface-container-low p-8 text-center text-sm text-on-surface-variant">
               {labels.emptyLead}{" "}
               <Link className="font-bold text-primary hover:underline" href="/archive">
                 {labels.emptyLink}
@@ -307,7 +310,7 @@ export function LibraryScreen({
 
         {tab === "watching" &&
           (resumeItems.length === 0 ? (
-            <p className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-on-surface-variant">
+            <p className="rounded-2xl border border-outline-variant/35 bg-surface-container-low p-8 text-center text-sm text-on-surface-variant">
               {labels.watchingEmptyLead}{" "}
               <Link className="font-bold text-primary hover:underline" href="/archive">
                 {labels.watchingEmptyLink}
@@ -322,6 +325,6 @@ export function LibraryScreen({
             </div>
           ))}
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }

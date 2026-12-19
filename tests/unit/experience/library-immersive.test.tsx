@@ -46,14 +46,16 @@ const ENTRIES = [
   },
 ];
 
-describe("library immersive head", () => {
-  it("paints the black canvas, one h1, and keeps the saved-item link", () => {
+describe("library theme-aware head", () => {
+  it("uses the theme-aware surface without an auth mosaic backdrop, renders one h1, and keeps the saved-item link", () => {
     const { container } = render(<LibraryScreen entries={ENTRIES} resumeItems={[]} labels={LABELS} />);
 
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-black");
-    expect(root.className).toContain("okhor-shell");
-    expect(root.getAttribute("style") ?? "").toContain("#3b82f6");
+    expect(root.className).toContain("to-surface");
+    expect(root.className).toContain("text-on-surface");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className).not.toContain("dark");
+    expect(container.querySelectorAll("img")).toHaveLength(0);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("My Library");
     expect(container.querySelector('a[href="/content/a"]')).not.toBeNull();
   });
