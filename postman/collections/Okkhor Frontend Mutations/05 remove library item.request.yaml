@@ -1,0 +1,9 @@
+$kind: http-request
+name: '05 DELETE /api/library/items/{{test_item_id}} (remove)'
+method: DELETE
+url: '{{base_url}}/api/library/items/{{test_item_id}}'
+order: 5000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200 or 204', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));

@@ -1,0 +1,15 @@
+$kind: http-request
+name: '04 GET /api/admin/watch-spotlight'
+method: GET
+url: '{{base_url}}/api/admin/watch-spotlight'
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      const authed = pm.environment.get('owner_authenticated') === 'true';
+      if (authed) {
+        pm.test('status is 200', () => pm.response.to.have.status(200));
+        pm.test('has spotlightDiscipline field', () => pm.expect(pm.response.json()).to.have.property('spotlightDiscipline'));
+      } else {
+        pm.test('requires completed 2FA before admin access (401)', () => pm.response.to.have.status(401));
+      }

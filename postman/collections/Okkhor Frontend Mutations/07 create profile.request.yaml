@@ -1,0 +1,22 @@
+$kind: http-request
+name: '07 POST /api/account/profiles (create)'
+method: POST
+url: '{{base_url}}/api/account/profiles'
+order: 7000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"name":"Postman QA","avatarKey":"scholar"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 201', () => pm.response.to.have.status(201));
+      const body = pm.response.json();
+      pm.test('profile created with id', () => {
+        pm.expect(body.profile).to.be.an('object');
+        pm.expect(body.profile.id).to.be.a('string');
+      });
+      if (body.profile && body.profile.id) {
+        pm.environment.set('test_profile_id', body.profile.id);
+      }

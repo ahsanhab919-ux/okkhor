@@ -1,0 +1,8 @@
+$kind: collection
+name: Okkhor Staff Admin Flow
+description: >-
+  Staff/Admin API verification for Okkhor (anonymous 401 guards + admin login,
+  tasks, audit log, watch spotlight, verification applications, and logout).
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:3000'

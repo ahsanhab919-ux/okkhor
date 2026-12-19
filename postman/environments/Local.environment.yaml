@@ -14,3 +14,10 @@ values:
     value: ''
     type: secret
     description: Trusted okkhor_device cookie token from trust-device.mjs (pass via --env-var member_device_token=...)
+  - key: admin_email
+    value: ''
+    description: Admin email for staff flow (pass via --env-var admin_email=...)
+  - key: admin_password
+    value: ''
+    type: secret
+    description: Admin password for staff flow (pass via --env-var admin_password=...)

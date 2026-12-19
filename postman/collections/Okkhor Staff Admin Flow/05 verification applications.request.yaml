@@ -1,0 +1,14 @@
+$kind: http-request
+name: '05 GET /api/verification/applications'
+method: GET
+url: '{{base_url}}/api/verification/applications'
+order: 5000
+scripts:
+  - type: afterResponse
+    code: |-
+      const authed = pm.environment.get('owner_authenticated') === 'true';
+      if (authed) {
+        pm.test('status is 200', () => pm.response.to.have.status(200));
+      } else {
+        pm.test('requires completed 2FA before verification access (401)', () => pm.response.to.have.status(401));
+      }

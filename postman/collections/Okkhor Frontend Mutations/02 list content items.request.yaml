@@ -1,0 +1,16 @@
+$kind: http-request
+name: '02 GET /api/content/items (seed itemId)'
+method: GET
+url: '{{base_url}}/api/content/items'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test('at least one content item exists', () => {
+        pm.expect(body.items).to.be.an('array').and.not.be.empty;
+      });
+      if (Array.isArray(body.items) && body.items.length > 0) {
+        pm.environment.set('test_item_id', body.items[0].id);
+      }
