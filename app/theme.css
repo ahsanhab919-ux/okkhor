@@ -579,6 +579,24 @@
   background: rgb(15 23 42 / 0.8);
   color: #f8fafc;
 }
+
+/* Browser autofill (Chrome/Safari/Edge): float the peer label cleanly to the top edge before user
+   interaction so the label never overlaps autofilled email/password text, and keep the dark/light
+   surface fill instead of the browser's default bright autofill background. */
+input.peer:-webkit-autofill + label,
+input.peer:autofill + label {
+  top: 0.5rem;
+  transform: translateY(0);
+  font-size: 11px;
+  font-weight: 600;
+}
+input.peer:-webkit-autofill,
+input.peer:-webkit-autofill:hover,
+input.peer:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--okkhor-on-surface);
+  -webkit-box-shadow: 0 0 0 1000px var(--okkhor-surface-container) inset;
+  transition: background-color 9999s ease-out 0s;
+}
 .okkhor-brand-sting__skip {
   position: fixed;
   right: 20px;

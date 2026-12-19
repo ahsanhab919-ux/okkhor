@@ -62,7 +62,7 @@ const FLOATING_INPUT_RESTING_CLASSES =
 const FLOATING_INPUT_INVALID_CLASSES =
   "border-error/60 focus:border-error focus-visible:ring-error/35";
 const FLOATING_LABEL_CLASSES =
-  "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary";
+  "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary peer-autofill:top-2 peer-autofill:translate-y-0 peer-autofill:text-[11px] peer-autofill:font-semibold";
 
 /**
  * One labelled input on the credential screens; its label floats rather than sitting as a
