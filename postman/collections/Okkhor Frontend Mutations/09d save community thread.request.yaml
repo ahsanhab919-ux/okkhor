@@ -1,0 +1,14 @@
+$kind: http-request
+name: '09d POST /api/community/threads/{{test_thread_id}}/save'
+method: POST
+url: '{{base_url}}/api/community/threads/{{test_thread_id}}/save'
+order: 9400
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"saved":true}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

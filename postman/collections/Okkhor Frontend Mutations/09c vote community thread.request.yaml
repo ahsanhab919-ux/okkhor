@@ -1,0 +1,14 @@
+$kind: http-request
+name: '09c POST /api/community/threads/{{test_thread_id}}/vote'
+method: POST
+url: '{{base_url}}/api/community/threads/{{test_thread_id}}/vote'
+order: 9300
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"value":1}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

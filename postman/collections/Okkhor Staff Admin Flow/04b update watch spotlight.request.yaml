@@ -1,0 +1,14 @@
+$kind: http-request
+name: '04b PUT /api/admin/watch-spotlight'
+method: PUT
+url: '{{base_url}}/api/admin/watch-spotlight'
+order: 4500
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"spotlightDiscipline":null}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

@@ -1,0 +1,9 @@
+$kind: http-request
+name: '02b POST /api/auth/refresh'
+method: POST
+url: '{{base_url}}/api/auth/refresh'
+order: 2500
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

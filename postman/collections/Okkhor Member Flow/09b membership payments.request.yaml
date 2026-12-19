@@ -1,0 +1,9 @@
+$kind: http-request
+name: '09b GET /api/membership/payments'
+method: GET
+url: '{{base_url}}/api/membership/payments'
+order: 9500
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

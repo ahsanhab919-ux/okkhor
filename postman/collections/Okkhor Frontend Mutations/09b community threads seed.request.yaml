@@ -1,0 +1,13 @@
+$kind: http-request
+name: '09b GET /api/community/threads (seed threadId)'
+method: GET
+url: '{{base_url}}/api/community/threads'
+order: 9200
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      if (Array.isArray(body.threads) && body.threads.length > 0) {
+        pm.environment.set('test_thread_id', body.threads[0].id);
+      }

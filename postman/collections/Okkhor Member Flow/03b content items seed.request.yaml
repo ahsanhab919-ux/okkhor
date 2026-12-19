@@ -1,0 +1,13 @@
+$kind: http-request
+name: '03b GET /api/content/items (seed id)'
+method: GET
+url: '{{base_url}}/api/content/items'
+order: 3100
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      if (Array.isArray(body.items) && body.items.length > 0) {
+        pm.environment.set('member_item_id', body.items[0].id);
+      }

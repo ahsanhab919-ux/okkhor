@@ -14,6 +14,9 @@ scripts:
       const devToken = pm.environment.get('member_device_token');
       if (devToken) {
         pm.request.headers.upsert({ key: 'Cookie', value: `okkhor_device=${devToken}` });
+        try {
+          pm.cookies.jar().set(pm.environment.get('base_url'), 'okkhor_device', devToken, () => {});
+        } catch (e) {}
       }
   - type: afterResponse
     code: |-

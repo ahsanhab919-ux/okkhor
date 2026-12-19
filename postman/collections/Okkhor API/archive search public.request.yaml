@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'GET /api/archive/search (public)'
+method: GET
+url: '{{base_url}}/api/archive/search?q=bengal'
+order: 13000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('returns hits array', () => {
+        const body = pm.response.json();
+        pm.expect(body.hits).to.be.an('array');
+      });
