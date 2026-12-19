@@ -172,7 +172,7 @@ export function EmailVerificationPanel({
           disabled={submitting || signingOut}
           onClick={() => {
             markSignInSting();
-            router.replace(nextPath);
+            router.replace("/archive");
             router.refresh();
           }}
           type="button"
