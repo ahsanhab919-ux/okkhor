@@ -3,9 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
@@ -271,7 +270,6 @@ export function WatchScreen({
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
 
   const recentSectionRef = useRef<HTMLElement>(null);
-  const guestSignupEmailRef = useRef<HTMLInputElement>(null);
   const previewModalScrollRef = useRef<HTMLDivElement>(null);
   const previewDialogRef = useRef<HTMLDivElement>(null);
   const previewTriggerRef = useRef<HTMLElement | null>(null);
@@ -882,19 +880,6 @@ export function WatchScreen({
   };
 
   const archiveNextHref = localizePath(locale, "/archive");
-
-  const handleGuestSignupSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const email = guestSignupEmailRef.current?.value.trim();
-    try {
-      if (email) {
-        sessionStorage.setItem(SIGNUP_EMAIL_STORAGE_KEY, email);
-      }
-    } catch {
-      // Ignore storage access errors.
-    }
-    router.push(`/auth?mode=signup&next=${encodeURIComponent(archiveNextHref)}`);
-  };
 
   const activeDisciplineLabel = selectedDisciplineKey
     ? disciplineSections.find((s) => s.key === selectedDisciplineKey)?.discipline ??
@@ -1768,60 +1753,55 @@ export function WatchScreen({
                 );
               })()}
 
-              {/* Guest Conversion Funnel — positioned at page midpoint (after Spotlight, before discipline rails) */}
+              {/* Guest Conversion Funnel — earlier blurred-poster teaser design placed at page midpoint (after Spotlight) */}
               {!signedIn && episodes.length > 0 && (
                 <section
                   aria-label="Unlock the full Okkhor research archive"
-                  className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-surface-container-low via-surface-container to-surface-container-low p-6 sm:p-7"
+                  className="relative overflow-hidden rounded-2xl border border-outline-variant/30 bg-surface-container-low"
                 >
-                  <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="max-w-xl space-y-1.5">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
-                        Full Archive Access
-                      </p>
-                      <h2 className="font-headline text-xl sm:text-2xl font-extrabold text-on-surface text-balance">
-                        Unlock the full Okkhor research archive
-                      </h2>
-                      <p className="text-xs sm:text-sm text-on-surface-variant">
-                        Create a free account to watch members-only studio briefings, save to My
-                        Library, and sync progress across devices.
-                      </p>
-                    </div>
-
-                    <div className="w-full max-w-md space-y-2.5">
-                      <form
-                        onSubmit={handleGuestSignupSubmit}
-                        className="flex flex-col gap-2.5 sm:flex-row"
+                  <div
+                    aria-hidden="true"
+                    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 opacity-35 blur-[2px] pointer-events-none select-none"
+                  >
+                    {episodes.slice(0, 6).map((ep) => (
+                      <div
+                        key={`teaser-${ep.id}`}
+                        className="aspect-[16/10] relative overflow-hidden rounded-xl bg-surface-container"
                       >
-                        <input
-                          type="email"
-                          inputMode="email"
-                          ref={guestSignupEmailRef}
-                          autoComplete="email"
-                          required
-                          placeholder="Email address"
-                          aria-label="Email address"
-                          className="w-full flex-1 rounded-xl border border-outline-variant/40 bg-surface-container-lowest px-3.5 py-2.5 text-xs sm:text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                        <Image
+                          src={ep.image}
+                          alt=""
+                          fill
+                          sizes="(max-width: 640px) 50vw, 16vw"
+                          className="object-cover"
                         />
-                        <button
-                          type="submit"
-                          className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[#0072d2] px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#0063e5] transition-colors whitespace-nowrap"
-                        >
-                          <span>Get Started</span>
-                          <span className="material-symbols-outlined text-base">
-                            chevron_right
-                          </span>
-                        </button>
-                      </form>
-                      <p className="text-[11px] text-on-surface-variant">
-                        Already a member?{" "}
-                        <Link
-                          href={`/auth?next=${encodeURIComponent(archiveNextHref)}`}
-                          className="font-bold text-primary hover:underline"
-                        >
-                          Sign in
-                        </Link>
-                      </p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/85 to-surface/65 flex flex-col items-center justify-center text-center px-6 py-8">
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
+                      Full Archive Access
+                    </p>
+                    <h2 className="mt-1 font-headline text-xl sm:text-2xl font-extrabold text-on-surface text-balance">
+                      Unlock the full Okkhor research archive
+                    </h2>
+                    <p className="mt-2 max-w-xl text-xs sm:text-sm text-on-surface-variant">
+                      Sign in or create an account to watch members-only studio briefings, save to
+                      My Library, and sync progress across devices.
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                      <Link
+                        href={`/auth?mode=signup&next=${encodeURIComponent(archiveNextHref)}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] px-5 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
+                      >
+                        Get Started
+                      </Link>
+                      <Link
+                        href={`/auth?next=${encodeURIComponent(archiveNextHref)}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-surface-container-high border border-outline-variant/40 px-5 py-2.5 text-xs font-bold text-on-surface hover:border-primary/60 whitespace-nowrap transition-colors"
+                      >
+                        Sign in
+                      </Link>
                     </div>
                   </div>
                 </section>
