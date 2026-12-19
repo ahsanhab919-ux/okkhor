@@ -1577,65 +1577,6 @@ export function WatchScreen({
                     />
                   )}
 
-                  {/* Guest Conversion Funnel — positioned right after Trending Now (high-attention zone) */}
-                  {!signedIn && episodes.length > 0 && (
-                    <section
-                      aria-label="Unlock the full Okkhor research archive"
-                      className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-surface-container-low via-surface-container to-surface-container-low p-6 sm:p-7"
-                    >
-                      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="max-w-xl space-y-1.5">
-                          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
-                            Full Archive Access
-                          </p>
-                          <h2 className="font-headline text-xl sm:text-2xl font-extrabold text-on-surface text-balance">
-                            Unlock the full Okkhor research archive
-                          </h2>
-                          <p className="text-xs sm:text-sm text-on-surface-variant">
-                            Create a free account to watch members-only studio briefings, save to My
-                            Library, and sync progress across devices.
-                          </p>
-                        </div>
-
-                        <div className="w-full max-w-md space-y-2.5">
-                          <form
-                            onSubmit={handleGuestSignupSubmit}
-                            className="flex flex-col gap-2.5 sm:flex-row"
-                          >
-                            <input
-                              type="email"
-                              inputMode="email"
-                              ref={guestSignupEmailRef}
-                              autoComplete="email"
-                              required
-                              placeholder="Email address"
-                              aria-label="Email address"
-                              className="w-full flex-1 rounded-xl border border-outline-variant/40 bg-surface-container-lowest px-3.5 py-2.5 text-xs sm:text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
-                            />
-                            <button
-                              type="submit"
-                              className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[#0072d2] px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#0063e5] transition-colors whitespace-nowrap"
-                            >
-                              <span>Get Started</span>
-                              <span className="material-symbols-outlined text-base">
-                                chevron_right
-                              </span>
-                            </button>
-                          </form>
-                          <p className="text-[11px] text-on-surface-variant">
-                            Already a member?{" "}
-                            <Link
-                              href={`/auth?next=${encodeURIComponent(archiveNextHref)}`}
-                              className="font-bold text-primary hover:underline"
-                            >
-                              Sign in
-                            </Link>
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-                  )}
-
                   {/* New Releases Rail */}
                   <ArchiveShelfRow
                     sectionRef={recentSectionRef}
@@ -1826,6 +1767,65 @@ export function WatchScreen({
                   </section>
                 );
               })()}
+
+              {/* Guest Conversion Funnel — positioned at page midpoint (after Spotlight, before discipline rails) */}
+              {!signedIn && episodes.length > 0 && (
+                <section
+                  aria-label="Unlock the full Okkhor research archive"
+                  className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-surface-container-low via-surface-container to-surface-container-low p-6 sm:p-7"
+                >
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="max-w-xl space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+                        Full Archive Access
+                      </p>
+                      <h2 className="font-headline text-xl sm:text-2xl font-extrabold text-on-surface text-balance">
+                        Unlock the full Okkhor research archive
+                      </h2>
+                      <p className="text-xs sm:text-sm text-on-surface-variant">
+                        Create a free account to watch members-only studio briefings, save to My
+                        Library, and sync progress across devices.
+                      </p>
+                    </div>
+
+                    <div className="w-full max-w-md space-y-2.5">
+                      <form
+                        onSubmit={handleGuestSignupSubmit}
+                        className="flex flex-col gap-2.5 sm:flex-row"
+                      >
+                        <input
+                          type="email"
+                          inputMode="email"
+                          ref={guestSignupEmailRef}
+                          autoComplete="email"
+                          required
+                          placeholder="Email address"
+                          aria-label="Email address"
+                          className="w-full flex-1 rounded-xl border border-outline-variant/40 bg-surface-container-lowest px-3.5 py-2.5 text-xs sm:text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[#0072d2] px-5 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#0063e5] transition-colors whitespace-nowrap"
+                        >
+                          <span>Get Started</span>
+                          <span className="material-symbols-outlined text-base">
+                            chevron_right
+                          </span>
+                        </button>
+                      </form>
+                      <p className="text-[11px] text-on-surface-variant">
+                        Already a member?{" "}
+                        <Link
+                          href={`/auth?next=${encodeURIComponent(archiveNextHref)}`}
+                          className="font-bold text-primary hover:underline"
+                        >
+                          Sign in
+                        </Link>
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               {/* Curated Discipline Arrow-Slide Rails (excludes promoted Spotlight; >= 3 titles each) */}
               {curatedDisciplineRails.length > 0 && (
