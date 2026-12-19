@@ -33,11 +33,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const STING_EVENT = "okkhor:signin-sting";
 /** Mirrors `SIGNIN_STING_FLAG` in `identity/ui/signin-sting.ts`. */
 const STING_FLAG_KEY = "okkhor_signin_sting";
-/**
- * The app-open moment's once-per-session dedup. Private to this file: unlike the sign-in flag, no
- * other module writes it, so it is not a wire format.
- */
-const APP_OPEN_FLAG_KEY = "okkhor_app_open_sting";
 /** Mirrors the settings workbench's mirror key; absent ⇒ sound on (`settings-workbench.tsx`). */
 const BRAND_SOUND_KEY = "okkhor_brand_sound";
 
@@ -93,25 +88,14 @@ export function BrandSignInSting({
   }, []);
 
   useEffect(() => {
-    // Moment 1 — post-sign-in (hard navigation): `identity` left the flag on the previous page.
+    // Post-authentication (hard navigation): `identity` left the flag on the previous page after
+    // sign-in or registration. Never fires on unauthenticated landing pages (`/`, `/auth`).
     try {
       if (window.sessionStorage.getItem(STING_FLAG_KEY) === "1") {
         begin();
       }
     } catch {
       // No flag available; the live event still covers in-session navigation.
-    }
-
-    // Moment 2 — app open: the first load of this browser session. `begin()` is idempotent, so a
-    // first load that is also a post-sign-in landing still plays one sting. If sessionStorage is
-    // unreadable, skip the moment rather than replay it on every mount.
-    try {
-      if (window.sessionStorage.getItem(APP_OPEN_FLAG_KEY) !== "1") {
-        window.sessionStorage.setItem(APP_OPEN_FLAG_KEY, "1");
-        begin();
-      }
-    } catch {
-      // Private-mode storage: no app-open sting, by design.
     }
 
     window.addEventListener(STING_EVENT, begin);

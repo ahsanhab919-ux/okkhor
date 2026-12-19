@@ -260,7 +260,7 @@ describe("watch player buffering indicator", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
-  it("renders the brand lockup inside the buffering scrim", () => {
+  it("renders the compact brand loader ring without cluttering the buffering scrim with a full lockup", () => {
     const { container } = renderPlayer();
     const video = container.querySelector("video") as HTMLVideoElement;
 
@@ -269,7 +269,8 @@ describe("watch player buffering indicator", () => {
       vi.advanceTimersByTime(150);
     });
 
-    expect(scrim(container).querySelector(".okkhor-brand-lockup")).not.toBeNull();
+    expect(scrim(container).querySelector(".okkhor-buffer-ring")).not.toBeNull();
+    expect(scrim(container).querySelector(".okkhor-brand-lockup")).toBeNull();
   });
 });
 

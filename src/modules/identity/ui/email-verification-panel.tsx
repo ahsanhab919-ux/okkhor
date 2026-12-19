@@ -13,7 +13,7 @@ import { EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identi
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
 
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
+  "w-full py-3 rounded-xl bg-[#0072d2] text-white text-sm font-bold shadow-lg shadow-[#0072d2]/20 hover:bg-[#0063e5] transition-colors disabled:opacity-50";
 const SECONDARY_BUTTON_CLASSES =
   "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50";
 
@@ -166,11 +166,23 @@ export function EmailVerificationPanel({
         {secondsLeft > 0 ? labels.resendIn.replace("{seconds}", String(secondsLeft)) : hasSent ? labels.resend : labels.send}
       </button>
 
-      <p className="text-center text-xs text-on-surface-variant">
+      <div className="flex items-center justify-between pt-1 text-xs text-on-surface-variant">
+        <button
+          className="font-semibold text-on-surface-variant hover:text-on-surface hover:underline"
+          disabled={submitting || signingOut}
+          onClick={() => {
+            markSignInSting();
+            router.replace(nextPath);
+            router.refresh();
+          }}
+          type="button"
+        >
+          Skip for now
+        </button>
         <button className="font-bold text-primary hover:underline" disabled={signingOut} onClick={handleSignOut} type="button">
           {labels.signOut}
         </button>
-      </p>
+      </div>
     </form>
   );
 }

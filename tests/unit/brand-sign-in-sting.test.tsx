@@ -134,7 +134,7 @@ describe("BrandSignInSting", () => {
   });
 });
 
-describe("BrandSignInSting app-open moment", () => {
+describe("BrandSignInSting public landing behavior", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.sessionStorage.clear();
@@ -148,40 +148,16 @@ describe("BrandSignInSting app-open moment", () => {
     vi.restoreAllMocks();
   });
 
-  it("appears on the first mount of a session and claims the app-open flag", () => {
-    renderSting();
-
-    expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
-    expect(window.sessionStorage.getItem("okkhor_app_open_sting")).toBe("1");
-  });
-
-  it("does not appear again once the app-open flag is set", () => {
-    window.sessionStorage.setItem("okkhor_app_open_sting", "1");
+  it("does not fire on an unauthenticated first mount so landing pages stay unblocked", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 
     renderSting();
 
     expect(screen.queryByText("Research, in motion.")).not.toBeInTheDocument();
-  });
-
-  it("plays the sonic logo on app open when motion is allowed and sound is on", () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-
-    renderSting();
-
-    expect(play).toHaveBeenCalledTimes(1);
-  });
-
-  it("stays visual-only under reduced motion on app open", () => {
-    stubMatchMedia(true);
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-
-    renderSting();
-
-    expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
     expect(play).not.toHaveBeenCalled();
   });
 
-  it("plays exactly one sting when the session's first load is also a post-sign-in landing", () => {
+  it("plays exactly one sting when mounting on a post-sign-in or post-registration landing", () => {
     window.sessionStorage.setItem(SIGNIN_STING_FLAG, "1");
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 
@@ -189,6 +165,6 @@ describe("BrandSignInSting app-open moment", () => {
 
     expect(screen.getAllByText("Research, in motion.")).toHaveLength(1);
     expect(play).toHaveBeenCalledTimes(1);
-    expect(window.sessionStorage.getItem("okkhor_app_open_sting")).toBe("1");
+    expect(window.sessionStorage.getItem(SIGNIN_STING_FLAG)).toBeNull();
   });
 });

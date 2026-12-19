@@ -59,6 +59,7 @@ export function ProfileSwitcher({
   const [pinValue, setPinValue] = useState("");
   const [pinError, setPinError] = useState("");
   const [verifyingPin, setVerifyingPin] = useState(false);
+  const [enteringProfile, setEnteringProfile] = useState<ProfileWithPin | null>(null);
 
   const destination = localizePath(locale, resolveSafeNextPath(nextPath, "/archive"));
   const manageHref = localizePath(locale, "/account/profile");
@@ -78,6 +79,7 @@ export function ProfileSwitcher({
 
   function activateProfile(profile: ProfileWithPin) {
     setSelectedId(profile.id);
+    setEnteringProfile(profile);
     document.cookie = `${ACTIVE_PROFILE_COOKIE}=${encodeURIComponent(profile.id)}; path=/; max-age=31536000; samesite=lax`;
     try {
       window.localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, profile.id);
@@ -318,6 +320,28 @@ export function ProfileSwitcher({
               </div>
             </form>
           </div>
+        </div>
+      ) : null}
+      {enteringProfile ? (
+        <div
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-surface/95 backdrop-blur-sm"
+          role="status"
+        >
+          <span
+            className={`flex h-28 w-28 items-center justify-center rounded-2xl border text-3xl font-extrabold shadow-lg ${AVATAR_SURFACE[enteringProfile.avatarKey] ?? AVATAR_SURFACE.scholar}`}
+          >
+            {initialsFor(enteringProfile.name)}
+          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- animated brand SVG loader */}
+          <img
+            alt=""
+            className="h-10 w-10"
+            height={40}
+            src="/brand/okkhor-loader.svg"
+            width={40}
+          />
+          <span className="sr-only">Opening {enteringProfile.name}…</span>
         </div>
       ) : null}
     </section>

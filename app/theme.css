@@ -409,13 +409,30 @@
   z-index: 24;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 0.72);
+  background:
+    radial-gradient(circle at 50% 42%, rgb(0 114 210 / 0.24), transparent 60%),
+    rgb(4 7 20 / 0.92);
   pointer-events: none;
   opacity: 1;
   transition: opacity var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out);
 }
 .okkhor-brand-intro[data-dismissed="true"] {
   opacity: 0;
+}
+.okkhor-brand-intro__lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  animation: okkhor-fade-in var(--okkhor-motion-duration-slow) var(--okkhor-motion-ease-out) both;
+}
+.okkhor-brand-intro__mark {
+  width: clamp(36px, 7vw, 52px);
+  height: auto;
+}
+.okkhor-brand-intro__wordmark {
+  width: clamp(110px, 24vw, 172px);
+  height: auto;
+  filter: brightness(0) invert(1);
 }
 .okkhor-brand-intro-lockup {
   width: clamp(160px, 40%, 260px);
@@ -545,6 +562,22 @@
   color: #475569;
   opacity: 0;
   animation: okkhor-fade-in var(--okkhor-motion-duration-base) var(--okkhor-motion-ease-out) 1250ms both;
+}
+.dark .okkhor-brand-sting {
+  background:
+    radial-gradient(circle at 50% 40%, rgb(0 114 210 / 0.2), transparent 58%),
+    #040714;
+}
+.dark .okkhor-brand-sting__wordmark {
+  filter: brightness(0) invert(1);
+}
+.dark .okkhor-brand-sting__tagline {
+  color: #cbd5e1;
+}
+.dark .okkhor-brand-sting__skip {
+  border-color: rgb(255 255 255 / 0.22);
+  background: rgb(15 23 42 / 0.8);
+  color: #f8fafc;
 }
 .okkhor-brand-sting__skip {
   position: fixed;

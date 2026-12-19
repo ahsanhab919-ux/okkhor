@@ -61,14 +61,31 @@ export function BrandIntro({ ready, reducedMotion, alt }: BrandIntroProps) {
 
   return (
     <div className="okkhor-brand-intro" data-dismissed={dismissing} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
-      <img
-        src={
-          reducedMotion ? "/brand/okkhor-loader-static.svg" : "/brand/okkhor-lockup-horizontal.svg"
-        }
-        alt={alt}
-        className="okkhor-brand-intro-lockup"
-      />
+      <div className="okkhor-brand-intro__lockup">
+        {reducedMotion ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */
+          <img
+            src="/brand/okkhor-loader-static.svg"
+            alt={alt}
+            className="okkhor-brand-intro-lockup"
+          />
+        ) : (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
+            <img
+              src="/brand/okkhor-mark-reverse.svg"
+              alt=""
+              className="okkhor-brand-intro__mark"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
+            <img
+              src="/brand/okkhor-wordmark.svg"
+              alt={alt}
+              className="okkhor-brand-intro__wordmark"
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

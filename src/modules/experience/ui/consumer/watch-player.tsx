@@ -1479,11 +1479,9 @@ export function WatchPlayer({
         <BrandIntro ready={introReady} reducedMotion={reducedMotion} alt={labels.introAlt} />
       )}
 
-      {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
+      {/* S1 — buffering indicator. Compact animated brand ring only (matches Netflix iOS), never takes focus or pointer events. */}
       <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
         <div className="flex flex-col items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
-          <img src="/brand/okkhor-lockup-horizontal.svg" alt="" className="okkhor-brand-lockup" />
           {/* The brand loader (M8) — an animated SVG, so it is deliberately not routed through
               next/image (the optimizer would strip the embedded animation). */}
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative animated brand SVG */}
@@ -1541,7 +1539,11 @@ export function WatchPlayer({
             </p>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center gap-3 sm:gap-6">
+          <div
+            className={`flex min-h-0 flex-1 items-center justify-center gap-3 transition-opacity sm:gap-6 ${
+              bufferVisible || !introReady ? "opacity-0" : "opacity-100"
+            }`}
+          >
             <button
               type="button"
               onClick={() => seekBy(-10)}

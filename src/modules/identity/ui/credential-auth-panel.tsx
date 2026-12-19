@@ -35,7 +35,7 @@ type ApiErrorShape = {
 };
 
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded bg-primary text-on-primary text-sm font-bold hover:bg-primary-container transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
+  "w-full py-3 rounded bg-[#0072d2] text-white text-sm font-bold hover:bg-[#0063e5] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
   "w-full py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 /**
@@ -387,7 +387,6 @@ export function CredentialAuthPanel({
   const [mode, setModeRaw] = useState<CredentialMode>(opensAccountForm ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
@@ -470,12 +469,6 @@ export function CredentialAuthPanel({
       // The email field remains editable when browser storage is unavailable.
     }
   }, [opensAccountForm]);
-
-  useEffect(() => {
-    if (initialPhoneNumber) {
-      setPhoneNumber(initialPhoneNumber);
-    }
-  }, [initialPhoneNumber]);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -717,9 +710,11 @@ export function CredentialAuthPanel({
 
   async function handleRegister() {
     if (!PASSWORD_POLICY.test(password)) {
+      setPasswordError(labels.reset.strengthHint);
       return;
     }
 
+    setPasswordError("");
     setLoading(true);
 
     try {
@@ -729,12 +724,13 @@ export function CredentialAuthPanel({
           email,
           displayName,
           password,
-          locale: "bn-BD",
+          locale: locale === "en" ? "en-BD" : "bn-BD",
           roles: ["learner"],
-          phoneNumber: phoneNumber.trim() || undefined,
+          phoneNumber: initialPhoneNumber?.trim() || undefined,
         },
         labels.requestFailed,
       );
+      markSignInSting();
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
       const destination = selectedPlan
@@ -1489,7 +1485,9 @@ export function CredentialAuthPanel({
     return (
       <section className={SIGNUP_STEP_CLASSES} id={panelId}>
         <div className="space-y-2">
-          {selectedPlan ? <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p> : null}
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">
+            {signupStepLabel(selectedPlan ? 2 : 1)}
+          </p>
           <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
             {labels.signUpTitle}
           </h1>
@@ -1570,21 +1568,15 @@ export function CredentialAuthPanel({
 
                 <div className="space-y-1.5">
                   <FloatingField
-                    autoComplete="tel"
-                    id="register-phone"
-                    label={labels.fieldPhoneOptional}
-                    onChange={(event) => setPhoneNumber(event.target.value)}
-                    value={phoneNumber}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <FloatingField
                     autoComplete="new-password"
                     id="register-password"
-                    invalid={Boolean(password) && !registerPasswordValid}
+                    invalid={(Boolean(password) && !registerPasswordValid) || Boolean(passwordError)}
                     label={labels.fieldPassword}
-                    onChange={(event) => setPassword(event.target.value)}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (passwordError) setPasswordError("");
+                    }}
+                    required
                     trailing={
                       <button
                         aria-pressed={showRegisterPassword}
@@ -1611,9 +1603,9 @@ export function CredentialAuthPanel({
                   ) : (
                     <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
                   )}
-                  {password && !registerPasswordValid ? (
+                  {(password && !registerPasswordValid) || passwordError ? (
                     <p className={FIELD_ERROR_CLASSES} role="alert">
-                      {labels.reset.strengthHint}
+                      {passwordError || labels.reset.strengthHint}
                     </p>
                   ) : null}
                 </div>
@@ -1622,24 +1614,24 @@ export function CredentialAuthPanel({
 
             <button
               className={PRIMARY_BUTTON_CLASSES}
-              disabled={loading || !registerPasswordValid}
+              disabled={loading}
               type="submit"
             >
               {loading ? labels.creatingAccount : labels.registerContinue}
             </button>
           </form>
-        </div>
 
-        <p className="text-center text-xs text-on-surface-variant">
-          {labels.haveAccount}{" "}
-          <button
-            className="font-bold text-primary hover:underline"
-            onClick={() => setMode("login")}
-            type="button"
-          >
-            {labels.signIn}
-          </button>
-        </p>
+          <p className="pt-1 text-center text-xs text-on-surface-variant">
+            {labels.haveAccount}{" "}
+            <button
+              className="font-bold text-primary hover:underline"
+              onClick={() => setMode("login")}
+              type="button"
+            >
+              {labels.signIn}
+            </button>
+          </p>
+        </div>
       </section>
     );
   }
