@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import {
@@ -159,6 +161,13 @@ export function toArchiveEpisodes(
   });
 }
 
+export type WatchUpcomingSession = {
+  id: string;
+  title: string;
+  startsAt: string;
+  hostName: string;
+};
+
 /**
  * The catalogue hero copy, resolved to plain strings by the route (`ADR-002`). `title` also heads
  * the filtered views, where the active filter or query is appended verbatim.
@@ -201,6 +210,8 @@ export function WatchScreen({
   nextCursor,
   heroPlaybackByItemId = EMPTY_HERO_PLAYBACK,
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
+  upcomingSessions = [],
+  locale = "en",
 }: {
   items: ArchiveCardItem[];
   labels: WatchCatalogueLabels;
@@ -221,6 +232,8 @@ export function WatchScreen({
     { episodeId?: string; videoProvider?: string; videoReference?: string }
   >;
   episodeFacetsByItemId?: ReadonlyMap<string, ArchiveItemFacet>;
+  upcomingSessions?: WatchUpcomingSession[];
+  locale?: Locale;
 }) {
   const router = useRouter();
   const { showToast } = useScholarOsChrome();
@@ -238,6 +251,8 @@ export function WatchScreen({
   // The catalogue-wide facets live in the URL and are resolved by the server; the island keeps only
   // device-local facets (saved, offline, queue, resume) as client state.
   const [selectedFilter, setSelectedFilter] = useState("All");
+  const [genresOpen, setGenresOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"rails" | "grid">("rails");
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -988,7 +1003,7 @@ export function WatchScreen({
             </section>
           ) : (
             <>
-              {/* Featured Premiere Billboard Hero with Arrow Slide */}
+              {/* Netflix-Style Full-Bleed Cinematic Hero Billboard */}
               {activeHero && (
                 <section
                   aria-label="Featured archive monograph"
@@ -996,342 +1011,515 @@ export function WatchScreen({
                   onMouseLeave={() => setHeroPaused(false)}
                   onFocus={() => setHeroPaused(true)}
                   onBlur={() => setHeroPaused(false)}
-                  className="relative rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container-low"
+                  className="relative rounded-2xl overflow-hidden bg-[#070b12] text-white shadow-2xl border border-white/10 min-h-[420px] sm:min-h-[470px] lg:min-h-[500px] flex flex-col justify-between"
                 >
-                  <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[340px]">
-                    <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6 relative z-10">
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-primary">
-                          <span className="uppercase tracking-widest">Featured Monograph</span>
-                          <span aria-hidden="true" className="text-outline">
-                            ·
-                          </span>
-                          <span className="text-on-surface-variant font-semibold">
-                            {activeHero.discipline}
-                          </span>
-                          <span aria-hidden="true" className="text-outline">
-                            ·
-                          </span>
-                          <span className="text-on-surface-variant font-semibold tabular-nums">
-                            {activeHero.duration ?? activeHero.date}
-                          </span>
-                        </div>
+                  {/* Full-bleed background artwork or muted autoplay preview */}
+                  <div className="absolute inset-0 bg-[#070b12]">
+                    {activeHero.isFree ? (
+                      <WatchPlayer
+                        key={activeHero.id}
+                        id={activeHero.id}
+                        title={activeHero.title}
+                        posterSrc={activeHero.image}
+                        source={resolvePlaybackSource({
+                          episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
+                          videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
+                          videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
+                        })}
+                        captions={[]}
+                        autoplayMuted
+                        compact
+                        showMuteControl
+                      />
+                    ) : (
+                      // A members-only episode is delivered only through the gated broker, which
+                      // refuses a preview with no admitted stream (`§4.5-2`, D5). The catalogue
+                      // hero shows the cover instead of firing a doomed gated request; the detail
+                      // page still enforces the real access decision and admits the stream.
+                      <Image
+                        src={activeHero.image}
+                        alt={activeHero.title}
+                        fill
+                        priority
+                        sizes="100vw"
+                        className="object-cover object-center"
+                      />
+                    )}
+                    {/* Cinematic multi-stop dark scrim for razor-sharp legibility in both Light & Dark modes */}
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070b12]/95 via-[#070b12]/70 to-[#070b12]/20" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070b12]/95 via-[#070b12]/25 to-[#070b12]/50" />
+                    <ThumbnailProgressOverlay
+                      episode={activeHero}
+                      watchedSeconds={heroWatchedSeconds}
+                      statusPosition="bottom-right"
+                    />
+                  </div>
 
-                        <h2 className="text-2xl sm:text-4xl font-extrabold font-headline tracking-tight leading-tight text-balance max-w-2xl">
-                          {activeHero.title}
-                        </h2>
-                        <p className="text-sm text-on-surface-variant max-w-xl leading-relaxed line-clamp-2">
-                          {activeHero.summary}
-                        </p>
-
-                        {/* The hero's trust row. Only three claims are made, and each is backed by a
-                            real field: the author comes from the monograph's resolved author, the
-                            access chip from the published episode's access level, and the source
-                            link from the item's own recorded original URL. A monograph with no
-                            source URL simply shows no link — no chip is ever invented. */}
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
-                          {activeHero.authors.trim() ? (
-                            <span className="inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm">person</span>
-                              {activeHero.authors}
+                  {/* Netflix-style Sub-Header Overlay: Disciplines Dropdown + Rails/Grid View Switcher */}
+                  <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-6 pt-5 sm:px-10 sm:pt-6">
+                    <div className="relative flex items-center gap-3">
+                      <span className="font-headline text-sm font-extrabold tracking-tight text-white/95">
+                        Watch
+                      </span>
+                      {disciplineSections.length > 0 && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-expanded={genresOpen}
+                            aria-haspopup="menu"
+                            onClick={() => setGenresOpen((open) => !open)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/55 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md hover:border-white/50 hover:bg-black/75 transition-colors"
+                          >
+                            <span>Disciplines</span>
+                            <span className="material-symbols-outlined text-sm">
+                              {genresOpen ? "expand_less" : "expand_more"}
                             </span>
-                          ) : null}
-                          <span className="rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold">
-                            {activeHero.isFree ? "Free to watch" : "Members only"}
-                          </span>
-                          {activeHero.sections[0]?.citation ? (
-                            <a
-                              href={activeHero.sections[0].citation}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold transition-colors hover:border-primary/50 hover:text-primary"
+                          </button>
+                          {genresOpen && (
+                            <div
+                              role="menu"
+                              className="absolute left-0 mt-2 grid w-72 sm:w-96 grid-cols-2 sm:grid-cols-3 gap-1 rounded-xl border border-white/15 bg-[#0b101b]/95 p-2.5 shadow-2xl backdrop-blur-xl z-30"
                             >
-                              <span className="material-symbols-outlined text-sm">open_in_new</span>
-                              Original paper
-                            </a>
-                          ) : null}
+                              {disciplineSections.map((section) => (
+                                <Link
+                                  key={section.discipline}
+                                  role="menuitem"
+                                  href={localizePath(
+                                    locale,
+                                    buildArchiveHref({ discipline: section.discipline }),
+                                  )}
+                                  onClick={() => setGenresOpen(false)}
+                                  className="truncate rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+                                >
+                                  {section.discipline}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
                         </div>
+                      )}
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Catalog view mode"
+                      className="inline-flex items-center rounded-lg border border-white/20 bg-black/50 p-0.5 backdrop-blur-md"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={viewMode === "rails"}
+                        aria-label="Rails view"
+                        onClick={() => setViewMode("rails")}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                          viewMode === "rails"
+                            ? "bg-white/20 text-white"
+                            : "text-white/65 hover:text-white"
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-sm">view_carousel</span>
+                        <span className="hidden sm:inline">Rails</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={viewMode === "grid"}
+                        aria-label="Grid view"
+                        onClick={() => setViewMode("grid")}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                          viewMode === "grid"
+                            ? "bg-white/20 text-white"
+                            : "text-white/65 hover:text-white"
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-sm">grid_view</span>
+                        <span className="hidden sm:inline">Grid</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Hero Foreground Content */}
+                  <div className="relative z-10 p-6 sm:p-10 pt-10 flex flex-col justify-end gap-5 max-w-2xl">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#60a5fa]">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
+                        <img
+                          alt=""
+                          aria-hidden="true"
+                          className="h-4 w-4 opacity-95"
+                          height={16}
+                          src="/brand/okkhor-mark-reverse.svg"
+                          width={16}
+                        />
+                        <span className="uppercase tracking-widest">Featured Monograph</span>
+                        <span aria-hidden="true" className="text-white/40">
+                          ·
+                        </span>
+                        <span className="text-white/85 font-semibold">
+                          {activeHero.discipline}
+                        </span>
+                        <span aria-hidden="true" className="text-white/40">
+                          ·
+                        </span>
+                        <span className="text-white/85 font-semibold tabular-nums">
+                          {activeHero.duration ?? activeHero.date}
+                        </span>
                       </div>
 
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => openEpisode(activeHero.id)}
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+                      <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold font-headline tracking-tight leading-[1.1] text-white text-balance drop-shadow-sm">
+                        {activeHero.title}
+                      </h2>
+                      <p className="text-sm sm:text-base text-white/80 max-w-xl leading-relaxed line-clamp-2">
+                        {activeHero.summary}
+                      </p>
+
+                      {/* The hero's trust row. Only three claims are made, and each is backed by a
+                          real field: the author comes from the monograph's resolved author, the
+                          access chip from the published episode's access level, and the source
+                          link from the item's own recorded original URL. */}
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white/80">
+                        {activeHero.authors.trim() ? (
+                          <span className="inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-sm">person</span>
+                            {activeHero.authors}
+                          </span>
+                        ) : null}
+                        <span className="rounded border border-white/25 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                          {activeHero.isFree ? "Free to watch" : "Members only"}
+                        </span>
+                        {activeHero.sections[0]?.citation ? (
+                          <a
+                            href={activeHero.sections[0].citation}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-white/25 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-white/20"
                           >
-                            <span className="material-symbols-outlined text-lg material-symbols-filled">
-                              play_arrow
-                            </span>
-                            {heroWatchedSeconds > 0
-                              ? `Resume at ${formatTimestamp(heroWatchedSeconds)}`
-                              : "Watch"}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => openEpisode(activeHero.id)}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest transition-colors whitespace-nowrap shrink-0"
-                          >
-                            <span className="material-symbols-outlined text-base">menu_book</span>
-                            Read Paper
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void toggleSaveEpisode(activeHero)}
-                            aria-pressed={isHeroSaved}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container border border-outline-variant/30 text-xs font-bold hover:border-primary/50 transition-colors whitespace-nowrap shrink-0"
-                          >
-                            <span
-                              className={`material-symbols-outlined text-base ${
-                                isHeroSaved ? "text-primary material-symbols-filled" : ""
-                              }`}
-                            >
-                              {isHeroSaved ? "bookmark_added" : "bookmark_add"}
-                            </span>
-                            {isHeroSaved ? "Saved" : "Save"}
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-4 pt-2 border-t border-outline-variant/20">
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setHeroIndex(
-                                  (idx) =>
-                                    (idx - 1 + heroBillboards.length) % heroBillboards.length,
-                                )
-                              }
-                              aria-label="Previous spotlight monograph"
-                              className="w-7 h-7 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary transition-colors"
-                            >
-                              <span className="material-symbols-outlined text-base">
-                                chevron_left
-                              </span>
-                            </button>
-
-                            {heroBillboards.map((item, idx) => (
-                              // The button box is the 24px target (WCAG 2.2 SC 2.5.8); only the
-                              // inner span is the visible hairline dot.
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => setHeroIndex(idx)}
-                                aria-label={`Spotlight ${item.title}`}
-                                className="group h-6 min-w-6 flex items-center justify-center"
-                              >
-                                <span
-                                  className={`h-1.5 rounded-full transition-all ${
-                                    idx === heroIndex % heroBillboards.length
-                                      ? "w-7 bg-primary"
-                                      : "w-2 bg-outline-variant group-hover:bg-outline"
-                                  }`}
-                                />
-                              </button>
-                            ))}
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setHeroIndex((idx) => (idx + 1) % heroBillboards.length)
-                              }
-                              aria-label="Next spotlight monograph"
-                              className="w-7 h-7 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary transition-colors"
-                            >
-                              <span className="material-symbols-outlined text-base">
-                                chevron_right
-                              </span>
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={handleJumpToLatest}
-                            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                          >
-                            Jump to Latest
-                            <span className="material-symbols-outlined text-sm">south</span>
-                          </button>
-                        </div>
+                            <span className="material-symbols-outlined text-sm">open_in_new</span>
+                            Original paper
+                          </a>
+                        ) : null}
                       </div>
                     </div>
 
-                    <div className="lg:col-span-5 h-56 lg:h-auto relative min-h-[240px] bg-black">
-                      {activeHero.isFree ? (
-                        <WatchPlayer
-                          key={activeHero.id}
-                          id={activeHero.id}
-                          title={activeHero.title}
-                          posterSrc={activeHero.image}
-                          source={resolvePlaybackSource({
-                            episodeId: heroPlaybackByItemId.get(activeHero.id)?.episodeId,
-                            videoProvider: heroPlaybackByItemId.get(activeHero.id)?.videoProvider,
-                            videoReference: heroPlaybackByItemId.get(activeHero.id)?.videoReference,
-                          })}
-                          captions={[]}
-                          autoplayMuted
-                          compact
-                          showMuteControl
-                        />
-                      ) : (
-                        // A members-only episode is delivered only through the gated broker, which
-                        // refuses a preview with no admitted stream (`§4.5-2`, D5). The catalogue
-                        // hero shows the cover instead of firing a doomed gated request; the detail
-                        // page still enforces the real access decision and admits the stream.
-                        <Image
-                          src={activeHero.image}
-                          alt={activeHero.title}
-                          fill
-                          priority
-                          sizes="(max-width: 1024px) 100vw, 42vw"
-                          className="object-cover"
-                        />
-                      )}
-                      {/* Decorative washes — `pointer-events-none` so they never swallow a click
-                          meant for the backdrop's own controls. */}
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface-container-low via-surface-container-low/30 to-transparent hidden lg:block" />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent lg:hidden" />
-                      <ThumbnailProgressOverlay
-                        episode={activeHero}
-                        watchedSeconds={heroWatchedSeconds}
-                        statusPosition="bottom-right"
-                      />
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openEpisode(activeHero.id)}
+                          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] text-white text-xs sm:text-sm font-bold shadow-lg shadow-black/30 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-lg material-symbols-filled">
+                            play_arrow
+                          </span>
+                          {heroWatchedSeconds > 0
+                            ? `Resume at ${formatTimestamp(heroWatchedSeconds)}`
+                            : "Watch"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEpisode(activeHero.id)}
+                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-base">menu_book</span>
+                          Read Paper
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void toggleSaveEpisode(activeHero)}
+                          aria-pressed={isHeroSaved}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span
+                            className={`material-symbols-outlined text-base ${
+                              isHeroSaved ? "text-[#60a5fa] material-symbols-filled" : ""
+                            }`}
+                          >
+                            {isHeroSaved ? "bookmark_added" : "bookmark_add"}
+                          </span>
+                          {isHeroSaved ? "Saved" : "Save"}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 pt-3 border-t border-white/15">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHeroIndex(
+                                (idx) =>
+                                  (idx - 1 + heroBillboards.length) % heroBillboards.length,
+                              )
+                            }
+                            aria-label="Previous spotlight monograph"
+                            className="w-7 h-7 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-base">
+                              chevron_left
+                            </span>
+                          </button>
+
+                          {heroBillboards.map((item, idx) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setHeroIndex(idx)}
+                              aria-label={`Spotlight ${item.title}`}
+                              className="group h-6 min-w-6 flex items-center justify-center"
+                            >
+                              <span
+                                className={`h-1.5 rounded-full transition-all ${
+                                  idx === heroIndex % heroBillboards.length
+                                    ? "w-7 bg-[#0072d2]"
+                                    : "w-2 bg-white/35 group-hover:bg-white/65"
+                                }`}
+                              />
+                            </button>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHeroIndex((idx) => (idx + 1) % heroBillboards.length)
+                            }
+                            aria-label="Next spotlight monograph"
+                            className="w-7 h-7 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-base">
+                              chevron_right
+                            </span>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleJumpToLatest}
+                          className="text-xs font-semibold text-[#60a5fa] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        >
+                          Jump to Latest
+                          <span className="material-symbols-outlined text-sm">south</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </section>
               )}
 
-              {savedIds.size > 0 && (
-                <ArchiveShelfRow
-                  title="My List"
-                  subtitle="Saved to your library"
-                  episodes={episodes.filter((ep) => savedIds.has(ep.id))}
-                  renderCard={(ep) => (
-                    <ArchiveShowcaseCard
-                      key={ep.id}
-                      episode={ep}
-                      previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                      isSaved
-                      isOfflineCached={offlineIds.includes(ep.id)}
-                      onPlayClick={() => openEpisode(ep.id)}
-                      onPreviewClick={() => openPreview(ep, episodes, "My List")}
-                      onToggleSave={() => void toggleSaveEpisode(ep)}
-                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                      isHelpful={helpfulIds.has(ep.id)}
+              {viewMode === "grid" ? (
+                <section aria-label="Archive catalog grid" className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-extrabold font-headline text-on-surface">
+                      All Monographs ({episodes.length})
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                    {episodes.map((ep) => (
+                      <ArchiveShowcaseCard
+                        key={ep.id}
+                        episode={ep}
+                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        progressSeconds={watchProgress[ep.id]}
+                        isSaved={savedIds.has(ep.id)}
+                        isOfflineCached={offlineIds.includes(ep.id)}
+                        onPlayClick={() => openEpisode(ep.id)}
+                        onPreviewClick={() => openPreview(ep, episodes, "All Monographs")}
+                        onToggleSave={() => void toggleSaveEpisode(ep)}
+                        onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                        isHelpful={helpfulIds.has(ep.id)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <>
+                  {/* Continue Watching Rail (Netflix leads with personal resume first) */}
+                  {resumeWatchingEpisodes.length > 0 && (
+                    <ArchiveShelfRow
+                      title="Continue Watching"
+                      subtitle="Pick up right where you left off"
+                      episodes={resumeWatchingEpisodes}
+                      headerRight={
+                        <button
+                          type="button"
+                          onClick={() => router.push(localizePath(locale, "/library"))}
+                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        >
+                          My Library
+                          <span className="material-symbols-outlined text-base">chevron_right</span>
+                        </button>
+                      }
+                      renderCard={(ep) => {
+                        const watchedSec = watchProgress[ep.id] ?? 0;
+                        return (
+                          <ArchiveShowcaseCard
+                            episode={ep}
+                            previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                            progressSeconds={watchedSec}
+                            isSaved={savedIds.has(ep.id)}
+                            isOfflineCached={offlineIds.includes(ep.id)}
+                            isResumeCard
+                            onPlayClick={() => openEpisode(ep.id)}
+                            onPreviewClick={() =>
+                              openPreview(ep, resumeWatchingEpisodes, "Continue Watching")
+                            }
+                            onToggleSave={() => void toggleSaveEpisode(ep)}
+                            onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                            isHelpful={helpfulIds.has(ep.id)}
+                            onDetailClick={() => openEpisode(ep.id)}
+                            onClearProgress={() => {
+                              setWatchProgressFor(ep.id, 0);
+                              showToast(`Removed ${ep.title} from Continue Watching.`, "info");
+                            }}
+                          />
+                        );
+                      }}
                     />
                   )}
-                />
-              )}
 
-              {/* Continue Watching Rail */}
-              {resumeWatchingEpisodes.length > 0 && (
-                <ArchiveShelfRow
-                  title="Continue Watching"
-                  subtitle="Pick up right where you left off"
-                  episodes={resumeWatchingEpisodes}
-                  headerRight={
-                    <button
-                      type="button"
-                      onClick={() => router.push("/library")}
-                      className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                    >
-                      My Library
-                      <span className="material-symbols-outlined text-base">chevron_right</span>
-                    </button>
-                  }
-                  renderCard={(ep) => {
-                    const watchedSec = watchProgress[ep.id] ?? 0;
-                    return (
+                  {savedIds.size > 0 && (
+                    <ArchiveShelfRow
+                      title="My List"
+                      subtitle="Saved to your library"
+                      episodes={episodes.filter((ep) => savedIds.has(ep.id))}
+                      renderCard={(ep) => (
+                        <ArchiveShowcaseCard
+                          key={ep.id}
+                          episode={ep}
+                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                          isSaved
+                          isOfflineCached={offlineIds.includes(ep.id)}
+                          onPlayClick={() => openEpisode(ep.id)}
+                          onPreviewClick={() => openPreview(ep, episodes, "My List")}
+                          onToggleSave={() => void toggleSaveEpisode(ep)}
+                          onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                          isHelpful={helpfulIds.has(ep.id)}
+                        />
+                      )}
+                    />
+                  )}
+
+                  {/* New Releases Rail — always leads above the fold with a dense 5-up Netflix row */}
+                  <ArchiveShelfRow
+                    sectionRef={recentSectionRef}
+                    title="New Releases"
+                    subtitle="Freshly published research breakdowns and recorded studio briefings"
+                    episodes={latestEpisodes}
+                    headerRight={
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSidebarFilter("New Releases")}
+                        className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        Browse All
+                        <span className="material-symbols-outlined text-base">chevron_right</span>
+                      </button>
+                    }
+                    renderCard={(ep) => (
                       <ArchiveShowcaseCard
                         episode={ep}
                         previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                        progressSeconds={watchedSec}
+                        badgeText="New"
+                        progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
-                        isResumeCard
                         onPlayClick={() => openEpisode(ep.id)}
-                        onPreviewClick={() =>
-                          openPreview(ep, resumeWatchingEpisodes, "Continue Watching")
-                        }
+                        onPreviewClick={() => openPreview(ep, latestEpisodes, "New Releases")}
                         onToggleSave={() => void toggleSaveEpisode(ep)}
-                      onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                      isHelpful={helpfulIds.has(ep.id)}
-                        onDetailClick={() => openEpisode(ep.id)}
-                        onClearProgress={() => {
-                          setWatchProgressFor(ep.id, 0);
-                          showToast(`Removed ${ep.title} from Continue Watching.`, "info");
-                        }}
+                        onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                        isHelpful={helpfulIds.has(ep.id)}
                       />
-                    );
-                  }}
-                />
-              )}
-
-              {/* Free to Watch Rail */}
-              <ArchiveShelfRow
-                title="Free to Watch"
-                subtitle="Open-access monographs verified by Okkhor Fellows"
-                episodes={sampleEpisodes}
-                headerRight={
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSidebarFilter("Free to Watch")}
-                    className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                  >
-                    Browse All
-                    <span className="material-symbols-outlined text-base">chevron_right</span>
-                  </button>
-                }
-                renderCard={(ep) => (
-                  <ArchiveShowcaseCard
-                    episode={ep}
-                    previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                    progressSeconds={watchProgress[ep.id]}
-                    isSaved={savedIds.has(ep.id)}
-                    isOfflineCached={offlineIds.includes(ep.id)}
-                    onPlayClick={() => openEpisode(ep.id)}
-                    onPreviewClick={() => openPreview(ep, sampleEpisodes, "Free to Watch")}
-                    onToggleSave={() => void toggleSaveEpisode(ep)}
-                    onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                    isHelpful={helpfulIds.has(ep.id)}
+                    )}
                   />
-                )}
-              />
 
-              {/* Latest Monographs Rail */}
-              <ArchiveShelfRow
-                sectionRef={recentSectionRef}
-                title="New Releases"
-                subtitle="Freshly published research breakdowns and recorded studio briefings"
-                episodes={latestEpisodes}
-                headerRight={
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSidebarFilter("New Releases")}
-                    className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
-                  >
-                    Browse All
-                    <span className="material-symbols-outlined text-base">chevron_right</span>
-                  </button>
-                }
-                renderCard={(ep) => (
-                  <ArchiveShowcaseCard
-                    episode={ep}
-                    previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
-                    badgeText="New"
-                    progressSeconds={watchProgress[ep.id]}
-                    isSaved={savedIds.has(ep.id)}
-                    isOfflineCached={offlineIds.includes(ep.id)}
-                    onPlayClick={() => openEpisode(ep.id)}
-                    onPreviewClick={() => openPreview(ep, latestEpisodes, "New Releases")}
-                    onToggleSave={() => void toggleSaveEpisode(ep)}
-                    onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                    isHelpful={helpfulIds.has(ep.id)}
+                  {/* Live & Upcoming Scholar Sessions Rail (Netflix iOS Live & Upcoming pattern) */}
+                  {upcomingSessions.length > 0 && (
+                    <section aria-label="Live and upcoming sessions" className="space-y-3">
+                      <div className="flex items-end justify-between gap-4">
+                        <div>
+                          <h2 className="text-xl font-extrabold font-headline text-on-surface">
+                            Live &amp; Upcoming Sessions
+                          </h2>
+                          <p className="text-xs text-on-surface-variant">
+                            Upcoming live scholar discussions and archive briefings
+                          </p>
+                        </div>
+                        <Link
+                          href={localizePath(locale, "/sessions")}
+                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        >
+                          All Sessions
+                          <span className="material-symbols-outlined text-base">chevron_right</span>
+                        </Link>
+                      </div>
+                      <div className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory">
+                        {upcomingSessions.map((session) => (
+                          <article
+                            key={session.id}
+                            className="shrink-0 w-[82%] sm:w-[320px] snap-start flex flex-col justify-between rounded-xl border border-outline-variant/30 bg-surface-container p-4 hover:border-primary/50 transition-colors"
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                  Upcoming
+                                </span>
+                                <span className="text-[11px] font-semibold text-on-surface-variant tabular-nums">
+                                  {session.startsAt.slice(0, 10)}
+                                </span>
+                              </div>
+                              <h3 className="font-headline text-sm font-bold text-on-surface line-clamp-2">
+                                {session.title}
+                              </h3>
+                              <p className="text-xs text-on-surface-variant truncate">
+                                {session.hostName}
+                              </p>
+                            </div>
+                            <div className="mt-4">
+                              <Link
+                                href={localizePath(locale, `/sessions/${session.id}`)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-1.5 text-xs font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
+                              >
+                                <span className="material-symbols-outlined text-sm">
+                                  notifications_active
+                                </span>
+                                <span>Remind Me / RSVP</span>
+                              </Link>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Free to Watch Rail — positioned below New Releases so sparse open-access sets never leave the first viewport empty */}
+                  <ArchiveShelfRow
+                    title="Free to Watch"
+                    subtitle="Open-access monographs verified by Okkhor Fellows"
+                    episodes={sampleEpisodes}
+                    headerRight={
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSidebarFilter("Free to Watch")}
+                        className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        Browse All
+                        <span className="material-symbols-outlined text-base">chevron_right</span>
+                      </button>
+                    }
+                    renderCard={(ep) => (
+                      <ArchiveShowcaseCard
+                        episode={ep}
+                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        progressSeconds={watchProgress[ep.id]}
+                        isSaved={savedIds.has(ep.id)}
+                        isOfflineCached={offlineIds.includes(ep.id)}
+                        onPlayClick={() => openEpisode(ep.id)}
+                        onPreviewClick={() => openPreview(ep, sampleEpisodes, "Free to Watch")}
+                        onToggleSave={() => void toggleSaveEpisode(ep)}
+                        onToggleHelpful={() => toggleHelpfulEpisode(ep)}
+                        isHelpful={helpfulIds.has(ep.id)}
+                      />
+                    )}
                   />
-                )}
-              />
 
               {/* Discipline Spotlight — the most-populated real discipline, with its companion study */}
               {disciplineSpotlight && (() => {
@@ -1486,6 +1674,8 @@ export function WatchScreen({
                   />
                 ))}
               </div>
+                </>
+              )}
 
               {loadMoreHref && (
                 <div className="flex justify-center pb-8">

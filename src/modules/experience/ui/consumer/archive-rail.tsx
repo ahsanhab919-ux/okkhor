@@ -870,6 +870,15 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         <div className={`absolute inset-0 bg-gradient-to-b ${disciplineWash} pointer-events-none`} />
 
         <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-7.5rem)]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 opacity-90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]"
+            height={16}
+            src="/brand/okkhor-mark-reverse.svg"
+            width={16}
+          />
           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
             {badgeText ?? formatDiscipline(episode.discipline)}
           </span>
@@ -1087,7 +1096,7 @@ export const ArchiveShelfRow: React.FC<ArchiveShelfRowProps> = ({
     {episodes.map((ep, idx) => (
       <div
         key={ep.id}
-        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] xl:w-[calc((100%-3.75rem)/4)] snap-start"
+        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)] xl:w-[calc((100%-5rem)/5)] snap-start"
       >
         {renderCard(ep, idx)}
       </div>

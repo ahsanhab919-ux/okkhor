@@ -516,14 +516,12 @@ function ConsumerShellBody({
             ? [
                 { href: localizePath(locale, "/home"), match: "/home", label: labels.home, icon: "home" },
                 { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: localizePath(locale, "/new"), match: "/new", label: "New", icon: "local_fire_department" },
                 { href: localizePath(locale, "/library"), match: "/library", label: labels.library, icon: "bookmark" },
                 { href: localizePath(locale, "/profiles"), match: "/profiles", label: "Profiles", icon: "switch_account" },
               ]
             : [
                 { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home" },
                 { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: localizePath(locale, "/new"), match: "/new", label: "New", icon: "local_fire_department" },
                 { href: localizePath(locale, "/community"), match: "/community", label: labels.community, icon: "forum" },
                 { href: "/auth", match: "/auth", label: "Sign In", icon: "login" },
               ]
