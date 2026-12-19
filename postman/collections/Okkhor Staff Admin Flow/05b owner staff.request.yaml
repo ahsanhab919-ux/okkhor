@@ -1,0 +1,15 @@
+$kind: http-request
+name: '05b GET /api/owner/staff'
+method: GET
+url: '{{base_url}}/api/owner/staff'
+order: 5500
+scripts:
+  - type: afterResponse
+    code: |-
+      const authed = pm.environment.get('owner_authenticated') === 'true';
+      if (authed) {
+        pm.test('status is 200', () => pm.response.to.have.status(200));
+        pm.test('returns staff array', () => pm.expect(pm.response.json().staff).to.be.an('array'));
+      } else {
+        pm.test('requires completed 2FA before owner staff access (401)', () => pm.response.to.have.status(401));
+      }

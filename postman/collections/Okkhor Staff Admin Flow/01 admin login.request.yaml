@@ -16,4 +16,12 @@ scripts:
       pm.test('authenticated or totp challenge', () => {
         pm.expect(body.status).to.be.oneOf(['authenticated', 'totp_required', 'totp_enroll_required']);
       });
+      if (body.status === 'totp_enroll_required' && body.secret) {
+        pm.environment.set('owner_totp_secret', body.secret);
+        pm.environment.set('owner_totp_mode', 'enroll');
+      } else if (body.status === 'totp_required') {
+        pm.environment.set('owner_totp_mode', 'verify');
+      } else {
+        pm.environment.set('owner_totp_mode', 'done');
+      }
       pm.environment.set('owner_authenticated', body.status === 'authenticated' ? 'true' : 'false');
