@@ -193,5 +193,21 @@ describe("Unified Admin Console (/admin-console/*)", () => {
     await expect(
       renderServer(AdminConsoleLayout({ children: <AdminConsoleSettingsPage /> })),
     ).rejects.toThrow("NEXT_REDIRECT:/admin-console");
+
+    // P1-8: missing scope on /upload and /permissions also redirects to /admin-console (not /auth).
+    await expect(AdminConsoleUploadPage()).rejects.toThrow("NEXT_REDIRECT:/admin-console");
+    await expect(AdminConsolePermissionsPage()).rejects.toThrow("NEXT_REDIRECT:/admin-console");
+  });
+
+  it("removes dead-end /scholar-os and /profile links and renders a Sign out button in AdminConsoleShell (P2-8)", async () => {
+    const admin = await staffWithScopes([], "01718880004");
+    state.accessToken = admin.accessToken;
+
+    const view = await renderServer(AdminConsoleLayout({ children: <AdminConsoleOverviewPage /> }));
+    expect(screen.queryByRole("link", { name: /Scholar OS/i })).not.toBeInTheDocument();
+    const links = screen.getAllByRole("link");
+    expect(links.some((el) => el.getAttribute("href") === "/profile")).toBe(false);
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    view.unmount();
   });
 });

@@ -628,14 +628,14 @@ describe("the owner's staff-management routes", () => {
 
     expect(response.status).toBe(200);
     expect(payload.staff.email).toBe("initial-scopes@example.com");
-    expect(payload.staff.scopes).toEqual(["finance", "moderation", "content-review"]);
+    expect(payload.staff.scopes).toEqual(["content-review", "finance", "moderation"]);
 
     const dirRes = await listStaff(getRequest("http://localhost/api/owner/staff", ownerCookie()));
     const dirPayload = (await dirRes.json()) as {
       staff: Array<{ id: string; scopes: string[] }>;
     };
     const listed = dirPayload.staff.find((entry) => entry.id === payload.staff.id);
-    expect(listed?.scopes).toEqual(["finance", "moderation", "content-review"]);
+    expect(listed?.scopes).toEqual(["content-review", "finance", "moderation"]);
   });
 
   it("rejects invalid initial scopes on POST /api/owner/staff with 400", async () => {
@@ -676,7 +676,7 @@ describe("the owner's staff-management routes", () => {
     const payload = (await response.json()) as { scopes: string[] };
 
     expect(response.status).toBe(200);
-    expect(payload).toEqual({ scopes: ["moderation", "audit-viewer"] });
+    expect(payload).toEqual({ scopes: ["audit-viewer", "moderation"] });
 
     // Matches listStaffDirectory
     const dirRes = await listStaff(getRequest("http://localhost/api/owner/staff", ownerCookie()));
@@ -684,7 +684,7 @@ describe("the owner's staff-management routes", () => {
       staff: Array<{ id: string; scopes: string[] }>;
     };
     const listed = dirPayload.staff.find((entry) => entry.id === target.user.id);
-    expect(listed?.scopes).toEqual(["moderation", "audit-viewer"]);
+    expect(listed?.scopes).toEqual(["audit-viewer", "moderation"]);
 
     // Revokes target admin's active sessions
     const sessions = await getMemoryAuthRepository().listSessionsByUserId(target.user.id);
@@ -970,5 +970,58 @@ describe("the owner's staff-management routes", () => {
       getRequest("http://localhost/api/admin/audit", dualCookies),
     );
     expect(auditRes.status).toBe(200);
+  });
+
+  it("rate-limits owner staff mutations with 429 after 10 attempts (P1-2)", async () => {
+    await seedOwnerAuthenticator();
+    const target = await provisionAdmin();
+
+    for (let i = 0; i < 10; i += 1) {
+      const res = await replaceScopes(
+        putRequest(
+          `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+          { scopes: ["finance"], freshTotp: "000000" },
+          ownerCookie(),
+        ),
+        ownerContext(target.user.id),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    const throttled = await replaceScopes(
+      putRequest(
+        `http://localhost/api/owner/staff/${target.user.id}/scopes`,
+        { scopes: ["finance"], freshTotp: "000000" },
+        ownerCookie(),
+      ),
+      ownerContext(target.user.id),
+    );
+    expect(throttled.status).toBe(429);
+  });
+
+  it("enforces per-account loginAccount rate limit on POST /api/auth/owner/login across IPs (P2-2)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const req = new NextRequest("http://localhost/api/auth/owner/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": `10.0.0.${i + 1}`,
+        },
+        body: JSON.stringify({ email: OWNER.email, password: "WrongPassword1" }),
+      });
+      const res = await ownerLogin(req);
+      expect(res.status).toBe(401);
+    }
+
+    const throttledReq = new NextRequest("http://localhost/api/auth/owner/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.99",
+      },
+      body: JSON.stringify({ email: OWNER.email, password: OWNER.password }),
+    });
+    const throttledRes = await ownerLogin(throttledReq);
+    expect(throttledRes.status).toBe(429);
   });
 });

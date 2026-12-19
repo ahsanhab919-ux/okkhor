@@ -988,12 +988,14 @@ paths:
         window. On success the owner session and device cookies are set and the handle is cleared; on
         the fifth wrong code the handle is burned.
       operationId: postAuthOwnerTotp
+      security:
+        - ownerTotpTokenCookie: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AuthAdminTotpRequest'
+              $ref: '#/components/schemas/AuthOwnerTotpRequest'
       responses:
         '200':
           description: The code was accepted and an owner session was minted. Sets the owner session (and device) cookies and clears `okkhor_owner_totp`.
@@ -1005,6 +1007,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1019,6 +1023,8 @@ paths:
         (only their hashes are stored). The account is bound by the signed `okkhor_owner_totp` handle
         cookie; on the fifth wrong code the handle is burned.
       operationId: postAuthOwnerTotpEnroll
+      security:
+        - ownerTotpTokenCookie: []
       requestBody:
         required: true
         content:
@@ -1036,6 +1042,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1046,10 +1054,12 @@ paths:
       summary: Rotate the owner refresh token
       description: >-
         Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token
-        points at must carry `audience === "staff"`, so a member session presented here is refused;
-        this route mints only the owner cookie class. On success the owner session cookies are re-set;
-        on any failure the owner session cookies are cleared.
+        points at must carry `audience === "staff"` and `staffTier === "owner"`, so non-owner sessions
+        presented here are refused; this route mints only the owner cookie class. On success the owner
+        session cookies are re-set; on any failure the owner session cookies are cleared.
       operationId: postAuthOwnerRefresh
+      security:
+        - ownerRefreshTokenCookie: []
       responses:
         '200':
           description: A fresh owner token pair. Re-sets the owner session cookies.
@@ -1059,6 +1069,8 @@ paths:
                 $ref: '#/components/schemas/AuthRefreshResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1073,6 +1085,8 @@ paths:
         already invalid. The owner cookies are cleared even when revocation fails, so a failed revoke
         never leaves the owner signed in.
       operationId: postAuthOwnerLogout
+      security:
+        - ownerRefreshTokenCookie: []
       responses:
         '200':
           description: The owner session was revoked and the owner cookies were cleared.
@@ -1338,6 +1352,17 @@ components:
           type: string
           pattern: '^\d{6}$'
           description: The current 6-digit authenticator code.
+    AuthOwnerTotpRequest:
+      type: object
+      description: Supply either a 6-digit authenticator `code` or a single-use `recoveryCode`.
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The current 6-digit authenticator code.
+        recoveryCode:
+          type: string
+          description: A single-use owner recovery code.
     AuthAdminRecoveryRequest:
       type: object
       required: [code]

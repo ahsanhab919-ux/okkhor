@@ -22,7 +22,10 @@ export async function POST(request: NextRequest) {
   try {
     await enforceAuthRateLimit("ownerLogin", getClientIdentifier(request));
 
-    const body = await request.json();
+    const body = (await request.json()) as { email?: unknown; password?: unknown };
+    if (typeof body?.email === "string" && body.email.trim().length > 0) {
+      await enforceAuthRateLimit("loginAccount", body.email.trim().toLowerCase());
+    }
     const offer = await beginOwnerSignIn(body as Parameters<typeof beginOwnerSignIn>[0]);
 
     const response = authJson(

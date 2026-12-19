@@ -237,18 +237,31 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
-    async getUserByEmail(email) {
+    async getUserByEmail(email, accountKind) {
       // Case-insensitive lookup: emails are stored lowercased, but `lower(email)` also matches any
       // legacy row written before normalization, so a case variation still resolves to one account.
-      const result = await pool.query<PostgresUserRow>(
-        "SELECT * FROM auth_users WHERE lower(email) = $1 LIMIT 1",
-        [email.toLowerCase()],
-      );
+      const result = accountKind
+        ? await pool.query<PostgresUserRow>(
+            "SELECT * FROM auth_users WHERE lower(email) = $1 AND account_kind = $2 LIMIT 1",
+            [email.toLowerCase(), accountKind],
+          )
+        : await pool.query<PostgresUserRow>(
+            "SELECT * FROM auth_users WHERE lower(email) = $1 LIMIT 1",
+            [email.toLowerCase()],
+          );
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
-    async getUserByPhone(phoneNumber) {
-      const result = await pool.query<PostgresUserRow>("SELECT * FROM auth_users WHERE phone_number = $1 LIMIT 1", [phoneNumber]);
+    async getUserByPhone(phoneNumber, accountKind) {
+      const result = accountKind
+        ? await pool.query<PostgresUserRow>(
+            "SELECT * FROM auth_users WHERE phone_number = $1 AND account_kind = $2 LIMIT 1",
+            [phoneNumber, accountKind],
+          )
+        : await pool.query<PostgresUserRow>(
+            "SELECT * FROM auth_users WHERE phone_number = $1 LIMIT 1",
+            [phoneNumber],
+          );
 
       return result.rows[0] ? mapUserRow(result.rows[0]) : undefined;
     },
@@ -451,6 +464,24 @@ function createPostgresAuthRepository(pool: Pool): AuthRepository {
          WHERE family_id = $1 AND revoked_at IS NULL`,
         [familyId, reason],
       );
+    },
+    revokeAllSessionsByUserId: async (userId, revokedAt, reason) => {
+      await pool.query(
+        `UPDATE auth_sessions
+         SET revoked_at = $2, revoke_reason = $3
+         WHERE user_id = $1 AND revoked_at IS NULL`,
+        [userId, revokedAt, reason],
+      );
+    },
+    touchUserLastLogin: async (userId, timestamp) => {
+      const result = await pool.query(
+        `UPDATE auth_users
+         SET last_login_at = $2, updated_at = $2
+         WHERE id = $1 AND deactivated_at IS NULL`,
+        [userId, timestamp],
+      );
+
+      return (result.rowCount ?? 0) > 0;
     },
     getDeviceByUserAndHash: async (userId, deviceHash) => {
       const result = await pool.query<PostgresDeviceRow>(

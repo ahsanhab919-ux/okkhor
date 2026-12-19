@@ -19,6 +19,7 @@ import {
   revokeStaffScope,
   revokeUserRole,
 } from "@/src/modules/identity/application/auth-service";
+import { OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { encryptTotpSecret } from "@/src/modules/identity/domain/admin-totp";
 import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import type { AccessClaims } from "@/src/modules/identity/domain/auth-types";
@@ -353,11 +354,11 @@ describe("the owner's staff management", () => {
       freshTotp: generateTotpCode(secret),
     });
 
-    expect(updated).toEqual(["moderation", "content-review"]);
+    expect(updated).toEqual(["content-review", "moderation"]);
 
     const directory = await listStaffDirectory(actor);
     const entry = directory.find((item) => item.id === targetId);
-    expect(entry?.scopes).toEqual(["moderation", "content-review"]);
+    expect(entry?.scopes).toEqual(["content-review", "moderation"]);
 
     const sessions = await getMemoryAuthRepository().listSessionsByUserId(targetId);
     expect(sessions.length).toBeGreaterThan(0);
@@ -620,5 +621,99 @@ describe("the owner's staff management", () => {
 
     const updated = await getMemoryAuthRepository().getUserById(invited.id);
     expect(updated?.mustChangePassword).toBe(false);
+  });
+
+  it("enforces passwordSchema on temporaryPassword without burning TOTP and validates owner login input (P1-3, P2-2, P2-3)", async () => {
+    const { actor, secret } = await seedOwner();
+    const code = generateTotpCode(secret);
+
+    await expect(
+      inviteStaffAccount(actor, {
+        email: "weak-pass@example.com",
+        displayName: "Weak Pass",
+        temporaryPassword: "weak",
+        freshTotp: code,
+      }),
+    ).rejects.toMatchObject({ code: "AUTH_VALIDATION_FAILED", status: 400 });
+
+    // TOTP step was NOT burned by the 400 validation error
+    const invited = await inviteStaffAccount(actor, {
+      email: "strong-pass@example.com",
+      displayName: "Strong Pass",
+      temporaryPassword: "StrongPassword1!",
+      freshTotp: code,
+    });
+    expect(invited.email).toBe("strong-pass@example.com");
+
+    await expect(
+      beginOwnerSignIn({ email: "not-an-email", password: "StrongPassword1!" }),
+    ).rejects.toMatchObject({ code: "AUTH_VALIDATION_FAILED", status: 400 });
+  });
+
+  it("mints owner refresh tokens with owner TTL (not 30d member TTL) (P1-1)", async () => {
+    const { secret } = await seedOwner();
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+    const confirmed = await confirmOwnerTotp(started.totpHandle, { code: generateTotpCode(secret) });
+
+    const refreshMs = new Date(confirmed.tokens.refreshExpiresAt).getTime() - Date.now();
+    const expectedMs = OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS * 1000;
+    expect(refreshMs).toBeGreaterThan(expectedMs - 5_000);
+    expect(refreshMs).toBeLessThanOrEqual(expectedMs + 5_000);
+  });
+
+  it("uses touchUserLastLogin so concurrent deactivation is not overwritten and revokes session (P0-1)", async () => {
+    const { secret, userId } = await seedOwner();
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+    const repo = getMemoryAuthRepository();
+    vi.spyOn(repo, "touchUserLastLogin").mockResolvedValueOnce(false);
+
+    await expect(
+      confirmOwnerTotp(started.totpHandle, { code: generateTotpCode(secret) }),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+
+    const sessions = await repo.listSessionsByUserId(userId);
+    // The newly created session family must be revoked
+    expect(sessions.some((s) => s.revokedAt !== undefined && s.revokeReason === "admin_revoke")).toBe(true);
+  });
+
+  it("separates member and staff accounts sharing an email via accountKind lookup (P1-6)", async () => {
+    const sharedEmail = "shared@example.com";
+    const member = await provisionUser({
+      email: sharedEmail,
+      displayName: "Member Same",
+      password: "Password1!",
+      locale: "en",
+      roles: ["learner"],
+      accountKind: "member",
+    });
+    const staff = await provisionUser({
+      email: sharedEmail,
+      displayName: "Staff Same",
+      password: "Password1!",
+      locale: "en",
+      roles: [],
+      accountKind: "staff",
+      staffTier: "admin",
+    });
+
+    const repo = getMemoryAuthRepository();
+    expect((await repo.getUserByEmail(sharedEmail, "member"))?.id).toBe(member.user.id);
+    expect((await repo.getUserByEmail(sharedEmail, "staff"))?.id).toBe(staff.user.id);
+  });
+
+  it("refuses deactivated owner in confirmOwnerTotp before consuming TOTP step (P2-3)", async () => {
+    const { secret, userId } = await seedOwner();
+    const started = await beginOwnerSignIn({ email: OWNER.email, password: OWNER.password });
+    const repo = getMemoryAuthRepository();
+    const user = await repo.getUserById(userId);
+    await repo.updateUser({ ...user!, deactivatedAt: new Date().toISOString() });
+
+    await expect(
+      confirmOwnerTotp(started.totpHandle, { code: generateTotpCode(secret) }),
+    ).rejects.toMatchObject({ code: "AUTH_ACCOUNT_DISABLED", status: 403 });
+
+    // TOTP step was never consumed
+    const cred = await repo.getTotpCredential(userId);
+    expect(cred?.lastUsedStep).toBeUndefined();
   });
 });

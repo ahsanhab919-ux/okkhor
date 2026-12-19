@@ -78,13 +78,14 @@ export async function signRefreshToken(
   userId: string,
   sessionId: string,
   deviceId?: string,
+  maxAgeSeconds: number = REFRESH_TOKEN_MAX_AGE_SECONDS,
 ): Promise<string> {
   return new SignJWT({ sessionId, deviceId, type: "refresh" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuer(getAuthIssuer())
     .setIssuedAt()
-    .setExpirationTime(`${REFRESH_TOKEN_MAX_AGE_SECONDS}s`)
+    .setExpirationTime(`${maxAgeSeconds}s`)
     .sign(await getAuthSecretKey());
 }
 

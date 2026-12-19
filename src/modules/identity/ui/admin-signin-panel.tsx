@@ -115,6 +115,7 @@ export function AdminSigninPanel({
     setStatusTone("error");
 
     if (attempts >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS) {
+      setFailedAttempts(0);
       onBurned();
       return;
     }
@@ -124,6 +125,7 @@ export function AdminSigninPanel({
 
   async function handleCredentials() {
     setLoading(true);
+    setFailedAttempts(0);
     resetStatus();
 
     try {

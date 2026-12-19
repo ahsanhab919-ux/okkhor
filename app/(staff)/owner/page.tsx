@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { listStaffDirectory } from "@/src/modules/identity/application/auth-service";
+import {
+  getSessionFromAccessToken,
+  listStaffDirectory,
+} from "@/src/modules/identity/application/auth-service";
 import type { StaffDirectoryEntry } from "@/src/modules/identity/domain/auth-types";
-import { verifyAccessToken } from "@/src/modules/identity/domain/auth-jwt";
 import { OWNER_ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { STAFF_SCOPES } from "@/src/modules/identity/domain/staff-scopes";
 import {
@@ -33,13 +35,13 @@ export default async function OwnerStaffPage() {
     redirect("/auth/owner?next=%2Fowner");
   }
 
-  const actor = await verifyAccessToken(accessToken).catch(() => undefined);
+  const session = await getSessionFromAccessToken(accessToken).catch(() => undefined);
 
-  if (!actor) {
+  if (!session || session.user.staffTier !== "owner") {
     redirect("/auth/owner");
   }
 
-  const [staff, locale] = await Promise.all([listStaffDirectory(actor), getLocale()]);
+  const [staff, locale] = await Promise.all([listStaffDirectory(session.claims), getLocale()]);
   const directory: StaffDirectoryEntry[] = staff;
 
   const labels: OwnerStaffScreenLabels = {

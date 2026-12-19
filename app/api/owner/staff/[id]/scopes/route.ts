@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server";
 
-import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
+import {
+  authErrorResponse,
+  authJson,
+  getClientIdentifier,
+} from "@/src/modules/identity/api/auth-http";
+import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import {
   grantStaffScope,
   replaceStaffScopes,
@@ -37,6 +42,7 @@ function parseScopeInput(body: unknown): { scope: StaffScope; freshTotp: string 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
     const { id } = await context.params;
     const input = parseScopeInput(await request.json());
 
@@ -50,6 +56,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
     const { id } = await context.params;
     const candidate = ((await request.json()) ?? {}) as { scopes?: unknown; freshTotp?: unknown };
 
@@ -80,6 +87,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
     const { id } = await context.params;
     const input = parseScopeInput(await request.json());
 

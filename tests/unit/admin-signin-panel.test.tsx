@@ -237,4 +237,33 @@ describe("the admin sign-in panel", () => {
 
     expect(passwordInput.type).toBe("password");
   });
+
+  it("resets failedAttempts after burning the handle so a fresh sign-in gets a full 5-attempt budget (P2-6)", async () => {
+    login.mockResolvedValue({ status: "totp_required" });
+    confirmAdminTotp.mockRejectedValue(new Error("That code is not valid. Try again."));
+
+    render(<AdminSigninPanel labels={labels} nextPath="/admin-console" />);
+
+    await signInWithCredentials();
+    await screen.findByText("Enter your authenticator code");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      typeCode("000000");
+      fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+      await waitFor(() => {
+        expect(confirmAdminTotp).toHaveBeenCalledTimes(attempt + 1);
+      });
+    }
+
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+
+    await signInWithCredentials();
+    expect(await screen.findByText("Enter your authenticator code")).toBeInTheDocument();
+    typeCode("000000");
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await waitFor(() => {
+      expect(confirmAdminTotp).toHaveBeenCalledTimes(6);
+    });
+    expect(screen.getByText("Enter your authenticator code")).toBeInTheDocument();
+  });
 });

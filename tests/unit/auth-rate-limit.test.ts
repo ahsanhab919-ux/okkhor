@@ -160,4 +160,14 @@ describe("auth rate limit", () => {
       status: 429,
     });
   });
+
+  it("fails closed for ownerStaffMutation when the ephemeral store is unavailable (P1-2)", async () => {
+    process.env.EPHEMERAL_STORAGE_DRIVER = "redis";
+    delete process.env.REDIS_URL;
+
+    await expect(enforceAuthRateLimit("ownerStaffMutation", "owner-1:127.0.0.1")).rejects.toMatchObject({
+      code: "AUTH_RATE_LIMITED",
+      status: 429,
+    });
+  });
 });

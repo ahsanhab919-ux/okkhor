@@ -42,21 +42,31 @@ function clearUserIndexes(store: AuthStore, userId: string) {
 }
 
 function createMemoryAuthRepository(): AuthRepository {
-  const store = getAuthStore();
   return {
     async getUserById(id) {
       return getAuthStore().usersById.get(id);
     },
-    async getUserByEmail(email) {
+    async getUserByEmail(email, accountKind) {
       const store = getAuthStore();
+      const lower = email.toLowerCase();
+      if (accountKind) {
+        return Array.from(store.usersById.values()).find(
+          (user) => user.email.toLowerCase() === lower && user.accountKind === accountKind,
+        );
+      }
       // Case-insensitive lookup: emails are stored lowercased, and the lookup normalizes too, so a
       // case variation resolves to the same account.
-      const userId = store.usersByEmail.get(email.toLowerCase());
+      const userId = store.usersByEmail.get(lower);
 
       return userId ? store.usersById.get(userId) : undefined;
     },
-    async getUserByPhone(phoneNumber) {
+    async getUserByPhone(phoneNumber, accountKind) {
       const store = getAuthStore();
+      if (accountKind) {
+        return Array.from(store.usersById.values()).find(
+          (user) => user.phoneNumber === phoneNumber && user.accountKind === accountKind,
+        );
+      }
       const userId = store.usersByPhone.get(phoneNumber);
 
       return userId ? store.usersById.get(userId) : undefined;
@@ -106,6 +116,15 @@ function createMemoryAuthRepository(): AuthRepository {
         store.usersByPhone.set(user.phoneNumber, user.id);
       }
     },
+    async touchUserLastLogin(userId, timestamp) {
+      const user = getAuthStore().usersById.get(userId);
+      if (!user || user.deactivatedAt) {
+        return false;
+      }
+      user.lastLoginAt = timestamp;
+      user.updatedAt = timestamp;
+      return true;
+    },
     async getSessionById(id) {
       const session = getAuthStore().sessionsById.get(id);
 
@@ -118,7 +137,7 @@ function createMemoryAuthRepository(): AuthRepository {
       getAuthStore().sessionsById.set(session.id, session);
     },
     rotateSession: async (record) => {
-      const current = store.sessionsById.get(record.id);
+      const current = getAuthStore().sessionsById.get(record.id);
 
       if (!current || current.rotatedAt || current.revokedAt) {
         return false;
@@ -131,26 +150,35 @@ function createMemoryAuthRepository(): AuthRepository {
     revokeSessionsByFamilyId: async (familyId, reason) => {
       const now = new Date().toISOString();
 
-      for (const record of store.sessionsById.values()) {
+      for (const record of getAuthStore().sessionsById.values()) {
         if (record.familyId === familyId && !record.revokedAt) {
           record.revokedAt = now;
           record.revokeReason = reason;
         }
       }
     },
+    revokeAllSessionsByUserId: async (userId, revokedAt, reason) => {
+      for (const record of getAuthStore().sessionsById.values()) {
+        if (record.userId === userId && !record.revokedAt) {
+          record.revokedAt = revokedAt;
+          record.revokeReason = reason;
+        }
+      }
+    },
     getDeviceByUserAndHash: async (userId, deviceHash) =>
-      Array.from(store.devicesById.values()).find(
+      Array.from(getAuthStore().devicesById.values()).find(
         (device) => device.userId === userId && device.deviceHash === deviceHash,
       ),
-    getDeviceById: async (id) => store.devicesById.get(id),
+    getDeviceById: async (id) => getAuthStore().devicesById.get(id),
     listDevicesByUserId: async (userId) =>
-      Array.from(store.devicesById.values())
+      Array.from(getAuthStore().devicesById.values())
         .filter((device) => device.userId === userId)
         .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)),
     createDevice: async (record) => {
-      store.devicesById.set(record.id, { ...record });
+      getAuthStore().devicesById.set(record.id, { ...record });
     },
     createDeviceWithinLimit: async (record, limit) => {
+      const store = getAuthStore();
       // No `await` between the count and the insert, so the check-and-store is atomic the way the
       // postgres transaction is — two concurrent sign-ins cannot both pass the cap (device-limit race).
       if (limit !== undefined) {
@@ -167,23 +195,24 @@ function createMemoryAuthRepository(): AuthRepository {
       return true;
     },
     setDeviceName: async (id, name) => {
-      const device = store.devicesById.get(id);
+      const device = getAuthStore().devicesById.get(id);
 
       if (device) {
         device.deviceName = name;
       }
     },
     touchDevice: async (id, lastSeenAt) => {
-      const device = store.devicesById.get(id);
+      const device = getAuthStore().devicesById.get(id);
 
       if (device) {
         device.lastSeenAt = lastSeenAt;
       }
     },
     deleteDevice: async (id) => {
-      store.devicesById.delete(id);
+      getAuthStore().devicesById.delete(id);
     },
     deleteDevicesByUserId: async (userId, exceptDeviceId) => {
+      const store = getAuthStore();
       for (const [id, device] of store.devicesById.entries()) {
         if (device.userId === userId && id !== exceptDeviceId) {
           store.devicesById.delete(id);

@@ -25,10 +25,13 @@ export function createMemoryStaffScopeRepository(): StaffScopeRepository {
 
   return {
     async listScopesByUserId(userId) {
-      return [...(grants.get(userId) ?? [])];
+      return [...(grants.get(userId) ?? [])]
+        .filter((entry) => isStaffScope(entry.scope))
+        .sort((a, b) => a.scope.localeCompare(b.scope));
     },
 
     async grantScope(grant) {
+      if (!isStaffScope(grant.scope)) return;
       const existing = grants.get(grant.userId) ?? [];
       const index = existing.findIndex((entry) => entry.scope === grant.scope);
 
@@ -46,9 +49,12 @@ export function createMemoryStaffScopeRepository(): StaffScopeRepository {
     },
 
     async replaceScopes(userId, scopes, grantedBy) {
+      const accepted = Array.from(new Set(scopes.filter(isStaffScope))).sort((a, b) =>
+        a.localeCompare(b),
+      );
       grants.set(
         userId,
-        scopes.map((scope) => ({ userId, scope, grantedBy, grantedAt: new Date().toISOString() })),
+        accepted.map((scope) => ({ userId, scope, grantedBy, grantedAt: new Date().toISOString() })),
       );
     },
   };
@@ -75,7 +81,12 @@ export function createPostgresStaffScopeRepository(): StaffScopeRepository {
           userId: row.user_id,
           scope: row.scope as StaffScope,
           grantedBy: row.granted_by,
-          grantedAt: row.granted_at,
+          grantedAt:
+            row.granted_at instanceof Date
+              ? row.granted_at.toISOString()
+              : row.granted_at
+                ? String(row.granted_at)
+                : undefined,
         }));
     },
 
@@ -98,11 +109,12 @@ export function createPostgresStaffScopeRepository(): StaffScopeRepository {
     },
 
     async replaceScopes(userId, scopes, grantedBy) {
-      const accepted = scopes.filter(isStaffScope);
+      const accepted = Array.from(new Set(scopes.filter(isStaffScope)));
       const client = await getSharedPostgresPool().connect();
 
       try {
         await client.query("BEGIN");
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('staff_scopes:' || $1))`, [userId]);
         await client.query(`DELETE FROM auth_staff_scope_grants WHERE user_id = $1`, [userId]);
 
         for (const scope of accepted) {
@@ -114,7 +126,7 @@ export function createPostgresStaffScopeRepository(): StaffScopeRepository {
 
         await client.query("COMMIT");
       } catch (error) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => {});
         throw error;
       } finally {
         client.release();
@@ -133,7 +145,11 @@ let shared: StaffScopeRepository | undefined;
 export function getStaffScopeRepository(): StaffScopeRepository {
   const driver = process.env.AUTH_STORAGE_DRIVER;
 
-  if (driver === "memory" || (driver !== "postgres" && process.env.NODE_ENV === "test")) {
+  if (
+    driver === "memory" ||
+    (driver !== "postgres" &&
+      (process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build"))
+  ) {
     shared ??= createMemoryStaffScopeRepository();
 
     return shared;

@@ -64,7 +64,7 @@ export default async function AdminSigninPage({
   };
 
   return (
-    <AuthCanvas>
+    <AuthCanvas locale={locale}>
       <section>
         <AdminSigninPanel labels={labels} nextPath={resolveSafeNextPath(params.next, "/admin-console")} />
       </section>

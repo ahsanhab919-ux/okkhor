@@ -7,6 +7,7 @@ import { getSessionFromAccessToken } from "@/src/modules/identity/application/au
 import { OWNER_ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { OwnerHeaderActions } from "@/src/modules/experience/ui/owner/owner-header-actions";
 import { t } from "@/src/modules/experience/i18n";
+import { getPreferences } from "@/src/modules/settings/application/settings-service";
 
 import { getLocale } from "../../i18n-cookie";
 
@@ -34,10 +35,18 @@ export default async function OwnerConsoleLayout({ children }: { children: React
     redirect("/auth/owner");
   }
 
-  const locale = await getLocale();
+  const [locale, preferences] = await Promise.all([
+    getLocale(),
+    getPreferences({ id: session.user.id, roles: session.user.roles }).catch(() => ({
+      theme: "dark" as const,
+    })),
+  ]);
+  const themeClass = preferences.theme === "light" ? "" : "dark";
 
   return (
-    <div className="okhor-shell dark min-h-screen bg-surface text-on-surface flex flex-col">
+    <div
+      className={`okhor-shell ${themeClass} min-h-screen bg-surface text-on-surface flex flex-col`}
+    >
       <header className="h-16 px-6 lg:px-12 flex items-center justify-between border-b border-outline-variant/20 bg-surface/80 backdrop-blur-md">
         <span className="text-xl font-extrabold font-headline tracking-tight text-on-surface">
           {t(locale, "identity.ownerConsole.title")}

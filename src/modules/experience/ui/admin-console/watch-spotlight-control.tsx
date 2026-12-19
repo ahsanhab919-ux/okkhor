@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { fetchWithStaffSession } from "@/src/modules/identity/client/session-client";
+
 export type SpotlightDisciplineOption = {
   key: string;
   label: string;
@@ -23,7 +25,7 @@ export function WatchSpotlightControl({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/admin/watch-spotlight", {
+      const res = await fetchWithStaffSession("/api/admin/watch-spotlight", {
         method: "PUT",
         credentials: "include",
         headers: { "content-type": "application/json" },

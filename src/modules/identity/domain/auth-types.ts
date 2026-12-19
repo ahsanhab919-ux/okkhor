@@ -330,8 +330,8 @@ export type AuthStore = {
 
 export type AuthRepository = {
   getUserById(id: string): Promise<UserRecord | undefined>;
-  getUserByEmail(email: string): Promise<UserRecord | undefined>;
-  getUserByPhone(phoneNumber: string): Promise<UserRecord | undefined>;
+  getUserByEmail(email: string, accountKind?: AccountKind): Promise<UserRecord | undefined>;
+  getUserByPhone(phoneNumber: string, accountKind?: AccountKind): Promise<UserRecord | undefined>;
   /** Display labels for the given ids; unknown ids are omitted. */
   listProfilesByIds(ids: string[]): Promise<UserProfileLabel[]>;
   /**
@@ -352,6 +352,11 @@ export type AuthRepository = {
    * intent atomic (`transactional-outbox-design.md` §5, §8).
    */
   updateUser(user: UserRecord, event?: OutboxEventInput): Promise<void>;
+  /**
+   * Conditionally stamps `last_login_at` / `updated_at` only while `deactivated_at IS NULL`,
+   * avoiding full-row overwrites that could clobber a concurrent deactivation (P0-1).
+   */
+  touchUserLastLogin(userId: string, timestamp: string): Promise<boolean>;
   getSessionById(id: string): Promise<AuthSessionRecord | undefined>;
   createSession(session: AuthSessionRecord): Promise<void>;
   updateSession(session: AuthSessionRecord): Promise<void>;
@@ -380,6 +385,8 @@ export type AuthRepository = {
   applyPasswordReset(commit: PasswordResetCommit): Promise<void>;
   rotateSession(session: AuthSessionRecord): Promise<boolean>;
   revokeSessionsByFamilyId(familyId: string, reason: SessionRevokeReason): Promise<void>;
+  /** Bulk-revokes every active session belonging to `userId` in a single atomic statement (P1-5). */
+  revokeAllSessionsByUserId(userId: string, revokedAt: string, reason: SessionRevokeReason): Promise<void>;
   getDeviceByUserAndHash(userId: string, deviceHash: string): Promise<AuthDeviceRecord | undefined>;
   getDeviceById(id: string): Promise<AuthDeviceRecord | undefined>;
   /** Every device the member has signed in from, newest-seen first. */

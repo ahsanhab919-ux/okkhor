@@ -168,6 +168,16 @@ describe("the owner sign-in panel", () => {
     }
 
     expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+
+    // P2-6: Re-entering credentials resets failedAttempts so the next single wrong code stays on TOTP
+    await signInWithCredentials();
+    expect(await screen.findByText("Enter your authenticator code")).toBeInTheDocument();
+    typeCode("000000");
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await waitFor(() => {
+      expect(confirmOwnerTotp).toHaveBeenCalledTimes(6);
+    });
+    expect(screen.getByText("Enter your authenticator code")).toBeInTheDocument();
   });
 
   it("redeems a recovery code through the same owner endpoint and finishes the sign-in", async () => {

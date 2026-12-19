@@ -1125,12 +1125,14 @@ paths:
         handle cookie, never the body; a code cannot be replayed within its window. On success the owner session and
         device cookies are set and the handle is cleared; on the fifth wrong code the handle is burned.
       operationId: postAuthOwnerTotp
+      security:
+        - ownerTotpTokenCookie: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AuthAdminTotpRequest'
+              $ref: '#/components/schemas/AuthOwnerTotpRequest'
       responses:
         '200':
           description: >-
@@ -1144,6 +1146,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1158,6 +1162,8 @@ paths:
         single-use batch of recovery codes is returned in the body exactly once (only their hashes are stored). The
         account is bound by the signed `okkhor_owner_totp` handle cookie; on the fifth wrong code the handle is burned.
       operationId: postAuthOwnerTotpEnroll
+      security:
+        - ownerTotpTokenCookie: []
       requestBody:
         required: true
         content:
@@ -1175,6 +1181,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1186,10 +1194,12 @@ paths:
       summary: Rotate the owner refresh token
       description: >-
         Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token points at must
-        carry `audience === "staff"`, so a member session presented here is refused; this route mints only the owner
-        cookie class. On success the owner session cookies are re-set; on any failure the owner session cookies are
-        cleared.
+        carry `audience === "staff"` and `staffTier === "owner"`, so non-owner sessions presented here are refused; this
+        route mints only the owner cookie class. On success the owner session cookies are re-set; on any failure the
+        owner session cookies are cleared.
       operationId: postAuthOwnerRefresh
+      security:
+        - ownerRefreshTokenCookie: []
       responses:
         '200':
           description: A fresh owner token pair. Re-sets the owner session cookies.
@@ -1199,6 +1209,8 @@ paths:
                 $ref: '#/components/schemas/AuthRefreshResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1213,6 +1225,8 @@ paths:
         class. Idempotent: it still returns success when the refresh token is absent or already invalid. The owner
         cookies are cleared even when revocation fails, so a failed revoke never leaves the owner signed in.
       operationId: postAuthOwnerLogout
+      security:
+        - ownerRefreshTokenCookie: []
       responses:
         '200':
           description: The owner session was revoked and the owner cookies were cleared.
@@ -4848,6 +4862,8 @@ paths:
         Owner only. Returns every staff account with its granted scopes and its `active` and `mustChangePassword`
         markers. Staff management itself is owner-only and never delegated.
       operationId: getOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
       responses:
         '200':
           description: The staff directory.
@@ -4869,6 +4885,8 @@ paths:
         Owner only. Creates a staff account with a temporary password, gated by a fresh second factor (`freshTotp`). The
         invitee must replace the temporary password on first sign-in.
       operationId: postOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
       requestBody:
         required: true
         content:
@@ -4876,7 +4894,7 @@ paths:
             schema:
               $ref: '#/components/schemas/StaffInviteInput'
       responses:
-        '201':
+        '200':
           description: The created staff account.
           content:
             application/json:
@@ -4890,6 +4908,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/owner/staff/{id}/deactivate:
@@ -4901,6 +4921,8 @@ paths:
         Owner only. Deactivates a staff account and revokes its sessions, gated by a fresh second factor (`freshTotp`).
         The account row survives — a staff account is never deletable.
       operationId: postOwnerStaffDeactivate
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -4924,6 +4946,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/owner/staff/{id}/scopes:
@@ -4935,6 +4959,8 @@ paths:
         Owner only. Atomically replaces all curated scopes for a staff account under one fresh second factor
         (`freshTotp`) and revokes active sessions so the account re-mints.
       operationId: putOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -4968,6 +4994,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     post:
@@ -4979,6 +5007,8 @@ paths:
         account's sessions are revoked so it re-mints with the new scope. A misspelled or missing scope is a 400 rather
         than a silent no-op.
       operationId: postOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -5002,6 +5032,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -5012,6 +5044,8 @@ paths:
         Owner only. Revokes one curated scope from a staff account, gated by a fresh second factor (`freshTotp`). The
         account's sessions are revoked so it re-mints without the scope.
       operationId: deleteOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -5035,6 +5069,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/payouts:
@@ -5215,6 +5251,21 @@ components:
       description: >-
         HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The cookie jar carries it across requests
         within a run.
+    ownerAccessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_access
+      description: HttpOnly, SameSite=Strict owner session cookie set by the owner auth endpoints.
+    ownerRefreshTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_refresh
+      description: HttpOnly, SameSite=Strict owner refresh cookie scoped to /api/auth.
+    ownerTotpTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_totp
+      description: HttpOnly, SameSite=Strict owner second-factor handle cookie scoped to /api/auth.
   parameters:
     Limit:
       name: limit
@@ -5722,6 +5773,17 @@ components:
           type: string
           pattern: ^\d{6}$
           description: The current 6-digit authenticator code.
+    AuthOwnerTotpRequest:
+      type: object
+      description: Supply either a 6-digit authenticator `code` or a single-use `recoveryCode`.
+      properties:
+        code:
+          type: string
+          pattern: ^\d{6}$
+          description: The current 6-digit authenticator code.
+        recoveryCode:
+          type: string
+          description: A single-use owner recovery code.
     AuthAdminRecoveryRequest:
       type: object
       required:

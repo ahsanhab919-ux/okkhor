@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 
+import { fetchWithStaffSession } from "@/src/modules/identity/client/session-client";
 import type { AdminTask, TaskPriority, TaskStatus } from "@/src/modules/tasks/domain/task-types";
 
 import { HeroFrame } from "../consumer/primitives";
@@ -70,7 +71,7 @@ export function AdminTasksConsoleScreen({
     setCreating(true);
 
     try {
-      const response = await fetch("/api/admin/tasks", {
+      const response = await fetchWithStaffSession("/api/admin/tasks", {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
@@ -111,7 +112,7 @@ export function AdminTasksConsoleScreen({
 
     setBusyId(task.id);
     try {
-      const response = await fetch("/api/admin/tasks", {
+      const response = await fetchWithStaffSession("/api/admin/tasks", {
         method: "PATCH",
         credentials: "include",
         headers: { "content-type": "application/json" },
@@ -146,7 +147,7 @@ export function AdminTasksConsoleScreen({
 
     setBusyId(task.id);
     try {
-      const response = await fetch(`/api/admin/tasks?id=${encodeURIComponent(task.id)}`, {
+      const response = await fetchWithStaffSession(`/api/admin/tasks?id=${encodeURIComponent(task.id)}`, {
         method: "DELETE",
         credentials: "include",
       });

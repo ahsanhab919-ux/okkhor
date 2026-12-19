@@ -1,22 +1,14 @@
 import type { NextRequest } from "next/server";
 
-import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
-import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
-import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { resolveStaffRequestSession } from "@/src/modules/identity/api/staff-session";
 import type { SettingsActor } from "@/src/modules/settings/domain/settings-types";
 
 /**
- * Composition-root helper: resolve the acting member from the access-token cookie through the
+ * Composition-root helper: resolve the acting user across owner and access cookies through the
  * identity module's public surface. Throws an `AuthError` (401) when unauthenticated.
  */
 export async function resolveSettingsActor(request: NextRequest): Promise<SettingsActor> {
-  const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
-
-  if (!accessToken) {
-    throw new AuthError("Access token is required.", "AUTH_UNAUTHORIZED", 401);
-  }
-
-  const session = await getSessionFromAccessToken(accessToken);
+  const session = await resolveStaffRequestSession(request);
 
   return { id: session.user.id, roles: session.user.roles };
 }

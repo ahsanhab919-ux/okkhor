@@ -81,6 +81,24 @@ components:
       description: >-
         HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
         cookie jar carries it across requests within a run.
+    ownerAccessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_access
+      description: >-
+        HttpOnly, SameSite=Strict owner session cookie set by the owner auth endpoints.
+    ownerRefreshTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_refresh
+      description: >-
+        HttpOnly, SameSite=Strict owner refresh cookie scoped to /api/auth.
+    ownerTotpTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_totp
+      description: >-
+        HttpOnly, SameSite=Strict owner second-factor handle cookie scoped to /api/auth.
   parameters:
     Limit:
       name: limit

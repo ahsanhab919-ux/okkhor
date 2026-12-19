@@ -89,6 +89,24 @@ export async function fetchWithSession(
   return fetch(input, init);
 }
 
+/**
+ * Fetches with a staff session (either owner or regular admin) and heals a lapsed access token
+ * once. On `401`, it tries the owner refresh endpoint first and then the standard refresh endpoint,
+ * replaying the request once if either rotation succeeds.
+ */
+export async function fetchWithStaffSession(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 401) return response;
+
+  const refreshed = (await refreshOwnerSession()) || (await refreshSession());
+  if (!refreshed) return response;
+
+  return fetch(input, init);
+}
+
 export async function ensureSession(): Promise<SessionPayload> {
   try {
     return await fetchSession();

@@ -160,6 +160,12 @@ export const AUTH_RATE_LIMITS = {
     windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
+  ownerStaffMutation: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-staff-mutation",
+    limit: 10,
+    windowSeconds: 300,
+    onStoreFailure: "fail-closed",
+  },
 } as const;
 
 export type AuthRateLimitScope = keyof typeof AUTH_RATE_LIMITS;

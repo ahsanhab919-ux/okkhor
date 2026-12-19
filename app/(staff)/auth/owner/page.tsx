@@ -65,7 +65,7 @@ export default async function OwnerSigninPage({
   };
 
   return (
-    <AuthCanvas>
+    <AuthCanvas locale={locale}>
       <section>
         <OwnerSigninPanel labels={labels} nextPath={resolveSafeNextPath(params.next, "/owner")} />
       </section>

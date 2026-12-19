@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OwnerHeaderActions } from "@/src/modules/experience/ui/owner/owner-header-actions";
 import OwnerConsoleLayout from "@/app/(staff)/owner/layout";
-import { ownerReplaceScopes, SessionClientError } from "@/src/modules/identity/client/session-client";
+import {
+  fetchWithStaffSession,
+  ownerReplaceScopes,
+  SessionClientError,
+} from "@/src/modules/identity/client/session-client";
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -30,11 +34,17 @@ vi.mock("@/app/i18n-cookie", () => ({
   getLocale: async () => "en",
 }));
 
+const mockGetPreferences = vi.fn();
+vi.mock("@/src/modules/settings/application/settings-service", () => ({
+  getPreferences: (...args: unknown[]) => mockGetPreferences(...args),
+}));
+
 describe("OwnerHeaderActions & OwnerConsoleLayout (Finding #2)", () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetPreferences.mockResolvedValue({ theme: "dark" });
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -157,5 +167,41 @@ describe("OwnerHeaderActions & OwnerConsoleLayout (Finding #2)", () => {
     ).rejects.toSatisfy(
       (err: unknown) => err instanceof SessionClientError && err.status === 401,
     );
+  });
+
+  it("fetchWithStaffSession tries owner refresh then standard refresh on 401 and retries once (P1-9)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 })) // owner refresh fails
+      .mockResolvedValueOnce(new Response(null, { status: 200 })) // standard refresh succeeds
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const res = await fetchWithStaffSession("/api/admin/tasks", { method: "POST" });
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/auth/owner/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("OwnerConsoleLayout respects light theme preference (P2-8)", async () => {
+    mockCookiesGet.mockReturnValue({ value: "owner-access-token" });
+    mockGetSessionFromAccessToken.mockResolvedValue({
+      sessionId: "sess-owner",
+      user: { id: "u-owner", displayName: "Chief Owner", staffTier: "owner", roles: [] },
+    });
+    mockGetPreferences.mockResolvedValue({ theme: "light" });
+
+    const element = await OwnerConsoleLayout({ children: <div>Light Body</div> });
+    const { container } = render(element);
+
+    expect(container.firstElementChild).toHaveClass("okhor-shell");
+    expect(container.firstElementChild).not.toHaveClass("dark");
   });
 });

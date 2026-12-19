@@ -38,9 +38,9 @@ Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 | `POST` | `/api/auth/logout` | session | 500 | Sign out |
 | `POST` | `/api/auth/owner/login` | public | 400, 401, 429, 500 | Begin an owner sign-in |
 | `POST` | `/api/auth/owner/logout` | session | 500 | Sign the owner out |
-| `POST` | `/api/auth/owner/refresh` | session | 401, 429, 500 | Rotate the owner refresh token |
-| `POST` | `/api/auth/owner/totp` | session | 400, 401, 429, 500 | Confirm an owner authenticator code |
-| `POST` | `/api/auth/owner/totp/enroll` | session | 400, 401, 429, 500 | Confirm a first-time owner authenticator enrolment |
+| `POST` | `/api/auth/owner/refresh` | session | 401, 403, 429, 500 | Rotate the owner refresh token |
+| `POST` | `/api/auth/owner/totp` | session | 400, 401, 403, 429, 500 | Confirm an owner authenticator code |
+| `POST` | `/api/auth/owner/totp/enroll` | session | 400, 401, 403, 429, 500 | Confirm a first-time owner authenticator enrolment |
 | `PATCH` | `/api/auth/password` | session | 400, 401, 429, 500 | Change the caller's password |
 | `POST` | `/api/auth/password-reset/confirm` | public | 400, 429, 500 | Confirm a password reset |
 | `POST` | `/api/auth/password-reset/request` | public | 400, 429, 500 | Request a password reset code |
@@ -276,11 +276,11 @@ Administrator-only operations.
 | `PUT` | `/api/admin/watch-spotlight` | session | 400, 401, 403, 500 | Update the Watch discipline spotlight setting |
 | `GET` | `/api/metrics` | session | 401, 403, 500 | Read in-process counters and gauges |
 | `GET` | `/api/owner/staff` | session | 401, 403, 500 | List the scoped staff directory |
-| `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 500 | Invite a scoped staff account |
-| `POST` | `/api/owner/staff/{id}/deactivate` | session | 400, 401, 403, 404, 500 | Deactivate a staff account |
-| `POST` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Grant a staff scope |
-| `PUT` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Replace a staff account's full scope set |
-| `DELETE` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 500 | Revoke a staff scope |
+| `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 429, 500 | Invite a scoped staff account |
+| `POST` | `/api/owner/staff/{id}/deactivate` | session | 400, 401, 403, 404, 429, 500 | Deactivate a staff account |
+| `POST` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Grant a staff scope |
+| `PUT` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Replace a staff account's full scope set |
+| `DELETE` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Revoke a staff scope |
 
 ## Verification (6)
 

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { fetchWithStaffSession } from "@/src/modules/identity/client/session-client";
+
 import { HeroFrame } from "../consumer/primitives";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
@@ -41,12 +43,15 @@ export function AdminUsersConsoleScreen({ initialUsers }: { initialUsers: AdminU
   async function grantRole(userId: string, role: "scholar") {
     setBusyId(userId);
     try {
-      const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/roles`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
+      const response = await fetchWithStaffSession(
+        `/api/admin/users/${encodeURIComponent(userId)}/roles`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ role }),
+        },
+      );
 
       if (!response.ok) {
         showToast("Could not update role right now.", "warning");

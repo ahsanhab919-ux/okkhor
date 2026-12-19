@@ -6,7 +6,7 @@ import {
   listMembers,
   listStaffDirectory,
 } from "@/src/modules/identity/application/auth-service";
-import { isOwner } from "@/src/modules/identity/domain/staff-authorization";
+import { isOwner, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 
 import { getStaffViewer } from "../../../settings-session";
 
@@ -15,8 +15,16 @@ export const dynamic = "force-dynamic";
 export default async function AdminConsolePermissionsPage() {
   const viewer = await getStaffViewer();
 
-  if (!viewer || !isOwner(viewer.claims)) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth/owner?next=%2Fadmin-console%2Fpermissions");
+  }
+
+  if (!isStaff(viewer.claims)) {
+    redirect("/home");
+  }
+
+  if (!isOwner(viewer.claims)) {
+    redirect("/admin-console");
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };

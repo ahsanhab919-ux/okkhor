@@ -23,6 +23,8 @@ import {
   MAX_ACTIVE_SESSIONS,
   MAX_ACTIVE_SESSIONS_ADMIN,
   MAX_ACTIVE_SESSIONS_OWNER,
+  OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS,
+  OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
   PHONE_VERIFICATION_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
@@ -59,8 +61,10 @@ import {
   type AdminRecoveryCodeInput,
   adminTotpCodeSchema,
   type AdminTotpCodeInput,
+  deactivateStaffSchema,
   type EmailVerificationConfirmInput,
   emailVerificationConfirmSchema,
+  inviteStaffSchema,
   type LoginCodeConfirmInput,
   loginCodeConfirmSchema,
   type LoginCodeRequestInput,
@@ -69,6 +73,9 @@ import {
   loginStepUpConfirmSchema,
   type LoginStepUpConfirmInput,
   loginSchema,
+  ownerSignInSchema,
+  ownerTotpConfirmSchema,
+  ownerTotpEnrollSchema,
   type PasswordChangeInput,
   passwordChangeSchema,
   type PasswordResetConfirmInput,
@@ -267,9 +274,13 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
     audience,
     audience === "staff" ? await scopesForStaff(user) : [],
   );
-  const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId);
-  const accessExpiresAt = toIsoDate(ACCESS_TOKEN_MAX_AGE_SECONDS);
-  const refreshExpiresAt = toIsoDate(REFRESH_TOKEN_MAX_AGE_SECONDS);
+  const accessMaxAge =
+    user.staffTier === "owner" ? OWNER_ACCESS_TOKEN_MAX_AGE_SECONDS : ACCESS_TOKEN_MAX_AGE_SECONDS;
+  const refreshMaxAge =
+    user.staffTier === "owner" ? OWNER_REFRESH_TOKEN_MAX_AGE_SECONDS : REFRESH_TOKEN_MAX_AGE_SECONDS;
+  const refreshToken = await signRefreshToken(user.id, sessionId, lineage.deviceId, refreshMaxAge);
+  const accessExpiresAt = toIsoDate(accessMaxAge);
+  const refreshExpiresAt = toIsoDate(refreshMaxAge);
 
   const session: AuthSessionRecord = {
     id: sessionId,
@@ -285,9 +296,13 @@ async function mintSession(user: UserRecord, lineage: SessionLineage): Promise<A
   };
 
   await repository.createSession(session);
+  const touched = await repository.touchUserLastLogin(user.id, now);
+  if (!touched) {
+    await repository.revokeSessionsByFamilyId(lineage.familyId, "admin_revoke");
+    throw new AuthError("This account has been deactivated.", "AUTH_ACCOUNT_DISABLED", 403);
+  }
   user.lastLoginAt = now;
   user.updatedAt = now;
-  await repository.updateUser(user);
 
   return {
     user: sanitizeUser(user),
@@ -473,12 +488,12 @@ async function birthSessionFamily(
   };
 }
 
-async function getUserByPhone(phoneNumber: string) {
-  return getAuthRepository().getUserByPhone(phoneNumber);
+async function getUserByPhone(phoneNumber: string, accountKind?: AccountKind) {
+  return getAuthRepository().getUserByPhone(phoneNumber, accountKind);
 }
 
-async function getUserByEmail(email: string) {
-  return getAuthRepository().getUserByEmail(email);
+async function getUserByEmail(email: string, accountKind?: AccountKind) {
+  return getAuthRepository().getUserByEmail(email, accountKind);
 }
 
 /**
@@ -763,7 +778,7 @@ async function issueOwnerTotpPending(user: UserRecord): Promise<OwnerSecondFacto
 
 /** Re-verifies the owner's password for the `/auth/owner` route, which has no prior verification. */
 async function verifyOwnerCredential(input: { email: string; password: string }): Promise<UserRecord> {
-  const user = await getUserByEmail(input.email);
+  const user = await getUserByEmail(input.email, "staff");
   const valid = user ? await compare(input.password, user.passwordHash) : false;
 
   if (!user || !valid) {
@@ -783,7 +798,8 @@ export async function beginOwnerSignIn(input: {
   email: string;
   password: string;
 }): Promise<OwnerSecondFactorOffer> {
-  const user = await verifyOwnerCredential(input);
+  const parsed = parseSchema(ownerSignInSchema, input);
+  const user = await verifyOwnerCredential(parsed);
 
   assertPortal("owner", user);
 
@@ -971,10 +987,12 @@ export async function confirmOwnerTotp(
   input: { code?: string; recoveryCode?: string },
   options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant & { status: "authenticated" }> {
+  const parsed = parseSchema(ownerTotpConfirmSchema, input);
   const { userId } = await verifyAdminTotpToken(ownerToken);
   const user = await requireOwner(userId);
+  assertAccountActive(user);
 
-  await assertOwnerSecondFactor(userId, input, options);
+  await assertOwnerSecondFactor(userId, parsed, options);
 
   return { status: "authenticated", ...(await birthSessionFamily(user, options)) };
 }
@@ -989,21 +1007,14 @@ export async function confirmOwnerEnrollment(
   input: { code: string },
   options?: DeviceSignInOptions,
 ): Promise<AuthSessionGrant & { status: "authenticated"; recoveryCodes: string[] }> {
+  const parsed = parseSchema(ownerTotpEnrollSchema, input);
   const { userId } = await verifyAdminTotpToken(ownerToken);
   const user = await requireOwner(userId);
+  assertAccountActive(user);
 
-  const recoveryCodes = await confirmOwnerPendingSecret(userId, input.code, options);
+  const recoveryCodes = await confirmOwnerPendingSecret(userId, parsed.code, options);
 
   return { status: "authenticated", ...(await birthSessionFamily(user, options)), recoveryCodes };
-}
-
-/** The owner-only gate every staff-management mutation opens with (spec §4.4, §6.4). */
-async function assertOwnerMutation(actor: AccessClaims, freshTotp: string): Promise<void> {
-  if (!isOwner(actor)) {
-    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
-  }
-
-  await assertOwnerSecondFactor(actor.sub, { code: freshTotp });
 }
 
 /** Creates a scoped staff account with a temporary password the invitee must change (§6.4 step 1). */
@@ -1016,7 +1027,7 @@ async function createStaffAccount(input: {
   const repository = getAuthRepository();
   const email = input.email.trim().toLowerCase();
 
-  if (await getUserByEmail(email)) {
+  if (await getUserByEmail(email, "staff")) {
     throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
   }
 
@@ -1037,7 +1048,14 @@ async function createStaffAccount(input: {
     passwordHash: await hash(input.temporaryPassword, PASSWORD_SALT_ROUNDS),
   };
 
-  await repository.createUser(record);
+  try {
+    await repository.createUser(record);
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "23505") {
+      throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
+    }
+    throw error;
+  }
 
   return sanitizeUser(record);
 }
@@ -1054,13 +1072,7 @@ async function revokeSessionsForScopeChange(
 ): Promise<void> {
   const repository = getAuthRepository();
   const now = new Date().toISOString();
-  const sessions = await repository.listSessionsByUserId(userId);
-
-  for (const session of sessions) {
-    if (session.revokedAt === undefined) {
-      await repository.updateSession({ ...session, revokedAt: now, revokeReason: "admin_revoke" });
-    }
-  }
+  await repository.revokeAllSessionsByUserId(userId, now, "admin_revoke");
 
   await recordAdminAudit("staff_scopes_changed", {
     userId,
@@ -1099,12 +1111,22 @@ export async function inviteStaffAccount(
     scopes?: StaffScope[];
   },
 ): Promise<UserProfile & { scopes: StaffScope[] }> {
-  await assertOwnerMutation(actor, input.freshTotp);
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const parsed = parseSchema(inviteStaffSchema, input);
+
+  if (await getUserByEmail(parsed.email, "staff")) {
+    throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
+  }
+
+  await assertOwnerSecondFactor(actor.sub, { code: parsed.freshTotp });
 
   const account = await createStaffAccount({
-    email: input.email,
-    displayName: input.displayName,
-    temporaryPassword: input.temporaryPassword,
+    email: parsed.email,
+    displayName: parsed.displayName,
+    temporaryPassword: parsed.temporaryPassword,
     mustChangePassword: true,
   });
 
@@ -1198,10 +1220,14 @@ export async function deactivateStaffAccount(
   actor: AccessClaims,
   input: { userId: string; freshTotp: string },
 ): Promise<void> {
-  await assertOwnerMutation(actor, input.freshTotp);
+  if (!isOwner(actor)) {
+    throw new AuthError("Owner privileges are required.", "AUTH_FORBIDDEN", 403);
+  }
+
+  const parsed = parseSchema(deactivateStaffSchema, input);
 
   const repository = getAuthRepository();
-  const user = await repository.getUserById(input.userId);
+  const user = await repository.getUserById(parsed.userId);
 
   if (!user) {
     throw new AuthError("Target user was not found.", "AUTH_USER_NOT_FOUND", 404);
@@ -1214,15 +1240,17 @@ export async function deactivateStaffAccount(
     throw new AuthError("The owner account cannot be deactivated.", "AUTH_FORBIDDEN", 403);
   }
 
+  await assertOwnerSecondFactor(actor.sub, { code: parsed.freshTotp });
+
   const now = new Date().toISOString();
   user.deactivatedAt = now;
   user.updatedAt = now;
   await repository.updateUser(user);
 
-  await getStaffScopeRepository().replaceScopes(input.userId, [], actor.sub);
-  await revokeSessionsForScopeChange(input.userId, actor.sub);
+  await getStaffScopeRepository().replaceScopes(parsed.userId, [], actor.sub);
+  await revokeSessionsForScopeChange(parsed.userId, actor.sub);
   await recordAdminAudit("staff_deactivated", {
-    userId: input.userId,
+    userId: parsed.userId,
     metadata: { actorId: actor.sub },
   });
 }
@@ -1305,12 +1333,13 @@ async function createUserWithRoles(
   },
 ): Promise<AuthSessionGrant> {
   const repository = getAuthRepository();
+  const kind: AccountKind = options?.accountKind ?? "member";
 
-  if (await getUserByEmail(parsed.email)) {
+  if (await getUserByEmail(parsed.email, kind)) {
     throw new AuthError("A user already exists for this email address.", "AUTH_USER_EXISTS", 409);
   }
 
-  if (parsed.phoneNumber && (await getUserByPhone(parsed.phoneNumber))) {
+  if (parsed.phoneNumber && (await getUserByPhone(parsed.phoneNumber, kind))) {
     throw new AuthError("A user already exists for this phone number.", "AUTH_USER_EXISTS", 409);
   }
 
@@ -1467,12 +1496,15 @@ async function beginSignIn(user: UserRecord, options?: DeviceSignInOptions): Pro
   return { status: "step_up_required", ...stepUp };
 }
 
-async function resolveUserByLoginIdentifier(identifier: { kind: "email" | "phone"; value: string }) {
+async function resolveUserByLoginIdentifier(
+  identifier: { kind: "email" | "phone"; value: string },
+  accountKind?: AccountKind,
+) {
   if (identifier.kind === "email") {
-    return getUserByEmail(identifier.value);
+    return getUserByEmail(identifier.value, accountKind);
   }
 
-  const candidate = await getUserByPhone(identifier.value);
+  const candidate = await getUserByPhone(identifier.value, accountKind);
   return candidate?.phoneVerifiedAt ? candidate : undefined;
 }
 
@@ -1482,7 +1514,8 @@ export async function loginUser(
   portal: SignInPortal = "member",
 ): Promise<LoginResult> {
   const parsed = parseSchema(loginSchema, input);
-  const user = await resolveUserByLoginIdentifier(parsed.identifier);
+  const expectedKind: AccountKind = portal === "admin" ? "staff" : "member";
+  const user = await resolveUserByLoginIdentifier(parsed.identifier, expectedKind);
 
   if (!user) {
     await compare(parsed.password, DUMMY_PASSWORD_HASH).catch(() => false);
@@ -1693,6 +1726,8 @@ export async function confirmAdminTotp(
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
 
+  assertAccountActive(user);
+
   const credential = await repository.getTotpCredential(user.id);
 
   if (!credential?.confirmedAt) {
@@ -1758,6 +1793,8 @@ export async function confirmTotpEnrollment(
   if (!user) {
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
+
+  assertAccountActive(user);
 
   const credential = await repository.getTotpCredential(user.id);
 
@@ -1831,6 +1868,8 @@ export async function confirmAdminRecovery(
   if (!user) {
     throw new AuthError("Authenticated user no longer exists.", "AUTH_UNAUTHORIZED", 401);
   }
+
+  assertAccountActive(user);
 
   const presentedHash = hashOpaqueToken(normalizeRecoveryCode(parsed.code));
   const codes = await repository.getRecoveryCodesByUserId(user.id);
@@ -2205,6 +2244,19 @@ export async function refreshUserSession(
 
     if (!fresh || fresh.revokedAt) {
       throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+    }
+
+    if (fresh.rotatedAt) {
+      const withinGrace = Date.now() - new Date(fresh.rotatedAt).getTime() <= REFRESH_ROTATION_GRACE_MS;
+      const forks = (await repository.listSessionsByUserId(session.userId)).filter(
+        (row) => row.parentSessionId === session.id,
+      ).length;
+
+      if (!withinGrace || forks >= MAX_GRACE_FORKS) {
+        await repository.revokeSessionsByFamilyId(session.familyId, "family_reuse");
+        console.warn(`[security] refresh_reuse_detected session=${session.id} family=${session.familyId}`);
+        throw new AuthError("Refresh token is invalid.", "AUTH_TOKEN_INVALID", 401);
+      }
     }
   }
 

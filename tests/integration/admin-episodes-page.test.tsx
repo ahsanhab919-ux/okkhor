@@ -177,10 +177,14 @@ describe("admin episode studio page", () => {
     state.accessToken = undefined;
   });
 
-  it("redirects a non-administrator to the auth page", async () => {
+  it("redirects an anonymous visitor to /auth/admin and a non-staff learner to /home", async () => {
+    await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow(
+      "NEXT_REDIRECT:/auth/admin?next=%2Fadmin-console%2Fepisodes",
+    );
+
     await signInAsLearner();
 
-    await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow("NEXT_REDIRECT:/auth");
+    await expect(renderServer(AdminConsoleEpisodesPage())).rejects.toThrow("NEXT_REDIRECT:/home");
   });
 
   it("lists the editorial workspace for a staff reviewer, without an authoring affordance", async () => {

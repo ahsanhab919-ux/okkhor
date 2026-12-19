@@ -1290,6 +1290,8 @@ paths:
         Owner only. Returns every staff account with its granted scopes and its `active` and
         `mustChangePassword` markers. Staff management itself is owner-only and never delegated.
       operationId: getOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
       responses:
         '200':
           description: The staff directory.
@@ -1310,6 +1312,8 @@ paths:
         Owner only. Creates a staff account with a temporary password, gated by a fresh second
         factor (`freshTotp`). The invitee must replace the temporary password on first sign-in.
       operationId: postOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
       requestBody:
         required: true
         content:
@@ -1317,7 +1321,7 @@ paths:
             schema:
               $ref: '#/components/schemas/StaffInviteInput'
       responses:
-        '201':
+        '200':
           description: The created staff account.
           content:
             application/json:
@@ -1331,6 +1335,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/owner/staff/{id}/deactivate:
@@ -1341,6 +1347,8 @@ paths:
         Owner only. Deactivates a staff account and revokes its sessions, gated by a fresh second
         factor (`freshTotp`). The account row survives — a staff account is never deletable.
       operationId: postOwnerStaffDeactivate
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -1364,6 +1372,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/owner/staff/{id}/scopes:
@@ -1374,6 +1384,8 @@ paths:
         Owner only. Atomically replaces all curated scopes for a staff account under one fresh
         second factor (`freshTotp`) and revokes active sessions so the account re-mints.
       operationId: putOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -1404,6 +1416,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     post:
@@ -1414,6 +1428,8 @@ paths:
         (`freshTotp`). The account's sessions are revoked so it re-mints with the new scope. A
         misspelled or missing scope is a 400 rather than a silent no-op.
       operationId: postOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -1437,6 +1453,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -1446,6 +1464,8 @@ paths:
         Owner only. Revokes one curated scope from a staff account, gated by a fresh second factor
         (`freshTotp`). The account's sessions are revoked so it re-mints without the scope.
       operationId: deleteOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
       parameters:
         - $ref: '#/components/parameters/PathId'
       requestBody:
@@ -1469,6 +1489,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/payouts:

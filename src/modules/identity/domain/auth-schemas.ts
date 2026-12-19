@@ -364,6 +364,40 @@ export const passwordChangeSchema = z.object({
   newPassword: passwordSchema,
 });
 
+export const ownerSignInSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Enter your password.").max(128),
+});
+
+export const ownerTotpConfirmSchema = z
+  .object({
+    code: z.string().trim().max(16).optional(),
+    recoveryCode: z.string().trim().max(32).optional(),
+  })
+  .refine(
+    (value) =>
+      (typeof value.code === "string" && value.code.length > 0) ||
+      (typeof value.recoveryCode === "string" && value.recoveryCode.length > 0),
+    { message: "Enter an authenticator code or recovery code." },
+  );
+
+export const ownerTotpEnrollSchema = z.object({
+  code: z.string().trim().min(1, "Enter the 6-digit authenticator code.").max(16),
+});
+
+export const inviteStaffSchema = z.object({
+  email: emailSchema,
+  displayName: editableDisplayNameSchema,
+  temporaryPassword: passwordSchema,
+  freshTotp: z.string(),
+  scopes: z.array(z.string()).optional(),
+});
+
+export const deactivateStaffSchema = z.object({
+  userId: z.string().trim().min(1, "Target user id is required."),
+  freshTotp: z.string(),
+});
+
 /** Public registration input: `phoneNumber` is optional, so `z.input` (not the parsed output). */
 export type RegistrationInput = z.input<typeof registrationSchema>;
 /** The validated registration shape (post-parse), with `locale` resolved and `phoneNumber` normalized. */

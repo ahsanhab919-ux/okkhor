@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
 import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
-import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
@@ -57,8 +57,16 @@ export default async function AdminConsoleUploadDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !hasScope(viewer.claims, "media-manager")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect(`/auth/admin?next=${encodeURIComponent(`/admin-console/upload/${id}`)}`);
+  }
+
+  if (!isStaff(viewer.claims)) {
+    redirect("/home");
+  }
+
+  if (!hasScope(viewer.claims, "media-manager")) {
+    redirect("/admin-console");
   }
 
   const detail = await loadBatchDetail(
