@@ -25,7 +25,7 @@ import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catal
 import { resolveResearchCover } from "./cover-art";
 import { formatDisciplineLabel, normalizeDisciplineKey } from "./discipline-format";
 import { resolvePlaybackSource } from "./playback-source";
-import { HeroFrame } from "./primitives";
+import { Badge, HeroFrame, PosterCard } from "./primitives";
 import { useViewerChrome } from "./viewer-chrome";
 import { WatchPlayer } from "./watch-player";
 import {
@@ -1522,7 +1522,7 @@ export function WatchScreen({
                     />
                   )}
 
-                  {/* Trending Now (Top 10) Rail — replicates Landing's large outlined 1-10 numerals */}
+                  {/* Trending Now (Top 10) Rail — exact same PosterCard + giant outlined 1–10 numeral style as Landing */}
                   {trendingEpisodes.length > 0 && (
                     <ArchiveShelfRow
                       title="Trending Now"
@@ -1539,19 +1539,22 @@ export function WatchScreen({
                         </button>
                       }
                       renderCard={(ep, idx) => (
-                        <ArchiveShowcaseCard
-                          episode={ep}
-                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        <PosterCard
+                          key={ep.id}
+                          onSelect={() => openPreview(ep, trendingEpisodes, "Trending Now")}
+                          title={ep.title}
+                          imageSrc={ep.image}
                           rank={idx + 1}
-                          isTrending={realTrendingSet.has(ep.id)}
-                          progressSeconds={watchProgress[ep.id]}
-                          isSaved={savedIds.has(ep.id)}
-                          isOfflineCached={offlineIds.includes(ep.id)}
-                          onPlayClick={() => openEpisode(ep.id)}
-                          onPreviewClick={() => openPreview(ep, trendingEpisodes, "Trending Now")}
-                          onToggleSave={() => void toggleSaveEpisode(ep)}
-                          onToggleHelpful={() => toggleHelpfulEpisode(ep)}
-                          isHelpful={helpfulIds.has(ep.id)}
+                          meta={ep.authors}
+                          action={
+                            realTrendingSet.has(ep.id) ? (
+                              <Badge tone="primary">Trending</Badge>
+                            ) : (
+                              <Badge tone={ep.isFree ? "accent" : "primary"}>
+                                {ep.isFree ? "Free" : "Members"}
+                              </Badge>
+                            )
+                          }
                         />
                       )}
                     />

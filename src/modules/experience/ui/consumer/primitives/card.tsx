@@ -100,7 +100,7 @@ export function PosterCard({
         <div className="flex items-end">
           <span
             aria-hidden
-            className="pointer-events-none relative z-10 -mr-3 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
+            className="pointer-events-none relative z-10 -mr-3 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(15,23,42,0.82)] dark:[-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.22))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
           >
             {rank}
           </span>
