@@ -41,7 +41,7 @@
     "db:seed-demo": "node --env-file-if-exists=.env.local --import tsx ./scripts/seed-demo.ts",
     "ci": "npm run lint && npm run typecheck && npm run test:ci && npm run build && npm run render:check && npm run docs:check && npm run spec:check && npm run api:tree:check",
     "docs:check": "node scripts/check-docs.mjs",
-    "test:api:lint": "postman collection lint \"postman/collections/Okkhor API\" -f error && postman collection lint \"postman/collections/Okkhor Member Flow\" -f error",
+    "test:api:lint": "postman collection lint \"postman/collections/Okkhor API\" -f error && postman collection lint \"postman/collections/Okkhor Member Flow\" -f error && postman spec lint postman/specs/okkhor-api.openapi.yaml -f error",
     "test:api:smoke": "postman collection run \"postman/collections/Okkhor API\" -e postman/environments/Local.environment.yaml",
     "test:api:member": "postman collection run \"postman/collections/Okkhor Member Flow\" -e postman/environments/Local.environment.yaml",
     "test:api:app": "postman application test --target-collection \"postman/collections/Okkhor API\" --target-environment \"postman/environments/Local.environment.yaml\"",

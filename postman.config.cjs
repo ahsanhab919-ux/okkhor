@@ -11,8 +11,10 @@ module.exports = {
     // Select a target at runtime with: postman application test --target <name>
     targets: {
         default: {
+            environment: 'postman/environments/Local.environment.yaml',
             collections: [
-                'postman/collections/Okkhor API'
+                'postman/collections/Okkhor API',
+                'postman/collections/Okkhor Member Flow',
             ],
         },
 
