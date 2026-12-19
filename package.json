@@ -46,6 +46,7 @@
     "test:api:member": "postman collection run \"postman/collections/Okkhor Member Flow\" -e postman/environments/Local.environment.yaml",
     "test:api:mutations": "postman collection run \"postman/collections/Okkhor Frontend Mutations\" -e postman/environments/Local.environment.yaml",
     "test:api:admin": "postman collection run \"postman/collections/Okkhor Staff Admin Flow\" -e postman/environments/Local.environment.yaml",
+    "test:api:all": "node scripts/qa/run-postman-all.mjs",
     "test:api:app": "postman application test --target-collection \"postman/collections/Okkhor API\" --target-environment \"postman/environments/Local.environment.yaml\"",
     "test:api:qa": "postman collection run \"postman/collections/Okkhor API\" -e postman/environments/QA.environment.yaml",
     "spec:build": "node scripts/build-openapi-spec.mjs",
