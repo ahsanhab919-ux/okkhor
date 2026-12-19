@@ -44,7 +44,7 @@ export default async function AccountLayout({
   }
 
   return (
-    <ConsumerShellServer locale={locale} palette="product">
+    <ConsumerShellServer locale={locale}>
       {cancelBanner}
       {children}
     </ConsumerShellServer>

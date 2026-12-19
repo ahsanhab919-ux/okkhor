@@ -10,6 +10,7 @@ import { getMembershipState } from "@/src/modules/membership/application/members
 
 import { getLocaleFromParams } from "../../../i18n";
 import { getSettingsViewer } from "../../../settings-session";
+import { ConsumerShellServer } from "../../../consumer-shell-server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,12 +44,14 @@ export default async function ProfilesPage({
   const initialActiveProfileId = cookieStore.get(ACTIVE_PROFILE_COOKIE)?.value;
 
   return (
-    <ProfileSwitcher
-      profiles={profiles}
-      maxProfiles={maxProfiles}
-      initialActiveProfileId={initialActiveProfileId}
-      locale={locale}
-      nextPath={query.next}
-    />
+    <ConsumerShellServer locale={locale}>
+      <ProfileSwitcher
+        profiles={profiles}
+        maxProfiles={maxProfiles}
+        initialActiveProfileId={initialActiveProfileId}
+        locale={locale}
+        nextPath={query.next}
+      />
+    </ConsumerShellServer>
   );
 }
