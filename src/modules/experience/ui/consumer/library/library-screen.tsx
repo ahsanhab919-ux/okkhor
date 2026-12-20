@@ -270,6 +270,32 @@ export function LibraryScreen({
         />
       </div>
       <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 pt-6 lg:px-12">
+        {/* Netflix "My Netflix"-style personal hub strip: quick 1-tap access to Profile, Community,
+            History, Downloads, and Account Settings right from My Okkhor. */}
+        <nav
+          aria-label="My Okkhor shortcuts"
+          className="mb-6 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+        >
+          {[
+            { href: "/profiles", icon: "switch_account", label: "Profiles" },
+            { href: "/community", icon: "forum", label: "Community" },
+            { href: "/account/history", icon: "history", label: "Watch History" },
+            { href: "/library/downloads", icon: "download", label: "Downloads" },
+            { href: "/account", icon: "manage_accounts", label: "Account Settings" },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-outline-variant/35 bg-surface-container px-3.5 py-2 text-xs font-bold text-on-surface-variant transition-colors hover:border-primary/50 hover:text-on-surface"
+            >
+              <span aria-hidden className="material-symbols-outlined text-base text-primary">
+                {item.icon}
+              </span>
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+
         <div
           role="tablist"
           aria-label={labels.tabsAria}

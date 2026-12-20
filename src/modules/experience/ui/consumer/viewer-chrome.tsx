@@ -132,21 +132,23 @@ export function ViewerChrome({
               </span>
             )}
           </Link>
-          {accountMenuLabels ? (
-            <AccountMenu
-              name={viewer.name}
-              initials={viewer.initials}
-              planLabel={state.membershipActive ? planLabels.member : planLabels.free}
-              labels={accountMenuLabels}
-            />
-          ) : (
-            <Link
-              href="/profile"
-              className="flex min-h-11 min-w-11 items-center gap-2 pl-2 border-l border-outline-variant/25"
-            >
-              <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
-            </Link>
-          )}
+          <div className="hidden md:block">
+            {accountMenuLabels ? (
+              <AccountMenu
+                name={viewer.name}
+                initials={viewer.initials}
+                planLabel={state.membershipActive ? planLabels.member : planLabels.free}
+                labels={accountMenuLabels}
+              />
+            ) : (
+              <Link
+                href="/profile"
+                className="flex min-h-11 min-w-11 items-center gap-2 pl-2 border-l border-outline-variant/25"
+              >
+                <ScholarAvatar name={viewer.name} initials={viewer.initials} size="sm" />
+              </Link>
+            )}
+          </div>
         </>
       ) : (
         <>

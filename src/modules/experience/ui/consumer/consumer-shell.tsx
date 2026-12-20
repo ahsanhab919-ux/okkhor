@@ -529,8 +529,10 @@ function ConsumerShellBody({
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Netflix mobile tab bar pattern) — mounted only on mobile
-          viewports so desktop & assistive-tech trees never receive duplicate navigation landmarks. */}
+      {/* Mobile Bottom Navigation Bar (Netflix 3-tab "My Okkhor" pattern) — mounted only on mobile
+          viewports so desktop & assistive-tech trees never receive duplicate navigation landmarks.
+          Guests see Home | Watch | My Okkhor (zero duplicate Sign In, which lives in the header);
+          signed-in members see Home | Watch | My Okkhor with their avatar initials. */}
       {!heroOverlay && isMobileViewport && (
         <nav
           aria-label="Mobile navigation"
@@ -538,32 +540,46 @@ function ConsumerShellBody({
         >
           {(viewer
             ? [
-                { href: localizePath(locale, "/home"), match: "/home", label: labels.home, icon: "home" },
-                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: localizePath(locale, "/library"), match: "/library", label: labels.library, icon: "bookmark" },
-                { href: localizePath(locale, "/profiles"), match: "/profiles", label: "Profiles", icon: "switch_account" },
+                { href: localizePath(locale, "/home"), match: "/home", label: labels.home, icon: "home", avatarInitials: undefined },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle", avatarInitials: undefined },
+                { href: localizePath(locale, "/library"), match: "/library", label: "My Okkhor", icon: "person", avatarInitials: viewer.initials },
               ]
             : [
-                { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home" },
-                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
-                { href: localizePath(locale, "/community"), match: "/community", label: labels.community, icon: "forum" },
-                { href: "/auth/login", match: "/auth", label: "Sign In", icon: "login" },
+                { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home", avatarInitials: undefined },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle", avatarInitials: undefined },
+                { href: localizePath(locale, "/library"), match: "/library", label: "My Okkhor", icon: "person", avatarInitials: undefined },
               ]
           ).map((item) => {
             const active =
               pathname === item.href ||
-              (item.match !== "/" && pathname.endsWith(item.match));
+              (item.match !== "/" &&
+                (pathname.endsWith(item.match) ||
+                  (item.match === "/library" &&
+                    (pathname.includes("/account") || pathname.includes("/profiles")))));
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold leading-tight transition-colors ${
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-semibold leading-tight transition-colors ${
                   active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden className="material-symbols-outlined text-xl">
-                  {item.icon}
-                </span>
+                {item.avatarInitials ? (
+                  <span
+                    aria-hidden
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-extrabold tracking-tight ${
+                      active
+                        ? "bg-primary text-on-primary ring-2 ring-primary/40"
+                        : "bg-primary/20 text-primary"
+                    }`}
+                  >
+                    {item.avatarInitials}
+                  </span>
+                ) : (
+                  <span aria-hidden className="material-symbols-outlined text-xl">
+                    {item.icon}
+                  </span>
+                )}
                 <span>{item.label}</span>
               </Link>
             );

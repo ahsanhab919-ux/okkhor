@@ -549,9 +549,6 @@ export function ArchiveLandingScreen({
             <Link href="/archive" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerWatch}
             </Link>
-            <Link href="/community" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              {labels.footerCommunity}
-            </Link>
             <Link href="/scholar-verify" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.applyToTeach}
             </Link>

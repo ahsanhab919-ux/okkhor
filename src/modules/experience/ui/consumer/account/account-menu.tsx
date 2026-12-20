@@ -102,6 +102,16 @@ export function AccountMenu({
           </div>
 
           <Link
+            href={localizePath(parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE, "/community")}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-lg">forum</span>
+            <span>Community</span>
+          </Link>
+
+          <Link
             href={localizePath(parseLocaleFromPath(pathname) ?? DEFAULT_LOCALE, "/profiles")}
             role="menuitem"
             onClick={() => setOpen(false)}
