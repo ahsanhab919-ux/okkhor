@@ -106,6 +106,39 @@ jobs:
           echo "deploy to $SERVER_ENV failed after 3 attempts"
           exit 1
 
+      - name: Checkout purge helper
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          sparse-checkout: scripts/cf-purge-cache.mjs
+
+      - name: Purge Cloudflare R2 cache & edge cache
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SERVER_ENV: ${{ steps.target.outputs.server_env }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DOPPLER_TOKEN:-}" ]]; then
+            echo "DOPPLER_TOKEN not set; skipping Cloudflare cache purge"
+            exit 0
+          fi
+          doppler_config=$([[ "$SERVER_ENV" == prod ]] && echo prd || echo stg)
+          secrets_json=$(curl -sf -u "$DOPPLER_TOKEN:" \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=okkhor&config=$doppler_config&format=json")
+          cf_token=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_API_TOKEN || "");')
+          cf_zone=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ZONE_ID || d.ZONE_ID || "");')
+          cf_account=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ACCOUNT_ID || d.R2_ACCOUNT_ID || "");')
+          r2_bucket=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.R2_BUCKET || "");')
+          if [[ -z "$cf_token" || -z "$cf_zone" ]]; then
+            echo "Cloudflare credentials missing in Doppler ($doppler_config); skipping purge"
+            exit 0
+          fi
+          CLOUDFLARE_API_TOKEN="$cf_token" \
+          CLOUDFLARE_ZONE_ID="$cf_zone" \
+          CLOUDFLARE_ACCOUNT_ID="$cf_account" \
+          R2_BUCKET="$r2_bucket" \
+            node scripts/cf-purge-cache.mjs --env "$SERVER_ENV"
+
       - name: Smoke test
         env:
           SERVER_ENV: ${{ steps.target.outputs.server_env }}
