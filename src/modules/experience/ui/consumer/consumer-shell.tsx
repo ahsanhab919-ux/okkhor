@@ -56,8 +56,8 @@ export type ShellPalette = "light" | "product";
 
 /*
  * The Phase 1 header destinations, in display order. `requiresAuth` is the state gate: a guest sees
- * `Watch`, and signed-in members see `Home`, `Watch`, and `Library`. Community, Sessions, and
- * Scholars are deferred to Phase 2 (routes remain intact in the app, hidden from consumer nav).
+ * `Watch` and `Community`, and signed-in members see `Home`, `Watch`, `Community`, and `Library`.
+ * Sessions and Scholars are deferred to Phase 2 (routes remain intact, hidden from consumer nav).
  */
 const NAV_LINKS: readonly {
   href: string;
@@ -67,6 +67,7 @@ const NAV_LINKS: readonly {
 }[] = [
   { href: "/home", labelKey: "home", icon: "home", requiresAuth: true },
   { href: "/archive", labelKey: "watch", icon: "play_circle", requiresAuth: false },
+  { href: "/community", labelKey: "community", icon: "forum", requiresAuth: false },
   { href: "/library", labelKey: "library", icon: "bookmark", requiresAuth: true },
 ];
 
@@ -323,6 +324,7 @@ function ConsumerShellBody({
         const key = event.key.toLowerCase();
         if (key === "a") router.push("/archive");
         else if (key === "h") router.push("/");
+        else if (key === "c") router.push("/community");
       }
     }
 
@@ -544,6 +546,7 @@ function ConsumerShellBody({
             : [
                 { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home" },
                 { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
+                { href: localizePath(locale, "/community"), match: "/community", label: labels.community, icon: "forum" },
                 { href: "/auth/login", match: "/auth", label: "Sign In", icon: "login" },
               ]
           ).map((item) => {

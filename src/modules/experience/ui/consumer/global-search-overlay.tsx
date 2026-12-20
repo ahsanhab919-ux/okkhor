@@ -29,6 +29,7 @@ export const DEFAULT_QUICK_DESTINATION_LABELS: QuickDestinationLabels = {
 const QUICK_DESTINATIONS = [
   { key: "watch", href: "/archive", icon: "auto_stories", requiresAuth: false },
   { key: "home", href: "/home", icon: "home", requiresAuth: true },
+  { key: "community", href: "/community", icon: "forum", requiresAuth: true },
   { key: "library", href: "/library", icon: "bookmark", requiresAuth: true },
 ] as const;
 

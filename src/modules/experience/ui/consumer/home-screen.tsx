@@ -109,9 +109,8 @@ export function ConsumerHomeScreen({
   labels: HomeLabels;
 }) {
   const isScholar = roles.includes("scholar");
-  // Phase 1 keeps Member Home focused on Watch & Library (Sessions & Community are deferred to Phase 2).
+  // Sessions are deferred to Phase 2.
   void sessions;
-  void threads;
   const stats: Array<{ label: string; value: number; href: string }> = [
     { label: labels.statSaved, value: savedItems.length, href: "/library" },
     { label: labels.statArchive, value: latestItems.length, href: "/archive" },
@@ -253,6 +252,37 @@ export function ConsumerHomeScreen({
                 meta={item.authorName}
                 className={RAIL_CARD_CLASS}
               />
+            ))
+          )}
+        </TitleRail>
+
+        {/* Community picks */}
+        <TitleRail
+          title={labels.threadsTitle}
+          titleHref="/community"
+          titleHrefLabel={labels.threadsHub}
+        >
+          {threads.length === 0 ? (
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
+              {labels.threadsEmpty}
+            </p>
+          ) : (
+            threads.slice(0, 4).map((thread) => (
+              <Link
+                key={thread.id}
+                href={`/community/${thread.id}`}
+                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+              >
+                <div className="line-clamp-2 text-sm font-bold text-on-surface">
+                  {thread.title}
+                </div>
+                <div className="mt-1 text-[11px] text-on-surface-variant">
+                  {thread.category} ·{" "}
+                  {labels.threadMeta
+                    .replace("{replies}", String(thread.replyCount))
+                    .replace("{votes}", String(thread.score))}
+                </div>
+              </Link>
             ))
           )}
         </TitleRail>
