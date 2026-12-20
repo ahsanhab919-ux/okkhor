@@ -377,13 +377,15 @@ function ConsumerShellBody({
         immersive={heroOverlay}
         leading={
           // The marketing landing drops the mobile menu entirely (its nav is removed below), so the
-          // bar is just the brand + Sign In, as Netflix's signed-out billboard is.
+          // bar is just the brand + Sign In. On `<md` phones, the Netflix-style bottom tab bar
+          // already carries primary navigation, so the hamburger only appears on `md` tablet widths
+          // where neither the bottom tab bar nor the `lg:` desktop nav is shown.
           heroOverlay ? undefined : (
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Open navigation menu"
-              className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-high"
+              className="hidden md:inline-flex lg:hidden min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-high"
             >
               <span className="material-symbols-outlined">menu</span>
             </button>
@@ -391,7 +393,14 @@ function ConsumerShellBody({
         }
         brand={
           <Link href="/" className="flex items-center shrink-0" aria-label="Okkhor — home">
-            <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
+            {heroOverlay ? (
+              <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
+            ) : (
+              <>
+                <OkkhorBrandMark className="h-6 w-auto sm:hidden" />
+                <OkkhorBrandLockup className="hidden sm:block h-7 w-auto" />
+              </>
+            )}
           </Link>
         }
         nav={

@@ -98,7 +98,10 @@ test.describe("O-56 · Accessibility (WCAG baseline)", () => {
         page.on("console", (m) => {
           if (m.type() === "error") errors.push(`console: ${m.text()}`);
         });
-        await page.goto(route);
+        // Bust any pre-deploy Cloudflare edge HTML cache (e.g. /bn s-maxage=3600) so the post-deploy
+        // smoke check verifies the freshly deployed build's chunks rather than stale cached HTML.
+        const freshUrl = `${route}${route.includes("?") ? "&" : "?"}_smoke=${Date.now()}`;
+        await page.goto(freshUrl);
         await page.waitForLoadState("networkidle");
         expect(errors).toEqual([]);
       });

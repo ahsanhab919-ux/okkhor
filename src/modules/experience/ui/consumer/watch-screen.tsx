@@ -252,7 +252,6 @@ export function WatchScreen({
   const [selectedDisciplineKey, setSelectedDisciplineKey] = useState<string>(() =>
     initialDiscipline ? normalizeDisciplineKey(initialDiscipline) : "",
   );
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [heroPaused, setHeroPaused] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
@@ -849,7 +848,6 @@ export function WatchScreen({
   const resetAllFilters = () => {
     setSelectedFilter("All");
     setSelectedDisciplineKey("");
-    setMobileFiltersOpen(false);
     if (isServerFiltered) {
       router.push(localizePath(locale, "/archive"));
     }
@@ -860,14 +858,12 @@ export function WatchScreen({
   const handleSelectSidebarFilter = (label: string) => {
     setSelectedDisciplineKey("");
     setSelectedFilter(label);
-    setMobileFiltersOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSelectDiscipline = (key: string) => {
     setSelectedFilter("All");
     setSelectedDisciplineKey((prev) => (prev === key ? "" : key));
-    setMobileFiltersOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1047,30 +1043,58 @@ export function WatchScreen({
           {renderSidebarContent()}
         </aside>
 
-        {/* Mobile Index & Disciplines Drawer Toggle */}
-        <div className="w-full lg:hidden">
-          <button
-            type="button"
-            aria-expanded={mobileFiltersOpen}
-            onClick={() => setMobileFiltersOpen((open) => !open)}
-            className="w-full min-h-11 flex items-center justify-between gap-2 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-xs font-bold text-on-surface"
+        {/* Mobile Netflix-Style Horizontal Category & Discipline Chip Strip */}
+        <div className="w-full lg:hidden space-y-2">
+          <div
+            role="navigation"
+            aria-label="Browse categories and disciplines"
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
           >
-            <span className="inline-flex items-center gap-2">
-              <span className="material-symbols-outlined text-base text-primary">tune</span>
-              <span>
-                Index &amp; Disciplines
-                {activeDisciplineLabel ? ` · ${activeDisciplineLabel}` : ""}
-              </span>
-            </span>
-            <span className="material-symbols-outlined text-base">
-              {mobileFiltersOpen ? "expand_less" : "expand_more"}
-            </span>
-          </button>
-          {mobileFiltersOpen && (
-            <div className="mt-2 rounded-2xl border border-outline-variant/25 bg-surface-container-low p-4">
-              {renderSidebarContent()}
-            </div>
-          )}
+            {sidebarBrowseItems.map((item) => {
+              const active = selectedDisciplineKey === "" && selectedFilter === item.label;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectSidebarFilter(item.label)}
+                  className={`inline-flex shrink-0 min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? "border-primary bg-primary text-on-primary"
+                      : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {typeof item.count === "number" ? (
+                    <span className={`text-[10px] font-mono tabular-nums ${active ? "text-on-primary/80" : "text-outline"}`}>
+                      {item.count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+            {disciplineSections.map((section) => {
+              const active = selectedDisciplineKey === section.key;
+              return (
+                <button
+                  key={section.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectDiscipline(section.key)}
+                  className={`inline-flex shrink-0 min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? "border-tertiary bg-tertiary/15 text-tertiary"
+                      : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  <span>{section.discipline}</span>
+                  <span className="text-[10px] font-mono tabular-nums text-outline">
+                    {section.episodes.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="min-w-0 flex-1 w-full space-y-8">
@@ -1354,11 +1378,11 @@ export function WatchScreen({
                     </div>
 
                     <div className="space-y-4">
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
                         <button
                           type="button"
                           onClick={() => openEpisode(activeHero.id)}
-                          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] text-white text-xs sm:text-sm font-bold shadow-lg shadow-black/30 transition-colors whitespace-nowrap shrink-0"
+                          className="col-span-2 sm:col-span-1 inline-flex min-h-11 items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] text-white text-xs sm:text-sm font-bold shadow-lg shadow-black/30 transition-colors whitespace-nowrap shrink-0"
                         >
                           <span className="material-symbols-outlined text-lg material-symbols-filled">
                             play_arrow
@@ -1371,7 +1395,7 @@ export function WatchScreen({
                         <button
                           type="button"
                           onClick={() => openEpisode(activeHero.id)}
-                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0"
                         >
                           <span className="material-symbols-outlined text-base">menu_book</span>
                           Read Paper
@@ -1381,7 +1405,7 @@ export function WatchScreen({
                           type="button"
                           onClick={() => void toggleSaveEpisode(activeHero)}
                           aria-pressed={isHeroSaved}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
                         >
                           <span
                             className={`material-symbols-outlined text-base ${

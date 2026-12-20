@@ -444,7 +444,7 @@ export function HorizontalScrollControl({
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {showNavArrows && (
             <div
-              className="flex items-center gap-1.5"
+              className="hidden sm:flex items-center gap-1.5"
               role="group"
               aria-label={`${title} horizontal scroll controls`}
             >
@@ -540,7 +540,7 @@ export function HorizontalScrollControl({
         <div
           ref={trackRef}
           onScroll={syncScrollMetrics}
-          className="flex gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
+          className="flex gap-3 sm:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
         >
           {children}
         </div>
@@ -1139,7 +1139,7 @@ export const ArchiveShelfRow: React.FC<ArchiveShelfRowProps> = ({
     {episodes.map((ep, idx) => (
       <div
         key={ep.id}
-        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] xl:w-[calc((100%-3.75rem)/4)] snap-start"
+        className="shrink-0 w-[47%] min-w-[158px] sm:w-[calc((100%-1.25rem)/2)] sm:min-w-0 xl:w-[calc((100%-3.75rem)/4)] snap-start"
       >
         {renderCard(ep, idx)}
       </div>

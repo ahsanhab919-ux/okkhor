@@ -18,8 +18,9 @@ test.describe("O-2 · A visitor opens the Watch catalogue from the landing page"
     // `sr-only` contract in `watch-screen.tsx`), so assert it is present rather than visible.
     await expect(page.getByRole("heading", { name: "Watch", exact: true }).first()).toBeAttached();
 
-    // The catalogue itself: the featured-monograph hero and the curated rails.
+    // The catalogue itself: the featured-monograph hero and the curated rails (use visible=true so
+    // mobile viewports match the visible horizontal category chip instead of the hidden desktop sidebar).
     await expect(page.getByText("Featured Monograph").first()).toBeVisible();
-    await expect(page.getByText("Free to Watch", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Free to Watch", { exact: true }).locator("visible=true").first()).toBeVisible();
   });
 });
