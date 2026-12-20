@@ -18,6 +18,7 @@ cloudResources:
     ../postman/collections/Okkhor Member Flow: 60746561-5e2cc8c1-9bc4-4bc3-a1dd-215149949638
     ../postman/collections/Okkhor Frontend Mutations: 60746561-9d3ac33f-75f3-481e-868e-4176c4cc6c9d
     ../postman/collections/Okkhor Staff Admin Flow: 60746561-6ca0c34a-03c3-44a4-9b30-2e0b5b333b49
+    ../postman/collections/Okkhor Phase 2 API: 60746561-faa5f2fc-bf02-4283-bcb2-39e37096a752
   environments:
     ../postman/environments/Local.environment.yaml: 60746561-569b165b-33e8-4d9b-bd3b-64daa8e53c79
     ../postman/environments/QA.environment.yaml: 60746561-e5f5c220-5002-4d4b-a0cd-de9875acff67

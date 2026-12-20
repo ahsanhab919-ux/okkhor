@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'GET /api/community/threads (requires auth, Phase 1)'
+description: 'Phase 1 Community thread listing API. The public `/community` page renders SSR; the JSON API requires an authenticated `okkhor_access` session (401 for anonymous callers).'
+method: GET
+url: '{{base_url}}/api/community/threads'
+order: 15000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects an anonymous caller with 401', () => pm.response.to.have.status(401));

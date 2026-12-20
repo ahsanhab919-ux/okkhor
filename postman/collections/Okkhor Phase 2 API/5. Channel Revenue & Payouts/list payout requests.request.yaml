@@ -1,0 +1,14 @@
+$kind: http-request
+name: '[Built] GET /api/payouts (List Scholar Payout Requests)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Scholars list their own channel withdrawal requests; administrators list the full payout queue.
+method: GET
+url: '{{base_url}}/api/payouts'
+order: 1000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires authentication (401 for guest) or returns requests', () => {
+        pm.expect([200, 401, 403]).to.include(pm.response.code);
+      });

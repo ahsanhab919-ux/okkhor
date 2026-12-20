@@ -1,0 +1,23 @@
+$kind: http-request
+name: '[Planned] POST /api/scholar/communities (Create Public or Private Community)'
+description: |-
+  **[Planned Phase 2 Contract]**
+  Creates a Scholar-owned community (`visibility: "public" | "private"`). Private communities
+  support optional monthly member pricing (`monthlyPriceMinor` in BDT paisa) or scholar approval.
+  Requires an active Scholar Pro subscription.
+method: POST
+url: '{{base_url}}/api/scholar/communities'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Bengal Epigraphy & Paleography Lab",
+      "slug": "bengal-epigraphy-lab",
+      "visibility": "private",
+      "monthlyPriceMinor": 49900,
+      "currency": "BDT",
+      "description": "Weekly manuscript breakdown, downloadable high-res plates, and peer discussion."
+    }

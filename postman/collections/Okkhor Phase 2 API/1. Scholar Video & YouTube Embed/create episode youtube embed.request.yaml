@@ -1,0 +1,26 @@
+$kind: http-request
+name: '[Planned] POST /api/episodes (Create Episode with YouTube Embed)'
+description: |-
+  **[Planned Phase 2 Contract]**
+  Extends existing `POST /api/episodes` to accept either `videoAssetId` (native R2/HLS/Stream)
+  OR `youtubeUrl` / `youtubeVideoId` (played via privacy-enhanced embedded YouTube player).
+
+  **YouTube ToS Guardrail:** Episodes backed by `youtube` must use `accessLevel: "free"`;
+  monetization applies to attached downloadable reference assets and private scholar communities.
+method: POST
+url: '{{base_url}}/api/episodes'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Surface Codes Explained Visually",
+      "discipline": "Quantum",
+      "accessLevel": "free",
+      "videoProvider": "youtube",
+      "youtubeUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "notesEn": "Structured English study notes accompanying the video.",
+      "notesBn": "ভিডিওর সাথে সংযুক্ত বাংলা অধ্যয়ন নোট।"
+    }

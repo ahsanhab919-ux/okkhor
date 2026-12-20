@@ -1,0 +1,20 @@
+$kind: http-request
+name: '[Built] POST /api/media/assets/{id}/upload-url (Native CDN Video Upload)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Issues a presigned Cloudflare R2 upload URL for a scholar's native video asset.
+  Requires an authenticated `scholar` or `admin` session (`okkhor_access` cookie).
+method: POST
+url: '{{base_url}}/api/media/assets/{{asset_id}}/upload-url'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"contentType":"video/mp4","byteSize":52428800}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires authenticated scholar or returns upload URL', () => {
+        pm.expect([200, 401, 403, 404]).to.include(pm.response.code);
+      });

@@ -1,0 +1,14 @@
+$kind: http-request
+name: '[Planned] POST /api/scholar/communities/{id}/join (Join Public/Private Community)'
+description: |-
+  **[Planned Phase 2 Contract]**
+  Joins a public scholar community immediately, or initiates membership request/checkout
+  for a private scholar community.
+method: POST
+url: '{{base_url}}/api/scholar/communities/{{community_id}}/join'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{}'

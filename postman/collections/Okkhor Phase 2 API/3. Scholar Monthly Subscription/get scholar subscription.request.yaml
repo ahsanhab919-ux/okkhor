@@ -1,0 +1,9 @@
+$kind: http-request
+name: '[Planned] GET /api/scholar/subscription (Active Scholar Profile Plan)'
+description: |-
+  **[Planned Phase 2 Contract — Skool Model]**
+  Returns the caller's Scholar Profile subscription status (`free_verified | pro_active | past_due | cancelled`),
+  current billing period end, and unlocked capabilities (private community hosting, native CDN quota, payouts).
+method: GET
+url: '{{base_url}}/api/scholar/subscription'
+order: 1000

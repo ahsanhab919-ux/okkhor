@@ -1,0 +1,14 @@
+$kind: http-request
+name: '[Built] GET /api/sessions (List Live Scholar Sessions — Deferred)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Lists scheduled live scholar sessions. Hidden from Phase 1 consumer navigation; reserved for Phase 2+.
+method: GET
+url: '{{base_url}}/api/sessions'
+order: 1000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects anonymous caller with 401 or returns sessions', () => {
+        pm.expect([200, 401]).to.include(pm.response.code);
+      });

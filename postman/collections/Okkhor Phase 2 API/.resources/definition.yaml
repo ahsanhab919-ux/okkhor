@@ -1,0 +1,31 @@
+$kind: collection
+name: Okkhor Phase 2 API
+description: |-
+  Phase 2 Scholar Platform & Monetization API Collection for Okkhor.
+
+  Contains two clearly labeled categories of endpoints:
+  1. **[Built — Dormant in Phase 1]:** Existing backend endpoints already deployed in Next.js App Router
+     (Scholar Studio self-publishing, R2 native video uploads, bKash/Nagad/BEFTN payout requests,
+     Live Sessions) whose consumer UI is deferred to Phase 2.
+  2. **[Planned Phase 2 Contract]:** Draft HTTP contracts for upcoming Phase 2 capabilities:
+     - Embedded YouTube video source alongside native CDN/R2 hosting
+     - Multi-asset reference downloads (PDFs, slides, code, datasets) per episode
+     - Skool-style monthly Scholar profile subscriptions
+     - Per-Scholar public & private communities + post-threshold episode comments
+     - Payout transaction fee deduction (`grossAmount`, `feeBps`, `feeAmount`, `netAmount`)
+
+  Note: YouTube-embedded videos remain free to watch per YouTube ToS; monetization applies to
+  downloadable reference assets, native CDN videos, and private Scholar communities.
+variables:
+  - key: base_url
+    value: 'https://qa.okkhor.io'
+  - key: asset_id
+    value: '00000000-0000-4000-8000-000000000001'
+  - key: episode_id
+    value: '33333333-3333-4333-8333-333333330101'
+  - key: payout_id
+    value: '00000000-0000-4000-8000-000000000002'
+  - key: community_id
+    value: '00000000-0000-4000-8000-000000000003'
+  - key: session_id
+    value: '44444444-4444-4444-8444-444444440101'
