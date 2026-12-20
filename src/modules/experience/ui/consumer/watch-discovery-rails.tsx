@@ -262,7 +262,7 @@ export function WatchDiscoveryRails({
 
               {zoneEpisodes.length > 0 && (
                 <ArchiveShelfRow
-                  title=""
+                  title="Featured by Scholars"
                   subtitle=""
                   episodes={zoneEpisodes}
                   renderCard={(ep) => (
@@ -299,9 +299,15 @@ export function WatchDiscoveryRails({
               ? universities
               : [];
 
-        return (
-          <div key={section.sectionKey} className="space-y-3">
-            {orgChips.length > 0 && (
+        if (orgChips.length > 0) {
+          return (
+            <section key={section.sectionKey} className="space-y-3">
+              <div>
+                <h2 className="text-lg sm:text-xl font-extrabold font-headline tracking-tight text-on-surface">
+                  {title}
+                </h2>
+                {subtitle ? <p className="text-xs text-on-surface-variant">{subtitle}</p> : null}
+              </div>
               <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 {orgChips.map((org) => (
                   <Link
@@ -313,29 +319,54 @@ export function WatchDiscoveryRails({
                   </Link>
                 ))}
               </div>
+              <ArchiveShelfRow
+                title={`${title} Monographs`}
+                subtitle=""
+                episodes={zoneEpisodes}
+                renderCard={(ep) => (
+                  <ArchiveShowcaseCard
+                    episode={ep}
+                    previewSrc={getPreviewSrc(ep.id)}
+                    badgeText={badgeText}
+                    isTrending={realTrendingSet.has(ep.id)}
+                    progressSeconds={watchProgress[ep.id]}
+                    isSaved={savedIds.has(ep.id)}
+                    isOfflineCached={offlineIds.includes(ep.id)}
+                    onPlayClick={() => onPlay(ep.id)}
+                    onPreviewClick={() => onPreview(ep, zoneEpisodes, title)}
+                    onToggleSave={() => onToggleSave(ep)}
+                    onToggleHelpful={() => onToggleHelpful(ep)}
+                    isHelpful={helpfulIds.has(ep.id)}
+                  />
+                )}
+              />
+            </section>
+          );
+        }
+
+        return (
+          <ArchiveShelfRow
+            key={section.sectionKey}
+            title={title}
+            subtitle={subtitle}
+            episodes={zoneEpisodes}
+            renderCard={(ep) => (
+              <ArchiveShowcaseCard
+                episode={ep}
+                previewSrc={getPreviewSrc(ep.id)}
+                badgeText={badgeText}
+                isTrending={realTrendingSet.has(ep.id)}
+                progressSeconds={watchProgress[ep.id]}
+                isSaved={savedIds.has(ep.id)}
+                isOfflineCached={offlineIds.includes(ep.id)}
+                onPlayClick={() => onPlay(ep.id)}
+                onPreviewClick={() => onPreview(ep, zoneEpisodes, title)}
+                onToggleSave={() => onToggleSave(ep)}
+                onToggleHelpful={() => onToggleHelpful(ep)}
+                isHelpful={helpfulIds.has(ep.id)}
+              />
             )}
-            <ArchiveShelfRow
-              title={title}
-              subtitle={subtitle}
-              episodes={zoneEpisodes}
-              renderCard={(ep) => (
-                <ArchiveShowcaseCard
-                  episode={ep}
-                  previewSrc={getPreviewSrc(ep.id)}
-                  badgeText={badgeText}
-                  isTrending={realTrendingSet.has(ep.id)}
-                  progressSeconds={watchProgress[ep.id]}
-                  isSaved={savedIds.has(ep.id)}
-                  isOfflineCached={offlineIds.includes(ep.id)}
-                  onPlayClick={() => onPlay(ep.id)}
-                  onPreviewClick={() => onPreview(ep, zoneEpisodes, title)}
-                  onToggleSave={() => onToggleSave(ep)}
-                  onToggleHelpful={() => onToggleHelpful(ep)}
-                  isHelpful={helpfulIds.has(ep.id)}
-                />
-              )}
-            />
-          </div>
+          />
         );
       })}
     </>
