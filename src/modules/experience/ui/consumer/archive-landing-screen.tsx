@@ -12,6 +12,7 @@ import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
 import { resolveResearchCover } from "./cover-art";
 import type { ArchiveCardItem, ArchiveItemFacet } from "./catalog-types";
+import { formatDisciplineLabel } from "./discipline-format";
 import {
   Badge,
   HeroFrame,
@@ -354,6 +355,16 @@ export function ArchiveLandingScreen({
             {trendingCards.map((item, index) => {
               const facet = episodeFacetsByItemId.get(item.id);
               const accessLabel = accessBadgeLabel(facet, labels);
+              const disciplineLabel = formatDisciplineLabel(
+                facet?.discipline?.trim() || item.tags[0] || "Research",
+              );
+              const durationLabel =
+                facet?.durationSeconds && facet.durationSeconds > 0
+                  ? facet.durationSeconds < 60
+                    ? `${facet.durationSeconds}s`
+                    : `${Math.max(1, Math.round(facet.durationSeconds / 60))}m`
+                  : undefined;
+              const cardMeta = [disciplineLabel, durationLabel].filter(Boolean).join(" · ");
 
               return (
                 <PosterCard
@@ -362,7 +373,7 @@ export function ArchiveLandingScreen({
                   title={item.title}
                   imageSrc={resolveResearchCover(item)}
                   rank={index + 1}
-                  meta={item.authorName}
+                  meta={cardMeta}
                   action={
                     accessLabel ? (
                       <Badge tone={facet?.accessLevel === "free" ? "accent" : "primary"}>

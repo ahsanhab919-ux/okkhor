@@ -1517,7 +1517,9 @@ export function WatchScreen({
                           title={ep.title}
                           imageSrc={ep.image}
                           rank={idx + 1}
-                          meta={ep.authors}
+                          meta={[formatDisciplineLabel(ep.discipline), ep.duration]
+                            .filter(Boolean)
+                            .join(" · ")}
                           action={
                             realTrendingSet.has(ep.id) ? (
                               <Badge tone="primary">Trending</Badge>

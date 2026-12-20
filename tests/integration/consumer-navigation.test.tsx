@@ -84,7 +84,6 @@ describe("consumer navigation", () => {
 
     for (const [label, href] of [
       ["Home", "/home"],
-      ["Sessions", "/sessions"],
       ["Library", "/library"],
     ] as const) {
       await waitFor(() =>
@@ -101,7 +100,8 @@ describe("consumer navigation", () => {
       "href",
       "/community",
     );
-    // Scholars is never a header entry.
+    // Sessions and Scholars are deferred to Phase 2 and never appear in the header.
+    expect(screen.queryByRole("link", { name: /^sessions$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^scholars$/i })).not.toBeInTheDocument();
   });
 
