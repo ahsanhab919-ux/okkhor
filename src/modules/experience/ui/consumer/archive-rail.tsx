@@ -999,9 +999,11 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             e.stopPropagation();
             onPlayClick();
           }}
-          className="absolute bottom-3 right-2.5 z-10 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="material-symbols-outlined text-xl material-symbols-filled">play_arrow</span>
+          <span className="material-symbols-outlined text-base sm:text-xl material-symbols-filled">
+            play_arrow
+          </span>
         </button>
 
         <ThumbnailProgressOverlay
@@ -1011,9 +1013,9 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         />
       </div>
 
-      <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
-        <div className="space-y-1">
-          <h3 className="font-headline font-bold text-[13px] sm:text-sm text-on-surface leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+      <div className="p-2 sm:p-3 flex-1 flex flex-col justify-between gap-1 sm:gap-1.5">
+        <div className="space-y-0.5 sm:space-y-1">
+          <h3 className="font-headline font-bold text-[12.5px] sm:text-sm text-on-surface leading-snug line-clamp-2 group-hover:text-primary transition-colors">
             {/* The card body is the primary action. On desktop most rails open the Quick Preview
                 dialog; on mobile tapping goes straight to the episode page. A Continue Watching
                 card resumes playback instead. The title button stretches over the card via
@@ -1048,19 +1050,27 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             <>
               <span className="truncate">
                 {hasProgress ? (
-                  <span className="text-primary font-semibold">{progressPercent}%</span>
+                  <>
+                    <span className="text-primary font-semibold">{progressPercent}%</span>
+                    <span aria-hidden="true"> · </span>
+                  </>
                 ) : completed ? (
-                  <span className="text-emerald-500 font-semibold">Watched</span>
+                  <>
+                    <span className="text-emerald-500 font-semibold">Watched</span>
+                    <span aria-hidden="true"> · </span>
+                  </>
                 ) : (
-                  <HighlightedText text={episode.authors} query={searchQuery} />
+                  <span className="hidden sm:inline">
+                    <HighlightedText text={episode.authors} query={searchQuery} />
+                    <span aria-hidden="true"> · </span>
+                  </span>
                 )}
                 {isOfflineCached ? (
                   <>
-                    <span aria-hidden="true"> · </span>
                     <span className="text-emerald-500 font-semibold">Offline</span>
+                    <span aria-hidden="true"> · </span>
                   </>
                 ) : null}
-                <span aria-hidden="true"> · </span>
                 <span>{episode.duration ?? episode.date}</span>
               </span>
               {accessChip}

@@ -137,7 +137,11 @@ export function toArchiveEpisodes(
       title: item.title,
       subtitle: item.tags.slice(0, 3).join(" · ") || undefined,
       discipline,
-      duration: durationSeconds ? `${Math.max(1, Math.round(durationSeconds / 60))}m` : undefined,
+      duration: durationSeconds
+        ? durationSeconds < 60
+          ? `${durationSeconds}s`
+          : `${Math.max(1, Math.round(durationSeconds / 60))}m`
+        : undefined,
       authors: item.authorName,
       scholarId: item.authorId ?? `scholar-${item.id}`,
       date: formatEpisodeDate(item.publishedAt),
@@ -516,7 +520,7 @@ export function WatchScreen({
 
   const openEpisode = (episodeId: string) => {
     rememberArchiveScroll();
-    router.push(`/archive/${episodeId}`);
+    router.push(localizePath(locale, `/archive/${episodeId}`));
   };
 
   const openPreview = (episode: ArchiveEpisode, list: ArchiveEpisode[], label: string) => {
@@ -1663,13 +1667,6 @@ export function WatchScreen({
                                 .isInProgress
                                 ? `Resume at ${formatTimestamp(watchProgress[spotlightLead.id])}`
                                 : "Watch"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEpisode(spotlightLead.id)}
-                              className="px-4 py-2 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest whitespace-nowrap"
-                            >
-                              Read Paper
                             </button>
                             <button
                               type="button"

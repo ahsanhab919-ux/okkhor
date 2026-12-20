@@ -299,9 +299,9 @@ export function MobileFeaturedSwipeDeck({
             </div>
           )}
 
-          {/* Top Bar: Compact Eyebrow + Deck Counter */}
+          {/* Top Bar: Single-line Brand Eyebrow + Deck Counter (no wrapping/truncation at 390px) */}
           <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-4">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#60a5fa] min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#60a5fa] whitespace-nowrap">
               {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand mark */}
               <img
                 alt=""
@@ -312,28 +312,27 @@ export function MobileFeaturedSwipeDeck({
                 width={14}
               />
               <span className="uppercase tracking-wider">Featured Monograph</span>
-              <span aria-hidden="true" className="text-white/40">
-                ·
-              </span>
-              <span className="truncate text-white/90 font-semibold">
-                {formatDisciplineLabel(current.discipline)}
-              </span>
             </div>
             <span className="shrink-0 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-white/85 backdrop-blur-sm">
               {index + 1} / {total}
             </span>
           </div>
 
-          {/* Bottom Content: Minimal 2-line Title + 1-line Hook */}
+          {/* Bottom Content: Discipline + Trending Pills, 2-line Title, 1-line Hook */}
           <div className="relative z-10 px-4 pb-4 space-y-1.5">
-            {isCurrentTrending && (
-              <span className="inline-flex items-center gap-0.5 rounded bg-[#0072d2] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
-                <span aria-hidden="true" className="material-symbols-outlined text-xs">
-                  local_fire_department
-                </span>
-                Trending
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white/95 backdrop-blur-sm">
+                {formatDisciplineLabel(current.discipline)}
               </span>
-            )}
+              {isCurrentTrending && (
+                <span className="inline-flex items-center gap-0.5 rounded bg-[#0072d2] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs">
+                    local_fire_department
+                  </span>
+                  Trending
+                </span>
+              )}
+            </div>
             <h2 className="font-headline text-[21px] font-extrabold leading-snug tracking-tight text-white line-clamp-2 drop-shadow-sm">
               {current.title}
             </h2>
