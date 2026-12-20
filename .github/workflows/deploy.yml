@@ -115,22 +115,40 @@ jobs:
       - name: Purge Cloudflare R2 cache & edge cache
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          DOPPLER_TOKEN_STG: ${{ secrets.DOPPLER_TOKEN_STG }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           SERVER_ENV: ${{ steps.target.outputs.server_env }}
         run: |
           set -euo pipefail
-          if [[ -z "${DOPPLER_TOKEN:-}" ]]; then
-            echo "DOPPLER_TOKEN not set; skipping Cloudflare cache purge"
-            exit 0
-          fi
-          doppler_config=$([[ "$SERVER_ENV" == prod ]] && echo prd || echo stg)
-          secrets_json=$(curl -sf -u "$DOPPLER_TOKEN:" \
-            "https://api.doppler.com/v3/configs/config/secrets/download?project=okkhor&config=$doppler_config&format=json")
-          cf_token=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_API_TOKEN || "");')
-          cf_zone=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ZONE_ID || d.ZONE_ID || "");')
-          cf_account=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ACCOUNT_ID || d.R2_ACCOUNT_ID || "");')
-          r2_bucket=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.R2_BUCKET || "");')
+          cf_token="${CLOUDFLARE_API_TOKEN:-}"
+          cf_zone="${CLOUDFLARE_ZONE_ID:-}"
+          cf_account="${CLOUDFLARE_ACCOUNT_ID:-}"
+          r2_bucket="${R2_BUCKET:-}"
+
           if [[ -z "$cf_token" || -z "$cf_zone" ]]; then
-            echo "Cloudflare credentials missing in Doppler ($doppler_config); skipping purge"
+            doppler_config=$([[ "$SERVER_ENV" == prod ]] && echo prd || echo stg)
+            token_to_use=$([[ "$SERVER_ENV" == prod ]] && echo "${DOPPLER_TOKEN:-}" || echo "${DOPPLER_TOKEN_STG:-${DOPPLER_TOKEN:-}}")
+            if [[ -z "$token_to_use" ]]; then
+              echo "::warning::Doppler/Cloudflare credentials not configured for $SERVER_ENV; skipping Cloudflare cache purge"
+              exit 0
+            fi
+            if secrets_json=$(curl -sf -u "$token_to_use:" \
+              "https://api.doppler.com/v3/configs/config/secrets/download?project=okkhor&config=$doppler_config&format=json"); then
+              cf_token=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_API_TOKEN || "");')
+              cf_zone=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ZONE_ID || d.ZONE_ID || "");')
+              cf_account=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ACCOUNT_ID || d.R2_ACCOUNT_ID || "");')
+              r2_bucket=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.R2_BUCKET || "");')
+            else
+              echo "::warning::Could not fetch Doppler ($doppler_config) secrets (check DOPPLER_TOKEN_STG scope); skipping Cloudflare cache purge so smoke checks still run"
+              exit 0
+            fi
+          fi
+
+          if [[ -z "$cf_token" || -z "$cf_zone" ]]; then
+            echo "::warning::Cloudflare credentials missing for $SERVER_ENV; skipping purge"
             exit 0
           fi
           CLOUDFLARE_API_TOKEN="$cf_token" \
