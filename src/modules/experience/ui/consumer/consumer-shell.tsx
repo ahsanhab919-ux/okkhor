@@ -550,7 +550,7 @@ function ConsumerShellBody({
                 { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home" },
                 { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle" },
                 { href: localizePath(locale, "/community"), match: "/community", label: labels.community, icon: "forum" },
-                { href: "/auth", match: "/auth", label: "Sign In", icon: "login" },
+                { href: localizePath(locale, "/scholars"), match: "/scholars", label: labels.scholars, icon: "school" },
               ]
           ).map((item) => {
             const active =

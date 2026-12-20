@@ -37,7 +37,7 @@ type ApiErrorShape = {
 const PRIMARY_BUTTON_CLASSES =
   "w-full py-3 rounded bg-primary !bg-[#0072d2] !text-white text-sm font-bold hover:!bg-[#0063e5] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
-  "w-full py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "w-full min-h-11 py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 /**
  * The funnel's two-column step layout. Netflix and Disney+ both put the step marker and heading in
  * the first column and the control in the second, and both widen that step out of a phone-width
@@ -1784,7 +1784,7 @@ export function CredentialAuthPanel({
             trailing={
               <button
                 aria-pressed={showSignInPassword}
-                className="rounded px-1.5 py-1 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="inline-flex min-h-11 items-center rounded px-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 onClick={() => setShowSignInPassword((value) => !value)}
                 type="button"
               >

@@ -133,12 +133,12 @@ export default async function SiteLayout({
         {/* Context7 Ask: the hidden, server-rendered note at the top of <body> (`context7-ask.ts`). */}
         <Context7AskNote className="sr-only" />
         <ThemeScript />
-        {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. */}
-        {/* eslint-disable-next-line @next/next/no-page-custom-font -- next/font has no Material Symbols entry, so the stylesheet is linked directly; that rule only targets a Pages Router _document.js. */}
+        {/* Material Symbols Outlined — the icon font every okhor-new screen relies on. `display=block` prevents raw ligature text (e.g. "se", "loc") from flashing over badges before the icon font loads. */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font, @next/next/google-font-display -- next/font has no Material Symbols entry, and icon ligatures must block rather than swap to serif text. */}
         <link
           rel="stylesheet"
           precedence="default"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
         />
         <FailureCopyProvider copy={failureCopy}>
           <div className="okhor-shell-root min-h-screen font-body antialiased">

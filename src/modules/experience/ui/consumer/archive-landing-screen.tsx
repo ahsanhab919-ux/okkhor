@@ -320,7 +320,7 @@ export function ArchiveLandingScreen({
 
       {/* Live archive figures as a plain three-up band under the billboard. */}
       <section className="border-y border-white/10">
-        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-1 gap-6 px-6 py-8 sm:grid-cols-3 lg:px-12">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-3 gap-3 px-4 py-5 sm:gap-6 sm:px-6 sm:py-8 lg:px-12">
           <div>
             <p className="font-headline text-2xl font-extrabold text-on-surface">
               {numberFormat.format(stats.episodeCount)}
@@ -525,7 +525,7 @@ export function ArchiveLandingScreen({
             <button
               type="button"
               onClick={() => setStrategistModalOpen(true)}
-              className="rounded-lg border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:border-white/50 hover:bg-white/20"
+              className="min-h-11 rounded-lg border border-white/40 bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur transition-colors hover:border-white/65 hover:bg-white/25"
             >
               {labels.talkToStrategist}
             </button>
@@ -543,17 +543,17 @@ export function ArchiveLandingScreen({
             Okkhor{" "}
             <span className="font-normal text-on-surface-variant">{labels.footerTagline}</span>
           </p>
-          <div className="flex flex-wrap items-center gap-6">
-            <Link href="/archive" className="hover:text-on-surface">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+            <Link href="/archive" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerWatch}
             </Link>
-            <Link href="/scholars" className="hover:text-on-surface">
+            <Link href="/scholars" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerScholars}
             </Link>
-            <Link href="/community" className="hover:text-on-surface">
+            <Link href="/community" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerCommunity}
             </Link>
-            <Link href="/settings" className="hover:text-on-surface">
+            <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerAppearance}
             </Link>
           </div>

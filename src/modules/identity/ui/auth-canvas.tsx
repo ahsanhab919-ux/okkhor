@@ -108,7 +108,7 @@ export function AuthCanvas({
 
           <div
             aria-label={footerLabels.languageLabel}
-            className="inline-flex items-center gap-1 rounded-lg border border-outline-variant/35 bg-surface-container-low p-0.5"
+            className="inline-flex w-fit self-start sm:self-auto items-center gap-1 rounded-lg border border-outline-variant/35 bg-surface-container-low p-0.5"
             role="radiogroup"
           >
             <button

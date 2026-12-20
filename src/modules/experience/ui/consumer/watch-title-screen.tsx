@@ -249,7 +249,7 @@ export function WatchTitleScreen({
         <div className="mb-5">
           <Link
             href="/archive"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
+            className="hidden sm:inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-on-surface-variant transition-colors hover:text-primary"
           >
             <span className="material-symbols-outlined text-base">arrow_back</span>
             <span>{labels.backToWatch}</span>
@@ -257,6 +257,7 @@ export function WatchTitleScreen({
         </div>
 
         <section className="mb-8">
+          <div className="sticky top-16 z-20 -mx-4 bg-surface px-4 pb-2 sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-0">
           {locked ? (
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/30 bg-surface-container-high">
               <Image
@@ -300,9 +301,10 @@ export function WatchTitleScreen({
               maxVideoHeight={maxVideoHeight}
             />
           )}
+          </div>
 
-          <div className="mt-5">
-            <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
+          <div className="mt-4 sm:mt-5">
+            <h1 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
               {title.title}
             </h1>
 
@@ -318,7 +320,7 @@ export function WatchTitleScreen({
                 </Badge>
               ) : null}
               <MetadataRow
-                items={[formatRuntime(title.durationSeconds), title.publishedAt.slice(0, 10)]}
+                items={[formatRuntime(title.durationSeconds)]}
               />
             </div>
 
@@ -333,7 +335,7 @@ export function WatchTitleScreen({
                 onClick={() => void handleToggleSave()}
                 disabled={saving}
                 aria-busy={saving}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${
                   saved
                     ? "border-primary bg-primary text-on-primary"
                     : "border-outline-variant/50 bg-surface-container-high text-on-surface hover:border-outline"
@@ -346,9 +348,12 @@ export function WatchTitleScreen({
               </button>
             </div>
 
-            {title.tags.length > 0 && (
+            {title.tags.filter((tag) => tag.toLowerCase() !== title.discipline.toLowerCase()).length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {title.tags.slice(0, 10).map((tag) => (
+                {title.tags
+                  .filter((tag) => tag.toLowerCase() !== title.discipline.toLowerCase())
+                  .slice(0, 10)
+                  .map((tag) => (
                   <span
                     key={tag}
                     className="rounded-full border border-outline-variant/30 bg-surface-container-high px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
@@ -373,7 +378,7 @@ export function WatchTitleScreen({
               role="tab"
               aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+              className={`min-h-11 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
                 tab === value
                   ? "bg-primary text-on-primary"
                   : "text-on-surface-variant hover:text-on-surface"

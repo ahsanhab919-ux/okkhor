@@ -1058,7 +1058,7 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectSidebarFilter(item.label)}
-                  className={`inline-flex shrink-0 min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "border-primary bg-primary text-on-primary"
                       : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
@@ -1081,7 +1081,7 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectDiscipline(section.key)}
-                  className={`inline-flex shrink-0 min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "border-tertiary bg-tertiary/15 text-tertiary"
                       : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
@@ -1429,7 +1429,7 @@ export function WatchScreen({
                               )
                             }
                             aria-label="Previous spotlight monograph"
-                            className="w-7 h-7 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
+                            className="hidden sm:flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
                           >
                             <span className="material-symbols-outlined text-base">
                               chevron_left

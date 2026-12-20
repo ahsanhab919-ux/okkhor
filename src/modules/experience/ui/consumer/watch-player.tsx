@@ -1550,12 +1550,12 @@ export function WatchPlayer({
             <img
               alt=""
               aria-hidden="true"
-              className="h-5 w-5 shrink-0 opacity-90"
+              className="hidden sm:block h-5 w-5 shrink-0 opacity-90"
               height={20}
               src="/brand/okkhor-mark-reverse.svg"
               width={20}
             />
-            <p className="min-w-0 flex-1 truncate text-sm font-bold text-white sm:text-base">
+            <p className="hidden sm:block min-w-0 flex-1 truncate text-sm font-bold text-white sm:text-base">
               {title}
             </p>
           </div>

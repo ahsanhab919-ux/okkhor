@@ -82,7 +82,9 @@ export function PosterCard({
         <img
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute left-2.5 top-2.5 h-5 w-5 opacity-90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+          className={`pointer-events-none absolute left-2.5 top-2.5 h-5 w-5 opacity-90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${
+            hasRank ? "hidden sm:block" : ""
+          }`.trim()}
           height={20}
           src="/brand/okkhor-mark-reverse.svg"
           width={20}
@@ -111,7 +113,7 @@ export function PosterCard({
       )}
 
       <div className="space-y-1.5 pt-3">
-        <h3 className="font-headline text-sm font-bold leading-snug text-on-surface transition-colors group-hover:text-primary">
+        <h3 className="font-headline text-sm font-bold leading-snug line-clamp-2 min-h-[2.5rem] text-on-surface transition-colors group-hover:text-primary">
           {title}
         </h3>
         {meta ? <p className="truncate text-[11px] font-semibold text-primary">{meta}</p> : null}
