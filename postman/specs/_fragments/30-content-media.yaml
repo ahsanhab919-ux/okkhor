@@ -27,7 +27,80 @@ tags:
     description: The authenticated Server-Sent Events stream.
   - name: Watch
     description: Watch-progress telemetry.
+  - name: Discovery
+    description: Additive Watch discovery zones, organizations, series, and section ordering.
 paths:
+  /api/discovery/watch:
+    get:
+      tags: [Discovery]
+      summary: Read the additive Watch discovery catalog
+      description: >-
+        Public read returning active Watch page sections (ordered with auto-hide flags),
+        editorial collections, organizations (Big Tech & Universities), published series
+        with seasons, scholar personas, and per-episode multi-zone assignments.
+      operationId: getDiscoveryWatchCatalog
+      security: []
+      responses:
+        '200':
+          description: The Watch discovery catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/discovery/organizations/{slug}:
+    get:
+      tags: [Discovery]
+      summary: Read a Company or University research landing payload
+      description: >-
+        Public read returning one active organization (Big Tech company or University),
+        its non-affiliation disclaimer, and linked published research item IDs.
+      operationId: getDiscoveryOrganizationBySlug
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Organization detail and linked research item IDs.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/discovery/series/{slug}:
+    get:
+      tags: [Discovery]
+      summary: Read a Series landing payload with ordered seasons and episodes
+      description: >-
+        Public read returning one published Series, its ordered Seasons, and its ordered
+        episode assignments (`season_number`, `episode_number`).
+      operationId: getDiscoverySeriesBySlug
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Series detail and ordered episodes.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/content/items:
     get:
       tags: [Content]

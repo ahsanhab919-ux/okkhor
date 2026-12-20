@@ -53,6 +53,8 @@ tags:
     description: '[Phase 1] Server-sent event stream.'
   - name: Watch
     description: '[Phase 1] Account-backed playback progress and Continue Watching.'
+  - name: Discovery
+    description: '[Phase 1] Additive Watch discovery zones, organizations (Big Tech & Universities), series, and section ordering.'
   - name: Community
     description: '[Phase 1] Threads, replies, votes, saves, reports, and moderation.'
   - name: Communications

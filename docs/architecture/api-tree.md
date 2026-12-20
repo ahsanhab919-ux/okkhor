@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **29 modules, 131 paths, 174 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **30 modules, 134 paths, 177 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -187,6 +187,16 @@ The Okkhor HTTP surface: **29 modules, 131 paths, 174 operations**. Grouped by m
 | `GET` | `/api/watch/progress` | session | 401, 500 | List watch progress |
 | `POST` | `/api/watch/progress` | session | 400, 401, 404, 500 | Record watch progress |
 | `DELETE` | `/api/watch/progress` | session | 400, 401, 404, 500 | Remove watch history |
+
+## Discovery (3)
+
+[Phase 1] Additive Watch discovery zones, organizations (Big Tech & Universities), series, and section ordering.
+
+| Method | Path | Auth | Failures | Summary |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/discovery/organizations/{slug}` | public | 404, 500 | Read a Company or University research landing payload |
+| `GET` | `/api/discovery/series/{slug}` | public | 404, 500 | Read a Series landing payload with ordered seasons and episodes |
+| `GET` | `/api/discovery/watch` | public | 500 | Read the additive Watch discovery catalog |
 
 ## Community (14)
 
