@@ -428,21 +428,15 @@ export function ArchiveLandingScreen({
             <p className="text-xs text-on-surface-variant">{labels.pullQuoteAttribution}</p>
           </blockquote>
           <div className="flex flex-wrap gap-3 pt-2">
-            <SecondaryAction href="/scholars" variant="immersive">
-              {labels.meetScholars}
-            </SecondaryAction>
             <SecondaryAction
               href={`/auth?next=${encodeURIComponent("/home")}`}
               variant="immersive"
             >
               {labels.joinScholar}
             </SecondaryAction>
-            <Link
-              href={`/auth?next=${encodeURIComponent("/home")}`}
-              className="px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface"
-            >
-              {labels.applyToTeach}
-            </Link>
+            <SecondaryAction href="/archive" variant="immersive">
+              {labels.browseCatalog}
+            </SecondaryAction>
           </div>
         </div>
       </section>
@@ -546,12 +540,6 @@ export function ArchiveLandingScreen({
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
             <Link href="/archive" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerWatch}
-            </Link>
-            <Link href="/scholars" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              {labels.footerScholars}
-            </Link>
-            <Link href="/community" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              {labels.footerCommunity}
             </Link>
             <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerAppearance}

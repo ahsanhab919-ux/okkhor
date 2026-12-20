@@ -109,10 +109,12 @@ export function ConsumerHomeScreen({
   labels: HomeLabels;
 }) {
   const isScholar = roles.includes("scholar");
+  // Phase 1 keeps Member Home focused on Watch & Library (Sessions & Community are deferred to Phase 2).
+  void sessions;
+  void threads;
   const stats: Array<{ label: string; value: number; href: string }> = [
     { label: labels.statSaved, value: savedItems.length, href: "/library" },
     { label: labels.statArchive, value: latestItems.length, href: "/archive" },
-    { label: labels.statSessions, value: sessions.length, href: "/sessions" },
   ];
 
   return (
@@ -126,9 +128,6 @@ export function ConsumerHomeScreen({
           actions={
             <>
               <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
-              <SecondaryAction href="/scholars">
-                {labels.scholarsDirectory}
-              </SecondaryAction>
               {isScholar && (
                 <SecondaryAction href="/scholar-os">
                   {labels.openScholarOs}
@@ -139,9 +138,9 @@ export function ConsumerHomeScreen({
         />
       </div>
 
-      {/* Live desk figures, as the three-up band under the hero. */}
+      {/* Live desk figures under the hero. */}
       <section className="border-b border-outline-variant/35 bg-surface-container-low">
-        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-3 gap-3 px-6 py-8 lg:px-12">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-2 gap-3 px-6 py-8 lg:px-12">
           {stats.map((stat) => (
             <Link
               key={stat.href}
@@ -254,64 +253,6 @@ export function ConsumerHomeScreen({
                 meta={item.authorName}
                 className={RAIL_CARD_CLASS}
               />
-            ))
-          )}
-        </TitleRail>
-
-        {/* Journal Club sessions */}
-        <TitleRail
-          title={labels.sessionsTitle}
-          titleHref="/sessions"
-          titleHrefLabel={labels.sessionsAll}
-        >
-          {sessions.length === 0 ? (
-            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
-              {labels.sessionsEmpty}
-            </p>
-          ) : (
-            sessions.slice(0, 4).map((session) => (
-              <Link
-                key={session.id}
-                href={`/sessions/${session.id}`}
-                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
-              >
-                <div className="text-sm font-bold text-on-surface">{session.title}</div>
-                <div className="mt-1 text-[11px] text-on-surface-variant">
-                  {session.scheduledAt.slice(0, 10)} ·{" "}
-                  {labels.going.replace("{count}", String(session.goingCount))}
-                </div>
-              </Link>
-            ))
-          )}
-        </TitleRail>
-
-        {/* Community picks */}
-        <TitleRail
-          title={labels.threadsTitle}
-          titleHref="/community"
-          titleHrefLabel={labels.threadsHub}
-        >
-          {threads.length === 0 ? (
-            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
-              {labels.threadsEmpty}
-            </p>
-          ) : (
-            threads.slice(0, 4).map((thread) => (
-              <Link
-                key={thread.id}
-                href={`/community/${thread.id}`}
-                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
-              >
-                <div className="line-clamp-2 text-sm font-bold text-on-surface">
-                  {thread.title}
-                </div>
-                <div className="mt-1 text-[11px] text-on-surface-variant">
-                  {thread.category} ·{" "}
-                  {labels.threadMeta
-                    .replace("{replies}", String(thread.replyCount))
-                    .replace("{votes}", String(thread.score))}
-                </div>
-              </Link>
             ))
           )}
         </TitleRail>
