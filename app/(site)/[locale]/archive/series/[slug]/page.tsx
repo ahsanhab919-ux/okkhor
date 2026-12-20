@@ -90,36 +90,46 @@ export default async function SeriesLandingPage({
               if (seasonEpisodes.length === 0) return null;
 
               return (
-                <section key={season.id} className="space-y-3">
-                  <h2 className="font-headline text-lg font-extrabold text-on-surface">
-                    {locale === "bn" ? season.titleBn || season.titleEn : season.titleEn}
-                  </h2>
-                  <ol className="space-y-2.5">
+                <section
+                  key={season.id}
+                  className="rounded-2xl border border-outline-variant/25 bg-surface-container p-5 space-y-3"
+                >
+                  <div className="space-y-1">
+                    <h2 className="font-headline text-base sm:text-lg font-bold text-on-surface">
+                      {title}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-on-surface-variant">
+                      {locale === "bn" ? season.titleBn || season.titleEn : season.titleEn} ·{" "}
+                      {seasonEpisodes.length}{" "}
+                      {seasonEpisodes.length === 1 ? "Episode" : "Episodes"}
+                    </p>
+                  </div>
+
+                  <ol className="divide-y divide-outline-variant/20">
                     {seasonEpisodes.map((ep, idx) => {
                       const item = itemById.get(ep.researchItemId);
-                      const num = String(ep.episodeNumber ?? idx + 1).padStart(2, "0");
+                      const epNum = ep.episodeNumber ?? idx + 1;
+                      const padded = String(epNum).padStart(2, "0");
                       return (
                         <li key={ep.episodeId}>
                           <Link
                             href={localizePath(locale, `/archive/${ep.researchItemId}`)}
-                            className="flex items-center justify-between gap-4 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-3.5 hover:border-primary/50 transition-colors"
+                            className="group flex items-center justify-between gap-3.5 py-3.5 transition-colors hover:opacity-95"
                           >
                             <div className="flex items-center gap-3.5 min-w-0">
-                              <span className="font-mono text-sm font-black text-primary tabular-nums shrink-0">
-                                {num}
+                              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-container-highest font-mono text-xs font-semibold tabular-nums text-on-surface">
+                                {padded}
                               </span>
                               <div className="min-w-0">
-                                <div className="font-headline text-sm font-bold text-on-surface truncate">
-                                  {item?.title ?? `Episode ${num}`}
+                                <div className="font-headline text-sm font-bold text-on-surface group-hover:text-primary transition-colors truncate">
+                                  {item?.title ?? `Episode ${epNum}`}
                                 </div>
-                                {item?.abstract ? (
-                                  <p className="text-xs text-on-surface-variant line-clamp-1">
-                                    {item.abstract}
-                                  </p>
-                                ) : null}
+                                <div className="text-xs text-on-surface-variant">
+                                  Episode {epNum}
+                                </div>
                               </div>
                             </div>
-                            <span className="material-symbols-outlined text-xl text-primary shrink-0">
+                            <span className="material-symbols-outlined text-xl text-on-surface-variant group-hover:text-primary transition-colors shrink-0">
                               play_circle
                             </span>
                           </Link>
