@@ -1011,34 +1011,13 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         />
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary truncate">
-            <span>{formatDiscipline(episode.discipline)}</span>
-            {completed && (
-              <>
-                <span aria-hidden="true" className="text-outline">
-                  ·
-                </span>
-                <span className="text-emerald-500 font-semibold">Watched</span>
-              </>
-            )}
-            {isOfflineCached && (
-              <>
-                <span aria-hidden="true" className="text-outline">
-                  ·
-                </span>
-                <span className="text-emerald-500 font-semibold">Offline</span>
-              </>
-            )}
-          </div>
-          <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
-            {/* The card body is the primary action. Most rails open the Quick Preview dialog — the
-                dialog owns the play, save, queue and offline actions, so the card stays a
-                preview surface. A Continue Watching card resumes playback instead, dropping the
-                visitor back at the exact position they left off. The title is a real button
-                stretched over the whole card by its `::after`, so it never wraps the remaining
-                action buttons. */}
+      <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
+        <div className="space-y-1">
+          <h3 className="font-headline font-bold text-[13px] sm:text-sm text-on-surface leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+            {/* The card body is the primary action. On desktop most rails open the Quick Preview
+                dialog; on mobile tapping goes straight to the episode page. A Continue Watching
+                card resumes playback instead. The title button stretches over the card via
+                `::after` so it never wraps the corner action buttons. */}
             <button
               type="button"
               onClick={isResumeCard ? onPlayClick : onPreviewClick}
@@ -1047,46 +1026,43 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               <HighlightedText text={episode.title} query={searchQuery} />
             </button>
           </h3>
-          {showSummary ? (
-            <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
+          {showSummary && (
+            <p className="text-[11px] sm:text-xs text-on-surface-variant line-clamp-2 leading-snug">
               <HighlightedText text={episode.summary} query={searchQuery} />
-            </p>
-          ) : (
-            <p className="text-xs text-on-surface-variant truncate">
-              <HighlightedText text={episode.authors} query={searchQuery} />
             </p>
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-outline-variant/20 flex items-center justify-between text-xs text-on-surface-variant gap-2 tabular-nums">
+        <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-on-surface-variant tabular-nums">
           {isResumeCard && hasProgress ? (
             <>
               <span className="text-primary font-semibold flex items-center gap-1 truncate">
                 <span className="material-symbols-outlined text-xs">play_circle</span>
                 Resume {formatTimestamp(watchStats.watchedSeconds)}
               </span>
-              <span className="shrink-0 font-mono text-on-surface-variant">{remainingMinutes}m left</span>
-            </>
-          ) : hasProgress ? (
-            <>
-              <span className="text-primary font-semibold truncate">
-                {progressPercent}% · {episode.duration ?? episode.date}
+              <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">
+                {remainingMinutes}m left
               </span>
-              {accessChip}
-            </>
-          ) : completed ? (
-            <>
-              <span className="text-emerald-500 font-semibold flex items-center gap-1 truncate">
-                <span className="material-symbols-outlined text-xs material-symbols-filled">
-                  check_circle
-                </span>
-                Watched · {episode.duration ?? episode.date}
-              </span>
-              {accessChip}
             </>
           ) : (
             <>
-              <span>{episode.duration ?? episode.date}</span>
+              <span className="truncate">
+                {hasProgress ? (
+                  <span className="text-primary font-semibold">{progressPercent}%</span>
+                ) : completed ? (
+                  <span className="text-emerald-500 font-semibold">Watched</span>
+                ) : (
+                  <HighlightedText text={episode.authors} query={searchQuery} />
+                )}
+                {isOfflineCached ? (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="text-emerald-500 font-semibold">Offline</span>
+                  </>
+                ) : null}
+                <span aria-hidden="true"> · </span>
+                <span>{episode.duration ?? episode.date}</span>
+              </span>
               {accessChip}
             </>
           )}

@@ -16,7 +16,6 @@ import {
   downloadEpisodeMonograph,
   formatTimestamp,
   getEpisodeWatchStats,
-  getRelatedEpisodes,
   isEpisodeWatched,
   parseEpisodeDate,
   type ArchiveEpisode,
@@ -24,6 +23,7 @@ import {
 import type { ArchiveCardItem, ArchiveItemFacet, DisciplineFacet } from "./catalog-types";
 import { resolveResearchCover } from "./cover-art";
 import { formatDisciplineLabel, normalizeDisciplineKey } from "./discipline-format";
+import { MobileFeaturedSwipeDeck } from "./mobile-featured-swipe-deck";
 import { resolvePlaybackSource } from "./playback-source";
 import { Badge, HeroFrame, PosterCard } from "./primitives";
 import { useViewerChrome } from "./viewer-chrome";
@@ -35,9 +35,7 @@ import {
   readUpNext,
   readWatchProgress,
   writeHelpful,
-  writeOffline,
   writeUpNext,
-  writeWatchProgress,
 } from "./watch-state";
 
 export type { ArchiveCardItem, DisciplineFacet };
@@ -260,6 +258,7 @@ export function WatchScreen({
     index: number;
     label: string;
   } | null>(null);
+  const [previewMuted, setPreviewMuted] = useState(true);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set(initialSavedIds));
   const [signedIn, setSignedIn] = useState(isAuthenticated);
@@ -275,11 +274,9 @@ export function WatchScreen({
   const saveInFlightRef = useRef<Set<string>>(new Set());
 
   const previewEpisode = previewContext?.list[previewContext.index] ?? null;
-
-  const previewRelated = useMemo(
-    () => (previewEpisode ? getRelatedEpisodes(previewEpisode, episodes, 6) : []),
-    [previewEpisode, episodes],
-  );
+  const previewVideoSrc = previewEpisode
+    ? hoverPreviewSrc(heroPlaybackByItemId.get(previewEpisode.id))
+    : undefined;
 
   // Personal state is device-local and read after hydration, so the server render and the first
   // client render agree (`ADR-002`) and a first-time visitor starts genuinely empty.
@@ -383,11 +380,6 @@ export function WatchScreen({
   const persistQueue = useCallback((ids: string[]) => {
     setQueueIds(ids);
     writeUpNext(ids);
-  }, []);
-
-  const persistOffline = useCallback((ids: string[]) => {
-    setOfflineIds(ids);
-    writeOffline(ids);
   }, []);
 
   // Restore scroll position when returning to the archive via Browser Back.
@@ -528,6 +520,12 @@ export function WatchScreen({
   };
 
   const openPreview = (episode: ArchiveEpisode, list: ArchiveEpisode[], label: string) => {
+    // Quick Preview is a desktop-only feature: on mobile (<768px) tapping a card navigates
+    // straight to the episode page in 1 tap instead of opening a stacked modal.
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches) {
+      openEpisode(episode.id);
+      return;
+    }
     const idx = Math.max(
       0,
       list.findIndex((entry) => entry.id === episode.id),
@@ -535,6 +533,7 @@ export function WatchScreen({
     // Remember what had focus so closing the dialog can hand it back (`#15`).
     previewTriggerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPreviewMuted(true);
     setPreviewContext({ list, index: idx, label });
   };
 
@@ -542,29 +541,6 @@ export function WatchScreen({
     setPreviewContext(null);
     previewTriggerRef.current?.focus?.();
   }, []);
-
-  const toggleQueueEpisode = (episodeId: string) => {
-    persistQueue(
-      queueIds.includes(episodeId)
-        ? queueIds.filter((id) => id !== episodeId)
-        : [...queueIds, episodeId],
-    );
-  };
-
-  const toggleOfflineEpisode = (episode: ArchiveEpisode) => {
-    const exists = offlineIds.includes(episode.id);
-    showToast(
-      exists
-        ? `Removed ${episode.title} from your offline titles.`
-        : `Saved ${episode.title} to watch offline.`,
-      exists ? "info" : "success",
-    );
-    persistOffline(
-      exists
-        ? offlineIds.filter((id) => id !== episode.id)
-        : [...offlineIds, episode.id],
-    );
-  };
 
   const toggleHelpfulEpisode = (episode: ArchiveEpisode) => {
     const exists = helpfulIds.has(episode.id);
@@ -761,6 +737,20 @@ export function WatchScreen({
   const heroWatchedSeconds = activeHero ? watchProgress[activeHero.id] ?? 0 : 0;
   const isHeroSaved = activeHero ? savedIds.has(activeHero.id) : false;
 
+  // Mobile Tinder-style swipe deck: featured/trending monographs lead, followed by every
+  // remaining published episode (deduplicated) so users can swipe right (Save) or left (Next).
+  const swipeDeckEpisodes = useMemo(() => {
+    const ordered: ArchiveEpisode[] = [];
+    const seen = new Set<string>();
+    for (const ep of [...heroBillboards, ...trendingEpisodes, ...episodes]) {
+      if (!seen.has(ep.id)) {
+        seen.add(ep.id);
+        ordered.push(ep);
+      }
+    }
+    return ordered;
+  }, [heroBillboards, trendingEpisodes, episodes]);
+
   // The catalog's real disciplines, normalized & deduplicated by slug (`climate` + `Climate` merge
   // into `Climate`) and ordered by monograph count.
   const disciplineSections = useMemo(() => {
@@ -865,14 +855,6 @@ export function WatchScreen({
     setSelectedFilter("All");
     setSelectedDisciplineKey((prev) => (prev === key ? "" : key));
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleJumpToLatest = () => {
-    setSelectedFilter("All");
-    setSelectedDisciplineKey("");
-    window.setTimeout(() => {
-      recentSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, 50);
   };
 
   const archiveNextHref = localizePath(locale, "/archive");
@@ -1254,7 +1236,18 @@ export function WatchScreen({
             </section>
           ) : (
             <>
-              {/* Netflix-Style Full-Bleed Cinematic Hero Billboard (earlier compact min-h-[340px] sizing) */}
+              {/* Mobile (<768px): Tinder-Style Anti-Doom-Scroll Featured Monograph Swipe Deck */}
+              {swipeDeckEpisodes.length > 0 && (
+                <MobileFeaturedSwipeDeck
+                  episodes={swipeDeckEpisodes}
+                  savedIds={savedIds}
+                  trendingIds={realTrendingSet}
+                  onWatch={openEpisode}
+                  onSave={(episode) => void toggleSaveEpisode(episode)}
+                />
+              )}
+
+              {/* Desktop (>=768px): Trimmed 3-Layer Netflix-Style Cinematic Hero Billboard */}
               {activeHero && (
                 <section
                   aria-label="Featured archive monograph"
@@ -1262,7 +1255,7 @@ export function WatchScreen({
                   onMouseLeave={() => setHeroPaused(false)}
                   onFocus={() => setHeroPaused(true)}
                   onBlur={() => setHeroPaused(false)}
-                  className="relative rounded-2xl overflow-hidden bg-[#070b12] text-white shadow-xl border border-white/10 min-h-[340px] flex flex-col justify-end"
+                  className="hidden md:flex relative rounded-2xl overflow-hidden bg-[#070b12] text-white shadow-xl border border-white/10 min-h-[340px] flex-col justify-end"
                 >
                   {/* Full-bleed background artwork or muted autoplay preview */}
                   <div className="absolute inset-0 bg-[#070b12]">
@@ -1297,8 +1290,8 @@ export function WatchScreen({
                       />
                     )}
                     {/* Cinematic multi-stop dark scrim for razor-sharp legibility in both Light & Dark modes */}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070b12]/95 via-[#070b12]/70 to-[#070b12]/20" />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070b12]/95 via-[#070b12]/25 to-[#070b12]/50" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070b12]/95 via-[#070b12]/65 to-[#070b12]/15" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070b12]/95 via-[#070b12]/25 to-[#070b12]/45" />
                     <ThumbnailProgressOverlay
                       episode={activeHero}
                       watchedSeconds={heroWatchedSeconds}
@@ -1306,9 +1299,9 @@ export function WatchScreen({
                     />
                   </div>
 
-                  {/* Hero Foreground Content */}
-                  <div className="relative z-10 p-6 sm:p-8 flex flex-col justify-end gap-4 max-w-2xl">
-                    <div className="space-y-2.5">
+                  {/* Hero Foreground Content: clean 3-layer Netflix billboard */}
+                  <div className="relative z-10 p-7 lg:p-8 flex flex-col justify-end gap-4 max-w-2xl">
+                    <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#60a5fa]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
                         <img
@@ -1320,6 +1313,12 @@ export function WatchScreen({
                           width={16}
                         />
                         <span className="uppercase tracking-widest">Featured Monograph</span>
+                        <span aria-hidden="true" className="text-white/40">
+                          ·
+                        </span>
+                        <span className="text-white/85 font-semibold">
+                          {activeHero.discipline}
+                        </span>
                         {realTrendingSet.has(activeHero.id) ? (
                           <span className="inline-flex items-center gap-0.5 rounded bg-[#0072d2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                             <span aria-hidden="true" className="material-symbols-outlined text-xs">
@@ -1328,61 +1327,22 @@ export function WatchScreen({
                             Trending
                           </span>
                         ) : null}
-                        <span aria-hidden="true" className="text-white/40">
-                          ·
-                        </span>
-                        <span className="text-white/85 font-semibold">
-                          {activeHero.discipline}
-                        </span>
-                        <span aria-hidden="true" className="text-white/40">
-                          ·
-                        </span>
-                        <span className="text-white/85 font-semibold tabular-nums">
-                          {activeHero.duration ?? activeHero.date}
-                        </span>
                       </div>
 
-                      <h2 className="text-[22px] sm:text-3xl lg:text-4xl font-extrabold font-headline tracking-tight leading-snug sm:leading-tight text-white text-balance drop-shadow-sm">
+                      <h2 className="text-3xl lg:text-4xl font-extrabold font-headline tracking-tight leading-tight text-white text-balance line-clamp-2 drop-shadow-sm">
                         {activeHero.title}
                       </h2>
-                      <p className="text-sm sm:text-base text-white/80 max-w-xl leading-relaxed line-clamp-2">
+                      <p className="text-sm lg:text-base text-white/80 max-w-xl leading-relaxed line-clamp-2">
                         {activeHero.summary}
                       </p>
-
-                      {/* The hero's trust row. Only three claims are made, and each is backed by a
-                          real field: the author comes from the monograph's resolved author, the
-                          access chip from the published episode's access level, and the source
-                          link from the item's own recorded original URL. */}
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-white/80">
-                        {activeHero.authors.trim() ? (
-                          <span className="inline-flex items-center gap-1">
-                            <span className="material-symbols-outlined text-sm">person</span>
-                            {activeHero.authors}
-                          </span>
-                        ) : null}
-                        <span className="rounded border border-white/25 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                          {activeHero.isFree ? "Free to watch" : "Members only"}
-                        </span>
-                        {activeHero.sections[0]?.citation ? (
-                          <a
-                            href={activeHero.sections[0].citation}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-white/25 bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-white/20"
-                          >
-                            <span className="material-symbols-outlined text-sm">open_in_new</span>
-                            Original paper
-                          </a>
-                        ) : null}
-                      </div>
                     </div>
 
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                      <div className="flex items-center gap-3">
                         <button
                           type="button"
                           onClick={() => openEpisode(activeHero.id)}
-                          className="col-span-2 sm:col-span-1 inline-flex min-h-11 items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] text-white text-xs sm:text-sm font-bold shadow-lg shadow-black/30 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-11 items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] text-white text-sm font-bold shadow-lg shadow-black/30 transition-colors whitespace-nowrap shrink-0"
                         >
                           <span className="material-symbols-outlined text-lg material-symbols-filled">
                             play_arrow
@@ -1394,18 +1354,9 @@ export function WatchScreen({
 
                         <button
                           type="button"
-                          onClick={() => openEpisode(activeHero.id)}
-                          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span className="material-symbols-outlined text-base">menu_book</span>
-                          Read Paper
-                        </button>
-
-                        <button
-                          type="button"
                           onClick={() => void toggleSaveEpisode(activeHero)}
                           aria-pressed={isHeroSaved}
-                          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs sm:text-sm font-bold backdrop-blur-md hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-bold backdrop-blur-md hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
                         >
                           <span
                             className={`material-symbols-outlined text-base ${
@@ -1418,7 +1369,7 @@ export function WatchScreen({
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between gap-4 pt-3 border-t border-white/15">
+                      {heroBillboards.length > 1 && (
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -1429,7 +1380,7 @@ export function WatchScreen({
                               )
                             }
                             aria-label="Previous spotlight monograph"
-                            className="hidden sm:flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
+                            className="flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
                           >
                             <span className="material-symbols-outlined text-base">
                               chevron_left
@@ -1460,23 +1411,14 @@ export function WatchScreen({
                               setHeroIndex((idx) => (idx + 1) % heroBillboards.length)
                             }
                             aria-label="Next spotlight monograph"
-                            className="hidden sm:flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
+                            className="flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
                           >
                             <span className="material-symbols-outlined text-base">
                               chevron_right
                             </span>
                           </button>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={handleJumpToLatest}
-                          className="text-xs font-semibold text-[#60a5fa] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                        >
-                          Jump to Latest
-                          <span className="material-symbols-outlined text-sm">south</span>
-                        </button>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </section>
@@ -1901,7 +1843,7 @@ export function WatchScreen({
         </button>
       )}
 
-      {/* Quick-Peek Preview Modal with Row Prev/Next Arrows */}
+      {/* Desktop-Only Compact Video Quick Preview Modal (Zero "More Like This") */}
       {previewContext && previewEpisode && (
         <div
           role="dialog"
@@ -1910,22 +1852,35 @@ export function WatchScreen({
           ref={previewDialogRef}
           tabIndex={-1}
           onClick={closePreview}
-          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-okkhor-fade-in focus:outline-none"
+          className="hidden md:flex fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto animate-okkhor-fade-in focus:outline-none"
         >
           <div
             ref={previewModalScrollRef}
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-3xl max-h-[90vh] overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container border border-outline-variant/35 shadow-2xl my-auto"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto custom-scrollbar rounded-2xl bg-surface-container border border-outline-variant/35 shadow-2xl my-auto"
           >
             <div className="aspect-[16/9] relative bg-black">
-              <Image
-                src={previewEpisode.image}
-                alt={previewEpisode.title}
-                fill
-                sizes="(max-width: 768px) 100vw, 768px"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-surface-container via-black/35 to-black/25" />
+              {previewVideoSrc ? (
+                <video
+                  key={previewEpisode.id}
+                  src={previewVideoSrc}
+                  poster={previewEpisode.image}
+                  autoPlay
+                  loop
+                  muted={previewMuted}
+                  playsInline
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <Image
+                  src={previewEpisode.image}
+                  alt={previewEpisode.title}
+                  fill
+                  sizes="672px"
+                  className="object-cover"
+                />
+              )}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-container via-black/35 to-black/25" />
 
               {previewContext.list.length > 1 && (
                 <>
@@ -1967,16 +1922,30 @@ export function WatchScreen({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={closePreview}
-                aria-label="Close preview"
-                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/75 text-white hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors"
-              >
-                <span className="material-symbols-outlined text-xl">close</span>
-              </button>
+              <div className="absolute top-3 right-3 flex items-center gap-2">
+                {previewVideoSrc && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMuted((m) => !m)}
+                    aria-label={previewMuted ? "Unmute preview video" : "Mute preview video"}
+                    className="w-9 h-9 rounded-full bg-black/75 text-white hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-xl">
+                      {previewMuted ? "volume_off" : "volume_up"}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  aria-label="Close preview"
+                  className="w-9 h-9 rounded-full bg-black/75 text-white hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors"
+                >
+                  <span className="material-symbols-outlined text-xl">close</span>
+                </button>
+              </div>
 
-              <div className="absolute bottom-4 left-6 right-6 space-y-2">
+              <div className="absolute bottom-4 left-6 right-6 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/90">
                   <span className="px-2 py-0.5 rounded bg-primary text-on-primary text-[10px] uppercase tracking-wider">
                     {previewEpisode.discipline}
@@ -1999,8 +1968,16 @@ export function WatchScreen({
                       return "";
                     })()}
                   </span>
+                  {previewEpisode.authors.trim() ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-white/80 truncate max-w-[200px]">
+                        {previewEpisode.authors}
+                      </span>
+                    </>
+                  ) : null}
                 </div>
-                <h2 className="font-headline font-extrabold text-xl sm:text-2xl text-white leading-snug text-balance">
+                <h2 className="font-headline font-extrabold text-xl sm:text-2xl text-white leading-snug text-balance line-clamp-2">
                   {previewEpisode.title}
                 </h2>
               </div>
@@ -2013,48 +1990,12 @@ export function WatchScreen({
               />
             </div>
 
-            <div className="p-6 space-y-5">
-              {previewEpisode.subtitle && (
-                <p className="text-xs font-semibold text-primary">{previewEpisode.subtitle}</p>
-              )}
-
-              <p className="text-sm text-on-surface-variant leading-relaxed">
+            <div className="p-5 sm:p-6 space-y-4">
+              <p className="text-sm text-on-surface-variant leading-relaxed line-clamp-2">
                 {previewEpisode.summary}
               </p>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-                <span>Authored by</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewContext(null);
-                    router.push("/scholars");
-                  }}
-                  className="font-bold text-on-surface hover:text-primary hover:underline"
-                >
-                  {previewEpisode.authors}
-                </button>
-                <span aria-hidden="true">·</span>
-                <span>{previewEpisode.date}</span>
-              </div>
-
-              {previewEpisode.keyTakeaways.length > 0 && (
-                <div className="space-y-2 pt-3 border-t border-outline-variant/20">
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-outline">
-                    Key Takeaways
-                  </p>
-                  <ul className="space-y-1.5 text-xs text-on-surface-variant">
-                    {previewEpisode.keyTakeaways.map((point, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <span className="text-primary font-bold mt-0.5">•</span>
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -2062,7 +2003,7 @@ export function WatchScreen({
                     closePreview();
                     openEpisode(episodeId);
                   }}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
+                  className="inline-flex min-h-10 items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-bold hover:opacity-95 whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-base material-symbols-filled">
                     play_arrow
@@ -2075,22 +2016,9 @@ export function WatchScreen({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const episodeId = previewEpisode.id;
-                    closePreview();
-                    openEpisode(episodeId);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/30 text-xs font-bold hover:bg-surface-container-highest whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-base">menu_book</span>
-                  Read Paper
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => void toggleSaveEpisode(previewEpisode)}
                   aria-pressed={savedIds.has(previewEpisode.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
+                  className="inline-flex min-h-10 items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-base text-primary">
                     {savedIds.has(previewEpisode.id) ? "bookmark_added" : "bookmark_add"}
@@ -2100,21 +2028,9 @@ export function WatchScreen({
 
                 <button
                   type="button"
-                  onClick={() => toggleQueueEpisode(previewEpisode.id)}
-                  aria-pressed={queueIds.includes(previewEpisode.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-base text-tertiary">
-                    {queueIds.includes(previewEpisode.id) ? "playlist_add_check" : "playlist_add"}
-                  </span>
-                  {queueIds.includes(previewEpisode.id) ? "Queued" : "Queue"}
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => toggleHelpfulEpisode(previewEpisode)}
                   aria-pressed={helpfulIds.has(previewEpisode.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
+                  className="inline-flex min-h-10 items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
                 >
                   <span
                     className={`material-symbols-outlined text-base ${
@@ -2125,201 +2041,7 @@ export function WatchScreen({
                   </span>
                   {helpfulIds.has(previewEpisode.id) ? "Marked helpful" : "Helpful"}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => toggleOfflineEpisode(previewEpisode)}
-                  aria-pressed={offlineIds.includes(previewEpisode.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-base text-emerald-500">
-                    {offlineIds.includes(previewEpisode.id) ? "offline_pin" : "download_for_offline"}
-                  </span>
-                  {offlineIds.includes(previewEpisode.id) ? "Available offline" : "Save offline"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const currentlyWatched = isEpisodeWatched(
-                      previewEpisode,
-                      watchProgress[previewEpisode.id],
-                    );
-
-                    if (!currentlyWatched && previewEpisode.audioDurationSeconds <= 0) {
-                      showToast(
-                        `The runtime for ${previewEpisode.title} is not published yet, so it cannot be marked as watched.`,
-                        "info",
-                      );
-                      return;
-                    }
-
-                    setWatchProgressFor(
-                      previewEpisode.id,
-                      currentlyWatched ? 0 : previewEpisode.audioDurationSeconds,
-                    );
-
-                    showToast(
-                      currentlyWatched
-                        ? `Marked ${previewEpisode.title} as unwatched.`
-                        : `Marked ${previewEpisode.title} as watched.`,
-                      "info",
-                    );
-                  }}
-                  aria-pressed={isEpisodeWatched(
-                    previewEpisode,
-                    watchProgress[previewEpisode.id],
-                  )}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-bold hover:border-primary/50 whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-base text-emerald-500">
-                    {isEpisodeWatched(previewEpisode, watchProgress[previewEpisode.id])
-                      ? "check_circle"
-                      : "radio_button_unchecked"}
-                  </span>
-                  {isEpisodeWatched(previewEpisode, watchProgress[previewEpisode.id])
-                    ? "Watched"
-                    : "Mark Watched"}
-                </button>
               </div>
-
-              {previewRelated.length > 0 && (
-                <div className="pt-5 border-t border-outline-variant/25 space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-headline font-extrabold text-base text-on-surface">
-                        More Like This
-                      </h3>
-                      <p className="text-[11px] text-on-surface-variant">
-                        Related monographs in {previewEpisode.discipline}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetDiscipline = previewEpisode.discipline;
-                        closePreview();
-                        handleSelectSidebarFilter(targetDiscipline);
-                      }}
-                      className="text-xs font-bold text-primary hover:underline whitespace-nowrap"
-                    >
-                      Explore {previewEpisode.discipline}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {previewRelated.map(({ episode: rel, matchReason }) => {
-                      const relQueued = queueIds.includes(rel.id);
-                      const relatedList = [
-                        rel,
-                        ...previewRelated
-                          .map((entry) => entry.episode)
-                          .filter((entry) => entry.id !== rel.id),
-                      ];
-                      return (
-                        <div
-                          key={rel.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => openPreview(rel, relatedList, "More Like This")}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              openPreview(rel, relatedList, "More Like This");
-                            }
-                          }}
-                          className="group/rel cursor-pointer rounded-xl bg-surface-container-low border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex flex-col"
-                        >
-                          <div className="aspect-[16/10] relative overflow-hidden bg-black">
-                            <Image
-                              src={rel.image}
-                              alt={rel.title}
-                              fill
-                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                              className="object-cover group-hover/rel:scale-105 transition-transform duration-300"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
-                            <div className="absolute top-2 left-2 z-10 flex flex-wrap items-center gap-1 max-w-[calc(100%-3rem)]">
-                              <span className="px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold uppercase tracking-wider">
-                                {rel.discipline}
-                              </span>
-                              {rel.isFree && (
-                                <span className="px-1.5 py-0.5 rounded bg-white/20 text-white text-[9px] font-bold uppercase tracking-wider">
-                                  Free
-                                </span>
-                              )}
-                            </div>
-                            <div className="absolute top-2 right-2 flex items-center gap-1">
-                              <button
-                                type="button"
-                                aria-label={
-                                  relQueued
-                                    ? `Remove ${rel.title} from Up Next`
-                                    : `Add ${rel.title} to Up Next`
-                                }
-                                title={relQueued ? "In Queue" : "Add to Queue"}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleQueueEpisode(rel.id);
-                                }}
-                                className={`w-6 h-6 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors ${
-                                  relQueued
-                                    ? "bg-tertiary text-on-tertiary"
-                                    : "bg-black/70 text-white hover:bg-primary hover:text-on-primary"
-                                }`}
-                              >
-                                <span className="material-symbols-outlined text-xs">
-                                  {relQueued ? "playlist_add_check" : "playlist_add"}
-                                </span>
-                              </button>
-                            </div>
-                            <button
-                              type="button"
-                              aria-label={`Watch ${rel.title}`}
-                              title="Watch"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                closePreview();
-                                openEpisode(rel.id);
-                              }}
-                              className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-black/80 text-white border border-white/25 flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover/rel:opacity-100 hover:bg-primary hover:text-on-primary transition-all"
-                            >
-                              <span className="material-symbols-outlined text-base material-symbols-filled">
-                                play_arrow
-                              </span>
-                            </button>
-
-                            <ThumbnailProgressOverlay
-                              episode={rel}
-                              watchedSeconds={watchProgress[rel.id]}
-                              statusPosition="bottom-left"
-                              barHeightClass="h-1"
-                            />
-                          </div>
-
-                          <div className="p-3 flex-1 flex flex-col justify-between gap-1.5">
-                            <div className="space-y-1">
-                              <div className="text-[10px] font-semibold text-primary truncate">
-                                {matchReason}
-                              </div>
-                              <h4 className="font-headline font-bold text-xs text-on-surface line-clamp-2 group-hover/rel:text-primary transition-colors leading-snug">
-                                {rel.title}
-                              </h4>
-                              <p className="text-[11px] text-on-surface-variant line-clamp-2 leading-relaxed">
-                                {rel.summary}
-                              </p>
-                            </div>
-                            <div className="pt-1.5 border-t border-outline-variant/20 flex items-center justify-between text-[10px] text-on-surface-variant tabular-nums">
-                              <span>{rel.duration ?? rel.date}</span>
-                              <span>{rel.date}</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>
