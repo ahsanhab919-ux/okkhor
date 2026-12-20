@@ -80,7 +80,11 @@ export default async function RootArchiveHomePage({
   const episodeFacetsByItemId = new Map<string, ArchiveItemFacet>(
     episodePage.episodes.map((entry) => [
       entry.researchItemId,
-      { discipline: entry.discipline, accessLevel: entry.accessLevel },
+      {
+        discipline: entry.discipline,
+        durationSeconds: entry.durationSeconds,
+        accessLevel: entry.accessLevel,
+      },
     ]),
   );
   const authorIds = published

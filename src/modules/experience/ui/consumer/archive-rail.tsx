@@ -1061,7 +1061,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                   </>
                 ) : (
                   <span className="hidden sm:inline">
-                    <HighlightedText text={episode.authors} query={searchQuery} />
+                    {formatDiscipline(episode.discipline)}
                     <span aria-hidden="true"> · </span>
                   </span>
                 )}
