@@ -116,7 +116,7 @@ export function PosterCard({
         <h3 className="font-headline text-sm font-bold leading-snug line-clamp-2 min-h-[2.5rem] text-on-surface transition-colors group-hover:text-primary">
           {title}
         </h3>
-        {meta ? <p className="truncate text-[11px] font-semibold text-primary">{meta}</p> : null}
+        {meta ? <p className="truncate text-xs font-semibold text-primary">{meta}</p> : null}
         {hasProgress ? (
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/15">
             <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />

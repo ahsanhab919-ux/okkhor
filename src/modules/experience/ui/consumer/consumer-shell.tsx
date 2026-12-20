@@ -560,7 +560,7 @@ function ConsumerShellBody({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-bold leading-tight transition-colors ${
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold leading-tight transition-colors ${
                   active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >

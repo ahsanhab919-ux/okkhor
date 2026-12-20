@@ -663,3 +663,9 @@ input.peer:-webkit-autofill:focus {
     0 0 8px rgb(0 0 0 / 0.55);
   white-space: pre-line;
 }
+
+/* Bangla heading diacritic & conjunct clearance on tight mobile headlines. */
+html[lang="bn"] h1,
+html[lang="bn"] h2 {
+  line-height: 1.35;
+}

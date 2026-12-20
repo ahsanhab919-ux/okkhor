@@ -376,41 +376,41 @@ function ThreadCard({
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Link
-              className="px-2 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wide"
+              className="px-2 py-0.5 rounded bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wide"
               href={`/categories/${encodeURIComponent(thread.category)}`}
             >
               {thread.category}
             </Link>
             {thread.moderationState === "hidden" ? (
-              <span className="px-2 py-0.5 rounded bg-surface-container-high text-[10px] font-bold text-on-surface-variant">
+              <span className="px-2 py-0.5 rounded bg-surface-container-high text-[11px] font-bold text-on-surface-variant">
                 {labels.hidden}
               </span>
             ) : null}
             {thread.locked ? (
-              <span className="px-2 py-0.5 rounded bg-surface-container-high text-[10px] font-bold text-on-surface-variant">
+              <span className="px-2 py-0.5 rounded bg-surface-container-high text-[11px] font-bold text-on-surface-variant">
                 {labels.locked}
               </span>
             ) : null}
           </div>
-          <span className="text-[11px] text-outline shrink-0">{postedAgo(thread.createdAt, labels)}</span>
+          <span className="text-xs text-outline shrink-0">{postedAgo(thread.createdAt, labels)}</span>
         </div>
         {author ? (
-          <p className="mt-1 text-[11px] text-on-surface-variant truncate">
+          <p className="mt-1 text-xs text-on-surface-variant truncate">
             {labels.postedBy} <strong className="text-on-surface">{author}</strong>
           </p>
         ) : null}
 
-        <h3 className="font-headline font-bold text-base text-on-surface mt-2">
+        <h3 className="font-headline font-bold text-[15px] leading-snug sm:text-base text-on-surface mt-2">
           <Link className="hover:text-primary transition-colors" href={`/community/${thread.id}`}>
             {thread.title}
           </Link>
         </h3>
-        <p className="text-xs text-on-surface-variant leading-relaxed mt-1.5 line-clamp-2">
+        <p className="text-sm leading-relaxed text-on-surface-variant mt-1.5 line-clamp-2 sm:text-xs">
           {excerpt(thread.body)}
         </p>
 
         <div className="flex flex-wrap items-center gap-4 mt-3">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant">
+          <span className="inline-flex items-center gap-1.5 text-xs text-on-surface-variant">
             <span className="material-symbols-outlined text-base">forum</span>
             {withCount(
               thread.replyCount === 1 ? labels.replyCountOne : labels.replyCountOther,
@@ -475,7 +475,7 @@ export function CommunityHubScreen({
   ];
 
   const sortClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center px-3.5 py-2 rounded-full text-xs font-bold transition-colors ${
+    `inline-flex min-h-11 items-center px-3.5 py-2 rounded-full text-[13px] font-bold transition-colors sm:text-xs ${
       active
         ? "bg-primary text-on-primary"
         : "bg-surface-container text-on-surface-variant border border-outline-variant/35 hover:border-outline"

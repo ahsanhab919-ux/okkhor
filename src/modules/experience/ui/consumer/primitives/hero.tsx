@@ -59,8 +59,8 @@ export function HeroFrame({
           <h1
             className={`mt-4 font-headline ${
               centered
-                ? "text-4xl font-bold leading-[1.1] sm:text-5xl lg:text-6xl"
-                : "text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl"
+                ? "text-[30px] font-bold leading-[1.18] sm:text-5xl sm:leading-[1.1] lg:text-6xl"
+                : "text-[30px] font-extrabold leading-[1.12] tracking-tight sm:text-6xl sm:leading-[1.05] lg:text-7xl"
             }`}
           >
             {title}

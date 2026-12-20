@@ -304,7 +304,7 @@ export function WatchTitleScreen({
           </div>
 
           <div className="mt-4 sm:mt-5">
-            <h1 className="font-headline text-2xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
+            <h1 className="font-headline text-xl font-extrabold leading-snug tracking-tight text-on-surface sm:text-5xl sm:leading-tight">
               {title.title}
             </h1>
 
@@ -378,7 +378,7 @@ export function WatchTitleScreen({
               role="tab"
               aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className={`min-h-11 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+              className={`min-h-11 rounded-lg px-4 py-2 text-[13px] font-bold transition-colors sm:text-xs ${
                 tab === value
                   ? "bg-primary text-on-primary"
                   : "text-on-surface-variant hover:text-on-surface"
@@ -405,7 +405,7 @@ export function WatchTitleScreen({
                   className={`whitespace-pre-line leading-relaxed ${
                     title.description
                       ? "text-sm text-on-surface-variant"
-                      : "text-base text-on-surface"
+                      : "text-sm text-on-surface sm:text-base"
                   }`}
                 >
                   {title.abstract || title.summaryBn}

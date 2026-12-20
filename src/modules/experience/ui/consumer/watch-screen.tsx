@@ -1058,7 +1058,7 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectSidebarFilter(item.label)}
-                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "border-primary bg-primary text-on-primary"
                       : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
@@ -1081,7 +1081,7 @@ export function WatchScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectDiscipline(section.key)}
-                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? "border-tertiary bg-tertiary/15 text-tertiary"
                       : "border-outline-variant/30 bg-surface-container text-on-surface-variant hover:text-on-surface"
@@ -1342,7 +1342,7 @@ export function WatchScreen({
                         </span>
                       </div>
 
-                      <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold font-headline tracking-tight leading-tight text-white text-balance drop-shadow-sm">
+                      <h2 className="text-[22px] sm:text-3xl lg:text-4xl font-extrabold font-headline tracking-tight leading-snug sm:leading-tight text-white text-balance drop-shadow-sm">
                         {activeHero.title}
                       </h2>
                       <p className="text-sm sm:text-base text-white/80 max-w-xl leading-relaxed line-clamp-2">

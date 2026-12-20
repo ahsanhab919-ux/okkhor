@@ -433,8 +433,8 @@ export function HorizontalScrollControl({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-extrabold font-headline">{title}</h2>
-            <span className="text-[11px] font-mono tabular-nums text-outline">
+            <h2 className="text-lg font-bold sm:text-xl sm:font-extrabold font-headline">{title}</h2>
+            <span className="text-xs font-mono tabular-nums text-outline">
               {itemCount} {itemCount === 1 ? "title" : "titles"}
             </span>
           </div>
@@ -898,14 +898,14 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             width={16}
           />
           {isTrending ? (
-            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#0072d2] text-white text-[10px] font-bold uppercase tracking-wider shadow-sm">
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#0072d2] text-white text-[11px] font-bold uppercase tracking-wide shadow-sm">
               <span aria-hidden="true" className="material-symbols-outlined text-xs">
                 local_fire_department
               </span>
               Trending
             </span>
           ) : (
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
+            <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide ${badgeClass}`}>
               {badgeText ?? formatDiscipline(episode.discipline)}
             </span>
           )}
@@ -1058,7 +1058,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-outline-variant/20 flex items-center justify-between text-[11px] text-on-surface-variant gap-2 tabular-nums">
+        <div className="pt-2.5 border-t border-outline-variant/20 flex items-center justify-between text-xs text-on-surface-variant gap-2 tabular-nums">
           {isResumeCard && hasProgress ? (
             <>
               <span className="text-primary font-semibold flex items-center gap-1 truncate">
