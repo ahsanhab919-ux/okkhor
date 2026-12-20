@@ -75,6 +75,8 @@
     "edge:deploy:qa": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy -- --mode qa",
     "edge:deploy:prod": "doppler run --project okkhor --config dev -- npm --prefix workers/page-edge run deploy",
     "edge:status": "wrangler deployments status --name okkhor-page-edge",
+    "cf:purge:qa": "doppler run --project okkhor --config stg -- node scripts/cf-purge-cache.mjs --env qa",
+    "cf:purge:prod": "doppler run --project okkhor --config prd -- node scripts/cf-purge-cache.mjs --env prod",
     "edge:typecheck:all": "npm run edge:typecheck && npm run media-edge:typecheck",
     "media-edge:dev": "npm --prefix workers/media-edge run dev",
     "media-edge:build": "npm --prefix workers/media-edge run build",

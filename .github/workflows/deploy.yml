@@ -106,6 +106,36 @@ jobs:
           echo "deploy to $SERVER_ENV failed after 3 attempts"
           exit 1
 
+      - name: Purge Cloudflare edge cache
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SERVER_ENV: ${{ steps.target.outputs.server_env }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DOPPLER_TOKEN:-}" ]]; then
+            echo "DOPPLER_TOKEN not set; skipping Cloudflare cache purge"
+            exit 0
+          fi
+          doppler_config=$([[ "$SERVER_ENV" == prod ]] && echo prd || echo stg)
+          secrets_json=$(curl -sf -u "$DOPPLER_TOKEN:" \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=okkhor&config=$doppler_config&format=json")
+          cf_token=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_API_TOKEN || "");')
+          cf_zone=$(printf '%s' "$secrets_json" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.CLOUDFLARE_ZONE_ID || d.ZONE_ID || "");')
+          if [[ -z "$cf_token" || -z "$cf_zone" ]]; then
+            echo "Cloudflare credentials missing in Doppler ($doppler_config); skipping purge"
+            exit 0
+          fi
+          if [[ "$SERVER_ENV" == prod ]]; then
+            payload='{"purge_everything":true}'
+          else
+            payload='{"files":["https://qa.okkhor.io/","https://qa.okkhor.io/en","https://qa.okkhor.io/bn","https://qa.okkhor.io/archive","https://qa.okkhor.io/en/archive","https://qa.okkhor.io/bn/archive","https://qa.okkhor.io/community","https://qa.okkhor.io/en/community","https://qa.okkhor.io/bn/community","https://qa.okkhor.io/scholars","https://qa.okkhor.io/en/scholars","https://qa.okkhor.io/bn/scholars","https://qa.okkhor.io/topics","https://qa.okkhor.io/en/topics","https://qa.okkhor.io/bn/topics","https://qa.okkhor.io/learning","https://qa.okkhor.io/en/learning","https://qa.okkhor.io/bn/learning"]}'
+          fi
+          curl -sf -X POST "https://api.cloudflare.com/client/v4/zones/$cf_zone/purge_cache" \
+            -H "Authorization: Bearer $cf_token" \
+            -H "Content-Type: application/json" \
+            --data "$payload" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); if (!d.success) { console.error(d); process.exit(1); }'
+          echo "Cloudflare cache purged for $SERVER_ENV (zone $cf_zone)"
+
       - name: Smoke test
         env:
           SERVER_ENV: ${{ steps.target.outputs.server_env }}
