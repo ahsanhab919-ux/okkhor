@@ -428,10 +428,7 @@ export function ArchiveLandingScreen({
             <p className="text-xs text-on-surface-variant">{labels.pullQuoteAttribution}</p>
           </blockquote>
           <div className="flex flex-wrap gap-3 pt-2">
-            <SecondaryAction
-              href={`/auth?next=${encodeURIComponent("/home")}`}
-              variant="immersive"
-            >
+            <SecondaryAction href="/scholar-verify" variant="immersive">
               {labels.joinScholar}
             </SecondaryAction>
             <SecondaryAction href="/archive" variant="immersive">
@@ -543,6 +540,9 @@ export function ArchiveLandingScreen({
             </Link>
             <Link href="/community" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerCommunity}
+            </Link>
+            <Link href="/scholar-verify" className="inline-flex min-h-11 items-center hover:text-on-surface">
+              {labels.applyToTeach}
             </Link>
             <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerAppearance}

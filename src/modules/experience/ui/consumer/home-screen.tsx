@@ -127,9 +127,13 @@ export function ConsumerHomeScreen({
           actions={
             <>
               <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
-              {isScholar && (
+              {isScholar ? (
                 <SecondaryAction href="/scholar-os">
                   {labels.openScholarOs}
+                </SecondaryAction>
+              ) : (
+                <SecondaryAction href="/scholar-verify">
+                  Apply as Scholar
                 </SecondaryAction>
               )}
             </>
