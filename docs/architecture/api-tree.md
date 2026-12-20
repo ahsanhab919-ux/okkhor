@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **30 modules, 134 paths, 177 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **30 modules, 137 paths, 180 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -265,7 +265,7 @@ The Okkhor HTTP surface: **30 modules, 134 paths, 177 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (20)
+## Admin (23)
 
 [Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.
 
@@ -273,6 +273,9 @@ The Okkhor HTTP surface: **30 modules, 134 paths, 177 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/admin/audit` | session | 401, 403, 500 | Read the admin authn audit trail |
 | `GET` | `/api/admin/content-audit` | session | 401, 403, 500 | Read the content audit ledger |
+| `PUT` | `/api/admin/discovery/episodes/{id}` | session | 400, 401, 403, 404, 500 | Assign an episode to multiple Discovery Zones, Organizations, and Series |
+| `PUT` | `/api/admin/discovery/sections` | session | 400, 401, 403, 500 | Update Watch page section ordering and visibility |
+| `POST` | `/api/admin/discovery/series` | session | 400, 401, 403, 500 | Create or update a Series with Seasons |
 | `POST` | `/api/admin/membership-payments/{id}/refund` | session | 400, 401, 403, 404, 409, 500 | Refund a membership payment |
 | `GET` | `/api/admin/notifications/suppressions` | session | 401, 403, 500 | List notification delivery suppressions |
 | `DELETE` | `/api/admin/notifications/suppressions/{id}` | session | 401, 403, 404, 500 | Clear a notification delivery suppression |

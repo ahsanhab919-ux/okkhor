@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getWatchDiscoveryCatalog } from "@/src/modules/discovery/infrastructure/discovery-store";
 import { listPublishedEpisodes } from "@/src/modules/episodes/application/episode-service";
 import {
   AdminSettingsConsoleScreen,
@@ -32,10 +33,11 @@ export default async function AdminConsoleSettingsPage() {
   }
 
   const runtime = getRuntimeStatus();
-  const [readiness, spotlightDiscipline, episodePage] = await Promise.all([
+  const [readiness, spotlightDiscipline, episodePage, discoveryCatalog] = await Promise.all([
     getReadinessView({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }),
     getWatchSpotlightDiscipline(),
     listPublishedEpisodes({ limit: 50 }).catch(() => ({ episodes: [] })),
+    getWatchDiscoveryCatalog(),
   ]);
 
   const countsByKey = new Map<string, { label: string; count: number }>();
@@ -71,6 +73,13 @@ export default async function AdminConsoleSettingsPage() {
       runtimeName={runtime.name}
       spotlightDiscipline={spotlightDiscipline}
       spotlightOptions={spotlightOptions}
+      discoveryCatalog={discoveryCatalog}
+      discoveryEpisodes={episodePage.episodes.map((ep) => ({
+        id: ep.id,
+        researchItemId: ep.researchItemId,
+        title: ep.title,
+        discipline: ep.discipline,
+      }))}
     />
   );
 }

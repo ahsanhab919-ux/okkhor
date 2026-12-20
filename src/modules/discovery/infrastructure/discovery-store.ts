@@ -308,3 +308,308 @@ export async function getSeriesDetailBySlug(slug: string): Promise<{
 
   return { series, episodes };
 }
+
+
+export interface UpdateWatchSectionInput {
+  sectionKey: string;
+  displayOrder: number;
+  isEnabled: boolean;
+  autoHideEmpty: boolean;
+}
+
+export async function updateWatchSections(
+  sections: UpdateWatchSectionInput[],
+  updatedBy?: string,
+): Promise<WatchSectionConfig[]> {
+  if (!hasPostgresDatabaseUrl()) {
+    return sections.map((s) => {
+      const def = DEFAULT_WATCH_SECTIONS.find((d) => d.sectionKey === s.sectionKey);
+      return {
+        sectionKey: s.sectionKey,
+        labelEn: def?.labelEn ?? s.sectionKey,
+        labelBn: def?.labelBn ?? s.sectionKey,
+        displayOrder: s.displayOrder,
+        isEnabled: s.isEnabled,
+        autoHideEmpty: s.autoHideEmpty,
+      };
+    });
+  }
+
+  const pool = getSharedPostgresPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const s of sections) {
+      await client.query(
+        `
+          UPDATE watch_sections
+          SET display_order = $2,
+              is_enabled = $3,
+              auto_hide_empty = $4,
+              updated_at = now(),
+              updated_by = $5
+          WHERE section_key = $1
+        `,
+        [s.sectionKey, s.displayOrder, s.isEnabled, s.autoHideEmpty, updatedBy ?? null],
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const catalog = await getWatchDiscoveryCatalog();
+  return catalog.sections;
+}
+
+export interface UpsertSeriesInput {
+  slug: string;
+  titleEn: string;
+  titleBn?: string;
+  descriptionEn?: string;
+  descriptionBn?: string;
+  collectionSlug?: string | null;
+  discipline?: string | null;
+  isOriginal?: boolean;
+  isExclusive?: boolean;
+  status?: SeriesStatus;
+  seasonCount?: number;
+}
+
+export async function upsertSeriesWithSeasons(input: UpsertSeriesInput): Promise<DiscoverySeries> {
+  const normalizedSlug = input.slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const seasonCount = Math.max(1, Math.min(10, input.seasonCount ?? 1));
+
+  if (!hasPostgresDatabaseUrl()) {
+    return {
+      id: `mem-series-${normalizedSlug}`,
+      slug: normalizedSlug,
+      titleEn: input.titleEn.trim(),
+      titleBn: input.titleBn?.trim() ?? "",
+      descriptionEn: input.descriptionEn?.trim() ?? "",
+      descriptionBn: input.descriptionBn?.trim() ?? "",
+      collectionSlug: input.collectionSlug ?? undefined,
+      discipline: input.discipline ?? undefined,
+      isOriginal: Boolean(input.isOriginal),
+      isExclusive: Boolean(input.isExclusive),
+      status: input.status ?? "published",
+      displayOrder: 100,
+      seasons: Array.from({ length: seasonCount }, (_, idx) => ({
+        id: `mem-season-${normalizedSlug}-${idx + 1}`,
+        seriesId: `mem-series-${normalizedSlug}`,
+        seasonNumber: idx + 1,
+        titleEn: `Season ${String(idx + 1).padStart(2, "0")}`,
+        titleBn: `সিজন ${idx + 1}`,
+      })),
+    };
+  }
+
+  const pool = getSharedPostgresPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const res = await client.query<{ id: string }>(
+      `
+        INSERT INTO series (
+          slug, title_en, title_bn, description_en, description_bn,
+          collection_slug, discipline, is_original, is_exclusive, status, updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+        ON CONFLICT (slug) DO UPDATE SET
+          title_en = EXCLUDED.title_en,
+          title_bn = EXCLUDED.title_bn,
+          description_en = EXCLUDED.description_en,
+          description_bn = EXCLUDED.description_bn,
+          collection_slug = EXCLUDED.collection_slug,
+          discipline = EXCLUDED.discipline,
+          is_original = EXCLUDED.is_original,
+          is_exclusive = EXCLUDED.is_exclusive,
+          status = EXCLUDED.status,
+          updated_at = now()
+        RETURNING id
+      `,
+      [
+        normalizedSlug,
+        input.titleEn.trim(),
+        input.titleBn?.trim() ?? "",
+        input.descriptionEn?.trim() ?? "",
+        input.descriptionBn?.trim() ?? "",
+        input.collectionSlug ?? null,
+        input.discipline ?? null,
+        Boolean(input.isOriginal),
+        Boolean(input.isExclusive),
+        input.status ?? "published",
+      ],
+    );
+
+    const seriesId = res.rows[0].id;
+    for (let n = 1; n <= seasonCount; n += 1) {
+      await client.query(
+        `
+          INSERT INTO seasons (series_id, season_number, title_en, title_bn)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (series_id, season_number) DO NOTHING
+        `,
+        [seriesId, n, `Season ${String(n).padStart(2, "0")}`, `সিজন ${n}`],
+      );
+    }
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const detail = await getSeriesDetailBySlug(normalizedSlug);
+  if (!detail) {
+    throw new Error("Series could not be loaded after save.");
+  }
+  return detail.series;
+}
+
+export interface AssignEpisodeDiscoveryInput {
+  isOriginal?: boolean;
+  isExclusive?: boolean;
+  exclusiveUntil?: string | null;
+  seriesId?: string | null;
+  seasonId?: string | null;
+  episodeNumber?: number | null;
+  scholarPersonaId?: string | null;
+  collectionSlugs?: string[];
+  organizationSlugs?: string[];
+  extraDisciplines?: string[];
+  sourceVerified?: boolean;
+}
+
+export async function assignEpisodeDiscovery(
+  episodeId: string,
+  input: AssignEpisodeDiscoveryInput,
+  verifiedBy?: string,
+): Promise<EpisodeDiscoveryAssignment | null> {
+  if (!hasPostgresDatabaseUrl()) {
+    return {
+      episodeId,
+      researchItemId: episodeId,
+      isOriginal: Boolean(input.isOriginal),
+      isExclusive: Boolean(input.isExclusive),
+      exclusiveUntil: input.exclusiveUntil ?? undefined,
+      seriesId: input.seriesId ?? undefined,
+      seasonId: input.seasonId ?? undefined,
+      episodeNumber: input.episodeNumber ?? undefined,
+      scholarPersonaId: input.scholarPersonaId ?? undefined,
+      collectionSlugs: input.collectionSlugs ?? [],
+      organizationSlugs: input.organizationSlugs ?? [],
+      extraDisciplines: input.extraDisciplines ?? [],
+    };
+  }
+
+  const pool = getSharedPostgresPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const epRes = await client.query<{ id: string; research_item_id: string }>(
+      `
+        UPDATE episodes
+        SET is_original = $2,
+            is_exclusive = $3,
+            exclusive_until = $4,
+            series_id = $5,
+            season_id = $6,
+            episode_number = $7,
+            scholar_persona_id = $8,
+            updated_at = now()
+        WHERE id = $1
+        RETURNING id, research_item_id
+      `,
+      [
+        episodeId,
+        Boolean(input.isOriginal),
+        Boolean(input.isExclusive),
+        input.exclusiveUntil ?? null,
+        input.seriesId ?? null,
+        input.seasonId ?? null,
+        input.episodeNumber ?? null,
+        input.scholarPersonaId ?? null,
+      ],
+    );
+
+    if (epRes.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const researchItemId = epRes.rows[0].research_item_id;
+
+    if (input.collectionSlugs) {
+      await client.query(`DELETE FROM episode_collections WHERE episode_id = $1`, [episodeId]);
+      if (input.collectionSlugs.length > 0) {
+        await client.query(
+          `
+            INSERT INTO episode_collections (episode_id, collection_id)
+            SELECT $1, id FROM editorial_collections WHERE slug = ANY($2::text[])
+            ON CONFLICT DO NOTHING
+          `,
+          [episodeId, input.collectionSlugs],
+        );
+      }
+    }
+
+    if (input.organizationSlugs) {
+      await client.query(`DELETE FROM episode_organizations WHERE episode_id = $1`, [episodeId]);
+      if (input.organizationSlugs.length > 0) {
+        await client.query(
+          `
+            INSERT INTO episode_organizations (episode_id, organization_id)
+            SELECT $1, id FROM organizations WHERE slug = ANY($2::text[])
+            ON CONFLICT DO NOTHING
+          `,
+          [episodeId, input.organizationSlugs],
+        );
+      }
+    }
+
+    if (input.extraDisciplines) {
+      await client.query(`DELETE FROM episode_disciplines WHERE episode_id = $1`, [episodeId]);
+      for (const slug of input.extraDisciplines) {
+        const clean = slug.trim().toLowerCase();
+        if (!clean) continue;
+        await client.query(
+          `INSERT INTO episode_disciplines (episode_id, discipline_slug) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+          [episodeId, clean],
+        );
+      }
+    }
+
+    if (typeof input.sourceVerified === "boolean") {
+      await client.query(
+        `
+          UPDATE content_items
+          SET source_verified_at = CASE WHEN $2 THEN now() ELSE NULL END,
+              source_verified_by = CASE WHEN $2 THEN $3 ELSE NULL END,
+              updated_at = now()
+          WHERE id = $1
+        `,
+        [researchItemId, input.sourceVerified, verifiedBy ?? null],
+      );
+    }
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const catalog = await getWatchDiscoveryCatalog();
+  return catalog.assignments.find((a) => a.episodeId === episodeId) ?? null;
+}

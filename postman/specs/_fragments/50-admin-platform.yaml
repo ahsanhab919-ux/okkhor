@@ -33,6 +33,99 @@ tags:
   - name: Payouts
     description: Scholar withdrawal requests and the administrator payout queue.
 paths:
+  /api/admin/discovery/sections:
+    put:
+      tags: [Admin]
+      summary: Update Watch page section ordering and visibility
+      description: >-
+        Administrator only (`settings-admin` scope). Updates display order, enabled
+        state, and `autoHideEmpty` for Watch page sections.
+      operationId: putAdminDiscoverySections
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated Watch sections list.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/discovery/series:
+    post:
+      tags: [Admin]
+      summary: Create or update a Series with Seasons
+      description: >-
+        Administrator only (`settings-admin` or `content-admin` scope). Creates or updates
+        an Okkhor Original or Learning Series and ensures its Season records.
+      operationId: postAdminDiscoverySeries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Saved Series record.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/discovery/episodes/{id}:
+    put:
+      tags: [Admin]
+      summary: Assign an episode to multiple Discovery Zones, Organizations, and Series
+      description: >-
+        Administrator only (`settings-admin` or `content-admin` scope). Assigns a single
+        episode record to multiple Discovery Zones, Organizations, Series/Season/Episode #,
+        independent `isOriginal` / `isExclusive` flags, and source verification without
+        creating duplicate episodes.
+      operationId: putAdminDiscoveryEpisode
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Saved multi-zone episode assignment.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/admin/audit:
     get:
       tags: [Admin]
