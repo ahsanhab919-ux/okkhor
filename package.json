@@ -20,7 +20,7 @@
     "test:postgres": "node --env-file-if-exists=.env.local ./scripts/test-postgres-ephemeral.mjs",
     "test:e2e": "playwright test",
     "test:e2e:local": "node ./scripts/qa/e2e-local.mjs",
-    "test:e2e:public": "playwright test --project=chromium --project=\"Mobile Chrome\" --grep-invert @member",
+    "test:e2e:public": "playwright test --project=chromium --grep-invert @member",
     "test:e2e:cross-browser": "playwright test --grep-invert @member",
     "test:e2e:member": "doppler run --project okkhor --config stg -- node ./scripts/qa/e2e-member.mjs",
     "test:e2e:report": "playwright show-report",
