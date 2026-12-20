@@ -6,9 +6,9 @@ const PRIMARY_CLASS =
 
 const SECONDARY_CLASS = {
   immersive:
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/40 bg-white/15 px-5 py-2.5 text-sm font-bold text-white backdrop-blur transition-colors hover:border-white/65 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded border border-white/40 bg-white/10 px-5 py-2.5 text-sm font-bold !text-white backdrop-blur transition-colors hover:border-white/65 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
   dense:
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-outline-variant/40 bg-surface-container/60 px-5 py-2.5 text-sm font-bold text-on-surface transition-colors hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded border border-outline-variant/40 bg-surface-container/60 px-5 py-2.5 text-sm font-bold text-on-surface transition-colors hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
 } as const;
 
 /**
