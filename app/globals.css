@@ -4837,3 +4837,11 @@ a.tab-row__tab--active {
 
 } /* end @layer okkhor-legacy */
 
+/* Bengali script requires connected matra glyphs; wide Tailwind letter-spacing breaks conjuncts on /bn. */
+html[lang="bn"] .tracking-widest,
+html[lang="bn"] .tracking-wider,
+html[lang="bn"] [class*="tracking-["] {
+  letter-spacing: 0 !important;
+}
+
+

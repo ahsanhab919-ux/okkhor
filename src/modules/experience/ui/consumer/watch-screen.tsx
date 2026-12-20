@@ -1509,7 +1509,7 @@ export function WatchScreen({
                         <button
                           type="button"
                           onClick={() => handleSelectSidebarFilter("Trending Now")}
-                          className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                          className="min-h-10 py-1.5 text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
                         >
                           Browse All
                           <span className="material-symbols-outlined text-base">chevron_right</span>
@@ -1549,7 +1549,7 @@ export function WatchScreen({
                       <button
                         type="button"
                         onClick={() => handleSelectSidebarFilter("New Releases")}
-                        className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        className="min-h-10 py-1.5 text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
                       >
                         Browse All
                         <span className="material-symbols-outlined text-base">chevron_right</span>
@@ -1601,7 +1601,7 @@ export function WatchScreen({
                       <button
                         type="button"
                         onClick={() => handleSelectSidebarFilter("Free to Watch")}
-                        className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        className="min-h-10 py-1.5 text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0 whitespace-nowrap"
                       >
                         Browse All
                         <span className="material-symbols-outlined text-base">chevron_right</span>

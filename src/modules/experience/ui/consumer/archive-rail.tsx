@@ -83,8 +83,8 @@ const DEFAULT_COVER = "/images/archive-hero.webp";
 /** Covers are authored at 1376×768; the CSS slot governs the rendered box, so these are hints. */
 const COVER_WIDTH = 1376;
 const COVER_HEIGHT = 768;
-/** A rail card is 82vw on phones, half the rail on tablets, and a quarter of it on wide screens. */
-const COVER_SIZES = "(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw";
+/** Rail cards render ~168px wide on phones, ~32vw on tablets, and 25vw on wide screens — accurate `sizes` prevents mobile browsers from downloading 1080–1376px assets. */
+const COVER_SIZES = "(max-width: 640px) 180px, (max-width: 1280px) 32vw, 25vw";
 
 /**
  * How long the pointer must rest on a card before its muted preview starts — Netflix's own hover
@@ -999,7 +999,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             e.stopPropagation();
             onPlayClick();
           }}
-          className="absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="pointer-events-none sm:pointer-events-auto absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="material-symbols-outlined text-base sm:text-xl material-symbols-filled">
             play_arrow

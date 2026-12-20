@@ -93,6 +93,7 @@ export function ViewerChrome({
   accountMenuLabels,
   planLabels,
   minimal = false,
+  signInLabel = "Sign In",
 }: {
   accountMenuLabels?: AccountMenuLabels;
   planLabels: PlanLabels;
@@ -101,6 +102,8 @@ export function ViewerChrome({
    * just the brand + Sign In. The member cluster (bell, account menu) is unaffected.
    */
   minimal?: boolean;
+  /** Localized Sign In CTA label (defaults to "Sign In"). */
+  signInLabel?: string;
 }) {
   const state = useViewerChrome();
   const viewer = state.viewer;
@@ -165,9 +168,9 @@ export function ViewerChrome({
           )}
           <Link
             href={`/auth?next=${encodeURIComponent("/home")}`}
-            className="inline-flex min-h-11 items-center px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15"
+            className="inline-flex min-h-11 items-center px-3.5 py-2 rounded-xl bg-gradient-to-br from-primary-container to-primary text-on-primary-container text-xs font-bold shadow-md shadow-primary/15 whitespace-nowrap"
           >
-            Sign In
+            {signInLabel}
           </Link>
         </>
       )}

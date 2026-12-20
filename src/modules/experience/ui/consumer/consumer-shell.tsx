@@ -389,7 +389,7 @@ function ConsumerShellBody({
           )
         }
         brand={
-          <Link href="/" className="flex items-center shrink-0" aria-label="Okkhor — home">
+          <Link href="/" className="flex min-h-11 min-w-11 items-center shrink-0" aria-label="Okkhor — home">
             {heroOverlay ? (
               <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
             ) : (
@@ -431,11 +431,16 @@ function ConsumerShellBody({
             <div className="flex items-center gap-4">
               <Link
                 href={localizePath(locale, "/archive")}
-                className="inline-flex min-h-11 items-center text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
               >
                 {labels.watch}
               </Link>
-              <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
+              <ViewerChrome
+                accountMenuLabels={accountMenuLabels}
+                planLabels={planLabels}
+                signInLabel={locale === "bn" ? "সাইন ইন" : "Sign In"}
+                minimal
+              />
             </div>
           ) : (
             <>
@@ -473,7 +478,11 @@ function ConsumerShellBody({
                 </span>
               </button>
 
-              <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} />
+              <ViewerChrome
+                accountMenuLabels={accountMenuLabels}
+                planLabels={planLabels}
+                signInLabel={locale === "bn" ? "সাইন ইন" : "Sign In"}
+              />
             </>
           )
         }

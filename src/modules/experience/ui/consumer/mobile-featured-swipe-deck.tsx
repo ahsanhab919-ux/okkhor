@@ -227,8 +227,8 @@ export function MobileFeaturedSwipeDeck({
 
   return (
     <section aria-label="Featured archive monograph" className="md:hidden space-y-3">
-      {/* 2-Card Physical Stack */}
-      <div className="relative h-[372px] w-full select-none">
+      {/* 2-Card Physical Stack — viewport-height-aware so legacy 320×568 & 360×640 16:9 phones keep the Watch CTA clear of the bottom bar */}
+      <div className="relative h-[min(372px,calc(100svh-292px))] min-h-[248px] w-full select-none">
         {/* Background peeking next card */}
         {next && (
           <div
@@ -243,7 +243,7 @@ export function MobileFeaturedSwipeDeck({
               src={next.image}
               alt=""
               fill
-              sizes="100vw"
+              sizes="(max-width: 640px) 92vw, 480px"
               className="object-cover object-center"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#070b12]/95 via-[#070b12]/35 to-[#070b12]/40" />
@@ -355,7 +355,7 @@ export function MobileFeaturedSwipeDeck({
           <span className="material-symbols-outlined text-lg">undo</span>
         </button>
 
-        <div className="flex flex-1 items-center justify-center gap-2.5">
+        <div className="flex flex-1 items-center justify-center gap-2">
           <button
             type="button"
             onClick={() => commitSwipe("left")}
@@ -401,7 +401,7 @@ export function MobileFeaturedSwipeDeck({
 
         <span
           aria-hidden="true"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-[11px] font-medium text-on-surface-variant"
+          className="hidden min-[380px]:inline-flex h-11 w-11 shrink-0 items-center justify-center text-[11px] font-medium text-on-surface-variant"
         >
           Swipe
         </span>
