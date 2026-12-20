@@ -370,7 +370,7 @@ export function ArchiveLandingScreen({
                       </Badge>
                     ) : undefined
                   }
-                  className="w-[46vw] max-w-[200px] shrink-0 sm:w-[46vw] sm:max-w-none xl:w-[25vw]"
+                  className="w-[42vw] max-w-[190px] shrink-0 sm:w-[46vw] sm:max-w-none xl:w-[25vw]"
                 />
               );
             })}

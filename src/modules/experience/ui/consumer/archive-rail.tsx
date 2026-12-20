@@ -887,7 +887,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         ) : null}
         <div className={`absolute inset-0 bg-gradient-to-b ${disciplineWash} pointer-events-none`} />
 
-        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-7.5rem)]">
+        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-7.5rem)]">
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
           <img
             alt=""
@@ -911,7 +911,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           )}
         </div>
 
-        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+        <div className="hidden sm:flex absolute top-2.5 right-2.5 z-10 items-center gap-1">
           {onDetailClick && (
             <button
               type="button"
@@ -1139,7 +1139,7 @@ export const ArchiveShelfRow: React.FC<ArchiveShelfRowProps> = ({
     {episodes.map((ep, idx) => (
       <div
         key={ep.id}
-        className="shrink-0 w-[47%] min-w-[158px] sm:w-[calc((100%-1.25rem)/2)] sm:min-w-0 xl:w-[calc((100%-3.75rem)/4)] snap-start"
+        className="shrink-0 w-[43%] min-w-[144px] sm:w-[calc((100%-1.25rem)/2)] sm:min-w-0 xl:w-[calc((100%-3.75rem)/4)] snap-start"
       >
         {renderCard(ep, idx)}
       </div>
