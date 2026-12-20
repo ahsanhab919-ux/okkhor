@@ -350,7 +350,7 @@ export function MobileFeaturedSwipeDeck({
           onClick={handleUndo}
           disabled={history.length === 0 || Boolean(exitDir)}
           aria-label="Undo last swipe"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/35 bg-surface-container text-on-surface-variant hover:text-on-surface disabled:opacity-35 transition-colors"
+          className="inline-flex h-10 w-10 min-[320px]:h-11 min-[320px]:w-11 shrink-0 items-center justify-center rounded-full border border-outline-variant/35 bg-surface-container text-on-surface-variant hover:text-on-surface disabled:opacity-35 transition-colors"
         >
           <span className="material-symbols-outlined text-lg">undo</span>
         </button>
@@ -361,7 +361,7 @@ export function MobileFeaturedSwipeDeck({
             onClick={() => commitSwipe("left")}
             disabled={Boolean(exitDir)}
             aria-label="Skip to next monograph"
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-outline-variant/40 bg-surface-container text-on-surface hover:border-outline transition-colors"
+            className="inline-flex h-10 w-10 min-[320px]:h-12 min-[320px]:w-12 shrink-0 items-center justify-center rounded-full border border-outline-variant/40 bg-surface-container text-on-surface hover:border-outline transition-colors"
           >
             <span className="material-symbols-outlined text-xl">close</span>
           </button>
@@ -369,7 +369,7 @@ export function MobileFeaturedSwipeDeck({
           <button
             type="button"
             onClick={() => onWatch(current.id)}
-            className="inline-flex min-h-12 flex-1 max-w-[172px] items-center justify-center gap-1.5 rounded-full bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] px-5 text-sm font-bold text-white shadow-md transition-colors"
+            className="inline-flex min-h-11 min-[320px]:min-h-12 flex-1 max-w-[172px] items-center justify-center gap-1.5 rounded-full bg-primary !bg-[#0072d2] hover:!bg-[#0063e5] px-4 min-[320px]:px-5 text-sm font-bold text-white shadow-md transition-colors"
           >
             <span className="material-symbols-outlined text-lg material-symbols-filled">
               play_arrow
@@ -383,7 +383,7 @@ export function MobileFeaturedSwipeDeck({
             disabled={Boolean(exitDir)}
             aria-label={isCurrentSaved ? "Saved — next monograph" : "Save monograph to Library"}
             aria-pressed={isCurrentSaved}
-            className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${
+            className={`inline-flex h-10 w-10 min-[320px]:h-12 min-[320px]:w-12 shrink-0 items-center justify-center rounded-full border transition-colors ${
               isCurrentSaved
                 ? "border-primary bg-primary/15 text-primary"
                 : "border-primary/40 bg-surface-container text-primary hover:bg-primary/10"

@@ -391,7 +391,10 @@ function ConsumerShellBody({
         brand={
           <Link href="/" className="flex min-h-11 min-w-11 items-center shrink-0" aria-label="Okkhor — home">
             {heroOverlay ? (
-              <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
+              <>
+                <OkkhorBrandMark className="h-6 w-auto min-[320px]:hidden" />
+                <OkkhorBrandLockup className="hidden min-[320px]:block h-6 w-auto sm:h-7" />
+              </>
             ) : (
               <>
                 <OkkhorBrandMark className="h-6 w-auto sm:hidden" />
@@ -532,7 +535,7 @@ function ConsumerShellBody({
         className={
           heroOverlay
             ? "flex-1 w-full"
-            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pt-8 md:pb-8"
+            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] [@media(orientation:landscape)_and_(max-height:450px)]:pb-6 sm:pt-8 md:pb-8"
         }
       >
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
@@ -545,7 +548,7 @@ function ConsumerShellBody({
       {!heroOverlay && isMobileViewport && (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur-md md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur-md md:hidden [@media(orientation:landscape)_and_(max-height:450px)]:hidden"
         >
           {(viewer
             ? [
