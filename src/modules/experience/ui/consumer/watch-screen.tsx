@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { WatchDiscoveryCatalog } from "@/src/modules/discovery/domain/discovery-types";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
@@ -27,6 +28,7 @@ import { MobileFeaturedSwipeDeck } from "./mobile-featured-swipe-deck";
 import { resolvePlaybackSource } from "./playback-source";
 import { Badge, HeroFrame, PosterCard } from "./primitives";
 import { useViewerChrome } from "./viewer-chrome";
+import { WatchDiscoveryRails } from "./watch-discovery-rails";
 import { WatchPlayer } from "./watch-player";
 import {
   clearWatchProgress,
@@ -208,6 +210,7 @@ export function WatchScreen({
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
   promotedSpotlightDiscipline = null,
   trendingItemIds = [],
+  discoveryCatalog,
   locale = "en",
 }: {
   items: ArchiveCardItem[];
@@ -233,6 +236,8 @@ export function WatchScreen({
   promotedSpotlightDiscipline?: string | null;
   /** Research item ids automatically ranked by real watch_progress volume (most-watched first). */
   trendingItemIds?: string[];
+  /** Additive editorial discovery zones, organizations, series, and section ordering. */
+  discoveryCatalog?: WatchDiscoveryCatalog;
   locale?: Locale;
 }) {
   const router = useRouter();
@@ -1568,7 +1573,26 @@ export function WatchScreen({
                     )}
                   />
 
-                  {/* Free to Watch Rail — positioned below New Releases so sparse open-access sets never leave the first viewport empty */}
+                  {/* Additive Editorial Discovery Zones (Okkhor Originals, Exclusives, Inside Big Tech,
+                      University Research, Forgotten Gems, Learning Series, Research Radar,
+                      Career & Micro Skills, Scholar Spotlight — auto-hidden when empty) */}
+                  <WatchDiscoveryRails
+                    locale={locale}
+                    catalog={discoveryCatalog}
+                    episodes={episodes}
+                    watchProgress={watchProgress}
+                    savedIds={savedIds}
+                    offlineIds={offlineIds}
+                    helpfulIds={helpfulIds}
+                    realTrendingSet={realTrendingSet}
+                    getPreviewSrc={(epId) => hoverPreviewSrc(heroPlaybackByItemId.get(epId))}
+                    onPlay={openEpisode}
+                    onPreview={openPreview}
+                    onToggleSave={(ep) => void toggleSaveEpisode(ep)}
+                    onToggleHelpful={toggleHelpfulEpisode}
+                  />
+
+                  {/* Free to Watch Rail — positioned below editorial zones so sparse open-access sets never leave the first viewport empty */}
                   <ArchiveShelfRow
                     title="Free to Watch"
                     subtitle="Open-access monographs verified by Okkhor Fellows"
