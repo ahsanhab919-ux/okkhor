@@ -14,7 +14,7 @@ The Okkhor HTTP surface: **29 modules, 131 paths, 174 operations**. Grouped by m
 
 ## Health (2)
 
-Liveness and readiness probes. Public.
+[Phase 1] Liveness and readiness probes. Public.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Liveness and readiness probes. Public.
 
 ## Auth (30)
 
-Registration, sign-in, step-up, tokens, verification, and password lifecycle.
+[Phase 1] Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Registration, sign-in, step-up, tokens, verification, and password lifecycle.
 
 ## Account (9)
 
-The caller's own sessions and remembered devices.
+[Phase 1] The caller's own sessions, member profiles/PINs, and remembered devices.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ The caller's own sessions and remembered devices.
 
 ## Content (13)
 
-Archive content items and reviews.
+[Phase 1] Archive content items, personal study notes, and editorial reviews.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -96,7 +96,7 @@ Archive content items and reviews.
 
 ## Episodes (15)
 
-Episode catalog, workspace, publishers, and reviews.
+[Phase 1 / Phase 2 Studio] Episode catalog (Phase 1); scholar self-publishing workspace (Phase 2).
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Episode catalog, workspace, publishers, and reviews.
 
 ## Archive (1)
 
-Archive search.
+[Phase 1] Public archive search.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -126,7 +126,7 @@ Archive search.
 
 ## Search (1)
 
-Unified search.
+[Phase 1] Unified search.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -134,7 +134,7 @@ Unified search.
 
 ## Library (5)
 
-The member's personal library.
+[Phase 1] The member's personal saved library.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ The member's personal library.
 
 ## Media (10)
 
-Media batches, assets, and HLS manifests.
+[Phase 1 / Phase 2 Studio] Media batches, R2 uploads, HLS manifests, and Cloudflare Stream tokens.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -163,7 +163,7 @@ Media batches, assets, and HLS manifests.
 
 ## Playback (2)
 
-Playback session issuance.
+[Phase 1] Playback session issuance.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -172,7 +172,7 @@ Playback session issuance.
 
 ## Stream (1)
 
-Server-sent event stream.
+[Phase 1] Server-sent event stream.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -180,7 +180,7 @@ Server-sent event stream.
 
 ## Watch (3)
 
-Playback progress.
+[Phase 1] Account-backed playback progress and Continue Watching.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ Playback progress.
 
 ## Community (14)
 
-Threads, replies, votes, saves, reports, and moderation.
+[Phase 1] Threads, replies, votes, saves, reports, and moderation.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -211,7 +211,7 @@ Threads, replies, votes, saves, reports, and moderation.
 
 ## Communications (2)
 
-Direct communications.
+[Phase 1] Direct communications.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -220,7 +220,7 @@ Direct communications.
 
 ## Notifications (6)
 
-Member notifications.
+[Phase 1] Member notifications.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -233,7 +233,7 @@ Member notifications.
 
 ## Feedback (1)
 
-Member feedback.
+[Phase 1] Member feedback.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -241,7 +241,7 @@ Member feedback.
 
 ## Analytics (1)
 
-Client analytics ingestion.
+[Phase 1] Client analytics ingestion.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -249,7 +249,7 @@ Client analytics ingestion.
 
 ## Institutional (1)
 
-Institutional inquiries.
+[Phase 1] Institutional inquiries.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -257,7 +257,7 @@ Institutional inquiries.
 
 ## Admin (20)
 
-Administrator-only operations.
+[Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -284,7 +284,7 @@ Administrator-only operations.
 
 ## Verification (6)
 
-Scholar verification applications.
+[Phase 1] Scholar application intake (`/scholar-verify`) and admin review queue.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -297,7 +297,7 @@ Scholar verification applications.
 
 ## Sessions (6)
 
-Scheduled research sessions.
+[Phase 2 — Dormant] Scheduled live research sessions (hidden from Phase 1 consumer UI).
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -310,7 +310,7 @@ Scheduled research sessions.
 
 ## OperationalCalendar (5)
 
-Operational calendar events, actions, and readiness.
+[Phase 1 Staff] Operational calendar events, actions, and readiness.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -322,7 +322,7 @@ Operational calendar events, actions, and readiness.
 
 ## Payments (5)
 
-Membership payments and provider webhooks.
+[Phase 1] Viewer membership payments and provider webhooks.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -334,7 +334,7 @@ Membership payments and provider webhooks.
 
 ## Curriculum (2)
 
-Curricula.
+[Phase 1] Curricula.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -343,7 +343,7 @@ Curricula.
 
 ## Video (2)
 
-Video records.
+[Phase 1] Video records.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -352,7 +352,7 @@ Video records.
 
 ## Membership (4)
 
-The caller's membership state.
+[Phase 1] The caller's viewer membership state.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -363,7 +363,7 @@ The caller's membership state.
 
 ## Settings (2)
 
-The caller's account preferences.
+[Phase 1] The caller's account preferences.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
@@ -372,7 +372,7 @@ The caller's account preferences.
 
 ## Platform (2)
 
-Cross-cutting platform endpoints.
+[Phase 1] Cross-cutting platform endpoints.
 
 | Method | Path | Auth | Failures | Summary |
 | --- | --- | --- | --- | --- |
