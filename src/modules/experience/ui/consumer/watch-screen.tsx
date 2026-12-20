@@ -1460,7 +1460,7 @@ export function WatchScreen({
                               setHeroIndex((idx) => (idx + 1) % heroBillboards.length)
                             }
                             aria-label="Next spotlight monograph"
-                            className="w-7 h-7 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center text-white hover:bg-white/20 transition-colors"
+                            className="hidden sm:flex w-7 h-7 rounded-lg bg-white/10 border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
                           >
                             <span className="material-symbols-outlined text-base">
                               chevron_right

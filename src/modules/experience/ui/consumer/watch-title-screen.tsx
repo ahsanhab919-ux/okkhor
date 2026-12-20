@@ -257,7 +257,7 @@ export function WatchTitleScreen({
         </div>
 
         <section className="mb-8">
-          <div className="sticky top-16 z-20 -mx-4 bg-surface px-4 pb-2 sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-0">
+          <div className="sticky top-16 z-20 -mx-4 bg-surface px-4 pt-2 pb-2 sm:static sm:mx-0 sm:bg-transparent sm:p-0">
           {locked ? (
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl border border-outline-variant/30 bg-surface-container-high">
               <Image

@@ -1042,7 +1042,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             <button
               type="button"
               onClick={isResumeCard ? onPlayClick : onPreviewClick}
-              className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+              className="cursor-pointer text-left line-clamp-2 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
             >
               <HighlightedText text={episode.title} query={searchQuery} />
             </button>
