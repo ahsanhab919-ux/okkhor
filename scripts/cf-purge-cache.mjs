@@ -12,7 +12,7 @@
 const args = process.argv.slice(2);
 const envIndex = args.indexOf("--env");
 const env = envIndex !== -1 ? args[envIndex + 1] : "qa";
-const purgeAll = args.includes("--all") || env === "prod";
+const purgeAll = !args.includes("--urls-only");
 
 const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
 const zoneId = (process.env.CLOUDFLARE_ZONE_ID ?? process.env.ZONE_ID)?.trim();
