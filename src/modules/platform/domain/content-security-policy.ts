@@ -95,6 +95,10 @@ export function buildContentSecurityPolicy(
       ? " 'unsafe-eval'"
       : "";
 
+  const turnstileEnabled =
+    typeof process !== "undefined" && Boolean(process.env?.NEXT_PUBLIC_TURNSTILE_SITEKEY?.trim());
+  const turnstileSuffix = turnstileEnabled ? " https://challenges.cloudflare.com" : "";
+
   const youtubeFrameSuffix =
     typeof process !== "undefined" &&
     (process.env?.ENABLE_YOUTUBE_EMBEDS === "1" || process.env?.SCHOLAR_OS_ENABLED === "1")
@@ -107,14 +111,14 @@ export function buildContentSecurityPolicy(
     "object-src 'none'",
     "frame-ancestors 'self'",
     "form-action 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' '${THEME_SCRIPT_HASH}'${devScriptEval}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' '${THEME_SCRIPT_HASH}'${devScriptEval}${turnstileSuffix}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src 'self' data: blob:${originSuffix}${streamSuffix}`,
     `media-src 'self' blob:${originSuffix}${streamSuffix}`,
     "worker-src 'self' blob:",
     "font-src 'self' data: https://fonts.gstatic.com",
     `connect-src 'self'${originSuffix}${streamSuffix}`,
-    `frame-src 'self'${streamSuffix}${youtubeFrameSuffix}`,
+    `frame-src 'self'${streamSuffix}${youtubeFrameSuffix}${turnstileSuffix}`,
     "report-uri /api/csp-report",
   ].join("; ");
 }

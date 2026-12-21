@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceTurnstile } from "@/src/modules/platform/application/turnstile-verify";
 import { verificationErrorResponse, verificationJson } from "@/src/modules/verification/api/verification-http";
 import {
   createMyApplication,
@@ -32,6 +33,8 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await resolveVerificationActor(request);
     const body = await request.json();
+    const turnstileDenied = await enforceTurnstile(request, body, "scholar_verify");
+    if (turnstileDenied) return turnstileDenied;
     const application = await createMyApplication(actor, body);
 
     return verificationJson({ application }, { status: 201 });

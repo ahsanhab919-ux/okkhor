@@ -173,6 +173,7 @@ export async function login(
   password: string,
   portal: "member" | "admin" = "member",
   rememberMe = true,
+  turnstileToken?: string | null,
 ): Promise<CredentialLoginResult> {
   const payload = await postAuthJson<{
     status?: string;
@@ -182,7 +183,14 @@ export async function login(
     destinations?: { email: string; phoneNumber?: string };
     secret?: string;
     otpAuthUri?: string;
-  }>("/api/auth/login", { email, identifier: email, password, portal, rememberMe });
+  }>("/api/auth/login", {
+    email,
+    identifier: email,
+    password,
+    portal,
+    rememberMe,
+    ...(turnstileToken ? { turnstileToken } : {}),
+  });
 
   if (payload.status === "email_unverified") {
     return { status: "email_unverified" };

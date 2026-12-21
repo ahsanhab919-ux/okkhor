@@ -18,6 +18,7 @@ import { hashDeviceId } from "@/src/modules/identity/domain/auth-devices";
 import { DEVICE_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { classifyDevice } from "@/src/modules/identity/domain/device-classification";
 import { resolveDeviceLimitForUser, hasActiveAccess } from "@/src/modules/membership/application/access-service";
+import { enforceTurnstile } from "@/src/modules/platform/application/turnstile-verify";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,11 @@ export async function POST(request: NextRequest) {
       identifier?: unknown;
       portal?: unknown;
       rememberMe?: unknown;
+      turnstileToken?: unknown;
+      "cf-turnstile-response"?: unknown;
     };
+    const turnstileDenied = await enforceTurnstile(request, body, "login");
+    if (turnstileDenied) return turnstileDenied;
     const rawIdentifier =
       typeof body?.identifier === "string" && body.identifier.trim()
         ? body.identifier

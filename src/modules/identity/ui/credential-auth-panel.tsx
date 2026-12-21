@@ -4,6 +4,8 @@ import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { TurnstileWidget } from "@/src/modules/platform/ui/turnstile-widget";
+
 import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import {
   confirmLoginCode,
@@ -450,6 +452,8 @@ export function CredentialAuthPanel({
     labels.invalidEmailOrPhone ?? "Enter a valid email address or mobile number.";
   const rememberMeLabel = labels.rememberMe ?? "Remember me";
   const orDividerLabel = labels.orDivider ?? "OR";
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // The recommended column is pre-selected the way Netflix pre-selects its "Most Popular" plan, so a
   // new member can advance without first hunting for the choice; they can still change it on the grid.
@@ -582,7 +586,7 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      const result = await login(email.trim(), password, "member", rememberMe);
+      const result = await login(email.trim(), password, "member", rememberMe, turnstileToken);
 
       if (result.status === "step_up_required") {
         // 2d §6.8: an unrecognised device needs the emailed/SMS code first. Forward the masked
@@ -733,6 +737,7 @@ export function CredentialAuthPanel({
           locale: locale === "en" ? "en-BD" : "bn-BD",
           roles: ["learner"],
           phoneNumber: initialPhoneNumber?.trim() || undefined,
+          ...(turnstileToken ? { turnstileToken } : {}),
         },
         labels.requestFailed,
       );
@@ -749,6 +754,8 @@ export function CredentialAuthPanel({
     } catch (error) {
       setStatusTone("error");
       setStatusMessage(error instanceof Error ? error.message : labels.registerFailed);
+      setTurnstileToken(null);
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -929,7 +936,13 @@ export function CredentialAuthPanel({
               ) : null}
             </div>
 
-            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+            <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
+
+        <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
               {loading ? codeLabels.sending : codeLabels.sendCode}
             </button>
 
@@ -1069,7 +1082,13 @@ export function CredentialAuthPanel({
               ) : null}
             </div>
 
-            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+            <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
+
+        <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
               {loading ? labels.reset.sending : labels.reset.sendCode}
             </button>
 
@@ -1618,6 +1637,12 @@ export function CredentialAuthPanel({
               </>
             ) : null}
 
+            <TurnstileWidget
+              action="signup"
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
+
             <button
               className={PRIMARY_BUTTON_CLASSES}
               disabled={loading}
@@ -1811,6 +1836,12 @@ export function CredentialAuthPanel({
           />
           <span>{rememberMeLabel}</span>
         </label>
+
+        <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
 
         <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
           {loading ? labels.signingIn : labels.loginContinue}

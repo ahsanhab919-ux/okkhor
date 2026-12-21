@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { TurnstileWidget } from "@/src/modules/platform/ui/turnstile-widget";
+
 import type { CommunityReply, CommunityThread } from "@/src/modules/community/domain/community-types";
 import type {
   ModerationAction,
@@ -187,6 +189,8 @@ function ReplyForm({ threadId, labels }: { threadId: string; labels: ReplyFormLa
   const [body, setBody] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,7 +207,7 @@ function ReplyForm({ threadId, labels }: { threadId: string; labels: ReplyFormLa
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ body }),
+        body: JSON.stringify({ body, ...(turnstileToken ? { turnstileToken } : {}) }),
       });
 
       if (!response.ok) {
@@ -212,10 +216,14 @@ function ReplyForm({ threadId, labels }: { threadId: string; labels: ReplyFormLa
           | undefined;
 
         setErrorMessage(payload?.error?.message || labels.error);
+        setTurnstileToken(null);
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
 
       setBody("");
+      setTurnstileToken(null);
+      setTurnstileResetKey((k) => k + 1);
       router.refresh();
     } catch {
       setErrorMessage(labels.error);
@@ -253,6 +261,12 @@ function ReplyForm({ threadId, labels }: { threadId: string; labels: ReplyFormLa
           value={body}
         />
       </label>
+
+      <TurnstileWidget
+        action="community_post"
+        onToken={setTurnstileToken}
+        resetKey={turnstileResetKey}
+      />
 
       <div className="flex justify-end">
         <button
