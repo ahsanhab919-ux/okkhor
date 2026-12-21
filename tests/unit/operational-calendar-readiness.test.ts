@@ -88,6 +88,16 @@ describe("readiness state machine (operational-calendar.md §4)", () => {
 
     expect(resolveReadiness(event, new Date("2027-03-16T00:00:00.000Z")).state).toBe("expired");
   });
+
+  it("falls back to the 24-hour lead time floor when expectedImpact is legacy free text", () => {
+    const legacyEvent = makeEvent({
+      expectedImpact: "Elevated startup latency on HLS for BD viewers" as CalendarEvent["expectedImpact"],
+    });
+
+    const readiness = resolveReadiness(legacyEvent, new Date("2027-03-18T00:00:00.000Z"));
+    expect(readiness.leadTimeHours).toBe(24);
+    expect(readiness.readinessStart).toBe("2027-03-18T00:00:00.000Z");
+  });
 });
 
 describe("timezone handling (operational-calendar.md §3.1)", () => {

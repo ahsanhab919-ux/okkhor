@@ -70,13 +70,18 @@ export function isIanaTimeZone(value: string): boolean {
  * higher impact, but never less than 24 hours before the window.
  */
 export function resolveLeadTimeHours(expectedImpact: CalendarImpact): number {
-  return Math.max(MIN_LEAD_TIME_HOURS, IMPACT_LEAD_TIME_HOURS[expectedImpact]);
+  const configured = IMPACT_LEAD_TIME_HOURS[expectedImpact];
+  return Math.max(MIN_LEAD_TIME_HOURS, Number.isFinite(configured) ? configured : MIN_LEAD_TIME_HOURS);
 }
 
 /** `windowStart - leadTimeHours`, as an ISO-8601 instant (`operational-calendar.md` §4). */
 export function resolveReadinessStart(event: CalendarEvent): string {
   const windowStartMs = Date.parse(event.windowStart);
   const leadTimeMs = resolveLeadTimeHours(event.expectedImpact) * MILLISECONDS_PER_HOUR;
+
+  if (!Number.isFinite(windowStartMs)) {
+    return new Date(0).toISOString();
+  }
 
   return new Date(windowStartMs - leadTimeMs).toISOString();
 }
