@@ -10,6 +10,7 @@ import {
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { hasScope, isOwner, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import {
+  purgeCloudflareEdgeCache,
   readEdgeConfig,
   writeEdgeConfig,
   type EdgeFeatureFlags,
@@ -91,6 +92,27 @@ export async function PUT(request: NextRequest) {
     const message = error instanceof Error ? error.message : "Could not update edge configuration.";
     return NextResponse.json(
       { error: { code: "EDGE_CONFIG_WRITE_FAILED", message } },
+      { status: 502 },
+    );
+  }
+}
+
+/** Flush Cloudflare zone edge cache immediately after publishing major Watch updates. */
+export async function POST(request: NextRequest) {
+  try {
+    await requireSettingsAdmin(request);
+    await purgeCloudflareEdgeCache();
+    return NextResponse.json(
+      { ok: true, purgedAt: new Date().toISOString() },
+      { status: 200, headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return authErrorResponse(error, request);
+    }
+    const message = error instanceof Error ? error.message : "Could not purge Cloudflare edge cache.";
+    return NextResponse.json(
+      { error: { code: "EDGE_CACHE_PURGE_FAILED", message } },
       { status: 502 },
     );
   }

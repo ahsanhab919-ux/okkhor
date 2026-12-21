@@ -21,12 +21,15 @@ export function WatchDiscoveryAdminPanel({
   initialCatalog: WatchDiscoveryCatalog;
   episodes: AdminEpisodeOption[];
 }) {
-  const [tab, setTab] = useState<"sections" | "assign" | "series" | "organizations">("sections");
+  const [tab, setTab] = useState<
+    "sections" | "assign" | "series" | "organizations" | "collections"
+  >("sections");
   const [sections, setSections] = useState<WatchSectionConfig[]>(() =>
     [...initialCatalog.sections].sort((a, b) => a.displayOrder - b.displayOrder),
   );
   const [seriesList, setSeriesList] = useState(initialCatalog.series);
   const [orgList, setOrgList] = useState(initialCatalog.organizations);
+  const [collectionList, setCollectionList] = useState(initialCatalog.collections);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -209,6 +212,33 @@ export function WatchDiscoveryAdminPanel({
     }
   }
 
+  async function saveCollection(col: WatchDiscoveryCatalog["collections"][number]) {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/admin/discovery/collections/${encodeURIComponent(col.slug)}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            titleEn: col.titleEn,
+            titleBn: col.titleBn,
+            badgeLabel: col.badgeLabel ?? null,
+            isVisible: col.isVisible,
+          }),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to update collection.");
+      setStatusMessage(`Updated collection "${col.titleEn}".`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not update collection.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -227,6 +257,7 @@ export function WatchDiscoveryAdminPanel({
               ["assign", "Assign Episode"],
               ["series", "Series"],
               ["organizations", "Organizations"],
+              ["collections", "Collections"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -574,6 +605,67 @@ export function WatchDiscoveryAdminPanel({
               Add / Update Organization
             </button>
           </div>
+        </div>
+      )}
+
+      {tab === "collections" && (
+        <div className="space-y-2.5">
+          {collectionList.map((col) => (
+            <div
+              key={col.slug}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 text-xs"
+            >
+              <div className="md:col-span-2 font-mono text-[11px] font-bold text-on-surface-variant truncate">
+                {col.slug}
+              </div>
+              <input
+                type="text"
+                value={col.titleEn}
+                onChange={(e) =>
+                  setCollectionList((prev) =>
+                    prev.map((c) => (c.slug === col.slug ? { ...c, titleEn: e.target.value } : c)),
+                  )
+                }
+                aria-label={`${col.slug} English title`}
+                className="md:col-span-3 rounded-lg border border-outline-variant/30 bg-surface-container px-2.5 py-1.5 text-xs text-on-surface"
+              />
+              <input
+                type="text"
+                value={col.titleBn}
+                onChange={(e) =>
+                  setCollectionList((prev) =>
+                    prev.map((c) => (c.slug === col.slug ? { ...c, titleBn: e.target.value } : c)),
+                  )
+                }
+                aria-label={`${col.slug} Bangla title`}
+                className="md:col-span-3 rounded-lg border border-outline-variant/30 bg-surface-container px-2.5 py-1.5 text-xs text-on-surface"
+              />
+              <label className="md:col-span-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-on-surface">
+                <input
+                  type="checkbox"
+                  checked={col.isVisible}
+                  onChange={(e) =>
+                    setCollectionList((prev) =>
+                      prev.map((c) =>
+                        c.slug === col.slug ? { ...c, isVisible: e.target.checked } : c,
+                      ),
+                    )
+                  }
+                />
+                Visible
+              </label>
+              <div className="md:col-span-2 text-right">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void saveCollection(col)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>

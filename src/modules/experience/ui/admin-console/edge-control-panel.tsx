@@ -45,6 +45,27 @@ export function EdgeControlPanel({
     }
   }
 
+  async function purgeCache() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/admin/edge-config", {
+        method: "POST",
+        credentials: "include",
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      if (!res.ok) {
+        setStatus(json.error?.message ?? "Could not purge Cloudflare edge cache.");
+        return;
+      }
+      setStatus("Cloudflare edge cache purged across all global PoPs.");
+    } catch {
+      setStatus("Network error while purging edge cache.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -57,15 +78,25 @@ export function EdgeControlPanel({
             <code className="font-mono">OKKHOR_EDGE_CONFIG</code>.
           </p>
         </div>
-        <span
-          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-            config.configured
-              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-          }`}
-        >
-          {config.configured ? "KV Connected" : "KV Not Configured"}
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busy || !config.configured}
+            onClick={() => void purgeCache()}
+            className="px-3 py-1 rounded-lg bg-surface-container-high border border-outline-variant/30 text-xs font-bold text-on-surface hover:bg-surface-container-highest disabled:opacity-50"
+          >
+            Purge Edge Cache
+          </button>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              config.configured
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+            }`}
+          >
+            {config.configured ? "KV Connected" : "KV Not Configured"}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

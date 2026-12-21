@@ -147,3 +147,28 @@ export async function writeEdgeConfig(input: {
     featureFlags: nextFlags,
   };
 }
+
+/** Flushes the Cloudflare zone edge cache (`purge_everything: true`) for instant content updates. */
+export async function purgeCloudflareEdgeCache(): Promise<void> {
+  const token = process.env.CLOUDFLARE_API_TOKEN?.trim() || "";
+  const zoneId = process.env.CLOUDFLARE_ZONE_ID?.trim() || "";
+  if (!token || !zoneId) {
+    throw new Error("Cloudflare zone credentials (CLOUDFLARE_ZONE_ID) are not configured.");
+  }
+
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ purge_everything: true }),
+      cache: "no-store",
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Cloudflare edge cache purge failed (${res.status}).`);
+  }
+}

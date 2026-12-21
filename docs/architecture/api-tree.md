@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **30 modules, 143 paths, 189 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -265,7 +265,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 189 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (32)
+## Admin (33)
 
 [Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.
 
@@ -279,6 +279,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 189 operations**. Grouped by m
 | `PUT` | `/api/admin/discovery/sections` | session | 400, 401, 403, 500 | Update Watch page section ordering and visibility |
 | `POST` | `/api/admin/discovery/series` | session | 400, 401, 403, 500 | Create or update a Series with Seasons |
 | `GET` | `/api/admin/edge-config` | session | 401, 403, 502 | Read live Cloudflare Workers KV edge configuration |
+| `POST` | `/api/admin/edge-config` | session | 401, 403, 502 | Purge Cloudflare zone edge cache |
 | `PUT` | `/api/admin/edge-config` | session | 400, 401, 403, 502 | Update Cloudflare Workers KV edge configuration |
 | `GET` | `/api/admin/episodes/{id}/media-extras` | session | 401, 403, 404 | Read episode preview clip URL and reference assets |
 | `PUT` | `/api/admin/episodes/{id}/media-extras` | session | 400, 401, 403 | Update episode preview clip URL or attach a reference asset |

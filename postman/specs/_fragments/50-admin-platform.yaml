@@ -148,6 +148,26 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '502':
           $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Admin]
+      summary: Purge Cloudflare zone edge cache
+      description: >-
+        Administrator only (`settings-admin` scope). Purges the Cloudflare zone edge
+        cache globally so newly published episodes and section changes appear immediately.
+      operationId: postAdminEdgeConfigPurge
+      responses:
+        '200':
+          description: Edge cache purge succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/ServerError'
   /api/admin/episodes/{id}/media-extras:
     get:
       tags: [Admin]

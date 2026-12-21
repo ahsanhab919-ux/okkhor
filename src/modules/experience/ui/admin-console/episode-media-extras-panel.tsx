@@ -45,7 +45,7 @@ export function EpisodeMediaExtrasPanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [expanded, selectedId]);
 
   async function savePreviewClip() {
     if (!selectedId) return;

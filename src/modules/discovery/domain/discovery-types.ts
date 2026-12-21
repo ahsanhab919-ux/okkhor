@@ -93,6 +93,7 @@ export interface EpisodeDiscoveryAssignment {
   collectionSlugs: string[];
   organizationSlugs: string[];
   extraDisciplines: string[];
+  previewClipUrl?: string;
 }
 
 export interface WatchDiscoveryCatalog {

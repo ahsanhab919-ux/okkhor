@@ -143,6 +143,20 @@ export async function getWatchDiscoveryCatalog(): Promise<WatchDiscoveryCatalog>
       ),
     ]);
 
+    const previewClipByEp = new Map<string, string>();
+    try {
+      const previewRes = await pool.query<{ id: string; preview_clip_url: string | null }>(
+        `SELECT id, preview_clip_url FROM episodes WHERE status = 'published' AND preview_clip_url IS NOT NULL`,
+      );
+      for (const row of previewRes.rows) {
+        if (row.preview_clip_url?.trim()) {
+          previewClipByEp.set(row.id, row.preview_clip_url.trim());
+        }
+      }
+    } catch {
+      // Column `preview_clip_url` may not exist yet before migration 20261221062000 applies.
+    }
+
     const seasonsBySeries = new Map<string, DiscoverySeason[]>();
     for (const row of seasonsRes.rows) {
       const list = seasonsBySeries.get(row.series_id) ?? [];
@@ -263,6 +277,7 @@ export async function getWatchDiscoveryCatalog(): Promise<WatchDiscoveryCatalog>
       collectionSlugs: colSlugsByEp.get(r.id) ?? [],
       organizationSlugs: orgSlugsByEp.get(r.id) ?? [],
       extraDisciplines: discSlugsByEp.get(r.id) ?? [],
+      previewClipUrl: previewClipByEp.get(r.id),
     }));
 
     return { sections, collections, organizations, series, scholarPersonas, assignments };
