@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { HoverPreviewVideo } from "./hover-preview-video";
+
 /**
  * The poster tile — one link wrapping the cover, an optional corner badge, an optional corner
  * action, an optional rank numeral (Netflix's "Trending Now"), the title, one meta line, and either
@@ -17,6 +19,7 @@ export function PosterCard({
   title,
   imageSrc,
   imageAlt,
+  previewSrc,
   eyebrow,
   meta,
   rank,
@@ -36,6 +39,8 @@ export function PosterCard({
   title: string;
   imageSrc: string;
   imageAlt?: string;
+  /** Optional progressive preview clip URL; fades in muted on desktop hover when available. */
+  previewSrc?: string;
   eyebrow?: string;
   meta?: string;
   /** 1-based shelf position; renders the large overlaid rank numeral when defined. */
@@ -64,6 +69,7 @@ export function PosterCard({
         sizes="(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw"
         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
       />
+      {previewSrc ? <HoverPreviewVideo src={previewSrc} /> : null}
       {eyebrow ? (
         <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}

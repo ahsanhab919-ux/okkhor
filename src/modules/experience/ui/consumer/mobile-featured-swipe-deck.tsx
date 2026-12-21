@@ -8,11 +8,26 @@ import { formatDisciplineLabel } from "./discipline-format";
 
 const SWIPE_THRESHOLD_PX = 80;
 const TAP_SLOP_PX = 10;
+const MOBILE_PREVIEW_SETTLE_MS = 600;
+
+function shouldSkipMobilePreview(): boolean {
+  if (typeof window === "undefined") return true;
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return true;
+  }
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return Boolean(nav.connection?.saveData);
+}
 
 export interface MobileFeaturedSwipeDeckProps {
   episodes: ArchiveEpisode[];
   savedIds: ReadonlySet<string>;
   trendingIds?: ReadonlySet<string>;
+  /** Optional resolver returning a progressive preview video URL for an episode when available. */
+  getPreviewSrc?: (episodeId: string) => string | undefined;
   onWatch: (episodeId: string) => void;
   onSave: (episode: ArchiveEpisode) => void;
 }
@@ -28,6 +43,7 @@ export function MobileFeaturedSwipeDeck({
   episodes,
   savedIds,
   trendingIds,
+  getPreviewSrc,
   onWatch,
   onSave,
 }: MobileFeaturedSwipeDeckProps) {
@@ -37,6 +53,8 @@ export function MobileFeaturedSwipeDeck({
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
+  const [previewActive, setPreviewActive] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
 
   const pointerStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const movedRef = useRef(false);
@@ -70,6 +88,24 @@ export function MobileFeaturedSwipeDeck({
   const current = deckEpisodes[index] ?? null;
   const next = deckEpisodes[index + 1] ?? null;
   const total = deckEpisodes.length;
+  const currentPreviewSrc = current ? getPreviewSrc?.(current.id) : undefined;
+
+  // Start muted inline preview on the settled active card when a preview clip exists.
+  // Immediately pauses/unmounts while dragging or swiping so 60fps gesture feel stays intact.
+  useEffect(() => {
+    setPreviewActive(false);
+    setPreviewReady(false);
+
+    if (!currentPreviewSrc || isDragging || exitDir || shouldSkipMobilePreview()) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setPreviewActive(true);
+    }, MOBILE_PREVIEW_SETTLE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [current?.id, currentPreviewSrc, isDragging, exitDir]);
 
   const commitSwipe = useCallback(
     (direction: "left" | "right") => {
@@ -274,9 +310,25 @@ export function MobileFeaturedSwipeDeck({
             alt={current.title}
             fill
             priority
-            sizes="100vw"
+            sizes="(max-width: 640px) 92vw, 480px"
             className="object-cover object-center pointer-events-none"
           />
+          {previewActive && currentPreviewSrc ? (
+            <video
+              key={current.id}
+              aria-hidden="true"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="metadata"
+              src={currentPreviewSrc}
+              onPlaying={() => setPreviewReady(true)}
+              className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+                previewReady ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          ) : null}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070b12]/95 via-[#070b12]/30 to-[#070b12]/45" />
 
           {/* Directional Swipe Stamps */}
@@ -313,9 +365,17 @@ export function MobileFeaturedSwipeDeck({
               />
               <span className="uppercase tracking-wider">Featured Monograph</span>
             </div>
-            <span className="shrink-0 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-white/85 backdrop-blur-sm">
-              {index + 1} / {total}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {previewReady && currentPreviewSrc ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white/90 backdrop-blur-sm">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" aria-hidden="true" />
+                  Preview
+                </span>
+              ) : null}
+              <span className="shrink-0 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-mono font-semibold tabular-nums text-white/85 backdrop-blur-sm">
+                {index + 1} / {total}
+              </span>
+            </div>
           </div>
 
           {/* Bottom Content: Discipline + Trending Pills, 2-line Title, 1-line Hook */}

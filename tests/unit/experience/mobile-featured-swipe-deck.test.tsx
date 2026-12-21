@@ -118,4 +118,36 @@ describe("MobileFeaturedSwipeDeck", () => {
 
     expect(screen.getByText("1 / 2")).toBeTruthy();
   });
+
+  it("mounts muted inline preview video after settle delay when preview is available and unmounts on swipe", () => {
+    const { container } = render(
+      <MobileFeaturedSwipeDeck
+        episodes={episodes}
+        savedIds={new Set()}
+        getPreviewSrc={(id) => (id === "ep-1" ? "https://media-qa.okkhor.io/previews/ep-1.mp4" : undefined)}
+        onWatch={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    // Not mounted immediately before settle delay
+    expect(container.querySelector("video")).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(650);
+    });
+
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video?.getAttribute("src")).toBe("https://media-qa.okkhor.io/previews/ep-1.mp4");
+
+    // Swipe to ep-2 (no preview available) — video unmounts cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Skip to next monograph" }));
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+
+    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(container.querySelector("video")).toBeNull();
+  });
 });

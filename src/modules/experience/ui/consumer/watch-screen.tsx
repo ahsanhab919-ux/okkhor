@@ -1251,6 +1251,7 @@ export function WatchScreen({
                   episodes={swipeDeckEpisodes}
                   savedIds={savedIds}
                   trendingIds={realTrendingSet}
+                  getPreviewSrc={(epId) => hoverPreviewSrc(heroPlaybackByItemId.get(epId))}
                   onWatch={openEpisode}
                   onSave={(episode) => void toggleSaveEpisode(episode)}
                 />
@@ -1521,6 +1522,7 @@ export function WatchScreen({
                           onSelect={() => openPreview(ep, trendingEpisodes, "Trending Now")}
                           title={ep.title}
                           imageSrc={ep.image}
+                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
                           rank={idx + 1}
                           meta={[formatDisciplineLabel(ep.discipline), ep.duration]
                             .filter(Boolean)
