@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
+﻿import { NextRequest } from "next/server";
 
 import { communityErrorResponse, communityJson } from "@/src/modules/community/api/community-http";
 import { createReport } from "@/src/modules/community/application/community-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 
 import { resolveCommunityActor } from "../community-actor";
 
@@ -13,6 +14,8 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveCommunityActor(request);
+    const limited = await enforceApiRateLimitResponse("report", actor.id);
+    if (limited) return limited;
     const body = await request.json();
     const report = await createReport(actor, body);
 

@@ -1,5 +1,6 @@
 // src/modules/platform/application/api-rate-limit.ts
 import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
 
 import { getEphemeralStore } from "@/src/modules/platform/infrastructure/ephemeral-store";
 
@@ -25,6 +26,11 @@ export const API_RATE_LIMITS = {
   // The public institutional-briefing lead form: unauthenticated, so it is keyed per client IP and
   // kept tight — a handful of briefings an hour is plenty for a human.
   inquiry: { keyPrefix: "okkhor:ratelimit:api:inquiry", limit: 10, windowSeconds: 3600, onStoreFailure: "degrade" },
+  profilePinVerify: { keyPrefix: "okkhor:ratelimit:api:profile-pin", limit: 5, windowSeconds: 900, onStoreFailure: "degrade" },
+  feedback: { keyPrefix: "okkhor:ratelimit:api:feedback", limit: 5, windowSeconds: 900, onStoreFailure: "degrade" },
+  paymentCheckout: { keyPrefix: "okkhor:ratelimit:api:payment-checkout", limit: 10, windowSeconds: 900, onStoreFailure: "degrade" },
+  payoutRequest: { keyPrefix: "okkhor:ratelimit:api:payout-request", limit: 10, windowSeconds: 900, onStoreFailure: "degrade" },
+  mediaStreamToken: { keyPrefix: "okkhor:ratelimit:api:media-stream-token", limit: 60, windowSeconds: 300, onStoreFailure: "degrade" },
 } as const;
 
 export type ApiRateLimitScope = keyof typeof API_RATE_LIMITS;
@@ -73,5 +79,33 @@ export async function enforceApiRateLimit(scope: ApiRateLimitScope, identifier: 
 
   if (count > rule.limit) {
     throw new RateLimitError();
+  }
+}
+
+/**
+ * Convenience wrapper for route handlers that prefer an early `429` NextResponse (with `Retry-After`)
+ * instead of catching `RateLimitError`.
+ */
+export async function enforceApiRateLimitResponse(
+  scope: ApiRateLimitScope,
+  identifier: string,
+): Promise<NextResponse | null> {
+  try {
+    await enforceApiRateLimit(scope, identifier);
+    return null;
+  } catch (error) {
+    if (error instanceof RateLimitError) {
+      return NextResponse.json(
+        { error: { code: error.code, message: error.message } },
+        {
+          status: 429,
+          headers: {
+            "retry-after": String(API_RATE_LIMITS[scope].windowSeconds),
+            "cache-control": "no-store",
+          },
+        },
+      );
+    }
+    throw error;
   }
 }

@@ -1,9 +1,10 @@
-import type { NextRequest } from "next/server";
+﻿import type { NextRequest } from "next/server";
 
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { payoutErrorResponse, payoutJson } from "@/src/modules/payouts/api/payout-http";
 import { listPayoutRequests, requestPayout } from "@/src/modules/payouts/application/payout-service";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 
 import { resolvePayoutActor } from "./payout-actor";
 
@@ -37,6 +38,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolvePayoutActor(request);
+    const limited = await enforceApiRateLimitResponse("payoutRequest", actor.id);
+    if (limited) return limited;
     const body = await request.json();
     const payoutRequest = await requestPayout(actor, body);
 

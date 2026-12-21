@@ -1,9 +1,10 @@
-import type { NextRequest } from "next/server";
+﻿import type { NextRequest } from "next/server";
 
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { mediaErrorResponse, mediaJson } from "@/src/modules/media/api/media-http";
 import { reissueAssetUpload } from "@/src/modules/media/application/media-service";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 
 import { resolveMediaActor } from "../../../media-actor";
 
@@ -16,6 +17,8 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const actor = await resolveMediaActor(request);
+    const limited = await enforceApiRateLimitResponse("upload", actor.id);
+    if (limited) return limited;
     const { id } = await context.params;
     const upload = await reissueAssetUpload(actor, id);
 

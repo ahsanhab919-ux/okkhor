@@ -1,5 +1,7 @@
-import { NextRequest } from "next/server";
+﻿import { NextRequest } from "next/server";
 
+import { getClientIdentifier } from "@/src/modules/identity/api/auth-http";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 import { searchErrorResponse, searchJson } from "@/src/modules/search/api/search-http";
 import { search } from "@/src/modules/search/application/search-service";
 
@@ -19,6 +21,8 @@ function readParam(params: URLSearchParams, key: string): string | undefined {
  */
 export async function GET(request: NextRequest) {
   try {
+    const limited = await enforceApiRateLimitResponse("search", getClientIdentifier(request));
+    if (limited) return limited;
     const params = request.nextUrl.searchParams;
     const result = await search({
       q: readParam(params, "q"),
