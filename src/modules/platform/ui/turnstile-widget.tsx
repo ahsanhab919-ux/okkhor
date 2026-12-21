@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { TurnstileAction } from "../application/turnstile-verify";
 
@@ -78,13 +78,18 @@ export function TurnstileWidget({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onTokenRef = useRef(onToken);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     onTokenRef.current = onToken;
   }, [onToken]);
 
   useEffect(() => {
-    if (!SITEKEY) return;
+    if (!mounted || !SITEKEY) return;
     let cancelled = false;
     let widgetId: string | null = null;
 
@@ -114,9 +119,9 @@ export function TurnstileWidget({
         }
       }
     };
-  }, [action, resetKey]);
+  }, [action, mounted, resetKey]);
 
-  if (!SITEKEY) {
+  if (!mounted || !SITEKEY) {
     return null;
   }
 

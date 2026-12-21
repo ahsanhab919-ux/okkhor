@@ -58,7 +58,7 @@ export async function verifyTurnstileToken(input: {
   remoteIp?: string;
 }): Promise<TurnstileVerificationResult> {
   const secret = process.env.TURNSTILE_SECRET?.trim();
-  if (!secret) {
+  if (!secret || process.env.TURNSTILE_ENFORCE === "0") {
     return { ok: true, skipped: true };
   }
 
