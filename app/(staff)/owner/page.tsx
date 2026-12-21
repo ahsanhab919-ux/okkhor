@@ -11,9 +11,11 @@ import { OWNER_ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-co
 import { STAFF_SCOPES } from "@/src/modules/identity/domain/staff-scopes";
 import {
   OwnerStaffScreen,
+  type OwnerAuditLogEntry,
   type OwnerStaffScreenLabels,
 } from "@/src/modules/experience/ui/owner/owner-staff-screen";
 import { t } from "@/src/modules/experience/i18n";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
 
 import { getLocale } from "../../i18n-cookie";
 
@@ -43,6 +45,33 @@ export default async function OwnerStaffPage() {
 
   const [staff, locale] = await Promise.all([listStaffDirectory(session.claims), getLocale()]);
   const directory: StaffDirectoryEntry[] = staff;
+
+  let auditLogs: OwnerAuditLogEntry[] = [];
+  if (process.env.DATABASE_URL?.trim()) {
+    try {
+      const pool = getSharedPostgresPool();
+      const res = await pool.query<{
+        id: string;
+        user_id: string | null;
+        event: string;
+        ip: string | null;
+        metadata: Record<string, unknown> | null;
+        created_at: Date;
+      }>(
+        `SELECT id, user_id, event, ip, metadata, created_at FROM auth_admin_audit ORDER BY created_at DESC LIMIT 50`,
+      );
+      auditLogs = res.rows.map((row) => ({
+        id: row.id,
+        userId: row.user_id ?? "system",
+        event: row.event,
+        ip: row.ip ?? "",
+        summary: row.metadata ? JSON.stringify(row.metadata).slice(0, 140) : "",
+        createdAt: row.created_at.toISOString(),
+      }));
+    } catch {
+      auditLogs = [];
+    }
+  }
 
   const labels: OwnerStaffScreenLabels = {
     eyebrow: t(locale, "identity.ownerConsole.eyebrow"),
@@ -74,5 +103,5 @@ export default async function OwnerStaffPage() {
     requestFailed: t(locale, "identity.ownerConsole.requestFailed"),
   };
 
-  return <OwnerStaffScreen labels={labels} scopes={[...STAFF_SCOPES]} staff={directory} />;
+  return <OwnerStaffScreen auditLogs={auditLogs} labels={labels} scopes={[...STAFF_SCOPES]} staff={directory} />;
 }

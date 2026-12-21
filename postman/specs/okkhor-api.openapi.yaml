@@ -3684,6 +3684,288 @@ paths:
       responses:
         '204':
           description: The report was accepted and logged (or safely ignored).
+  /api/admin/discovery/organizations:
+    post:
+      tags:
+        - Admin
+      summary: Create or update a discovery organization
+      description: >-
+        Administrator only (`settings-admin` or `content-review` scope). Creates or updates a Big Tech company or
+        University organization for Watch discovery.
+      operationId: postAdminDiscoveryOrganizations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Saved organization record.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/discovery/collections/{slug}:
+    patch:
+      tags:
+        - Admin
+      summary: Update an editorial collection
+      description: >-
+        Administrator only (`settings-admin` scope). Updates bilingual titles, badge label, or visibility for an
+        editorial collection.
+      operationId: patchAdminDiscoveryCollectionBySlug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated collection record.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/edge-config:
+    get:
+      tags:
+        - Admin
+      summary: Read live Cloudflare Workers KV edge configuration
+      description: >-
+        Administrator only (`settings-admin` scope). Reads `maintenance_mode` and `feature_flags` from
+        `OKKHOR_EDGE_CONFIG`.
+      operationId: getAdminEdgeConfig
+      responses:
+        '200':
+          description: Live edge configuration snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+        - Admin
+      summary: Update Cloudflare Workers KV edge configuration
+      description: >-
+        Administrator only (`settings-admin` scope for flags; Owner only for `maintenanceMode`). Writes to
+        `OKKHOR_EDGE_CONFIG`.
+      operationId: putAdminEdgeConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated edge configuration snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/episodes/{id}/media-extras:
+    get:
+      tags:
+        - Admin
+      summary: Read episode preview clip URL and reference assets
+      description: >-
+        Administrator only (`content-review` or `media-manager` scope). Returns the episode's `previewClipUrl` and
+        attached downloadable reference assets.
+      operationId: getAdminEpisodeMediaExtras
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Episode preview clip URL and reference assets list.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+        - Admin
+      summary: Update episode preview clip URL or attach a reference asset
+      description: >-
+        Administrator only (`content-review` or `media-manager` scope). Saves a Cloudflare Stream/R2 preview clip URL
+        and/or inserts a downloadable asset.
+      operationId: putAdminEpisodeMediaExtras
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Media extras updated.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags:
+        - Admin
+      summary: Remove a reference asset from an episode
+      description: >-
+        Administrator only (`content-review` or `media-manager` scope). Deletes the named `assetId` query parameter from
+        `episode_reference_assets`.
+      operationId: deleteAdminEpisodeMediaExtras
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: assetId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reference asset removed.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users/{id}/support:
+    post:
+      tags:
+        - Admin
+      summary: Run a member support action
+      description: >-
+        Owner or `membership-admin` scope. Supports `revoke_sessions`, `grant_membership`, `suspend` (Owner only), and
+        `restore` (Owner only), logged to `auth_admin_audit`.
+      operationId: postAdminUserSupport
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Support action completed.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/owner/staff/{id}/reset-totp:
+    post:
+      tags:
+        - Admin
+      summary: Reset a staff member's TOTP authenticator
+      description: >-
+        Owner only with fresh TOTP confirmation. Clears `auth_totp_credentials` and revokes active sessions for a
+        non-owner staff account so they re-pair on next sign-in.
+      operationId: postOwnerStaffResetTotp
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Authenticator reset completed.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/admin/discovery/sections:
     put:
       tags:

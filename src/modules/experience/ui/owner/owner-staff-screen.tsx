@@ -95,14 +95,25 @@ function generateTemporaryPassword(): string {
   return chars.join("");
 }
 
+export type OwnerAuditLogEntry = {
+  id: string;
+  userId: string;
+  event: string;
+  ip: string;
+  summary: string;
+  createdAt: string;
+};
+
 export function OwnerStaffScreen({
   staff,
   scopes,
   labels,
+  auditLogs = [],
 }: {
   staff: StaffDirectoryEntry[];
   scopes: string[];
   labels: OwnerStaffScreenLabels;
+  auditLogs?: OwnerAuditLogEntry[];
 }) {
   const router = useRouter();
   const [directory, setDirectory] = useState<StaffDirectoryEntry[]>(staff);
@@ -497,14 +508,55 @@ export function OwnerStaffScreen({
                     </button>
                   </div>
                 ) : (
-                  <button
-                    className={`${PILL_CLASSES} bg-surface-container-high border-outline-variant/35 text-error hover:bg-surface-container-highest`}
-                    disabled={!ready || entry.staffTier === "owner" || !entry.active || busy !== null}
-                    onClick={() => setConfirmDeactivateId(entry.id)}
-                    type="button"
-                  >
-                    {busy === entry.id ? labels.deactivating : labels.deactivate}
-                  </button>
+                  <div className="inline-flex items-center gap-1.5">
+                    {entry.staffTier !== "owner" && entry.active ? (
+                      <button
+                        className={`${PILL_CLASSES} bg-surface-container-high border-outline-variant/35 text-on-surface hover:bg-surface-container-highest`}
+                        disabled={!ready || busy !== null}
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              `Reset authenticator (TOTP) for ${entry.displayName}? They will re-enroll on next sign-in.`,
+                            )
+                          ) {
+                            return;
+                          }
+                          void mutate(
+                            `${entry.id}:totp`,
+                            async () => {
+                              const res = await fetch(
+                                `/api/owner/staff/${encodeURIComponent(entry.id)}/reset-totp`,
+                                {
+                                  method: "POST",
+                                  credentials: "include",
+                                  headers: { "content-type": "application/json" },
+                                  body: JSON.stringify({ freshTotp: freshTotp.trim() }),
+                                },
+                              );
+                              if (!res.ok) {
+                                const j = (await res.json().catch(() => ({}))) as {
+                                  error?: { message?: string };
+                                };
+                                throw new Error(j.error?.message ?? "Could not reset authenticator.");
+                              }
+                            },
+                            "Authenticator reset. Staff member will pair a new device on next sign-in.",
+                          );
+                        }}
+                        type="button"
+                      >
+                        {busy === `${entry.id}:totp` ? "Resetting..." : "Reset TOTP"}
+                      </button>
+                    ) : null}
+                    <button
+                      className={`${PILL_CLASSES} bg-surface-container-high border-outline-variant/35 text-error hover:bg-surface-container-highest`}
+                      disabled={!ready || entry.staffTier === "owner" || !entry.active || busy !== null}
+                      onClick={() => setConfirmDeactivateId(entry.id)}
+                      type="button"
+                    >
+                      {busy === entry.id ? labels.deactivating : labels.deactivate}
+                    </button>
+                  </div>
                 )}
               </li>
             ))}
@@ -519,6 +571,51 @@ export function OwnerStaffScreen({
           {message}
         </p>
       ) : null}
+
+      <section className="rounded-2xl bg-surface-container border border-outline-variant/20 p-5 space-y-3">
+        <div>
+          <h2 className="font-headline font-bold text-base text-on-surface">
+            Recent Admin &amp; Owner Audit Trail
+          </h2>
+          <p className="text-xs text-on-surface-variant">
+            Append-only log from <code className="font-mono">auth_admin_audit</code> (latest 50 events).
+          </p>
+        </div>
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-on-surface-variant">No audit events recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-outline-variant/15 text-[10px] uppercase text-on-surface-variant">
+                  <th className="py-2 pr-3 font-bold">Time (UTC)</th>
+                  <th className="py-2 pr-3 font-bold">Event</th>
+                  <th className="py-2 pr-3 font-bold">Actor</th>
+                  <th className="py-2 font-bold">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/10">
+                {auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-2 pr-3 font-mono text-[11px] text-on-surface-variant whitespace-nowrap">
+                      {log.createdAt.slice(0, 19).replace("T", " ")}
+                    </td>
+                    <td className="py-2 pr-3 font-bold text-on-surface whitespace-nowrap">
+                      {log.event}
+                    </td>
+                    <td className="py-2 pr-3 font-mono text-[11px] text-on-surface-variant whitespace-nowrap">
+                      {log.userId.slice(0, 8)}
+                    </td>
+                    <td className="py-2 font-mono text-[11px] text-on-surface-variant break-all">
+                      {log.summary || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

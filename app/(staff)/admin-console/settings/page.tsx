@@ -12,9 +12,10 @@ import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   REFRESH_TOKEN_MAX_AGE_SECONDS,
 } from "@/src/modules/identity/domain/auth-config";
-import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isOwner } from "@/src/modules/identity/domain/staff-authorization";
 import { getReadinessView } from "@/src/modules/operational-calendar/application/calendar-service";
 import { getRuntimeStatus } from "@/src/modules/platform/domain/runtime-status";
+import { readEdgeConfig } from "@/src/modules/platform/infrastructure/cloudflare-edge-config";
 import { getWatchSpotlightDiscipline } from "@/src/modules/watch-progress/infrastructure/watch-editorial-store";
 
 import { getStaffViewer } from "../../../settings-session";
@@ -33,11 +34,12 @@ export default async function AdminConsoleSettingsPage() {
   }
 
   const runtime = getRuntimeStatus();
-  const [readiness, spotlightDiscipline, episodePage, discoveryCatalog] = await Promise.all([
+  const [readiness, spotlightDiscipline, episodePage, discoveryCatalog, edgeConfig] = await Promise.all([
     getReadinessView({ id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims }),
     getWatchSpotlightDiscipline(),
     listPublishedEpisodes({ limit: 50 }).catch(() => ({ episodes: [] })),
     getWatchDiscoveryCatalog(),
+    readEdgeConfig(),
   ]);
 
   const countsByKey = new Map<string, { label: string; count: number }>();
@@ -80,6 +82,9 @@ export default async function AdminConsoleSettingsPage() {
         title: ep.title,
         discipline: ep.discipline,
       }))}
+      edgeConfig={edgeConfig}
+      canToggleMaintenance={isOwner(viewer.claims)}
+      canCreateCalendarEvents={hasScope(viewer.claims, "task-manager")}
     />
   );
 }

@@ -21,11 +21,12 @@ export function WatchDiscoveryAdminPanel({
   initialCatalog: WatchDiscoveryCatalog;
   episodes: AdminEpisodeOption[];
 }) {
-  const [tab, setTab] = useState<"sections" | "assign" | "series">("sections");
+  const [tab, setTab] = useState<"sections" | "assign" | "series" | "organizations">("sections");
   const [sections, setSections] = useState<WatchSectionConfig[]>(() =>
     [...initialCatalog.sections].sort((a, b) => a.displayOrder - b.displayOrder),
   );
   const [seriesList, setSeriesList] = useState(initialCatalog.series);
+  const [orgList, setOrgList] = useState(initialCatalog.organizations);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,6 +54,12 @@ export function WatchDiscoveryAdminPanel({
   const [seriesCollection, setSeriesCollection] = useState("learning-series");
   const [seriesSeasons, setSeriesSeasons] = useState("1");
   const [seriesOriginal, setSeriesOriginal] = useState(true);
+
+  // Create organization form state
+  const [orgSlug, setOrgSlug] = useState("");
+  const [orgName, setOrgName] = useState("");
+  const [orgKind, setOrgKind] = useState<"company" | "university">("company");
+  const [orgFocus, setOrgFocus] = useState("");
 
   function handleSelectEpisode(epId: string) {
     setSelectedEpId(epId);
@@ -165,6 +172,43 @@ export function WatchDiscoveryAdminPanel({
     }
   }
 
+  async function saveOrganization() {
+    if (!orgSlug.trim() || !orgName.trim()) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/admin/discovery/organizations", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          slug: orgSlug.trim(),
+          name: orgName.trim(),
+          kind: orgKind,
+          focusSummary: orgFocus.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save organization.");
+      const data = (await res.json()) as {
+        organization?: WatchDiscoveryCatalog["organizations"][number];
+      };
+      if (data.organization) {
+        setOrgList((prev) => [
+          ...prev.filter((o) => o.slug !== data.organization!.slug),
+          data.organization!,
+        ]);
+      }
+      setOrgSlug("");
+      setOrgName("");
+      setOrgFocus("");
+      setStatusMessage("Organization saved.");
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not save organization.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -182,6 +226,7 @@ export function WatchDiscoveryAdminPanel({
               ["sections", "Sections"],
               ["assign", "Assign Episode"],
               ["series", "Series"],
+              ["organizations", "Organizations"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -470,6 +515,63 @@ export function WatchDiscoveryAdminPanel({
               className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
             >
               Create / Update Series
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === "organizations" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {orgList.map((org) => (
+              <span
+                key={org.slug}
+                className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 bg-surface-container-low px-3 py-1 text-[11px] font-semibold text-on-surface"
+              >
+                <span>{org.name}</span>
+                <span className="text-[10px] uppercase text-on-surface-variant">({org.kind})</span>
+              </span>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              placeholder="Slug (e.g. anthropic or buet)"
+              value={orgSlug}
+              onChange={(e) => setOrgSlug(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <input
+              type="text"
+              placeholder="Display Name (e.g. Anthropic or BUET)"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <select
+              value={orgKind}
+              onChange={(e) => setOrgKind(e.target.value as "company" | "university")}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            >
+              <option value="company">Big Tech Company</option>
+              <option value="university">University / Research Lab</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Research Focus (e.g. AI Safety, Robotics)"
+              value={orgFocus}
+              onChange={(e) => setOrgFocus(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+          </div>
+          <div>
+            <button
+              type="button"
+              disabled={busy || !orgSlug.trim() || !orgName.trim()}
+              onClick={() => void saveOrganization()}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
+            >
+              Add / Update Organization
             </button>
           </div>
         </div>

@@ -845,7 +845,7 @@ export async function isOwnerTotpHandle(adminToken: string): Promise<boolean> {
  * consumed single-use exactly as `confirmAdminRecovery` does. Either a valid code or a valid recovery
  * code is required, so no mutation runs on a stale or absent factor.
  */
-async function assertOwnerSecondFactor(
+export async function assertOwnerSecondFactor(
   userId: string,
   input: { code?: string; recoveryCode?: string },
   options?: DeviceSignInOptions,
