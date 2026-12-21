@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+﻿import type { NextRequest } from "next/server";
 
 import { recordEvent } from "@/src/modules/analytics/application/analytics-service";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
@@ -10,6 +10,7 @@ import { SELECTABLE_PAYMENT_PROVIDERS } from "@/src/modules/membership/domain/me
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 import { resolveRequestOrigin } from "@/src/shared/http/request-origin";
 
 import { resolveMembershipActor } from "../../membership/membership-actor";
@@ -38,6 +39,8 @@ function resolveProviderName(requested: unknown): string {
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveMembershipActor(request);
+    const limited = await enforceApiRateLimitResponse("paymentCheckout", actor.id);
+    if (limited) return limited;
     const body = await request.json();
     const providerName = resolveProviderName(body.provider);
     const locale = isLocale(body.locale) ? body.locale : DEFAULT_LOCALE;
@@ -46,14 +49,14 @@ export async function POST(request: NextRequest) {
     // payment, not the generic confirmation page. Only a safe, same-origin internal path is honoured
     // (an open-redirect guard), and the provider's success URL is the only channel that survives
     // the gateway round-trip. `next` is a return-path *hint*, never a payment input, and a JSON body
-    // can carry any type under it — so a non-string value is dropped here rather than handed to the
+    // can carry any type under it â€” so a non-string value is dropped here rather than handed to the
     // path guard (which trims its argument) or to the checkout schema (which would reject the whole
     // payment over a junk hint).
     const requestedNext = typeof body.next === "string" ? body.next : undefined;
     const returnPath = resolveSafeNextPath(requestedNext, "");
     const input = { ...body, next: requestedNext };
     // The success leg is built lazily: `startCheckout` mints the payment id, so only then can the
-    // confirmation page be told *which* checkout it is receiving — otherwise it would have to guess
+    // confirmation page be told *which* checkout it is receiving â€” otherwise it would have to guess
     // from the member's latest payment. The episode return (US-3.3) keeps its own path.
     const successUrl = ({ paymentId }: { paymentId: string }) => {
       if (!returnPath) {
@@ -84,7 +87,7 @@ export async function POST(request: NextRequest) {
         failUrl: `${origin}${localizePath(locale, "/account/plan")}?status=failed`,
         cancelUrl: `${origin}${localizePath(locale, "/account/plan")}?status=cancelled`,
         // bKash returns the browser here rather than to `successUrl`, so this leg has no locale of
-        // its own — the `okkhor_locale` cookie set below is what the callback redirect reads.
+        // its own â€” the `okkhor_locale` cookie set below is what the callback redirect reads.
         ipnUrl: `${origin}/api/payments/webhooks/${providerName}`,
       },
       customer: { name: actor.displayName, email: actor.email, phone: actor.phoneNumber ?? "" },
