@@ -1,0 +1,23 @@
+$kind: http-example
+name: A redirect to `next` on success, or to `/auth?next=<next>` when the pair could not be rotated. Session cookies are re-set on success and cleared on failure.
+request:
+  url: "{{baseUrl}}/api/auth/refresh?next=string"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+  queryParams:
+    next: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 307
+  statusText: Temporary Redirect (since HTTP/1.1)
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

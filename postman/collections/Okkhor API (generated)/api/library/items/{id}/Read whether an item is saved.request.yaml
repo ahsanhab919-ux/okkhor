@@ -1,0 +1,14 @@
+$kind: http-request
+description: Whether the caller has saved one research item — the state the detail page's save island seeds itself with. Authorized and never cached.
+url: "{{baseUrl}}/api/library/items/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Read whether an item is saved.resources/examples
+order: 1000

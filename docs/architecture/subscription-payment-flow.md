@@ -85,7 +85,8 @@ refined three points and added the post-payment surface the funnel hands off to.
 |---------|----------------|-------|
 | Sign-up funnel (3 steps) | `/auth` — `credential-auth-panel` (+ `buildSignupPlans`) | Done |
 | Plan grid + term toggle | `/auth` funnel and `/account/plan` (`account-plan-screen`) | Done |
-| Method step | `/account/plan`, a modal over the grid (`plan → method`) | Done |
+| Method step (hub) | `/account/plan`, a modal over the grid (`plan → method`) | Done |
+| Method step (funnel) | `/account/plan?step=payment` — a focused `Step 3 of 3` checkout: plan summary, inline method, consent gate, one CTA | Done |
 | Checkout start | `POST /api/payments/checkout` → `startCheckout` → provider `createCheckout` | Done |
 | Gateways | bKash tokenized (`bkash`), Stripe hosted Checkout (`stripe`), SSLCommerz | Done |
 | Confirmation of payment | `POST /api/payments/webhooks/[provider]` (Stripe) and `GET` redirect (bKash) → `activateFromProviderEvent` | Done |
@@ -118,7 +119,12 @@ method, transaction id and date — read from the member's own most recent confi
 **Return leg.** The checkout success leg now targets `/account/welcome?status=success`; the
 failure and cancel legs target `/account/plan?status=failed|cancelled`, where the grid renders an
 assertive alert and clears the query for a clean URL. The bKash browser redirect follows the same
-two targets.
+two targets. Both legs are built from `resolveRequestOrigin(request)` — the public origin the
+proxies forwarded (`X-Forwarded-Host` / `X-Forwarded-Proto`), never the connection's own `Host`,
+which behind Caddy is the internal container address (`https://0.0.0.0:3000`). Building the
+redirect from the connection host sends the buyer to a host the browser cannot resolve, so the
+post-payment screen is unreachable even on a successful payment; the checkout route and the
+`auth/refresh` route already resolve the origin this way, and the browser callback now matches.
 
 **Receipt read.** `MembershipRepository.getLatestPaymentForUser(userId, status?)` (memory and
 postgres) scoped by `user_id`; `getLatestConfirmedPayment(userId)` in the membership service. No
@@ -127,12 +133,21 @@ migration: `membership_payments.user_id` and its index already exist.
 **Transitions.** The plan CTA shows a `Starting…` state until the gateway redirect; the
 confirmation screen fades/slides in on mount; the return alert is dismissible without a reload.
 
+**Funnel hand-off.** The sign-up funnel's `handleRegister` forwards a plan-carrying signup to
+`/account/plan?plan=<code>&next=<path>&step=payment`. The `step=payment` marker makes
+`account-plan-screen` return its focused checkout step instead of the hub, so a member who has just
+verified their email meets the plan they chose, the term toggle, the inline method picker and a
+consent gate rather than the management surface with a dialog over it. The funnel's own `Continue
+for free` peer escape was removed from the `account` stage; the freemium path survives as the demoted
+secondary on the step (`account.plan.continueFree` is unchanged). The failure and cancel return legs
+still land on the hub — they are not part of the funnel, so they keep the hub's alert and grid.
+
 ## 5. Member-facing membership surface
 
 Netflix keeps its durable billing surface behind *Account → Membership* (§1.3). Okkhor mirrors it
-with an interactive `/account/membership` page, reached from the Account Hub tab bar
-(`ACCOUNT_SECTIONS` in `account-sections.ts`, which drives both `AccountNav` and `AccountMenu`, so
-the surface is reachable from the tab bar and the account menu without touching either component).
+with an interactive `/account/membership` page, reached from the shell account menu's section list
+(`ACCOUNT_SECTIONS` in `account-sections.ts`, which drives `AccountMenu`, so the surface is
+reachable from the account menu without touching that component).
 
 **What it shows.** Plan details (current plan name + a *Change plan* / *Choose a plan* CTA, and the
 tier entitlement rows), Payment info (next-payment amount + date, payment method, *Manage payment

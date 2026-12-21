@@ -5,6 +5,7 @@ import { createReply } from "@/src/modules/community/application/community-servi
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
+import { enforceTurnstile } from "@/src/modules/platform/application/turnstile-verify";
 
 import { resolveCommunityActor } from "../../../community-actor";
 import { notifyNewReply } from "../../../notify-producers";
@@ -17,6 +18,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     await enforceApiRateLimit("write", actor.id);
     const { id } = await context.params;
     const body = await request.json();
+    const turnstileDenied = await enforceTurnstile(request, body, "community_post");
+    if (turnstileDenied) return turnstileDenied;
     const reply = await createReply(actor, id, body);
 
     await notifyNewReply(actor.id, id, reply.id);

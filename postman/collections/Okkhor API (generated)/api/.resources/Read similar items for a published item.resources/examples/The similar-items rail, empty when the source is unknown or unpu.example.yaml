@@ -1,0 +1,52 @@
+$kind: http-example
+name: The similar-items rail, empty when the source is unknown or unpublished.
+request:
+  url: "{{baseUrl}}/api/recommendations?itemId=string&limit=198"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    itemId: string
+    limit: "198"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "string",
+            "title": "string",
+            "abstract": "string",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "authorId": "string",
+            "publishedAt": "1994-04-26T22:39:59.541Z"
+          },
+          {
+            "id": "string",
+            "title": "string",
+            "abstract": "string",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "authorId": "string",
+            "publishedAt": "1977-06-12T12:26:27.431Z"
+          }
+        ]
+      }
+order: 1000

@@ -10,8 +10,8 @@ body:
   content: |-
     {
       "title": "string",
-      "language": "bn",
-      "format": "landscape"
+      "language": "en",
+      "format": "portrait"
     }
 settings: {}
 examples: ./.resources/Compose a video production.resources/examples

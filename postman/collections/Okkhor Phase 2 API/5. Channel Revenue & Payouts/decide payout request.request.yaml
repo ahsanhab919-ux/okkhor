@@ -1,0 +1,23 @@
+$kind: http-request
+name: '[Built] PATCH /api/payouts/{id} (Admin Approve / Pay / Reject Payout)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Administrator advances a payout request to `approved`, `paid`, or `rejected` with an optional audit note.
+method: PATCH
+url: '{{base_url}}/api/payouts/{{payout_id}}'
+order: 3000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "approved",
+      "note": "Verified channel balance and bKash account."
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires admin session (401/403 for non-admin)', () => {
+        pm.expect([200, 401, 403, 404]).to.include(pm.response.code);
+      });

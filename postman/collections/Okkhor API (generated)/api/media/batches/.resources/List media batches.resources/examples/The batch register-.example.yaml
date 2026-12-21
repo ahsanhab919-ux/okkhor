@@ -23,7 +23,7 @@ response:
       {
         "batches": [
           {
-            "assetCount": 6656,
+            "assetCount": 2542,
             "createdAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
@@ -42,13 +42,13 @@ response:
             "updatedAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "uploadedCount": 3308,
+            "uploadedCount": 5315,
             "publishedAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             }
           },
           {
-            "assetCount": 5621,
+            "assetCount": 1413,
             "createdAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
@@ -67,7 +67,7 @@ response:
             "updatedAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             },
-            "uploadedCount": 7579,
+            "uploadedCount": 4443,
             "publishedAt": {
               "value": "<Error: Too many levels of nesting to fake this schema>"
             }

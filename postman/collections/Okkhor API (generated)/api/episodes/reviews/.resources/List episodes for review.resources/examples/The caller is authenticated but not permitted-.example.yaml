@@ -1,7 +1,7 @@
 $kind: http-example
 name: The caller is authenticated but not permitted.
 request:
-  url: "{{baseUrl}}/api/episodes/reviews?status=draft"
+  url: "{{baseUrl}}/api/episodes/reviews?status=submitted"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    status: draft
+    status: submitted
   body:
     type: text
     content: ""

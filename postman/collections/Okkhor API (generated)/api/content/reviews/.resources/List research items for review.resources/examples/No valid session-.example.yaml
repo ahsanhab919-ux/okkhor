@@ -1,7 +1,7 @@
 $kind: http-example
 name: No valid session.
 request:
-  url: "{{baseUrl}}/api/content/reviews?status=published"
+  url: "{{baseUrl}}/api/content/reviews?status=changes_requested"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    status: published
+    status: changes_requested
   body:
     type: text
     content: ""

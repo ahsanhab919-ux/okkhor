@@ -1,9 +1,8 @@
 import Link from "next/link";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
-import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
 import type { AccountWelcomeLabels, AccountWelcomeView } from "./account-labels";
+import { WelcomePendingRefresher } from "./welcome-pending-refresher";
 
 export type AccountWelcomeScreenProps = {
   view: AccountWelcomeView;
@@ -28,41 +27,41 @@ export function AccountWelcomeScreen({
   planHref = "/account/plan",
 }: AccountWelcomeScreenProps) {
   if (view.state === "pending" || !view.receipt) {
+    const isFailed = view.state === "failed";
     return (
-      <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
+      <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
         <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
+          {!isFailed ? <WelcomePendingRefresher /> : null}
           <StatusPanel
-            tone={view.state === "failed" ? "error" : "neutral"}
-            icon={view.state === "failed" ? "error" : "hourglass_top"}
-            title={view.state === "failed" ? labels.failedTitle : labels.pendingTitle}
-            lead={view.state === "failed" ? labels.failedLead : labels.pendingLead}
+            tone={isFailed ? "error" : "neutral"}
+            icon={isFailed ? "error" : "progress_activity"}
+            spin={!isFailed}
+            title={isFailed ? labels.failedTitle : labels.pendingTitle}
+            lead={isFailed ? labels.failedLead : labels.pendingLead}
             action={{ href: planHref, label: labels.back }}
           />
         </div>
-      </ImmersiveSurface>
+      </div>
     );
   }
 
   const receipt = view.receipt;
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.eyebrow}
-        title={labels.title}
-        lead={labels.lead}
-        actions={
-          <>
-            <PrimaryAction href={startHref}>{labels.start}</PrimaryAction>
-            <SecondaryAction href={planHref} variant="immersive">
-              {labels.plan}
-            </SecondaryAction>
-          </>
-        }
-      />
-      <div className="mx-auto w-full max-w-[1188px] px-6 pb-16 lg:px-12">
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto w-full max-w-[1188px] px-6 py-16 lg:px-12">
         <div className="flex flex-col gap-6">
+          <HeroFrame
+            eyebrow={labels.eyebrow}
+            title={labels.title}
+            lead={labels.lead}
+            actions={
+              <>
+                <PrimaryAction href={startHref}>{labels.start}</PrimaryAction>
+                <SecondaryAction href={planHref}>{labels.plan}</SecondaryAction>
+              </>
+            }
+          />
           <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
             <h3 className="font-headline text-sm font-bold text-on-surface">{labels.receiptTitle}</h3>
             <dl className="mt-3 divide-y divide-outline-variant/20">
@@ -83,7 +82,7 @@ export function AccountWelcomeScreen({
           <p className="text-xs text-on-surface-variant">{labels.help}</p>
         </div>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 
@@ -91,12 +90,14 @@ export function AccountWelcomeScreen({
 function StatusPanel({
   tone,
   icon,
+  spin = false,
   title,
   lead,
   action,
 }: {
   tone: "neutral" | "error";
   icon: string;
+  spin?: boolean;
   title: string;
   lead: string;
   action: { href: string; label: string };
@@ -110,16 +111,25 @@ function StatusPanel({
     >
       <span
         className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${
-          isError ? "bg-tertiary/10 text-tertiary" : "bg-primary/10 text-primary"
+          isError ? "bg-error/10 text-error" : "bg-primary/10 text-primary"
         }`}
       >
-        <span className="material-symbols-outlined text-2xl">{icon}</span>
+        {spin ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- unified brand SVG loader (M8) */
+          <img alt="" className="h-8 w-8" height={32} src="/brand/okkhor-loader.svg" width={32} />
+        ) : (
+          <span className="material-symbols-outlined text-2xl">{icon}</span>
+        )}
       </span>
       <h2 className="mt-4 font-headline text-xl font-bold text-on-surface">{title}</h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-on-surface-variant">{lead}</p>
       <Link
         href={action.href}
-        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-outline-variant/30 px-5 py-2.5 text-sm font-bold text-on-surface"
+        className={`mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold ${
+          isError
+            ? "bg-primary text-on-primary hover:opacity-95"
+            : "border border-outline-variant/30 text-on-surface"
+        }`}
       >
         {action.label}
       </Link>

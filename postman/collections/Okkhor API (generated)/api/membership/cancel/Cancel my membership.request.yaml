@@ -1,0 +1,9 @@
+$kind: http-request
+description: "Member-scoped. Schedules a cancellation at the end of the current paid window: the member keeps the window they paid for and the membership simply does not renew. No id is taken from the body — the actor is the signed-in member."
+url: "{{baseUrl}}/api/membership/cancel"
+method: POST
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Cancel my membership.resources/examples
+order: 1000

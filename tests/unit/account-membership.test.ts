@@ -18,7 +18,7 @@ function payment(overrides: Partial<MembershipPayment> = {}): MembershipPayment 
     provider: "bkash",
     providerReference: "ref-1",
     planCode: "standard-quarterly",
-    amountMinor: 93900,
+    amountMinor: 79900,
     currency: "BDT",
     status: "confirmed",
     confirmedAt: "2026-03-04T10:00:00.000Z",
@@ -52,7 +52,7 @@ describe("buildAccountMembershipView", () => {
       { label: "Downloads", value: "2" },
       { label: "Allowed device types", value: "Phone, Tablet, Computer, TV" },
     ]);
-    expect(view.nextPayment).toBe("৳939 on 2026-06-02");
+    expect(view.nextPayment).toBe("৳799 on 2026-06-02");
     expect(view.methodName).toBe("bKash");
     expect(view.cancelAtPeriodEnd).toBe(false);
     expect(view.expiresOn).toBe("2026-06-02");
@@ -72,9 +72,9 @@ describe("buildAccountMembershipView", () => {
     expect(view.expiresOn).toBeNull();
   });
 
-  it("resolves the plan and history rows with their status labels and receipts", () => {
+  it("resolves the settled rows with their status labels and receipts", () => {
     const view = buildAccountMembershipView("en", ACTIVE, payment(), [
-      payment({ id: "p2", status: "pending", gatewayTrxId: undefined, accessDays: 30 }),
+      payment({ id: "p2", accessDays: 30 }),
       payment({ id: "p3", planCode: "mobile-monthly", amountMinor: 14900, status: "refunded" }),
     ]);
 
@@ -83,15 +83,16 @@ describe("buildAccountMembershipView", () => {
         id: "p2",
         date: "2026-03-04",
         planName: "Standard · Quarterly",
-        amount: "৳939",
+        amount: "৳799",
         method: "bKash",
-        status: "pending",
-        statusLabel: "Pending",
+        status: "confirmed",
+        statusLabel: "Paid",
         detail: {
-          transactionId: "ref-1",
+          transactionId: "TRX9",
           reference: "ref-1",
           paidOn: "2026-03-04",
           term: "30 days",
+          servicePeriod: "2026-03-04 → 2026-04-03",
           refundedOn: null,
           refundReference: null,
         },
@@ -109,11 +110,21 @@ describe("buildAccountMembershipView", () => {
           reference: "ref-1",
           paidOn: "2026-03-04",
           term: null,
+          servicePeriod: null,
           refundedOn: null,
           refundReference: null,
         },
       },
     ]);
+  });
+
+  it("hides abandoned checkout attempts, so a never-paying member sees an empty history", () => {
+    const view = buildAccountMembershipView("en", { status: "none" }, undefined, [
+      payment({ id: "p1", status: "pending", confirmedAt: undefined, gatewayTrxId: undefined }),
+      payment({ id: "p2", status: "cancelled", confirmedAt: undefined, gatewayTrxId: undefined }),
+    ]);
+
+    expect(view.history).toEqual([]);
   });
 
   it("carries a row's refund receipt when the payment was refunded", () => {
@@ -149,7 +160,7 @@ describe("buildAccountMembershipView", () => {
 
     expect(view.planName).toBe("স্ট্যান্ডার্ড · ত্রৈমাসিক");
     expect(view.methodName).toBe("বিকাশ");
-    expect(view.nextPayment).toBe("2026-06-02 তারিখে ৳939");
+    expect(view.nextPayment).toBe("2026-06-02 তারিখে ৳799");
   });
 });
 

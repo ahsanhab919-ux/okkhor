@@ -118,12 +118,109 @@ export const accessClaimsSchema = z
       : { ...value, aud: "member" as const, roles: value.roles ?? ["learner"] },
   );
 
-export const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1).max(128),
-  // The portal the credential is being presented to (spec §4.1). Absent on every member request, so
-  // `undefined` stays legal and means `member`; the route maps anything but `admin` to `member`.
-  portal: z.enum(["member", "admin"]).optional(),
+export type ParsedLoginIdentifier =
+  | { kind: "email"; value: string }
+  | { kind: "phone"; value: string };
+
+/**
+ * Parses a sign-in identifier: either an email address (trimmed + lowercased) or a Bangladesh
+ * mobile number normalized to E.164 (`+8801XXXXXXXXX`).
+ */
+export function parseLoginIdentifier(raw: string): ParsedLoginIdentifier | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.length <= 160 && EMAIL_PATTERN.test(lower)) {
+    return { kind: "email", value: lower };
+  }
+
+  const normalizedPhone = normalizeBangladeshPhone(trimmed);
+  if (isValidBangladeshPhone(normalizedPhone)) {
+    return { kind: "phone", value: normalizedPhone };
+  }
+
+  return null;
+}
+
+const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter your email address or mobile number.")
+  .max(160, "Identifier must be 160 characters or fewer.")
+  .transform((value, ctx): ParsedLoginIdentifier => {
+    const parsed = parseLoginIdentifier(value);
+    if (!parsed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid email address or mobile number.",
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+export const loginSchema = z
+  .object({
+    email: z.string().optional(),
+    identifier: z.string().optional(),
+    password: z.string().min(1).max(128),
+    // The portal the credential is being presented to (spec §4.1). Absent on every member request, so
+    // `undefined` stays legal and means `member`; the route maps anything but `admin` to `member`.
+    portal: z.enum(["member", "admin"]).optional(),
+    rememberMe: z.boolean().optional(),
+  })
+  .transform((value, ctx) => {
+    const raw =
+      typeof value.identifier === "string" && value.identifier.trim().length > 0
+        ? value.identifier
+        : value.email;
+
+    if (typeof raw !== "string" || raw.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [value.identifier !== undefined ? "identifier" : "email"],
+        message: "Enter your email address or mobile number.",
+      });
+      return z.NEVER;
+    }
+
+    const parsed = parseLoginIdentifier(raw);
+    if (!parsed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [value.identifier !== undefined ? "identifier" : "email"],
+        message: "Enter a valid email address or mobile number.",
+      });
+      return z.NEVER;
+    }
+
+    return {
+      identifier: parsed,
+      email: parsed.kind === "email" ? parsed.value : undefined,
+      phoneNumber: parsed.kind === "phone" ? parsed.value : undefined,
+      password: value.password,
+      portal: value.portal,
+      rememberMe: value.rememberMe ?? true,
+    };
+  });
+
+export const loginCodeRequestSchema = z.object({
+  identifier: loginIdentifierSchema,
+});
+
+export const loginCodeConfirmSchema = z.object({
+  identifier: loginIdentifierSchema,
+  code: z
+    .string()
+    .trim()
+    .regex(
+      new RegExp(`^\\d{${VERIFICATION_CODE_LENGTH}}$`),
+      `Enter the ${VERIFICATION_CODE_LENGTH}-digit sign-in code.`,
+    ),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 export const passwordResetRequestSchema = z.object({
@@ -267,6 +364,40 @@ export const passwordChangeSchema = z.object({
   newPassword: passwordSchema,
 });
 
+export const ownerSignInSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Enter your password.").max(128),
+});
+
+export const ownerTotpConfirmSchema = z
+  .object({
+    code: z.string().trim().max(16).optional(),
+    recoveryCode: z.string().trim().max(32).optional(),
+  })
+  .refine(
+    (value) =>
+      (typeof value.code === "string" && value.code.length > 0) ||
+      (typeof value.recoveryCode === "string" && value.recoveryCode.length > 0),
+    { message: "Enter an authenticator code or recovery code." },
+  );
+
+export const ownerTotpEnrollSchema = z.object({
+  code: z.string().trim().min(1, "Enter the 6-digit authenticator code.").max(16),
+});
+
+export const inviteStaffSchema = z.object({
+  email: emailSchema,
+  displayName: editableDisplayNameSchema,
+  temporaryPassword: passwordSchema,
+  freshTotp: z.string(),
+  scopes: z.array(z.string()).optional(),
+});
+
+export const deactivateStaffSchema = z.object({
+  userId: z.string().trim().min(1, "Target user id is required."),
+  freshTotp: z.string(),
+});
+
 /** Public registration input: `phoneNumber` is optional, so `z.input` (not the parsed output). */
 export type RegistrationInput = z.input<typeof registrationSchema>;
 /** The validated registration shape (post-parse), with `locale` resolved and `phoneNumber` normalized. */
@@ -275,7 +406,9 @@ export type RegisteredUser = z.output<typeof registrationSchema>;
 export type ProvisionUserInput = z.input<typeof provisionUserSchema>;
 /** The validated provisioning shape (post-parse), with `roles` defaulted and `locale` resolved. */
 export type ProvisionedUser = z.output<typeof provisionUserSchema>;
-export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginInput = z.input<typeof loginSchema>;
+export type LoginCodeRequestInput = z.input<typeof loginCodeRequestSchema>;
+export type LoginCodeConfirmInput = z.input<typeof loginCodeConfirmSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type EmailVerificationConfirmInput = z.infer<typeof emailVerificationConfirmSchema>;

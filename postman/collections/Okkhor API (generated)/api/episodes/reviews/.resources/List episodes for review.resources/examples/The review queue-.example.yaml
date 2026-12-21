@@ -1,7 +1,7 @@
 $kind: http-example
 name: The review queue.
 request:
-  url: "{{baseUrl}}/api/episodes/reviews?status=draft"
+  url: "{{baseUrl}}/api/episodes/reviews?status=submitted"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    status: draft
+    status: submitted
   body:
     type: text
     content: ""
@@ -29,7 +29,7 @@ response:
             "researchItemId": "string",
             "title": "string",
             "narrationLanguage": "bn",
-            "accessLevel": "free",
+            "accessLevel": "members_only",
             "status": "draft",
             "tags": [
               "string",
@@ -43,20 +43,20 @@ response:
                 "value": "<Error: Too many levels of nesting to fake this schema>"
               }
             ],
-            "createdAt": "1999-11-20T02:42:35.190Z",
-            "updatedAt": "2020-08-10T18:08:35.674Z",
+            "createdAt": "1967-03-05T05:20:22.317Z",
+            "updatedAt": "2001-05-24T12:00:33.440Z",
             "description": "string",
             "videoProvider": "string",
             "videoReference": "string",
-            "durationSeconds": 8183,
+            "durationSeconds": 9593,
             "discipline": "string",
             "notesEn": "string",
             "notesBn": "string",
             "editorialBrief": "string",
             "coverAssetId": "string",
             "approvedBy": "string",
-            "publishedAt": "1994-04-29T23:00:16.124Z",
-            "reviewedAt": "2013-05-09T04:11:00.505Z",
+            "publishedAt": "1964-01-31T11:20:20.916Z",
+            "reviewedAt": "1996-11-27T03:21:51.045Z",
             "reviewNote": "string"
           },
           {
@@ -65,7 +65,7 @@ response:
             "title": "string",
             "narrationLanguage": "bn",
             "accessLevel": "free",
-            "status": "published",
+            "status": "submitted",
             "tags": [
               "string",
               "string"
@@ -78,20 +78,20 @@ response:
                 "value": "<Error: Too many levels of nesting to fake this schema>"
               }
             ],
-            "createdAt": "1954-10-21T16:52:07.136Z",
-            "updatedAt": "1984-11-19T09:36:23.822Z",
+            "createdAt": "1971-03-16T10:10:41.124Z",
+            "updatedAt": "2021-11-11T20:17:13.775Z",
             "description": "string",
             "videoProvider": "string",
             "videoReference": "string",
-            "durationSeconds": 5487,
+            "durationSeconds": 9502,
             "discipline": "string",
             "notesEn": "string",
             "notesBn": "string",
             "editorialBrief": "string",
             "coverAssetId": "string",
             "approvedBy": "string",
-            "publishedAt": "2021-07-09T13:15:43.485Z",
-            "reviewedAt": "1982-10-24T01:07:15.154Z",
+            "publishedAt": "2002-10-13T23:06:20.665Z",
+            "reviewedAt": "2011-04-21T16:43:52.156Z",
             "reviewNote": "string"
           }
         ]

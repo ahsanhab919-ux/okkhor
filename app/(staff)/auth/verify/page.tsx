@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import React from "react";
 
@@ -12,6 +13,7 @@ import {
   type EmailVerificationPanelLabels,
 } from "@/src/modules/identity/ui/email-verification-panel";
 import { t } from "@/src/modules/experience/i18n";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { getLocale } from "../../../i18n-cookie";
 
@@ -51,31 +53,34 @@ async function resolveVerifyViewer() {
 export default async function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; sent?: string }>;
 }) {
   const locale = await getLocale();
+  const params = await searchParams;
+  const nextPath = resolveSafeNextPath(params.next, "/archive");
   const viewer = await resolveVerifyViewer();
 
   if (!viewer) {
-    redirect("/auth?next=/auth/verify");
+    redirect(`/auth?${new URLSearchParams({ next: nextPath })}`);
   }
-
-  const params = await searchParams;
 
   if (viewer.user.emailVerifiedAt) {
-    redirect(resolveSafeNextPath(params.next));
+    redirect(nextPath);
   }
 
+  const codeSent = params.sent === "1";
   const verificationLabels: EmailVerificationPanelLabels = {
     fieldCode: t(locale, "identity.verify.fieldCode"),
     submit: t(locale, "identity.verify.submit"),
     submitting: t(locale, "identity.verify.submitting"),
+    send: t(locale, "identity.verify.send"),
     resend: t(locale, "identity.verify.resend"),
     resendIn: t(locale, "identity.verify.resendIn"),
     resent: t(locale, "identity.verify.resent"),
     invalid: t(locale, "identity.verify.invalid"),
     requestFailed: t(locale, "identity.verify.requestFailed"),
     signOut: t(locale, "identity.verify.signOut"),
+    signOutFailed: t(locale, "account.menu.signOutFailed"),
   };
 
   return (
@@ -86,14 +91,18 @@ export default async function VerifyEmailPage({
             {t(locale, "identity.verify.title")}
           </h1>
           <p className="text-xs text-on-surface-variant mt-1">
-            {t(locale, "identity.verify.lead").replace("{email}", maskEmail(viewer.user.email))}
+            {t(locale, codeSent ? "identity.verify.lead" : "identity.verify.sendLead").replace("{email}", maskEmail(viewer.user.email))}
           </p>
         </div>
 
         <EmailVerificationPanel
           labels={verificationLabels}
-          nextPath={resolveSafeNextPath(params.next)}
+          nextPath={nextPath}
+          codeSent={codeSent}
         />
+        <Link href={localizePath(locale, "/archive")} className="inline-block text-sm font-semibold text-primary underline">
+          {t(locale, "identity.verify.browseArchive")}
+        </Link>
       </section>
     </AuthCanvas>
   );

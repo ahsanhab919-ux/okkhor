@@ -1,0 +1,9 @@
+$kind: http-request
+name: '04 GET /api/library/items'
+method: GET
+url: '{{base_url}}/api/library/items'
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

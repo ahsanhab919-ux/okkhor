@@ -1,9 +1,9 @@
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import {
   CommunityComposerScreen,
-  SignInGateCard,
   type CommunityComposerFormLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/community/community-composer-screen";
+import { SignInGateCard } from "@/src/modules/experience/ui/consumer/sign-in-gate-card";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 
 import { getLocaleFromParams } from "../../../../i18n";

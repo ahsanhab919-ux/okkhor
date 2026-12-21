@@ -14,8 +14,8 @@ request:
     content: |-
       {
         "label": "string",
-        "source": "episode",
-        "amount": 8919
+        "source": "sponsorship",
+        "amount": 3256
       }
 response:
   statusCode: 201
@@ -30,11 +30,11 @@ response:
           "id": "string",
           "label": "string",
           "source": "subscription",
-          "amount": 7938,
-          "status": "settled",
+          "amount": 7408,
+          "status": "pending",
           "recordedBy": "string",
-          "recordedAt": "2015-07-22T05:52:10.381Z",
-          "updatedAt": "2005-01-27T02:22:52.054Z"
+          "recordedAt": "1959-10-06T09:56:29.640Z",
+          "updatedAt": "2013-11-11T06:04:33.278Z"
         }
       }
 order: 1000

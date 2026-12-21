@@ -51,7 +51,7 @@ request:
           "string",
           "string"
         ],
-        "status": "submitted",
+        "status": "draft",
         "updatedAt": "string"
       }
 response:

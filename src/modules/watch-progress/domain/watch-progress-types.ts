@@ -82,6 +82,19 @@ export type ListRetentionCohortsOptions = {
   episodeIds?: string[];
 };
 
+export type MostWatchedEpisodeStat = {
+  episodeId: string;
+  uniqueViewers: number;
+  completions: number;
+  totalWatchSeconds: number;
+};
+
+export type ListMostWatchedOptions = {
+  limit: number;
+  /** Rolling lookback window in days (e.g. 30). */
+  windowDays: number;
+};
+
 export type WatchProgressRepository = {
   /** The member's resume state for one episode, if any has been recorded. */
   getProgress(userId: string, episodeId: string): Promise<WatchProgressRecord | undefined>;
@@ -92,10 +105,21 @@ export type WatchProgressRepository = {
   saveProgress(record: WatchProgressRecord): Promise<WatchProgressRecord>;
   /** The member's unfinished titles, most-recently-watched first — the continue-watching rail. */
   listResumable(userId: string, options: ListResumableOptions): Promise<WatchProgressRecord[]>;
+  /** All of the member's watched titles (in-progress and completed), most-recently-watched first. */
+  listHistory(userId: string, options: ListResumableOptions): Promise<WatchProgressRecord[]>;
+  /**
+   * Hard-deletes the member's rows for the given episodes, returning how many were removed. An empty
+   * `episodeIds` is a zero no-op, and another member's rows are never touched.
+   */
+  removeProgressByEpisodeIds(userId: string, episodeIds: string[]): Promise<number>;
+  /** Hard-deletes every row for one member, returning how many were removed. */
+  clearProgress(userId: string): Promise<number>;
   /** Aggregate over every record updated at or after `since`, bucketed for the engagement chart. */
   summarizeRange(options: SummarizeWatchRangeOptions): Promise<WatchRangeSummary>;
   /** Weekly return-rate cohorts, newest first, derived from each member's first watch week. */
   listRetentionCohorts(options: ListRetentionCohortsOptions): Promise<WatchRetentionCohort[]>;
+  /** Episodes ranked by real watch engagement (unique viewers → completions → watch seconds). */
+  listMostWatched(options: ListMostWatchedOptions): Promise<MostWatchedEpisodeStat[]>;
 };
 
 export type WatchProgressStore = {

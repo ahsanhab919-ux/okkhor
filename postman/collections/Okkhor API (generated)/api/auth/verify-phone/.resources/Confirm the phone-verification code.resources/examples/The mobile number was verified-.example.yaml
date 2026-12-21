@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "code": "476186"
+        "code": "278055"
       }
 response:
   statusCode: 200
@@ -26,21 +26,21 @@ response:
       {
         "user": {
           "id": "string",
-          "email": "VpL60Ycs@TWtuRsiSyDOjSXSeEXxRsFRArXfWEo.vt",
+          "email": "8eq1@TQ.qknx",
           "displayName": "string",
           "locale": "bn-BD",
           "roles": [
-            "scholar",
-            "learner"
+            "learner",
+            "admin"
           ],
-          "createdAt": "1996-02-28T05:51:19.945Z",
-          "updatedAt": "2009-11-03T07:14:40.131Z",
-          "passwordUpdatedAt": "1985-04-05T17:34:06.638Z",
+          "createdAt": "1992-10-18T20:15:14.517Z",
+          "updatedAt": "1989-10-30T08:21:17.212Z",
+          "passwordUpdatedAt": "1977-11-19T13:41:48.022Z",
           "phoneNumber": "string",
           "bio": "string",
-          "lastLoginAt": "1967-03-27T21:20:04.412Z",
-          "emailVerifiedAt": "2008-04-18T21:42:57.440Z",
-          "phoneVerifiedAt": "1950-11-16T08:28:27.588Z"
+          "lastLoginAt": "1999-01-23T22:42:30.302Z",
+          "emailVerifiedAt": "1999-07-22T03:23:05.759Z",
+          "phoneVerifiedAt": "1956-08-19T10:16:31.997Z"
         }
       }
 order: 1000

@@ -3,7 +3,7 @@ import {
   SessionsListScreen,
   type SessionsListEntry,
   type SessionsListLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/sessions/sessions-list-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { listSessions } from "@/src/modules/sessions/application/session-service";
 

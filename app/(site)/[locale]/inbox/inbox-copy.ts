@@ -3,7 +3,7 @@ import type {
   ConsumerInboxGroup,
   ConsumerInboxItem,
   ConsumerInboxLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/notification-center-screen";
 import {
   categoryForType,
   type Notification,

@@ -1,0 +1,19 @@
+$kind: http-request
+name: '[Built] POST /api/sessions/{id}/rsvp (RSVP to Live Session — Deferred)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Records a member's RSVP (`going` / `interested`) for a scheduled live scholar session.
+method: POST
+url: '{{base_url}}/api/sessions/{{session_id}}/rsvp'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"status":"going"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires auth (401 for guest)', () => {
+        pm.expect([200, 401, 404]).to.include(pm.response.code);
+      });

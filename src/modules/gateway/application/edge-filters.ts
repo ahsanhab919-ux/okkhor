@@ -8,6 +8,7 @@ import { legacyFacetFilter } from "../filters/legacy-facet-filter";
 import { localeRewriteFilter } from "../filters/locale-rewrite-filter";
 import { requestContextFilter } from "../filters/request-context-filter";
 import { securityHeadersFilter } from "../filters/security-headers-filter";
+import { sessionRefreshFilter } from "../filters/session-refresh-filter";
 import { trustedEdgeFilter } from "../filters/trusted-edge-filter";
 
 /**
@@ -19,6 +20,7 @@ export const EDGE_FILTERS: readonly EdgeFilter[] = [
   requestContextFilter,
   trustedEdgeFilter,
   csrfFilter,
+  sessionRefreshFilter,
   authGateFilter,
   legacyFacetFilter,
   localeRewriteFilter,

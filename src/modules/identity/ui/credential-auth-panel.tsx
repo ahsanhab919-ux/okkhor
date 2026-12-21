@@ -4,23 +4,29 @@ import React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { TurnstileWidget } from "@/src/modules/platform/ui/turnstile-widget";
+
 import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import {
+  confirmLoginCode,
   ensureSession,
   getUserInitials,
   login,
   logoutSession,
   requestEmailVerification,
+  requestLoginCode,
   type SessionPayload,
 } from "@/src/modules/identity/client/session-client";
-import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
+import { resolveSafeNextPath, SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
 import { PASSWORD_RESET_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
+import type { BillingTerm } from "@/src/modules/membership/domain/membership-tiers";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
-type CredentialMode = "login" | "signup" | "reset" | "unverified";
+type CredentialMode = "login" | "signup" | "reset" | "unverified" | "code";
 type ResetStep = "identify" | "verify" | "renew" | "done";
+type CodeStep = "identify" | "verify";
 /** The sign-up funnel's stages: Netflix's reassurance interstitial → the plan grid → the account form. */
 type SignupStage = "reassure" | "planGrid" | "account";
 
@@ -31,55 +37,84 @@ type ApiErrorShape = {
 };
 
 const PRIMARY_BUTTON_CLASSES =
-  "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
+  "w-full py-3 rounded bg-primary !bg-[#0072d2] !text-white text-sm font-bold hover:!bg-[#0063e5] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 const SECONDARY_BUTTON_CLASSES =
-  "w-full py-2.5 rounded-xl bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+  "w-full min-h-11 py-2.5 rounded bg-surface-container-high border border-outline-variant/35 text-xs font-bold text-on-surface hover:bg-surface-container-highest transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+/**
+ * The funnel's two-column step layout. Netflix and Disney+ both put the step marker and heading in
+ * the first column and the control in the second, and both widen that step out of a phone-width
+ * measure on wide viewports — the same escape the plan grid has always used.
+ */
+const SIGNUP_STEP_CLASSES =
+  "mx-auto flex w-full max-w-md flex-col gap-6 md:relative md:left-1/2 md:grid md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start md:gap-10";
 /**
  * The funnel's input treatment: the label rests inside the field and floats to its top edge on
  * focus or once the field holds a value, so a filled field never loses its label — the pattern
  * Netflix uses across sign-in and sign-up. The label stays a real `<label htmlFor>`, so every
  * control keeps its accessible name and tests keep resolving it by label text.
+ *
+ * The border is the field's only state signal: a hairline outline at rest, and a red one — set
+ * alongside an inline reason — when the field is rejected, exactly the way Netflix marks a bad
+ * field instead of leaving the reason in a detached alert.
  */
-const FLOATING_INPUT_CLASSES =
-  "peer w-full rounded-xl bg-surface-container-low border border-outline-variant/35 px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/35";
+const FLOATING_INPUT_BASE_CLASSES =
+  "peer w-full rounded bg-surface-container border px-4 pt-6 pb-2 text-sm text-on-surface transition-colors placeholder:text-transparent focus:outline-none focus-visible:ring-2";
+const FLOATING_INPUT_RESTING_CLASSES =
+  "border-outline-variant/35 focus:border-primary focus-visible:ring-primary/35";
+const FLOATING_INPUT_INVALID_CLASSES =
+  "border-error/60 focus:border-error focus-visible:ring-error/35";
 const FLOATING_LABEL_CLASSES =
-  "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary";
+  "pointer-events-none absolute left-4 top-2 text-[11px] font-semibold text-on-surface-variant transition-all duration-150 peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-primary peer-autofill:top-2 peer-autofill:translate-y-0 peer-autofill:text-[11px] peer-autofill:font-semibold";
 
-/** One labelled input on the credential screens; its label floats rather than sitting as a placeholder. */
+/**
+ * One labelled input on the credential screens; its label floats rather than sitting as a
+ * placeholder. `invalid` swaps the resting outline for the error tone and flags the control to
+ * assistive tech, so a rejected field reads as rejected whether or not the reason below is seen.
+ */
 function FloatingField({
   id,
   label,
+  invalid = false,
+  trailing,
   ...inputProps
-}: { id: string; label: string } & Omit<
+}: { id: string; label: string; invalid?: boolean; trailing?: React.ReactNode } & Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
   "className" | "id" | "name" | "placeholder"
 >) {
   return (
     <div className="relative">
-      <input {...inputProps} className={FLOATING_INPUT_CLASSES} id={id} name={id} placeholder=" " />
+      <input
+        {...inputProps}
+        aria-invalid={invalid || undefined}
+        className={`${FLOATING_INPUT_BASE_CLASSES} ${trailing ? "pr-16" : ""} ${
+          invalid ? FLOATING_INPUT_INVALID_CLASSES : FLOATING_INPUT_RESTING_CLASSES
+        }`}
+        id={id}
+        name={id}
+        placeholder=" "
+      />
       <label className={FLOATING_LABEL_CLASSES} htmlFor={id}>
         {label}
       </label>
+      {trailing ? (
+        <div className="absolute right-3 top-1/2 -translate-y-1/2">{trailing}</div>
+      ) : null}
     </div>
   );
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+?[\d\s\-()]{7,20}$/;
 const PASSWORD_POLICY = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
-/**
- * The plan-grid header bands. Netflix paints each column's header with one radial gradient that
- * shares a single muted purple base, so the row reads as a blue → violet → red family rather than
- * three separate, saturated colours. These are Netflix's exact stops; `mobile` takes the blue head,
- * `premium` the red, and `standard` the violet between them.
- */
-const TIER_GRADIENT: Record<"mobile" | "standard" | "premium", string> = {
-  mobile:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(33, 114, 227) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-  standard:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(176, 56, 220) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-  premium:
-    "radial-gradient(140.76% 131.96% at 100% 100%, rgb(229, 9, 20) 0%, rgba(74, 42, 150, 0.5) 73.57%, rgba(74, 42, 150, 0) 100%)",
-};
+
+function isValidEmailOrPhone(value: string): boolean {
+  const trimmed = value.trim();
+  if (EMAIL_PATTERN.test(trimmed)) {
+    return true;
+  }
+  const digits = trimmed.replace(/\D/g, "");
+  return PHONE_PATTERN.test(trimmed) && digits.length >= 7 && digits.length <= 15;
+}
 
 type PasswordStrength = "weak" | "fair" | "strong" | "";
 
@@ -120,9 +155,9 @@ function passwordStrength(password: string): PasswordStrength {
 export type SignupPlanOption = {
   tier: "mobile" | "standard" | "premium";
   name: string;
-  /** The monthly plan code this card buys; the term is changeable later on the plan page. */
   code: string;
-  /** The pre-formatted monthly price, e.g. `"৳549 / Monthly"`. */
+  term: BillingTerm;
+  /** The total charged for the selected term, formatted for the active language. */
   price: string;
   /** The comparison rows — same set, same order, on every card, exactly as the plan page lists them. */
   rows: { label: string; value: string }[];
@@ -134,13 +169,14 @@ export type CredentialAuthPanelLabels = {
   lead: string;
   signUpTitle: string;
   forgotPassword: string;
-  getHelp: string;
   orContinueWith: string;
+  orDivider?: string;
   useSignInCode: string;
   codeLead: string;
   newToArchive: string;
   createAccount: string;
   haveAccount: string;
+  signIn: string;
   requestFailed: string;
   statusInitial: string;
   sessionRestored: string;
@@ -153,6 +189,9 @@ export type CredentialAuthPanelLabels = {
   continue: string;
   logout: string;
   fieldEmail: string;
+  fieldEmailOrPhone?: string;
+  invalidEmailOrPhone?: string;
+  rememberMe?: string;
   fieldDisplayName: string;
   fieldPhoneOptional: string;
   fieldPassword: string;
@@ -162,6 +201,16 @@ export type CredentialAuthPanelLabels = {
   registerContinue: string;
   /** Shown in the register sub-view, before the remaining fields are revealed. */
   emailStepHint: string;
+  /** The inline reason under the sign-in password field when it is left blank. */
+  passwordRequired: string;
+  /**
+   * The enriched failure line under the sign-in alert. Netflix names the account and the ways out
+   * ("Incorrect password for …"); this carries the address the member typed, since the server's own
+   * message stays deliberately account-agnostic. Contains `{email}`.
+   */
+  signInErrorAccount: string;
+  /** The "try again" action inside the enriched sign-in failure. */
+  signInRetry: string;
   /**
    * The sign-up funnel. Netflix puts the plan chooser *before* the account form, so a new member
    * meets `Step 1` (plan), `Step 2` (account), and pays on `Step 3` (the plan page).
@@ -185,6 +234,9 @@ export type CredentialAuthPanelLabels = {
     reassure: string[];
     /** The ribbon on the recommended column. */
     mostPopular: string;
+    termAria: string;
+    termNames: Record<BillingTerm, string>;
+    choosePlan: string;
   };
   /**
    * The branch a returning member meets when their password is right but their address is still
@@ -197,6 +249,18 @@ export type CredentialAuthPanelLabels = {
     verify: string;
     createPassword: string;
     back: string;
+  };
+  code?: {
+    sendCode: string;
+    sending: string;
+    verifyTitle: string;
+    /** Contains `{identifier}`. */
+    verifyLead: string;
+    fieldCode: string;
+    backToPassword: string;
+    changeIdentifier: string;
+    requestFailed: string;
+    confirmFailed: string;
   };
   reset: {
     title: string;
@@ -269,7 +333,9 @@ function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
     tone === "error"
       ? "border-error/40 bg-error/5 text-error"
       : tone === "success"
-        ? "border-primary/40 bg-primary/5 text-primary"
+        ? // Netflix's verified-state banner is green; the `--okkhor-success` token now backs it, so
+          // the success tone reads as confirmed rather than as another primary-tinted notice.
+          "border-success/40 bg-success/10 text-success"
         : "border-outline-variant/35 bg-surface-container-low text-on-surface-variant";
   const icon = tone === "error" ? "error" : tone === "success" ? "check_circle" : "info";
 
@@ -288,11 +354,14 @@ function StatusAlert({ tone, message }: { tone: StatusTone; message: string }) {
 
 /**
  * The Netflix-shaped sign-in card with the app's real credential authentication underneath: one
- * card, no tab strip — email and password on one screen, a "Get Help" disclosure holding the
- * recovery paths ("Forgot password?" and the app's real emailed-code flow), and a "New to Okkhor?
+ * card, no tab strip — email and password on one screen, a visible password recovery action,
+ * and a "New to Okkhor?
  * Sign up" footer. Register and the three-screen password-reset wizard (email → code → new password
  * → done) are their own linked sub-views. The wizard keeps account-enumeration-safe copy, never
  * echoes a reset-token preview, and never pre-fills the new password into the sign-in form.
+ *
+ * There is no passwordless sign-in: the emailed-code reset wizard is the only code path, so the
+ * disclosure does not offer a separate "Use a sign-in code" control that would only mirror it.
  */
 export function CredentialAuthPanel({
   initialPhoneNumber,
@@ -312,66 +381,98 @@ export function CredentialAuthPanel({
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedNextPath = searchParams.get("next");
-  const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath), [requestedNextPath]);
-  /** The locale-prefixed plan page `Step 3` hands off to; without it the edge would fall back to `en`. */
+  const nextPath = useMemo(() => resolveSafeNextPath(requestedNextPath, "/archive"), [requestedNextPath]);
+  const opensAccountForm = searchParams.get("mode") === "signup";
   const planPath = localizePath(locale, "/account/plan");
 
   const isProd = process.env.NODE_ENV === "production";
-  const [mode, setModeRaw] = useState<CredentialMode>("login");
+  const [mode, setModeRaw] = useState<CredentialMode>(opensAccountForm ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [statusTone, setStatusTone] = useState<StatusTone>("neutral");
   const [loading, setLoading] = useState(false);
   const [activeSession, setActiveSession] = useState<SessionPayload | null>(null);
-  // Netflix-style "Get Help" disclosure: the recovery paths stay collapsed behind one quiet toggle.
-  const [helpOpen, setHelpOpen] = useState(false);
-
-  // Sign-up funnel: the plan chooser is `Step 1`, the account form `Step 2`, and payment `Step 3`.
-  const [signupStage, setSignupStage] = useState<SignupStage>("reassure");
+  const [signupStage, setSignupStage] = useState<SignupStage>(opensAccountForm ? "account" : "reassure");
+  const [signupTerm, setSignupTerm] = useState<BillingTerm>("monthly");
+  const [signupTier, setSignupTier] = useState<SignupPlanOption["tier"]>("premium");
   const [selectedPlanCode, setSelectedPlanCode] = useState("");
 
-  // Reset wizard.
+  // Reset wizard & passwordless sign-in code flow.
   const [resetStep, setResetStep] = useState<ResetStep>("identify");
   const [resetCode, setResetCode] = useState("");
+  const [codeStep, setCodeStep] = useState<CodeStep>("identify");
+  const [loginCode, setLoginCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showSignInPassword, setShowSignInPassword] = useState(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  /** The sign-in error names the address that was tried and offers a retry. */
+  const [signInError, setSignInError] = useState<{ email: string; message: string } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   function setMode(mode: CredentialMode) {
     setModeRaw(mode);
     setSignupStage("reassure");
     setResetStep("identify");
+    setCodeStep("identify");
+    setLoginCode("");
+    setShowSignInPassword(false);
+    setShowRegisterPassword(false);
+    setSecondsLeft(0);
     setEmailError("");
+    setPasswordError("");
+    setSignInError(null);
     setStatusTone("neutral");
     // The reset wizard's first screen carries its own lead copy, and the sign-in screen carries none
     // (Netflix shows no standing status line), so the shared region only reports a real event.
     setStatusMessage("");
   }
 
+  const codeLabels = {
+    sendCode: labels.code?.sendCode ?? "Send Sign-In Code",
+    sending: labels.code?.sending ?? labels.reset.sending,
+    verifyTitle: labels.code?.verifyTitle ?? "Enter your sign-in code",
+    verifyLead:
+      labels.code?.verifyLead ??
+      "If an account matches {identifier}, we sent a 6-digit sign-in code.",
+    fieldCode: labels.code?.fieldCode ?? "Sign-in code",
+    backToPassword: labels.code?.backToPassword ?? "Back to password sign-in",
+    changeIdentifier: labels.code?.changeIdentifier ?? "Change email or mobile",
+    requestFailed: labels.code?.requestFailed ?? labels.requestFailed,
+    confirmFailed: labels.code?.confirmFailed ?? labels.requestFailed,
+  };
+  const fieldEmailOrPhoneLabel = labels.fieldEmailOrPhone ?? "Email or mobile number";
+  const invalidEmailOrPhoneLabel =
+    labels.invalidEmailOrPhone ?? "Enter a valid email address or mobile number.";
+  const rememberMeLabel = labels.rememberMe ?? "Remember me";
+  const orDividerLabel = labels.orDivider ?? "OR";
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+
   // The recommended column is pre-selected the way Netflix pre-selects its "Most Popular" plan, so a
   // new member can advance without first hunting for the choice; they can still change it on the grid.
-  const defaultPlanCode = useMemo(() => {
-    const recommended = plans.find((plan) => plan.tier === "premium");
-    return recommended?.code ?? plans[0]?.code ?? "";
-  }, [plans]);
   const selectedPlan = plans.find((plan) => plan.code === selectedPlanCode) ?? null;
+  const visiblePlans = plans.filter((plan) => plan.term === signupTerm);
+  const previewPlan = visiblePlans.find((plan) => plan.tier === signupTier) ?? visiblePlans[0];
 
   useEffect(() => {
-    if (mode === "signup" && !selectedPlanCode) {
-      setSelectedPlanCode(defaultPlanCode);
+    if (!opensAccountForm) return;
+    try {
+      const draftEmail = sessionStorage.getItem(SIGNUP_EMAIL_STORAGE_KEY);
+      if (draftEmail) {
+        sessionStorage.removeItem(SIGNUP_EMAIL_STORAGE_KEY);
+        setEmail((current) => current || draftEmail);
+      }
+    } catch {
+      // The email field remains editable when browser storage is unavailable.
     }
-  }, [mode, selectedPlanCode, defaultPlanCode]);
-
-  useEffect(() => {
-    if (initialPhoneNumber) {
-      setPhoneNumber(initialPhoneNumber);
-    }
-  }, [initialPhoneNumber]);
+  }, [opensAccountForm]);
 
   useEffect(() => {
     if (secondsLeft <= 0) {
@@ -386,6 +487,12 @@ export function CredentialAuthPanel({
   }, [secondsLeft]);
 
   useEffect(() => {
+    // New visitors arriving from landing "Get Started" (`?mode=signup`) do not hold a session;
+    // skipping the eager probe while in signup mode prevents two noisy 401 console errors on mount.
+    if (mode === "signup") {
+      return;
+    }
+
     let active = true;
 
     async function loadExistingSession() {
@@ -398,6 +505,10 @@ export function CredentialAuthPanel({
 
         setActiveSession(session);
         setStatusTone("success");
+        if (!session.user.emailVerifiedAt) {
+          router.replace(`/auth/verify?${new URLSearchParams({ next: nextPath })}`);
+          return;
+        }
         if (requestedNextPath) {
           setStatusMessage(labels.sessionRestored.replace("{name}", session.user.displayName));
           router.replace(nextPath);
@@ -418,13 +529,64 @@ export function CredentialAuthPanel({
     return () => {
       active = false;
     };
-  }, [nextPath, requestedNextPath, router, labels.sessionRestored, labels.sessionFound]);
+  }, [mode, nextPath, requestedNextPath, router, labels.sessionRestored, labels.sessionFound]);
+
+  /**
+   * The sign-in form's inline gate: an address that is not an address, or a blank password, is
+   * rejected in place — under its own field — before the request, mirroring Netflix's per-field
+   * validation, so the reason never arrives as a detached line far from the field it belongs to.
+   */
+  function validateCredentials(): boolean {
+    let valid = true;
+
+    if (!isValidEmailOrPhone(email)) {
+      setEmailError(invalidEmailOrPhoneLabel);
+      valid = false;
+    }
+
+    if (!password) {
+      setPasswordError(labels.passwordRequired);
+      valid = false;
+    }
+
+    return valid;
+  }
+
+  function completeAuthenticatedRedirect(nextAction?: string, profileCount?: number) {
+    setStatusTone("success");
+    setStatusMessage(labels.loginSuccess);
+    markSignInSting();
+
+    if (nextAction === "choose_plan") {
+      const nextUrl = new URL(nextPath, window.location.origin);
+      const isPlanDestination = nextUrl.pathname === planPath || nextUrl.pathname === "/account/plan";
+      router.replace(isPlanDestination ? nextPath : `${planPath}?next=${encodeURIComponent(nextPath)}`);
+      router.refresh();
+      return;
+    }
+
+    if ((profileCount ?? 0) > 1) {
+      const profilesPath = localizePath(locale, "/profiles");
+      router.replace(`${profilesPath}?next=${encodeURIComponent(nextPath)}`);
+      router.refresh();
+      return;
+    }
+
+    router.replace(nextPath);
+    router.refresh();
+  }
 
   async function handleLogin() {
+    setSignInError(null);
+
+    if (!validateCredentials()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const result = await login(email, password);
+      const result = await login(email.trim(), password, "member", rememberMe, turnstileToken);
 
       if (result.status === "step_up_required") {
         // 2d §6.8: an unrecognised device needs the emailed/SMS code first. Forward the masked
@@ -456,25 +618,82 @@ export function CredentialAuthPanel({
         return;
       }
 
-      if (result.nextAction === "choose_plan") {
-        // Signed in, but no active plan: the member meets the plan chooser first, carrying their
-        // intended destination so a successful checkout returns them to it.
-        setStatusTone("success");
-        setStatusMessage(labels.loginSuccess);
-        markSignInSting();
-        router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
-        router.refresh();
+      if (result.nextAction === "choose_plan" || result.status === "authenticated") {
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
+        return;
+      }
+    } catch (error) {
+      // The server's message stays account-agnostic on purpose — it is the same for a wrong password
+      // and a wrong portal, so neither is an enumeration oracle — so the panel pairs it with the
+      // address the member typed and the ways out, rather than leaking a server-side verdict.
+      setSignInError({
+        email: email.trim(),
+        message: error instanceof Error ? error.message : labels.loginFailed,
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRequestLoginCode(isResend = false) {
+    if (!isValidEmailOrPhone(email)) {
+      setEmailError(invalidEmailOrPhoneLabel);
+      return;
+    }
+
+    setEmailError("");
+    setLoading(true);
+
+    try {
+      const payload = await requestLoginCode(email.trim());
+      if (!isProd && payload.codePreview) {
+        console.info("[auth] sign-in code preview (dev only):", payload.codePreview);
+      }
+      setStatusTone("neutral");
+      setStatusMessage(isResend ? labels.reset.resent : "");
+      setCodeStep("verify");
+      setSecondsLeft(PASSWORD_RESET_RESEND_COOLDOWN_SECONDS);
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : codeLabels.requestFailed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleConfirmLoginCode() {
+    if (loginCode.length !== 6) {
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const result = await confirmLoginCode(email.trim(), loginCode, rememberMe);
+
+      if (result.status === "email_unverified") {
+        setMode("unverified");
         return;
       }
 
-      setStatusTone("success");
-      setStatusMessage(labels.loginSuccess);
-      markSignInSting();
-      router.replace(nextPath);
-      router.refresh();
+      if (result.status === "step_up_required") {
+        const params = new URLSearchParams({ next: nextPath });
+        params.set("to", result.destinations.email);
+        if (result.destinations.phoneNumber) {
+          params.set("also", "phone");
+        }
+        router.replace(`/auth/step-up?${params.toString()}`);
+        return;
+      }
+
+      if (result.status === "authenticated") {
+        setLoginCode("");
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
+        return;
+      }
     } catch (error) {
       setStatusTone("error");
-      setStatusMessage(error instanceof Error ? error.message : labels.loginFailed);
+      setStatusMessage(error instanceof Error ? error.message : codeLabels.confirmFailed);
     } finally {
       setLoading(false);
     }
@@ -490,8 +709,7 @@ export function CredentialAuthPanel({
 
     try {
       await requestEmailVerification();
-      setStatusTone("success");
-      setStatusMessage(labels.reset.resent);
+      router.replace(`/auth/verify?${new URLSearchParams({ next: nextPath, sent: "1" })}`);
     } catch (error) {
       setStatusTone("error");
       setStatusMessage(error instanceof Error ? error.message : labels.requestFailed);
@@ -502,9 +720,11 @@ export function CredentialAuthPanel({
 
   async function handleRegister() {
     if (!PASSWORD_POLICY.test(password)) {
+      setPasswordError(labels.reset.strengthHint);
       return;
     }
 
+    setPasswordError("");
     setLoading(true);
 
     try {
@@ -514,23 +734,28 @@ export function CredentialAuthPanel({
           email,
           displayName,
           password,
-          locale: "bn-BD",
+          locale: locale === "en" ? "en-BD" : "bn-BD",
           roles: ["learner"],
-          phoneNumber: phoneNumber.trim() || undefined,
+          phoneNumber: initialPhoneNumber?.trim() || undefined,
+          ...(turnstileToken ? { turnstileToken } : {}),
         },
         labels.requestFailed,
       );
+      markSignInSting();
       setStatusTone("success");
       setStatusMessage(labels.registerSuccess);
-      markSignInSting();
-      // The account is born with the address already proven (registration stamps `emailVerifiedAt`),
-      // so there is no code to enter. A new member has no plan, so they continue to `Step 3` — the
-      // plan page's payment step — exactly where a no-plan returning member lands.
-      router.replace(`${planPath}?next=${encodeURIComponent(nextPath)}`);
+      const destination = selectedPlan
+        ? `${planPath}?${new URLSearchParams({ plan: selectedPlan.code, next: nextPath, step: "payment" })}`
+        : nextPath;
+      // Account creation has succeeded even if delivery fails. The verification screen can retry.
+      const delivery = await requestEmailVerification().catch(() => undefined);
+      router.replace(`/auth/verify?${new URLSearchParams({ next: destination, sent: delivery?.sent ? "1" : "0" })}`);
       router.refresh();
     } catch (error) {
       setStatusTone("error");
       setStatusMessage(error instanceof Error ? error.message : labels.registerFailed);
+      setTurnstileToken(null);
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -596,11 +821,20 @@ export function CredentialAuthPanel({
     setLoading(true);
 
     try {
-      await postJson(
+      const result = (await postJson(
         "/api/auth/password-reset/confirm",
         { email, token: resetCode, newPassword },
         labels.reset.confirmFailed,
-      );
+      )) as { status?: string; nextAction?: string; profileCount?: number };
+
+      if (result.status === "authenticated") {
+        setNewPassword("");
+        setConfirmPassword("");
+        setResetCode("");
+        completeAuthenticatedRedirect(result.nextAction, result.profileCount);
+        return;
+      }
+
       setStatusTone("success");
       setStatusMessage("");
       setResetStep("done");
@@ -660,6 +894,158 @@ export function CredentialAuthPanel({
   const signupStepLabel = (current: number) =>
     labels.signup.step.replace("{current}", String(current)).replace("{total}", "3");
 
+  if (mode === "code") {
+    return (
+      <section className="space-y-6" id={panelId}>
+        <StatusAlert message={statusMessage} tone={statusTone} />
+
+        {codeStep === "identify" ? (
+          <form
+            className="space-y-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRequestLoginCode();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.useSignInCode}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">{labels.codeLead}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="username"
+                id="login-code-email"
+                inputMode="email"
+                invalid={Boolean(emailError)}
+                label={fieldEmailOrPhoneLabel}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setEmailError("");
+                }}
+                type="text"
+                value={email}
+              />
+              {emailError ? (
+                <p className={FIELD_ERROR_CLASSES} role="alert">
+                  {emailError}
+                </p>
+              ) : null}
+            </div>
+
+            <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
+
+        <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+              {loading ? codeLabels.sending : codeLabels.sendCode}
+            </button>
+
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {codeLabels.backToPassword}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleConfirmLoginCode();
+            }}
+          >
+            <div>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {codeLabels.verifyTitle}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-1">
+                {codeLabels.verifyLead.replace("{identifier}", email.trim())}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="login-code-otp">
+                {codeLabels.fieldCode}
+              </label>
+              <CodeInput
+                ariaLabel={codeLabels.fieldCode}
+                autoFocus
+                disabled={loading}
+                id="login-code-otp"
+                onChange={setLoginCode}
+                value={loginCode}
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer select-none">
+              <input
+                checked={rememberMe}
+                className="h-4 w-4 rounded border-outline-variant bg-surface-container accent-primary"
+                id="login-code-remember-me"
+                onChange={(event) => setRememberMe(event.target.checked)}
+                type="checkbox"
+              />
+              <span>{rememberMeLabel}</span>
+            </label>
+
+            <button
+              className={PRIMARY_BUTTON_CLASSES}
+              disabled={loading || loginCode.length !== 6}
+              type="submit"
+            >
+              {loading ? labels.signingIn : labels.loginContinue}
+            </button>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                className="font-semibold text-primary hover:underline disabled:opacity-50"
+                disabled={loading || secondsLeft > 0}
+                onClick={() => void handleRequestLoginCode(true)}
+                type="button"
+              >
+                {secondsLeft > 0
+                  ? labels.reset.resendIn.replace("{seconds}", String(secondsLeft))
+                  : labels.reset.resend}
+              </button>
+              <button
+                className="font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => {
+                  setCodeStep("identify");
+                  setLoginCode("");
+                  setStatusTone("neutral");
+                  setStatusMessage("");
+                }}
+                type="button"
+              >
+                {codeLabels.changeIdentifier}
+              </button>
+            </div>
+
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {codeLabels.backToPassword}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+    );
+  }
+
   if (mode === "reset") {
     return (
       <section className="space-y-6" id={panelId}>
@@ -696,7 +1082,13 @@ export function CredentialAuthPanel({
               ) : null}
             </div>
 
-            <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
+            <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
+
+        <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
               {loading ? labels.reset.sending : labels.reset.sendCode}
             </button>
 
@@ -769,13 +1161,15 @@ export function CredentialAuthPanel({
               </button>
             </div>
 
-            <button
-              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setResetStep("identify")}
-              type="button"
-            >
-              {labels.reset.back}
-            </button>
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setResetStep("identify")}
+                type="button"
+              >
+                {labels.reset.back}
+              </button>
+            </div>
           </form>
         ) : null}
 
@@ -798,6 +1192,7 @@ export function CredentialAuthPanel({
               <FloatingField
                 autoComplete="new-password"
                 id="new-password"
+                invalid={Boolean(newPassword) && !passwordValid}
                 label={labels.reset.fieldNewPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 type={showPassword ? "text" : "password"}
@@ -854,13 +1249,15 @@ export function CredentialAuthPanel({
               {loading ? labels.reset.updating : labels.reset.submit}
             </button>
 
-            <button
-              className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setResetStep("verify")}
-              type="button"
-            >
-              {labels.reset.back}
-            </button>
+            <div className="text-center">
+              <button
+                className="text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+                onClick={() => setResetStep("verify")}
+                type="button"
+              >
+                {labels.reset.back}
+              </button>
+            </div>
           </form>
         ) : null}
 
@@ -937,61 +1334,63 @@ export function CredentialAuthPanel({
     // `Next` to the grid, exactly the way Netflix opens sign-up on "Choose your plan".
     if (signupStage === "reassure") {
       return (
-        <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
-          {/* Netflix opens sign-up under a circled check — the reassurance that precedes the plan
-              ask — with the step marker and the heading beneath it. */}
-          <span
-            aria-hidden
-            className="material-symbols-outlined block text-[2.5rem] leading-none text-primary"
-          >
-            check_circle
-          </span>
+        <section className={SIGNUP_STEP_CLASSES} id={panelId}>
+          <div className="space-y-6">
+            {/* Netflix opens sign-up under a circled check — the reassurance that precedes the plan
+                ask — with the step marker and the heading beneath it. */}
+            <span
+              aria-hidden
+              className="material-symbols-outlined block text-[2.5rem] leading-none text-primary"
+            >
+              check_circle
+            </span>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
-            <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
-              {labels.signup.planTitle}
-            </h1>
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(1)}</p>
+              <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
+                {labels.signup.planTitle}
+              </h1>
+            </div>
           </div>
 
-          <ul className="space-y-3">
-            {labels.signup.reassure.map((line) => (
-              <li key={line} className="flex items-start gap-3 text-sm text-on-surface-variant">
-                <span
-                  aria-hidden
-                  className="material-symbols-outlined text-lg leading-none text-primary"
-                >
-                  check
-                </span>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-6">
+            <ul className="space-y-3">
+              {labels.signup.reassure.map((line) => (
+                <li key={line} className="flex items-start gap-3 text-sm text-on-surface-variant">
+                  <span aria-hidden className="material-symbols-outlined text-lg leading-none text-primary">
+                    check
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
 
-          <button
-            className={PRIMARY_BUTTON_CLASSES}
-            onClick={() => setSignupStage("planGrid")}
-            type="button"
-          >
-            {labels.signup.next}
-          </button>
-
-          <p className="text-center text-xs text-on-surface-variant">
-            {labels.haveAccount}{" "}
             <button
-              className="font-bold text-primary hover:underline"
-              onClick={() => setMode("login")}
+              className={PRIMARY_BUTTON_CLASSES}
+              onClick={() => setSignupStage("planGrid")}
               type="button"
             >
-              {labels.loginContinue}
+              {labels.signup.next}
             </button>
-          </p>
+
+            <p className="text-center text-xs text-on-surface-variant md:text-left">
+              {labels.haveAccount}{" "}
+              <button
+                className="font-bold text-primary hover:underline"
+                onClick={() => setMode("login")}
+                type="button"
+              >
+                {labels.signIn}
+              </button>
+            </p>
+          </div>
         </section>
       );
     }
 
-    // `Step 1` — the comparison grid. Netflix marks each column with a gradient header, pre-selects
-    // its recommended plan, and advances with one shared `Next`.
+    // `Step 1` — the comparison grid. Disney+ paints each column as a flat `bg-surface-container`
+    // card with the plan name on its body, rings the selected one in the primary light, and advances
+    // with one shared `Next`.
     if (signupStage === "planGrid") {
       return (
         <section className="space-y-6" id={panelId}>
@@ -1004,47 +1403,62 @@ export function CredentialAuthPanel({
             </h1>
           </div>
 
+          <div role="group" aria-label={labels.signup.termAria} className="grid grid-cols-3 gap-2">
+            {(["monthly", "quarterly", "annual"] as const).map((term) => (
+              <button
+                key={term}
+                aria-pressed={signupTerm === term}
+                className={`rounded border px-3 py-3 text-xs font-bold transition-colors ${
+                  signupTerm === term
+                    ? "border-primary bg-surface-container text-on-surface"
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline"
+                }`}
+                onClick={() => setSignupTerm(term)}
+                type="button"
+              >
+                {labels.signup.termNames[term]}
+              </button>
+            ))}
+          </div>
+
           {/* Three columns cannot live in a phone-width column, so the grid steps outside it *itself*
               on `md`+ rather than forcing every other step of the funnel to be wide. */}
           <div className="md:relative md:left-1/2 md:w-[46rem] md:max-w-[calc(100vw-3rem)] md:-translate-x-1/2">
             <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {plans.map((plan) => {
-                const isSelected = plan.code === selectedPlanCode;
+              {visiblePlans.map((plan) => {
+                const isSelected = plan.code === previewPlan?.code;
 
                 return (
                   <li key={plan.code}>
                     <label
-                      className={`flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest transition-all duration-150 ${
+                      className={`flex h-full cursor-pointer flex-col overflow-hidden rounded border bg-surface-container transition-all duration-150 ${
                         isSelected
-                          ? "border-primary ring-2 ring-primary/70 shadow-lg shadow-primary/20"
-                          : "border-outline-variant/25 hover:-translate-y-0.5 hover:border-outline-variant/60"
+                          ? "border-primary shadow-lg shadow-primary/20"
+                          : "border-outline-variant hover:-translate-y-0.5 hover:border-outline"
                       }`}
                     >
                       <input
                         checked={isSelected}
                         className="sr-only"
                         name="signup-plan"
-                        onChange={() => setSelectedPlanCode(plan.code)}
+                        onChange={() => setSignupTier(plan.tier)}
                         type="radio"
                         value={plan.code}
                       />
-                      {/* Netflix's plan cards lead with a gradient header that carries the plan name
-                          itself, with the price and the comparison rows beneath it on the card body. */}
-                      <div
-                        className="flex min-h-[3.25rem] items-center justify-between gap-2 px-5 py-3"
-                        style={{ backgroundImage: TIER_GRADIENT[plan.tier] }}
-                      >
-                        <strong className="font-headline text-base font-bold text-white">
+                      {/* Disney+'s plan cards carry the plan name on the card body itself, with the
+                          price and the comparison rows beneath it — no gradient header band. */}
+                      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-outline-variant px-5 py-3">
+                        <strong className="font-headline text-base font-bold text-on-surface">
                           {plan.name}
                         </strong>
                         {plan.tier === "premium" ? (
-                          <span className="rounded-full bg-white/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                          <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-on-secondary-container">
                             {labels.signup.mostPopular}
                           </span>
                         ) : null}
                       </div>
                       <div className="flex items-start justify-between gap-3 border-b border-outline-variant/20 px-5 py-4">
-                        <p className="font-headline text-lg font-bold text-on-surface">{plan.price}</p>
+                        <p className="font-headline text-2xl font-bold text-on-surface">{plan.price}</p>
                         <span
                           aria-hidden
                           className={`mt-1.5 h-4 w-4 shrink-0 rounded-full border ${
@@ -1070,15 +1484,19 @@ export function CredentialAuthPanel({
           <div className="mx-auto flex w-full max-w-md flex-col gap-3">
             <button
               className={PRIMARY_BUTTON_CLASSES}
-              disabled={!selectedPlan}
-              onClick={() => setSignupStage("account")}
+              disabled={!previewPlan}
+              onClick={() => {
+                if (!previewPlan) return;
+                setSelectedPlanCode(previewPlan.code);
+                setSignupStage("account");
+              }}
               type="button"
             >
               {labels.signup.next}
             </button>
             <button
               className="text-center text-xs font-semibold text-on-surface-variant hover:text-on-surface"
-              onClick={() => setSignupStage("reassure")}
+              onClick={() => setSignupStage(opensAccountForm ? "account" : "reassure")}
               type="button"
             >
               {labels.signup.back}
@@ -1090,131 +1508,161 @@ export function CredentialAuthPanel({
 
     // `Step 2` — the account form, carrying the chosen plan so `Step 3` (payment) is never a surprise.
     return (
-      <section className="mx-auto w-full max-w-md space-y-6" id={panelId}>
+      <section className={SIGNUP_STEP_CLASSES} id={panelId}>
         <div className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wide text-primary">{signupStepLabel(2)}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">
+            {signupStepLabel(selectedPlan ? 2 : 1)}
+          </p>
           <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-on-surface">
             {labels.signUpTitle}
           </h1>
         </div>
 
-        {selectedPlan ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-3">
-            <div className="flex flex-col">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
-                {labels.signup.selectedPlan}
-              </span>
-              <strong className="text-sm font-bold text-on-surface">
-                {selectedPlan.name} · {selectedPlan.price}
-              </strong>
+        <div className="space-y-4">
+          {selectedPlan ? (
+            <div className="space-y-3">
+              <div className="rounded border border-outline-variant bg-surface-container px-4 py-4">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                  {labels.signup.selectedPlan}
+                </span>
+                <div className="mt-1 flex items-baseline justify-between gap-3">
+                  <strong className="text-sm font-bold text-on-surface">{selectedPlan.name}</strong>
+                  <strong className="font-headline text-lg font-bold text-on-surface">
+                    {selectedPlan.price}
+                  </strong>
+                </div>
+                <p className="mt-2 text-xs text-on-surface-variant">{labels.signup.reassure[1]}</p>
+                <p className="mt-1 text-xs text-on-surface-variant">{labels.signup.reassure[0]}</p>
+                <button
+                  className="mt-3 text-xs font-bold text-primary hover:underline"
+                  onClick={() => setSignupStage("planGrid")}
+                  type="button"
+                >
+                  {labels.signup.changePlan}
+                </button>
+              </div>
             </div>
+          ) : (
             <button
-              className="text-xs font-bold text-primary hover:underline"
+              className="text-xs font-semibold text-primary underline"
               onClick={() => setSignupStage("planGrid")}
               type="button"
             >
-              {labels.signup.changePlan}
+              {labels.signup.choosePlan}
             </button>
-          </div>
-        ) : null}
+          )}
 
-        <StatusAlert message={statusMessage} tone={statusTone} />
+          <StatusAlert message={statusMessage} tone={statusTone} />
 
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleRegister();
-          }}
-        >
-          <div className="space-y-1.5">
-            <FloatingField
-              autoComplete="email"
-              id="register-email"
-              label={labels.fieldEmail}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              type="email"
-              value={email}
-            />
-            {!emailLooksValid ? (
-              <p className="text-[11px] leading-relaxed text-on-surface-variant">
-                {labels.emailStepHint}
-              </p>
-            ) : null}
-          </div>
-
-          {emailLooksValid ? (
-            <>
-              <div className="space-y-1.5">
-                <FloatingField
-                  id="display-name"
-                  label={labels.fieldDisplayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  value={displayName}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <FloatingField
-                  autoComplete="tel"
-                  id="register-phone"
-                  label={labels.fieldPhoneOptional}
-                  onChange={(event) => setPhoneNumber(event.target.value)}
-                  value={phoneNumber}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <FloatingField
-                  autoComplete="new-password"
-                  id="register-password"
-                  label={labels.fieldPassword}
-                  onChange={(event) => setPassword(event.target.value)}
-                  type="password"
-                  value={password}
-                />
-                {password ? (
-                  <div className="space-y-1">
-                    <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${registerStrengthColor}`}
-                        style={{ width: registerStrengthWidth }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-on-surface-variant">{registerStrengthLabel}</p>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
-                )}
-                {password && !registerPasswordValid ? (
-                  <p className={FIELD_ERROR_CLASSES} role="alert">
-                    {labels.reset.strengthHint}
-                  </p>
-                ) : null}
-              </div>
-
-              <button
-                className={PRIMARY_BUTTON_CLASSES}
-                disabled={loading || !registerPasswordValid}
-                type="submit"
-              >
-                {loading ? labels.creatingAccount : labels.registerContinue}
-              </button>
-            </>
-          ) : null}
-        </form>
-
-        <p className="text-center text-xs text-on-surface-variant">
-          {labels.haveAccount}{" "}
-          <button
-            className="font-bold text-primary hover:underline"
-            onClick={() => setMode("login")}
-            type="button"
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegister();
+            }}
           >
-            {labels.loginContinue}
-          </button>
-        </p>
+            <div className="space-y-1.5">
+              <FloatingField
+                autoComplete="email"
+                id="register-email"
+                label={labels.fieldEmail}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                type="email"
+                value={email}
+              />
+              {!emailLooksValid ? (
+                <p className="text-[11px] leading-relaxed text-on-surface-variant">
+                  {labels.emailStepHint}
+                </p>
+              ) : null}
+            </div>
+
+            {emailLooksValid ? (
+              <>
+                <div className="space-y-1.5">
+                  <FloatingField
+                    autoComplete="name"
+                    id="display-name"
+                    label={labels.fieldDisplayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    required
+                    value={displayName}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <FloatingField
+                    autoComplete="new-password"
+                    id="register-password"
+                    invalid={(Boolean(password) && !registerPasswordValid) || Boolean(passwordError)}
+                    label={labels.fieldPassword}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (passwordError) setPasswordError("");
+                    }}
+                    required
+                    trailing={
+                      <button
+                        aria-pressed={showRegisterPassword}
+                        className="rounded px-1.5 py-1 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        onClick={() => setShowRegisterPassword((value) => !value)}
+                        type="button"
+                      >
+                        {showRegisterPassword ? labels.reset.hide : labels.reset.show}
+                      </button>
+                    }
+                    type={showRegisterPassword ? "text" : "password"}
+                    value={password}
+                  />
+                  {password ? (
+                    <div className="space-y-1">
+                      <div className="h-1.5 w-full rounded-full bg-surface-container-high overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${registerStrengthColor}`}
+                          style={{ width: registerStrengthWidth }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-on-surface-variant">{registerStrengthLabel}</p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-on-surface-variant">{labels.reset.strengthHint}</p>
+                  )}
+                  {(password && !registerPasswordValid) || passwordError ? (
+                    <p className={FIELD_ERROR_CLASSES} role="alert">
+                      {passwordError || labels.reset.strengthHint}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
+            <TurnstileWidget
+              action="signup"
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
+
+            <button
+              className={PRIMARY_BUTTON_CLASSES}
+              disabled={loading}
+              type="submit"
+            >
+              {loading ? labels.creatingAccount : labels.registerContinue}
+            </button>
+          </form>
+
+          <p className="pt-1 text-center text-xs text-on-surface-variant">
+            {labels.haveAccount}{" "}
+            <button
+              className="font-bold text-primary hover:underline"
+              onClick={() => setMode("login")}
+              type="button"
+            >
+              {labels.signIn}
+            </button>
+          </p>
+        </div>
       </section>
     );
   }
@@ -1240,6 +1688,41 @@ export function CredentialAuthPanel({
 
       <StatusAlert message={statusMessage} tone={statusTone} />
 
+      {/* Netflix's enriched failure: the server's account-agnostic line up top, then the address that
+          was tried and the two ways out — reset the password, or clear it and try again. */}
+      {signInError ? (
+        <div
+          className="space-y-1.5 rounded-xl border border-error/40 bg-error/5 px-4 py-2.5 text-xs text-error"
+          role="alert"
+        >
+          <div className="flex items-start gap-2">
+            <span aria-hidden className="material-symbols-outlined text-base leading-none">
+              error
+            </span>
+            <span className="leading-relaxed">{signInError.message}</span>
+          </div>
+          <p className="pl-6 leading-relaxed text-on-surface-variant">
+            {labels.signInErrorAccount.replace("{email}", signInError.email)}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6">
+            <button
+              className="py-0.5 font-bold underline hover:text-error/80"
+              onClick={() => setMode("reset")}
+              type="button"
+            >
+              {labels.reset.title}
+            </button>
+            <button
+              className="py-0.5 font-bold underline hover:text-error/80"
+              onClick={() => setSignInError(null)}
+              type="button"
+            >
+              {labels.signInRetry}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {activeSession ? (
         <div className="flex items-center gap-3 p-4 rounded-xl bg-surface-container-low border border-primary/40">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary-container text-sm font-bold text-on-primary">
@@ -1262,11 +1745,16 @@ export function CredentialAuthPanel({
             <button
               className={SECONDARY_BUTTON_CLASSES.replace("w-full ", "px-3 py-1.5 w-auto ")}
               onClick={async () => {
-                await logoutSession();
-                setActiveSession(null);
-                setStatusTone("neutral");
-                setStatusMessage(labels.sessionCleared);
-                router.refresh();
+                try {
+                  await logoutSession();
+                  setActiveSession(null);
+                  setStatusTone("neutral");
+                  setStatusMessage(labels.sessionCleared);
+                  router.refresh();
+                } catch {
+                  setStatusTone("error");
+                  setStatusMessage(labels.requestFailed);
+                }
               }}
               type="button"
             >
@@ -1278,79 +1766,110 @@ export function CredentialAuthPanel({
 
       <form
         className="space-y-4"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void handleLogin();
         }}
       >
-        <FloatingField
-          autoComplete="email"
-          id="credential-email"
-          label={labels.fieldEmail}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-          type="email"
-          value={email}
-        />
+        <div className="space-y-1.5">
+          <FloatingField
+            autoComplete="username"
+            id="credential-email"
+            inputMode="email"
+            invalid={Boolean(emailError)}
+            label={fieldEmailOrPhoneLabel}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setEmailError("");
+              setSignInError(null);
+            }}
+            required
+            type="text"
+            value={email}
+          />
+          {emailError ? (
+            <p className={FIELD_ERROR_CLASSES} role="alert">
+              {emailError}
+            </p>
+          ) : null}
+        </div>
 
-        <FloatingField
-          autoComplete="current-password"
-          id="credential-password"
-          label={labels.fieldPassword}
-          onChange={(event) => setPassword(event.target.value)}
-          type="password"
-          value={password}
+        <div className="space-y-1.5">
+          <FloatingField
+            autoComplete="current-password"
+            id="credential-password"
+            invalid={Boolean(passwordError)}
+            label={labels.fieldPassword}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setPasswordError("");
+              setSignInError(null);
+            }}
+            trailing={
+              <button
+                aria-pressed={showSignInPassword}
+                className="inline-flex min-h-11 items-center rounded px-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                onClick={() => setShowSignInPassword((value) => !value)}
+                type="button"
+              >
+                {showSignInPassword ? labels.reset.hide : labels.reset.show}
+              </button>
+            }
+            type={showSignInPassword ? "text" : "password"}
+            value={password}
+          />
+          {passwordError ? (
+            <p className={FIELD_ERROR_CLASSES} role="alert">
+              {passwordError}
+            </p>
+          ) : null}
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs text-on-surface-variant cursor-pointer select-none">
+          <input
+            checked={rememberMe}
+            className="h-4 w-4 rounded border-outline-variant bg-surface-container accent-primary"
+            id="credential-remember-me"
+            onChange={(event) => setRememberMe(event.target.checked)}
+            type="checkbox"
+          />
+          <span>{rememberMeLabel}</span>
+        </label>
+
+        <TurnstileWidget
+          action="login"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
         />
 
         <button className={PRIMARY_BUTTON_CLASSES} disabled={loading} type="submit">
           {loading ? labels.signingIn : labels.loginContinue}
         </button>
-      </form>
 
-      {/* Netflix-style "Get Help": a bare text toggle (no card) that reveals plain underlined links,
-          so recovery stays one quiet step away from the single primary action. */}
-      <div className="space-y-2">
+        <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+          <span className="h-px flex-1 bg-outline-variant/35" />
+          <span>{orDividerLabel}</span>
+          <span className="h-px flex-1 bg-outline-variant/35" />
+        </div>
+
         <button
-          aria-controls="credential-help"
-          aria-expanded={helpOpen}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-on-surface hover:opacity-80"
-          onClick={() => setHelpOpen((value) => !value)}
+          className={SECONDARY_BUTTON_CLASSES}
+          disabled={loading}
+          onClick={() => setMode("code")}
           type="button"
         >
-          {labels.getHelp}
-          <svg
-            aria-hidden="true"
-            className={`h-3.5 w-3.5 transition-transform ${helpOpen ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.5"
-            viewBox="0 0 24 24"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          {labels.useSignInCode}
         </button>
+      </form>
 
-        {helpOpen ? (
-          <div className="flex flex-col items-start gap-2" id="credential-help">
-            <button
-              className="text-sm text-on-surface-variant underline hover:text-on-surface"
-              onClick={() => setMode("reset")}
-              type="button"
-            >
-              {labels.forgotPassword}
-            </button>
-            <button
-              className="text-sm text-on-surface-variant underline hover:text-on-surface"
-              onClick={() => setMode("reset")}
-              type="button"
-            >
-              {labels.useSignInCode}
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <button
+        className="text-sm font-semibold text-on-surface-variant underline hover:text-on-surface"
+        onClick={() => setMode("reset")}
+        type="button"
+      >
+        {labels.forgotPassword}
+      </button>
     </section>
   );
 }

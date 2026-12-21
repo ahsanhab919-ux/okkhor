@@ -1,5 +1,5 @@
 $kind: http-request
-description: Verifies PostgreSQL connectivity (and reports an advisory object-storage sub-signal). Returns 503 when the database is unreachable or, in production, unconfigured so orchestrators do not route to an unhealthy instance.
+description: "Verifies PostgreSQL connectivity and reports three distinct background signals so an operator can tell a dead database from a stalled loop: `database` (the hard dependency), `scheduler` (the recurring-job runner's state and leader flag), and `outbox` (the transactional-outbox backlog and its oldest pending age). Returns 503 when the database is unreachable or, in production, unconfigured so orchestrators do not route to an unhealthy instance. The scheduler and outbox signals are advisory and never fail readiness on their own."
 url: "{{baseUrl}}/api/health/ready"
 method: GET
 headers:

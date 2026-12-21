@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import type {
+  MostWatchedEpisodeStat,
   WatchProgressRecord,
   WatchProgressRepository,
   WatchRetentionCohort,
@@ -119,6 +120,37 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
 
       return result.rows.map(mapProgressRow);
     },
+    async listHistory(userId, { limit }) {
+      const result = await pool.query<PostgresWatchProgressRow>(
+        `
+          SELECT user_id, episode_id, position_seconds, completed_at, updated_at
+          FROM watch_progress
+          WHERE user_id = $1
+          ORDER BY updated_at DESC, episode_id DESC
+          LIMIT $2
+        `,
+        [userId, limit],
+      );
+
+      return result.rows.map(mapProgressRow);
+    },
+    async removeProgressByEpisodeIds(userId, episodeIds) {
+      if (episodeIds.length === 0) {
+        return 0;
+      }
+
+      const result = await pool.query(
+        "DELETE FROM watch_progress WHERE user_id = $1 AND episode_id = ANY($2::uuid[])",
+        [userId, episodeIds],
+      );
+
+      return result.rowCount ?? 0;
+    },
+    async clearProgress(userId) {
+      const result = await pool.query("DELETE FROM watch_progress WHERE user_id = $1", [userId]);
+
+      return result.rowCount ?? 0;
+    },
     async summarizeRange({ since, bucket, episodeIds }) {
       const scoped = episodeIds !== undefined;
       const seriesParams: unknown[] = scoped ? [bucket, since, episodeIds] : [bucket, since];
@@ -207,6 +239,34 @@ function createPostgresWatchProgressRepository(pool: Pool): WatchProgressReposit
           toPercent(row.w3, row.users),
           toPercent(row.w4, row.users),
         ] as WatchRetentionCohort["retention"],
+      }));
+    },
+    async listMostWatched({ limit, windowDays }): Promise<MostWatchedEpisodeStat[]> {
+      const result = await pool.query<{
+        episode_id: string;
+        unique_viewers: number;
+        completions: number;
+        total_watch_seconds: string;
+      }>(
+        `
+          SELECT episode_id,
+                 COUNT(DISTINCT user_id)::int AS unique_viewers,
+                 COUNT(completed_at)::int AS completions,
+                 COALESCE(SUM(position_seconds), 0)::bigint AS total_watch_seconds
+          FROM watch_progress
+          WHERE updated_at >= now() - ($1::int * INTERVAL '1 day')
+          GROUP BY episode_id
+          ORDER BY unique_viewers DESC, completions DESC, total_watch_seconds DESC, episode_id ASC
+          LIMIT $2
+        `,
+        [windowDays, limit],
+      );
+
+      return result.rows.map((row) => ({
+        episodeId: row.episode_id,
+        uniqueViewers: row.unique_viewers,
+        completions: row.completions,
+        totalWatchSeconds: Number(row.total_watch_seconds),
       }));
     },
   };

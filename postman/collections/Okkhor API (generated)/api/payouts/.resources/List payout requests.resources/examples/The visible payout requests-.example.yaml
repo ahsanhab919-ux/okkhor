@@ -1,0 +1,55 @@
+$kind: http-example
+name: The visible payout requests.
+request:
+  url: "{{baseUrl}}/api/payouts?limit=198"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    limit: "198"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "requests": [
+          {
+            "id": "string",
+            "scholarId": "string",
+            "amount": 8705,
+            "method": "bkash",
+            "accountReference": "string",
+            "status": "rejected",
+            "requestedAt": "2023-11-23T07:33:38.220Z",
+            "updatedAt": "2015-12-16T00:25:33.327Z",
+            "note": "string",
+            "decidedBy": "string",
+            "decidedAt": "2006-11-29T15:39:09.749Z"
+          },
+          {
+            "id": "string",
+            "scholarId": "string",
+            "amount": 1575,
+            "method": "nagad",
+            "accountReference": "string",
+            "status": "rejected",
+            "requestedAt": "2014-01-10T19:54:18.956Z",
+            "updatedAt": "1978-03-29T18:24:57.187Z",
+            "note": "string",
+            "decidedBy": "string",
+            "decidedAt": "1985-07-08T09:08:11.113Z"
+          }
+        ]
+      }
+order: 1000

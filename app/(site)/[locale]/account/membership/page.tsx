@@ -6,7 +6,9 @@ import {
   buildAccountMembershipLabels,
   buildAccountMembershipView,
 } from "@/src/modules/experience/localize";
-import { AccountMembershipScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountMembershipScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-membership-screen";
 import {
   getLatestConfirmedPayment,
   getMembershipState,

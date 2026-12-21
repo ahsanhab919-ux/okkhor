@@ -1,0 +1,14 @@
+$kind: http-request
+description: Mints a short-lived Cloudflare Stream playback token for a gated episode. The token is scoped to the episode's Stream uid and returned on its own — the Stream API token and signing key never leave the server. A non-Stream episode is a 404; a member without access is a 403; a token-mint failure is a controlled 503 with a retry hint.
+url: "{{baseUrl}}/api/media/stream/:episodeId/token"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: episodeId
+    value: string
+    disabled: false
+    description: (Required) The episode whose Stream token is minted.
+settings: {}
+examples: ./.resources/Mint a Stream playback token.resources/examples
+order: 4000

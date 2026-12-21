@@ -1,0 +1,14 @@
+$kind: http-request
+name: '03f POST /api/playback/stream'
+method: POST
+url: '{{base_url}}/api/playback/stream'
+order: 3500
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"episodeId":"{{member_episode_id}}"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200/201 (playable) or 403 (paywall)', () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 403]));

@@ -9,9 +9,8 @@ test.describe("O-1 · A signed-out visitor sees the archive landing page", () =>
   test("shows the hero badge, heading and CTAs", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByText("The Illuminated Research Archive")).toBeVisible();
+    await expect(page.getByText("New Alphabet of Knowledge")).toBeVisible();
     await expect(page.getByRole("heading", { name: /The latest research/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Explore Library/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Meet Our Scholars/ })).toBeVisible();
   });
 });

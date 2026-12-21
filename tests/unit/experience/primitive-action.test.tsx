@@ -29,4 +29,22 @@ describe("CTA hierarchy", () => {
       "border-outline-variant/40",
     );
   });
+
+  it("uses Netflix's 4px radius on every action shape", () => {
+    render(
+      <>
+        <PrimaryAction href="/archive">Browse the archive</PrimaryAction>
+        <SecondaryAction href="/scholars" variant="immersive">
+          Meet the scholars
+        </SecondaryAction>
+        <SecondaryAction href="/community">Community</SecondaryAction>
+      </>,
+    );
+
+    for (const name of ["Browse the archive", "Meet the scholars", "Community"]) {
+      const tokens = screen.getByRole("link", { name }).className.split(/\s+/);
+      expect(tokens).toContain("rounded");
+      expect(tokens).not.toContain("rounded-lg");
+    }
+  });
 });

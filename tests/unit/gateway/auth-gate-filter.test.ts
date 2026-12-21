@@ -96,6 +96,67 @@ describe("authGateFilter", () => {
     });
   });
 
+  it("redirects a signed-out visitor from /owner and /owner/* to /auth/owner with next (Finding #1)", async () => {
+    const rootOutcome = await authGateFilter.run(makeContext("/owner"));
+    expect(rootOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner" },
+    });
+
+    const nestedOutcome = await authGateFilter.run(
+      makeContext("/owner/staff", { search: "?tab=audit" }),
+    );
+    expect(nestedOutcome).toMatchObject({
+      kind: "respond",
+      response: {
+        status: 307,
+        redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner%2Fstaff%3Ftab%3Daudit",
+      },
+    });
+  });
+
+  it("redirects a signed-out visitor from /admin-console and /admin to /auth/admin with next (Finding #1)", async () => {
+    const consoleOutcome = await authGateFilter.run(makeContext("/admin-console"));
+    expect(consoleOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin-console" },
+    });
+
+    const adminOutcome = await authGateFilter.run(makeContext("/admin"));
+    expect(adminOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin" },
+    });
+
+    const adminNestedOutcome = await authGateFilter.run(makeContext("/admin/users"));
+    expect(adminNestedOutcome).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin%2Fusers" },
+    });
+  });
+
+  it("redirects an invalid token on /owner and /admin-console to their respective staff portals", async () => {
+    const badOwner = await authGateFilter.run(
+      makeContext("/owner", {
+        headers: new Map([["cookie", `${OWNER_ACCESS_TOKEN_COOKIE}=not-a-jwt`]]),
+      }),
+    );
+    expect(badOwner).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/owner?next=%2Fowner" },
+    });
+
+    const badAdmin = await authGateFilter.run(
+      makeContext("/admin-console", {
+        headers: new Map([["cookie", `${ACCESS_TOKEN_COOKIE}=not-a-jwt`]]),
+      }),
+    );
+    expect(badAdmin).toMatchObject({
+      kind: "respond",
+      response: { status: 307, redirectTo: "https://okkhor.io/auth/admin?next=%2Fadmin-console" },
+    });
+  });
+
   it("preserves a locale-prefixed path's locale in the okkhor_locale cookie (Q3)", async () => {
     const outcome = await authGateFilter.run(makeContext("/bn/search"));
 
@@ -242,6 +303,31 @@ describe("authGateFilter", () => {
       const destination = await destinationOf(await signedIn("/admin-console", member(), "member"));
 
       expect(destination).not.toContain("/auth");
+    });
+
+    it("admits a dual-cookie Owner (holding both member and owner cookies) to /admin-console, /owner, and /home (P1 #3)", async () => {
+      const memberJwt = await signAccessToken(member(), "s-member", "member", []);
+      const ownerJwt = await signAccessToken(owner(), "s-owner", "staff", []);
+      const dualCookie = `${ACCESS_TOKEN_COOKIE}=${memberJwt}; ${OWNER_ACCESS_TOKEN_COOKIE}=${ownerJwt}`;
+
+      await expect(
+        authGateFilter.run(makeContext("/admin-console", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+      await expect(
+        authGateFilter.run(makeContext("/owner", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+      await expect(
+        authGateFilter.run(makeContext("/home", { headers: new Map([["cookie", dualCookie]]) })),
+      ).resolves.toBeUndefined();
+    });
+
+    it("falls back to a valid admin cookie on /admin-console if the owner cookie is invalid (P1 #3)", async () => {
+      const adminJwt = await signAccessToken(admin(), "s-admin", "staff", ["content-review"]);
+      const cookie = `${OWNER_ACCESS_TOKEN_COOKIE}=expired-or-corrupt; ${ACCESS_TOKEN_COOKIE}=${adminJwt}`;
+
+      await expect(
+        authGateFilter.run(makeContext("/admin-console", { headers: new Map([["cookie", cookie]]) })),
+      ).resolves.toBeUndefined();
     });
   });
 });

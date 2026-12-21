@@ -1,0 +1,47 @@
+$kind: http-request
+name: '01b POST /api/auth/owner/totp (2FA)'
+method: POST
+url: '{{base_url}}/api/auth/owner/totp'
+order: 1500
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"code":"{{owner_totp_code}}"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const mode = pm.environment.get('owner_totp_mode');
+      const secret = (pm.environment.get('owner_totp_secret') || '').replace(/\s+/g, '').toUpperCase();
+      if (mode === 'enroll') {
+        pm.request.url = pm.environment.get('base_url') + '/api/auth/owner/totp/enroll';
+      }
+      if (secret) {
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        let bits = '';
+        for (let i = 0; i < secret.length; i++) {
+          const val = alphabet.indexOf(secret.charAt(i));
+          if (val >= 0) bits += val.toString(2).padStart(5, '0');
+        }
+        let hexKey = '';
+        for (let i = 0; i + 8 <= bits.length; i += 8) {
+          hexKey += parseInt(bits.slice(i, i + 8), 2).toString(16).padStart(2, '0');
+        }
+        const epoch = Math.floor(Date.now() / 1000);
+        const timeHex = Math.floor(epoch / 30).toString(16).padStart(16, '0');
+        const hmac = CryptoJS.HmacSHA1(CryptoJS.enc.Hex.parse(timeHex), CryptoJS.enc.Hex.parse(hexKey)).toString(CryptoJS.enc.Hex);
+        const offset = parseInt(hmac.slice(-1), 16);
+        const bin = (parseInt(hmac.substr(offset * 2, 8), 16) & 0x7fffffff).toString();
+        const code = bin.slice(-6).padStart(6, '0');
+        pm.environment.set('owner_totp_code', code);
+      }
+  - type: afterResponse
+    code: |-
+      if (pm.environment.get('owner_totp_secret')) {
+        pm.test('status is 200', () => pm.response.to.have.status(200));
+        const body = pm.response.json();
+        pm.test('owner 2FA authenticated', () => pm.expect(body.status).to.eql('authenticated'));
+        if (body.status === 'authenticated') {
+          pm.environment.set('owner_authenticated', 'true');
+        }
+      }

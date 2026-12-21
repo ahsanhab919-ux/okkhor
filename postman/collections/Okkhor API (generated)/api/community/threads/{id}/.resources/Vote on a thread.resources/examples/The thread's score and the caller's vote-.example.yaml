@@ -31,8 +31,8 @@ response:
       {
         "vote": {
           "threadId": "string",
-          "score": 4827,
-          "myVote": 0
+          "score": 9033,
+          "myVote": 1
         }
       }
 order: 1000

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import CreatorStudioScreenPage from "@/app/(staff)/scholar-os/creator-studio/page";
@@ -125,9 +125,11 @@ describe("Scholar OS Creator Studio screen", () => {
         target: { value: "Hydrological analysis of seasonal silt deposits." },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Review & Finalize/ }));
+    });
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/content/items",
         expect.objectContaining({

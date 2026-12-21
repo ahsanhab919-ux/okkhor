@@ -1,0 +1,56 @@
+$kind: http-example
+name: A full or limited session, a step-up challenge, or an administrator TOTP challenge.
+request:
+  url: "{{baseUrl}}/api/auth/login"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "9Sycu7PuMICwXwh@DfDabNDsamBkFci.lthj",
+        "password": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "string",
+        "user": {
+          "id": "string",
+          "email": "9iD@jvEEoCbbVEFLrclxNyGu.gj",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ],
+          "createdAt": "2004-02-06T06:54:08.595Z",
+          "updatedAt": "1986-09-23T15:02:51.611Z",
+          "passwordUpdatedAt": "1960-06-20T12:33:27.736Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "2006-09-30T12:46:06.844Z",
+          "emailVerifiedAt": "1970-01-07T17:57:38.233Z",
+          "phoneVerifiedAt": "1981-12-21T00:46:54.575Z"
+        },
+        "tokenMeta": {
+          "accessExpiresAt": "1957-05-15T05:24:57.192Z",
+          "refreshExpiresAt": "1962-04-14T13:22:06.586Z"
+        }
+      }
+order: 1000

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from "react";
 
 const BOX_CLASSES =
-  "h-12 w-11 rounded-xl bg-surface-container-low border border-outline-variant/35 text-center text-lg text-on-surface focus:outline-none focus:border-primary disabled:opacity-50";
+  "h-12 w-full rounded-xl bg-surface-container-low border border-outline-variant/35 text-center text-lg text-on-surface focus:outline-none focus:border-primary disabled:opacity-50";
 
 /**
  * The single segmented one-time-code input (`2b`/`2d` reset, verify-email, step-up). It replaces the
@@ -14,6 +14,8 @@ const BOX_CLASSES =
  *   current one is empty), and pasting distributes the digits from the focused box.
  * - It **never auto-submits** on the final digit — the caller keeps its explicit-submit behaviour.
  * - `autoComplete="one-time-code"` is set on the first box only.
+ * - Every box is addressable: box 0 keeps the caller's bare `id` (each caller pairs the control with
+ *   a `<label htmlFor={id}>`), and the remaining boxes are suffixed, so no box is left anonymous.
  */
 export function CodeInput({
   value,
@@ -112,8 +114,12 @@ export function CodeInput({
     focusBox(Math.min(index + pasted.length, length - 1));
   }
 
+  // Box 0 keeps the caller's bare `id` so its `<label htmlFor>` keeps working; the rest are suffixed
+  // so all six boxes expose an id/name instead of only the first.
+  const boxId = (index: number) => (id ? (index === 0 ? id : `${id}-${index}`) : undefined);
+
   return (
-    <div className="flex gap-2" role="group" aria-label={ariaLabel}>
+    <div className="grid grid-cols-6 gap-2 w-full" role="group" aria-label={ariaLabel}>
       {digits.map((digit, index) => (
         <input
           key={index}
@@ -121,7 +127,8 @@ export function CodeInput({
           autoComplete={index === 0 ? "one-time-code" : "off"}
           className={BOX_CLASSES}
           disabled={disabled}
-          id={index === 0 ? id : undefined}
+          id={boxId(index)}
+          name={boxId(index)}
           inputMode="numeric"
           maxLength={1}
           onChange={(event) => handleChange(index, event.target.value)}

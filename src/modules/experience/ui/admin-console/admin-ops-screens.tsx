@@ -4,6 +4,15 @@ import Link from "next/link";
 
 import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsMediaBatchRow } from "../scholar-os/types";
+import type { WatchDiscoveryCatalog } from "@/src/modules/discovery/domain/discovery-types";
+import {
+  WatchDiscoveryAdminPanel,
+  type AdminEpisodeOption,
+} from "./watch-discovery-admin-panel";
+import {
+  WatchSpotlightControl,
+  type SpotlightDisciplineOption,
+} from "./watch-spotlight-control";
 
 export function AdminUploadConsoleScreen({ batches }: { batches: ScholarOsMediaBatchRow[] }) {
   return (
@@ -235,6 +244,10 @@ export function AdminSettingsConsoleScreen({
   accessTokenMinutes,
   refreshTokenDays,
   readinessEvents,
+  spotlightDiscipline = null,
+  spotlightOptions = [],
+  discoveryCatalog,
+  discoveryEpisodes = [],
 }: {
   runtimeName: string;
   architecture: string;
@@ -248,6 +261,10 @@ export function AdminSettingsConsoleScreen({
     impact: string;
     windowStart: string;
   }[];
+  spotlightDiscipline?: string | null;
+  spotlightOptions?: SpotlightDisciplineOption[];
+  discoveryCatalog?: WatchDiscoveryCatalog;
+  discoveryEpisodes?: AdminEpisodeOption[];
 }) {
   return (
     <>
@@ -282,6 +299,18 @@ export function AdminSettingsConsoleScreen({
           </div>
         </div>
       </div>
+
+      <WatchSpotlightControl
+        initialSpotlight={spotlightDiscipline}
+        options={spotlightOptions}
+      />
+
+      {discoveryCatalog && (
+        <WatchDiscoveryAdminPanel
+          initialCatalog={discoveryCatalog}
+          episodes={discoveryEpisodes}
+        />
+      )}
 
       <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20">
         <h2 className="font-headline font-bold text-base text-on-surface mb-4">

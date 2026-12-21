@@ -1,10 +1,16 @@
+import { SignJWT, decodeJwt } from "jose";
 import { NextRequest } from "next/server";
 import { vi } from "vitest";
 
-import { ACCESS_TOKEN_COOKIE, DEVICE_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import {
+  ACCESS_TOKEN_COOKIE,
+  DEVICE_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  getAuthSecretKey,
+} from "@/src/modules/identity/domain/auth-config";
 import { AUTH_RATE_LIMITS } from "@/src/modules/identity/application/auth-rate-limit";
 import { provisionUser } from "@/src/modules/identity/application/auth-service";
-import { resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
+import { getMemoryAuthRepository, resetAuthStoreForTesting } from "@/src/modules/identity/infrastructure/auth-store";
 import { resetEphemeralStoreForTesting } from "@/src/modules/platform/infrastructure/ephemeral-store";
 import {
   getNotificationMessagesForTesting,
@@ -16,9 +22,11 @@ import { POST as requestReset } from "@/app/api/auth/password-reset/request/rout
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as logout } from "@/app/api/auth/logout/route";
 import { PATCH as updateProfile } from "@/app/api/auth/profile/route";
-import { POST as refresh } from "@/app/api/auth/refresh/route";
+import { POST as refresh, GET as refreshHop } from "@/app/api/auth/refresh/route";
 import { POST as register } from "@/app/api/auth/register/route";
 import { GET as session } from "@/app/api/auth/session/route";
+import { POST as requestVerification } from "@/app/api/auth/verify-email/route";
+import { POST as confirmVerification } from "@/app/api/auth/verify-email/confirm/route";
 
 function applyCookies(request: NextRequest, cookie?: string) {
   if (cookie) {
@@ -72,6 +80,26 @@ function withCookie(request: NextRequest, name: string, value: string) {
   return request;
 }
 
+/**
+ * Re-signs a freshly minted token under the platform's real test secret but with a chosen (or omitted)
+ * issuer, so a test can present a token this origin would never have minted — the only way to exercise
+ * the `iss` binding end-to-end through a real route.
+ */
+async function resignToken(token: string, issuer?: string) {
+  const { iss: _iss, exp: _exp, iat: _iat, nbf: _nbf, ...claims } = decodeJwt(token);
+  const jwt = new SignJWT(claims)
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(String(claims.sub))
+    .setIssuedAt()
+    .setExpirationTime("300s");
+
+  if (issuer !== undefined) {
+    jwt.setIssuer(issuer);
+  }
+
+  return jwt.sign(await getAuthSecretKey());
+}
+
 const MEMBER_EMAIL = "member@example.com";
 const MEMBER_PASSWORD = "Okkhor2026";
 
@@ -106,6 +134,7 @@ describe("auth routes", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -173,6 +202,81 @@ describe("auth routes", () => {
 
     expect(logoutResponse.status).toBe(200);
     expect(logoutResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
+  });
+
+  it("rotates the pair on a navigation hop and continues to the requested page", async () => {
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
+    );
+    const refreshCookie = registerResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+
+    const request = new NextRequest("http://localhost/api/auth/refresh?next=%2Fen%2Flibrary");
+    request.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    request.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const response = await refreshHop(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/en/library");
+    expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBeTruthy();
+    expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).not.toBe(refreshCookie);
+  });
+
+  it("builds the hop's redirect on the forwarded public origin, not the internal one", async () => {
+    const registerResponse = await register(
+      jsonRequest("http://localhost/api/auth/register", registerBody()),
+    );
+    const refreshCookie = registerResponse.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = registerResponse.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+    const forwarded = { "x-forwarded-host": "qa.okkhor.io", "x-forwarded-proto": "https" };
+
+    const request = new NextRequest("http://0.0.0.0:3000/api/auth/refresh?next=%2Fen%2Flibrary", {
+      headers: forwarded,
+    });
+    request.cookies.set(REFRESH_TOKEN_COOKIE, String(refreshCookie));
+    request.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const response = await refreshHop(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://qa.okkhor.io/en/library");
+
+    const failed = await refreshHop(
+      new NextRequest("http://0.0.0.0:3000/api/auth/refresh?next=%2Fen%2Flibrary", {
+        headers: forwarded,
+      }),
+    );
+
+    expect(failed.headers.get("location")).toBe("https://qa.okkhor.io/auth?next=%2Fen%2Flibrary");
+  });
+
+  it("lands on /auth with the same destination when the hop cannot rotate", async () => {
+    const response = await refreshHop(
+      new NextRequest("http://localhost/api/auth/refresh?next=%2Fen%2Flibrary"),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://localhost/auth?next=%2Fen%2Flibrary");
+    expect(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
+  });
+
+  it("clears the session cookies even when sign-out fails, so the same request can still retry", async () => {
+    const account = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const refreshToken = account.cookies.get(REFRESH_TOKEN_COOKIE)!.value;
+    const request = withCookie(new NextRequest("http://localhost/api/auth/logout", { method: "POST" }),
+      REFRESH_TOKEN_COOKIE, refreshToken);
+    vi.spyOn(getMemoryAuthRepository(), "revokeSessionsByFamilyId")
+      .mockRejectedValueOnce(new Error("Database unavailable"));
+
+    const failed = await logout(request);
+    expect(failed.status).toBe(500);
+    // A failed server-side revoke must not leave the member signed in: the cookies are cleared even
+    // on the 500, matching the owner route (backend-audit F-8).
+    expect(failed.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBe("");
+    expect(failed.cookies.get(ACCESS_TOKEN_COOKIE)?.value).toBe("");
+
+    const retried = await logout(request);
+    expect(retried.status).toBe(200);
+    expect(retried.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBe("");
   });
 
   it("delivers the reset code through the log channel and confirms with it", async () => {
@@ -334,12 +438,12 @@ describe("auth routes", () => {
 
     const sessionRequest = new NextRequest("http://localhost/api/auth/session");
     sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, accessCookie);
-    const sessionPayload = (await (await session(sessionRequest)).json()) as { user: { email: string } };
+    const sessionPayload = (await (await session(sessionRequest)).json()) as {
+      user: { email: string; emailVerifiedAt?: string };
+    };
     expect(sessionPayload.user.email).toBe(MEMBER_EMAIL);
+    expect(sessionPayload.user.emailVerifiedAt).toBeUndefined();
 
-    // Sign-up is born proven (Netflix-shaped: no confirmation code interrupts account creation), so
-    // the new credential is usable immediately and the case-variant sign-in reaches `authenticated`
-    // with no email-verification step in between (2b §6.5 now waits for an *email change*).
     const loginResponse = await login(
       withCookie(
         jsonRequest("http://localhost/api/auth/login", {
@@ -353,8 +457,24 @@ describe("auth routes", () => {
 
     const loginPayload = (await loginResponse.json()) as { status: string; user?: { email: string } };
     expect(loginResponse.status).toBe(200);
-    expect(loginPayload.status).toBe("authenticated");
+    expect(loginPayload.status).toBe("email_unverified");
     expect(loginPayload.user?.email).toBe(MEMBER_EMAIL);
+
+    const verificationCookie = `${ACCESS_TOKEN_COOKIE}=${loginResponse.cookies.get(ACCESS_TOKEN_COOKIE)?.value}`;
+    const delivery = await requestVerification(
+      jsonRequest("http://localhost/api/auth/verify-email", {}, verificationCookie),
+    );
+    expect(delivery.status).toBe(200);
+    const code = getNotificationMessagesForTesting().at(-1)?.body.match(/\b\d{6}\b/)?.[0];
+    expect(code).toBeDefined();
+
+    const proof = await confirmVerification(
+      jsonRequest("http://localhost/api/auth/verify-email/confirm", { code }, verificationCookie),
+    );
+    expect(proof.status).toBe(200);
+    expect(await proof.json()).toMatchObject({
+      user: { email: MEMBER_EMAIL, emailVerifiedAt: expect.any(String) },
+    });
   });
 
   it("returns a structured 409 when the new email is registered to another account", async () => {
@@ -488,5 +608,112 @@ describe("auth routes", () => {
     expect(
       ((await blockedReset.json()) as { error: { code: string } }).error.code,
     ).toBe("AUTH_PASSWORD_BREACHED");
+  });
+});
+
+describe("the token issuer binding on the auth routes", () => {
+  beforeEach(() => {
+    resetAuthStoreForTesting();
+    resetEphemeralStoreForTesting();
+    resetLogNotificationChannelForTesting();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("mints the session's access and refresh tokens under the platform issuer", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+
+    const accessToken = String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value);
+    const refreshToken = String(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value);
+
+    expect(decodeJwt(accessToken).iss).toBe("okkhor");
+    expect(decodeJwt(refreshToken).iss).toBe("okkhor");
+  });
+
+  it("refuses a session cookie minted by a foreign authority", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const foreign = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value), "someone-else");
+
+    const sessionRequest = new NextRequest("http://localhost/api/auth/session");
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, foreign);
+    const sessionResponse = await session(sessionRequest);
+
+    expect(sessionResponse.status).toBe(401);
+    expect(
+      ((await sessionResponse.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_TOKEN_INVALID");
+  });
+
+  it("refuses a refresh cookie minted by a foreign authority", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const foreign = await resignToken(String(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value), "someone-else");
+
+    const refreshRequest = new NextRequest("http://localhost/api/auth/refresh", { method: "POST" });
+    refreshRequest.cookies.set(REFRESH_TOKEN_COOKIE, foreign);
+    const refreshResponse = await refresh(refreshRequest);
+
+    expect(refreshResponse.status).toBe(401);
+    expect(
+      ((await refreshResponse.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_TOKEN_INVALID");
+  });
+
+  it("still accepts a session cookie minted before the issuer binding existed", async () => {
+    const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    const legacy = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value));
+
+    expect(decodeJwt(legacy).iss).toBeUndefined();
+
+    const sessionRequest = new NextRequest("http://localhost/api/auth/session");
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, legacy);
+    const sessionResponse = await session(sessionRequest);
+
+    expect(sessionResponse.status).toBe(200);
+    expect(((await sessionResponse.json()) as { user: { email: string } }).user.email).toBe(MEMBER_EMAIL);
+  });
+
+  it("trusts the resetting browser and mints a member session on password reset confirm", async () => {
+    await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
+    await requestReset(jsonRequest("http://localhost/api/auth/password-reset/request", { email: MEMBER_EMAIL }));
+
+    const messages = getNotificationMessagesForTesting();
+    const resetMessage = messages
+      .filter((m) => m.body.includes("password reset code"))
+      .at(-1);
+    const code = resetMessage?.body.match(/\b(\d{6})\b/)?.[1];
+    expect(code).toBeDefined();
+
+    const confirmRes = await confirmReset(
+      jsonRequest("http://localhost/api/auth/password-reset/confirm", {
+        email: MEMBER_EMAIL,
+        token: code,
+        newPassword: "Updated#Password2026",
+      }),
+    );
+
+    expect(confirmRes.status).toBe(200);
+    const confirmBody = (await confirmRes.json()) as { status?: string };
+    expect(confirmBody.status).toBe("authenticated");
+
+    const accessCookie = confirmRes.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+    const refreshCookie = confirmRes.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const deviceCookie = confirmRes.cookies.get(DEVICE_TOKEN_COOKIE)?.value;
+    expect(accessCookie).toBeTruthy();
+    expect(refreshCookie).toBeTruthy();
+    expect(deviceCookie).toBeTruthy();
+
+    // Signing in again with the same browser's device cookie should NOT trigger step_up_required.
+    const nextLoginReq = jsonRequest("http://localhost/api/auth/login", {
+      email: MEMBER_EMAIL,
+      password: "Updated#Password2026",
+    });
+    nextLoginReq.cookies.set(DEVICE_TOKEN_COOKIE, String(deviceCookie));
+    const nextLoginRes = await login(nextLoginReq);
+    expect(nextLoginRes.status).toBe(200);
+    expect(((await nextLoginRes.json()) as { status: string }).status).toBe("authenticated");
   });
 });

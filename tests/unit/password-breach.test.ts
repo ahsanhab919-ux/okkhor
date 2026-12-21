@@ -7,6 +7,7 @@ import {
   checkPasswordBreached,
   resolvePasswordBreachDriver,
 } from "@/src/modules/identity/infrastructure/password-breach";
+import { renderMetrics, resetMetricsForTesting } from "@/src/modules/platform/infrastructure/metrics";
 
 const STRONG_PASSWORD = "gT7$mQ2pLw9vXz";
 
@@ -23,6 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  resetMetricsForTesting();
 });
 
 describe("resolvePasswordBreachDriver", () => {
@@ -102,6 +104,20 @@ describe("checkPasswordBreached", () => {
       "[security] password_breach_check_failed",
       JSON.stringify({ driver: "hibp" }),
     );
+  });
+
+  it("counts a fail-open breach check so the outage is alertable, not just logged", async () => {
+    vi.stubEnv("PASSWORD_BREACH_DRIVER", "hibp");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await checkPasswordBreached(STRONG_PASSWORD);
+
+    expect(
+      renderMetrics().counters.find(
+        (sample) => sample.name === "security.password_breach_check_failed",
+      ),
+    ).toMatchObject({ value: 1, labels: { driver: "hibp" } });
   });
 
   it("fails open when the HIBP request hangs past the timeout", async () => {

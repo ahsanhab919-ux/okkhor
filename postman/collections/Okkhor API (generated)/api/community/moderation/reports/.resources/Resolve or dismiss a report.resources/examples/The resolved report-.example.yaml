@@ -18,7 +18,7 @@ request:
     type: json
     content: |-
       {
-        "action": "resolve",
+        "action": "dismiss",
         "note": "string"
       }
 response:
@@ -35,12 +35,12 @@ response:
           "reporterId": "string",
           "targetType": "reply",
           "targetId": "string",
-          "reason": "other",
+          "reason": "spam",
           "status": "resolved",
-          "createdAt": "1991-05-27T11:13:59.751Z",
+          "createdAt": "2014-06-14T07:21:03.599Z",
           "detail": "string",
           "resolvedBy": "string",
-          "resolvedAt": "1979-09-20T05:56:57.606Z",
+          "resolvedAt": "2006-06-02T17:00:08.447Z",
           "resolutionNote": "string"
         }
       }

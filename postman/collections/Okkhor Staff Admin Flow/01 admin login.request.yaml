@@ -1,0 +1,27 @@
+$kind: http-request
+name: '01 POST /api/auth/owner/login (staff/owner)'
+method: POST
+url: '{{base_url}}/api/auth/owner/login'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"email":"{{admin_email}}","password":"{{admin_password}}"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test('authenticated or totp challenge', () => {
+        pm.expect(body.status).to.be.oneOf(['authenticated', 'totp_required', 'totp_enroll_required']);
+      });
+      if (body.status === 'totp_enroll_required' && body.secret) {
+        pm.environment.set('owner_totp_secret', body.secret);
+        pm.environment.set('owner_totp_mode', 'enroll');
+      } else if (body.status === 'totp_required') {
+        pm.environment.set('owner_totp_mode', 'verify');
+      } else {
+        pm.environment.set('owner_totp_mode', 'done');
+      }
+      pm.environment.set('owner_authenticated', body.status === 'authenticated' ? 'true' : 'false');

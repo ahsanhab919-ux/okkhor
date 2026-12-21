@@ -1,0 +1,28 @@
+$kind: http-example
+name: How many watch-progress rows were removed.
+request:
+  url: "{{baseUrl}}/api/watch/progress?itemId=string"
+  method: DELETE
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  queryParams:
+    itemId: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "removed": 4435
+      }
+order: 1000

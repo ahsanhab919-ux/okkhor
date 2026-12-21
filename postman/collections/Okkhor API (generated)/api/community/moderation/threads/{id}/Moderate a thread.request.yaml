@@ -14,7 +14,7 @@ body:
   type: json
   content: |-
     {
-      "action": "lock",
+      "action": "hide",
       "note": "string"
     }
 settings: {}

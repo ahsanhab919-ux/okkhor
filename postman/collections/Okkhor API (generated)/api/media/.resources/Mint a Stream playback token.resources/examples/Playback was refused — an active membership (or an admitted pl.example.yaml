@@ -1,0 +1,28 @@
+$kind: http-example
+name: Playback was refused — an active membership (or an admitted playback stream) is required.
+request:
+  url: "{{baseUrl}}/api/media/stream/:episodeId/token"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: text/plain
+  pathVariables:
+    - key: episodeId
+      value: string
+      disabled: false
+      description: (Required) The episode whose Stream token is minted.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: string
+order: 2000

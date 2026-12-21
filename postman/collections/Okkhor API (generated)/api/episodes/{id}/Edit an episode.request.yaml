@@ -16,12 +16,12 @@ body:
     {
       "researchItemId": "string",
       "title": "string",
-      "narrationLanguage": "bn",
       "description": "string",
+      "narrationLanguage": "en",
       "accessLevel": "members_only",
       "videoProvider": "string",
       "videoReference": "string",
-      "durationSeconds": 4106,
+      "durationSeconds": 7015,
       "discipline": "string",
       "notesEn": "string",
       "notesBn": "string",
@@ -43,7 +43,7 @@ body:
           "providerReference": "string"
         }
       ],
-      "status": "draft",
+      "status": "submitted",
       "updatedAt": "string"
     }
 settings: {}

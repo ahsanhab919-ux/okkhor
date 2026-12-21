@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { HoverPreviewVideo } from "./hover-preview-video";
+
 /**
  * The poster tile — one link wrapping the cover, an optional corner badge, an optional corner
  * action, an optional rank numeral (Netflix's "Trending Now"), the title, one meta line, and either
@@ -13,9 +15,11 @@ import type { ReactNode } from "react";
  */
 export function PosterCard({
   href,
+  onSelect,
   title,
   imageSrc,
   imageAlt,
+  previewSrc,
   eyebrow,
   meta,
   rank,
@@ -24,10 +28,19 @@ export function PosterCard({
   action,
   className = "",
 }: {
-  href: string;
+  /** The navigation target. Required unless `onSelect` is given. */
+  href?: string;
+  /**
+   * Opens an in-page preview instead of navigating. When set, the tile renders as a button rather
+   * than a link, so a signed-out shelf can show a title preview before the visitor commits to the
+   * player (the Netflix landing behaviour).
+   */
+  onSelect?: () => void;
   title: string;
   imageSrc: string;
   imageAlt?: string;
+  /** Optional progressive preview clip URL; fades in muted on desktop hover when available. */
+  previewSrc?: string;
   eyebrow?: string;
   meta?: string;
   /** 1-based shelf position; renders the large overlaid rank numeral when defined. */
@@ -41,43 +54,75 @@ export function PosterCard({
 }) {
   const hasProgress = typeof progress === "number";
 
-  return (
-    <Link
-      href={href}
-      className={`group relative block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim()}
-    >
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
-        <Image
-          src={imageSrc}
-          alt={imageAlt ?? title}
-          width={640}
-          height={360}
-          sizes="(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+  const shellClass =
+    `group relative block text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`.trim();
+
+  const hasRank = typeof rank === "number";
+
+  const poster = (
+    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black/40">
+      <Image
+        src={imageSrc}
+        alt={imageAlt ?? title}
+        width={640}
+        height={360}
+        sizes="(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw"
+        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+      />
+      {previewSrc ? <HoverPreviewVideo src={previewSrc} /> : null}
+      {eyebrow ? (
+        <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="h-3.5 w-3.5 shrink-0"
+            height={14}
+            src="/brand/okkhor-mark-reverse.svg"
+            width={14}
+          />
+          <span>{eyebrow}</span>
+        </span>
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram on poster */
+        <img
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-2.5 top-2.5 h-5 w-5 opacity-90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${
+            hasRank ? "hidden sm:block" : ""
+          }`.trim()}
+          height={20}
+          src="/brand/okkhor-mark-reverse.svg"
+          width={20}
         />
-        {eyebrow ? (
-          <span className="absolute left-2.5 top-2.5 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
-            {eyebrow}
-          </span>
-        ) : null}
-        {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
-        {typeof rank === "number" ? (
-          /* Netflix's "Trending Now" numeral: a large hollow (outlined) digit sitting over the
-             bottom-left of the cover, so the shelf reads as a ranked Top-10 list. */
+      )}
+      {action ? <div className="absolute right-2.5 top-2.5">{action}</div> : null}
+    </div>
+  );
+
+  const body = (
+    <>
+      {hasRank ? (
+        /* Netflix's "Trending Now" numeral: a large outlined digit beside the poster so the
+           shelf reads as a ranked Top-10 list without obscuring the artwork. */
+        <div className="flex items-end">
           <span
             aria-hidden
-            className="pointer-events-none absolute bottom-0 left-1.5 font-headline text-6xl font-black leading-none text-transparent [-webkit-text-stroke:3px_rgba(255,255,255,0.92)] [filter:drop-shadow(0_2px_4px_rgba(0,0,0,0.85))] sm:text-7xl"
+            className="pointer-events-none relative z-10 -mr-3 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(15,23,42,0.82)] dark:[-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.22))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
           >
             {rank}
           </span>
-        ) : null}
-      </div>
+          <div className="min-w-0 flex-1">{poster}</div>
+        </div>
+      ) : (
+        poster
+      )}
 
       <div className="space-y-1.5 pt-3">
-        <h3 className="font-headline text-sm font-bold leading-snug text-on-surface transition-colors group-hover:text-primary">
+        <h3 className="font-headline text-sm font-bold leading-snug line-clamp-2 min-h-[2.5rem] text-on-surface transition-colors group-hover:text-primary">
           {title}
         </h3>
-        {meta ? <p className="truncate text-[11px] font-semibold text-primary">{meta}</p> : null}
+        {meta ? <p className="truncate text-xs font-semibold text-primary">{meta}</p> : null}
         {hasProgress ? (
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/15">
             <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
@@ -86,6 +131,20 @@ export function PosterCard({
           <p className="mt-1.5 text-[11px] font-bold text-primary">{fallbackLabel}</p>
         ) : null}
       </div>
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <button type="button" onClick={onSelect} aria-label={`Preview ${title}`} className={shellClass}>
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link href={href ?? "#"} className={shellClass}>
+      {body}
     </Link>
   );
 }

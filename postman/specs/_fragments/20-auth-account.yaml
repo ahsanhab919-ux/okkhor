@@ -22,8 +22,10 @@ paths:
       description: >-
         Creates a self-service account. Roles are assigned server-side (always
         `learner`); the body cannot choose them. The body is validated against the
-        registration schema and a known-breached password is rejected. On success the
-        response sets the `okkhor_access` and `okkhor_refresh` session cookies and,
+        registration schema and a known-breached password is rejected. The email stays
+        unverified until the member requests a code at `/api/auth/verify-email` and
+        confirms it at `/api/auth/verify-email/confirm`. On success the response sets
+        the limited session's `okkhor_access` and `okkhor_refresh` cookies and,
         when the caller presented no known `okkhor_device` cookie, mints and sets a
         new one. Public.
       operationId: postAuthRegister
@@ -36,7 +38,7 @@ paths:
               $ref: '#/components/schemas/AuthRegisterRequest'
       responses:
         '200':
-          description: The account was created and a session was minted. Sets the session (and device) cookies.
+          description: The account was created with an unverified email and a limited session. Sets the session and device cookies.
           content:
             application/json:
               schema:
@@ -56,7 +58,8 @@ paths:
       description: >-
         Verifies the email/password and returns one of several 200 shapes. A full
         sign-in returns `status: authenticated` and sets the session and device
-        cookies. A member on an unrecognised device returns `step_up_required` and
+        cookies. An unverified member returns `status: email_unverified` with a limited
+        session for email confirmation. A member on an unrecognised device returns `step_up_required` and
         sets the short-lived `okkhor_stepup` handle cookie instead of a session. An
         administrator returns `totp_required`, or `totp_enroll_required` (carrying the
         fresh secret and `otpauth://` URI) on a first sign-in, setting the distinct
@@ -71,7 +74,7 @@ paths:
               $ref: '#/components/schemas/AuthLoginRequest'
       responses:
         '200':
-          description: A session, a step-up challenge, or an administrator TOTP challenge.
+          description: A full or limited session, a step-up challenge, or an administrator TOTP challenge.
           content:
             application/json:
               schema:
@@ -141,6 +144,69 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/auth/login-code/request:
+    post:
+      tags: [Auth]
+      summary: Request a passwordless 6-digit sign-in code
+      description: >-
+        Issues a 6-digit sign-in code (10-minute TTL) for an email address or verified
+        Bangladesh mobile number and delivers it via the configured notification channel.
+        Always returns a neutral 200 shape for unknown accounts to prevent enumeration.
+        `codePreview` is surfaced only in non-production log mode. Public.
+      operationId: postAuthLoginCodeRequest
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginCodeRequest'
+      responses:
+        '200':
+          description: Request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLoginCodeRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/login-code/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm a passwordless 6-digit sign-in code
+      description: >-
+        Verifies a 6-digit sign-in code for an email address or verified mobile number,
+        births a session family, sets auth and device cookies (respecting `rememberMe`),
+        and returns the authenticated user with `profileCount`. Public.
+      operationId: postAuthLoginCodeConfirm
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginCodeConfirmRequest'
+      responses:
+        '200':
+          description: Sign-in code accepted and session minted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -148,7 +214,8 @@ paths:
       description: >-
         Revokes the refresh-token family behind the `okkhor_refresh` cookie and clears
         the `okkhor_access` and `okkhor_refresh` cookies. Idempotent: it still returns
-        success when the refresh token is absent or already invalid.
+        success when the refresh token is absent or already invalid. If revocation
+        fails, the response keeps the session cookies so the caller can retry.
       operationId: postAuthLogout
       responses:
         '200':
@@ -157,6 +224,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthLogoutResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -180,6 +249,29 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
+    get:
+      tags: [Auth]
+      summary: The silent refresh hop
+      description: >-
+        Rotates the pair on a document navigation. A lapsed `okkhor_access` cookie cannot be healed
+        in place — `okkhor_refresh` is scoped to `/api/auth`, so an ordinary page request never
+        carries it — so the edge routes the navigation here and redirects it onward
+        (`session-refresh-filter.ts`). Success re-sets the session cookies and continues to `next`;
+        failure lands on `/auth?next=<next>` with the session cookies cleared, which is where an
+        expired 7-day token has always ended up.
+      operationId: getAuthRefresh
+      parameters:
+        - name: next
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Where to continue on success. Defaults to `/home`; an unsafe value falls back to it.
+      responses:
+        '307':
+          description: >-
+            A redirect to `next` on success, or to `/auth?next=<next>` when the pair could not be
+            rotated. Session cookies are re-set on success and cleared on failure.
   /api/auth/session:
     get:
       tags: [Auth]
@@ -198,6 +290,135 @@ paths:
                 $ref: '#/components/schemas/AuthSessionResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/profiles:
+    get:
+      tags: [Account]
+      summary: List member sub-profiles and tier profile allowance
+      operationId: getAccountProfiles
+      responses:
+        '200':
+          description: The member's sub-profiles and plan allowance.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Account]
+      summary: Create a member sub-profile within plan allowance
+      operationId: postAccountProfiles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                avatarKey: { type: string, enum: [scholar, ocean, amber, emerald, violet] }
+                isKids: { type: boolean }
+                preferredDevices:
+                  type: array
+                  items: { type: string, enum: [mobile, desktop, web, tv] }
+                pin:
+                  type: ['string', 'null']
+                  pattern: '^\d{4}$'
+                  description: Optional 4-digit Profile Lock PIN (or null).
+      responses:
+        '201':
+          description: Created sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/profiles/{id}:
+    patch:
+      tags: [Account]
+      summary: Update a member sub-profile
+      operationId: patchAccountProfileById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Account]
+      summary: Delete a non-default member sub-profile
+      operationId: deleteAccountProfileById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deleted sub-profile.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/account/profiles/{id}/verify-pin:
+    post:
+      tags: [Account]
+      summary: Verify a 4-digit Profile Lock PIN
+      description: >-
+        Verifies the 4-digit Profile Lock PIN for one of the signed-in member's
+        sub-profiles. Returns `{ verified: true }` on match (or if the profile has no
+        PIN), or 403 `PROFILE_PIN_INVALID` on mismatch.
+      operationId: postAccountProfileVerifyPin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountProfileVerifyPinRequest'
+      responses:
+        '200':
+          description: PIN verified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfileVerifyPinResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/auth/profile:
@@ -724,6 +945,157 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/auth/owner/login:
+    post:
+      tags: [Auth]
+      summary: Begin an owner sign-in
+      description: >-
+        The owner portal's first factor. The owner's authenticator is always required, so this route
+        never returns `authenticated`: a 200 is either `totp_required` (a bare `{ status }`) or
+        `totp_enroll_required` (carrying the fresh `secret` and `otpauth://` URI on a first sign-in).
+        Both set the signed `okkhor_owner_totp` handle cookie that binds the second step, never the
+        body. A cross-portal attempt answers the same 401 as a wrong password. Public.
+      operationId: postAuthOwnerLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: The owner second-factor challenge, either a code prompt or a first-time enrolment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerSecondFactorResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp:
+    post:
+      tags: [Auth]
+      summary: Confirm an owner authenticator code
+      description: >-
+        Confirms or recovers the owner's authenticator step. The account is bound by the signed
+        `okkhor_owner_totp` handle cookie, never the body; a code cannot be replayed within its
+        window. On success the owner session and device cookies are set and the handle is cleared; on
+        the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotp
+      security:
+        - ownerTotpTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthOwnerTotpRequest'
+      responses:
+        '200':
+          description: The code was accepted and an owner session was minted. Sets the owner session (and device) cookies and clears `okkhor_owner_totp`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAuthenticatedSession'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/totp/enroll:
+    post:
+      tags: [Auth]
+      summary: Confirm a first-time owner authenticator enrolment
+      description: >-
+        Confirms a first-time owner enrolment: the pending secret is proven, the credential is marked
+        confirmed, and a single-use batch of recovery codes is returned in the body exactly once
+        (only their hashes are stored). The account is bound by the signed `okkhor_owner_totp` handle
+        cookie; on the fifth wrong code the handle is burned.
+      operationId: postAuthOwnerTotpEnroll
+      security:
+        - ownerTotpTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthAdminTotpRequest'
+      responses:
+        '200':
+          description: Enrolment confirmed. Returns the one-time recovery codes and sets the owner session (and device) cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthAdminTotpEnrollResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the owner refresh token
+      description: >-
+        Rotates the refresh-token pair behind the `okkhor_owner_refresh` cookie. The session the token
+        points at must carry `audience === "staff"` and `staffTier === "owner"`, so non-owner sessions
+        presented here are refused; this route mints only the owner cookie class. On success the owner
+        session cookies are re-set; on any failure the owner session cookies are cleared.
+      operationId: postAuthOwnerRefresh
+      security:
+        - ownerRefreshTokenCookie: []
+      responses:
+        '200':
+          description: A fresh owner token pair. Re-sets the owner session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthRefreshResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/auth/owner/logout:
+    post:
+      tags: [Auth]
+      summary: Sign the owner out
+      description: >-
+        Revokes the refresh-token family behind the `okkhor_owner_refresh` cookie and clears only the
+        owner cookie class. Idempotent: it still returns success when the refresh token is absent or
+        already invalid. The owner cookies are cleared even when revocation fails, so a failed revoke
+        never leaves the owner signed in.
+      operationId: postAuthOwnerLogout
+      security:
+        - ownerRefreshTokenCookie: []
+      responses:
+        '200':
+          description: The owner session was revoked and the owner cookies were cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthLogoutResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     accessTokenCookie:
@@ -873,15 +1245,71 @@ components:
           default: bn-BD
     AuthLoginRequest:
       type: object
-      required: [email, password]
+      required: [password]
       properties:
         email:
           type: string
-          format: email
+          description: Email address (or mobile number for backwards-compatible clients). Either `email` or `identifier` is required.
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
         password:
           type: string
           minLength: 1
           maxLength: 128
+        rememberMe:
+          type: boolean
+          default: true
+          description: When false, session cookies omit Max-Age (session-only).
+    AuthLoginCodeRequest:
+      type: object
+      required: [identifier]
+      properties:
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
+    AuthLoginCodeRequestResponse:
+      type: object
+      required: [accepted, message]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+        message:
+          type: string
+        codePreview:
+          type: string
+          description: Present only in non-production log delivery mode.
+        expiresAt:
+          type: string
+          format: date-time
+    AuthLoginCodeConfirmRequest:
+      type: object
+      required: [identifier, code]
+      properties:
+        identifier:
+          type: string
+          description: Email address or verified Bangladesh mobile number.
+        code:
+          type: string
+          pattern: '^\d{6}$'
+        rememberMe:
+          type: boolean
+          default: true
+    AccountProfileVerifyPinRequest:
+      type: object
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          pattern: '^\d{4}$'
+    AccountProfileVerifyPinResponse:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+          const: true
     AuthStepUpConfirmRequest:
       type: object
       required: [code]
@@ -890,6 +1318,9 @@ components:
           type: string
           pattern: '^\d{6}$'
           description: The 6-digit sign-in code.
+        rememberMe:
+          type: boolean
+          default: true
     AuthVerifyEmailConfirmRequest:
       type: object
       required: [code]
@@ -921,6 +1352,17 @@ components:
           type: string
           pattern: '^\d{6}$'
           description: The current 6-digit authenticator code.
+    AuthOwnerTotpRequest:
+      type: object
+      description: Supply either a 6-digit authenticator `code` or a single-use `recoveryCode`.
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          description: The current 6-digit authenticator code.
+        recoveryCode:
+          type: string
+          description: A single-use owner recovery code.
     AuthAdminRecoveryRequest:
       type: object
       required: [code]
@@ -1004,6 +1446,13 @@ components:
           const: authenticated
         user:
           $ref: '#/components/schemas/AuthUser'
+        nextAction:
+          type: string
+          enum: [choose_plan]
+        profileCount:
+          type: integer
+          minimum: 1
+          description: Number of sub-profiles for this member (defaults to 1).
         tokenMeta:
           $ref: '#/components/schemas/AuthTokenMeta'
     AuthLoginStepUpRequired:
@@ -1042,9 +1491,19 @@ components:
         otpAuthUri:
           type: string
           description: A copyable `otpauth://` URI for the authenticator app.
+    AuthLoginEmailUnverified:
+      type: object
+      required: [status, user]
+      properties:
+        status:
+          type: string
+          const: email_unverified
+        user:
+          $ref: '#/components/schemas/AuthUser'
     AuthLoginResponse:
       oneOf:
         - $ref: '#/components/schemas/AuthAuthenticatedSession'
+        - $ref: '#/components/schemas/AuthLoginEmailUnverified'
         - $ref: '#/components/schemas/AuthLoginStepUpRequired'
         - $ref: '#/components/schemas/AuthLoginTotpRequired'
         - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
@@ -1052,6 +1511,7 @@ components:
         propertyName: status
         mapping:
           authenticated: '#/components/schemas/AuthAuthenticatedSession'
+          email_unverified: '#/components/schemas/AuthLoginEmailUnverified'
           step_up_required: '#/components/schemas/AuthLoginStepUpRequired'
           totp_required: '#/components/schemas/AuthLoginTotpRequired'
           totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'
@@ -1201,6 +1661,18 @@ components:
             type: string
         tokenMeta:
           $ref: '#/components/schemas/AuthTokenMeta'
+    OwnerSecondFactorResponse:
+      description: >-
+        The owner second-factor challenge. The owner's authenticator is always required, so a sign-in
+        never returns `authenticated` here — only the code prompt or the first-time enrolment.
+      oneOf:
+        - $ref: '#/components/schemas/AuthLoginTotpRequired'
+        - $ref: '#/components/schemas/AuthLoginTotpEnrollRequired'
+      discriminator:
+        propertyName: status
+        mapping:
+          totp_required: '#/components/schemas/AuthLoginTotpRequired'
+          totp_enroll_required: '#/components/schemas/AuthLoginTotpEnrollRequired'
     AccountSessionsResponse:
       description: Exactly one of `sessions` (default) or `history` (`?history=1`) is present.
       oneOf:

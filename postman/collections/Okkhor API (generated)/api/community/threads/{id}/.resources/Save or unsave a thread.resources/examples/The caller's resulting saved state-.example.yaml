@@ -31,7 +31,7 @@ response:
       {
         "save": {
           "threadId": "string",
-          "saved": false
+          "saved": true
         }
       }
 order: 1000

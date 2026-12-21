@@ -6,7 +6,7 @@ import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listMembershipPayments } from "@/src/modules/membership/application/membership-service";
 import { MembershipPaymentsConsole } from "@/src/modules/membership/ui/membership-payments-console";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +16,14 @@ export const dynamic = "force-dynamic";
  * `MembershipPaymentsConsole` island (a read-only ledger with a deliberate admin-only refund).
  *
  * **W-E7 (decision):** membership payments earns its **own** route rather than merging into
- * `/admin-console/payments` — that screen is the subscription/payment overview, a distinct ledger,
+ * `/admin-console/payments` â€” that screen is the subscription/payment overview, a distinct ledger,
  * so a dedicated route preserves the refund capability without reworking the existing screen.
  */
 export default async function AdminConsoleMembershipPaymentsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "membership-admin")) {

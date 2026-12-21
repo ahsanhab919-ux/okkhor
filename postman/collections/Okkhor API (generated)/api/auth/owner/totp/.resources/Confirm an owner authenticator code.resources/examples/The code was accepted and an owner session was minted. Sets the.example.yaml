@@ -1,0 +1,51 @@
+$kind: http-example
+name: The code was accepted and an owner session was minted. Sets the owner session (and device) cookies and clears `okkhor_owner_totp`.
+request:
+  url: "{{baseUrl}}/api/auth/owner/totp"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "code": "801214"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "string",
+        "user": {
+          "id": "string",
+          "email": "NuKHyShB@dvUEQRBMeycoCtxeIsntNGg.clp",
+          "displayName": "string",
+          "locale": "bn-BD",
+          "roles": [
+            "learner",
+            "learner"
+          ],
+          "createdAt": "2024-05-16T04:40:59.690Z",
+          "updatedAt": "1953-11-21T23:54:06.953Z",
+          "passwordUpdatedAt": "1986-04-11T17:17:28.305Z",
+          "phoneNumber": "string",
+          "bio": "string",
+          "lastLoginAt": "1954-12-16T01:52:02.232Z",
+          "emailVerifiedAt": "1980-07-08T20:07:34.914Z",
+          "phoneVerifiedAt": "1951-09-20T14:43:54.093Z"
+        },
+        "tokenMeta": {
+          "accessExpiresAt": "2006-05-21T11:26:48.157Z",
+          "refreshExpiresAt": "1975-02-25T23:44:56.504Z"
+        }
+      }
+order: 1000

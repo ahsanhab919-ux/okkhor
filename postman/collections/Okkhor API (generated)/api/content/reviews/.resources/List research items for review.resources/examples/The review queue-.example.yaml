@@ -1,7 +1,7 @@
 $kind: http-example
 name: The review queue.
 request:
-  url: "{{baseUrl}}/api/content/reviews?status=published"
+  url: "{{baseUrl}}/api/content/reviews?status=changes_requested"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    status: published
+    status: changes_requested
   body:
     type: text
     content: ""
@@ -34,9 +34,9 @@ response:
               "string",
               "string"
             ],
-            "status": "submitted",
-            "createdAt": "1950-03-29T20:36:26.207Z",
-            "updatedAt": "2000-12-23T15:13:04.831Z",
+            "status": "changes_requested",
+            "createdAt": "1988-04-17T01:58:55.989Z",
+            "updatedAt": "1987-12-14T07:26:10.245Z",
             "sourceUrl": "string",
             "notesEn": "string",
             "notesBn": "string",
@@ -46,16 +46,16 @@ response:
               "string"
             ],
             "paperVenue": "string",
-            "paperYear": 2000,
+            "paperYear": 2114,
             "paperPdfAssetId": "string",
             "paperPdfRedistributionAllowed": false,
-            "publishedAt": "2002-12-26T00:53:31.623Z",
+            "publishedAt": "1964-07-07T19:00:13.869Z",
             "authorId": "string",
             "updatedBy": "string",
             "reviewNote": "string",
             "reviewedBy": "string",
-            "submittedAt": "2011-04-25T12:35:12.758Z",
-            "reviewedAt": "1985-07-20T01:46:17.639Z"
+            "submittedAt": "1989-12-28T17:09:05.056Z",
+            "reviewedAt": "2024-06-11T04:58:57.573Z"
           },
           {
             "id": "string",
@@ -68,8 +68,8 @@ response:
               "string"
             ],
             "status": "changes_requested",
-            "createdAt": "1968-07-24T03:24:55.229Z",
-            "updatedAt": "1984-07-10T03:25:37.297Z",
+            "createdAt": "1972-07-12T04:15:06.379Z",
+            "updatedAt": "1956-11-20T23:38:52.327Z",
             "sourceUrl": "string",
             "notesEn": "string",
             "notesBn": "string",
@@ -79,16 +79,16 @@ response:
               "string"
             ],
             "paperVenue": "string",
-            "paperYear": 3219,
+            "paperYear": 115,
             "paperPdfAssetId": "string",
             "paperPdfRedistributionAllowed": false,
-            "publishedAt": "1989-10-25T11:48:00.417Z",
+            "publishedAt": "1949-10-11T08:09:58.231Z",
             "authorId": "string",
             "updatedBy": "string",
             "reviewNote": "string",
             "reviewedBy": "string",
-            "submittedAt": "1997-02-21T06:42:43.086Z",
-            "reviewedAt": "1984-04-24T14:38:14.214Z"
+            "submittedAt": "2019-09-17T05:26:48.313Z",
+            "reviewedAt": "2020-12-14T17:06:13.461Z"
           }
         ]
       }

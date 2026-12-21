@@ -1,0 +1,9 @@
+$kind: http-request
+description: "The per-visitor viewer cluster the consumer chrome's island fetches on every page: the signed-in viewer, the unread notification count, and whether the membership is active. Deliberately NOT cached. A session-less caller gets `viewer: null` with the default `unread`/`membershipActive`, rather than a 401, so the island's anonymous state is a normal response and not an error."
+url: "{{baseUrl}}/api/viewer"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Read the viewer cluster.resources/examples
+order: 20000

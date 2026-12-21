@@ -1,0 +1,9 @@
+$kind: http-request
+name: '15b GET /api/notifications'
+method: GET
+url: '{{base_url}}/api/notifications'
+order: 15500
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

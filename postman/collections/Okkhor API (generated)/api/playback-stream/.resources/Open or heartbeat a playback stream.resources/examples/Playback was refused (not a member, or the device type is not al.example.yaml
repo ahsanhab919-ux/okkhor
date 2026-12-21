@@ -26,26 +26,26 @@ response:
     type: json
     content: |-
       {
-        "denied": "not_member",
+        "denied": "device_type",
         "upgradeTo": "string",
         "activeStreams": [
           {
             "id": "string",
             "userId": "string",
-            "startedAt": "1992-12-16T11:18:19.949Z",
-            "lastHeartbeatAt": "1951-09-19T11:40:34.450Z",
+            "startedAt": "1952-09-30T20:34:22.360Z",
+            "lastHeartbeatAt": "1973-12-11T02:18:17.101Z",
             "deviceId": "string",
             "episodeId": "string",
-            "endedAt": "1986-10-27T21:34:31.153Z"
+            "endedAt": "1999-02-17T07:07:34.836Z"
           },
           {
             "id": "string",
             "userId": "string",
-            "startedAt": "1972-05-03T13:05:11.241Z",
-            "lastHeartbeatAt": "1971-11-22T20:13:29.483Z",
+            "startedAt": "1977-12-23T15:13:27.464Z",
+            "lastHeartbeatAt": "1962-12-13T19:42:25.057Z",
             "deviceId": "string",
             "episodeId": "string",
-            "endedAt": "1960-11-21T22:58:12.724Z"
+            "endedAt": "1957-03-11T14:26:25.903Z"
           }
         ]
       }

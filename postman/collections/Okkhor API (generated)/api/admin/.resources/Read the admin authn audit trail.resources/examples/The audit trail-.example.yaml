@@ -24,25 +24,24 @@ response:
         "entries": [
           {
             "id": "string",
-            "event": "totp_enrolled",
+            "event": "totp_enroll_started",
             "metadata": {
-              "key_0": 9142,
-              "key_1": false
+              "key_0": 4239.801485091448,
+              "key_1": 1263.2748996838927
             },
-            "createdAt": "1993-09-22T21:15:24.089Z",
+            "createdAt": "2009-10-29T22:01:32.426Z",
             "userId": "string",
             "ip": "string",
             "userAgent": "string"
           },
           {
             "id": "string",
-            "event": "role_revoked",
+            "event": "recovery_success",
             "metadata": {
-              "key_0": "string",
-              "key_1": "string",
-              "key_2": 9126.05257704854
+              "key_0": false,
+              "key_1": "string"
             },
-            "createdAt": "2020-02-19T05:33:54.305Z",
+            "createdAt": "1953-11-24T09:34:40.818Z",
             "userId": "string",
             "ip": "string",
             "userAgent": "string"

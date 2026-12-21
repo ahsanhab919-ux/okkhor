@@ -1,0 +1,9 @@
+$kind: http-request
+name: '03 GET /api/viewer'
+method: GET
+url: '{{base_url}}/api/viewer'
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

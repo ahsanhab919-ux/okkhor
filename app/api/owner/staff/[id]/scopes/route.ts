@@ -1,8 +1,14 @@
 import { NextRequest } from "next/server";
 
-import { authErrorResponse, authJson } from "@/src/modules/identity/api/auth-http";
+import {
+  authErrorResponse,
+  authJson,
+  getClientIdentifier,
+} from "@/src/modules/identity/api/auth-http";
+import { enforceAuthRateLimit } from "@/src/modules/identity/application/auth-rate-limit";
 import {
   grantStaffScope,
+  replaceStaffScopes,
   revokeStaffScope,
 } from "@/src/modules/identity/application/auth-service";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
@@ -36,6 +42,7 @@ function parseScopeInput(body: unknown): { scope: StaffScope; freshTotp: string 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
     const { id } = await context.params;
     const input = parseScopeInput(await request.json());
 
@@ -45,10 +52,42 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   }
 }
 
+/** Replaces a staff account's full scope set under one fresh TOTP; revokes active sessions. */
+export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
+    const { id } = await context.params;
+    const candidate = ((await request.json()) ?? {}) as { scopes?: unknown; freshTotp?: unknown };
+
+    if (
+      !Array.isArray(candidate.scopes) ||
+      !candidate.scopes.every((s) => typeof s === "string" && isStaffScope(s))
+    ) {
+      throw new AuthError("A valid scopes array is required.", "AUTH_VALIDATION_FAILED", 400);
+    }
+
+    if (typeof candidate.freshTotp !== "string") {
+      throw new AuthError("The code is invalid or expired.", "AUTH_VERIFICATION_INVALID", 400);
+    }
+
+    return authJson({
+      scopes: await replaceStaffScopes(actor, {
+        userId: id,
+        scopes: candidate.scopes as StaffScope[],
+        freshTotp: candidate.freshTotp,
+      }),
+    });
+  } catch (error) {
+    return authErrorResponse(error, request);
+  }
+}
+
 /** Revokes one curated scope from a staff account; revokes the account's sessions so it re-mints. */
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { actor } = await resolveOwnerActor(request);
+    await enforceAuthRateLimit("ownerStaffMutation", `${actor.sub}:${getClientIdentifier(request)}`);
     const { id } = await context.params;
     const input = parseScopeInput(await request.json());
 

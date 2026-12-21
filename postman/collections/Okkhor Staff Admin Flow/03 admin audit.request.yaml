@@ -1,0 +1,14 @@
+$kind: http-request
+name: '03 GET /api/admin/audit'
+method: GET
+url: '{{base_url}}/api/admin/audit'
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      const authed = pm.environment.get('owner_authenticated') === 'true';
+      if (authed) {
+        pm.test('status is 200', () => pm.response.to.have.status(200));
+      } else {
+        pm.test('requires completed 2FA before admin access (401)', () => pm.response.to.have.status(401));
+      }

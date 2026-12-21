@@ -1,0 +1,14 @@
+$kind: http-request
+description: Retract a published episode. The owner (or an administrator) may unpublish; the episode returns to `draft` so it can be corrected and published again.
+url: "{{baseUrl}}/api/episodes/:id/unpublish"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Unpublish an episode.resources/examples
+order: 7000

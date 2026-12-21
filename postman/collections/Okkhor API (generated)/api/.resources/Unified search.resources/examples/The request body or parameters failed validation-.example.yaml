@@ -1,7 +1,7 @@
 $kind: http-example
 name: The request body or parameters failed validation.
 request:
-  url: "{{baseUrl}}/api/search?q=string&kind=research&tag=string&category=string&author=string&sort=newest&limit=5899"
+  url: "{{baseUrl}}/api/search?q=string&kind=thread&tag=string&category=string&author=string&sort=relevance&limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -11,12 +11,12 @@ request:
       value: application/json
   queryParams:
     q: string
-    kind: research
+    kind: thread
     tag: string
     category: string
     author: string
-    sort: newest
-    limit: "5899"
+    sort: relevance
+    limit: "198"
   body:
     type: text
     content: ""

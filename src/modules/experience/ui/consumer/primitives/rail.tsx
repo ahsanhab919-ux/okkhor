@@ -22,7 +22,7 @@ export function TitleRail({
   return (
     <section className={`mb-8 ${className}`.trim()}>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="font-headline text-xl font-extrabold text-on-surface sm:text-2xl">{title}</h2>
+        <h2 className="font-headline text-lg font-bold text-on-surface sm:text-2xl sm:font-extrabold">{title}</h2>
         {titleHref && titleHrefLabel ? (
           <Link href={titleHref} className="text-xs font-bold text-primary hover:underline">
             {titleHrefLabel}

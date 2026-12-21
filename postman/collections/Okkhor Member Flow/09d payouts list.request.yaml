@@ -1,0 +1,9 @@
+$kind: http-request
+name: '09d GET /api/payouts'
+method: GET
+url: '{{base_url}}/api/payouts'
+order: 9700
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200 or 403 (non-scholar)', () => pm.expect(pm.response.code).to.be.oneOf([200, 403]));

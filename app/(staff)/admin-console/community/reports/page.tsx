@@ -1,26 +1,28 @@
 import { redirect } from "next/navigation";
-import { AdminCommunityReportsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunityReportsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-community-screens";
 import { listModerationReports } from "@/src/modules/community/application/community-service";
 import { canModerateCommunity } from "@/src/modules/community/domain/community-authorization";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 function excerpt(body: string) {
-  return body.length > 180 ? `${body.slice(0, 180).trimEnd()}…` : body;
+  return body.length > 180 ? `${body.slice(0, 180).trimEnd()}â€¦` : body;
 }
 
 /**
  * The console's report queue (`/admin-console/community/reports`), the surviving-console port of
- * the retired `/admin/community/reports`. The reporter is named here — a moderator-only surface
- * (`member-reporting-slice.md` §7).
+ * the retired `/admin/community/reports`. The reporter is named here â€” a moderator-only surface
+ * (`member-reporting-slice.md` Â§7).
  */
 export default async function AdminConsoleCommunityReportsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!canModerateCommunity(viewer.claims)) {

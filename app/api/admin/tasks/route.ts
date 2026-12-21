@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSessionFromAccessToken } from "@/src/modules/identity/application/auth-service";
-import { ACCESS_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
+import {
+  ACCESS_TOKEN_COOKIE,
+  OWNER_ACCESS_TOKEN_COOKIE,
+} from "@/src/modules/identity/domain/auth-config";
+import { isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import {
   createAdminTask,
   deleteAdminTask,
@@ -14,18 +18,30 @@ import type { TaskActor } from "@/src/modules/tasks/domain/task-types";
 export const runtime = "nodejs";
 
 async function resolveActor(request: NextRequest): Promise<TaskActor | undefined> {
-  const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+  const ownerToken = request.cookies.get(OWNER_ACCESS_TOKEN_COOKIE)?.value;
+  const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
 
-  if (!token) {
-    return undefined;
+  let fallbackActor: TaskActor | undefined;
+
+  for (const token of [ownerToken, accessToken]) {
+    if (!token) continue;
+    try {
+      const session = await getSessionFromAccessToken(token);
+      const actor: TaskActor = {
+        id: session.user.id,
+        roles: session.user.roles,
+        claims: session.claims,
+      };
+      if (isStaff(session.claims)) {
+        return actor;
+      }
+      fallbackActor ??= actor;
+    } catch {
+      // Try next cookie class if present.
+    }
   }
 
-  try {
-    const session = await getSessionFromAccessToken(token);
-    return { id: session.user.id, roles: session.user.roles, claims: session.claims };
-  } catch {
-    return undefined;
-  }
+  return fallbackActor;
 }
 
 function errorResponse(error: unknown) {

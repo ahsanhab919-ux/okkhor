@@ -13,13 +13,24 @@ type SearchResultRow = {
   category?: string;
 };
 
+export type QuickDestinationKey = "watch" | "scholars" | "home" | "community" | "sessions" | "library";
+export type QuickDestinationLabels = Record<QuickDestinationKey, { label: string; hint: string }>;
+
+/** English fallback; the shell supplies localized copy via `quickDestinationLabels`. */
+export const DEFAULT_QUICK_DESTINATION_LABELS: QuickDestinationLabels = {
+  watch: { label: "Watch", hint: "Browse the video catalog" },
+  scholars: { label: "Scholars Directory", hint: "Explore verified researchers" },
+  home: { label: "Learner Home", hint: "Personalized reading desk" },
+  community: { label: "Community Hub", hint: "Peer discussions & debates" },
+  sessions: { label: "Journal Club Sessions", hint: "Live reading groups" },
+  library: { label: "Saved Library", hint: "Your bookmarked works" },
+};
+
 const QUICK_DESTINATIONS = [
-  { label: "Watch", href: "/archive", icon: "auto_stories", hint: "Browse the video catalog", requiresAuth: false },
-  { label: "Scholars Directory", href: "/scholars", icon: "school", hint: "Explore verified researchers", requiresAuth: false },
-  { label: "Learner Home", href: "/home", icon: "home", hint: "Personalized reading desk", requiresAuth: true },
-  { label: "Community Hub", href: "/community", icon: "forum", hint: "Peer discussions & debates", requiresAuth: true },
-  { label: "Journal Club Sessions", href: "/sessions", icon: "event", hint: "Live reading groups", requiresAuth: true },
-  { label: "Saved Library", href: "/library", icon: "bookmark", hint: "Your bookmarked works", requiresAuth: true },
+  { key: "watch", href: "/archive", icon: "auto_stories", requiresAuth: false },
+  { key: "home", href: "/home", icon: "home", requiresAuth: true },
+  { key: "community", href: "/community", icon: "forum", requiresAuth: true },
+  { key: "library", href: "/library", icon: "bookmark", requiresAuth: true },
 ] as const;
 
 /**
@@ -30,10 +41,12 @@ export function GlobalSearchOverlay({
   open,
   onClose,
   isAuthenticated = false,
+  quickDestinationLabels = DEFAULT_QUICK_DESTINATION_LABELS,
 }: {
   open: boolean;
   onClose: () => void;
   isAuthenticated?: boolean;
+  quickDestinationLabels?: QuickDestinationLabels;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -249,9 +262,9 @@ export function GlobalSearchOverlay({
                       {dest.icon}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-on-surface">{dest.label}</div>
+                      <div className="text-xs font-bold text-on-surface">{quickDestinationLabels[dest.key].label}</div>
                       <div className="text-[11px] text-on-surface-variant truncate">
-                        {dest.hint}
+                        {quickDestinationLabels[dest.key].hint}
                       </div>
                     </div>
                   </button>

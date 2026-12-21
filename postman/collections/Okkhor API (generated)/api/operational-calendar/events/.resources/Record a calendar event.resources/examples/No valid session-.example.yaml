@@ -14,8 +14,8 @@ request:
     content: |-
       {
         "name": "string",
-        "windowStart": "2012-10-29T12:35:57.313Z",
-        "windowEnd": "2023-08-15T05:06:34.547Z",
+        "windowStart": "1965-06-25T07:28:20.551Z",
+        "windowEnd": "1984-01-01T06:04:34.741Z",
         "timezone": "string",
         "region": "string",
         "recurrence": "weekly",
@@ -23,7 +23,7 @@ request:
         "expectedImpact": "low",
         "owner": "string",
         "recurrenceRule": "string",
-        "expiresAt": "1969-05-05T11:34:15.800Z",
+        "expiresAt": "2008-10-08T08:58:03.559Z",
         "notes": "string"
       }
 response:

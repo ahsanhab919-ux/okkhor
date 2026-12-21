@@ -6,7 +6,7 @@ import { getPublishedItemsByIds } from "@/src/modules/content/application/conten
 import {
   SessionDetailScreen,
   type SessionDetailLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/sessions/session-detail-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { getPublicProfile } from "@/src/modules/identity/application/auth-service";
 import { getSessionDetail } from "@/src/modules/sessions/application/session-service";

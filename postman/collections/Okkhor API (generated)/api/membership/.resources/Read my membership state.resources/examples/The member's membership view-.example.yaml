@@ -1,0 +1,72 @@
+$kind: http-example
+name: The member's membership view.
+request:
+  url: "{{baseUrl}}/api/membership"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "state": {
+          "status": "none",
+          "accessStartsAt": "1989-04-15T18:53:17.098Z",
+          "accessEndsAt": "1950-02-26T05:20:05.391Z",
+          "planCode": "string",
+          "tier": "premium",
+          "renewalAt": "1968-07-19T06:57:59.424Z"
+        },
+        "plans": [
+          {
+            "code": "string",
+            "tier": "standard",
+            "term": "annual",
+            "label": "string",
+            "termDays": 8733,
+            "amountMinor": 5161,
+            "currency": "string"
+          },
+          {
+            "code": "string",
+            "tier": "premium",
+            "term": "quarterly",
+            "label": "string",
+            "termDays": 7254,
+            "amountMinor": 3782,
+            "currency": "string"
+          }
+        ],
+        "policy": {
+          "tier": "premium",
+          "rank": 2504,
+          "label": "string",
+          "maxConcurrentStreams": 104,
+          "maxSignedInDevices": 1963,
+          "maxDownloads": 8576,
+          "allowedDeviceTypes": [
+            "other",
+            "computer"
+          ],
+          "maxVideoHeight": 720
+        },
+        "usage": {
+          "devices": 3010,
+          "streams": 6632
+        },
+        "tier": "premium",
+        "renewalAt": "1969-09-04T10:04:46.021Z"
+      }
+order: 1000

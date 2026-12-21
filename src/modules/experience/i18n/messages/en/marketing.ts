@@ -80,7 +80,7 @@ export const marketingMessages = {
   "marketing.tags.empty": 'No published research carries the "{tag}" tag yet.',
 
   // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
-  "marketing.landing.badge": "The Illuminated Research Archive",
+  "marketing.landing.badge": "New Alphabet of Knowledge",
   "marketing.landing.heroTitleLead": "The latest research,",
   "marketing.landing.heroTitleAccent": "explained in English and Bangla.",
   "marketing.landing.heroPriceAnchor": "Starts at ৳149 / month. Cancel anytime.",
@@ -100,6 +100,12 @@ export const marketingMessages = {
   "marketing.landing.featuredMeta":
     "{minutes} min overview • Bilingual Bangla & English annotations",
   "marketing.landing.trendingTitle": "Trending Now",
+  "marketing.landing.previewDialogAria": "Preview of {title}",
+  "marketing.landing.previewWatch": "Watch",
+  "marketing.landing.previewReadPaper": "Read Paper",
+  "marketing.landing.previewCloseAria": "Close preview",
+  "marketing.landing.previewPrevAria": "Previous trending monograph",
+  "marketing.landing.previewNextAria": "Next trending monograph",
   "marketing.landing.ctaBandTitle": "Start reading free today",
   "marketing.landing.featuredEpisodes": "Featured Research Episodes",
   "marketing.landing.browseFullArchive": "Browse Full Archive",
@@ -141,7 +147,7 @@ export const marketingMessages = {
     "Okkhor is a bilingual research archive that explains the latest studies in plain English and Bangla, so anyone can read primary research.",
   "marketing.landing.faq2Question": "How much does Okkhor cost?",
   "marketing.landing.faq2Answer":
-    "Browsing is free. Mobile starts at ৳149 / month, Standard at ৳349, and Premium at ৳549. Cancel anytime.",
+    "Browsing is free. Mobile starts at ৳149 / month, Standard at ৳299, and Premium at ৳549 — save 25% with annual plans. Cancel anytime.",
   "marketing.landing.faq3Question": "Where can I read Okkhor?",
   "marketing.landing.faq3Answer":
     "On any device — phone, tablet, or desktop. Sign in once and your library, notes, and progress follow you everywhere.",
@@ -185,6 +191,7 @@ export const marketingMessages = {
   "marketing.desk.viewAllSaved": "View All Saved →",
   "marketing.desk.continueWatching": "Continue Watching",
   "marketing.desk.continueWatchingAll": "Browse All →",
+  "marketing.desk.becauseYouWatched": "Because you watched {title}",
   "marketing.desk.resume": "Resume",
   "marketing.desk.latestTitle": "Latest from Okkhor",
   "marketing.desk.fullCatalog": "Full Catalog →",

@@ -18,7 +18,7 @@ request:
     type: json
     content: |-
       {
-        "action": "lock",
+        "action": "hide",
         "note": "string"
       }
 response:

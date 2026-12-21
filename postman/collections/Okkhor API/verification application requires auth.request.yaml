@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'GET /api/verification/application (requires auth, Phase 1 scholar intake)'
+description: 'Phase 1 Scholar Verification application intake (`/scholar-verify`). Guests receive 401; signed-in members read or submit their application for `/admin/verifications` review.'
+method: GET
+url: '{{base_url}}/api/verification/application'
+order: 16000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects an anonymous caller with 401', () => pm.response.to.have.status(401));

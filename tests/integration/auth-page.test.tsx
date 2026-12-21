@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AuthPage from "@/app/(staff)/auth/page";
@@ -50,6 +50,7 @@ describe("AuthPage", () => {
             user: {
               id: "u-1",
               email: "member@example.com",
+              emailVerifiedAt: "2026-12-01T00:00:00.000Z",
               displayName: "Ahsan Habib",
               locale: "bn-BD",
               roles: ["learner"],
@@ -116,7 +117,6 @@ describe("AuthPage", () => {
       expect(fetchMock).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Get Help" }));
     fireEvent.click(screen.getByRole("button", { name: "Forgot Password?" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "member@example.com" },
@@ -127,5 +127,114 @@ describe("AuthPage", () => {
       expect(screen.getByText(/we sent a 6-digit code/i)).toBeInTheDocument();
     });
     expect(screen.getByLabelText("Reset code 1")).toHaveValue("");
+  });
+
+  it("paints the plan grid as Disney+ cards with one solid primary and no gradient header", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = await renderServer(AuthPage()));
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const cards = Array.from(container.querySelectorAll('input[name="signup-plan"]')).map(
+      (input) => input.closest("label") as HTMLElement,
+    );
+    expect(cards.length).toBeGreaterThan(0);
+
+    for (const card of cards) {
+      const tokens = card.className.split(/\s+/);
+      expect(tokens).toContain("bg-surface-container");
+      expect(tokens).toContain("rounded");
+      expect(tokens).not.toContain("rounded-2xl");
+    }
+
+    // No radial-gradient plan head survives; the confirming action is a solid primary.
+    expect(container.querySelector('div[style*="radial-gradient"]')).toBeNull();
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(next.className).not.toContain("bg-gradient-to-br");
+    expect(next.className.split(/\s+/)).toContain("bg-primary");
+  });
+
+  it("puts the account step on the Disney+ ramp with a flat primary and summary box", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = await renderServer(AuthPage()));
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const emailInput = screen.getByLabelText(/^Email address$/i);
+    const inputTokens = emailInput.className.split(/\s+/);
+    expect(inputTokens).toContain("rounded");
+    expect(inputTokens).not.toContain("rounded-xl");
+    expect(inputTokens).toContain("bg-surface-container");
+
+    // Exactly one primary action on the step, and it is flat rather than a gradient.
+    const primaries = container.querySelectorAll('button[class*="bg-primary"]');
+    expect(primaries.length).toBe(1);
+    expect(primaries[0].className).not.toContain("bg-gradient-to-br");
+  });
+
+  it("hands a plan-carrying signup to the funnel's checkout step, not the plan hub", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("/api/auth/session")) throw new Error("No active session");
+      if (url.includes("/api/auth/register")) return new Response("{}", { status: 201 });
+      if (url.includes("/api/auth/verify-email")) {
+        return new Response(JSON.stringify({ sent: true }), { status: 200 });
+      }
+
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderServer(AuthPage());
+
+    // Sign up → plan grid (Next pre-selects the recommended plan) → account step.
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    fireEvent.change(screen.getByLabelText(/^Email address$/i), {
+      target: { value: "new.member@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Display name$/i), {
+      target: { value: "New Member" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: "Str0ng-Passw0rd!" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign Up" }));
+
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalled();
+    });
+
+    const destination = decodeURIComponent(String(router.replace.mock.calls.at(-1)?.[0] ?? ""));
+    expect(destination).toContain("/auth/verify?");
+    expect(destination).toContain("/account/plan?plan=");
+    expect(destination).toContain("step=payment");
+  });
+
+  it("renders a compact utility footer with language toggle and help, privacy, and terms links", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("No active session")));
+
+    await renderServer(AuthPage());
+
+    expect(screen.getByRole("link", { name: "Help Center" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Terms of Service" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "EN" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "বাংলা" })).toHaveAttribute("aria-checked", "false");
   });
 });

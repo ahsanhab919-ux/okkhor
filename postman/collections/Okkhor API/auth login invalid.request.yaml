@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'POST /api/auth/login (invalid credentials -> 401)'
+method: POST
+url: '{{base_url}}/api/auth/login'
+order: 11000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"email":"nobody-invalid@okkhor.invalid","password":"WrongPassword!999"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('rejects invalid credentials with 401', () => pm.response.to.have.status(401));

@@ -9,7 +9,7 @@ import { CurriculumConsole } from "@/src/modules/curriculum/ui/curriculum-consol
 import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,10 @@ export const dynamic = "force-dynamic";
  * publish / move to draft) under a Tailwind console header.
  */
 export default async function AdminConsoleCurriculumPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "curriculum-editor")) {

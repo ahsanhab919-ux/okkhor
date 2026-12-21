@@ -10,9 +10,9 @@ test.describe("O-12 · The password reset wizard starts from the sign-in page", 
   test("walks from Forgot Password to the reset-code step", async ({ page }) => {
     await page.goto("/auth");
 
-    // This spec is checked out from `main` but runs against whichever environment a push deployed
-    // (`.github/workflows/deploy.yml` smoke-public: a `main` push smokes production, a `development`
-    // push smokes QA). Production's sign-in screen still tucks the reset entry point behind a
+    // `.github/workflows/deploy.yml` smoke-public checks out the *deployed* commit and runs against
+    // whichever environment that push targeted: a `main` push smokes production, a `development`
+    // push smokes QA. Production's sign-in screen still tucks the reset entry point behind a
     // "Get Help" disclosure; QA exposes "Forgot Password?" directly. Dismiss the disclosure only when
     // the deployed screen offers it, then take the reset entry point.
     const getHelp = page.getByRole("button", { name: "Get Help" });

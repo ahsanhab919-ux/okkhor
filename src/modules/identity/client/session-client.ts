@@ -1,6 +1,17 @@
 "use client";
 
 import type { StaffDirectoryEntry, UserProfile } from "@/src/modules/identity/domain/auth-types";
+import type { StaffScope } from "@/src/modules/identity/domain/staff-scopes";
+
+export class SessionClientError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "SessionClientError";
+    this.status = status;
+  }
+}
 
 export type SessionPayload = {
   user: UserProfile;
@@ -57,6 +68,45 @@ export async function refreshSession(): Promise<boolean> {
   return response.ok;
 }
 
+/**
+ * Fetches with the session and heals a lapsed access token once. The access cookie lives 15 minutes
+ * while the long-lived refresh cookie is scoped to `/api/auth`, so an island that mounted minutes ago
+ * can still hold a page whose every API read now answers `401` — this replays the request exactly once
+ * after a rotation instead of surfacing the failure. A second `401` is returned as-is: a genuinely
+ * signed-out visitor must not loop, and the route's own rotation grace already makes a concurrent
+ * refresh across islands safe.
+ */
+export async function fetchWithSession(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 401) return response;
+
+  const refreshed = await refreshSession();
+  if (!refreshed) return response;
+
+  return fetch(input, init);
+}
+
+/**
+ * Fetches with a staff session (either owner or regular admin) and heals a lapsed access token
+ * once. On `401`, it tries the owner refresh endpoint first and then the standard refresh endpoint,
+ * replaying the request once if either rotation succeeds.
+ */
+export async function fetchWithStaffSession(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 401) return response;
+
+  const refreshed = (await refreshOwnerSession()) || (await refreshSession());
+  if (!refreshed) return response;
+
+  return fetch(input, init);
+}
+
 export async function ensureSession(): Promise<SessionPayload> {
   try {
     return await fetchSession();
@@ -72,10 +122,18 @@ export async function ensureSession(): Promise<SessionPayload> {
 }
 
 export async function logoutSession() {
-  await fetch("/api/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  });
+  try {
+    await postAuthJson<{ success: boolean }>("/api/auth/logout");
+  } finally {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("okkhor:active-profile");
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      document.cookie = "okkhor_profile=; path=/; max-age=0; samesite=lax";
+    }
+  }
 }
 
 /**
@@ -88,7 +146,12 @@ export async function logoutSession() {
  * the `okkhor_admin_totp` cookie, never this body.
  */
 export type CredentialLoginResult =
-  | { status: "authenticated"; user: UserProfile; nextAction?: "choose_plan" }
+  | {
+      status: "authenticated";
+      user: UserProfile;
+      nextAction?: "choose_plan";
+      profileCount?: number;
+    }
   | { status: "email_unverified" }
   | {
       status: "step_up_required";
@@ -109,15 +172,25 @@ export async function login(
   email: string,
   password: string,
   portal: "member" | "admin" = "member",
+  rememberMe = true,
+  turnstileToken?: string | null,
 ): Promise<CredentialLoginResult> {
   const payload = await postAuthJson<{
     status?: string;
     user?: UserProfile;
     nextAction?: string;
+    profileCount?: number;
     destinations?: { email: string; phoneNumber?: string };
     secret?: string;
     otpAuthUri?: string;
-  }>("/api/auth/login", { email, password, portal });
+  }>("/api/auth/login", {
+    email,
+    identifier: email,
+    password,
+    portal,
+    rememberMe,
+    ...(turnstileToken ? { turnstileToken } : {}),
+  });
 
   if (payload.status === "email_unverified") {
     return { status: "email_unverified" };
@@ -139,11 +212,62 @@ export async function login(
     throw new Error("Authentication request failed.");
   }
 
-  if (payload.nextAction === "choose_plan") {
-    return { status: "authenticated", user: payload.user, nextAction: "choose_plan" };
+  return {
+    status: "authenticated",
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
+}
+
+/** Requests a passwordless 6-digit sign-in code for an email or mobile identifier. */
+export async function requestLoginCode(
+  identifier: string,
+): Promise<{ accepted?: boolean; message?: string; codePreview?: string; expiresAt?: string }> {
+  return postAuthJson<{
+    accepted?: boolean;
+    message?: string;
+    codePreview?: string;
+    expiresAt?: string;
+  }>("/api/auth/login-code/request", { identifier });
+}
+
+/** Confirms a 6-digit passwordless sign-in code and returns the authenticated member result. */
+export async function confirmLoginCode(
+  identifier: string,
+  code: string,
+  rememberMe = true,
+): Promise<CredentialLoginResult> {
+  const payload = await postAuthJson<{
+    status?: string;
+    user?: UserProfile;
+    nextAction?: string;
+    profileCount?: number;
+    destinations?: { email: string; phoneNumber?: string };
+  }>("/api/auth/login-code/confirm", {
+    identifier,
+    code,
+    rememberMe,
+  });
+
+  if (payload.status === "email_unverified") {
+    return { status: "email_unverified" };
   }
 
-  return { status: "authenticated", user: payload.user };
+  if (payload.status === "step_up_required" && payload.destinations) {
+    return { status: "step_up_required", destinations: payload.destinations };
+  }
+
+  if (!payload.user) {
+    throw new Error("Authentication request failed.");
+  }
+
+  return {
+    status: "authenticated",
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
 }
 
 /**
@@ -152,15 +276,18 @@ export async function login(
  */
 export async function confirmLoginStepUp(
   code: string,
-): Promise<{ user: UserProfile; nextAction?: "choose_plan" }> {
-  const payload = await postAuthJson<{ user: UserProfile; nextAction?: string }>(
-    "/api/auth/login/step-up",
-    { code },
-  );
+): Promise<{ user: UserProfile; nextAction?: "choose_plan"; profileCount?: number }> {
+  const payload = await postAuthJson<{
+    user: UserProfile;
+    nextAction?: string;
+    profileCount?: number;
+  }>("/api/auth/login/step-up", { code });
 
-  return payload.nextAction === "choose_plan"
-    ? { user: payload.user, nextAction: "choose_plan" }
-    : { user: payload.user };
+  return {
+    user: payload.user,
+    ...(payload.nextAction === "choose_plan" ? { nextAction: "choose_plan" as const } : {}),
+    ...(typeof payload.profileCount === "number" ? { profileCount: payload.profileCount } : {}),
+  };
 }
 
 /**
@@ -248,8 +375,34 @@ export async function confirmOwnerEnrollment(
   return { user: payload.user, recoveryCodes: payload.recoveryCodes };
 }
 
+let inFlightOwnerRefresh: Promise<boolean> | null = null;
+
+export async function refreshOwnerSession(): Promise<boolean> {
+  if (!inFlightOwnerRefresh) {
+    inFlightOwnerRefresh = fetch("/api/auth/owner/refresh", {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => {
+        inFlightOwnerRefresh = null;
+      });
+  }
+
+  return inFlightOwnerRefresh;
+}
+
 export async function ownerLogout(): Promise<void> {
-  await fetch("/api/auth/owner/logout", { method: "POST", credentials: "include" });
+  const response = await fetch("/api/auth/owner/logout", {
+    method: "POST",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
+    throw new SessionClientError(payload?.error?.message || "Sign out failed.", response.status);
+  }
 }
 
 /**
@@ -257,28 +410,42 @@ export async function ownerLogout(): Promise<void> {
  * `freshTotp` — the owner's current authenticator code, re-checked server-side per call (§6.4) — so a
  * stolen console session alone cannot change anyone's powers.
  */
-async function sendOwnerJson<T>(method: "POST" | "DELETE", url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+async function sendOwnerJson<T>(method: "POST" | "PUT" | "DELETE", url: string, body: unknown): Promise<T> {
+  const execute = () =>
+    fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  let response = await execute();
+
+  if (response.status === 401 && (await refreshOwnerSession())) {
+    response = await execute();
+  }
 
   if (!response.ok) {
     const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
-    throw new Error(payload?.error?.message || "The request failed.");
+    throw new SessionClientError(payload?.error?.message || "The request failed.", response.status);
   }
 
   return parseJson<T>(response);
 }
 
 export async function ownerListStaff(): Promise<StaffDirectoryEntry[]> {
-  const response = await fetch("/api/owner/staff", { method: "GET", credentials: "include", cache: "no-store" });
+  const execute = () =>
+    fetch("/api/owner/staff", { method: "GET", credentials: "include", cache: "no-store" });
+
+  let response = await execute();
+
+  if (response.status === 401 && (await refreshOwnerSession())) {
+    response = await execute();
+  }
 
   if (!response.ok) {
     const payload = await parseJson<ApiErrorShape>(response).catch(() => undefined);
-    throw new Error(payload?.error?.message || "The request failed.");
+    throw new SessionClientError(payload?.error?.message || "The request failed.", response.status);
   }
 
   return (await parseJson<{ staff: StaffDirectoryEntry[] }>(response)).staff;
@@ -289,10 +456,29 @@ export async function ownerInviteStaff(input: {
   displayName: string;
   temporaryPassword: string;
   freshTotp: string;
-}): Promise<UserProfile> {
-  const payload = await sendOwnerJson<{ staff: UserProfile }>("POST", "/api/owner/staff", input);
+  scopes?: string[];
+}): Promise<UserProfile & { scopes?: StaffScope[] }> {
+  const payload = await sendOwnerJson<{ staff: UserProfile & { scopes?: StaffScope[] } }>(
+    "POST",
+    "/api/owner/staff",
+    input,
+  );
 
   return payload.staff;
+}
+
+export async function ownerReplaceScopes(input: {
+  userId: string;
+  scopes: string[];
+  freshTotp: string;
+}): Promise<string[]> {
+  const { userId, ...body } = input;
+  const payload = await sendOwnerJson<{ scopes: string[] }>(
+    "PUT",
+    `/api/owner/staff/${userId}/scopes`,
+    body,
+  );
+  return payload.scopes;
 }
 
 export async function ownerGrantScope(input: {

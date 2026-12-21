@@ -1,0 +1,40 @@
+$kind: http-example
+name: The viewer cluster; `viewer` is null for a session-less caller.
+request:
+  url: "{{baseUrl}}/api/viewer"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "viewer": {
+          "id": "string",
+          "name": "string",
+          "initials": "string",
+          "roles": [
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            },
+            {
+              "value": "<Error: Too many levels of nesting to fake this schema>"
+            }
+          ]
+        },
+        "unread": 2290,
+        "membershipActive": true
+      }
+order: 1000

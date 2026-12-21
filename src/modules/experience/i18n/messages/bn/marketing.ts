@@ -81,7 +81,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.tags.empty": 'এখনো "{tag}" ট্যাগে কোনো প্রকাশিত গবেষণা নেই।',
 
   // The public landing (`app/(site)/[locale]/page.tsx`) — the cinematic archive landing screen.
-  "marketing.landing.badge": "আলোকিত গবেষণা আর্কাইভ",
+  "marketing.landing.badge": "জ্ঞানের নতুন বর্ণমালা",
   "marketing.landing.heroTitleLead": "সর্বশেষ গবেষণা,",
   "marketing.landing.heroTitleAccent": "সহজ ইংরেজি ও বাংলায় ব্যাখ্যা।",
   "marketing.landing.heroPriceAnchor": "৳১৪৯ / মাস থেকে শুরু। যেকোনো সময় বাতিল করুন।",
@@ -100,6 +100,12 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.landing.featuredFallbackTitle": "Learn Create Impact",
   "marketing.landing.featuredMeta": "{minutes} মিনিট সংক্ষিপ্ত বিবরণ • দ্বিভাষিক বাংলা ও ইংরেজি টীকা",
   "marketing.landing.trendingTitle": "এখন ট্রেন্ডিং",
+  "marketing.landing.previewDialogAria": "{title} এর প্রিভিউ",
+  "marketing.landing.previewWatch": "দেখুন",
+  "marketing.landing.previewReadPaper": "গবেষণাপত্র পড়ুন",
+  "marketing.landing.previewCloseAria": "প্রিভিউ বন্ধ করুন",
+  "marketing.landing.previewPrevAria": "পূর্ববর্তী ট্রেন্ডিং মোনোগ্রাফ",
+  "marketing.landing.previewNextAria": "পরবর্তী ট্রেন্ডিং মোনোগ্রাফ",
   "marketing.landing.ctaBandTitle": "আজই ফ্রি পড়া শুরু করুন",
   "marketing.landing.featuredEpisodes": "নির্বাচিত গবেষণা পর্ব",
   "marketing.landing.browseFullArchive": "সম্পূর্ণ আর্কাইভ ব্রাউজ করুন",
@@ -140,7 +146,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
     "অক্ষর একটি দ্বিভাষিক গবেষণা আর্কাইভ, যা সর্বশেষ গবেষণা সহজ ইংরেজি ও বাংলায় ব্যাখ্যা করে, যাতে যে কেউ মূল গবেষণা পড়তে পারেন।",
   "marketing.landing.faq2Question": "অক্ষরের খরচ কত?",
   "marketing.landing.faq2Answer":
-    "ব্রাউজিং ফ্রি। মোবাইল ৳১৪৯ / মাস থেকে শুরু, স্ট্যান্ডার্ড ৳৩৪৯, আর প্রিমিয়াম ৳৫৪৯। যেকোনো সময় বাতিল করুন।",
+    "ব্রাউজিং ফ্রি। মোবাইল ৳১৪৯ / মাস থেকে শুরু, স্ট্যান্ডার্ড ৳২৯৯, আর প্রিমিয়াম ৳৫৪৯ — বার্ষিক প্ল্যানে ২৫% সাশ্রয়। যেকোনো সময় বাতিল করুন।",
   "marketing.landing.faq3Question": "অক্ষর কোথায় পড়তে পারব?",
   "marketing.landing.faq3Answer":
     "যেকোনো ডিভাইসে — ফোন, ট্যাবলেট বা ডেস্কটপ। একবার সাইন ইন করুন, আপনার লাইব্রেরি, নোট ও অগ্রগতি সব জায়গায় সঙ্গে থাকবে।",
@@ -183,6 +189,7 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.desk.viewAllSaved": "সব সংরক্ষিত দেখুন →",
   "marketing.desk.continueWatching": "দেখা চালিয়ে যান",
   "marketing.desk.continueWatchingAll": "সব দেখুন →",
+  "marketing.desk.becauseYouWatched": "আপনি {title} দেখেছিলেন বলে",
   "marketing.desk.resume": "পুনরায় শুরু করুন",
   "marketing.desk.latestTitle": "অক্ষরের সর্বশেষ",
   "marketing.desk.fullCatalog": "সম্পূর্ণ ক্যাটালগ →",

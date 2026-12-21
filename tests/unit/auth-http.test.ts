@@ -104,6 +104,20 @@ describe("auth http cookies", () => {
     expect(pathOf(cookieFor(response, DEVICE_TOKEN_COOKIE))).toBe("/");
     expect(pathOf(cookieFor(response, STEPUP_TOKEN_COOKIE))).toBe("/api/auth");
   });
+
+  it("sets Max-Age by default and omits Max-Age when rememberMe is false (session-only)", () => {
+    const persistent = NextResponse.json({ ok: true });
+    setAuthCookies(persistent, TOKENS);
+    expect(/max-age=/i.test(cookieFor(persistent, ACCESS_TOKEN_COOKIE))).toBe(true);
+    expect(/max-age=/i.test(cookieFor(persistent, REFRESH_TOKEN_COOKIE))).toBe(true);
+
+    const sessionOnly = NextResponse.json({ ok: true });
+    setAuthCookies(sessionOnly, TOKENS, { rememberMe: false });
+    expect(/max-age=/i.test(cookieFor(sessionOnly, ACCESS_TOKEN_COOKIE))).toBe(false);
+    expect(/max-age=/i.test(cookieFor(sessionOnly, REFRESH_TOKEN_COOKIE))).toBe(false);
+    expect(/;\s*httponly/i.test(cookieFor(sessionOnly, ACCESS_TOKEN_COOKIE))).toBe(true);
+    expect(/;\s*httponly/i.test(cookieFor(sessionOnly, REFRESH_TOKEN_COOKIE))).toBe(true);
+  });
 });
 
 describe("getClientIdentifier", () => {

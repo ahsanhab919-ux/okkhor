@@ -1,0 +1,15 @@
+$kind: http-request
+name: '[Built] POST /api/episodes/{id}/publish (Scholar Self-Publish)'
+description: |-
+  **[Built — Dormant in Phase 1]**
+  Publishes a scholar-owned draft episode after ownership and completeness checks pass.
+  Requires an authenticated `scholar` (owner) or `admin` session.
+method: POST
+url: '{{base_url}}/api/episodes/{{episode_id}}/publish'
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires auth or publishes episode', () => {
+        pm.expect([200, 401, 403, 404, 409]).to.include(pm.response.code);
+      });

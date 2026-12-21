@@ -23,21 +23,21 @@ response:
       {
         "user": {
           "id": "string",
-          "email": "gI7Vc@aNmRiwPkBUNKJHeBFTFfxBPS.zbts",
+          "email": "IllwmMp@vNPnXqmPWShlPQnlCKZRFEjuDotgvAHtJ.gi",
           "displayName": "string",
           "locale": "bn-BD",
           "roles": [
-            "scholar",
+            "learner",
             "scholar"
           ],
-          "createdAt": "1965-09-13T11:30:35.595Z",
-          "updatedAt": "1986-08-22T06:13:18.580Z",
-          "passwordUpdatedAt": "1954-11-18T05:15:47.084Z",
+          "createdAt": "1992-06-21T22:23:40.146Z",
+          "updatedAt": "2023-05-25T06:57:25.726Z",
+          "passwordUpdatedAt": "1992-04-29T14:31:54.917Z",
           "phoneNumber": "string",
           "bio": "string",
-          "lastLoginAt": "2007-07-25T19:29:37.173Z",
-          "emailVerifiedAt": "2013-03-12T08:20:26.700Z",
-          "phoneVerifiedAt": "1992-06-22T03:19:11.643Z"
+          "lastLoginAt": "1961-04-14T12:47:13.636Z",
+          "emailVerifiedAt": "2012-03-04T15:48:51.627Z",
+          "phoneVerifiedAt": "2000-05-30T14:17:31.419Z"
         },
         "sessionId": "string"
       }

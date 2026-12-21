@@ -1,0 +1,13 @@
+$kind: http-request
+name: '06 GET /api/account/profiles'
+method: GET
+url: '{{base_url}}/api/account/profiles'
+order: 6000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('returns profiles list', () => {
+        const body = pm.response.json();
+        pm.expect(body.profiles).to.be.an('array');
+      });

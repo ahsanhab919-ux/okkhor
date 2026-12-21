@@ -7,6 +7,7 @@
 export const WATCH_PROGRESS_KEY = "okkhor-watch-progress-v1";
 export const UP_NEXT_KEY = "okkhor-up-next-v1";
 export const OFFLINE_KEY = "okkhor-offline-v1";
+export const HELPFUL_KEY = "okkhor-helpful-v1";
 
 /** A title counts as finished once this share of its runtime has played. */
 export const COMPLETION_RATIO = 0.95;
@@ -158,4 +159,12 @@ export function readOffline(): string[] {
 
 export function writeOffline(ids: string[]): void {
   writeJson(OFFLINE_KEY, ids);
+}
+
+export function readHelpful(): string[] {
+  return readIdList(HELPFUL_KEY);
+}
+
+export function writeHelpful(ids: string[]): void {
+  writeJson(HELPFUL_KEY, ids);
 }

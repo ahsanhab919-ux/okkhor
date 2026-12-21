@@ -7,6 +7,8 @@ import { CodeInput } from "@/src/modules/identity/ui/code-input";
 import { confirmLoginStepUp, requestLoginStepUp } from "@/src/modules/identity/client/session-client";
 import { LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS } from "@/src/modules/identity/domain/auth-config";
 import { markSignInSting } from "@/src/modules/identity/ui/signin-sting";
+import type { Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 const PRIMARY_BUTTON_CLASSES =
   "w-full py-3 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary text-sm font-bold shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50";
@@ -39,6 +41,7 @@ export function StepUpPanel({
   nextPath,
   sentTo,
   sentToPhone = false,
+  locale,
   labels,
 }: {
   nextPath: string;
@@ -46,6 +49,7 @@ export function StepUpPanel({
   sentTo?: string;
   /** Whether the code was also delivered to a verified mobile (`sentToEmailAndPhone`). */
   sentToPhone?: boolean;
+  locale?: Locale;
   labels: StepUpPanelLabels;
 }) {
   const router = useRouter();
@@ -80,11 +84,14 @@ export function StepUpPanel({
       markSignInSting();
       // A confirmed device with no active plan is sent to the plan chooser, exactly like the
       // credential screen — the returning member meets the same first decision on either path.
-      router.replace(
-        result.nextAction === "choose_plan"
-          ? `/account/plan?next=${encodeURIComponent(nextPath)}`
-          : nextPath,
-      );
+      if (result.nextAction === "choose_plan") {
+        router.replace(`/account/plan?next=${encodeURIComponent(nextPath)}`);
+      } else if ((result.profileCount ?? 0) > 1) {
+        const profilesPath = locale ? localizePath(locale, "/profiles") : "/profiles";
+        router.replace(`${profilesPath}?next=${encodeURIComponent(nextPath)}`);
+      } else {
+        router.replace(nextPath);
+      }
       router.refresh();
     } catch (error) {
       setStatusTone("error");

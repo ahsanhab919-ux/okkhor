@@ -40,7 +40,11 @@ export default async function GlobalNotFound() {
   const locale = isLocale(requestedLocale) ? requestedLocale : DEFAULT_LOCALE;
 
   return (
-    <html lang={locale}>
+    // `<html>` is outside the app's control: a browser extension (the IDE webview adds
+    // `data-trae-theme`) can mutate its attributes before React hydrates, and React never patches an
+    // attribute mismatch on `<html>`. `suppressHydrationWarning` is the documented escape hatch for
+    // exactly that pattern (`frontend-audit` F1) — the same reason the two root layouts suppress it.
+    <html lang={locale} suppressHydrationWarning>
       <head>
         {/* The exported `metadata` is not applied to this boundary, so the title is emitted here. */}
         <title>Page not found · Okkhor</title>

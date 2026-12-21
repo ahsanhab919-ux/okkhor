@@ -1,0 +1,22 @@
+$kind: http-request
+description: Owner only. Grants one curated scope to a staff account, gated by a fresh second factor (`freshTotp`). The account's sessions are revoked so it re-mints with the new scope. A misspelled or missing scope is a 400 rather than a silent no-op.
+url: "{{baseUrl}}/api/owner/staff/:id/scopes"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "scope": "audit-viewer",
+      "freshTotp": "string"
+    }
+settings: {}
+examples: ./.resources/Grant a staff scope.resources/examples
+order: 1000

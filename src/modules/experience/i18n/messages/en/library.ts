@@ -28,6 +28,15 @@ export const libraryMessages = {
   "library.list.removing": "Removing...",
   "library.list.removeError": "The request could not be completed.",
 
+  // library-screen.tsx — the Saved / Continue Watching tab set on `app/library`.
+  "library.tabs.aria": "Library sections",
+  "library.tabs.saved": "Saved",
+  "library.tabs.watching": "Continue Watching",
+  "library.watching.emptyLead": "Nothing in progress yet. Open a title in the",
+  "library.watching.emptyLink": "research archive",
+  "library.watching.emptyTrail": "and anything you leave unfinished appears here.",
+  "library.watching.resume": "Resume",
+
   // save-item-button.tsx — the detail-page save island.
   "library.save.signIn": "Sign in to save",
   "library.save.saved": "Saved",

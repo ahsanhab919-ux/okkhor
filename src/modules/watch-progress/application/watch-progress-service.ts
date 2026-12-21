@@ -2,9 +2,14 @@ import { ZodError } from "zod";
 
 import { getEventPublisher, userChannel } from "@/src/modules/platform/infrastructure/redis-pubsub";
 import { WatchProgressError } from "@/src/modules/watch-progress/domain/watch-progress-errors";
-import { recordWatchProgressSchema } from "@/src/modules/watch-progress/domain/watch-progress-schemas";
+import {
+  recordWatchProgressSchema,
+  removeWatchProgressQuerySchema,
+  type RemoveWatchProgressQuery,
+} from "@/src/modules/watch-progress/domain/watch-progress-schemas";
 import type {
   ListResumableOptions,
+  MostWatchedEpisodeStat,
   RecordWatchProgressInput,
   SummarizeWatchRangeOptions,
   WatchProgressActor,
@@ -98,6 +103,38 @@ export async function listResumableWatchProgress(
   return getWatchProgressRepository().listResumable(actor.id, options);
 }
 
+/** All of the acting member's watched titles (in-progress and completed), most-recently-watched first. */
+export async function listWatchHistory(
+  actor: WatchProgressActor,
+  input: { limit?: number } = {},
+): Promise<WatchProgressRecord[]> {
+  const options: ListResumableOptions = { limit: normalizeLimit(input.limit) };
+
+  return getWatchProgressRepository().listHistory(actor.id, options);
+}
+
+/** Validates a history-removal query, converting a schema failure into a 400. */
+export function parseRemoveWatchProgressQuery(input: unknown): RemoveWatchProgressQuery {
+  return parseWatchProgressSchema(removeWatchProgressQuerySchema, input);
+}
+
+/**
+ * Removes the acting member's history for the given episodes. The service takes **episode ids, not an
+ * item id** — the item-to-episodes resolution stays at the composition root, exactly as the existing
+ * `POST` composes `getPublishedEpisode`. Returns how many rows were removed.
+ */
+export async function removeWatchProgress(
+  actor: WatchProgressActor,
+  input: { episodeIds: string[] },
+): Promise<number> {
+  return getWatchProgressRepository().removeProgressByEpisodeIds(actor.id, input.episodeIds);
+}
+
+/** Clears every row of the acting member's watch history, returning how many were removed. */
+export async function clearWatchProgress(actor: WatchProgressActor): Promise<number> {
+  return getWatchProgressRepository().clearProgress(actor.id);
+}
+
 /** Platform-wide watch rollup for one Analytics range preset. */
 export async function summarizeWatchRange(
   options: SummarizeWatchRangeOptions,
@@ -113,4 +150,17 @@ export async function listWatchRetentionCohorts(
     limit: normalizeLimit(input.limit, DEFAULT_RETENTION_COHORTS),
     episodeIds: input.episodeIds,
   });
+}
+
+/** Public aggregate of most-watched episodes over a rolling window (unique viewers → completions → watch seconds). */
+export async function listMostWatchedEpisodes(
+  input: { limit?: number; windowDays?: number } = {},
+): Promise<MostWatchedEpisodeStat[]> {
+  const limit = normalizeLimit(input.limit, 10);
+  const windowDays =
+    input.windowDays && Number.isFinite(input.windowDays) && input.windowDays > 0
+      ? Math.min(Math.floor(input.windowDays), 365)
+      : 30;
+
+  return getWatchProgressRepository().listMostWatched({ limit, windowDays });
 }

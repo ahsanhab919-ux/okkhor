@@ -31,10 +31,10 @@ body:
         "string"
       ],
       "paperVenue": "string",
-      "paperYear": 719,
+      "paperYear": 4510,
       "paperPdfAssetId": "string",
       "paperPdfRedistributionAllowed": true,
-      "status": "submitted",
+      "status": "draft",
       "updatedAt": "string"
     }
 settings: {}

@@ -57,6 +57,9 @@ export const settingsMessagesBn: Record<SettingsKey, string> = {
   "settings.workbench.brandSoundDescription": "সাইন ইন করার পর ওকখোর সনিক লোগো বাজান",
   "settings.workbench.brandSoundHint": "সাইন-ইন স্টিংয়ের অ্যানিমেশন আগের মতোই চলবে; এটি শুধু শব্দ নিয়ন্ত্রণ করে।",
   "settings.workbench.notificationsTitle": "বিজ্ঞপ্তি",
+  "settings.workbench.notificationsEmailTitle": "ইমেইল",
+  "settings.workbench.notificationsPushTitle": "পুশ বিজ্ঞপ্তি",
+  "settings.workbench.notificationsAccountTitle": "আপনার অ্যাকাউন্ট",
   "settings.workbench.emailDispatchLabel": "ইমেইল ডিসপ্যাচ",
   "settings.workbench.emailDispatchDescription": "কার্যক্রম রিপোর্ট ও আর্কাইভ ডাইজেস্ট",
   "settings.workbench.systemPushLabel": "সিস্টেম পুশ",
@@ -75,6 +78,12 @@ export const settingsMessagesBn: Record<SettingsKey, string> = {
   "settings.workbench.notifyCommunityDescription": "উত্তর ও মডারেশনের ফলাফল",
   "settings.workbench.notifySessionsLabel": "জার্নাল ক্লাব",
   "settings.workbench.notifySessionsDescription": "RSVP নিশ্চিতকরণ ও সেশনের পরিবর্তন",
+  "settings.workbench.unsubscribeAll": "সব থেকে আনসাবস্ক্রাইব",
+  "settings.workbench.unsubscribeAllTitle": "সব বিজ্ঞপ্তি থেকে আনসাবস্ক্রাইব করবেন?",
+  "settings.workbench.unsubscribeAllBody":
+    "এটি সব ঐচ্ছিক বিজ্ঞপ্তি চ্যানেল বন্ধ করে দেবে। অ্যাকাউন্ট-নিরাপত্তা সতর্কতা চালু থাকবে যাতে আমরা অ্যাকাউন্ট পরিবর্তন সম্পর্কে আপনাকে জানাতে পারি।",
+  "settings.workbench.unsubscribeAllConfirm": "সব থেকে আনসাবস্ক্রাইব",
+  "settings.workbench.unsubscribeAllCancel": "চালু রাখুন",
   "settings.workbench.accessibilityTitle": "অভিগম্যতা",
   "settings.workbench.screenReaderLabel": "স্ক্রিন রিডার অপ্টিমাইজেশন",
   "settings.workbench.screenReaderDescription":

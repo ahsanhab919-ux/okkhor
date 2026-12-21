@@ -1,0 +1,9 @@
+$kind: http-request
+name: '[Planned] GET /api/episodes/{id}/assets/{assetId}/download (Download Asset)'
+description: |-
+  **[Planned Phase 2 Contract]**
+  Verifies viewer access (`free`, active Okkhor membership, or active Scholar community membership)
+  and returns a short-lived signed Cloudflare R2 download URL (`302` redirect or JSON `{ url, expiresAt }`).
+method: GET
+url: '{{base_url}}/api/episodes/{{episode_id}}/assets/{{asset_id}}/download'
+order: 2000

@@ -25,8 +25,9 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
   const scholarPhone = `+8801712${suffix}`;
   const adminPhone = `+8801812${suffix}`;
   // Rows for the list-ceiling test. Each seeded list gets one row more than the 200-row ceiling, so
-  // the last (oldest) row is the one a bounded read must drop — the episode and announcement lists
-  // are bounded, the content lists are not. A `LIKE` prefix keeps cleanup scoped.
+  // the last (oldest) row is the one a bounded read must drop. The episode, announcement, and
+  // review-queue reads are bounded; the authoring content read stays whole. A `LIKE` prefix keeps
+  // cleanup scoped.
   const capRun = randomUUID();
   const capAuthorId = `pg-cap-author-${capRun}`;
   const capIdPrefix = `pg-cap-${capRun}-`;
@@ -309,7 +310,7 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
     expect(await repository.getDeviceById("pg-device-1")).toBeUndefined();
   });
 
-  it("caps the episode and announcement list reads at 200, but never the content lists", async () => {
+  it("caps the episode, announcement, and review-queue list reads at 200, while the authoring content read stays whole", async () => {
     const contentRepo = getPostgresContentRepository();
     const episodeRepo = getPostgresEpisodeRepository();
     const announcementRepo = getPostgresAnnouncementRepository();
@@ -325,6 +326,18 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
         FROM generate_series(1, $3::int) AS g
       `,
       [capIdPrefix, capAuthorId, CAP_ROWS],
+    );
+
+    // One older submission, in a status of its own, kept older than every draft above. Bounding the
+    // newest rows *before* the status filter would hide it (audit D7) — the SQL filter must run first.
+    const olderSubmissionId = `${capIdPrefix}older-submission`;
+    await pool.query(
+      `
+        INSERT INTO content_items (id, title, abstract, summary_bn, status, author_id, created_at, updated_at)
+        VALUES ($1, 'Older submission', 'Abstract', 'সারসংক্ষেপ', 'submitted', $2,
+                now() - interval '1000 minutes', now() - interval '1000 minutes')
+      `,
+      [olderSubmissionId, capAuthorId],
     );
 
     const newestContentId = `${capIdPrefix}item-1`;
@@ -350,17 +363,27 @@ describe.skipIf(!HAS_POSTGRES)("real PostgreSQL repositories integration", () =>
       [capIdPrefix, capAuthorId, CAP_ROWS],
     );
 
-    // The content lists are deliberately unbounded: bounding the newest 200 rows *before* the review
-    // console's status filter runs would silently hide an older pending submission, and the author's
-    // own list plus the Scholar OS analytics view need every row. The console's headline figures
-    // still come from the SQL aggregates (`countItemsByStatus` / `countPublishedItemsWithSummary`).
+    // The authoring read is deliberately unbounded: the author's own list and the Scholar OS
+    // analytics view need every row, and the search index reads the `all` scope whole.
     const authorItems = await contentRepo.listItems({ kind: "author", authorId: capAuthorId });
-    expect(authorItems).toHaveLength(CAP_ROWS);
+    expect(authorItems).toHaveLength(CAP_ROWS + 1);
     expect(authorItems[0]?.id).toBe(newestContentId);
-    expect(authorItems[authorItems.length - 1]?.id).toBe(oldestContentId);
+    expect(authorItems[authorItems.length - 1]?.id).toBe(olderSubmissionId);
 
     const adminItems = await contentRepo.listItems({ kind: "all" });
     expect(adminItems.some((item) => item.id === oldestContentId)).toBe(true);
+
+    // The review queue is bounded on top of the exact `countItemsByStatus` aggregate, so the
+    // unfiltered read collapses to the newest 200 rows and drops the oldest seeded draft.
+    const queue = await contentRepo.listItemsByStatus(undefined, { limit: 200 });
+    expect(queue).toHaveLength(200);
+    expect(queue.some((item) => item.id === oldestContentId)).toBe(false);
+    expect(queue.some((item) => item.id === olderSubmissionId)).toBe(false);
+
+    // ... but the status filter runs in SQL ahead of the cap, so the older submission still surfaces.
+    const submissions = await contentRepo.listItemsByStatus("submitted", { limit: 200 });
+    expect(submissions.every((item) => item.status === "submitted")).toBe(true);
+    expect(submissions.some((item) => item.id === olderSubmissionId)).toBe(true);
 
     // The suite's other episode is also in the table, so exactly 200 is only reachable when bounded.
     expect(await episodeRepo.listEpisodes()).toHaveLength(200);

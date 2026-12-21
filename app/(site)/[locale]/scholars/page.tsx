@@ -5,7 +5,7 @@ import { t } from "@/src/modules/experience/i18n";
 import {
   ScholarsDirectoryScreen,
   type ScholarDirectoryCard,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/scholars-directory-screen";
 import { listVerifiedScholars } from "@/src/modules/identity/application/auth-service";
 import { buildPageMetadata } from "@/src/shared/site-metadata";
 
@@ -84,7 +84,10 @@ export default async function ScholarsDirectoryPage({
 
   return (
     <ConsumerShellServer locale={locale}>
-      <ScholarsDirectoryScreen scholars={cards} />
+      <ScholarsDirectoryScreen
+        scholars={cards}
+        searchPlaceholder={t(locale, "scholars.directory.searchPlaceholder")}
+      />
     </ConsumerShellServer>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 
-import { SignInGateCard } from "@/src/modules/experience/ui/consumer";
+import { SignInGateCard } from "@/src/modules/experience/ui/consumer/sign-in-gate-card";
 import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import { buildStepRailLabels } from "@/src/modules/experience/localize";

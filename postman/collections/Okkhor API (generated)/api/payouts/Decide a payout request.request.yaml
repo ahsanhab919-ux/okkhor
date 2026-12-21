@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Administrator only. Applies a decision to an existing payout request: approve it, mark it paid, or reject it. The request id travels in the path; the decision in the body."
+url: "{{baseUrl}}/api/payouts/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+body:
+  type: json
+  content: |-
+    {
+      "status": "rejected",
+      "note": "string"
+    }
+settings: {}
+examples: ./.resources/Decide a payout request.resources/examples
+order: 3000

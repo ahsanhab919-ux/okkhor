@@ -13,7 +13,7 @@ security:
   - accessTokenCookie: []
 tags:
   - name: Admin
-    description: Administrator-only operations (audit trail, tasks, roles, refunds).
+    description: Administrator-only operations (audit trail, tasks, roles, refunds, delivery suppressions).
   - name: Verification
     description: Scholar verification applications and review.
   - name: Sessions
@@ -30,7 +30,102 @@ tags:
     description: The caller's membership state.
   - name: Settings
     description: The caller's account preferences.
+  - name: Payouts
+    description: Scholar withdrawal requests and the administrator payout queue.
 paths:
+  /api/admin/discovery/sections:
+    put:
+      tags: [Admin]
+      summary: Update Watch page section ordering and visibility
+      description: >-
+        Administrator only (`settings-admin` scope). Updates display order, enabled
+        state, and `autoHideEmpty` for Watch page sections.
+      operationId: putAdminDiscoverySections
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated Watch sections list.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/discovery/series:
+    post:
+      tags: [Admin]
+      summary: Create or update a Series with Seasons
+      description: >-
+        Administrator only (`settings-admin` or `content-admin` scope). Creates or updates
+        an Okkhor Original or Learning Series and ensures its Season records.
+      operationId: postAdminDiscoverySeries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Saved Series record.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/discovery/episodes/{id}:
+    put:
+      tags: [Admin]
+      summary: Assign an episode to multiple Discovery Zones, Organizations, and Series
+      description: >-
+        Administrator only (`settings-admin` or `content-admin` scope). Assigns a single
+        episode record to multiple Discovery Zones, Organizations, Series/Season/Episode #,
+        independent `isOriginal` / `isExclusive` flags, and source verification without
+        creating duplicate episodes.
+      operationId: putAdminDiscoveryEpisode
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Saved multi-zone episode assignment.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/admin/audit:
     get:
       tags: [Admin]
@@ -51,6 +146,57 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/notifications/suppressions:
+    get:
+      tags: [Admin]
+      summary: List notification delivery suppressions
+      description: >-
+        Administrator only, requiring the `communications` scope. Returns every
+        suppressed delivery destination, newest first — a `(channel, address)` that
+        bounced or was complained about (reported by the delivery gateway) or that
+        an administrator blocked. The actor is resolved from the access-token
+        cookie and the scope is re-checked; an unauthenticated caller gets 401 and
+        a non-holder 403.
+      operationId: getAdminNotificationSuppressions
+      responses:
+        '200':
+          description: The suppressions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSuppressionsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/notifications/suppressions/{id}:
+    delete:
+      tags: [Admin]
+      summary: Clear a notification delivery suppression
+      description: >-
+        Administrator only, requiring the `communications` scope. Clears one
+        suppression so the destination is deliverable again. An unknown id is a
+        404, never a confirmation.
+      operationId: deleteAdminNotificationSuppression
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The cleared suppression.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSuppressionClearedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
   /api/admin/tasks:
@@ -1125,6 +1271,484 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/watch-spotlight:
+    get:
+      tags: [Admin]
+      summary: Read the Watch discipline spotlight setting
+      description: >-
+        Settings administrator only. Returns the currently promoted discipline slug for the Watch
+        catalog Spotlight (`null` means Auto).
+      operationId: getAdminWatchSpotlight
+      responses:
+        '200':
+          description: Current spotlight discipline setting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spotlightDiscipline]
+                properties:
+                  spotlightDiscipline:
+                    type: string
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Admin]
+      summary: Update the Watch discipline spotlight setting
+      description: >-
+        Settings administrator only. Sets or clears (`null` = Auto) the promoted discipline for the
+        Watch catalog Spotlight.
+      operationId: putAdminWatchSpotlight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [spotlightDiscipline]
+              properties:
+                spotlightDiscipline:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Updated spotlight discipline setting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spotlightDiscipline]
+                properties:
+                  spotlightDiscipline:
+                    type: string
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/content-audit:
+    get:
+      tags: [Admin]
+      summary: Read the content audit ledger
+      description: >-
+        Administrator only. Returns the immutable publishing, unpublishing, and takedown ledger,
+        newest first. An unauthenticated caller gets 401 and a non-admin 403 (the service re-checks
+        the role). An optional `entityType`/`entityId` pair narrows the read to one episode or
+        content item.
+      operationId: getAdminContentAudit
+      parameters:
+        - name: entityType
+          in: query
+          required: false
+          description: Narrow the ledger to one content kind. Pair it with `entityId`.
+          schema:
+            type: string
+            enum: [episode, content_item]
+        - name: entityId
+          in: query
+          required: false
+          description: Narrow the ledger to a single entity. Pair it with `entityType`.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The content audit entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentAuditResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff:
+    get:
+      tags: [Admin]
+      summary: List the scoped staff directory
+      description: >-
+        Owner only. Returns every staff account with its granted scopes and its `active` and
+        `mustChangePassword` markers. Staff management itself is owner-only and never delegated.
+      operationId: getOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
+      responses:
+        '200':
+          description: The staff directory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDirectoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Admin]
+      summary: Invite a scoped staff account
+      description: >-
+        Owner only. Creates a staff account with a temporary password, gated by a fresh second
+        factor (`freshTotp`). The invitee must replace the temporary password on first sign-in.
+      operationId: postOwnerStaff
+      security:
+        - ownerAccessTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInviteInput'
+      responses:
+        '200':
+          description: The created staff account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffAccountResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff/{id}/deactivate:
+    post:
+      tags: [Admin]
+      summary: Deactivate a staff account
+      description: >-
+        Owner only. Deactivates a staff account and revokes its sessions, gated by a fresh second
+        factor (`freshTotp`). The account row survives — a staff account is never deletable.
+      operationId: postOwnerStaffDeactivate
+      security:
+        - ownerAccessTokenCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffFreshTotpInput'
+      responses:
+        '200':
+          description: The account was deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMutationResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/owner/staff/{id}/scopes:
+    put:
+      tags: [Admin]
+      summary: Replace a staff account's full scope set
+      description: >-
+        Owner only. Atomically replaces all curated scopes for a staff account under one fresh
+        second factor (`freshTotp`) and revokes active sessions so the account re-mints.
+      operationId: putOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopes, freshTotp]
+              properties:
+                scopes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/StaffScope'
+                freshTotp: { type: string }
+      responses:
+        '200':
+          description: The account's scopes after replacement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Admin]
+      summary: Grant a staff scope
+      description: >-
+        Owner only. Grants one curated scope to a staff account, gated by a fresh second factor
+        (`freshTotp`). The account's sessions are revoked so it re-mints with the new scope. A
+        misspelled or missing scope is a 400 rather than a silent no-op.
+      operationId: postOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffScopeMutationInput'
+      responses:
+        '200':
+          description: The account's scopes after the grant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Admin]
+      summary: Revoke a staff scope
+      description: >-
+        Owner only. Revokes one curated scope from a staff account, gated by a fresh second factor
+        (`freshTotp`). The account's sessions are revoked so it re-mints without the scope.
+      operationId: deleteOwnerStaffScopes
+      security:
+        - ownerAccessTokenCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffScopeMutationInput'
+      responses:
+        '200':
+          description: The account's scopes after the revocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffScopesResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payouts:
+    get:
+      tags: [Payouts]
+      summary: List payout requests
+      description: >-
+        Lists the payout requests visible to the caller, newest first and capped by `limit`: an
+        administrator sees the whole queue, a scholar sees only their own.
+      operationId: getPayouts
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The visible payout requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Payouts]
+      summary: Open a payout request
+      description: >-
+        Opens a new withdrawal request for the caller. A scholar requests their own payout; it starts
+        as `requested` and an administrator decides it later.
+      operationId: postPayouts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPayoutInput'
+      responses:
+        '201':
+          description: The created payout request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/payouts/{id}:
+    patch:
+      tags: [Payouts]
+      summary: Decide a payout request
+      description: >-
+        Administrator only. Applies a decision to an existing payout request: approve it, mark it
+        paid, or reject it. The request id travels in the path; the decision in the body.
+      operationId: patchPayoutsById
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecidePayoutInput'
+      responses:
+        '200':
+          description: The decided payout request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutRequestResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/membership/cancel:
+    post:
+      tags: [Membership]
+      summary: Cancel my membership
+      description: >-
+        Member-scoped. Schedules a cancellation at the end of the current paid window: the member
+        keeps the window they paid for and the membership simply does not renew. No id is taken from
+        the body — the actor is the signed-in member.
+      operationId: postMembershipCancel
+      responses:
+        '200':
+          description: The membership state with a pending cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipCancelResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Membership]
+      summary: Resume my membership
+      description: >-
+        Member-scoped. Clears a pending cancellation ("Resume membership"). Idempotent when none is
+        pending.
+      operationId: deleteMembershipCancel
+      responses:
+        '200':
+          description: The membership state with no pending cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipCancelResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/membership/payments:
+    get:
+      tags: [Membership]
+      summary: List my payment history
+      description: >-
+        Member-scoped. The next page of the caller's own settled payment history behind "Load more",
+        fully resolved into display rows (`ADR-002`). The keyset `nextCursor` resumes strictly after
+        the last row so paging never skips or repeats a payment.
+      operationId: getMembershipPayments
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Page size, clamped to at most 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - name: locale
+          in: query
+          required: false
+          description: Locale for the resolved labels.
+          schema:
+            type: string
+        - name: beforeCreatedAt
+          in: query
+          required: false
+          description: Keyset cursor component — the `createdAt` of the last row seen.
+          schema:
+            type: string
+        - name: beforeId
+          in: query
+          required: false
+          description: Keyset cursor component — the `id` of the last row seen.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of the caller's payment history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipPaymentsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -2293,3 +2917,266 @@ components:
             - outcome: published
         value:
           type: number
+    ContentAuditRecord:
+      type: object
+      required: [id, entityType, entityId, action, details, createdAt]
+      properties:
+        id:
+          type: string
+        entityType:
+          type: string
+          enum: [episode, content_item]
+        entityId:
+          type: string
+        action:
+          type: string
+          enum:
+            [episode.published, episode.unpublished, episode.removed, content_item.published, content_item.unpublished, content_item.removed]
+        actorId:
+          type: string
+          description: The staff member who acted; absent only when the actor has since been deleted.
+        reason:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    ContentAuditResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentAuditRecord'
+    StaffTier:
+      type: string
+      enum: [owner, admin]
+      description: The internal rank of a `staff` account.
+    StaffScope:
+      type: string
+      enum:
+        [content-review, moderation, media-manager, finance, membership-admin, scholar-review, curriculum-editor, community-manager, analytics-viewer, audit-viewer, settings-admin, communications, task-manager]
+      description: The curated admin scope catalogue. Staff management itself is deliberately absent.
+    StaffDirectoryEntry:
+      type: object
+      required: [id, email, displayName, staffTier, scopes, active, mustChangePassword]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        staffTier:
+          $ref: '#/components/schemas/StaffTier'
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+        active:
+          type: boolean
+          description: False once the owner has deactivated the account; the row survives.
+        mustChangePassword:
+          type: boolean
+          description: True until the invitee replaces the temporary password the invite generated.
+    StaffDirectoryResponse:
+      type: object
+      required: [staff]
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDirectoryEntry'
+    StaffAccountResponse:
+      type: object
+      required: [staff]
+      properties:
+        staff:
+          allOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: object
+              required: [scopes]
+              properties:
+                scopes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/StaffScope'
+    StaffInviteInput:
+      type: object
+      required: [email, displayName, temporaryPassword, freshTotp]
+      properties:
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        temporaryPassword:
+          type: string
+          description: The temporary password the invitee must replace on first sign-in.
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+          description: Optional initial scopes assigned atomically under the invite second factor.
+    StaffFreshTotpInput:
+      type: object
+      required: [freshTotp]
+      properties:
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+    StaffScopeMutationInput:
+      type: object
+      required: [scope, freshTotp]
+      properties:
+        scope:
+          $ref: '#/components/schemas/StaffScope'
+        freshTotp:
+          type: string
+          description: A fresh second-factor code proving the owner's presence.
+    StaffScopesResponse:
+      type: object
+      required: [scopes]
+      properties:
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffScope'
+    StaffMutationResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          const: true
+    PayoutRequest:
+      type: object
+      required: [id, scholarId, amount, method, accountReference, status, requestedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        scholarId:
+          type: string
+        amount:
+          type: integer
+          description: The requested amount in whole BDT taka; always a positive integer.
+        method:
+          type: string
+          enum: [bkash, nagad, beftn]
+        accountReference:
+          type: string
+        status:
+          type: string
+          enum: [requested, approved, paid, rejected]
+        note:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PayoutRequestsResponse:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayoutRequest'
+    PayoutRequestResponse:
+      type: object
+      required: [request]
+      properties:
+        request:
+          $ref: '#/components/schemas/PayoutRequest'
+    RequestPayoutInput:
+      type: object
+      required: [amount, method, accountReference]
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+        method:
+          type: string
+          enum: [bkash, nagad, beftn]
+        accountReference:
+          type: string
+    DecidePayoutInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [approved, paid, rejected]
+        note:
+          type: string
+          description: An optional decision note recorded on the request.
+    MembershipCancelResponse:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/MembershipState'
+    MembershipHistoryRowDetail:
+      type: object
+      properties:
+        transactionId:
+          type: [string, "null"]
+        reference:
+          type: [string, "null"]
+        paidOn:
+          type: [string, "null"]
+        term:
+          type: [string, "null"]
+        servicePeriod:
+          type: [string, "null"]
+        refundedOn:
+          type: [string, "null"]
+        refundReference:
+          type: [string, "null"]
+    MembershipHistoryRow:
+      type: object
+      required: [id, date, planName, amount, method, status, statusLabel, detail]
+      properties:
+        id:
+          type: string
+        date:
+          type: string
+          examples: ["2026-03-04"]
+        planName:
+          type: string
+        amount:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+          enum: [pending, confirmed, failed, cancelled, refunded]
+        statusLabel:
+          type: string
+        detail:
+          $ref: '#/components/schemas/MembershipHistoryRowDetail'
+    MembershipPaymentsResponse:
+      type: object
+      required: [rows, nextCursor]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipHistoryRow'
+        nextCursor:
+          type: [string, "null"]
+          description: Keyset cursor for the next page; null on the last page.

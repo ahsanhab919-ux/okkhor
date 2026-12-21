@@ -31,8 +31,20 @@ const PRIMITIVES = [
   ["connection()", /(?<![.\w])connection\s*\(/],
 ];
 
-const FROM_RE = /\bfrom\s+["']([^"']+)["']/g;
+// Captures the module keyword and the clause before `from`, so a type-only import
+// (`import type … from` / `export type … from`) can be told apart from a value import and skipped:
+// TypeScript erases it at build, so it carries no code into the route's runtime graph. Following it
+// produces false positives (a `type` re-export of a client island drags that island's hooks in).
+const FROM_RE = /\b(import|export)\b([^;]*?)\bfrom\s+["']([^"']+)["']/g;
 const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
+
+// A server-action module exports only async actions, which Next.js runs on invocation — never
+// during a render — so its own cookies()/headers() reads cannot make an importing route dynamic.
+// The directive must precede every statement, so inspecting the head of the file is enough.
+function isServerActionModule(text) {
+  const head = text.replace(/^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/, "");
+  return /^["']use server["']/.test(head);
+}
 
 function isAtOrUnder(pathname, prefix) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -74,6 +86,8 @@ function scanGraph(entryFile) {
       continue;
     }
 
+    if (isServerActionModule(text)) continue;
+
     text.split("\n").forEach((line, index) => {
       for (const [label, pattern] of PRIMITIVES) {
         if (pattern.test(line)) hits.push({ primitive: label, file, line: index + 1 });
@@ -83,7 +97,8 @@ function scanGraph(entryFile) {
     FROM_RE.lastIndex = 0;
     let match;
     while ((match = FROM_RE.exec(text)) !== null) {
-      const next = resolveSpecifier(match[1], file);
+      if (/^\s*type\b/.test(match[2])) continue; // `import type` / `export type` — erased at build
+      const next = resolveSpecifier(match[3], file);
       if (next && !seen.has(next)) {
         seen.add(next);
         queue.push(next);
@@ -137,7 +152,7 @@ function main() {
     console.log(`✓ render:check: ${scanned} Lane A/B route(s) take no per-request input`);
   } else {
     console.log(
-      `! render:check: ${hits} advisory hit(s) across ${scanned} Lane A/B route(s) — expected until the Phase 3 shell split`,
+      `! render:check: ${hits} hit(s) across ${scanned} Lane A/B route(s) — a Lane A/B route must read no per-request input at render`,
     );
   }
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OwnerSigninPanel, type OwnerSigninPanelLabels } from "@/src/modules/identity/ui/owner-signin-panel";
@@ -76,7 +76,9 @@ async function signInWithCredentials() {
     target: { value: "owner@example.com" },
   });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-1" } });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  });
 }
 
 describe("the owner sign-in panel", () => {
@@ -166,6 +168,16 @@ describe("the owner sign-in panel", () => {
     }
 
     expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+
+    // P2-6: Re-entering credentials resets failedAttempts so the next single wrong code stays on TOTP
+    await signInWithCredentials();
+    expect(await screen.findByText("Enter your authenticator code")).toBeInTheDocument();
+    typeCode("000000");
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await waitFor(() => {
+      expect(confirmOwnerTotp).toHaveBeenCalledTimes(6);
+    });
+    expect(screen.getByText("Enter your authenticator code")).toBeInTheDocument();
   });
 
   it("redeems a recovery code through the same owner endpoint and finishes the sign-in", async () => {
@@ -197,5 +209,28 @@ describe("the owner sign-in panel", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
     expect(screen.queryByText("Authenticator code")).not.toBeInTheDocument();
+  });
+
+  it("toggles password visibility between masked and plaintext on the credentials step (Finding #7)", async () => {
+    render(<OwnerSigninPanel labels={labels} nextPath="/owner" />);
+
+    const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+
+    fireEvent.change(passwordInput, { target: { value: "super-secret-passphrase" } });
+
+    const showToggle = screen.getByRole("button", { name: "Show password" });
+    expect(showToggle).toHaveTextContent("Show");
+
+    fireEvent.click(showToggle);
+    expect(passwordInput.type).toBe("text");
+    expect(passwordInput.value).toBe("super-secret-passphrase");
+
+    const hideToggle = screen.getByRole("button", { name: "Hide password" });
+    expect(hideToggle).toHaveTextContent("Hide");
+
+    fireEvent.click(hideToggle);
+    expect(passwordInput.type).toBe("password");
+    expect(screen.getByRole("button", { name: "Show password" })).toHaveTextContent("Show");
   });
 });

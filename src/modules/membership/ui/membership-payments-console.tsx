@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { fetchWithStaffSession } from "@/src/modules/identity/client/session-client";
 import type { MembershipPayment } from "@/src/modules/membership/domain/membership-types";
 
 type StatusTone = "neutral" | "success" | "error";
@@ -81,7 +82,7 @@ export function MembershipPaymentsConsole({
     setBusyId(payment.id);
 
     try {
-      const response = await fetch(`/api/admin/membership-payments/${payment.id}/refund`, {
+      const response = await fetchWithStaffSession(`/api/admin/membership-payments/${payment.id}/refund`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

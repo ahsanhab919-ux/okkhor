@@ -14,11 +14,11 @@ import {
   AdminEpisodesConsoleScreen,
   type AdminEpisodeRow,
   type AdminStaffPreference,
-} from "@/src/modules/experience/ui/admin-console";
+} from "@/src/modules/experience/ui/admin-console/admin-episodes-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
-import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +51,18 @@ function toRow(episode: Episode): AdminEpisodeRow {
 }
 
 export default async function AdminConsoleEpisodesPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
-  if (!viewer || !hasScope(viewer.claims, "content-review")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect("/auth/admin?next=%2Fadmin-console%2Fepisodes");
+  }
+
+  if (!isStaff(viewer.claims)) {
+    redirect("/home");
+  }
+
+  if (!hasScope(viewer.claims, "content-review")) {
+    redirect("/admin-console");
   }
 
   const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };

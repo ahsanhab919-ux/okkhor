@@ -1,12 +1,12 @@
 $kind: http-request
 description: Open reports by default, newest first, each paired with the reported content. Staff/administrator only; a non-moderator receives 403.
-url: "{{baseUrl}}/api/community/moderation/reports?limit=5899&status=resolved"
+url: "{{baseUrl}}/api/community/moderation/reports?limit=198&status=resolved"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   - key: limit
-    value: "5899"
+    value: "198"
     disabled: false
     description: Maximum number of items to return.
   - key: status

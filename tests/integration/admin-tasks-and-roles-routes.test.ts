@@ -114,7 +114,7 @@ describe("admin tasks & role grant API routes", () => {
       locale: "bn-BD",
       roles: [],
       accountKind: "staff",
-      staffTier: "admin",
+      staffTier: "owner",
     });
 
     const forbidden = await grantRoleRoute(

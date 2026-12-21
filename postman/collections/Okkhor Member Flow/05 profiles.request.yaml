@@ -1,0 +1,9 @@
+$kind: http-request
+name: '05 GET /api/profiles'
+method: GET
+url: '{{base_url}}/api/profiles'
+order: 5000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

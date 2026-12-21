@@ -9,6 +9,7 @@ import {
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 import { enforceApiRateLimit } from "@/src/modules/platform/application/api-rate-limit";
+import { enforceTurnstile } from "@/src/modules/platform/application/turnstile-verify";
 
 import { resolveCommunityActor } from "../community-actor";
 
@@ -52,6 +53,8 @@ export async function POST(request: NextRequest) {
     const actor = await resolveCommunityActor(request);
     await enforceApiRateLimit("write", actor.id);
     const body = await request.json();
+    const turnstileDenied = await enforceTurnstile(request, body, "community_post");
+    if (turnstileDenied) return turnstileDenied;
     const thread = await createThread(actor, body);
 
     return communityJson({ thread }, { status: 201 });

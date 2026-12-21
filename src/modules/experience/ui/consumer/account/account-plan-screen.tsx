@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+import { fetchWithSession } from "@/src/modules/identity/client/session-client";
+import type { Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import {
   HeroFrame,
-  ImmersiveSurface,
   PrimaryAction,
   SecondaryAction,
 } from "../primitives";
@@ -30,6 +31,7 @@ export type AccountPlanScreenProps = {
   labels: AccountPlanLabels;
   /** The methods this deployment can actually start, in display order (`bkash`, `stripe`). */
   providers: PaymentMethodId[];
+  initialPlanCode?: string;
   /**
    * The buyer's intended destination (e.g. the episode they began checkout from). Forwarded to the
    * checkout API so a verified payment returns them there (`US-3.3`); absent for a plain upgrade.
@@ -39,16 +41,26 @@ export type AccountPlanScreenProps = {
    * The active locale, forwarded to the checkout API so the gateway's return legs land on the same
    * language the member paid in instead of the `en` the edge defaults an un-prefixed path to.
    */
-  locale: string;
+  locale: Locale;
   /**
    * The outcome a non-success gateway return carried (`?status=`). Rendered as an alert above the
    * grid and cleared from the URL once acknowledged.
    */
   status?: "failed" | "cancelled";
+  /**
+   * Renders the sign-up funnel's focused `Step 3 of 3` checkout step instead of the hub. The funnel
+   * sets `?step=payment` when it hands a plan-carrying signup over, so a member who just verified
+   * their email meets a checkout screen rather than the account management surface (spec §3.2).
+   */
+  checkoutStep?: boolean;
 };
 
 /** The billing terms in display order — the segmented control above the grid. */
 const TERM_ORDER: PlanTermCode[] = ["monthly", "quarterly", "annual"];
+
+/** The funnel's flat primary on the Disney+ ramp — one per step, never a gradient. */
+const PRIMARY_STEP_CLASSES =
+  "w-full rounded bg-primary px-4 py-3 text-sm font-bold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-50";
 
 /**
  * The `/account/plan` island (`§4.6`): the member's current tier, live usage against their limits,
@@ -66,27 +78,41 @@ export function AccountPlanScreen({
   tiers,
   labels,
   providers,
+  initialPlanCode,
   next,
   locale,
   status,
+  checkoutStep = false,
 }: AccountPlanScreenProps) {
-  const [term, setTerm] = useState<PlanTermCode>("monthly");
+  const initialPlan = initialPlanCode ? findPlan(tiers, initialPlanCode) : undefined;
+  const [term, setTerm] = useState<PlanTermCode>(initialPlan?.plan.term ?? "monthly");
   const [pendingPlan, setPendingPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The checkout step's consent gate; the CTA will not submit until it is ticked. */
+  const [consent, setConsent] = useState(false);
   /** The plan whose payment-method step is open; `null` keeps the comparison grid only. */
-  const [methodPlan, setMethodPlan] = useState<string | null>(null);
+  const [methodPlan, setMethodPlan] = useState<string | null>(initialPlan?.plan.code ?? null);
   const [method, setMethod] = useState<PaymentMethodId>(providers[0] ?? "bkash");
   /** Whether the non-success return alert is still on screen; dismissing it also drops the query. */
   const [showReturn, setShowReturn] = useState(Boolean(status));
 
   function dismissReturn() {
     setShowReturn(false);
-    window.history.replaceState(null, "", window.location.pathname);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("status");
+    window.history.replaceState(null, "", url);
   }
 
   const selected = methodPlan ? findPlan(tiers, methodPlan) : null;
 
   async function startCheckout(planCode: string, provider: PaymentMethodId) {
+    // Enforced here as well as on the `disabled` attribute, so an `Enter`-key submit cannot bypass
+    // the gate the checkout step puts in front of the gateway.
+    if (checkoutStep && !consent) {
+      setError(labels.consentRequired);
+      return;
+    }
+
     setPendingPlan(planCode);
     setError(null);
 
@@ -98,7 +124,9 @@ export function AccountPlanScreen({
       };
       if (next) body.next = next;
 
-      const response = await fetch("/api/payments/checkout", {
+      // A lapsed access token would otherwise fail the checkout with a bare "could not start" — heal
+      // the session first so a signed-in member reaches the gateway.
+      const response = await fetchWithSession("/api/payments/checkout", {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
@@ -119,16 +147,143 @@ export function AccountPlanScreen({
     }
   }
 
+  // The sign-up funnel's focused checkout step: `/account/plan?step=payment`. It is the whole page —
+  // the hub's cards, meters, comparison grid and method dialog are all skipped, because the plan is
+  // already chosen and is restated here. Netflix's `S4`.
+  const stepPlan = checkoutStep && initialPlanCode ? findPlan(tiers, initialPlanCode) : null;
+
+  if (stepPlan) {
+    const stepPrice: TierCardView["plans"][number] =
+      stepPlan.card.plans.find((plan) => plan.term === term) ?? stepPlan.plan;
+    const stepTotal = labels.priceTemplate
+      .replace("{price}", stepPrice.price)
+      .replace("{term}", labels.termNames[stepPrice.term]);
+
+    return (
+      <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+        <div className="mx-auto w-full max-w-[46rem] px-6 pb-16 pt-10 lg:px-12">
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">
+            {labels.checkoutStep.replace("{current}", "3").replace("{total}", "3")}
+          </p>
+          <h1 className="mt-2 font-headline text-3xl font-extrabold text-on-surface sm:text-4xl">
+            {labels.checkoutTitle}
+          </h1>
+          <p className="mt-2 text-sm text-on-surface-variant">{labels.checkoutLead}</p>
+
+          <button
+            type="button"
+            onClick={() => window.location.assign(localizePath(locale, "/account/plan"))}
+            className="mt-4 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+          >
+            {`\u2039 ${labels.methodCancel}`}
+          </button>
+
+          <div className="mt-6 rounded border border-outline-variant bg-surface-container px-5 py-5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+              {labels.methodPlanLabel}
+            </span>
+            <div className="mt-1 flex items-baseline justify-between gap-3">
+              <strong className="text-sm font-bold text-on-surface">
+                {stepPlan.card.name} · {labels.termNames[stepPrice.term]}
+              </strong>
+              <strong className="font-headline text-lg font-bold text-on-surface">{stepTotal}</strong>
+            </div>
+            <ul className="mt-3 space-y-1 text-xs text-on-surface-variant">
+              <li>{labels.reassureCancel}</li>
+              <li>{labels.reassureDevices}</li>
+              <li>{labels.reassureSwitch}</li>
+            </ul>
+          </div>
+
+          <div role="group" aria-label={labels.termAria} className="mt-4 grid grid-cols-3 gap-2">
+            {TERM_ORDER.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={value === term}
+                onClick={() => setTerm(value)}
+                className={`rounded border px-3 py-3 text-xs font-bold transition-colors ${
+                  value === term
+                    ? "border-primary bg-surface-container text-on-surface"
+                    : "border-outline-variant bg-surface-container-low text-on-surface-variant"
+                }`}
+              >
+                {labels.termNames[value]}
+              </button>
+            ))}
+          </div>
+
+          <div role="radiogroup" aria-label={labels.methodAria} className="mt-5 flex flex-col gap-2">
+            {providers.map((provider) => (
+              <label
+                key={provider}
+                className={`flex cursor-pointer items-start gap-3 rounded border p-3 ${
+                  provider === method ? "border-primary bg-primary/5" : "border-outline-variant/25"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="checkout-method"
+                  value={provider}
+                  checked={provider === method}
+                  onChange={() => setMethod(provider)}
+                  className="mt-1"
+                />
+                <span className="flex flex-col">
+                  <span className="text-sm font-bold text-on-surface">{labels.methodNames[provider]}</span>
+                  <span className="text-xs text-on-surface-variant">{labels.methodHints[provider]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <label className="mt-5 flex items-start gap-3 text-xs text-on-surface-variant">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              className="mt-0.5"
+            />
+            <span>{labels.consent}</span>
+          </label>
+
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-tertiary">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={pendingPlan !== null || !consent}
+            onClick={() => void startCheckout(stepPrice.code, method)}
+            className={`${PRIMARY_STEP_CLASSES} mt-4`}
+          >
+            {pendingPlan !== null ? labels.starting : labels.checkoutCta}
+          </button>
+
+          <SecondaryAction href={localizePath(locale, "/archive")} className="mt-3 w-full justify-center">
+            {labels.continueFree}
+          </SecondaryAction>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.currentTier}
-        title={title}
-        lead={lead}
-        actions={<PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>}
-      />
-      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
+        <HeroFrame
+          eyebrow={labels.currentTier}
+          title={title}
+          lead={lead}
+          actions={
+            <>
+              <PrimaryAction href="#plans">{labels.choosePlan}</PrimaryAction>
+              {!tier && <SecondaryAction href={localizePath(locale, "/archive")}>{labels.continueFree}</SecondaryAction>}
+            </>
+          }
+        />
       {showReturn && status && (
         <div
           role="alert"
@@ -159,23 +314,30 @@ export function AccountPlanScreen({
           </p>
         )}
 
-        <h3 className="font-headline text-xs font-bold uppercase tracking-wide text-on-surface-variant mt-4 mb-2">
-          {labels.usage}
-        </h3>
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-          <UsageMeter
-            label={labels.limitDevices}
-            template={labels.usageDevices}
-            used={usage.devices}
-            limit={usage.deviceLimit}
-          />
-          <UsageMeter
-            label={labels.limitStreams}
-            template={labels.usageStreams}
-            used={usage.streams}
-            limit={usage.streamLimit}
-          />
-        </dl>
+        {/* Usage is measured against the member's tier cap, so a plan-less member has nothing to
+            measure against: showing e.g. "10 of 3 devices" would invent a limit they never had and
+            contradict the sign-in gate (no tier → no device cap). Only render it with an active tier. */}
+        {tier && (
+          <>
+            <h3 className="font-headline text-xs font-bold uppercase tracking-wide text-on-surface-variant mt-4 mb-2">
+              {labels.usage}
+            </h3>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              <UsageMeter
+                label={labels.limitDevices}
+                template={labels.usageDevices}
+                used={usage.devices}
+                limit={usage.deviceLimit}
+              />
+              <UsageMeter
+                label={labels.limitStreams}
+                template={labels.usageStreams}
+                used={usage.streams}
+                limit={usage.streamLimit}
+              />
+            </dl>
+          </>
+        )}
       </section>
 
       <section className="rounded-2xl border border-primary/25 bg-primary/5 p-5">
@@ -233,10 +395,10 @@ export function AccountPlanScreen({
               <li
                 key={card.tier}
                 className={`flex flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest ${
-                  card.isCurrent ? "border-primary" : "border-white/10"
+                  card.isCurrent ? "border-primary" : "border-outline-variant/35"
                 }`}
               >
-                {card.tier === "premium" && (
+                {card.tier === "standard" && (
                   <div className="bg-primary py-1 text-center text-[11px] font-bold uppercase tracking-wide text-on-primary-container">
                     {labels.mostPopular}
                   </div>
@@ -252,11 +414,18 @@ export function AccountPlanScreen({
                     </span>
                   )}
                   {price && (
-                    <p className="mt-1 font-headline text-lg font-bold text-on-surface">
-                      {labels.priceTemplate
-                        .replace("{price}", price.price)
-                        .replace("{term}", labels.termNames[term])}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <p className="font-headline text-lg font-bold text-on-surface">
+                        {labels.priceTemplate
+                          .replace("{price}", price.price)
+                          .replace("{term}", labels.termNames[term])}
+                      </p>
+                      {term === "annual" && (
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                          {locale === "bn" ? "২৫% সাশ্রয় · ৩ মাস ফ্রি" : "Save 25% · 3 months free"}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -277,6 +446,7 @@ export function AccountPlanScreen({
                 <div className="px-5 pb-5">
                   <button
                     type="button"
+                    aria-label={labels.subscribeAria.replace("{plan}", card.name)}
                     onClick={() => {
                       setError(null);
                       setMethodPlan(price?.code ?? null);
@@ -309,11 +479,12 @@ export function AccountPlanScreen({
                 {labels.methodPlanLabel}
               </p>
               <p className="mt-0.5 text-sm font-bold text-on-surface">
-                {selected.card.name} ·{" "}
-                {labels.priceTemplate
-                  .replace("{price}", selected.plan.price)
-                  .replace("{term}", labels.termNames[term])}
+                {selected.card.name} · {labels.termNames[selected.plan.term]}
               </p>
+              <dl className="mt-2 flex items-center justify-between gap-2 border-t border-outline-variant/25 pt-2 text-sm">
+                <dt className="text-on-surface-variant">{labels.methodTotal}</dt>
+                <dd className="font-bold text-on-surface">{selected.plan.price}</dd>
+              </dl>
             </div>
 
             <div
@@ -377,11 +548,16 @@ export function AccountPlanScreen({
                 {pendingPlan === selected.plan.code ? labels.starting : labels.methodContinue}
               </button>
             </div>
+            {!tier && (
+              <SecondaryAction href={localizePath(locale, "/archive")} className="mt-3 w-full justify-center">
+                {labels.continueFree}
+              </SecondaryAction>
+            )}
           </div>
         </div>
       )}
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 
@@ -416,7 +592,7 @@ function UsageMeter({
     <div className="rounded-xl border border-outline-variant/20 p-3">
       <dt className="text-xs text-on-surface-variant">{label}</dt>
       <dd className="text-sm font-bold text-on-surface">{text}</dd>
-      <div className="mt-2 h-1.5 w-full rounded-full bg-white/10">
+      <div className="mt-2 h-1.5 w-full rounded-full bg-surface-container-high">
         <div
           className="h-full rounded-full bg-primary"
           style={{ width: `${Math.round(ratio * 100)}%` }}

@@ -1,5 +1,32 @@
 workspace:
-  id: ""
+  id: "dda3c659-0090-4a38-866b-a114d28b5309"
 resourceNameMappings:
   specs:
     - ../postman/specs/okkhor-api.openapi.yaml: Okkhor API
+    - ../postman/specs/_fragments/00-shared.yaml: 00-shared.yaml
+    - ../postman/specs/_fragments/10-health.yaml: 10-health.yaml
+    - ../postman/specs/_fragments/20-auth-account.yaml: 20-auth-account.yaml
+    - ../postman/specs/_fragments/30-content-media.yaml: 30-content-media.yaml
+    - ../postman/specs/_fragments/40-community-comms.yaml: 40-community-comms.yaml
+    - ../postman/specs/_fragments/50-admin-platform.yaml: 50-admin-platform.yaml
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+cloudResources:
+  collections:
+    ../postman/collections/Okkhor API: 60746561-ff7a0812-8a70-4937-a20b-731c97cbfe38
+    ../postman/collections/Okkhor API (generated): 60746561-493b9f17-5e9b-41df-a930-b4e44202f674
+    ../postman/collections/Okkhor Member Flow: 60746561-5e2cc8c1-9bc4-4bc3-a1dd-215149949638
+    ../postman/collections/Okkhor Frontend Mutations: 60746561-9d3ac33f-75f3-481e-868e-4176c4cc6c9d
+    ../postman/collections/Okkhor Staff Admin Flow: 60746561-6ca0c34a-03c3-44a4-9b30-2e0b5b333b49
+    ../postman/collections/Okkhor Phase 2 API: 60746561-faa5f2fc-bf02-4283-bcb2-39e37096a752
+  environments:
+    ../postman/environments/Local.environment.yaml: 60746561-569b165b-33e8-4d9b-bd3b-64daa8e53c79
+    ../postman/environments/QA.environment.yaml: 60746561-e5f5c220-5002-4d4b-a0cd-de9875acff67
+  specs:
+    ../postman/specs/okkhor-api.openapi.yaml: 2df47dfd-aacf-452a-acf4-24488cf6a2d9
+    ../postman/specs/_fragments/00-shared.yaml: 1318d8b0-07d8-4165-b01d-70954beab8a4
+    ../postman/specs/_fragments/10-health.yaml: 9afa5cdb-aec1-40f4-9fda-14a2b8eece24
+    ../postman/specs/_fragments/20-auth-account.yaml: ae4a34d0-e195-484f-abe1-bff1ddef8258
+    ../postman/specs/_fragments/30-content-media.yaml: 22459a58-d24f-4de0-a654-52a4f7d01b0b
+    ../postman/specs/_fragments/40-community-comms.yaml: e53f394b-6b56-4874-a408-8be22085fda2
+    ../postman/specs/_fragments/50-admin-platform.yaml: 4e27fa0c-e49f-4fde-9f03-51462148a563

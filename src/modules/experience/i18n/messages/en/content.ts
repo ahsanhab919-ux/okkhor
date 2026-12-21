@@ -169,5 +169,8 @@ export const contentMessages = {
   "search.results.communityBadge": "Community",
   "search.results.byline": "by {name}",
   "search.results.prompt": "Enter a query to search published research and community threads.",
+  "search.prompt.title": "Start exploring the archive",
+  "search.prompt.popular": "Popular topics",
+  "search.prompt.spotlight": "Newly published",
   "search.unknownAuthor": "Unknown author",
 } as const;

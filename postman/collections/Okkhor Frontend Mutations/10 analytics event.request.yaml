@@ -1,0 +1,14 @@
+$kind: http-request
+name: '10 POST /api/analytics/events'
+method: POST
+url: '{{base_url}}/api/analytics/events'
+order: 10000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"name":"playback_start","sessionId":"postman-qa-session","episodeId":"{{test_episode_id}}"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 202', () => pm.response.to.have.status(202));

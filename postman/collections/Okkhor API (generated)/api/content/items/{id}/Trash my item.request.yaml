@@ -1,0 +1,14 @@
+$kind: http-request
+description: "The creator's trash: a scholar moves their own item out of circulation, published or not. Another scholar's item is a 404, so the route is not an existence oracle."
+url: "{{baseUrl}}/api/content/items/:id/trash"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Trash my item.resources/examples
+order: 6000

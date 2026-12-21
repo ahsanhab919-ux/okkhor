@@ -1,18 +1,10 @@
 /**
- * The `account` message area: the Account & Identity Hub shell — its sub-nav, the shell account
- * menu, the Hub page headings, and the interim device list. Filled by the Account Hub wave (WP1).
+ * The `account` message area: the Account & Identity Hub shell — the shell account menu, the Hub
+ * page headings, and the interim device list. Filled by the Account Hub wave (WP1).
  */
 export const accountMessages = {
-  "account.nav.ariaLabel": "Account sections",
-  "account.nav.profile": "Profile",
-  "account.nav.plan": "Plan & billing",
-  "account.nav.membership": "Membership",
-  "account.nav.devices": "Devices",
-  "account.nav.security": "Security",
-  "account.nav.notifications": "Notifications",
-  "account.nav.preferences": "Preferences",
-
   "account.menu.ariaLabel": "Account menu",
+  "account.menu.overview": "Overview",
   "account.menu.profile": "Profile",
   "account.menu.plan": "Plan & billing",
   "account.menu.membership": "Membership",
@@ -22,11 +14,28 @@ export const accountMessages = {
   "account.menu.preferences": "Preferences",
   "account.menu.signOut": "Sign out",
   "account.menu.signingOut": "Signing out…",
+  "account.menu.signOutFailed": "Could not sign out. Please try again.",
+  "account.menu.retrySignOut": "Retry sign-out",
   "account.menu.planFree": "Free",
   "account.menu.planMember": "Member",
 
+  // The post-sign-out farewell (`/signed-out`) — Okkhor's answer to Netflix's "Leaving So Soon?".
+  "account.signedOut.metaTitle": "Signed out",
+  "account.signedOut.metaDescription":
+    "You have signed out of Okkhor. Sign in again to return to your research desk.",
+  "account.signedOut.title": "You're signed out.",
+  "account.signedOut.lead":
+    "Your research desk is closed for now. Sign in again to pick up where you left off.",
+  "account.signedOut.reassure":
+    "Just so you know, you only need to sign out on a shared or public device.",
+  "account.signedOut.redirect": "Returning you to the archive in {seconds}s.",
+  "account.signedOut.goNow": "Go now",
+  "account.signedOut.signIn": "Sign in again",
+
   "account.page.profile.title": "Your profile",
   "account.page.profile.lead": "How you appear across the archive and community.",
+  "account.page.overview.title": "Account",
+  "account.page.overview.lead": "Your membership at a glance, and shortcuts to manage your account.",
   "account.page.plan.title": "Plan & billing",
   "account.page.plan.lead": "Your membership, limits, and upgrade options.",
   "account.page.welcome.title": "Welcome",
@@ -70,6 +79,7 @@ export const accountMessages = {
   "account.plan.quality": "{height}p",
   "account.plan.compare": "Compare plans",
   "account.plan.subscribe": "Choose",
+  "account.plan.subscribeAria": "Choose the {plan} plan",
   "account.plan.starting": "Starting…",
   "account.plan.checkoutFailed": "We could not start the checkout. Please try again.",
   "account.plan.unreachable": "We could not reach the payment service. Please try again.",
@@ -81,6 +91,7 @@ export const accountMessages = {
   "account.plan.reassure.devices": "Stream on your phone, tablet, computer, and TV",
   "account.plan.reassure.switch": "Switch or leave a plan whenever you like",
   "account.plan.reassure.cta": "Choose your plan",
+  "account.plan.continueFree": "Continue for free",
   "account.plan.termAria": "Billing term",
   "account.plan.mostPopular": "Most Popular",
   "account.plan.pricePerTerm": "{price} / {term}",
@@ -88,8 +99,18 @@ export const accountMessages = {
   "account.plan.method.lead": "Pick a payment method to finish your membership.",
   "account.plan.method.aria": "Payment method",
   "account.plan.method.selected": "Selected plan",
+  "account.plan.method.total": "Total due today",
   "account.plan.method.continue": "Continue to payment",
-  "account.plan.method.cancel": "Back",
+  // The sign-up funnel's Step 3 — the focused checkout step the funnel hands a plan-carrying signup
+  // to (`?step=payment` on `/account/plan`). Netflix's S4: plan summary, method, consent gate, one CTA.
+  "account.plan.checkoutStep": "Step {current} of {total}",
+  "account.plan.checkoutTitle": "Start your membership",
+  "account.plan.checkoutLead":
+    "You are one step from full access. Confirm your method and start streaming.",
+  "account.plan.consent": "I agree to the membership terms and to being charged today.",
+  "account.plan.consentRequired": "Please agree to the terms to continue.",
+  "account.plan.checkoutCta": "Start membership",
+  "account.plan.method.cancel": "Change plan",
   "account.plan.method.name.bkash": "bKash",
   "account.plan.method.name.stripe": "Debit or credit card",
   "account.plan.method.hint.bkash": "Pay from your bKash wallet",
@@ -126,6 +147,16 @@ export const accountMessages = {
   "account.welcome.failed.lead":
     "You have not been charged. Head back to the plans and try again.",
   "account.welcome.back": "Back to plans",
+
+  // The Overview landing (`/account/overview`) — Membership details + Quick links.
+  "account.overview.membershipTitle": "Membership details",
+  "account.overview.quickLinksTitle": "Quick links",
+  "account.overview.changePlan": "Change plan",
+  "account.overview.managePayment": "Manage payment method",
+  "account.overview.manageDevices": "Manage access and devices",
+  "account.overview.updatePassword": "Update password",
+  "account.overview.editProfile": "Edit profile",
+  "account.overview.noPlan": "You're on the free plan.",
 
   // The Membership screen (`/account/membership`) — Netflix's Membership screen, read-only.
   "account.membership.planTitle": "Plan details",
@@ -164,6 +195,7 @@ export const accountMessages = {
   "account.membership.detail.reference": "Reference",
   "account.membership.detail.paidOn": "Paid on",
   "account.membership.detail.term": "Term",
+  "account.membership.detail.servicePeriod": "Service period",
   "account.membership.detail.days": "{days} days",
   "account.membership.detail.refundedOn": "Refunded on",
   "account.membership.detail.refundReference": "Refund reference",
@@ -185,8 +217,10 @@ export const accountMessages = {
   "account.devices.cancel": "Cancel",
   "account.devices.renamed": "Device renamed.",
   "account.devices.renameFailed": "Could not rename that device.",
-  "account.devices.signOutAll": "Sign out of all devices",
-  "account.devices.signOutAllHint": "This signs out every device except this one.",
+  "account.devices.signOutAll": "Sign out of other devices",
+  "account.devices.signOutAllHint": "You’ll stay signed in on this device.",
+  "account.devices.confirmSignOutAll": "Confirm sign-out",
+  "account.devices.cancelSignOutAll": "Cancel",
   "account.devices.allSignedOut": "All other devices have been signed out.",
   "account.devices.gone": "You have no other devices signed in.",
   "account.devices.maskedIp": "IP {ip}",
@@ -204,6 +238,7 @@ export const accountMessages = {
   "account.profile.bioEmpty": "Add a short bio so members know who you are.",
   "account.profile.bioLabel": "Bio",
   "account.profile.editTitle": "Profile details",
+  "account.profile.editEyebrow": "Profile",
   "account.profile.editLead": "Update how you appear across the archive and community.",
   "account.profile.editDisplayName": "Display name",
   "account.profile.editBio": "Bio",
@@ -211,6 +246,7 @@ export const accountMessages = {
   "account.profile.saving": "Saving…",
   "account.profile.saved": "Profile updated.",
   "account.profile.saveFailed": "We could not save your profile. Please try again.",
+  "account.profile.unchangedHint": "Edit a field to enable saving.",
   "account.profile.verificationBadge": "Verified scholar",
   "account.profile.degreesLabel": "Degrees",
   "account.profile.localeLabel": "Language",
@@ -223,4 +259,29 @@ export const accountMessages = {
   "account.security.contactEyebrow": "Sign-in & contact",
   "account.security.contactTitle": "Email & phone",
   "account.security.contactLead": "Your email is your account identifier and recovery channel.",
+
+  // Onboarding (`/onboarding`). The `{current}`/`{total}` placeholders are filled by `t(...)` params.
+  "account.onboarding.eyebrow": "Set up your desk",
+  "account.onboarding.title": "Three quick choices",
+  "account.onboarding.progress": "Step {current} of {total}",
+  "account.onboarding.skip": "Skip for now",
+  "account.onboarding.language.title": "Choose your language",
+  "account.onboarding.language.lead": "Read Okkhor in English or Bangla. You can change this any time.",
+  "account.onboarding.language.continue": "Continue",
+  "account.onboarding.devices.title": "What devices will you be watching on?",
+  "account.onboarding.devices.lead": "Select all that apply across mobile, desktop, web, and TV.",
+  "account.onboarding.devices.continue": "Continue",
+  "account.onboarding.profile.title": "Set up your profile",
+  "account.onboarding.profile.lead": "Your name sits on everything you save, cite, and publish.",
+  "account.onboarding.profile.displayName": "Display name",
+  "account.onboarding.profile.bio": "Short bio",
+  "account.onboarding.profile.continue": "Continue",
+  "account.onboarding.taste.title": "Pick three to start your desk",
+  "account.onboarding.taste.lead": "We seed your home rails from what you pick. Change it whenever you like.",
+  "account.onboarding.taste.hint": "Choose 3",
+  "account.onboarding.taste.selected": "{count} of {total} selected",
+  "account.onboarding.taste.continue": "Finish",
+  "account.onboarding.taste.saved": "Saved",
+  "account.onboarding.taste.error": "Your selection could not be saved.",
+  "account.onboarding.taste.signIn": "Sign in to save",
 } as const;

@@ -1,0 +1,13 @@
+$kind: http-request
+name: '08 GET /api/account/devices'
+method: GET
+url: '{{base_url}}/api/account/devices'
+order: 8000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('returns devices array', () => {
+        const body = pm.response.json();
+        pm.expect(body.devices).to.be.an('array');
+      });

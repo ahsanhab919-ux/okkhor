@@ -1,16 +1,20 @@
 import { t, type Locale } from "@/src/modules/experience/i18n";
 import type { LandingLabels } from "@/src/modules/experience/ui/consumer/archive-landing-screen";
 import type { ConsumerShellLabels } from "@/src/modules/experience/ui/consumer/consumer-shell";
+import type { QuickDestinationLabels } from "@/src/modules/experience/ui/consumer/global-search-overlay";
 import type { HomeLabels } from "@/src/modules/experience/ui/consumer/home-screen";
+import type { SignedOutLabels } from "@/src/modules/experience/ui/consumer/signed-out-screen";
 import type { WatchTitleLabels } from "@/src/modules/experience/ui/consumer/watch-title-screen";
 import type {
+  AccountCancelBannerLabels,
   AccountDeviceLabels,
   AccountHistoryLabels,
   AccountMembershipHistoryRow,
   AccountMembershipLabels,
   AccountMembershipView,
   AccountMenuLabels,
-  AccountNavLabels,
+  AccountOverviewLabels,
+  AccountOverviewView,
   AccountPlanLabels,
   AccountWelcomeLabels,
   AccountWelcomeView,
@@ -27,8 +31,13 @@ import {
   resolvePlanByCode,
   type MembershipPlan,
 } from "@/src/modules/membership/domain/membership-plans";
-import type { MembershipPayment, MembershipState } from "@/src/modules/membership/domain/membership-types";
+import type {
+  MembershipPayment,
+  MembershipPaymentStatus,
+  MembershipState,
+} from "@/src/modules/membership/domain/membership-types";
 import type { SignupPlanOption } from "@/src/modules/identity/ui/credential-auth-panel";
+import type { OnboardingLabels } from "@/src/modules/experience/ui/consumer/onboarding/onboarding-labels";
 
 import {
   ARCHIVE_CARDS,
@@ -151,6 +160,12 @@ export function buildLandingLabels(locale: Locale): LandingLabels {
     featuredFallbackTitle: t(locale, "marketing.landing.featuredFallbackTitle"),
     featuredMeta: t(locale, "marketing.landing.featuredMeta"),
     trendingTitle: t(locale, "marketing.landing.trendingTitle"),
+    previewDialogAria: t(locale, "marketing.landing.previewDialogAria"),
+    previewWatch: t(locale, "marketing.landing.previewWatch"),
+    previewReadPaper: t(locale, "marketing.landing.previewReadPaper"),
+    previewCloseAria: t(locale, "marketing.landing.previewCloseAria"),
+    previewPrevAria: t(locale, "marketing.landing.previewPrevAria"),
+    previewNextAria: t(locale, "marketing.landing.previewNextAria"),
     ctaBandTitle: t(locale, "marketing.landing.ctaBandTitle"),
     featuredEpisodes: t(locale, "marketing.landing.featuredEpisodes"),
     browseFullArchive: t(locale, "marketing.landing.browseFullArchive"),
@@ -228,6 +243,7 @@ export function buildHomeLabels(locale: Locale): HomeLabels {
     viewAllSaved: t(locale, "marketing.desk.viewAllSaved"),
     continueWatching: t(locale, "marketing.desk.continueWatching"),
     continueWatchingAll: t(locale, "marketing.desk.continueWatchingAll"),
+    becauseYouWatched: t(locale, "marketing.desk.becauseYouWatched"),
     resume: t(locale, "marketing.desk.resume"),
     latestTitle: t(locale, "marketing.desk.latestTitle"),
     fullCatalog: t(locale, "marketing.desk.fullCatalog"),
@@ -304,17 +320,15 @@ export function buildStepRailLabels(locale: Locale): StepRailLabels {
   };
 }
 
-/** The Hub sub-nav copy for a locale. Called by the account layout at the composition root. */
-export function buildAccountNavLabels(locale: Locale): AccountNavLabels {
+/**
+ * The hub-wide cancellation banner copy for a locale. Reuses the Membership tab's own strings, so a
+ * member reads the same sentence wherever the pending cancellation is surfaced (`ADR-002`).
+ */
+export function buildAccountCancelBannerLabels(locale: Locale): AccountCancelBannerLabels {
   return {
-    ariaLabel: t(locale, "account.nav.ariaLabel"),
-    profile: t(locale, "account.nav.profile"),
-    plan: t(locale, "account.nav.plan"),
-    membership: t(locale, "account.nav.membership"),
-    devices: t(locale, "account.nav.devices"),
-    security: t(locale, "account.nav.security"),
-    notifications: t(locale, "account.nav.notifications"),
-    preferences: t(locale, "account.nav.preferences"),
+    message: t(locale, "account.membership.cancelledUntil"),
+    resume: t(locale, "account.membership.resume"),
+    resumeFailed: t(locale, "account.membership.cancelFailed"),
   };
 }
 
@@ -331,6 +345,15 @@ export function buildShellLabels(locale: Locale): ConsumerShellLabels {
     community: t(locale, "nav.community"),
     sessions: t(locale, "nav.sessions"),
     library: t(locale, "nav.library"),
+    quickDestinations: Object.fromEntries(
+      (["watch", "scholars", "home", "community", "sessions", "library"] as const).map((key) => [
+        key,
+        {
+          label: t(locale, `search.quick.${key}.label`),
+          hint: t(locale, `search.quick.${key}.hint`),
+        },
+      ]),
+    ) as QuickDestinationLabels,
   };
 }
 
@@ -338,6 +361,7 @@ export function buildShellLabels(locale: Locale): ConsumerShellLabels {
 export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
   return {
     ariaLabel: t(locale, "account.menu.ariaLabel"),
+    overview: t(locale, "account.menu.overview"),
     profile: t(locale, "account.menu.profile"),
     plan: t(locale, "account.menu.plan"),
     membership: t(locale, "account.menu.membership"),
@@ -347,6 +371,20 @@ export function buildAccountMenuLabels(locale: Locale): AccountMenuLabels {
     preferences: t(locale, "account.menu.preferences"),
     signOut: t(locale, "account.menu.signOut"),
     signingOut: t(locale, "account.menu.signingOut"),
+    signOutFailed: t(locale, "account.menu.signOutFailed"),
+    retrySignOut: t(locale, "account.menu.retrySignOut"),
+  };
+}
+
+/** The post-sign-out farewell copy for a locale. Called by the `/signed-out` page. */
+export function buildSignedOutLabels(locale: Locale): SignedOutLabels {
+  return {
+    title: t(locale, "account.signedOut.title"),
+    lead: t(locale, "account.signedOut.lead"),
+    reassure: t(locale, "account.signedOut.reassure"),
+    redirect: t(locale, "account.signedOut.redirect"),
+    goNow: t(locale, "account.signedOut.goNow"),
+    signIn: t(locale, "account.signedOut.signIn"),
   };
 }
 
@@ -373,6 +411,7 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     limitDeviceTypes: t(locale, "account.plan.limit.deviceTypes"),
     compare: t(locale, "account.plan.compare"),
     subscribe: t(locale, "account.plan.subscribe"),
+    subscribeAria: t(locale, "account.plan.subscribeAria"),
     starting: t(locale, "account.plan.starting"),
     checkoutFailed: t(locale, "account.plan.checkoutFailed"),
     unreachable: t(locale, "account.plan.unreachable"),
@@ -391,6 +430,7 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     reassureDevices: t(locale, "account.plan.reassure.devices"),
     reassureSwitch: t(locale, "account.plan.reassure.switch"),
     choosePlan: t(locale, "account.plan.reassure.cta"),
+    continueFree: t(locale, "account.plan.continueFree"),
     termAria: t(locale, "account.plan.termAria"),
     mostPopular: t(locale, "account.plan.mostPopular"),
     priceTemplate: t(locale, "account.plan.pricePerTerm"),
@@ -398,7 +438,14 @@ export function buildAccountPlanLabels(locale: Locale): AccountPlanLabels {
     methodLead: t(locale, "account.plan.method.lead"),
     methodAria: t(locale, "account.plan.method.aria"),
     methodPlanLabel: t(locale, "account.plan.method.selected"),
+    methodTotal: t(locale, "account.plan.method.total"),
     methodContinue: t(locale, "account.plan.method.continue"),
+    checkoutStep: t(locale, "account.plan.checkoutStep"),
+    checkoutTitle: t(locale, "account.plan.checkoutTitle"),
+    checkoutLead: t(locale, "account.plan.checkoutLead"),
+    consent: t(locale, "account.plan.consent"),
+    consentRequired: t(locale, "account.plan.consentRequired"),
+    checkoutCta: t(locale, "account.plan.checkoutCta"),
     methodCancel: t(locale, "account.plan.method.cancel"),
     returnedFailed: t(locale, "account.plan.returned.failed"),
     returnedCancelled: t(locale, "account.plan.returned.cancelled"),
@@ -465,40 +512,30 @@ export function buildTierCards(locale: Locale, currentTier?: MembershipTier): Ti
 }
 
 /**
- * The sign-up funnel's three plan columns, resolved for the client the way the `/account/plan` grid
- * resolves itself: the monthly term is the funnel's price anchor, and the limit rows are that page's
- * own rows in its own order, so the two surfaces cannot drift. Called by the auth page, which has no
- * catalog of its own.
+ * Resolves each offered signup term using the same prices and limits as the billing grid.
  */
 export function buildSignupPlans(locale: Locale): SignupPlanOption[] {
   const labels = buildAccountPlanLabels(locale);
 
-  return (["mobile", "standard", "premium"] as const).map((tier) => {
-    const policy = MEMBERSHIP_TIERS[tier];
-    const monthly =
-      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier && plan.term === "monthly") ??
-      MEMBERSHIP_PLANS.find((plan: MembershipPlan) => plan.tier === tier);
+  return buildTierCards(locale).flatMap((card) => {
+    const rows = [
+      { label: labels.limitDevices, value: String(card.maxSignedInDevices) },
+      { label: labels.limitStreams, value: String(card.maxConcurrentStreams) },
+      { label: labels.limitDownloads, value: String(card.maxDownloads) },
+      { label: labels.limitQuality, value: `${card.maxVideoHeight}p` },
+      { label: labels.limitDeviceTypes, value: card.allowedDeviceTypes.join(", ") },
+    ];
 
-    return {
-      tier,
-      name: labels.tierNames[tier],
-      code: monthly?.code ?? "",
-      price: monthly
-        ? labels.priceTemplate
-            .replace("{price}", formatBdt(monthly.amountMinor))
-            .replace("{term}", labels.termNames.monthly)
-        : "",
-      rows: [
-        { label: labels.limitDevices, value: String(policy.maxSignedInDevices) },
-        { label: labels.limitStreams, value: String(policy.maxConcurrentStreams) },
-        { label: labels.limitDownloads, value: String(policy.maxDownloads) },
-        { label: labels.limitQuality, value: `${policy.maxVideoHeight}p` },
-        {
-          label: labels.limitDeviceTypes,
-          value: planDeviceTypeNames(policy.allowedDeviceTypes, labels.deviceTypeNames).join(", "),
-        },
-      ],
-    };
+    return card.plans.map((plan) => ({
+      tier: card.tier,
+      name: card.name,
+      code: plan.code,
+      term: plan.term,
+      price: labels.priceTemplate
+        .replace("{price}", plan.price)
+        .replace("{term}", labels.termNames[plan.term]),
+      rows,
+    }));
   });
 }
 
@@ -526,6 +563,50 @@ export function buildAccountWelcomeLabels(locale: Locale): AccountWelcomeLabels 
     failedTitle: t(locale, "account.welcome.failed.title"),
     failedLead: t(locale, "account.welcome.failed.lead"),
     back: t(locale, "account.welcome.back"),
+  };
+}
+
+/** The onboarding sequence's copy (`/onboarding`), resolved once and passed down as plain strings. */
+export function buildOnboardingLabels(locale: Locale): OnboardingLabels {
+  return {
+    eyebrow: t(locale, "account.onboarding.eyebrow"),
+    title: t(locale, "account.onboarding.title"),
+    language: {
+      title: t(locale, "account.onboarding.language.title"),
+      lead: t(locale, "account.onboarding.language.lead"),
+      continue: t(locale, "account.onboarding.language.continue"),
+    },
+    devices: {
+      title: t(locale, "account.onboarding.devices.title"),
+      lead: t(locale, "account.onboarding.devices.lead"),
+      continue: t(locale, "account.onboarding.devices.continue"),
+    },
+    profile: {
+      title: t(locale, "account.onboarding.profile.title"),
+      lead: t(locale, "account.onboarding.profile.lead"),
+      displayName: t(locale, "account.onboarding.profile.displayName"),
+      bio: t(locale, "account.onboarding.profile.bio"),
+      continue: t(locale, "account.onboarding.profile.continue"),
+      skip: t(locale, "account.onboarding.skip"),
+      // The editor island's own copy is the same `account.profile.*` set `/account/profile` uses —
+      // a *save* action, kept distinct from the step's `continue` navigation.
+      save: t(locale, "account.profile.save"),
+      saving: t(locale, "account.profile.saving"),
+      saved: t(locale, "account.profile.saved"),
+      saveFailed: t(locale, "account.profile.saveFailed"),
+      unchangedHint: t(locale, "account.profile.unchangedHint"),
+    },
+    taste: {
+      title: t(locale, "account.onboarding.taste.title"),
+      lead: t(locale, "account.onboarding.taste.lead"),
+      hint: t(locale, "account.onboarding.taste.hint"),
+      selected: t(locale, "account.onboarding.taste.selected"),
+      continue: t(locale, "account.onboarding.taste.continue"),
+      skip: t(locale, "account.onboarding.skip"),
+      saved: t(locale, "account.onboarding.taste.saved"),
+      error: t(locale, "account.onboarding.taste.error"),
+      signIn: t(locale, "account.onboarding.taste.signIn"),
+    },
   };
 }
 
@@ -612,6 +693,7 @@ export function buildAccountMembershipLabels(locale: Locale): AccountMembershipL
     detailReference: t(locale, "account.membership.detail.reference"),
     detailPaidOn: t(locale, "account.membership.detail.paidOn"),
     detailTerm: t(locale, "account.membership.detail.term"),
+    detailServicePeriod: t(locale, "account.membership.detail.servicePeriod"),
     detailDays: t(locale, "account.membership.detail.days"),
     detailRefundedOn: t(locale, "account.membership.detail.refundedOn"),
     detailRefundReference: t(locale, "account.membership.detail.refundReference"),
@@ -625,10 +707,35 @@ function planDisplayName(labels: AccountPlanLabels, code: string | undefined): s
   return plan ? `${labels.tierNames[plan.tier]} · ${labels.termNames[plan.term]}` : null;
 }
 
+/** `"2026-03-04"` + 90 → `"2026-06-02"`, in UTC so the window never shifts by timezone. */
+function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The statuses that earn a line in the member's payment history. An attempt that never settled — an
+ * in-flight `pending`, or a `cancelled` checkout the member abandoned — is not history: `startCheckout`
+ * records a `pending` row before the provider is ever reached, so a member who keeps retrying without
+ * paying would otherwise see one identical row per attempt. A settled payment is one a member can act
+ * on: `confirmed` (paid), `refunded`, or `failed`.
+ */
+const SETTLED_PAYMENT_STATUSES: ReadonlySet<MembershipPaymentStatus> = new Set([
+  "confirmed",
+  "refunded",
+  "failed",
+]);
+
 /**
  * Resolves a member's payments into client-safe history rows — the list behind the Membership
  * screen. Shared by the page (the first page) and the "Load more" route so both render identical
  * rows with each payment's receipt already resolved (`ADR-002`).
+ *
+ * Only settled payments are listed (`SETTLED_PAYMENT_STATUSES`): an abandoned checkout is not
+ * history. Filtering happens here, on the resolved rows, so the caller's raw-row keyset cursor is
+ * unaffected and "Load more" still pages the same payments.
  */
 export function buildAccountMembershipHistoryRows(
   locale: Locale,
@@ -636,8 +743,9 @@ export function buildAccountMembershipHistoryRows(
 ): AccountMembershipHistoryRow[] {
   const labels = buildAccountMembershipLabels(locale);
   const planLabels = buildAccountPlanLabels(locale);
+  const settled = payments.filter((payment) => SETTLED_PAYMENT_STATUSES.has(payment.status));
 
-  return payments.map((payment) => ({
+  return settled.map((payment) => ({
     id: payment.id,
     date: (payment.confirmedAt ?? payment.createdAt).slice(0, 10),
     planName: planDisplayName(planLabels, payment.planCode) ?? payment.planCode ?? "—",
@@ -652,6 +760,10 @@ export function buildAccountMembershipHistoryRows(
       term: payment.accessDays
         ? labels.detailDays.replace("{days}", String(payment.accessDays))
         : null,
+      servicePeriod:
+        payment.confirmedAt && payment.accessDays
+          ? `${payment.confirmedAt.slice(0, 10)} → ${addDays(payment.confirmedAt.slice(0, 10), payment.accessDays)}`
+          : null,
       refundedOn: payment.refundedAt ? payment.refundedAt.slice(0, 10) : null,
       refundReference: payment.refundReference ?? null,
     },
@@ -715,6 +827,39 @@ export function buildAccountMembershipView(
   };
 }
 
+/** The `/account/overview` copy for a locale. Called by the overview page at the composition root. */
+export function buildAccountOverviewLabels(locale: Locale): AccountOverviewLabels {
+  return {
+    membershipTitle: t(locale, "account.overview.membershipTitle"),
+    quickLinksTitle: t(locale, "account.overview.quickLinksTitle"),
+    changePlan: t(locale, "account.overview.changePlan"),
+  };
+}
+
+/**
+ * The `/account/overview` view (Netflix's Account landing, adapted): the plan card and the Quick
+ * Links list. The membership line is written by `buildAccountMembershipView` so the two screens
+ * share one source for the "next charge" phrasing (`ADR-002` — every string pre-resolved).
+ */
+export function buildAccountOverviewView(
+  locale: Locale,
+  state: MembershipState,
+  latestPayment: MembershipPayment | undefined,
+): AccountOverviewView {
+  const membership = buildAccountMembershipView(locale, state, latestPayment, []);
+
+  return {
+    planName: membership.planName,
+    membershipLine: membership.hasPlan ? membership.nextPayment : t(locale, "account.overview.noPlan"),
+    quickLinks: [
+      { label: t(locale, "account.overview.changePlan"), href: "/account/plan" },
+      { label: t(locale, "account.overview.manageDevices"), href: "/account/devices" },
+      { label: t(locale, "account.overview.updatePassword"), href: "/account/security" },
+      { label: t(locale, "account.overview.editProfile"), href: "/account/profile" },
+    ],
+  };
+}
+
 /** The `/account/devices` copy for a locale. Called by the devices page at the composition root. */
 export function buildAccountDeviceLabels(locale: Locale): AccountDeviceLabels {
   return {
@@ -733,6 +878,8 @@ export function buildAccountDeviceLabels(locale: Locale): AccountDeviceLabels {
     signOut: t(locale, "account.devices.signOut"),
     signOutAll: t(locale, "account.devices.signOutAll"),
     signOutAllHint: t(locale, "account.devices.signOutAllHint"),
+    confirmSignOutAll: t(locale, "account.devices.confirmSignOutAll"),
+    cancelSignOutAll: t(locale, "account.devices.cancelSignOutAll"),
     signedOut: t(locale, "account.devices.signedOut"),
     signOutFailed: t(locale, "account.devices.signOutFailed"),
     allSignedOut: t(locale, "account.devices.allSignedOut"),

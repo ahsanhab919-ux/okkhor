@@ -23,7 +23,7 @@ response:
     type: json
     content: |-
       {
-        "deleted": true,
+        "deleted": false,
         "id": "string"
       }
 order: 1000

@@ -1,0 +1,27 @@
+$kind: http-request
+name: '01 POST /api/auth/login (member)'
+method: POST
+url: '{{base_url}}/api/auth/login'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"email":"{{member_email}}","password":"{{member_password}}"}'
+scripts:
+  - type: beforeRequest
+    code: |-
+      const devToken = pm.environment.get('member_device_token');
+      if (devToken) {
+        pm.request.headers.upsert({ key: 'Cookie', value: `okkhor_device=${devToken}` });
+        try {
+          pm.cookies.jar().set(pm.environment.get('base_url'), 'okkhor_device', devToken, () => {});
+        } catch (e) {}
+      }
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('authenticated member session returned', () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql('authenticated');
+      });

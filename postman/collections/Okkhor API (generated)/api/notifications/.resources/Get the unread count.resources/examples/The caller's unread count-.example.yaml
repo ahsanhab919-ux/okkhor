@@ -21,6 +21,6 @@ response:
     type: json
     content: |-
       {
-        "unread": 2419
+        "unread": 1093
       }
 order: 1000

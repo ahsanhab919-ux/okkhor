@@ -43,9 +43,16 @@ export type WatchPlayerProps = {
   /**
    * Hero backdrop variant: fills its positioned parent edge-to-edge (no 16:9 card, `object-cover`)
    * and renders no interactive chrome — no title bar, transport buttons, or control bar. The
-   * autoplay-muted playback and the brand buffering indicator are kept.
+   * autoplay-muted playback and the brand buffering indicator are kept. `showMuteControl` is the one
+   * explicit opt-in exception.
    */
   compact?: boolean;
+  /**
+   * The compact backdrop's one opt-in control: a mute/unmute toggle in the top-right corner, so a
+   * visitor can silence the autoplay-muted billboard. Off by default, so `compact` stays chrome-free
+   * unless a caller asks for exactly this control.
+   */
+  showMuteControl?: boolean;
   /**
    * The account-backed resume position (seconds), resolved by the server page for a signed-in
    * member. Device-local storage takes precedence, so a per-device position is never clobbered.
@@ -251,8 +258,10 @@ export function pickCappedLevelIndex(
   return best === -1 ? 0 : best;
 }
 
-const CONTROL_CLASS =
-  "inline-flex h-11 w-11 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+const CONTROL_BASE_CLASS =
+  "shrink-0 scroll-mt-20 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+
+const CONTROL_CLASS = `inline-flex h-11 w-11 ${CONTROL_BASE_CLASS}`;
 
 /**
  * The consumer video player: custom Netflix-style chrome over a real `<video>` element, so the
@@ -271,6 +280,7 @@ export function WatchPlayer({
   nextUp,
   autoplayMuted = false,
   compact = false,
+  showMuteControl = false,
   initialResumeSeconds,
   episodeId,
   isAuthenticated = true,
@@ -321,6 +331,10 @@ export function WatchPlayer({
   const [focusWithin, setFocusWithin] = useState(false);
   const [bufferVisible, setBufferVisible] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [pipSupported, setPipSupported] = useState(false);
+  useEffect(() => {
+    setPipSupported(typeof document !== "undefined" && document.pictureInPictureEnabled === true);
+  }, []);
   const [dataSaver, setDataSaver] = useState(false);
 
   /**
@@ -440,6 +454,7 @@ export function WatchPlayer({
       // scoped per request and so cannot drop the credentials a presigned R2 URL must not send.
       if (!Hls.isSupported()) {
         if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.crossOrigin = "use-credentials";
           video.src = src;
 
           return;
@@ -1134,16 +1149,24 @@ export function WatchPlayer({
       return;
     }
 
-    await container.requestFullscreen?.();
+    if (container.requestFullscreen) {
+      await container.requestFullscreen();
+
+      return;
+    }
+
+    // iPhone Safari has no element Fullscreen API; only the video element can go fullscreen.
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    video?.webkitEnterFullscreen?.();
   }, []);
 
   const togglePip = useCallback(async () => {
     const video = videoRef.current as
       | (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })
       | null;
-    const doc = document as Document & { exitPictureInPicture?: () => Promise<void> };
+    const doc = document as Document & { exitPictureInPicture?: () => Promise<void>; pictureInPictureEnabled?: boolean };
 
-    if (!video?.requestPictureInPicture) {
+    if (!video?.requestPictureInPicture || doc.pictureInPictureEnabled === false) {
       return;
     }
 
@@ -1347,16 +1370,17 @@ export function WatchPlayer({
         compact
           ? // Hero backdrop: fill the positioned media column edge-to-edge, with no player chrome.
             "group absolute inset-0 h-full w-full overflow-hidden bg-black"
-          : "group relative aspect-video w-full overflow-hidden rounded-3xl border border-white/10 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          : "group relative isolate aspect-video w-full scroll-mt-20 overflow-hidden rounded-3xl border border-white/10 bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       }
     >
-      {/* HLS segment fetches go cross-origin to the media host, which verifies the signed viewer
-          cookie (`M8`), so the native-HLS (Safari) path must send credentials. A plain `file` source
-          keeps `anonymous` — it carries no viewer binding and its host may not echo credentials. */}
+      {/* Default to `anonymous` so cross-origin posters on the public R2 image host load cleanly
+          (R2 does not emit `Access-Control-Allow-Credentials`). When `hls.js` is active, segment
+          credentials are scoped per-XHR in `xhrSetup`; only the native-HLS fallback switches the
+          element to `use-credentials` right before assigning `video.src`. */}
       <video
         ref={videoRef}
         className={`h-full w-full bg-black motion-reduce:transition-none ${compact ? "object-cover" : ""}`}
-        crossOrigin={source.kind === "hls" ? "use-credentials" : "anonymous"}
+        crossOrigin="anonymous"
         poster={posterSrc}
         preload="metadata"
         playsInline
@@ -1467,11 +1491,9 @@ export function WatchPlayer({
         <BrandIntro ready={introReady} reducedMotion={reducedMotion} alt={labels.introAlt} />
       )}
 
-      {/* S1 — buffering indicator. Covers the frame, never takes focus or pointer events. */}
+      {/* S1 — buffering indicator. Compact animated brand ring only (matches Netflix iOS), never takes focus or pointer events. */}
       <div className="okkhor-buffer-scrim" data-visible={bufferVisible} aria-hidden="true">
         <div className="flex flex-col items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand SVG */}
-          <img src="/brand/okkhor-lockup-horizontal.svg" alt="" className="okkhor-brand-lockup" />
           {/* The brand loader (M8) — an animated SVG, so it is deliberately not routed through
               next/image (the optimizer would strip the embedded animation). */}
           {/* eslint-disable-next-line @next/next/no-img-element -- decorative animated brand SVG */}
@@ -1493,57 +1515,248 @@ export function WatchPlayer({
 
       {!compact && <BrandWatermark />}
 
-      {!compact && (
-        <div
-          className={`pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent p-3 transition-opacity sm:p-4 ${
-            chromeShown ? "opacity-100" : "opacity-0"
-          }`}
+      {/* The compact backdrop's sole control (`showMuteControl`): an autoplaying billboard must let
+          the visitor silence it, and the full player's own mute button lives in the bar below —
+          which `compact` never renders. */}
+      {compact && showMuteControl && (
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-label={muted ? labels.unmute : labels.mute}
+          className="absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <Link
-            href="/archive"
-            className={`pointer-events-auto ${CONTROL_CLASS}`}
-            aria-label={labels.backToWatch}
-          >
-            <span className="material-symbols-outlined">arrow_back</span>
-          </Link>
-          <p className="min-w-0 flex-1 truncate text-sm font-bold text-white sm:text-base">
-            {title}
-          </p>
-        </div>
+          <span className="material-symbols-outlined text-lg">
+            {muted ? "volume_off" : "volume_up"}
+          </span>
+        </button>
       )}
 
       {!compact && (
         <div
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-3 transition-opacity sm:gap-6 ${
+          data-testid="player-chrome"
+          className={`pointer-events-none absolute inset-0 z-10 flex flex-col justify-between transition-opacity ${
             chromeShown ? "opacity-100" : "opacity-0"
           }`}
         >
-          <button
-            type="button"
-            onClick={() => seekBy(-10)}
-            aria-label={labels.rewind}
-            className={`pointer-events-auto ${CONTROL_CLASS}`}
+          <div className="flex shrink-0 items-center gap-2 bg-gradient-to-b from-black/80 to-transparent px-2.5 py-1.5 sm:p-4">
+            <Link
+              href="/archive"
+              className={`pointer-events-auto ${CONTROL_CLASS}`}
+              aria-label={labels.backToWatch}
+            >
+              <span className="material-symbols-outlined">arrow_back</span>
+            </Link>
+            {/* eslint-disable-next-line @next/next/no-img-element -- compact brand monogram in player bar */}
+            <img
+              alt=""
+              aria-hidden="true"
+              className="hidden sm:block h-5 w-5 shrink-0 opacity-90"
+              height={20}
+              src="/brand/okkhor-mark-reverse.svg"
+              width={20}
+            />
+            <p className="hidden sm:block min-w-0 flex-1 truncate text-sm font-bold text-white sm:text-base">
+              {title}
+            </p>
+          </div>
+
+          <div
+            className={`flex min-h-0 flex-1 items-center justify-center gap-3 transition-opacity sm:gap-6 ${
+              bufferVisible || !introReady ? "opacity-0" : "opacity-100"
+            }`}
           >
-            <span className="material-symbols-outlined">replay_10</span>
-          </button>
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={playing ? labels.pause : labels.play}
-            className={`pointer-events-auto h-14 w-14 sm:h-16 sm:w-16 ${CONTROL_CLASS}`}
-          >
-            <span className="material-symbols-outlined text-3xl">
-              {playing ? "pause" : "play_arrow"}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => seekBy(10)}
-            aria-label={labels.forward}
-            className={`pointer-events-auto ${CONTROL_CLASS}`}
-          >
-            <span className="material-symbols-outlined">forward_10</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => seekBy(-10)}
+              aria-label={labels.rewind}
+              className={`pointer-events-auto ${CONTROL_CLASS}`}
+            >
+              <span className="material-symbols-outlined">replay_10</span>
+            </button>
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label={playing ? labels.pause : labels.play}
+              className={`pointer-events-auto inline-flex h-12 w-12 sm:h-16 sm:w-16 ${CONTROL_BASE_CLASS}`}
+            >
+              <span className="material-symbols-outlined text-2xl sm:text-3xl">
+                {playing ? "pause" : "play_arrow"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => seekBy(10)}
+              aria-label={labels.forward}
+              className={`pointer-events-auto ${CONTROL_CLASS}`}
+            >
+              <span className="material-symbols-outlined">forward_10</span>
+            </button>
+          </div>
+
+          <div className="pointer-events-auto shrink-0 bg-gradient-to-t from-black/85 to-transparent px-2.5 pt-1 pb-1.5 sm:p-4">
+            <div
+              className="relative h-7 w-full sm:h-11"
+              onPointerMove={handleSeekPointerMove}
+              onPointerLeave={() => setSeekPreview(null)}
+              onFocus={handleSeekFocus}
+              onBlur={() => setSeekPreview(null)}
+            >
+              {/* The buffered range and played progress sit behind the transparent range input. */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20"
+              >
+                <div
+                  className="okkhor-seek-buffered absolute inset-y-0 left-0 rounded-full bg-white/35"
+                  style={{ width: `${bufferedRatio * 100}%` }}
+                />
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full bg-primary"
+                  style={{
+                    width: `${(duration > 0 ? Math.min(1, currentTime / duration) : 0) * 100}%`,
+                  }}
+                />
+              </div>
+
+              <input
+                type="range"
+                name="seek"
+                aria-label={labels.seek}
+                aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
+                min={0}
+                max={duration || 0}
+                step="any"
+                value={currentTime}
+                onChange={handleScrub}
+                className="relative h-7 w-full scroll-mt-20 cursor-pointer appearance-none bg-transparent sm:h-11"
+              />
+
+              {seekPreview && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-black/90 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
+                  style={{ left: `${seekPreview.ratio * 100}%` }}
+                >
+                  {seekPreview.label}
+                </div>
+              )}
+            </div>
+
+            <div className="relative flex items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={playing ? labels.pause : labels.play}
+                className={CONTROL_CLASS}
+              >
+                <span className="material-symbols-outlined">
+                  {playing ? "pause" : "play_arrow"}
+                </span>
+              </button>
+
+              <span className="mr-1 whitespace-nowrap text-[11px] font-bold tabular-nums text-white/85 sm:text-xs">
+                {formatClock(currentTime)} / {formatClock(duration)}
+              </span>
+
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? labels.unmute : labels.mute}
+                className={CONTROL_CLASS}
+              >
+                <span className="material-symbols-outlined">
+                  {muted ? "volume_off" : "volume_up"}
+                </span>
+              </button>
+
+              <input
+                type="range"
+                name="volume"
+                aria-label={labels.volume}
+                min={0}
+                max={1}
+                step={0.05}
+                value={muted ? 0 : volume}
+                onChange={(event) => setVolumeLevel(Number(event.target.value))}
+                className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
+              />
+
+              <PlayerMenu
+                id="speed"
+                triggerLabel={labels.playbackSpeed}
+                triggerContent={`${rate}×`}
+                options={PLAYBACK_RATES.map((option) => ({
+                  value: String(option),
+                  label: `${option}×`,
+                  selected: rate === option,
+                }))}
+                onSelect={(value) => changeRate(Number(value))}
+                open={menu === "speed"}
+                onOpenChange={(next) => setMenu(next ? "speed" : "none")}
+                align="right"
+                triggerClassName="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
+              />
+
+              <PlayerMenu
+                id="captions"
+                triggerLabel={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
+                triggerContent={
+                  <span className="material-symbols-outlined">
+                    {selectedCaption ? "subtitles" : "subtitles_off"}
+                  </span>
+                }
+                options={[
+                  ...captions.map((track) => ({
+                    value: track.language,
+                    label: track.label,
+                    selected: selectedCaption === track.language,
+                  })),
+                  { value: "off", label: labels.captionsOff, selected: selectedCaption === null },
+                ]}
+                onSelect={(value) => setSelectedCaption(value === "off" ? null : value)}
+                open={menu === "captions"}
+                onOpenChange={(next) => setMenu(next ? "captions" : "none")}
+                align="right"
+                disabled={captions.length === 0}
+                triggerClassName={CONTROL_CLASS}
+              />
+
+              <div className="flex-1" />
+
+              {source.kind === "hls" && (
+                <button
+                  type="button"
+                  onClick={() => setDataSaver((value) => !value)}
+                  aria-pressed={dataSaver}
+                  aria-label={labels.dataSaver}
+                  title={labels.dataSaver}
+                  className={CONTROL_CLASS}
+                >
+                  <span className="material-symbols-outlined">
+                    {dataSaver ? "signal_cellular_alt_1_bar" : "signal_cellular_alt"}
+                  </span>
+                </button>
+              )}
+
+              {pipSupported && (<button
+                type="button"
+                onClick={() => void togglePip()}
+                aria-label={labels.pictureInPicture}
+                className={`inline-flex h-11 w-11 ${CONTROL_BASE_CLASS}`}
+              >
+                <span className="material-symbols-outlined">picture_in_picture_alt</span>
+              </button>)}
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={labels.fullscreen}
+                className={CONTROL_CLASS}
+              >
+                <span className="material-symbols-outlined">fullscreen</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1560,173 +1773,6 @@ export function WatchPlayer({
           }}
           onCancel={() => setNextUpCancelled(true)}
         />
-      )}
-
-      {!compact && (
-        <div
-          className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3 transition-opacity sm:p-4 ${
-            chromeShown ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          <div
-            className="relative h-11 w-full"
-            onPointerMove={handleSeekPointerMove}
-            onPointerLeave={() => setSeekPreview(null)}
-            onFocus={handleSeekFocus}
-            onBlur={() => setSeekPreview(null)}
-          >
-            {/* The buffered range and played progress sit behind the transparent range input. */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20"
-            >
-              <div
-                className="okkhor-seek-buffered absolute inset-y-0 left-0 rounded-full bg-white/35"
-                style={{ width: `${bufferedRatio * 100}%` }}
-              />
-              <div
-                className="absolute inset-y-0 left-0 rounded-full bg-primary"
-                style={{ width: `${(duration > 0 ? Math.min(1, currentTime / duration) : 0) * 100}%` }}
-              />
-            </div>
-
-            <input
-              type="range"
-              name="seek"
-              aria-label={labels.seek}
-              aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
-              min={0}
-              max={duration || 0}
-              step="any"
-              value={currentTime}
-              onChange={handleScrub}
-              className="relative h-11 w-full cursor-pointer appearance-none bg-transparent"
-            />
-
-            {seekPreview && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-md bg-black/90 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
-                style={{ left: `${seekPreview.ratio * 100}%` }}
-              >
-                {seekPreview.label}
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={playing ? labels.pause : labels.play}
-              className={CONTROL_CLASS}
-            >
-              <span className="material-symbols-outlined">{playing ? "pause" : "play_arrow"}</span>
-            </button>
-
-            <span className="mr-1 text-[11px] font-bold tabular-nums text-white/85 sm:text-xs">
-              {formatClock(currentTime)} / {formatClock(duration)}
-            </span>
-
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={muted ? labels.unmute : labels.mute}
-              className={`${CONTROL_CLASS} hidden sm:inline-flex`}
-            >
-              <span className="material-symbols-outlined">
-                {muted ? "volume_off" : "volume_up"}
-              </span>
-            </button>
-
-            <input
-              type="range"
-              name="volume"
-              aria-label={labels.volume}
-              min={0}
-              max={1}
-              step={0.05}
-              value={muted ? 0 : volume}
-              onChange={(event) => setVolumeLevel(Number(event.target.value))}
-              className="hidden h-11 w-24 cursor-pointer appearance-none bg-transparent accent-primary sm:block"
-            />
-
-            <PlayerMenu
-              id="speed"
-              triggerLabel={labels.playbackSpeed}
-              triggerContent={`${rate}×`}
-              options={PLAYBACK_RATES.map((option) => ({
-                value: String(option),
-                label: `${option}×`,
-                selected: rate === option,
-              }))}
-              onSelect={(value) => changeRate(Number(value))}
-              open={menu === "speed"}
-              onOpenChange={(next) => setMenu(next ? "speed" : "none")}
-              align="right"
-              triggerClassName="hidden h-11 items-center rounded-full px-3 text-xs font-bold text-white/90 hover:bg-white/15 sm:inline-flex"
-            />
-
-            <PlayerMenu
-              id="captions"
-              triggerLabel={captions.length > 0 ? labels.captions : labels.captionsUnavailable}
-              triggerContent={
-                <span className="material-symbols-outlined">
-                  {selectedCaption ? "subtitles" : "subtitles_off"}
-                </span>
-              }
-              options={[
-                ...captions.map((track) => ({
-                  value: track.language,
-                  label: track.label,
-                  selected: selectedCaption === track.language,
-                })),
-                { value: "off", label: labels.captionsOff, selected: selectedCaption === null },
-              ]}
-              onSelect={(value) => setSelectedCaption(value === "off" ? null : value)}
-              open={menu === "captions"}
-              onOpenChange={(next) => setMenu(next ? "captions" : "none")}
-              align="right"
-              disabled={captions.length === 0}
-              triggerClassName={CONTROL_CLASS}
-            />
-
-            <div className="flex-1" />
-
-            {source.kind === "hls" && (
-              <button
-                type="button"
-                onClick={() => setDataSaver((value) => !value)}
-                aria-pressed={dataSaver}
-                aria-label={labels.dataSaver}
-                title={labels.dataSaver}
-                className={CONTROL_CLASS}
-              >
-                <span className="material-symbols-outlined">
-                  {dataSaver ? "signal_cellular_alt_1_bar" : "signal_cellular_alt"}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void togglePip()}
-              aria-label={labels.pictureInPicture}
-              className={`${CONTROL_CLASS} hidden sm:inline-flex`}
-            >
-              <span className="material-symbols-outlined">picture_in_picture_alt</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={labels.fullscreen}
-              className={CONTROL_CLASS}
-            >
-              <span className="material-symbols-outlined">fullscreen</span>
-            </button>
-          </div>
-        </div>
       )}
 
       {/* D5 — the concurrency refusal (`§4.5-2`): the tier's cap is reached, so the member picks a

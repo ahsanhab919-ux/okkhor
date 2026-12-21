@@ -17,7 +17,7 @@ body:
       "title": "string",
       "description": "string",
       "scheduledAt": "string",
-      "durationMinutes": 2573,
+      "durationMinutes": 4582,
       "location": "string"
     }
 settings: {}

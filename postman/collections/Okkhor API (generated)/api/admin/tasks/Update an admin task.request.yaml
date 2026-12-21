@@ -14,8 +14,8 @@ body:
       "description": "string",
       "category": "string",
       "dueAt": "string",
-      "status": "blocked",
-      "priority": "medium",
+      "status": "in_progress",
+      "priority": "urgent",
       "assigneeId": "string",
       "assigneeName": "string"
     }

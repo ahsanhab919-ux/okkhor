@@ -84,6 +84,51 @@ describe("watch player island", () => {
     expect(root.className).toContain("bg-black");
     expect(root.className).toContain("border-white/10");
   });
+
+  it("stacks player chrome in a non-overlapping flex column with mobile-visible mute and sticky-header clearance", () => {
+    const { container } = renderPlayer();
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("isolate");
+    expect(root.className).toContain("scroll-mt-20");
+
+    const chrome = screen.getByTestId("player-chrome");
+    expect(chrome.className).toContain("flex");
+    expect(chrome.className).toContain("flex-col");
+    expect(chrome.className).toContain("justify-between");
+    expect(chrome.className).toContain("z-10");
+
+    // Top bar, center transport, and bottom control bar are distinct flex siblings so the seek bar
+    // cannot cover the center Play/Pause button on 390px viewports.
+    const [topBar, centerTransport, bottomBar] = Array.from(chrome.children) as HTMLElement[];
+    expect(topBar.className).toContain("shrink-0");
+    expect(centerTransport.className).toContain("flex-1");
+    expect(bottomBar.className).toContain("shrink-0");
+
+    const seek = screen.getByRole("slider", { name: /seek/i });
+    expect(bottomBar.contains(seek)).toBe(true);
+    expect(seek.className).toContain("h-7");
+    expect(seek.className).toContain("scroll-mt-20");
+
+    const playButtons = screen.getAllByRole("button", { name: /^play$/i });
+    expect(playButtons).toHaveLength(2);
+    expect(centerTransport.contains(playButtons[0])).toBe(true);
+    expect(bottomBar.contains(playButtons[1])).toBe(true);
+    for (const button of playButtons) {
+      expect(button.className).toContain("scroll-mt-20");
+    }
+
+    const muteButton = screen.getByRole("button", { name: /^mute$/i });
+    expect(bottomBar.contains(muteButton)).toBe(true);
+    expect(muteButton.className.split(/\s+/)).not.toContain("hidden");
+    expect(muteButton.className).toContain("scroll-mt-20");
+
+    fireEvent.click(playButtons[0]);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(muteButton);
+    expect(container.querySelector("video")).toHaveProperty("muted", true);
+  });
 });
 
 /*
@@ -215,7 +260,7 @@ describe("watch player buffering indicator", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
-  it("renders the brand lockup inside the buffering scrim", () => {
+  it("renders the compact brand loader ring without cluttering the buffering scrim with a full lockup", () => {
     const { container } = renderPlayer();
     const video = container.querySelector("video") as HTMLVideoElement;
 
@@ -224,7 +269,8 @@ describe("watch player buffering indicator", () => {
       vi.advanceTimersByTime(150);
     });
 
-    expect(scrim(container).querySelector(".okkhor-brand-lockup")).not.toBeNull();
+    expect(scrim(container).querySelector(".okkhor-buffer-ring")).not.toBeNull();
+    expect(scrim(container).querySelector(".okkhor-brand-lockup")).toBeNull();
   });
 });
 
@@ -244,6 +290,39 @@ describe("watch player brand watermark", () => {
 
     const { container: hero } = renderPlayer({ compact: true });
     expect(hero.querySelector(".okkhor-brand-watermark")).toBeNull();
+  });
+});
+
+/*
+ * The compact backdrop is chrome-free except for one explicit opt-in: `showMuteControl` adds a
+ * single Mute/Unmute button so an autoplay-muted billboard can be silenced. It is off by default,
+ * so the chrome-free contract above stays intact unless a caller asks for exactly this control.
+ */
+describe("watch player compact mute control", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders no mute button under compact unless the caller opts in", () => {
+    const { container } = renderPlayer({ compact: true });
+
+    expect(screen.queryByRole("button", { name: /mute/i })).toBeNull();
+    expect(container.querySelector('[aria-label="Mute"]')).toBeNull();
+  });
+
+  it("toggles mute when opted in on the compact backdrop", () => {
+    const { container } = renderPlayer({
+      compact: true,
+      showMuteControl: true,
+      autoplayMuted: true,
+    });
+
+    // Autoplay-muted leaves the billboard silent and offering to unmute.
+    expect(container.querySelector("video")).toHaveProperty("muted", true);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+
+    expect(container.querySelector("video")).toHaveProperty("muted", false);
+    expect(screen.getByRole("button", { name: "Mute" })).toBeInTheDocument();
   });
 });
 

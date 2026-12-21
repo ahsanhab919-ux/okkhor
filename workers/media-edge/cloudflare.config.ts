@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
+import { bindings, defineConfig, defineWorker, exports, triggers } from "cf/config";
 
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
@@ -20,16 +20,40 @@ export default defineConfig(({ mode }) => {
       name: isQa ? "okkhor-media-edge-qa" : "okkhor-media-edge",
       compatibilityDate: "2026-12-08",
       entrypoint,
+      exports: {
+        ViewerSessionDO: exports.durableObject({ storage: "sqlite" }),
+      },
       domains: [isQa ? "video-qa.okkhor.io" : "video.okkhor.io"],
       triggers: [
         triggers.fetch({
           pattern: isQa ? "media-qa.okkhor.io/media/*" : "media.okkhor.io/media/*",
           zone: "okkhor.io",
         }),
+        triggers.fetch({
+          pattern: isQa ? "media-qa.okkhor.io/assets/*" : "media.okkhor.io/assets/*",
+          zone: "okkhor.io",
+        }),
       ],
+      observability: {
+        enabled: true,
+        headSamplingRate: isQa ? 1 : 0.1,
+        logs: {
+          enabled: true,
+          headSamplingRate: isQa ? 1 : 0.1,
+          invocationLogs: true,
+          persist: true,
+        },
+      },
       env: {
         MEDIA_BUCKET: bindings.r2({ name: isQa ? "okkhor-media-qa" : "okkhor-media" }),
         MEDIA_CDN_TOKEN_SECRET: bindings.secret(),
+        MEDIA_METRICS: bindings.analyticsEngineDataset({
+          name: isQa ? "okkhor_media_metrics_qa" : "okkhor_media_metrics",
+        }),
+        VIEWER_SESSIONS: bindings.durableObject({
+          worker: isQa ? "okkhor-media-edge-qa" : "okkhor-media-edge",
+          exportName: "ViewerSessionDO",
+        }),
       },
     }),
   };

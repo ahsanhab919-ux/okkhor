@@ -50,8 +50,8 @@ const RELATED = [
   },
 ];
 
-describe("title detail immersive head", () => {
-  it("paints the black canvas, one h1, and a related rail of poster cards", () => {
+describe("title detail layout", () => {
+  it("inherits the active light/dark shell theme, keeps one h1, and renders a related rail of poster cards", () => {
     const { container } = render(
       <ScholarOsChromeProvider showToast={() => {}}>
         <WatchTitleScreen
@@ -67,9 +67,9 @@ describe("title detail immersive head", () => {
     );
 
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-black");
-    expect(root.className).toContain("okhor-shell");
-    expect(root.getAttribute("style") ?? "").toContain("#3b82f6");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className).not.toContain("dark");
+    expect(container.querySelector("video")?.className).toContain("bg-black");
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "More like this" })).toBeTruthy();
     expect(container.querySelector('a[href="/archive/item-2"]')).not.toBeNull();

@@ -119,10 +119,14 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
           threads={undefined}
         />
 
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.authoredEyebrow")}</p>
-            <h2>{t(locale, "identity.profile.researchItemsTitle")}</h2>
+        <div className="flex flex-wrap items-end justify-between gap-2 pt-2">
+          <div className="space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
+              {t(locale, "identity.profile.authoredEyebrow")}
+            </p>
+            <h2 className="font-headline text-xl font-extrabold text-on-surface">
+              {t(locale, "identity.profile.researchItemsTitle")}
+            </h2>
           </div>
         </div>
         <ContentItemList
@@ -132,10 +136,14 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
           locale={locale}
         />
 
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow eyebrow--blue">{t(locale, "identity.profile.authoredEyebrow")}</p>
-            <h2>{t(locale, "identity.profile.threadsTitle")}</h2>
+        <div className="flex flex-wrap items-end justify-between gap-2 pt-2">
+          <div className="space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
+              {t(locale, "identity.profile.authoredEyebrow")}
+            </p>
+            <h2 className="font-headline text-xl font-extrabold text-on-surface">
+              {t(locale, "identity.profile.threadsTitle")}
+            </h2>
           </div>
         </div>
         <ThreadsIsland

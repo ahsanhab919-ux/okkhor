@@ -32,11 +32,16 @@ export function ProfileStats({
   ];
 
   return (
-    <div className="stats-grid">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {cells.map((cell) => (
-        <div className="stat-card" key={cell.key}>
-          <strong>{cell.value}</strong>
-          <span>{cell.label}</span>
+        <div
+          className="flex flex-col gap-1 rounded-2xl border border-outline-variant/35 bg-surface-container px-5 py-4"
+          key={cell.key}
+        >
+          <strong className="font-headline text-2xl font-extrabold text-on-surface">
+            {cell.value}
+          </strong>
+          <span className="text-xs font-semibold text-on-surface-variant">{cell.label}</span>
         </div>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { createClient } from "redis";
+import { getReadyRedisClient } from "./redis-client";
 
 /**
  * Cross-device sync rides on Redis pub/sub (§4.6, ADR-005). This is a transport port, not a store:
@@ -26,8 +26,6 @@ type Listener = (event: StreamEvent) => void;
 
 declare global {
   var __okkhorMemoryEventBus: Map<string, Set<Listener>> | undefined;
-  var __okkhorRedisPubClient: ReturnType<typeof createClient> | undefined;
-  var __okkhorRedisConnectPromise: Promise<unknown> | undefined;
 }
 
 /** The per-user channel every cross-device event is published on. */
@@ -54,40 +52,12 @@ function getMemoryBus(): Map<string, Set<Listener>> {
 }
 
 async function getRedisPublisherClient() {
-  const url = process.env.REDIS_URL;
-
-  if (!url) {
-    throw new Error("REDIS_URL is required when EVENT_STREAM_DRIVER=redis.");
-  }
-
-  let client = globalThis.__okkhorRedisPubClient;
-
-  if (!client) {
-    client = createClient({
-      url,
-      disableOfflineQueue: true,
-      socket: {
-        connectTimeout: 2000,
-        reconnectStrategy: (retries) => Math.min(retries * 100, 2000),
-      },
-    });
-    client.on("error", (error) => {
-      console.error("[redis] Event stream client error.", error);
-    });
-    globalThis.__okkhorRedisPubClient = client;
-  }
-
-  if (!client.isOpen) {
-    if (!globalThis.__okkhorRedisConnectPromise) {
-      globalThis.__okkhorRedisConnectPromise = client.connect().finally(() => {
-        globalThis.__okkhorRedisConnectPromise = undefined;
-      });
-    }
-
-    await globalThis.__okkhorRedisConnectPromise;
-  }
-
-  return client;
+  return getReadyRedisClient({
+    missingUrlMessage: "REDIS_URL is required when EVENT_STREAM_DRIVER=redis.",
+    clientSlot: "__okkhorRedisPubClient",
+    connectPromiseSlot: "__okkhorRedisPubConnectPromise",
+    errorLogPrefix: "[redis] Event stream client error.",
+  });
 }
 
 function createMemoryPublisher(): EventPublisher {

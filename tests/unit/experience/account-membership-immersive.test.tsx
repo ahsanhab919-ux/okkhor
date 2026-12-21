@@ -34,8 +34,10 @@ describe("membership immersive head", () => {
     );
 
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-black");
-    expect(root.className).toContain("okhor-shell");
+    expect(root.className.split(/\s+/)).toContain("bg-surface");
+    expect(root.className).toContain("text-on-surface");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className.split(/\s+/)).not.toContain("dark");
     expect(screen.getByRole("heading", { level: 1, name: "Membership" })).toBeTruthy();
     expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
 

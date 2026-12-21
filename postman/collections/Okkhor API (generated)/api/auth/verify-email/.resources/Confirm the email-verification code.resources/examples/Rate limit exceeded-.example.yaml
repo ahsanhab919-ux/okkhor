@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "code": "476186"
+        "code": "278055"
       }
 response:
   statusCode: 429

@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
 import type { MembershipPaymentStatus } from "@/src/modules/membership/domain/membership-types";
 
-import { HeroFrame, ImmersiveSurface, PrimaryAction, SecondaryAction } from "../primitives";
+import { ConfirmDialog, HeroFrame, PrimaryAction, SecondaryAction } from "../primitives";
+import { AccountBanner } from "../primitives/account-banner";
 import type {
   AccountMembershipHistoryCursor,
   AccountMembershipHistoryRow,
@@ -126,17 +126,10 @@ export function AccountMembershipScreen({
   }
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      <HeroFrame variant="immersive" eyebrow={labels.planTitle} title={title} lead={lead} />
-      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 pb-16 lg:px-12">
-      {status && (
-        <p
-          role={status.tone === "error" ? "alert" : "status"}
-          className={`text-sm ${status.tone === "success" ? "text-primary" : "text-error"}`}
-        >
-          {status.message}
-        </p>
-      )}
+    <div className="-mx-4 bg-surface bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      <div className="mx-auto flex w-full max-w-[1188px] flex-col gap-6 px-6 py-16 lg:px-12">
+        <HeroFrame eyebrow={labels.planTitle} title={title} lead={lead} />
+        {status && <AccountBanner tone={status.tone}>{status.message}</AccountBanner>}
 
       <section className="rounded-2xl border border-outline-variant/25 bg-surface-container-lowest p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -188,30 +181,7 @@ export function AccountMembershipScreen({
             </button>
           </div>
         ) : view.expiresOn ? (
-          confirmingCancel ? (
-            <div className="mt-4 rounded-xl border border-error/30 bg-error/5 p-4">
-              <p className="text-sm text-on-surface">
-                {labels.cancelHint.replace("{date}", view.expiresOn)}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void setCancellation(true)}
-                  disabled={busy !== null}
-                  className="rounded-xl bg-error px-4 py-2 text-xs font-bold text-on-error hover:bg-error/90 disabled:opacity-60"
-                >
-                  {labels.cancelConfirm}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingCancel(false)}
-                  className="rounded-xl border border-outline-variant/30 px-4 py-2 text-xs font-bold text-on-surface-variant hover:text-on-surface"
-                >
-                  {labels.cancelKeep}
-                </button>
-              </div>
-            </div>
-          ) : (
+          <>
             <button
               type="button"
               onClick={() => setConfirmingCancel(true)}
@@ -219,7 +189,18 @@ export function AccountMembershipScreen({
             >
               {labels.cancel}
             </button>
-          )
+            <ConfirmDialog
+              body={labels.cancelHint.replace("{date}", view.expiresOn)}
+              busy={busy !== null}
+              cancelLabel={labels.cancelKeep}
+              confirmLabel={labels.cancelConfirm}
+              onCancel={() => setConfirmingCancel(false)}
+              onConfirm={() => void setCancellation(true)}
+              open={confirmingCancel}
+              title={labels.cancel}
+              tone="danger"
+            />
+          </>
         ) : null}
       </section>
 
@@ -279,6 +260,10 @@ export function AccountMembershipScreen({
                         label={labels.detailTerm}
                         value={row.detail.term ?? labels.detailEmpty}
                       />
+                      <ReceiptLine
+                        label={labels.detailServicePeriod}
+                        value={row.detail.servicePeriod ?? labels.detailEmpty}
+                      />
                       {(row.detail.refundedOn || row.detail.refundReference) && (
                         <>
                           <ReceiptLine
@@ -312,7 +297,7 @@ export function AccountMembershipScreen({
         )}
       </section>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }
 

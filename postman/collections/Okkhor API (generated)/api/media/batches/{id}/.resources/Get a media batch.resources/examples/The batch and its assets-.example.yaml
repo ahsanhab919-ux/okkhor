@@ -31,9 +31,9 @@ response:
           "ownerId": "string",
           "label": "string",
           "status": "published",
-          "createdAt": "1978-04-04T16:05:46.056Z",
-          "updatedAt": "1981-11-15T08:58:02.184Z",
-          "publishedAt": "1977-10-21T13:05:27.131Z"
+          "createdAt": "1977-10-21T07:46:09.061Z",
+          "updatedAt": "1949-07-19T09:41:27.551Z",
+          "publishedAt": "2003-07-11T10:42:44.237Z"
         },
         "assets": [
           {
@@ -41,32 +41,32 @@ response:
             "batchId": "string",
             "filename": "string",
             "contentType": "string",
-            "sizeBytes": 4163,
+            "sizeBytes": 5727,
             "objectKey": "string",
             "kind": "archive",
             "tags": [
               "string",
               "string"
             ],
-            "status": "pending",
-            "createdAt": "2024-08-27T08:07:37.975Z",
-            "uploadedAt": "1965-08-31T22:12:32.359Z"
+            "status": "failed",
+            "createdAt": "2021-10-11T23:51:10.657Z",
+            "uploadedAt": "2019-10-15T10:07:19.103Z"
           },
           {
             "id": "string",
             "batchId": "string",
             "filename": "string",
             "contentType": "string",
-            "sizeBytes": 5032,
+            "sizeBytes": 9463,
             "objectKey": "string",
-            "kind": "document",
+            "kind": "other",
             "tags": [
               "string",
               "string"
             ],
             "status": "failed",
-            "createdAt": "1990-08-19T12:27:35.209Z",
-            "uploadedAt": "1976-10-01T17:11:11.815Z"
+            "createdAt": "2020-08-12T14:25:09.018Z",
+            "uploadedAt": "2019-02-09T20:18:01.008Z"
           }
         ]
       }

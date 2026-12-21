@@ -1,8 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useRef, useState, type ReactNode } from "react";
+
+import {
+  fetchWithStaffSession,
+  logoutSession,
+  ownerLogout,
+} from "@/src/modules/identity/client/session-client";
 
 import { ADMIN_CONSOLE_NAV, type ConsoleNavItem } from "./console-nav";
 import { ScholarAvatar } from "../scholar-os/scholar-avatar";
@@ -33,8 +39,10 @@ export function AdminConsoleShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [toasts, setToasts] = useState<ScholarOsToast[]>([]);
   const toastId = useRef(0);
 
@@ -55,12 +63,22 @@ export function AdminConsoleShell({
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    void fetch("/api/settings", {
+    void fetchWithStaffSession("/api/settings", {
       method: "PATCH",
       credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ theme: next }),
     }).catch(() => {});
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await Promise.allSettled([ownerLogout(), logoutSession()]);
+    } finally {
+      router.replace("/auth/admin");
+      router.refresh();
+    }
   }
 
   function isActive(href: string, exact: boolean): boolean {
@@ -120,13 +138,6 @@ export function AdminConsoleShell({
         </nav>
 
         <div className="pt-3 border-t border-outline-variant/15 space-y-1">
-          <Link
-            href="/scholar-os"
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-primary"
-          >
-            <span className="material-symbols-outlined text-lg">terminal</span>
-            <span>Scholar OS</span>
-          </Link>
           <Link
             href="/archive"
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
@@ -205,10 +216,7 @@ export function AdminConsoleShell({
                 {theme === "dark" ? "light_mode" : "dark_mode"}
               </span>
             </button>
-            <Link
-              href="/profile"
-              className="flex items-center gap-2.5 pl-2 border-l border-outline-variant/25"
-            >
+            <div className="flex items-center gap-2.5 pl-2 border-l border-outline-variant/25">
               <div className="hidden sm:block text-right">
                 <p className="text-xs font-bold text-on-surface leading-none">{viewerName}</p>
                 <p className="text-[10px] text-tertiary font-bold mt-0.5 uppercase tracking-wider">
@@ -216,7 +224,15 @@ export function AdminConsoleShell({
                 </p>
               </div>
               <ScholarAvatar name={viewerName} initials={viewerInitials} size="sm" />
-            </Link>
+            </div>
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="rounded-lg border border-error/35 bg-error/10 px-3 py-1.5 text-xs font-bold text-error hover:bg-error/15 disabled:opacity-50 transition-colors"
+            >
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
           </div>
         </header>
 

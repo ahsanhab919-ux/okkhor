@@ -15,7 +15,7 @@ request:
       {
         "planCode": "string",
         "next": "string",
-        "provider": "bkash"
+        "provider": "stripe"
       }
 response:
   statusCode: 201

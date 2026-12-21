@@ -14,8 +14,8 @@ request:
     content: |-
       {
         "label": "string",
-        "source": "episode",
-        "amount": 8919
+        "source": "sponsorship",
+        "amount": 3256
       }
 response:
   statusCode: 403

@@ -1,0 +1,14 @@
+$kind: http-request
+description: Dismisses one of the caller's notifications — a member-scoped hard delete. An unknown id, or one belonging to another member, is the same 404, so the endpoint can neither delete nor probe another member's row. Requires an authenticated member.
+url: "{{baseUrl}}/api/notifications/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Dismiss a notification.resources/examples
+order: 1000

@@ -1,17 +1,19 @@
 import { redirect } from "next/navigation";
 import { listItemsForReview } from "@/src/modules/content/application/content-service";
-import { AdminContentConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminContentConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-content-screen";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsoleContentPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "content-review")) {

@@ -1,0 +1,9 @@
+$kind: http-request
+name: 'GET /api/profiles (public scholar directory)'
+method: GET
+url: '{{base_url}}/api/profiles'
+order: 12000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

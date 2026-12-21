@@ -212,6 +212,21 @@ function createPostgresContentRepository(pool: Pool): ContentRepository {
 
       return result.rows.map(mapContentItemRow);
     },
+    async listItemsByStatus(status, { limit }) {
+      // The status filter runs in SQL, ahead of the cap: a filtered view keeps its own newest rows
+      // instead of losing an older submission behind newer rows of another status (audit D7).
+      const result = await pool.query<PostgresContentItemRow>(
+        `
+          SELECT * FROM content_items
+          WHERE ($1::text IS NULL OR status = $1)
+          ORDER BY updated_at DESC, id DESC
+          LIMIT $2
+        `,
+        [status ?? null, limit],
+      );
+
+      return result.rows.map(mapContentItemRow);
+    },
     async getPublishedItemById(id) {
       const result = await pool.query<PostgresContentItemRow>(
         "SELECT * FROM content_items WHERE id = $1 AND status = 'published' LIMIT 1",

@@ -28,7 +28,7 @@ response:
       {
         "session": {
           "id": "string",
-          "revokedAt": "2007-06-30T02:34:57.006Z"
+          "revokedAt": "2024-08-22T11:12:50.785Z"
         }
       }
 order: 1000

@@ -41,6 +41,16 @@ fan-out** in the outbox relay, and a **coverage gap in the CI privilege verifier
 | F-7 | Low | `DROP CONSTRAINT` without `IF EXISTS` in a takedown migration | Migrations | Optional |
 | F-8 | Low | Logout route has no try/catch | API routes | Optional |
 
+**Closure (2026-12-17).** Re-verified against source. **All eight findings are now
+resolved.** F-1, F-2, F-3, F-5, F-6, F-7, F-8 were confirmed resolved at the
+2026-12-17 re-verification; **F-4 — the last residual — is resolved** by the
+`iss`-based issuer binding (with a closed-set access audience), shipped after that
+pass and covered by unit + integration tests. No open backend-audit finding blocks
+launch. The API surface is also confirmed in sync with the contract
+(`spec:check`: 125 handlers ↔ 125 spec paths; `api:tree:check`: 29 modules / 125 paths
+/ 163 operations). Per-finding status notes are in §2; the follow-up list in §6 is
+updated to match.
+
 ---
 
 ## 2. Findings
@@ -87,6 +97,14 @@ were bounded at `LIMIT 200`: `listAnnouncements`, `listEpisodes`, and the **auth
 branch of `listItems` (the admin branch stays unbounded). Covered by
 `tests/postgres/postgres-repositories.test.ts`. The remaining seven are tracked as **D7**
 in `ROADMAP.md` §4 and need exact SQL aggregates before they can be bounded.
+
+**Update (2026-12-17) — fully resolved; D7 closed.** Each of those seven reads now has
+an exact SQL aggregate (`countByStatus`, `sumEntriesByStatus`, `countProductionsByStatus`,
+`countUnitsByStatus`, `countEvents`, `countItemsByStatus`) wired to the console that
+tallies it, with the display list capped at `LIMIT 200` — so no page derives a figure
+from a truncated array. `ROADMAP.md` §4 records D7 as resolved; the deliberate
+exceptions (`listWeeklyRoundupRecipients`, the author/search `listItems`) are
+documented there.
 
 ### F-2 — Outbox notification fan-out is unbounded and capped at 500 (Medium)
 
@@ -151,6 +169,20 @@ defense-in-depth gap in the *fast* check, not a missing guarantee overall.
 `EXPECTED_TABLES` to the full 45 and keep the two in lockstep. This is the same class
 of drift that caused the earlier `episode_publishers` CI failure.
 
+**Status (2026-12-17) — resolved.** `EXPECTED_TABLES` now lists **47** tables — every
+one of the eleven previously-omitted names (`analytics_events`, `auth_admin_audit`,
+`auth_devices`, `auth_recovery_codes`, `auth_totp_credentials`,
+`media_transcode_jobs`, `payout_requests`, `playback_streams`, `qoe_rollup_hour`,
+`qoe_rollup_minute`, `qoe_sessions`) is present. The verifier also gained two guards:
+a module-load assertion that the four privilege tiers partition cleanly (a table
+cannot appear in both the full-CRUD set and a restricted tier) and a schema-presence
+check over every verified table. The drift that mattered — a dropped grant on an
+omitted table passing CI — is closed. The two lists stay independent by design
+(`BUSINESS_TABLES` enumerates the RLS-backstop set; the verifier enumerates privilege
+tiers, so `membership_webhook_events` and the read-only `episode_publishers_archive`
+legitimately differ), but the shared single-source refactor is a non-urgent nicety,
+not an open risk.
+
 ### F-4 — JWTs carry and verify no `iss`/`aud` (Low)
 
 **Evidence.** `src/modules/identity/domain/auth-jwt.ts` — every `SignJWT` omits
@@ -168,6 +200,24 @@ splits.
 `issuer`/`audience` in `verifyAccessToken`, `verifyRefreshToken`, `verifyStepUpToken`,
 `verifyAdminTotpToken`, and the edge verifier.
 
+**Status (2026-12-17) — resolved.** The fix landed as an `iss`-based **service**
+binding rather than `setAudience(...)`: the access-token `aud` is already a **domain**
+audience (`"member"`/`"staff"`, used to select the claim set), so a JWT-audience check
+would collide with it. `getAuthIssuer()` (`auth-config.ts`) resolves `AUTH_JWT_ISSUER`,
+default `okkhor`; all four token types (`access`, `refresh`, `stepup`, `admin_totp`)
+now mint it in `auth-jwt.ts`, and `assertIssuer` runs on every verify path
+(`verifyAccessToken`, `verifyAccessTokenEdge`, `verifyRefreshToken`, `verifyStepUpToken`,
+`verifyAdminTotpToken`) immediately after the signature is verified — a wrong-issuer
+token is rejected with `AUTH_TOKEN_INVALID` (401). `toAccessClaims` additionally rejects
+any **present** access `aud` outside `member`/`staff`. The binding is additive for
+cutover: an **absent** `iss` (or `aud`) is still accepted, so a token minted before the
+deploy keeps working until it expires — the same contract the absent-`aud` read already
+followed. Covered by `tests/unit/auth-jwt-issuer.test.ts` (issuer + closed-set audience)
+and the `auth-routes.test.ts` integration block (route-minted `iss`, foreign-issuer 401
+on `/api/auth/session` and `/api/auth/refresh`, legacy no-`iss` acceptance). Documented
+in `authentication-backend-slice.md` (*Token Claim Contract*) and `configuration.md`
+(`AUTH_JWT_ISSUER`).
+
 ### F-5 — HIBP breach check is fail-open with no alerting (Low, accepted)
 
 **Evidence.** `src/modules/identity/infrastructure/password-breach.ts:29-43` — a
@@ -183,6 +233,12 @@ from a `console.warn`.
 `security.password_breach_check_failed`) so an outage is visible in metrics and
 alertable.
 
+**Status (2026-12-17) — resolved.** `checkPasswordBreached` now calls
+`incrementCounter("security.password_breach_check_failed", { driver: "hibp" })` on the
+fail-open path (`src/modules/identity/infrastructure/password-breach.ts:43`), so a
+HIBP outage or blocked egress is visible on `GET /api/metrics` rather than only in the
+log. Fail-open behaviour is unchanged.
+
 ### F-6 — Outbox `last_error` persists raw, unbounded error text (Low)
 
 **Evidence.** `app/outbox/relay.ts:125,133` — the failure branch writes
@@ -194,6 +250,12 @@ error quoting a row) and has no length bound. It also bloats the dead-letter tab
 
 **Recommendation.** Truncate to a fixed length (e.g. 1 KB) and/or store an error
 code plus a correlation id, keeping the full detail in logs.
+
+**Status (2026-12-17) — resolved.** `app/outbox/relay.ts` caps the text it persists at
+`MAX_LAST_ERROR_LENGTH = 2_000` and appends an ellipsis when it truncates
+(`errorMessage`, `:74-78`), so a single bad handler cannot bloat the dead-letter
+table. (The in-code cross-reference for this fix was mislabeled "audit F-4"; it was
+corrected to F-6 during this reconciliation.)
 
 ### F-7 — `DROP CONSTRAINT` without `IF EXISTS` (Low)
 
@@ -208,6 +270,10 @@ hand-rebuilt or partially-applied database. Cosmetic robustness.
 
 **Recommendation.** Use `DROP CONSTRAINT IF EXISTS` for idempotence. Optional.
 
+**Status (2026-12-17) — resolved.** The takedown migration now reads
+`DROP CONSTRAINT IF EXISTS "episodes_status_check"`
+(`supabase/migrations/20261211141000_content_takedown_and_audit.sql:20`).
+
 ### F-8 — Logout route has no try/catch (Low)
 
 **Evidence.** `app/api/auth/logout/route.ts:9-21` — `await logoutUser(refreshToken)`
@@ -220,6 +286,11 @@ a "logout". Low likelihood, but a poor failure mode.
 
 **Recommendation.** Wrap for consistency, and clear cookies in a `finally` so a
 logout always clears client credentials even when revocation fails.
+
+**Status (2026-12-17) — resolved.** `app/api/auth/logout/route.ts` now wraps
+`logoutUser` in `try`/`catch` (mapping a failure to the shared error envelope) and
+calls `clearAuthCookies` in a `finally`, so a failed server-side revoke still clears
+the client credentials.
 
 ---
 
@@ -288,15 +359,22 @@ Recorded so these are not re-raised as findings in future scans.
 
 ---
 
-## 6. Recommended follow-ups (prioritized)
+## 6. Recommended follow-ups — closure status (2026-12-17)
 
-1. **F-1** — page the unbounded admin/owner list reads.
+1. **F-1** — page the unbounded admin/owner list reads. **Resolved** — the
+   display-only reads are bounded and each count-bearing read has an exact SQL
+   aggregate (tracked and closed as **D7** in `ROADMAP.md` §4).
 2. **F-2** — bound the notification fan-out and make broadcasts complete.
-3. **F-3** — share one canonical granted-table list between
-   `verify-postgres-auth.ts` and the RLS test.
+   **Resolved** — `listEveryMember()` pages to exhaustion and the four fan-outs go
+   through `mapWithConcurrency(…, NOTIFICATION_FANOUT_CONCURRENCY, …)`.
+3. **F-3** — share one canonical granted-table list between `verify-postgres-auth.ts`
+   and the RLS test. **Resolved** — `EXPECTED_TABLES` now covers all granted tables,
+   with tier-partition and schema-presence guards. The optional single-source refactor
+   is a nicety, not an open risk.
 4. **F-4**, **F-5**, **F-6** — token `iss`/`aud`, breach-check metric, `last_error`
-   truncation.
-5. **F-7**, **F-8** — optional idempotence/consistency cleanups.
+   truncation. **All three resolved**; F-4 now mints and asserts an `iss` service
+   binding on every token type (with a closed-set access `aud`), accepting an absent
+   `iss`/`aud` for cutover.
+5. **F-7**, **F-8** — optional idempotence/consistency cleanups. **Both resolved.**
 
-No code changes have been made. Each item is actionable independently; F-3 is the
-smallest change with the clearest CI benefit.
+No code remains outstanding against this audit — every finding (F-1 … F-8) is resolved.

@@ -13,4 +13,4 @@ body:
     }
 settings: {}
 examples: ./.resources/Save a research item.resources/examples
-order: 1000
+order: 2000

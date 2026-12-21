@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "code": "923321"
+        "code": "980581"
       }
 response:
   statusCode: 200
@@ -27,25 +27,25 @@ response:
         "status": "string",
         "user": {
           "id": "string",
-          "email": "QBEZP@FVbUzJwhYPUxUzGNCkYwid.wp",
+          "email": "NuKHyShB@dvUEQRBMeycoCtxeIsntNGg.clp",
           "displayName": "string",
           "locale": "bn-BD",
           "roles": [
             "learner",
             "learner"
           ],
-          "createdAt": "1960-08-05T04:44:02.007Z",
-          "updatedAt": "1963-05-07T02:52:39.200Z",
-          "passwordUpdatedAt": "1963-08-21T05:55:51.202Z",
+          "createdAt": "2024-05-16T04:40:59.690Z",
+          "updatedAt": "1953-11-21T23:54:06.953Z",
+          "passwordUpdatedAt": "1986-04-11T17:17:28.305Z",
           "phoneNumber": "string",
           "bio": "string",
-          "lastLoginAt": "1998-05-06T03:51:50.242Z",
-          "emailVerifiedAt": "1987-06-13T14:32:53.025Z",
-          "phoneVerifiedAt": "1994-12-04T20:12:11.299Z"
+          "lastLoginAt": "1954-12-16T01:52:02.232Z",
+          "emailVerifiedAt": "1980-07-08T20:07:34.914Z",
+          "phoneVerifiedAt": "1951-09-20T14:43:54.093Z"
         },
         "tokenMeta": {
-          "accessExpiresAt": "2005-07-17T13:01:06.949Z",
-          "refreshExpiresAt": "1963-05-19T23:29:47.392Z"
+          "accessExpiresAt": "2006-05-21T11:26:48.157Z",
+          "refreshExpiresAt": "1975-02-25T23:44:56.504Z"
         }
       }
 order: 1000

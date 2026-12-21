@@ -1,0 +1,9 @@
+$kind: http-request
+description: Owner only. Returns every staff account with its granted scopes and its `active` and `mustChangePassword` markers. Staff management itself is owner-only and never delegated.
+url: "{{baseUrl}}/api/owner/staff"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/List the scoped staff directory.resources/examples
+order: 1000

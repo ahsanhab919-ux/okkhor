@@ -1,0 +1,14 @@
+$kind: http-request
+description: Undoes a creator trash inside the ~30-day window. A staff takedown is not restorable, so the terminal `removed` state stays terminal.
+url: "{{baseUrl}}/api/content/items/:id/restore"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Restore a trashed item.resources/examples
+order: 4000

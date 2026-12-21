@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import {
   ownerDeactivateStaff,
-  ownerGrantScope,
   ownerInviteStaff,
-  ownerRevokeScope,
+  ownerReplaceScopes,
+  SessionClientError,
 } from "@/src/modules/identity/client/session-client";
 import type { StaffDirectoryEntry } from "@/src/modules/identity/domain/auth-types";
 
@@ -61,6 +61,40 @@ export type OwnerStaffScreenLabels = {
  * every call, so this is ergonomics, not a weakening — and because a TOTP step is single-use, the
  * field is cleared after each successful mutation (`assertOwnerSecondFactor` rejects a replay).
  */
+function pickRandomChar(charset: string): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return charset[buf[0]! % charset.length]!;
+}
+
+function generateTemporaryPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+
+  const chars = [
+    pickRandomChar(upper),
+    pickRandomChar(lower),
+    pickRandomChar(digits),
+    pickRandomChar(symbols),
+  ];
+
+  for (let i = chars.length; i < 16; i += 1) {
+    chars.push(pickRandomChar(all));
+  }
+
+  const shuffleBytes = new Uint32Array(chars.length);
+  crypto.getRandomValues(shuffleBytes);
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = shuffleBytes[i]! % (i + 1);
+    [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+  }
+
+  return chars.join("");
+}
+
 export function OwnerStaffScreen({
   staff,
   scopes,
@@ -71,15 +105,48 @@ export function OwnerStaffScreen({
   labels: OwnerStaffScreenLabels;
 }) {
   const router = useRouter();
+  const [directory, setDirectory] = useState<StaffDirectoryEntry[]>(staff);
   const [freshTotp, setFreshTotp] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [showTempPassword, setShowTempPassword] = useState(false);
+  const [inviteScopes, setInviteScopes] = useState<string[]>([]);
+  const [stagedScopesByUser, setStagedScopesByUser] = useState<Record<string, string[]>>({});
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tone, setTone] = useState<"neutral" | "success" | "error">("neutral");
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    setDirectory(staff);
+  }, [staff]);
+
   const ready = freshTotp.trim().length === 6;
+
+  function toggleInviteScope(scope: string) {
+    setInviteScopes((prev) =>
+      prev.includes(scope) ? prev.filter((item) => item !== scope) : [...prev, scope],
+    );
+  }
+
+  function toggleStagedScope(entry: StaffDirectoryEntry, scope: string) {
+    const current = stagedScopesByUser[entry.id] ?? entry.scopes;
+    const next = current.includes(scope)
+      ? current.filter((item) => item !== scope)
+      : [...current, scope];
+    const sameAsServer =
+      next.length === entry.scopes.length && next.every((item) => entry.scopes.includes(item));
+
+    setStagedScopesByUser((prev) => {
+      if (sameAsServer) {
+        const copy = { ...prev };
+        delete copy[entry.id];
+        return copy;
+      }
+      return { ...prev, [entry.id]: next };
+    });
+  }
 
   async function mutate(key: string, run: () => Promise<void>, done: string) {
     setBusy(key);
@@ -95,6 +162,10 @@ export function OwnerStaffScreen({
       setMessage(done);
       router.refresh();
     } catch (error) {
+      if (error instanceof SessionClientError && error.status === 401) {
+        router.replace("/auth/owner?next=%2Fowner");
+        return;
+      }
       setTone("error");
       setMessage(error instanceof Error ? error.message : labels.requestFailed);
     } finally {
@@ -106,15 +177,36 @@ export function OwnerStaffScreen({
     await mutate(
       "invite",
       async () => {
-        await ownerInviteStaff({
+        const selectedScopes = [...inviteScopes];
+        const created = await ownerInviteStaff({
           email: email.trim(),
           displayName: displayName.trim(),
           temporaryPassword,
           freshTotp: freshTotp.trim(),
+          scopes: selectedScopes.length > 0 ? selectedScopes : undefined,
         });
+        if (created && typeof created.id === "string") {
+          setDirectory((prev) =>
+            prev.some((row) => row.id === created.id)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    id: created.id,
+                    email: created.email,
+                    displayName: created.displayName,
+                    staffTier: created.staffTier ?? "admin",
+                    scopes: Array.isArray(created.scopes) ? created.scopes : selectedScopes,
+                    active: true,
+                    mustChangePassword: created.mustChangePassword ?? true,
+                  },
+                ],
+          );
+        }
         setEmail("");
         setDisplayName("");
         setTemporaryPassword("");
+        setInviteScopes([]);
       },
       labels.invited,
     );
@@ -190,19 +282,67 @@ export function OwnerStaffScreen({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="owner-invite-password">
-              {labels.fieldTemporaryPassword}
-            </label>
-            <input
-              autoComplete="new-password"
-              className={INPUT_CLASSES}
-              id="owner-invite-password"
-              name="owner-invite-password"
-              onChange={(event) => setTemporaryPassword(event.target.value)}
-              required
-              type="password"
-              value={temporaryPassword}
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="owner-invite-password">
+                {labels.fieldTemporaryPassword}
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setTemporaryPassword(generateTemporaryPassword());
+                  setShowTempPassword(true);
+                }}
+                className="text-[11px] font-bold text-primary hover:underline"
+              >
+                Generate
+              </button>
+            </div>
+            <div className="relative">
+              <input
+                autoComplete="new-password"
+                className={`${INPUT_CLASSES} pr-16`}
+                id="owner-invite-password"
+                name="owner-invite-password"
+                onChange={(event) => setTemporaryPassword(event.target.value)}
+                required
+                type={showTempPassword ? "text" : "password"}
+                value={temporaryPassword}
+              />
+              <button
+                type="button"
+                aria-label={showTempPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowTempPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-on-surface-variant hover:text-on-surface"
+              >
+                {showTempPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-on-surface-variant">
+            Initial scopes (optional — assigned in one step)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {scopes.map((scope) => {
+              const selected = inviteScopes.includes(scope);
+              return (
+                <button
+                  key={`invite-scope-${scope}`}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleInviteScope(scope)}
+                  className={`${PILL_CLASSES} ${
+                    selected
+                      ? "bg-primary/15 border-primary/50 text-primary"
+                      : "bg-surface-container-high border-outline-variant/35 text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {scope}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -214,11 +354,11 @@ export function OwnerStaffScreen({
       <section className="space-y-3">
         <h2 className="font-headline font-bold text-lg text-on-surface">{labels.directoryTitle}</h2>
 
-        {staff.length === 0 ? (
+        {directory.length === 0 ? (
           <p className="text-xs text-on-surface-variant">{labels.noStaff}</p>
         ) : (
           <ul className="divide-y divide-outline-variant/25 rounded-2xl border border-outline-variant/35 bg-surface-container-low">
-            {staff.map((entry) => (
+            {directory.map((entry) => (
               <li className="flex flex-wrap items-center gap-3 p-4" key={entry.id}>
                 <div className="min-w-[12rem] flex-1">
                   <p className="text-sm font-bold text-on-surface">{entry.displayName}</p>
@@ -233,61 +373,139 @@ export function OwnerStaffScreen({
                   <span className="text-[11px] text-on-surface-variant">{labels.pendingPassword}</span>
                 ) : null}
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {scopes.map((scope) => {
-                    const granted = entry.scopes.includes(scope);
-                    const key = `${entry.id}:${scope}`;
+                    const effectiveScopes = stagedScopesByUser[entry.id] ?? entry.scopes;
+                    const granted = effectiveScopes.includes(scope);
+                    const serverGranted = entry.scopes.includes(scope);
+                    const dirty = granted !== serverGranted;
 
                     return (
                       <button
+                        aria-pressed={granted}
                         className={`${PILL_CLASSES} ${
                           granted
                             ? "bg-primary/15 border-primary/40 text-primary"
                             : "bg-surface-container-high border-outline-variant/35 text-on-surface-variant"
-                        }`}
-                        disabled={!ready || entry.staffTier === "owner" || busy !== null}
+                        } ${dirty ? "ring-2 ring-tertiary/60" : ""}`}
+                        disabled={entry.staffTier === "owner" || !entry.active || busy !== null}
                         key={scope}
-                        onClick={() =>
-                          void mutate(
-                            key,
-                            () =>
-                              granted
-                                ? ownerRevokeScope({
-                                    userId: entry.id,
-                                    scope,
-                                    freshTotp: freshTotp.trim(),
-                                  })
-                                : ownerGrantScope({
-                                    userId: entry.id,
-                                    scope,
-                                    freshTotp: freshTotp.trim(),
-                                  }),
-                            granted ? labels.scopeRevoked : labels.scopeGranted,
-                          )
-                        }
+                        onClick={() => toggleStagedScope(entry, scope)}
                         type="button"
                       >
                         {scope}
                       </button>
                     );
                   })}
+                  {entry.active && stagedScopesByUser[entry.id] ? (
+                    <div className="inline-flex items-center gap-1.5 pl-1">
+                      <button
+                        type="button"
+                        disabled={!ready || busy !== null}
+                        onClick={() =>
+                          void mutate(
+                            `${entry.id}:save-scopes`,
+                            async () => {
+                              const targetScopes = stagedScopesByUser[entry.id] ?? entry.scopes;
+                              const savedScopes = await ownerReplaceScopes({
+                                userId: entry.id,
+                                scopes: targetScopes,
+                                freshTotp: freshTotp.trim(),
+                              });
+                              const resolvedScopes = Array.isArray(savedScopes)
+                                ? savedScopes
+                                : targetScopes;
+                              setDirectory((prev) =>
+                                prev.map((row) =>
+                                  row.id === entry.id ? { ...row, scopes: resolvedScopes } : row,
+                                ),
+                              );
+                              setStagedScopesByUser((prev) => {
+                                const copy = { ...prev };
+                                delete copy[entry.id];
+                                return copy;
+                              });
+                            },
+                            labels.scopeGranted,
+                          )
+                        }
+                        className="px-3 py-1 rounded-lg bg-primary text-on-primary text-[11px] font-bold hover:opacity-95 disabled:opacity-50"
+                      >
+                        {busy === `${entry.id}:save-scopes` ? "Saving…" : "Save scopes"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          setStagedScopesByUser((prev) => {
+                            const copy = { ...prev };
+                            delete copy[entry.id];
+                            return copy;
+                          })
+                        }
+                        className="px-2 py-1 rounded-lg text-[11px] font-semibold text-on-surface-variant hover:text-on-surface"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
 
-                <button
-                  className={`${PILL_CLASSES} bg-surface-container-high border-outline-variant/35 text-error hover:bg-surface-container-highest`}
-                  disabled={!ready || entry.staffTier === "owner" || !entry.active || busy !== null}
-                  onClick={() =>
-                    void mutate(
-                      entry.id,
-                      () =>
-                        ownerDeactivateStaff({ userId: entry.id, freshTotp: freshTotp.trim() }),
-                      labels.deactivated,
-                    )
-                  }
-                  type="button"
-                >
-                  {busy === entry.id ? labels.deactivating : labels.deactivate}
-                </button>
+                {confirmDeactivateId === entry.id ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      className={`${PILL_CLASSES} bg-error text-on-error border-error`}
+                      disabled={!ready || busy !== null}
+                      onClick={() => {
+                        void mutate(
+                          entry.id,
+                          async () => {
+                            try {
+                              await ownerDeactivateStaff({
+                                userId: entry.id,
+                                freshTotp: freshTotp.trim(),
+                              });
+                              setDirectory((prev) =>
+                                prev.map((row) =>
+                                  row.id === entry.id ? { ...row, active: false, scopes: [] } : row,
+                                ),
+                              );
+                              setStagedScopesByUser((prev) => {
+                                if (!(entry.id in prev)) return prev;
+                                const copy = { ...prev };
+                                delete copy[entry.id];
+                                return copy;
+                              });
+                            } finally {
+                              setConfirmDeactivateId(null);
+                            }
+                          },
+                          labels.deactivated,
+                        );
+                      }}
+                      type="button"
+                    >
+                      {busy === entry.id ? labels.deactivating : "Confirm deactivate"}
+                    </button>
+                    <button
+                      className="px-2 py-1 rounded-lg text-[11px] font-semibold text-on-surface-variant hover:text-on-surface"
+                      disabled={busy !== null}
+                      onClick={() => setConfirmDeactivateId(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className={`${PILL_CLASSES} bg-surface-container-high border-outline-variant/35 text-error hover:bg-surface-container-highest`}
+                    disabled={!ready || entry.staffTier === "owner" || !entry.active || busy !== null}
+                    onClick={() => setConfirmDeactivateId(entry.id)}
+                    type="button"
+                  >
+                    {busy === entry.id ? labels.deactivating : labels.deactivate}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

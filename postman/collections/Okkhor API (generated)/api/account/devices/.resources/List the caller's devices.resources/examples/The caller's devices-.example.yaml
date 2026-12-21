@@ -25,19 +25,19 @@ response:
           {
             "id": "string",
             "name": "string",
-            "deviceType": "phone",
-            "firstSeenAt": "1958-01-07T11:54:12.250Z",
-            "lastSeenAt": "1969-04-05T09:57:05.426Z",
-            "isCurrent": true,
+            "deviceType": "tablet",
+            "firstSeenAt": "1965-03-01T04:49:16.404Z",
+            "lastSeenAt": "1961-01-02T13:25:00.231Z",
+            "isCurrent": false,
             "lastIp": "string"
           },
           {
             "id": "string",
             "name": "string",
-            "deviceType": "phone",
-            "firstSeenAt": "1954-09-19T00:39:31.972Z",
-            "lastSeenAt": "1973-11-14T16:11:24.725Z",
-            "isCurrent": true,
+            "deviceType": "tv",
+            "firstSeenAt": "2015-11-01T19:31:26.403Z",
+            "lastSeenAt": "1968-12-06T18:19:29.789Z",
+            "isCurrent": false,
             "lastIp": "string"
           }
         ]

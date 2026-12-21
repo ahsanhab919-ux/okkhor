@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountMenuLabels, buildShellLabels } from "@/src/modules/experience/localize";
-import { OkkhorConsumerShell } from "@/src/modules/experience/ui/consumer";
+import {
+  OkkhorConsumerShell,
+  type ShellPalette,
+} from "@/src/modules/experience/ui/consumer/consumer-shell";
 import type { Locale } from "@/src/modules/platform/domain/locale";
 
 /**
@@ -16,6 +19,7 @@ import type { Locale } from "@/src/modules/platform/domain/locale";
 export function ConsumerShellServer({
   locale,
   heroOverlay = false,
+  palette = "light",
   children,
 }: {
   locale: Locale;
@@ -24,6 +28,11 @@ export function ConsumerShellServer({
    * transparent over the hero and solidifies on scroll; every other page keeps the solid bar.
    */
   heroOverlay?: boolean;
+  /**
+   * Passed through to the shell's page field: the account hub passes `"product"` so the whole hub —
+   * bar, nav and content — renders as one flat Disney+ dark field.
+   */
+  palette?: ShellPalette;
   children: ReactNode;
 }) {
   return (
@@ -31,6 +40,7 @@ export function ConsumerShellServer({
       labels={buildShellLabels(locale)}
       accountMenuLabels={buildAccountMenuLabels(locale)}
       heroOverlay={heroOverlay}
+      palette={palette}
       planLabels={{
         member: t(locale, "account.menu.planMember"),
         free: t(locale, "account.menu.planFree"),

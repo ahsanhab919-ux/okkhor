@@ -1,7 +1,7 @@
 $kind: http-example
 name: No valid session.
 request:
-  url: "{{baseUrl}}/api/notifications?limit=5899"
+  url: "{{baseUrl}}/api/notifications?limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
   body:
     type: text
     content: ""

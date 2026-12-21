@@ -1,0 +1,18 @@
+$kind: http-request
+name: '[Planned] POST /api/episodes/{id}/comments (Post-Threshold Video Comment)'
+description: |-
+  **[Planned Phase 1.5 / Phase 2 Contract]**
+  Adds a public comment under an episode (enabled across mobile and desktop once the active-user
+  threshold is reached). Supports optional `timestampSeconds` for time-coded scholarly questions.
+method: POST
+url: '{{base_url}}/api/episodes/{{episode_id}}/comments'
+order: 3000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "body": "At 04:12, does the ligature comparison also hold for Sylheti Nagri folios?",
+      "timestampSeconds": 252
+    }

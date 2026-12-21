@@ -5,6 +5,8 @@ import {
   ADMIN_TOTP_MAX_FAILED_ATTEMPTS,
   EMAIL_VERIFICATION_MAX_AGE_SECONDS,
   EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS,
+  LOGIN_CODE_MAX_AGE_SECONDS,
+  LOGIN_CODE_MAX_FAILED_ATTEMPTS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
   LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS,
   PASSWORD_RESET_MAX_AGE_SECONDS,
@@ -51,6 +53,24 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:login-stepup-confirm",
     limit: 10,
     windowSeconds: LOGIN_STEPUP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  loginCodeRequest: {
+    keyPrefix: "okkhor:ratelimit:auth:login-code-request",
+    limit: 5,
+    windowSeconds: 300,
+    onStoreFailure: "fail-closed",
+  },
+  loginCodeAccount: {
+    keyPrefix: "okkhor:ratelimit:auth:login-code-account",
+    limit: 5,
+    windowSeconds: 300,
+    onStoreFailure: "fail-closed",
+  },
+  loginCodeConfirm: {
+    keyPrefix: "okkhor:ratelimit:auth:login-code-confirm",
+    limit: 10,
+    windowSeconds: LOGIN_CODE_MAX_AGE_SECONDS,
     onStoreFailure: "fail-closed",
   },
   passwordResetRequest: {
@@ -138,6 +158,12 @@ export const AUTH_RATE_LIMITS = {
     keyPrefix: "okkhor:ratelimit:auth:owner-totp-enroll",
     limit: 10,
     windowSeconds: ADMIN_TOTP_MAX_AGE_SECONDS,
+    onStoreFailure: "fail-closed",
+  },
+  ownerStaffMutation: {
+    keyPrefix: "okkhor:ratelimit:auth:owner-staff-mutation",
+    limit: 10,
+    windowSeconds: 300,
     onStoreFailure: "fail-closed",
   },
 } as const;
@@ -261,4 +287,18 @@ export async function recordPasswordResetFailure(userId: string): Promise<boolea
   );
 
   return count >= PASSWORD_RESET_MAX_FAILED_ATTEMPTS;
+}
+
+/**
+ * Counts a failed passwordless `login_code` confirm against one account. Once
+ * `LOGIN_CODE_MAX_FAILED_ATTEMPTS` misses accumulate, the active sign-in code is burned and the
+ * member must request a fresh one.
+ */
+export async function recordLoginCodeFailure(userId: string): Promise<boolean> {
+  const count = await getEphemeralStore().increment(
+    buildKey("okkhor:auth:login-code-fail", userId),
+    LOGIN_CODE_MAX_AGE_SECONDS,
+  );
+
+  return count >= LOGIN_CODE_MAX_FAILED_ATTEMPTS;
 }

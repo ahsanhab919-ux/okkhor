@@ -1,17 +1,19 @@
 import { redirect } from "next/navigation";
 import { listAnnouncements } from "@/src/modules/communications/application/announcement-service";
-import { AdminCommunicationsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunicationsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-communications-screen";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsoleCommunicationsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "communications")) {

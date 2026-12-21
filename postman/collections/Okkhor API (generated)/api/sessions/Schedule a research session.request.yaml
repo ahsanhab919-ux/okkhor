@@ -14,7 +14,7 @@ body:
       "scheduledAt": "string",
       "location": "string",
       "description": "string",
-      "durationMinutes": 6866
+      "durationMinutes": 4431
     }
 settings: {}
 examples: ./.resources/Schedule a research session.resources/examples

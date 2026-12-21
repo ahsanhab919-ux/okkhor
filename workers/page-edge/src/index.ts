@@ -9,6 +9,8 @@ import { decide } from "./routing";
 
 interface Env {
   PAGE_BUCKET: R2Bucket;
+  /** Workers KV namespace for <1ms global feature flags & revoked-session edge checks. */
+  EDGE_CONFIG?: KVNamespace;
   CSP_MODE: "off" | "report-only" | "enforce";
   CSP_ORIGINS: string;
   SESSION_COOKIE_NAME: string;
@@ -24,6 +26,30 @@ interface Env {
 }
 
 const CACHEABLE_LANES = new Set(["A", "B", "C"]);
+
+const MAINTENANCE_BYPASS_PREFIXES = [
+  "/api/health",
+  "/admin-console",
+  "/superadmin",
+  "/_next/",
+  "/.well-known/",
+];
+
+function isMaintenanceBypass(pathname: string): boolean {
+  return MAINTENANCE_BYPASS_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function maintenanceResponse(): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Okkhor — Scheduled Maintenance</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#040714;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center}main{max-width:460px}h1{font-size:1.5rem;margin:0 0 12px}p{color:#94a3b8;line-height:1.6;margin:0 0 8px}</style></head><body><main><h1>অক্ষর · Okkhor</h1><p>We are performing brief scheduled maintenance to keep your archive fast and reliable.</p><p>সাময়িক রক্ষণাবেক্ষণ চলছে। কিছুক্ষণের মধ্যেই আমরা ফিরে আসছি।</p></main></body></html>`;
+  return new Response(html, {
+    status: 503,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Retry-After": "300",
+    },
+  });
+}
 
 /**
  * The reserved path segment that namespaces the Worker's artifact cache.
@@ -54,9 +80,28 @@ function artifactCacheKey(normalizedKey: string): string {
  */
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Canonical www -> apex redirect at the edge (<1ms, zero VPS hit).
+    if (url.hostname === "www.okkhor.io") {
+      url.hostname = "okkhor.io";
+      return Response.redirect(url.toString(), 301);
+    }
+
+    // Optional KV-backed global maintenance kill-switch (60s edge RAM cache; fails open on KV error).
+    if (env.EDGE_CONFIG && !isMaintenanceBypass(url.pathname)) {
+      try {
+        const mode = await env.EDGE_CONFIG.get("maintenance_mode", { cacheTtl: 60 });
+        if (mode === "1") {
+          return maintenanceResponse();
+        }
+      } catch {
+        // Fail open: KV unavailability must never block normal traffic.
+      }
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") return fetch(request);
 
-    const url = new URL(request.url);
     const normalized = normalizeCacheKey(url);
     const lane = classifyLane(normalized.pathname);
     if (!CACHEABLE_LANES.has(lane)) return fetch(request);

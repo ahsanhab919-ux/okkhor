@@ -4,7 +4,7 @@ import React from "react";
 
 import { listDistinctCategories } from "@/src/modules/community/application/community-service";
 import { t } from "@/src/modules/experience/i18n";
-import { HeroFrame } from "@/src/modules/experience/ui/consumer";
+import { HeroFrame } from "@/src/modules/experience/ui/consumer/primitives/hero";
 
 import { getCommunityViewer } from "../../../../community-session";
 import { getLocaleFromParams } from "../../../../i18n";

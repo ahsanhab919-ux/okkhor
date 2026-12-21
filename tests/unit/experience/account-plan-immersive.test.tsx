@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { buildAccountPlanLabels } from "@/src/modules/experience/localize";
+import { buildAccountPlanLabels, buildTierCards } from "@/src/modules/experience/localize";
 import { AccountPlanScreen } from "@/src/modules/experience/ui/consumer/account/account-plan-screen";
 
 const TIERS = [
@@ -35,9 +35,44 @@ describe("plan immersive head", () => {
     );
 
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-black");
-    expect(root.className).toContain("okhor-shell");
+    expect(root.className.split(/\s+/)).toContain("bg-surface");
+    expect(root.className).toContain("text-on-surface");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className.split(/\s+/)).not.toContain("dark");
+    expect(container.querySelectorAll("img")).toHaveLength(0);
     expect(screen.getByRole("heading", { level: 1, name: "Plan & billing" })).toBeTruthy();
     expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
+  });
+
+  it("reviews the carried term and total, with paths to change plans or browse for free", () => {
+    const labels = buildAccountPlanLabels("en");
+    const tiers = buildTierCards("en");
+    const mobile = tiers.find((entry) => entry.tier === "mobile")!;
+    const quarterly = mobile.plans.find((entry) => entry.term === "quarterly")!;
+
+    render(
+      <AccountPlanScreen
+        title="Plan & billing"
+        lead="Choose your plan"
+        tier={null}
+        renewalDate={null}
+        usage={{ devices: 1, streams: 0, deviceLimit: 1, streamLimit: 1 }}
+        tiers={tiers}
+        labels={labels}
+        providers={["bkash"]}
+        locale="en"
+        initialPlanCode={quarterly.code}
+      />,
+    );
+
+    const review = within(screen.getByRole("dialog", { name: labels.methodTitle }));
+    expect(review.getByText(`${mobile.name} · ${labels.termNames.quarterly}`)).toBeInTheDocument();
+    expect(review.getByText(labels.methodTotal)).toBeInTheDocument();
+    expect(review.getByText(quarterly.price)).toBeInTheDocument();
+    expect(review.getByRole("link", { name: labels.continueFree })).toHaveAttribute("href", "/en/archive");
+
+    fireEvent.click(review.getByRole("button", { name: labels.methodCancel }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: labels.termNames.quarterly })).toHaveAttribute("aria-pressed", "true");
   });
 });

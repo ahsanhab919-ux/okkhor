@@ -7,6 +7,7 @@ Store system design, module contracts, failure handling, and architecture-specif
 - `system-overview.md` - the system shape, runtime topology, request lifecycle, and module map (`ADR-001`, `ADR-002`)
 - `module-boundaries.md` - module layering, dependency direction, and boundary review rules (`ADR-001`)
 - `api-contracts.md` - the HTTP surface, request/response shapes, error envelope, and cookies
+- `api-tree.md` - the generated, module-grouped catalog of every route (`npm run api:tree`; source of truth is the OpenAPI spec)
 - `data-models.md` - domain types, PostgreSQL schema, in-memory store, and driver selection
 - `server-vs-client-components.md` - server-first rendering rules and the client-island inventory (`ADR-002`)
 - `cacheable-public-surface.md` - the public-surface caching architecture behind `ADR-012`: the cache-key and surrogate-key taxonomy, the outbox-backed invalidation contract, the lane model (precomputed artifact, shell-and-islands, ISR, dynamic, media), the locale-in-URL layout restructure, the cache-hit-ratio SLOs, the rendering gate, and the phased rollout (status: `Proposed` design)

@@ -1,0 +1,27 @@
+name: Local
+values:
+  - key: base_url
+    value: 'http://127.0.0.1:3000'
+    description: Okkhor local development base URL
+  - key: member_email
+    value: ''
+    description: Member email for authenticated flow (pass via --env-var member_email=...)
+  - key: member_password
+    value: ''
+    type: secret
+    description: Member password for authenticated flow (pass via --env-var member_password=...)
+  - key: member_device_token
+    value: ''
+    type: secret
+    description: Trusted okkhor_device cookie token from trust-device.mjs (pass via --env-var member_device_token=...)
+  - key: admin_email
+    value: ''
+    description: Admin email for staff flow (pass via --env-var admin_email=...)
+  - key: admin_password
+    value: ''
+    type: secret
+    description: Admin/owner password for staff flow (pass via --env-var admin_password=...)
+  - key: owner_totp_secret
+    value: ''
+    type: secret
+    description: Base32 TOTP secret for owner 2FA (stored in Doppler OWNER_TOTP_SECRET)

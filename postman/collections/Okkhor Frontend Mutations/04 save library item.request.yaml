@@ -1,0 +1,14 @@
+$kind: http-request
+name: '04 POST /api/library/items (save)'
+method: POST
+url: '{{base_url}}/api/library/items'
+order: 4000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"itemId":"{{test_item_id}}"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200 or 201', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));

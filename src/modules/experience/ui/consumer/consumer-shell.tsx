@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { localizePath, parseLocaleFromPath } from "@/src/modules/platform/domain/locale-path";
+
 import { ScholarOsChromeProvider } from "../scholar-os/scholar-os-chrome";
 import {
   ScholarOsToastContainer,
@@ -12,7 +14,7 @@ import {
 } from "../scholar-os/toast-container";
 
 import type { AccountMenuLabels } from "./account/account-labels";
-import { GlobalSearchOverlay } from "./global-search-overlay";
+import { GlobalSearchOverlay, type QuickDestinationLabels } from "./global-search-overlay";
 import { KeyboardShortcutsOverlay } from "./keyboard-shortcuts-overlay";
 import { ChromeBar } from "./primitives/chrome";
 import { prefersDarkScheme, resolveTheme, writeThemeCookie, type ShellTheme } from "./theme";
@@ -31,6 +33,7 @@ export type ConsumerShellLabels = {
   community: string;
   sessions: string;
   library: string;
+  quickDestinations?: QuickDestinationLabels;
 };
 
 const DEFAULT_SHELL_LABELS: ConsumerShellLabels = {
@@ -42,22 +45,29 @@ const DEFAULT_SHELL_LABELS: ConsumerShellLabels = {
   library: "Library",
 };
 
+/**
+ * The page field behind the consumer chrome. `"light"` (the default) is the light `bg-surface`
+ * paper every archive route reads on. `"product"` paints the Disney+ dark field — `bg-surface` under
+ * `.dark`, so `--okkhor-surface` resolves to `#040714` — which the account hub opts into: the nav,
+ * the sticky bar and the page content then read as one flat dark surface instead of a dark panel
+ * inset in a light page (`disney-surfaces-netflix-flow` design §3.3).
+ */
+export type ShellPalette = "light" | "product";
+
 /*
- * The header destinations, in display order. `requiresAuth` is the state gate: a guest sees only the
- * public links (`Watch`, `Community`), and the member-only links (`Home`, `Sessions`, `Library`)
- * appear once the viewer island resolves a session. The Scholar directory is deliberately absent —
- * scholarly standing is requested first (`/scholar-verify`), so it is not a top-level header entry.
+ * The Phase 1 header destinations, in display order. `requiresAuth` is the state gate: a guest sees
+ * `Watch` and `Community`, and signed-in members see `Home`, `Watch`, `Community`, and `Library`.
+ * Sessions and Scholars are deferred to Phase 2 (routes remain intact, hidden from consumer nav).
  */
 const NAV_LINKS: readonly {
   href: string;
-  labelKey: keyof ConsumerShellLabels;
+  labelKey: Exclude<keyof ConsumerShellLabels, "quickDestinations">;
   icon: string;
   requiresAuth: boolean;
 }[] = [
   { href: "/home", labelKey: "home", icon: "home", requiresAuth: true },
   { href: "/archive", labelKey: "watch", icon: "play_circle", requiresAuth: false },
   { href: "/community", labelKey: "community", icon: "forum", requiresAuth: false },
-  { href: "/sessions", labelKey: "sessions", icon: "event", requiresAuth: true },
   { href: "/library", labelKey: "library", icon: "bookmark", requiresAuth: true },
 ];
 
@@ -115,6 +125,7 @@ export function OkkhorConsumerShell({
   planLabels,
   accountMenuLabels,
   heroOverlay = false,
+  palette = "light",
   children,
 }: {
   labels?: Partial<ConsumerShellLabels>;
@@ -125,6 +136,11 @@ export function OkkhorConsumerShell({
    * on scroll — the Netflix-style scroll-aware bar. Every other consumer page keeps the solid bar.
    */
   heroOverlay?: boolean;
+  /**
+   * The page field (see `ShellPalette`). The account hub passes `"product"` so its nav, sticky bar
+   * and content share one flat Disney+ dark surface instead of a dark panel inset in a light page.
+   */
+  palette?: ShellPalette;
   children: ReactNode;
 }) {
   return (
@@ -134,6 +150,7 @@ export function OkkhorConsumerShell({
         planLabels={planLabels}
         accountMenuLabels={accountMenuLabels}
         heroOverlay={heroOverlay}
+        palette={palette}
       >
         {children}
       </ConsumerShellBody>
@@ -146,15 +163,18 @@ function ConsumerShellBody({
   planLabels,
   accountMenuLabels,
   heroOverlay = false,
+  palette = "light",
   children,
 }: {
   labels?: Partial<ConsumerShellLabels>;
   planLabels: PlanLabels;
   accountMenuLabels?: AccountMenuLabels;
   heroOverlay?: boolean;
+  palette?: ShellPalette;
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const locale = parseLocaleFromPath(pathname) ?? "en";
   const router = useRouter();
   const labels: ConsumerShellLabels = { ...DEFAULT_SHELL_LABELS, ...labelOverrides };
   const { viewer } = useViewerChrome();
@@ -166,6 +186,18 @@ function ConsumerShellBody({
   const [theme, setTheme] = useState<ShellTheme>("dark");
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ScholarOsToast[]>([]);
@@ -264,6 +296,15 @@ function ConsumerShellBody({
         return;
       }
 
+      // A bare '/' opens the search overlay — the same '/'-to-search convention the archive page's
+      // own field used to advertise. The header magnifier is now the single search affordance, so
+      // the shortcut lives here with the overlay rather than on any one page.
+      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+
       if (event.key === "?") {
         event.preventDefault();
         setShortcutsOpen((prev) => !prev);
@@ -283,7 +324,6 @@ function ConsumerShellBody({
         const key = event.key.toLowerCase();
         if (key === "a") router.push("/archive");
         else if (key === "h") router.push("/");
-        else if (key === "s") router.push("/scholars");
         else if (key === "c") router.push("/community");
       }
     }
@@ -310,33 +350,57 @@ function ConsumerShellBody({
     }
   }
 
+  // The page field: the landing's black canvas, the account hub's flat Disney+ dark field, or the
+  // default light paper. `palette="product"` pairs `.dark` with `bg-surface` so the whole page —
+  // bar, nav and content — is one continuous `#040714`.
+  const surfaceClass = heroOverlay
+    ? "dark bg-black"
+    : palette === "product"
+      ? "dark bg-surface"
+      : "bg-surface";
+
   return (
-    <div
-      className={`okhor-shell min-h-screen text-on-surface flex flex-col ${
-        heroOverlay ? "dark bg-black" : "bg-surface"
-      }`}
-    >
+    <div className={`okhor-shell min-h-screen min-h-dvh text-on-surface flex flex-col ${surfaceClass}`}>
+      {/* WCAG 2.4.1 bypass block: first focusable element, visible only on focus. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-on-primary"
+      >
+        Skip to main content
+      </a>
       {/* Top Glassmorphic Bar */}
       <ChromeBar
         overlay={heroOverlay && !scrolled}
         immersive={heroOverlay}
         leading={
           // The marketing landing drops the mobile menu entirely (its nav is removed below), so the
-          // bar is just the brand + Sign In, as Netflix's signed-out billboard is.
+          // bar is just the brand + Sign In. On `<md` phones, the Netflix-style bottom tab bar
+          // already carries primary navigation, so the hamburger only appears on `md` tablet widths
+          // where neither the bottom tab bar nor the `lg:` desktop nav is shown.
           heroOverlay ? undefined : (
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+              className="hidden md:inline-flex lg:hidden min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-high"
             >
               <span className="material-symbols-outlined">menu</span>
             </button>
           )
         }
         brand={
-          <Link href="/" className="flex items-center shrink-0" aria-label="Okkhor — home">
-            <OkkhorBrandLockup className="h-6 w-auto sm:h-7" />
+          <Link href="/" className="flex min-h-11 min-w-11 items-center shrink-0" aria-label="Okkhor — home">
+            {heroOverlay ? (
+              <>
+                <OkkhorBrandMark className="h-6 w-auto min-[320px]:hidden" />
+                <OkkhorBrandLockup className="hidden min-[320px]:block h-6 w-auto sm:h-7" />
+              </>
+            ) : (
+              <>
+                <OkkhorBrandMark className="h-6 w-auto sm:hidden" />
+                <OkkhorBrandLockup className="hidden sm:block h-7 w-auto" />
+              </>
+            )}
           </Link>
         }
         nav={
@@ -350,7 +414,7 @@ function ConsumerShellBody({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex items-center min-h-6 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
+                    className={`inline-flex items-center min-h-11 px-3 py-1.5 rounded-lg font-headline text-xs font-semibold transition-colors ${
                       active
                         ? "bg-primary/15 text-primary"
                         : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
@@ -367,27 +431,41 @@ function ConsumerShellBody({
           // The marketing landing keeps only the viewer cluster (Sign In / account) — no search,
           // keyboard-shortcuts, or theme toggle, and `minimal` drops the "Go Premium" link too.
           heroOverlay ? (
-            <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} minimal />
+            <div className="flex items-center gap-4">
+              <Link
+                href={localizePath(locale, "/archive")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs sm:text-sm font-semibold text-white/75 hover:text-white transition-colors"
+              >
+                {labels.watch}
+              </Link>
+              <ViewerChrome
+                accountMenuLabels={accountMenuLabels}
+                planLabels={planLabels}
+                signInLabel={locale === "bn" ? "সাইন ইন" : "Sign In"}
+                minimal
+              />
+            </div>
           ) : (
             <>
+              {/* Netflix and Disney+ both keep a *single* search affordance in the bar — an
+                  icon-only magnifier — rather than a second search field. The old pill ("Search
+                  archive… ⌘K") read as a duplicate of the archive page's own search bar. The ⌘K
+                  shortcut still opens the overlay. */}
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/25 text-xs text-on-surface-variant hover:border-primary hover:text-on-surface transition-colors"
-                aria-label="Open global search"
+                aria-label="Search archive"
+                title="Search archive (⌘K)"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
-                <span className="material-symbols-outlined text-base">search</span>
-                <span className="hidden md:inline">Search archive…</span>
-                <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-bold">
-                  ⌘K
-                </kbd>
+                <span className="material-symbols-outlined text-xl">search</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShortcutsOpen(true)}
                 aria-label="Keyboard shortcuts"
-                className="hidden md:inline-flex p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                className="hidden md:inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">keyboard</span>
               </button>
@@ -396,14 +474,18 @@ function ConsumerShellBody({
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Toggle archive theme"
-                className="p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-xl">
                   {theme === "dark" ? "light_mode" : "dark_mode"}
                 </span>
               </button>
 
-              <ViewerChrome accountMenuLabels={accountMenuLabels} planLabels={planLabels} />
+              <ViewerChrome
+                accountMenuLabels={accountMenuLabels}
+                planLabels={planLabels}
+                signInLabel={locale === "bn" ? "সাইন ইন" : "Sign In"}
+              />
             </>
           )
         }
@@ -416,7 +498,7 @@ function ConsumerShellBody({
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-64 bg-surface-container-lowest h-full p-5 flex flex-col gap-2 border-r border-outline-variant/25"
+            className="w-64 max-w-[85vw] bg-surface-container-lowest h-full max-h-dvh overflow-y-auto p-5 flex flex-col gap-2 border-r border-outline-variant/25"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -424,7 +506,7 @@ function ConsumerShellBody({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1 text-on-surface-variant"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-on-surface-variant"
                 aria-label="Close menu"
               >
                 <span className="material-symbols-outlined">close</span>
@@ -435,7 +517,7 @@ function ConsumerShellBody({
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                className="flex items-center gap-3 min-h-11 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <span className="material-symbols-outlined text-lg">{item.icon}</span>
                 <span>{labels[item.labelKey]}</span>
@@ -448,16 +530,80 @@ function ConsumerShellBody({
       {/* Main Content — the marketing landing is edge-to-edge (the dark canvas runs to the frame,
           Netflix-style); every other surface keeps the inset, readable column. */}
       <main
+        id="main-content"
+        tabIndex={-1}
         className={
           heroOverlay
             ? "flex-1 w-full"
-            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+            : "flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] [@media(orientation:landscape)_and_(max-height:450px)]:pb-6 sm:pt-8 md:pb-8"
         }
       >
         <ScholarOsChromeProvider showToast={showToast}>{children}</ScholarOsChromeProvider>
       </main>
 
-      <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {/* Mobile Bottom Navigation Bar (Netflix 3-tab "My Okkhor" pattern) — mounted only on mobile
+          viewports so desktop & assistive-tech trees never receive duplicate navigation landmarks.
+          Guests see Home | Watch | My Okkhor (zero duplicate Sign In, which lives in the header);
+          signed-in members see Home | Watch | My Okkhor with their avatar initials. */}
+      {!heroOverlay && isMobileViewport && (
+        <nav
+          aria-label="Mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-outline-variant/25 bg-surface-container-lowest/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] backdrop-blur-md md:hidden [@media(orientation:landscape)_and_(max-height:450px)]:hidden"
+        >
+          {(viewer
+            ? [
+                { href: localizePath(locale, "/home"), match: "/home", label: labels.home, icon: "home", avatarInitials: undefined },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle", avatarInitials: undefined },
+                { href: localizePath(locale, "/library"), match: "/library", label: "My Okkhor", icon: "person", avatarInitials: viewer.initials },
+              ]
+            : [
+                { href: localizePath(locale, "/"), match: "/", label: labels.home, icon: "home", avatarInitials: undefined },
+                { href: localizePath(locale, "/archive"), match: "/archive", label: labels.watch, icon: "play_circle", avatarInitials: undefined },
+                { href: localizePath(locale, "/library"), match: "/library", label: "My Okkhor", icon: "person", avatarInitials: undefined },
+              ]
+          ).map((item) => {
+            const active =
+              pathname === item.href ||
+              (item.match !== "/" &&
+                (pathname.endsWith(item.match) ||
+                  (item.match === "/library" &&
+                    (pathname.includes("/account") || pathname.includes("/profiles")))));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-semibold leading-tight transition-colors ${
+                  active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                {item.avatarInitials ? (
+                  <span
+                    aria-hidden
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-extrabold tracking-tight ${
+                      active
+                        ? "bg-primary text-on-primary ring-2 ring-primary/40"
+                        : "bg-primary/20 text-primary"
+                    }`}
+                  >
+                    {item.avatarInitials}
+                  </span>
+                ) : (
+                  <span aria-hidden className="material-symbols-outlined text-xl">
+                    {item.icon}
+                  </span>
+                )}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
+      <GlobalSearchOverlay
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          quickDestinationLabels={labels.quickDestinations}
+        />
       <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ScholarOsToastContainer
         toasts={toasts}

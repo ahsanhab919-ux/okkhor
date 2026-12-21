@@ -21,9 +21,19 @@ response:
     type: json
     content: |-
       {
-        "status": "ready",
-        "database": "connected",
+        "status": "not_ready",
+        "database": "unconfigured",
+        "scheduler": {
+          "state": "running",
+          "leader": false,
+          "lastTickAt": "1987-07-30T00:16:41.065Z"
+        },
+        "outbox": {
+          "pending": 3245,
+          "failed": 7507,
+          "oldestPendingAgeMs": 8887
+        },
         "delivery": "degraded",
-        "checkedAt": "2021-05-15T21:22:26.476Z"
+        "checkedAt": "1984-01-29T20:01:29.107Z"
       }
 order: 2000

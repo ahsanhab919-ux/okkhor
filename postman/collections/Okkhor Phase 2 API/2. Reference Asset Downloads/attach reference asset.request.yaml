@@ -1,0 +1,21 @@
+$kind: http-request
+name: '[Planned] POST /api/episodes/{id}/assets (Attach Reference Asset)'
+description: |-
+  **[Planned Phase 2 Contract]**
+  Attaches a downloadable reference asset (PDF paper, slide deck, Jupyter notebook, dataset,
+  or code archive) hosted on Okkhor R2 to an episode so viewers come to Okkhor to download it.
+  Supports `accessLevel: "free" | "members" | "community"`.
+method: POST
+url: '{{base_url}}/api/episodes/{{episode_id}}/assets'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "mediaAssetId": "{{asset_id}}",
+      "label": "Lecture Slides & Simulation Dataset (ZIP)",
+      "kind": "dataset",
+      "accessLevel": "members"
+    }

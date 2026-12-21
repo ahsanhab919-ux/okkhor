@@ -6,6 +6,8 @@ import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
   ADMIN_TOTP_MAX_AGE_SECONDS,
   ADMIN_TOTP_TOKEN_COOKIE,
+  AUTH_HOP_COOKIE,
+  AUTH_HOP_MAX_AGE_SECONDS,
   DEVICE_TOKEN_COOKIE,
   DEVICE_TOKEN_MAX_AGE_SECONDS,
   LOGIN_STEPUP_MAX_AGE_SECONDS,
@@ -34,13 +36,19 @@ function isSecureCookie() {
   return process.env.NODE_ENV === "production";
 }
 
-export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
+export function setAuthCookies(
+  response: NextResponse,
+  tokens: AuthTokens,
+  options?: { rememberMe?: boolean },
+) {
+  const persistent = options?.rememberMe !== false;
+
   response.cookies.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
     httpOnly: true,
     sameSite: "strict",
     secure: isSecureCookie(),
     path: "/",
-    maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
+    ...(persistent ? { maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS } : {}),
   });
 
   response.cookies.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
@@ -48,7 +56,7 @@ export function setAuthCookies(response: NextResponse, tokens: AuthTokens) {
     sameSite: "strict",
     secure: isSecureCookie(),
     path: AUTH_API_PATH,
-    maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS,
+    ...(persistent ? { maxAge: REFRESH_TOKEN_MAX_AGE_SECONDS } : {}),
   });
 }
 
@@ -66,6 +74,23 @@ export function clearAuthCookies(response: NextResponse) {
     sameSite: "strict",
     secure: isSecureCookie(),
     path: AUTH_API_PATH,
+    maxAge: 0,
+  });
+
+  clearAuthHopCookie(response);
+}
+
+/**
+ * Drops the one-shot silent-refresh marker (`session-refresh-filter.ts`). The edge sets it on the hop
+ * itself — it has no `NextResponse` and writes a raw `Set-Cookie` — so this side only ever clears it:
+ * with `clearAuthCookies` on a rejected rotation, and on logout with the rest of the pair.
+ */
+export function clearAuthHopCookie(response: NextResponse) {
+  response.cookies.set(AUTH_HOP_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isSecureCookie(),
+    path: "/",
     maxAge: 0,
   });
 }

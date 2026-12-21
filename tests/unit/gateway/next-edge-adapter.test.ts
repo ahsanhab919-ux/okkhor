@@ -103,4 +103,23 @@ describe("next-edge-adapter", () => {
     expect(response.headers.get("x-middleware-rewrite")).toBe("https://okkhor.io/en/archive?tag=lothal");
     expect(response.headers.get("x-middleware-next")).toBeNull();
   });
+
+  it("forwards x-nonce and CSP headers on both next and rewrite outcomes", () => {
+    const policy = "default-src 'self'; script-src 'self' 'nonce-deadbeef' 'strict-dynamic'";
+
+    const nextCtx = toEdgeContext(new NextRequest("https://okkhor.io/en/archive"));
+    nextCtx.forwardedRequestHeaders["x-nonce"] = "deadbeef";
+    nextCtx.forwardedRequestHeaders["content-security-policy"] = policy;
+    const nextRes = toNextResponse(nextCtx, { kind: "continue" });
+    expect(nextRes.headers.get("x-middleware-request-x-nonce")).toBe("deadbeef");
+    expect(nextRes.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+
+    const rewriteCtx = toEdgeContext(new NextRequest("https://okkhor.io/"));
+    rewriteCtx.pathname = "/en";
+    rewriteCtx.forwardedRequestHeaders["x-nonce"] = "deadbeef";
+    rewriteCtx.forwardedRequestHeaders["content-security-policy"] = policy;
+    const rewriteRes = toNextResponse(rewriteCtx, { kind: "continue" });
+    expect(rewriteRes.headers.get("x-middleware-request-x-nonce")).toBe("deadbeef");
+    expect(rewriteRes.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+  });
 });

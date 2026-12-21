@@ -43,6 +43,8 @@ describe("content security policy", () => {
     expect(policy).toContain("frame-ancestors 'self'");
     expect(policy).toContain("form-action 'self'");
     expect(policy).toContain("script-src 'self' 'nonce-abc123' 'strict-dynamic'");
+    expect(policy).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
+    expect(policy).toContain("font-src 'self' data: https://fonts.gstatic.com");
     expect(policy).toContain("worker-src 'self' blob:");
     expect(policy).toContain("report-uri /api/csp-report");
   });

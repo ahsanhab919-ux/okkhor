@@ -43,6 +43,8 @@ describe("BrandSignInSting", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.sessionStorage.clear();
+    // Pretend the session has already opened once, so these cases exercise the sign-in path alone.
+    window.sessionStorage.setItem("okkhor_app_open_sting", "1");
     window.localStorage.clear();
     stubMatchMedia(false);
     // jsdom does not implement HTMLMediaElement.play; default it to a resolved no-op so only
@@ -129,5 +131,40 @@ describe("BrandSignInSting", () => {
     });
 
     expect(screen.getByText("Research, in motion.")).toBeInTheDocument();
+  });
+});
+
+describe("BrandSignInSting public landing behavior", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    stubMatchMedia(false);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("does not fire on an unauthenticated first mount so landing pages stay unblocked", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+
+    renderSting();
+
+    expect(screen.queryByText("Research, in motion.")).not.toBeInTheDocument();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("plays exactly one sting when mounting on a post-sign-in or post-registration landing", () => {
+    window.sessionStorage.setItem(SIGNIN_STING_FLAG, "1");
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+
+    renderSting();
+
+    expect(screen.getAllByText("Research, in motion.")).toHaveLength(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(SIGNIN_STING_FLAG)).toBeNull();
   });
 });

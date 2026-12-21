@@ -61,7 +61,7 @@ const DEFAULTS = { batchSize: 25, leaseMs: 60_000, maxAttempts: 8, intervalMs: 2
 /**
  * The `last_error` column is unbounded `text`; a handler can raise an arbitrarily long message (a
  * stack-flattened driver error, a serialized payload). Cap what the relay persists so a single bad
- * row cannot bloat the outbox (audit F-4).
+ * row cannot bloat the outbox (audit F-6).
  */
 const MAX_LAST_ERROR_LENGTH = 2_000;
 

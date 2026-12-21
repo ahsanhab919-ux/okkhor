@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import SessionPage from "@/app/(site)/[locale]/sessions/[id]/page";
@@ -126,7 +126,9 @@ describe("sessions pages", () => {
     await publishItem("item-1");
     await seedSession("s1");
 
-    await renderServer(SessionsPage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(SessionsPage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     expect(screen.getByRole("heading", { name: /Reading the Lothal record/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View session/i })).toHaveAttribute("href", "/sessions/s1");
@@ -191,7 +193,9 @@ describe("sessions pages", () => {
       updatedAt: "2026-02-10T00:00:00.000Z",
     });
 
-    await renderServer(SessionPage({ params: Promise.resolve({ id: "s1", locale: "en" }) }));
+    await act(async () => {
+      await renderServer(SessionPage({ params: Promise.resolve({ id: "s1", locale: "en" }) }));
+    });
 
     expect(screen.getByText(/1 member/i)).toBeInTheDocument();
     expect(screen.queryByText(/u-going/)).not.toBeInTheDocument();

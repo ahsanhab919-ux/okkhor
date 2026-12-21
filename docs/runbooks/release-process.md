@@ -29,7 +29,7 @@ Hotfix: branch `hotfix/*` from `main`, PR into `main`, then merge `main` back in
 
 - `/opt/okkhor` (prod checkout, `main`) and `/opt/okkhor-qa` (QA checkout, `development`)
 - `/opt/okkhor-deploy.yml` (project `okkhor-prod`), `/opt/okkhor-qa.yml` (project `okkhor-qa`), `/opt/okkhor-edge.yml` (shared Caddy on network `okkhor-edge`)
-- `/etc/okkhor/Caddyfile`: `qa.okkhor.io` → QA app, everything else → prod app
+- `/etc/okkhor/Caddyfile`: `qa.okkhor.io` → QA app, everything else → prod app. Version-controlled copy: `infrastructure/Caddyfile.edge` — edit that, deploy the result, and keep the two in step. Every site block that fronts the app **must** carry `header_up X-Real-IP {http.request.remote.host}`; a block missing it makes the app see an empty client IP and answer `403 EDGE_UNTRUSTED` (this is what broke `qa.okkhor.io`, see [../archive/reports/2026-12-13-phase-verification.md](../archive/reports/2026-12-13-phase-verification.md) §3).
 - `/etc/okkhor/doppler_token` (prd, read-only) and `/etc/okkhor/qa/doppler_token` (stg, read-only); `app.env` is regenerated from Doppler on every deploy
 - `/usr/local/bin/okkhor-deploy` (deploy script) and `/usr/local/bin/okkhor-gha-deploy` (forced command for the GitHub Actions key; accepts only `deploy <qa|prod> <sha>`)
 

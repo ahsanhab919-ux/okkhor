@@ -25,12 +25,12 @@ response:
           {
             "id": "string",
             "name": "string",
-            "windowStart": "2010-07-03T22:03:04.156Z",
-            "windowEnd": "1981-04-25T23:28:59.372Z",
+            "windowStart": "1986-01-13T08:41:57.893Z",
+            "windowEnd": "2012-06-12T23:31:53.026Z",
             "timezone": "string",
             "region": "string",
             "recurrence": "none",
-            "confidence": "medium",
+            "confidence": "high",
             "expectedImpact": "medium",
             "criticalPaths": [
               "string",
@@ -38,26 +38,26 @@ response:
             ],
             "owner": "string",
             "recurrenceRule": "string",
-            "expiresAt": "2007-11-20T01:52:10.186Z",
+            "expiresAt": "1959-08-21T15:48:35.539Z",
             "notes": "string"
           },
           {
             "id": "string",
             "name": "string",
-            "windowStart": "2020-05-05T12:01:13.484Z",
-            "windowEnd": "2001-01-22T20:28:16.228Z",
+            "windowStart": "1980-02-09T09:39:45.998Z",
+            "windowEnd": "1988-11-13T06:39:14.204Z",
             "timezone": "string",
             "region": "string",
-            "recurrence": "annual",
-            "confidence": "medium",
-            "expectedImpact": "high",
+            "recurrence": "monthly",
+            "confidence": "low",
+            "expectedImpact": "medium",
             "criticalPaths": [
               "string",
               "string"
             ],
             "owner": "string",
             "recurrenceRule": "string",
-            "expiresAt": "1969-11-27T05:47:58.359Z",
+            "expiresAt": "1962-06-25T03:28:10.100Z",
             "notes": "string"
           }
         ]

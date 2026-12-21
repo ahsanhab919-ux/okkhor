@@ -34,8 +34,8 @@ response:
           "sessionId": "string",
           "memberId": "string",
           "status": "not_going",
-          "createdAt": "2001-12-09T20:22:51.994Z",
-          "updatedAt": "2016-07-21T11:09:12.150Z"
+          "createdAt": "2011-12-29T01:21:08.760Z",
+          "updatedAt": "1978-04-14T13:54:14.298Z"
         }
       }
 order: 1000

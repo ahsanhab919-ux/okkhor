@@ -3,10 +3,13 @@ import { redirect } from "next/navigation";
 
 import { t } from "@/src/modules/experience/i18n";
 import { buildAccountPlanLabels, buildTierCards } from "@/src/modules/experience/localize";
-import { AccountPlanScreen } from "@/src/modules/experience/ui/consumer";
+import {
+  AccountPlanScreen,
+} from "@/src/modules/experience/ui/consumer/account/account-plan-screen";
 import { listDevices } from "@/src/modules/identity/application/device-service";
 import { resolveSafeNextPath } from "@/src/modules/identity/domain/auth-navigation";
 import { getMembershipState } from "@/src/modules/membership/application/membership-service";
+import { resolvePlanByCode } from "@/src/modules/membership/domain/membership-plans";
 import { resolveTierPolicy } from "@/src/modules/membership/domain/membership-tiers";
 import { listOfferedPaymentProviders } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
@@ -33,23 +36,30 @@ export default async function AccountPlanPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ next?: string; status?: string }>;
+  searchParams: Promise<{ next?: string; status?: string; plan?: string; step?: string }>;
 }) {
-  const { next, status } = await searchParams;
+  const { next, status, plan, step } = await searchParams;
   // `US-3.3`: carry the buyer's intended destination (e.g. the episode they were watching) into
   // checkout, so a verified payment returns them there. Only a safe internal path is forwarded; the
   // API re-validates it before it reaches a gateway redirect.
   const returnPath = resolveSafeNextPath(next, "");
+  const initialPlanCode = typeof plan === "string" ? resolvePlanByCode(plan)?.code : undefined;
   // A failed or cancelled gateway return lands here with `?status=`; anything else is ignored so a
   // hand-typed query cannot fake an alert.
   const returnStatus = status === "failed" || status === "cancelled" ? status : undefined;
+  // The sign-up funnel marks its hand-off with `?step=payment`, which selects the focused Step 3
+  // checkout instead of the hub. A hand-typed marker is harmless: without a `plan` there is no step.
+  const checkoutStep = step === "payment";
   const locale = await getLocaleFromParams(params);
   const viewer = await getSettingsViewer();
 
   if (!viewer) {
-    // Carry the *locale-prefixed* plan path into `next`, so signing in returns the member to the
-    // same language they left — the edge would otherwise default the un-prefixed path to `en`.
-    redirect(`/auth?next=${encodeURIComponent(localizePath(locale, "/account/plan"))}`);
+    const query = new URLSearchParams();
+    if (initialPlanCode) query.set("plan", initialPlanCode);
+    if (returnPath) query.set("next", returnPath);
+    if (checkoutStep) query.set("step", "payment");
+    const path = localizePath(locale, "/account/plan");
+    redirect(`/auth?next=${encodeURIComponent(query.size ? `${path}?${query}` : path)}`);
   }
 
   const state = await getMembershipState(viewer.user.id);
@@ -75,9 +85,11 @@ export default async function AccountPlanPage({
       tiers={buildTierCards(locale, tier)}
       labels={buildAccountPlanLabels(locale)}
       providers={listOfferedPaymentProviders()}
+      initialPlanCode={initialPlanCode}
       next={returnPath || undefined}
       locale={locale}
       status={returnStatus}
+      checkoutStep={checkoutStep}
     />
   );
 }

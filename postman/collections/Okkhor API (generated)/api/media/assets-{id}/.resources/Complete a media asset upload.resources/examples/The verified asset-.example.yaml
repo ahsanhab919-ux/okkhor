@@ -31,16 +31,16 @@ response:
           "batchId": "string",
           "filename": "string",
           "contentType": "string",
-          "sizeBytes": 786,
+          "sizeBytes": 9490,
           "objectKey": "string",
-          "kind": "other",
+          "kind": "document",
           "tags": [
             "string",
             "string"
           ],
-          "status": "uploaded",
-          "createdAt": "1980-03-16T02:23:50.698Z",
-          "uploadedAt": "1949-02-27T12:09:15.354Z"
+          "status": "pending",
+          "createdAt": "2011-01-28T00:16:47.971Z",
+          "uploadedAt": "1953-09-23T01:44:07.364Z"
         }
       }
 order: 1000

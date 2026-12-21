@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSchedulerStatus } from "@/app/scheduler/scheduler-status";
 import { checkDeliveryHealth } from "@/src/modules/media/infrastructure/delivery-health";
+import { checkRedisHealth } from "@/src/modules/platform/infrastructure/cache-handler/redis-cache-store";
 import { createLogger } from "@/src/modules/platform/infrastructure/logger";
 import { getOutboxHealth, type OutboxHealth } from "@/src/modules/platform/infrastructure/outbox";
 import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
@@ -29,7 +30,7 @@ const log = createLogger("health.ready");
  */
 export async function GET() {
   const checkedAt = new Date().toISOString();
-  const delivery = await checkDeliveryHealth();
+  const [delivery, redis] = await Promise.all([checkDeliveryHealth(), checkRedisHealth()]);
   const scheduler = getSchedulerStatus();
 
   if (!process.env.DATABASE_URL) {
@@ -41,6 +42,7 @@ export async function GET() {
           scheduler,
           outbox: null,
           delivery,
+          redis,
           checkedAt,
         },
         { status: 503 },
@@ -53,6 +55,7 @@ export async function GET() {
       scheduler,
       outbox: null,
       delivery,
+      redis,
       checkedAt,
     });
   }
@@ -78,6 +81,7 @@ export async function GET() {
       scheduler,
       outbox,
       delivery,
+      redis,
       checkedAt,
     });
   } catch (error) {
@@ -90,6 +94,7 @@ export async function GET() {
         scheduler,
         outbox: null,
         delivery,
+        redis,
         checkedAt,
       },
       { status: 503 },

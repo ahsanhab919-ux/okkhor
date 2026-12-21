@@ -1,7 +1,7 @@
 $kind: http-example
 name: The caller is authenticated but not permitted.
 request:
-  url: "{{baseUrl}}/api/community/moderation/threads?limit=5899"
+  url: "{{baseUrl}}/api/community/moderation/threads?limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
   body:
     type: text
     content: ""

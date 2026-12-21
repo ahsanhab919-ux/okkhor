@@ -16,7 +16,7 @@ body:
       "accessLevel": "members_only",
       "videoProvider": "string",
       "videoReference": "string",
-      "durationSeconds": 3253,
+      "durationSeconds": 521,
       "discipline": "string",
       "notesEn": "string",
       "notesBn": "string",
@@ -33,12 +33,12 @@ body:
           "providerReference": "string"
         },
         {
-          "language": "en",
+          "language": "bn",
           "assetId": "string",
           "providerReference": "string"
         }
       ],
-      "status": "draft"
+      "status": "submitted"
     }
 settings: {}
 examples: ./.resources/Create an episode.resources/examples

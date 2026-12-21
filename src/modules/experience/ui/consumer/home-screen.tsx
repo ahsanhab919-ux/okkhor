@@ -2,13 +2,10 @@
 
 import Link from "next/link";
 
-import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
-
 import { resolveResearchCover } from "./cover-art";
 import type { ArchiveCardItem } from "./catalog-types";
 import {
   HeroFrame,
-  ImmersiveSurface,
   PosterCard,
   PrimaryAction,
   SecondaryAction,
@@ -61,6 +58,7 @@ export type HomeLabels = {
   viewAllSaved: string;
   continueWatching: string;
   continueWatchingAll: string;
+  becauseYouWatched: string;
   resume: string;
   latestTitle: string;
   fullCatalog: string;
@@ -88,6 +86,7 @@ export function ConsumerHomeScreen({
   roles,
   savedItems,
   continueWatching,
+  becauseYouWatched,
   latestItems,
   sessions,
   threads,
@@ -97,49 +96,59 @@ export function ConsumerHomeScreen({
   roles: readonly string[];
   savedItems: ArchiveCardItem[];
   continueWatching: HomeResumeItem[];
+  /**
+   * The Netflix-style follow-up shelf to Continue Watching: the title the member most recently
+   * watched, paired with the published items most similar to it (ranked by tag overlap, then
+   * recency). `null` — the row is omitted — until the member has started a title that the
+   * recommender can resolve, so a fresh account never sees an invented shelf.
+   */
+  becauseYouWatched?: { sourceTitle: string; items: ArchiveCardItem[] } | null;
   latestItems: ArchiveCardItem[];
   sessions: HomeSessionItem[];
   threads: HomeThreadItem[];
   labels: HomeLabels;
 }) {
   const isScholar = roles.includes("scholar");
+  // Sessions are deferred to Phase 2.
+  void sessions;
   const stats: Array<{ label: string; value: number; href: string }> = [
     { label: labels.statSaved, value: savedItems.length, href: "/library" },
     { label: labels.statArchive, value: latestItems.length, href: "/archive" },
-    { label: labels.statSessions, value: sessions.length, href: "/sessions" },
   ];
 
   return (
-    <ImmersiveSurface backdrop={<AuthBackdrop />} className="-mx-4 sm:-mx-6 lg:-mx-8">
-      {/* Billboard — the desk's single `h1`, greeting the member by name. */}
-      <HeroFrame
-        variant="immersive"
-        eyebrow={labels.deskEyebrow}
-        title={labels.welcome.replace("{name}", viewerName)}
-        lead={labels.deskLead}
-        actions={
-          <>
-            <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
-            <SecondaryAction href="/scholars" variant="immersive">
-              {labels.scholarsDirectory}
-            </SecondaryAction>
-            {isScholar && (
-              <SecondaryAction href="/scholar-os" variant="immersive">
-                {labels.openScholarOs}
-              </SecondaryAction>
-            )}
-          </>
-        }
-      />
+    <div className="-mx-4 bg-gradient-to-b from-primary/[0.06] via-surface to-surface text-on-surface sm:-mx-6 lg:-mx-8">
+      {/* Page hero — the desk's single `h1`, greeting the member by name. */}
+      <div className="mx-auto w-full max-w-[1188px] px-6 pt-6 lg:px-12">
+        <HeroFrame
+          eyebrow={labels.deskEyebrow}
+          title={labels.welcome.replace("{name}", viewerName)}
+          lead={labels.deskLead}
+          actions={
+            <>
+              <PrimaryAction href="/archive">{labels.exploreWatch}</PrimaryAction>
+              {isScholar ? (
+                <SecondaryAction href="/scholar-os">
+                  {labels.openScholarOs}
+                </SecondaryAction>
+              ) : (
+                <SecondaryAction href="/scholar-verify">
+                  Apply as Scholar
+                </SecondaryAction>
+              )}
+            </>
+          }
+        />
+      </div>
 
-      {/* Live desk figures, as the three-up band under the billboard. */}
-      <section className="border-y border-white/10 bg-white/5">
-        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-3 gap-3 px-6 py-8 lg:px-12">
+      {/* Live desk figures under the hero. */}
+      <section className="border-b border-outline-variant/35 bg-surface-container-low">
+        <div className="mx-auto grid w-full max-w-[1188px] grid-cols-2 gap-3 px-6 py-8 lg:px-12">
           {stats.map((stat) => (
             <Link
               key={stat.href}
               href={stat.href}
-              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center transition-colors hover:border-primary/50"
+              className="rounded-2xl border border-outline-variant/35 bg-surface-container px-4 py-3 text-center transition-colors hover:border-primary/50"
             >
               <div className="font-headline text-2xl font-extrabold text-on-surface">
                 {stat.value}
@@ -207,6 +216,26 @@ export function ConsumerHomeScreen({
           </TitleRail>
         )}
 
+        {/* Because you watched X — the personalized follow-up to Continue Watching. Real data only:
+            the source title is the member's most-recent watch, and the cards are the published items
+            the recommender ranks as most similar to it. */}
+        {becauseYouWatched && becauseYouWatched.items.length > 0 && (
+          <TitleRail
+            title={labels.becauseYouWatched.replace("{title}", becauseYouWatched.sourceTitle)}
+          >
+            {becauseYouWatched.items.slice(0, 6).map((item) => (
+              <PosterCard
+                key={item.id}
+                href={`/archive/${item.id}`}
+                title={item.title}
+                imageSrc={resolveResearchCover(item)}
+                meta={item.authorName}
+                className={RAIL_CARD_CLASS}
+              />
+            ))}
+          </TitleRail>
+        )}
+
         {/* Latest research */}
         <TitleRail
           title={labels.latestTitle}
@@ -214,7 +243,7 @@ export function ConsumerHomeScreen({
           titleHrefLabel={labels.fullCatalog}
         >
           {latestItems.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
               {labels.latestEmpty}
             </p>
           ) : (
@@ -231,33 +260,6 @@ export function ConsumerHomeScreen({
           )}
         </TitleRail>
 
-        {/* Journal Club sessions */}
-        <TitleRail
-          title={labels.sessionsTitle}
-          titleHref="/sessions"
-          titleHrefLabel={labels.sessionsAll}
-        >
-          {sessions.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
-              {labels.sessionsEmpty}
-            </p>
-          ) : (
-            sessions.slice(0, 4).map((session) => (
-              <Link
-                key={session.id}
-                href={`/sessions/${session.id}`}
-                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
-              >
-                <div className="text-sm font-bold text-on-surface">{session.title}</div>
-                <div className="mt-1 text-[11px] text-on-surface-variant">
-                  {session.scheduledAt.slice(0, 10)} ·{" "}
-                  {labels.going.replace("{count}", String(session.goingCount))}
-                </div>
-              </Link>
-            ))
-          )}
-        </TitleRail>
-
         {/* Community picks */}
         <TitleRail
           title={labels.threadsTitle}
@@ -265,7 +267,7 @@ export function ConsumerHomeScreen({
           titleHrefLabel={labels.threadsHub}
         >
           {threads.length === 0 ? (
-            <p className="w-full rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-on-surface-variant">
+            <p className="w-full rounded-2xl border border-outline-variant/35 bg-surface-container-low p-6 text-sm text-on-surface-variant">
               {labels.threadsEmpty}
             </p>
           ) : (
@@ -273,7 +275,7 @@ export function ConsumerHomeScreen({
               <Link
                 key={thread.id}
                 href={`/community/${thread.id}`}
-                className={`block rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
+                className={`block rounded-2xl border border-outline-variant/35 bg-surface-container p-4 transition-colors hover:border-primary/50 ${RAIL_CARD_CLASS}`}
               >
                 <div className="line-clamp-2 text-sm font-bold text-on-surface">
                   {thread.title}
@@ -289,6 +291,6 @@ export function ConsumerHomeScreen({
           )}
         </TitleRail>
       </div>
-    </ImmersiveSurface>
+    </div>
   );
 }

@@ -1,0 +1,14 @@
+$kind: http-request
+description: The owner's direct publish. An episode owner (or an administrator) publishes once every required field is present; an owner whose account holds for review is refused here and must clear the administrator review queue instead.
+url: "{{baseUrl}}/api/episodes/:id/publish"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Publish an episode.resources/examples
+order: 3000

@@ -44,7 +44,6 @@ function renderCatalog() {
       <WatchScreen
         items={ITEMS}
         labels={LABELS}
-        tagFacets={[{ name: "oceanography", count: 1 }]}
         initialSavedIds={[]}
         isAuthenticated={false}
       />
@@ -99,5 +98,19 @@ describe("watch catalog", () => {
 
     expect(screen.getByText(/Nothing published yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/episode/i)).not.toBeInTheDocument();
+  });
+
+  it("shows guests a blurred catalogue teaser with Sign in and Get Started CTAs", () => {
+    renderCatalog();
+
+    expect(screen.getByText(/Unlock the full Okkhor research archive/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get Started" })).toHaveAttribute(
+      "href",
+      "/auth?mode=signup&next=%2Fen%2Farchive",
+    );
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/auth?next=%2Fen%2Farchive",
+    );
   });
 });

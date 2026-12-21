@@ -244,6 +244,14 @@ function createPostgresEpisodeRepository(pool: Pool): EpisodeRepository {
 
       return result.rows.map((row) => mapEpisodeRow(row, captions.get(row.id) ?? []));
     },
+    async listEpisodeIdsByResearchItemId(researchItemId) {
+      const result = await pool.query<{ id: string }>(
+        "SELECT id FROM episodes WHERE research_item_id = $1 ORDER BY id",
+        [researchItemId],
+      );
+
+      return result.rows.map((row) => row.id);
+    },
     async getEpisodeById(id) {
       const result = await pool.query<PostgresEpisodeRow>("SELECT * FROM episodes WHERE id = $1 LIMIT 1", [id]);
 

@@ -17,7 +17,7 @@ ALTER TABLE "public"."episodes"
   ADD COLUMN "removal_reason" text;
 
 ALTER TABLE "public"."episodes"
-  DROP CONSTRAINT "episodes_status_check";
+  DROP CONSTRAINT IF EXISTS "episodes_status_check";
 
 ALTER TABLE "public"."episodes"
   ADD CONSTRAINT "episodes_status_check"

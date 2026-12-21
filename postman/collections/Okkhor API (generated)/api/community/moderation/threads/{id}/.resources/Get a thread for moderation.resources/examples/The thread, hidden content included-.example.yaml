@@ -32,12 +32,12 @@ response:
           "title": "string",
           "body": "string",
           "category": "string",
-          "createdAt": "1948-09-18T08:33:05.817Z",
-          "updatedAt": "2010-09-12T12:34:14.670Z",
+          "createdAt": "1969-06-30T08:55:07.887Z",
+          "updatedAt": "2026-05-25T19:25:07.016Z",
           "moderationState": "hidden",
-          "locked": false,
+          "locked": true,
           "moderatedBy": "string",
-          "moderatedAt": "1982-09-20T11:14:48.177Z",
+          "moderatedAt": "1977-09-03T09:02:10.317Z",
           "moderationNote": "string"
         },
         "replies": [
@@ -46,10 +46,10 @@ response:
             "threadId": "string",
             "authorId": "string",
             "body": "string",
-            "createdAt": "1973-02-13T20:06:13.377Z",
-            "moderationState": "visible",
+            "createdAt": "1963-12-25T08:21:28.840Z",
+            "moderationState": "hidden",
             "moderatedBy": "string",
-            "moderatedAt": "1992-07-24T06:36:26.132Z",
+            "moderatedAt": "1984-09-03T18:00:54.914Z",
             "moderationNote": "string"
           },
           {
@@ -57,10 +57,10 @@ response:
             "threadId": "string",
             "authorId": "string",
             "body": "string",
-            "createdAt": "2022-08-26T12:25:54.457Z",
-            "moderationState": "hidden",
+            "createdAt": "2014-10-15T19:07:59.609Z",
+            "moderationState": "visible",
             "moderatedBy": "string",
-            "moderatedAt": "1952-08-28T23:11:11.717Z",
+            "moderatedAt": "1956-03-27T09:02:12.737Z",
             "moderationNote": "string"
           }
         ]

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { HeroFrame } from "../primitives";
+import { TurnstileWidget } from "@/src/modules/platform/ui/turnstile-widget";
+
+import { AccountBanner, HeroFrame } from "../primitives";
 
 const DEFAULT_CATEGORY = "General";
 
@@ -52,6 +54,8 @@ export function CommunityComposerScreen({
   const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [errorMessage, setErrorMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const categoryOptions = Array.from(new Set([DEFAULT_CATEGORY, ...suggestedCategories])).slice(0, 6);
 
@@ -70,7 +74,12 @@ export function CommunityComposerScreen({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ title, body, category }),
+        body: JSON.stringify({
+          title,
+          body,
+          category,
+          ...(turnstileToken ? { turnstileToken } : {}),
+        }),
       });
 
       if (!response.ok) {
@@ -79,6 +88,8 @@ export function CommunityComposerScreen({
           | undefined;
 
         setErrorMessage(payload?.error?.message || labels.error);
+        setTurnstileToken(null);
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
 
@@ -111,11 +122,7 @@ export function CommunityComposerScreen({
         className="p-6 sm:p-8 rounded-3xl bg-surface-container border border-outline-variant/25 space-y-5"
         onSubmit={handleSubmit}
       >
-        {errorMessage ? (
-          <p className="rounded-xl bg-error/10 border border-error/30 px-4 py-2.5 text-xs text-error" role="alert">
-            {errorMessage}
-          </p>
-        ) : null}
+        {errorMessage ? <AccountBanner tone="error">{errorMessage}</AccountBanner> : null}
 
         <label className="block">
           <span className="block text-[11px] font-bold uppercase tracking-widest text-outline mb-1.5">
@@ -176,6 +183,12 @@ export function CommunityComposerScreen({
             value={body}
           />
         </label>
+
+        <TurnstileWidget
+          action="community_post"
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <Link

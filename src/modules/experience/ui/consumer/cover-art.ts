@@ -1,8 +1,8 @@
 const COVER_BY_KEYWORD: readonly [RegExp, string][] = [
   [/quantum|physics|math|compute/i, "/images/scholar-os-cover.webp"],
-  [/ai|agi|neural|ml|data|education/i, "/images/archive-neural.webp"],
+  [/\b(ai|agi|neural|ml|data|education)\b/i, "/images/archive-neural.webp"],
   [/ocean|atlantic|circulation|amoc|climate|glacial|marine|deep.?sea/i, "/images/archive-ocean.webp"],
-  [/bio|genet|neuro|med|health/i, "/images/archive-biotech.webp"],
+  [/\b(bio\w*|genet\w*|neuro\w*|med(ical|icine)?|health\w*)\b/i, "/images/archive-biotech.webp"],
   [/history|archaeo|vellum|manuscript|ling|bangla|script/i, "/images/archive-vellum.webp"],
 ];
 

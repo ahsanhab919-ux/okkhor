@@ -1,0 +1,14 @@
+$kind: http-request
+description: "The administrator unpublish: a published item returns to `draft` and leaves the public catalogue immediately. The transition is recorded in the immutable audit ledger."
+url: "{{baseUrl}}/api/content/items/:id/unpublish"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Unpublish a content item.resources/examples
+order: 7000

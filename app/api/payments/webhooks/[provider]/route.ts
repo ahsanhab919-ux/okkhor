@@ -8,6 +8,7 @@ import { getMembershipRepository } from "@/src/modules/membership/infrastructure
 import { getPaymentProvider } from "@/src/modules/membership/infrastructure/providers/payment-provider-selector";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from "@/src/modules/platform/domain/locale";
 import { localizePath } from "@/src/modules/platform/domain/locale-path";
+import { resolveRequestOrigin } from "@/src/shared/http/request-origin";
 
 export const runtime = "nodejs";
 
@@ -109,9 +110,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
   const locale = isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
 
+  // Build the return leg from the public origin the proxies forwarded, never the connection's own
+  // `Host` (the internal container address behind Caddy), or the browser is sent to a host it cannot
+  // resolve and the post-payment screen is unreachable even on a successful payment.
   const target = new URL(
     localizePath(locale, status === "success" ? "/account/welcome" : "/account/plan"),
-    url.origin,
+    resolveRequestOrigin(request),
   );
   target.searchParams.set("status", status);
 

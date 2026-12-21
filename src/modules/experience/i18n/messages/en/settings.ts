@@ -56,6 +56,9 @@ export const settingsMessages = {
   "settings.workbench.brandSoundDescription": "Play the Okkhor sonic logo after you sign in",
   "settings.workbench.brandSoundHint": "The sign-in sting still runs its animation; this only controls the sound.",
   "settings.workbench.notificationsTitle": "Notifications",
+  "settings.workbench.notificationsEmailTitle": "Email",
+  "settings.workbench.notificationsPushTitle": "Push notifications",
+  "settings.workbench.notificationsAccountTitle": "Your Account",
   "settings.workbench.emailDispatchLabel": "Email dispatch",
   "settings.workbench.emailDispatchDescription": "Activity reports & archive digests",
   "settings.workbench.systemPushLabel": "System push",
@@ -74,6 +77,12 @@ export const settingsMessages = {
   "settings.workbench.notifyCommunityDescription": "Replies and moderation outcomes",
   "settings.workbench.notifySessionsLabel": "Journal club",
   "settings.workbench.notifySessionsDescription": "RSVP confirmations and session changes",
+  "settings.workbench.unsubscribeAll": "Unsubscribe from all",
+  "settings.workbench.unsubscribeAllTitle": "Unsubscribe from all notifications?",
+  "settings.workbench.unsubscribeAllBody":
+    "This turns off every optional notification channel. Security alerts stay on so we can still warn you about account changes.",
+  "settings.workbench.unsubscribeAllConfirm": "Unsubscribe from all",
+  "settings.workbench.unsubscribeAllCancel": "Keep them on",
   "settings.workbench.accessibilityTitle": "Accessibility",
   "settings.workbench.screenReaderLabel": "Screen reader optimization",
   "settings.workbench.screenReaderDescription":

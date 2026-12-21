@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'POST /api/institutional-inquiries (public)'
+method: POST
+url: '{{base_url}}/api/institutional-inquiries'
+order: 14000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"email":"postman-qa@okkhor.invalid"}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 201', () => pm.response.to.have.status(201));
+      pm.test('inquiry id echoed', () => {
+        const body = pm.response.json();
+        pm.expect(body.inquiry).to.be.an('object');
+        pm.expect(body.inquiry.id).to.be.a('string');
+      });

@@ -1,0 +1,9 @@
+$kind: collection
+name: Okkhor Frontend Mutations
+description: >-
+  Authenticated frontend write/mutation flows for Okkhor (library save/remove,
+  watch progress, sub-profile create/delete, analytics events, notifications
+  read-all, and institutional inquiry).
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:3000'

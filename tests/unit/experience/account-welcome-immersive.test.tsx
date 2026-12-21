@@ -1,5 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { mockRefresh } = vi.hoisted(() => ({ mockRefresh: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: mockRefresh }),
+}));
 
 import { buildAccountWelcomeLabels } from "@/src/modules/experience/localize";
 import { AccountWelcomeScreen } from "@/src/modules/experience/ui/consumer/account/account-welcome-screen";
@@ -23,9 +28,50 @@ describe("welcome immersive head", () => {
     );
 
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bg-black");
-    expect(root.className).toContain("okhor-shell");
+    expect(root.className.split(/\s+/)).toContain("bg-surface");
+    expect(root.className).toContain("text-on-surface");
+    expect(root.className).not.toContain("bg-black");
+    expect(root.className.split(/\s+/)).not.toContain("dark");
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     expect(container.querySelectorAll('a[class*="bg-primary"]').length).toBe(1);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    mockRefresh.mockReset();
+  });
+
+  it("renders pending status with spinner and auto-polls router.refresh()", () => {
+    vi.useFakeTimers();
+    render(
+      <AccountWelcomeScreen
+        view={{ state: "pending", receipt: null }}
+        labels={buildAccountWelcomeLabels("en")}
+      />,
+    );
+
+    const statusRegion = screen.getByRole("status");
+    expect(statusRegion).toBeInTheDocument();
+    expect(statusRegion.querySelector('img[src="/brand/okkhor-loader.svg"]')).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders failed state with role=alert and primary retry link", () => {
+    const { container } = render(
+      <AccountWelcomeScreen
+        view={{ state: "failed", receipt: null }}
+        labels={buildAccountWelcomeLabels("en")}
+        planHref="/en/account/plan"
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    const link = container.querySelector('a[href="/en/account/plan"]');
+    expect(link).not.toBeNull();
+    expect(link!.className).toContain("bg-primary");
   });
 });

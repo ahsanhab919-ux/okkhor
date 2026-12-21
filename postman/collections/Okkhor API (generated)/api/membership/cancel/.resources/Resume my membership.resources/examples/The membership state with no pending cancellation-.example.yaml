@@ -1,0 +1,33 @@
+$kind: http-example
+name: The membership state with no pending cancellation.
+request:
+  url: "{{baseUrl}}/api/membership/cancel"
+  method: DELETE
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "state": {
+          "status": "pending",
+          "accessStartsAt": "1976-03-09T22:00:13.364Z",
+          "accessEndsAt": "1955-05-28T00:13:57.413Z",
+          "planCode": "string",
+          "tier": "premium",
+          "renewalAt": "1988-10-24T18:22:48.057Z"
+        }
+      }
+order: 1000

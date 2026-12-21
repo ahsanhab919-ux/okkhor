@@ -1,0 +1,14 @@
+$kind: http-request
+name: '06 POST /api/watch/progress'
+method: POST
+url: '{{base_url}}/api/watch/progress'
+order: 6000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"episodeId":"{{test_episode_id}}","positionSeconds":12}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

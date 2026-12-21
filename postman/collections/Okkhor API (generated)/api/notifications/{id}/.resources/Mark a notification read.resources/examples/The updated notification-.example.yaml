@@ -1,0 +1,46 @@
+$kind: http-example
+name: The updated notification.
+request:
+  url: "{{baseUrl}}/api/notifications/:id/read"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: id
+      value: string
+      disabled: false
+      description: (Required) Resource identifier.
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "notification": {
+          "id": "string",
+          "recipientId": "string",
+          "type": "security_password_changed",
+          "title": "string",
+          "body": "string",
+          "href": "string",
+          "dedupeKey": "string",
+          "createdAt": "1969-03-29T19:29:34.691Z",
+          "params": {
+            "key_0": 736.0209827311337,
+            "key_1": 2651.1361566372216
+          },
+          "category": "content",
+          "readAt": "2014-01-16T09:43:42.356Z"
+        }
+      }
+order: 1000

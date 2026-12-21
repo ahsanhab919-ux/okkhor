@@ -1,12 +1,12 @@
 $kind: http-request
 description: Returns visible discussion threads, newest first by default. `top` and `trending` order by score instead. Requires an authenticated member.
-url: "{{baseUrl}}/api/community/threads?limit=5899&cursor=string&sort=newest"
+url: "{{baseUrl}}/api/community/threads?limit=198&cursor=string&sort=trending"
 method: GET
 headers:
   Accept: application/json
 queryParams:
   - key: limit
-    value: "5899"
+    value: "198"
     disabled: false
     description: Maximum number of items to return.
   - key: cursor
@@ -14,7 +14,7 @@ queryParams:
     disabled: false
     description: Opaque pagination cursor from a previous response.
   - key: sort
-    value: newest
+    value: trending
     disabled: false
     description: Thread ordering. An unrecognised value falls back to `newest`.
 settings: {}

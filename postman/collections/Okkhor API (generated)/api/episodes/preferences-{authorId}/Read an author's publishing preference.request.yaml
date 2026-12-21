@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Reads an author's \"hold for review\" preference. An author reads their own; an administrator reads any. Absence of a row means the default — self-publish (`holdForReview: false`)."
+url: "{{baseUrl}}/api/episodes/preferences/:authorId"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: authorId
+    value: string
+    disabled: false
+    description: (Required) The author whose preference is read.
+settings: {}
+examples: ./.resources/Read an author's publishing preference.resources/examples
+order: 1000

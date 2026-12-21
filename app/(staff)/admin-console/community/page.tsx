@@ -1,14 +1,16 @@
 import { redirect } from "next/navigation";
-import { AdminCommunityConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminCommunityConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-community-screens";
 import { listModerationQueue } from "@/src/modules/community/application/community-service";
 import { canManageCommunity } from "@/src/modules/community/domain/community-authorization";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 function excerpt(body: string) {
-  return body.length > 180 ? `${body.slice(0, 180).trimEnd()}…` : body;
+  return body.length > 180 ? `${body.slice(0, 180).trimEnd()}â€¦` : body;
 }
 
 /**
@@ -17,10 +19,10 @@ function excerpt(body: string) {
  * is the second line of defence (`ADR-001`).
  */
 export default async function AdminConsoleCommunityPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!canManageCommunity(viewer.claims)) {

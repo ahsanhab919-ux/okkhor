@@ -9,14 +9,15 @@ body:
   type: json
   content: |-
     {
-      "name": "resume_success",
+      "name": "playback_start_failure",
       "sessionId": "string",
       "episodeId": "string",
       "properties": {
-        "key_0": false
+        "key_0": 7669,
+        "key_1": "string"
       },
       "occurredAt": "string"
     }
 settings: {}
 examples: ./.resources/Record an analytics event.resources/examples
-order: 17000
+order: 18000

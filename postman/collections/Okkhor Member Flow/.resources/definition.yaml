@@ -1,0 +1,9 @@
+$kind: collection
+name: Okkhor Member Flow
+description: >-
+  Authenticated member API journey for Okkhor. Requires `member_email` and
+  `member_password` variables (pass via `--env-var` or local Postman secret
+  values; never commit credentials).
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:3000'

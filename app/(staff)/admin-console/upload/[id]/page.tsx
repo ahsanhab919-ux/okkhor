@@ -3,13 +3,13 @@ import { notFound, redirect } from "next/navigation";
 import React, { cache } from "react";
 
 import { HeroFrame, SecondaryAction } from "@/src/modules/experience/ui/consumer/primitives";
-import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { hasScope, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 import { getBatchDetail } from "@/src/modules/media/application/media-service";
 import { MediaError } from "@/src/modules/media/domain/media-errors";
 import { BulkUploadWorkbench } from "@/src/modules/media/ui/bulk-upload-workbench";
 import { mediaBatchStatusLabel } from "@/src/modules/media/ui/media-status-labels";
 
-import { getSettingsViewer } from "../../../../settings-session";
+import { getStaffViewer } from "../../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ type AdminConsoleUploadDetailPageProps = {
  * React's `cache` dedupes both lookups so the page still performs one session read and one batch
  * read.
  */
-const loadViewer = cache(getSettingsViewer);
+const loadViewer = cache(getStaffViewer);
 const loadBatchDetail = cache(getBatchDetail);
 
 export async function generateMetadata({
@@ -57,8 +57,16 @@ export default async function AdminConsoleUploadDetailPage({
   const { id } = await params;
   const viewer = await loadViewer();
 
-  if (!viewer || !hasScope(viewer.claims, "media-manager")) {
-    redirect("/auth");
+  if (!viewer) {
+    redirect(`/auth/admin?next=${encodeURIComponent(`/admin-console/upload/${id}`)}`);
+  }
+
+  if (!isStaff(viewer.claims)) {
+    redirect("/home");
+  }
+
+  if (!hasScope(viewer.claims, "media-manager")) {
+    redirect("/admin-console");
   }
 
   const detail = await loadBatchDetail(

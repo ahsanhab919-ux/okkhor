@@ -52,6 +52,7 @@ describe("accessLogFilter", () => {
       { name: "requestContext", phase: "pre", order: 0 },
       { name: "trustedEdge", phase: "pre", order: 10 },
       { name: "csrf", phase: "pre", order: 20 },
+      { name: "sessionRefresh", phase: "pre", order: 25 },
       { name: "authGate", phase: "pre", order: 30 },
       { name: "legacyFacet", phase: "pre", order: 45 },
       { name: "localeRewrite", phase: "pre", order: 40 },

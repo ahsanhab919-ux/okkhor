@@ -8,7 +8,7 @@ import {
   type ConsumerSearchFormLabels,
   type ConsumerSearchFormValues,
 } from "./search-form";
-import { HeroFrame } from "../primitives";
+import { HeroFrame, PosterCard } from "../primitives";
 
 /** One ranked result, already reduced to the fields the card renders (`ADR-002`). */
 export type SearchScreenHit = {
@@ -21,6 +21,19 @@ export type SearchScreenHit = {
   /** The resolved author name, or `undefined` when the hit carries no author. */
   authorName?: string;
   createdAt: string;
+};
+
+/**
+ * One newest-monograph poster in the before-type shelf. The cover and the leading tag come from the
+ * real published item; nothing is synthesized here.
+ */
+export type SearchScreenSpotlightCard = {
+  id: string;
+  title: string;
+  href: string;
+  image: string;
+  /** The item's leading tag, or `undefined` when it carries none. */
+  meta?: string;
 };
 
 /** The resolved copy the discovery screen renders, built server-side (`ADR-002`). */
@@ -36,11 +49,21 @@ export type SearchScreenLabels = {
   query: string;
   empty: string;
   prompt: string;
+  /** The before-type state's heading, above `prompt`. */
+  promptTitle: string;
+  /** The heading above the popular-topic suggestion chips. */
+  suggestionsTitle: string;
+  /** The heading above the newest-monograph poster shelf. */
+  spotlightTitle: string;
   researchBadge: string;
   communityBadge: string;
   /** The byline template; its `{name}` placeholder is filled per card. */
   byline: string;
 };
+
+/** The section heading used by both before-type blocks. */
+const PROMPT_SECTION_HEADING =
+  "text-[11px] font-bold uppercase tracking-widest text-on-surface-variant";
 
 /** One result card: a kind badge, the tag chips, the title, the excerpt, and the byline. */
 function ResultCard({ hit, labels }: { hit: SearchScreenHit; labels: SearchScreenLabels }) {
@@ -83,6 +106,64 @@ function ResultCard({ hit, labels }: { hit: SearchScreenHit; labels: SearchScree
 }
 
 /**
+ * The state a visitor sees before they have typed anything: the prompt, the corpus' most-used tags
+ * as one-tap searches, and the newest published monographs as posters. Every chip and poster is
+ * derived from real published data the route supplies — there are no editorial or invented picks.
+ */
+function BeforeYouType({
+  labels,
+  suggestions,
+  spotlight,
+}: {
+  labels: SearchScreenLabels;
+  suggestions: string[];
+  spotlight: SearchScreenSpotlightCard[];
+}) {
+  return (
+    <section className="space-y-6">
+      <div className="space-y-1">
+        <h2 className="font-headline text-lg font-bold text-on-surface">{labels.promptTitle}</h2>
+        <p className="text-sm text-on-surface-variant">{labels.prompt}</p>
+      </div>
+
+      {suggestions.length > 0 ? (
+        <div className="space-y-3">
+          <h3 className={PROMPT_SECTION_HEADING}>{labels.suggestionsTitle}</h3>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((tag) => (
+              <Link
+                key={tag}
+                href={`/search?q=${encodeURIComponent(tag)}`}
+                className="px-3 py-1.5 rounded-full bg-surface-container-high border border-outline-variant/25 text-xs font-semibold text-on-surface-variant hover:border-primary/50 hover:text-primary transition-colors"
+              >
+                {tag}
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {spotlight.length > 0 ? (
+        <div className="space-y-3">
+          <h3 className={PROMPT_SECTION_HEADING}>{labels.spotlightTitle}</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+            {spotlight.map((card) => (
+              <PosterCard
+                key={card.id}
+                href={card.href}
+                title={card.title}
+                imageSrc={card.image}
+                meta={card.meta}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
  * The `okhor-new` Deep Archive Explorer. The shell supplies the header, sidebar, and mobile nav;
  * this screen owns the hero, the filter form, and the unified research/community result grid. Only
  * real hit fields are shown — there are no archive scores or era chips, so none are invented.
@@ -94,6 +175,8 @@ export function SearchScreen({
   hasQuery,
   errorMessage,
   labels,
+  suggestions,
+  spotlight,
 }: {
   initial: ConsumerSearchFormValues;
   authors: ConsumerSearchAuthor[];
@@ -101,6 +184,10 @@ export function SearchScreen({
   hasQuery: boolean;
   errorMessage: string;
   labels: SearchScreenLabels;
+  /** The corpus' most-used published tags, ranked — rendered only before a query is entered. */
+  suggestions: string[];
+  /** The newest published monographs, newest first — rendered only before a query is entered. */
+  spotlight: SearchScreenSpotlightCard[];
 }) {
   return (
     <div className="space-y-6">
@@ -135,7 +222,7 @@ export function SearchScreen({
           )}
         </section>
       ) : (
-        <p className="text-sm text-on-surface-variant">{labels.prompt}</p>
+        <BeforeYouType labels={labels} suggestions={suggestions} spotlight={spotlight} />
       )}
     </div>
   );

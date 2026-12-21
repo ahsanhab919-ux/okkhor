@@ -3,13 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * The post-sign-in brand sting (`2026-12-05-auth-reset-ux-design.md` §7, D8–D13): a full-viewport
- * overlay that mirrors `video/episode-intro` scene 1 — mark → wordmark → tagline — over the sonic
- * logo, played once immediately after an authentication completes.
+ * The shell's brand sting (`2026-12-05-auth-reset-ux-design.md` §7, D8–D13): a full-viewport overlay
+ * that mirrors `video/episode-intro` scene 1 — mark → wordmark → tagline — over the sonic logo. It
+ * plays on one of two moments, whichever comes first in a browser session:
  *
- * The trigger is a string contract with `identity` (see
- * `identity/ui/signin-sting.ts`): a `CustomEvent` for soft navigation and a `sessionStorage` flag
- * for hard navigation. `identity` never imports `experience`, so this component owns the listener.
+ *   1. **Post-sign-in** — a completed authentication. The trigger is a string contract with
+ *      `identity` (see `identity/ui/signin-sting.ts`): a `CustomEvent` for soft navigation and a
+ *      `sessionStorage` flag for hard navigation. `identity` never imports `experience`, so this
+ *      component owns the listener.
+ *   2. **App open** — the first page load of the session. This component owns the moment itself: the
+ *      mount effect claims a once-per-session flag and plays. There is no external dispatcher, so the
+ *      flag is private to this file, not a wire format.
+ *
+ * One overlay, one `<audio>`, one hold/fade timeline: the app-open moment is a second condition on
+ * the same owner, never a second island, so the two can never stack. `begin()` only advances from
+ * `idle`/`gone`, so a load that is both moments still plays exactly once.
  *
  * Deviations from the design's asset list, with cause (the design says it "mirrors
  * `video/episode-intro` scene 1", and the master is the authority):
@@ -80,6 +88,8 @@ export function BrandSignInSting({
   }, []);
 
   useEffect(() => {
+    // Post-authentication (hard navigation): `identity` left the flag on the previous page after
+    // sign-in or registration. Never fires on unauthenticated landing pages (`/`, `/auth`).
     try {
       if (window.sessionStorage.getItem(STING_FLAG_KEY) === "1") {
         begin();

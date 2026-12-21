@@ -1,0 +1,21 @@
+$kind: http-request
+description: Administrators only. Sets an author's "hold for review" preference — the control that routes a specific scholar's submissions through manual review before publication.
+url: "{{baseUrl}}/api/episodes/preferences/:authorId"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: application/json
+pathVariables:
+  - key: authorId
+    value: string
+    disabled: false
+    description: (Required) The author whose preference is set.
+body:
+  type: json
+  content: |-
+    {
+      "holdForReview": true
+    }
+settings: {}
+examples: ./.resources/Set an author's publishing preference.resources/examples
+order: 2000

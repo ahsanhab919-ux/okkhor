@@ -9,20 +9,20 @@ import {
 } from "@/src/modules/video/application/video-service";
 import { VideoStudioConsole } from "@/src/modules/video/ui/video-studio-console";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 /**
  * The console's video studio (`/admin-console/video`), the surviving-console port of the retired
  * `/admin/video`. It reuses the `VideoStudioConsole` island (compose a production, then advance it
- * queued → in production → published) under a Tailwind console header.
+ * queued â†’ in production â†’ published) under a Tailwind console header.
  */
 export default async function AdminConsoleVideoPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "media-manager")) {

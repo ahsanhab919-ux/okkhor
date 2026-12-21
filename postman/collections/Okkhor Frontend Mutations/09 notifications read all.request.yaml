@@ -1,0 +1,9 @@
+$kind: http-request
+name: '09 POST /api/notifications/read-all'
+method: POST
+url: '{{base_url}}/api/notifications/read-all'
+order: 9000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

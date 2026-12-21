@@ -1,0 +1,9 @@
+$kind: http-request
+name: '01c POST /api/auth/owner/refresh'
+method: POST
+url: '{{base_url}}/api/auth/owner/refresh'
+order: 1600
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));

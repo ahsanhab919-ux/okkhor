@@ -33,11 +33,11 @@ response:
           "id": "string",
           "displayName": "string",
           "roles": [
-            "scholar",
-            "learner"
+            "learner",
+            "scholar"
           ],
-          "createdAt": "1980-01-07T04:28:55.796Z",
-          "lastLoginAt": "1952-05-10T16:35:09.066Z"
+          "createdAt": "1967-08-20T01:59:36.423Z",
+          "lastLoginAt": "2008-11-21T21:04:36.537Z"
         }
       }
 order: 1000

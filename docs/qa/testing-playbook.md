@@ -204,7 +204,7 @@ Member sign-in normally issues an email step-up on an unrecognised device. Local
 ## 5. Driver recipes
 
 - **`route`** — a `curl`/`fetch` or CLI probe. Capture the HTTP status + the relevant body field. Examples: `GET /api/health/ready`; anonymous `GET` of the search API (expect 401); `npm run qa:audit` for the credential matrix.
-- **`e2e`** — the existing suite: `OKKHOR_BASE_URL=http://localhost:3000 npm run test:e2e:public` (the `@member` specs skip without a trusted device; run them via `npm run test:e2e:member`). Corroboration, not the primary driver.
+- **`e2e`** — the existing suite: `OKKHOR_BASE_URL=http://localhost:3000 npm run test:e2e:public` (when the target is local, Playwright starts the dev server itself — set `PLAYWRIGHT_WEBSERVER_COMMAND="npm run start"` to run the built standalone instead; the `@member` specs skip without a trusted device; run them via `npm run test:e2e:member`). Corroboration, not the primary driver.
 - **`devtools`** — drive the **Chrome DevTools MCP**: `navigate_page` → `take_snapshot` → `click`/`fill` → `take_screenshot`. One screenshot per story, saved with the story id in the name.
 
 ---
@@ -212,3 +212,19 @@ Member sign-in normally issues an email step-up on an unrecognised device. Local
 ## 6. Recording outcomes
 
 Each recheck writes a roll-up to `docs/archive/testing-playbook-recheck-<date>.md`: the story-by-story outcome table (`pass`/`fail`/`blocked` + evidence pointer), the findings list, and the gate result (`typecheck` / `lint` / `test`). A proven defect is captured as a finding and fixed as a separate, scoped change.
+
+## 7. Postman API Testing
+
+Collection: `postman/collections/Okkhor API`; environments in `postman/environments/` (`Local`, `QA`).
+
+- `npm run test:api:lint` � lint the collection (fails on errors).
+- `npm run test:api:smoke` � run the collection against Local (needs the local app/Supabase up).
+- `npm run test:api:qa` � run the collection against QA (read-only corroboration).
+
+Authenticated requests need member credentials. Pass them at run time, never commit them:
+
+```
+npm run test:api:smoke -- --env-var member_email=<email> --env-var member_password=<password>
+```
+
+Use `-i "<request name>"` after `--` to run a single request.

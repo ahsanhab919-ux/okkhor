@@ -33,6 +33,18 @@ export const STEPUP_TOKEN_COOKIE = "okkhor_stepup";
 export const DEVICE_TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 180;
 export const LOGIN_STEPUP_MAX_AGE_SECONDS = 600;
 export const LOGIN_STEPUP_RESEND_COOLDOWN_SECONDS = 60;
+export const LOGIN_CODE_MAX_AGE_SECONDS = 600;
+export const LOGIN_CODE_RESEND_COOLDOWN_SECONDS = 60;
+export const LOGIN_CODE_MAX_FAILED_ATTEMPTS = readPositiveInt("AUTH_LOGIN_CODE_MAX_FAILED_ATTEMPTS", 5);
+
+/**
+ * The one-shot marker the edge writes when it routes a document navigation through the silent
+ * refresh hop (`session-refresh-filter.ts`). Without it an access token the edge keeps rejecting
+ * would send the browser round the hop forever; with it, each navigation may refresh at most once.
+ * The window is only as long as the hop itself — the round trip is two requests, not two minutes.
+ */
+export const AUTH_HOP_COOKIE = "okkhor_auth_hop";
+export const AUTH_HOP_MAX_AGE_SECONDS = 30;
 
 /**
  * The admin second factor (WP-C, decision C8): a dedicated handle cookie and JWT type, separate from
@@ -150,6 +162,17 @@ const DEFAULT_AUTH_ALGORITHM = "HS256";
  */
 export function getAuthSigningAlgorithm(): "HS256" | "EdDSA" {
   return process.env.AUTH_JWT_ALG?.trim().toUpperCase() === "EDDSA" ? "EdDSA" : DEFAULT_AUTH_ALGORITHM;
+}
+
+/**
+ * The token issuer (`iss`) every minted JWT carries and every verify path asserts (backend-audit F-4).
+ * Pinning the issuer means a token minted by a different authority — another service or environment
+ * that happens to share the signing secret — is rejected rather than accepted as one of ours.
+ * Configurable so a future split sets a distinct `AUTH_JWT_ISSUER` per service; a single-process
+ * deployment keeps the one platform default.
+ */
+export function getAuthIssuer(): string {
+  return process.env.AUTH_JWT_ISSUER?.trim() || "okkhor";
 }
 
 /**

@@ -1,7 +1,7 @@
 $kind: http-example
 name: The request body or parameters failed validation.
 request:
-  url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=newest&limit=5899"
+  url: "{{baseUrl}}/api/archive/search?q=string&tag=string&author=string&sort=relevance&limit=198"
   method: GET
   headers:
     - key: okkhor_access
@@ -13,8 +13,8 @@ request:
     q: string
     tag: string
     author: string
-    sort: newest
-    limit: "5899"
+    sort: relevance
+    limit: "198"
   body:
     type: text
     content: ""

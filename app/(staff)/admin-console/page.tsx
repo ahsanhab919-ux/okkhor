@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { listModerationReports } from "@/src/modules/community/application/community-service";
 import { countItemsByStatus } from "@/src/modules/content/application/content-service";
-import { AdminOverviewConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminOverviewConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-overview-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listBatches } from "@/src/modules/media/application/media-service";
@@ -10,20 +12,20 @@ import { sumRevenueByStatus } from "@/src/modules/payments/application/payment-s
 import { listAdminTasks } from "@/src/modules/tasks/application/task-service";
 import { countApplicationsByStatus } from "@/src/modules/verification/application/verification-service";
 
-import { getSettingsViewer } from "../../settings-session";
+import { getStaffViewer } from "../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsoleOverviewPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   // Every staff member reaches this page, so each section is fetched only when its own predicate
-  // holds — otherwise the whole Promise.all would reject and the console would 500 for a scoped
-  // admin (spec §8: an admin with zero scopes lands on an empty console, not an error).
+  // holds â€” otherwise the whole Promise.all would reject and the console would 500 for a scoped
+  // admin (spec Â§8: an admin with zero scopes lands on an empty console, not an error).
   const actor = { id: viewer.user.id, roles: viewer.user.roles, claims: viewer.claims };
   const can = {
     scholarReview: hasScope(viewer.claims, "scholar-review"),

@@ -17,7 +17,7 @@ request:
           {
             "filename": "string",
             "contentType": "string",
-            "sizeBytes": 8522
+            "sizeBytes": 6758
           }
         ],
         "label": "string"
@@ -35,10 +35,10 @@ response:
           "id": "string",
           "ownerId": "string",
           "label": "string",
-          "status": "draft",
-          "createdAt": "1994-10-25T02:58:57.107Z",
-          "updatedAt": "2000-06-29T18:02:02.365Z",
-          "publishedAt": "1957-05-11T11:18:42.090Z"
+          "status": "published",
+          "createdAt": "2006-12-23T21:41:35.520Z",
+          "updatedAt": "1997-04-26T05:09:33.571Z",
+          "publishedAt": "1968-12-05T11:49:14.163Z"
         },
         "assets": [
           {
@@ -46,32 +46,32 @@ response:
             "batchId": "string",
             "filename": "string",
             "contentType": "string",
-            "sizeBytes": 121,
-            "objectKey": "string",
-            "kind": "archive",
-            "tags": [
-              "string",
-              "string"
-            ],
-            "status": "failed",
-            "createdAt": "1971-10-27T10:50:41.989Z",
-            "uploadedAt": "1956-05-25T14:02:00.195Z"
-          },
-          {
-            "id": "string",
-            "batchId": "string",
-            "filename": "string",
-            "contentType": "string",
-            "sizeBytes": 5864,
+            "sizeBytes": 8865,
             "objectKey": "string",
             "kind": "document",
             "tags": [
               "string",
               "string"
             ],
-            "status": "failed",
-            "createdAt": "1964-12-08T18:31:40.343Z",
-            "uploadedAt": "1996-04-16T07:58:55.748Z"
+            "status": "pending",
+            "createdAt": "2000-05-17T20:11:37.882Z",
+            "uploadedAt": "2006-01-10T08:34:54.666Z"
+          },
+          {
+            "id": "string",
+            "batchId": "string",
+            "filename": "string",
+            "contentType": "string",
+            "sizeBytes": 9508,
+            "objectKey": "string",
+            "kind": "archive",
+            "tags": [
+              "string",
+              "string"
+            ],
+            "status": "pending",
+            "createdAt": "1993-07-26T17:47:52.958Z",
+            "uploadedAt": "2014-02-24T01:07:29.298Z"
           }
         ],
         "uploads": [
@@ -79,14 +79,14 @@ response:
             "assetId": "string",
             "objectKey": "string",
             "uploadUrl": "string",
-            "expiresIn": 3000,
+            "expiresIn": 7025,
             "contentDisposition": "string"
           },
           {
             "assetId": "string",
             "objectKey": "string",
             "uploadUrl": "string",
-            "expiresIn": 5742,
+            "expiresIn": 3704,
             "contentDisposition": "string"
           }
         ]

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { fetchWithSession } from "@/src/modules/identity/client/session-client";
+
 import type { MembershipPlan } from "../domain/membership-plans";
 import type { MembershipState } from "../domain/membership-types";
 
@@ -46,7 +48,7 @@ export function BillingScreen({ initialState, plans }: BillingScreenProps) {
     setError(null);
 
     try {
-      const response = await fetch("/api/payments/checkout", {
+      const response = await fetchWithSession("/api/payments/checkout", {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },

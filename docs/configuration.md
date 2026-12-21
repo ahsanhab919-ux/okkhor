@@ -79,6 +79,33 @@ while migrations use the owner role. So "moving to Supabase" is an environment c
 `DATABASE_URL` (and `MIGRATION_DATABASE_URL`) at the hosted instance and set `DB_SSL=true`; no
 repository code changes.
 
+### Integration tests provision their own database
+
+`npm run test:postgres` does **not** run against the local Supabase stack. It starts a throwaway
+`postgres:17-alpine` container on a loopback port, applies the same `supabase/migrations` through the
+same applier (`scripts/db-migrate.mjs`), runs `tests/postgres` against it, and removes the container
+on the way out — including when the suite fails. It reads `.env.local` only to inherit unrelated
+variables; its `DATABASE_URL` is deliberately replaced. The wrapper lives in
+`scripts/test-postgres-ephemeral.mjs`.
+
+This makes the command mean the same thing locally and in CI, where the isolation has always come
+from a disposable service container (`.github/workflows/ci.yml`) rather than from the tests. Three
+consequences are worth knowing:
+
+- The dev database is never a candidate target, so the suite cannot leave fixture users behind in it.
+- The suite runs as the least-privilege `okkhor_app` role locally **and** in CI. A test that needs
+  owner rights must connect with `MIGRATION_DATABASE_URL` rather than the shared runtime pool.
+- Docker must be running. The wrapper refuses to fall back to `DATABASE_URL` — falling back is the
+  behaviour it exists to prevent.
+
+It does not use a sibling database inside the local Supabase stack because
+`supabase/migrations/20261207100122_okkhor_baseline.sql` installs `pg_cron` whenever the extension is
+available, and pg_cron only installs in the database named by `cron.database_name` — a
+`postmaster`-context GUC that cannot be overridden per database. A vanilla container has no pg_cron,
+so the migration's availability guard skips it and the full migration set applies. A run that is
+killed outright can leave its container behind; clear those with
+`docker rm -f $(docker ps -aq --filter label=okkhor.test-ephemeral)`.
+
 ### Other PostgreSQL hosts
 
 The local Supabase stack above is the default development database. The application and the
@@ -117,6 +144,14 @@ TTL defaults are set on first write and are never extended on later writes, so a
 
 - required for non-demo environments
 - signs access and refresh tokens
+
+### `AUTH_JWT_ISSUER`
+
+- the `iss` claim every minted JWT carries and every verify path asserts (`getAuthIssuer`, backend-audit F-4)
+- default: `okkhor`; set a distinct value only when a deployment is one authority among several that share the signing secret — a token whose `iss` names a different authority is then refused with `AUTH_TOKEN_INVALID` (401) instead of being accepted as ours
+- optional and not listed in `.env.example`: the platform default is correct for the single-service deployment, so set it in Doppler only to override
+- an **absent** `iss` is accepted, so a token minted before the binding shipped keeps working until it expires (the same absent-tolerant contract the access-token `aud` read follows); a present `iss` must match exactly
+- the access token's `aud` is a **domain** audience (`member`/`staff`), not a JWT service audience; a present `aud` outside that closed set is rejected
 
 ### `ADMIN_TOTP_BYPASS`
 
@@ -570,6 +605,18 @@ delivery artifact out of the same R2 bucket Next writes through its cache handle
 
 - how long a single email send may run before it is aborted
 - default: `10000`
+
+### `NOTIFICATION_DELIVERY_WEBHOOK_SECRET`
+
+- the shared HMAC-SHA256 secret the outbound gateway signs its **bounce/complaint** callback with
+- the callback (`POST /api/notifications/webhooks/delivery`) carries the hex digest in the
+  `x-okkhorsignature` header (a leading `sha256=` is accepted); the endpoint reads the **raw** body
+  and verifies the signature over those exact bytes before it trusts the payload
+  ([notifications-slice.md](architecture/notifications-slice.md) §6.7, §7)
+- when unset the ingest endpoint **fails closed** with `401 NOTIFICATION_SIGNATURE_INVALID`, so a blank
+  value is a valid "no inbound bounce callback configured yet" state in any environment
+- a verified event records a suppression, and the fan-out then skips that destination, so a
+  known-bad contact point is never messaged again ([notifications-slice.md](architecture/notifications-slice.md) §9.2)
 
 ### Notification categories & member preferences (WP3)
 

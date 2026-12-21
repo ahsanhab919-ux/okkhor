@@ -1,0 +1,30 @@
+$kind: http-example
+name: The owner second-factor challenge, either a code prompt or a first-time enrolment.
+request:
+  url: "{{baseUrl}}/api/auth/owner/login"
+  method: POST
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "9Sycu7PuMICwXwh@DfDabNDsamBkFci.lthj",
+        "password": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "string"
+      }
+order: 1000

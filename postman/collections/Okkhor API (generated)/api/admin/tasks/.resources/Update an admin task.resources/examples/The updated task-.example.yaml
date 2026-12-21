@@ -18,8 +18,8 @@ request:
         "description": "string",
         "category": "string",
         "dueAt": "string",
-        "status": "blocked",
-        "priority": "medium",
+        "status": "in_progress",
+        "priority": "urgent",
         "assigneeId": "string",
         "assigneeName": "string"
       }
@@ -38,11 +38,11 @@ response:
           "description": "string",
           "assigneeName": "string",
           "priority": "low",
-          "status": "done",
+          "status": "in_progress",
           "category": "string",
           "createdBy": "string",
-          "createdAt": "2009-05-03T05:14:44.357Z",
-          "updatedAt": "1984-07-08T19:48:14.618Z",
+          "createdAt": "2008-04-04T20:45:24.173Z",
+          "updatedAt": "1947-03-29T17:35:04.162Z",
           "assigneeId": "string",
           "dueAt": "string"
         }

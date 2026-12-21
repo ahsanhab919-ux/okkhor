@@ -1,0 +1,25 @@
+$kind: http-request
+name: '[Built + Planned Fee] POST /api/payouts (Request Channel Withdrawal)'
+description: |-
+  **[Built — Dormant in Phase 1; Transaction Fee Ledger Planned for Phase 2]**
+  Scholars request withdrawal of attributed channel revenue via `bkash`, `nagad`, or `beftn`.
+  Phase 2 adds automatic small transaction-fee calculation (`grossAmount`, `feeBps`, `feeAmount`, `netAmount`).
+method: POST
+url: '{{base_url}}/api/payouts'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 5000,
+      "method": "bkash",
+      "accountReference": "01700000000"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('requires authenticated scholar (401 for guest)', () => {
+        pm.expect([201, 400, 401, 403]).to.include(pm.response.code);
+      });

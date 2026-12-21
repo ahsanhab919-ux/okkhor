@@ -2,11 +2,25 @@ openapi: 3.1.0
 info:
   title: Okkhor API
   version: 0.1.0
-  description: >-
+  description: |-
     Okkhor backend HTTP API (Next.js App Router route handlers). Application-layer
     authorization is authoritative (ADR-011): each route resolves an actor from the
     `okkhor_access` cookie and re-asserts role predicates. Failures use a shared
     envelope `{ error: { code, message } }`.
+
+    ## Rollout Scope: Phase 1 vs. Phase 2
+    - **Phase 1 (Active in Production/QA):** Health, Auth & Account (including Member Profiles & PINs),
+      Watch Catalog (`GET /api/episodes`, `GET /api/content/items`, `GET /api/archive/search`,
+      `GET /api/recommendations`, `/api/watch/progress`), Personal Library (`/api/library/*`),
+      Community (`/api/community/*`), Scholar Verification Applications (`/api/verification/*`),
+      Viewer Membership & Payments (`/api/membership/*`, `/api/payments/*`), Notifications,
+      Settings, Feedback, Analytics, and Admin/Owner Console (including Watch Spotlight settings
+      and Staff RBAC).
+    - **Phase 2 (Deferred / Planned — saved in the `Okkhor Phase 2 API` Postman collection):**
+      Dormant built routes (`Sessions`, `Payouts`, Scholar `Studio` self-publishing) plus planned
+      Phase 2 contracts (YouTube Embed video source, Multi-Asset Reference Downloads, Payout
+      Transaction Fee ledger, Skool-style Scholar Monthly Subscriptions, Per-Scholar Public/Private
+      Communities, and Post-Threshold Episode Comments).
 servers:
   - url: http://localhost:3000
     description: Local development
@@ -16,61 +30,63 @@ security:
   - accessTokenCookie: []
 tags:
   - name: Health
-    description: Liveness and readiness probes. Public.
+    description: '[Phase 1] Liveness and readiness probes. Public.'
   - name: Auth
-    description: Registration, sign-in, step-up, tokens, verification, and password lifecycle.
+    description: '[Phase 1] Registration, sign-in, step-up, tokens, verification, and password lifecycle.'
   - name: Account
-    description: The caller's own sessions and remembered devices.
+    description: '[Phase 1] The caller''s own sessions, member profiles/PINs, and remembered devices.'
   - name: Content
-    description: Archive content items and reviews.
+    description: '[Phase 1] Archive content items, personal study notes, and editorial reviews.'
   - name: Episodes
-    description: Episode catalog, workspace, publishers, and reviews.
+    description: '[Phase 1 / Phase 2 Studio] Episode catalog (Phase 1); scholar self-publishing workspace (Phase 2).'
   - name: Archive
-    description: Archive search.
+    description: '[Phase 1] Public archive search.'
   - name: Search
-    description: Unified search.
+    description: '[Phase 1] Unified search.'
   - name: Library
-    description: The member's personal library.
+    description: '[Phase 1] The member''s personal saved library.'
   - name: Media
-    description: Media batches, assets, and HLS manifests.
+    description: '[Phase 1 / Phase 2 Studio] Media batches, R2 uploads, HLS manifests, and Cloudflare Stream tokens.'
   - name: Playback
-    description: Playback session issuance.
+    description: '[Phase 1] Playback session issuance.'
   - name: Stream
-    description: Server-sent event stream.
+    description: '[Phase 1] Server-sent event stream.'
   - name: Watch
-    description: Playback progress.
+    description: '[Phase 1] Account-backed playback progress and Continue Watching.'
+  - name: Discovery
+    description: '[Phase 1] Additive Watch discovery zones, organizations (Big Tech & Universities), series, and section ordering.'
   - name: Community
-    description: Threads, replies, votes, saves, reports, and moderation.
+    description: '[Phase 1] Threads, replies, votes, saves, reports, and moderation.'
   - name: Communications
-    description: Direct communications.
+    description: '[Phase 1] Direct communications.'
   - name: Notifications
-    description: Member notifications.
+    description: '[Phase 1] Member notifications.'
   - name: Feedback
-    description: Member feedback.
+    description: '[Phase 1] Member feedback.'
   - name: Analytics
-    description: Client analytics ingestion.
+    description: '[Phase 1] Client analytics ingestion.'
   - name: Institutional
-    description: Institutional inquiries.
+    description: '[Phase 1] Institutional inquiries.'
   - name: Admin
-    description: Administrator-only operations.
+    description: '[Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.'
   - name: Verification
-    description: Scholar verification applications.
+    description: '[Phase 1] Scholar application intake (`/scholar-verify`) and admin review queue.'
   - name: Sessions
-    description: Scheduled research sessions.
+    description: '[Phase 2 — Dormant] Scheduled live research sessions (hidden from Phase 1 consumer UI).'
   - name: OperationalCalendar
-    description: Operational calendar events, actions, and readiness.
+    description: '[Phase 1 Staff] Operational calendar events, actions, and readiness.'
   - name: Payments
-    description: Membership payments and provider webhooks.
+    description: '[Phase 1] Viewer membership payments and provider webhooks.'
   - name: Curriculum
-    description: Curricula.
+    description: '[Phase 1] Curricula.'
   - name: Video
-    description: Video records.
+    description: '[Phase 1] Video records.'
   - name: Membership
-    description: The caller's membership state.
+    description: '[Phase 1] The caller''s viewer membership state.'
   - name: Settings
-    description: The caller's account preferences.
+    description: '[Phase 1] The caller''s account preferences.'
   - name: Platform
-    description: Cross-cutting platform endpoints.
+    description: '[Phase 1] Cross-cutting platform endpoints.'
 paths: {}
 components:
   securitySchemes:
@@ -81,6 +97,24 @@ components:
       description: >-
         HttpOnly, SameSite=Strict session cookie set by the auth endpoints. The
         cookie jar carries it across requests within a run.
+    ownerAccessTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_access
+      description: >-
+        HttpOnly, SameSite=Strict owner session cookie set by the owner auth endpoints.
+    ownerRefreshTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_refresh
+      description: >-
+        HttpOnly, SameSite=Strict owner refresh cookie scoped to /api/auth.
+    ownerTotpTokenCookie:
+      type: apiKey
+      in: cookie
+      name: okkhor_owner_totp
+      description: >-
+        HttpOnly, SameSite=Strict owner second-factor handle cookie scoped to /api/auth.
   parameters:
     Limit:
       name: limit

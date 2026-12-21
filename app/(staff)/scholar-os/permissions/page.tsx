@@ -1,5 +1,7 @@
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
-import { ScholarOsPermissionsScreen } from "@/src/modules/experience/ui/scholar-os";
+import {
+  ScholarOsPermissionsScreen,
+} from "@/src/modules/experience/ui/scholar-os/permissions-screen";
 import { ScholarOsGateCard } from "@/src/modules/experience/ui/scholar-os-gate";
 import { listActiveSessions } from "@/src/modules/identity/application/auth-service";
 import { getMyApplication } from "@/src/modules/verification/application/verification-service";

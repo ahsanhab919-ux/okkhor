@@ -27,7 +27,80 @@ tags:
     description: The authenticated Server-Sent Events stream.
   - name: Watch
     description: Watch-progress telemetry.
+  - name: Discovery
+    description: Additive Watch discovery zones, organizations, series, and section ordering.
 paths:
+  /api/discovery/watch:
+    get:
+      tags: [Discovery]
+      summary: Read the additive Watch discovery catalog
+      description: >-
+        Public read returning active Watch page sections (ordered with auto-hide flags),
+        editorial collections, organizations (Big Tech & Universities), published series
+        with seasons, scholar personas, and per-episode multi-zone assignments.
+      operationId: getDiscoveryWatchCatalog
+      security: []
+      responses:
+        '200':
+          description: The Watch discovery catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/discovery/organizations/{slug}:
+    get:
+      tags: [Discovery]
+      summary: Read a Company or University research landing payload
+      description: >-
+        Public read returning one active organization (Big Tech company or University),
+        its non-affiliation disclaimer, and linked published research item IDs.
+      operationId: getDiscoveryOrganizationBySlug
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Organization detail and linked research item IDs.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/discovery/series/{slug}:
+    get:
+      tags: [Discovery]
+      summary: Read a Series landing payload with ordered seasons and episodes
+      description: >-
+        Public read returning one published Series, its ordered Seasons, and its ordered
+        episode assignments (`season_number`, `episode_number`).
+      operationId: getDiscoverySeriesBySlug
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Series detail and ordered episodes.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/content/items:
     get:
       tags: [Content]
@@ -349,35 +422,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/episodes/publishers:
-    post:
-      tags: [Episodes]
-      summary: Grant publishing permission
-      description: >-
-        Administrators only. Grants explicit publishing permission to the named user, recording
-        who granted it.
-      operationId: postEpisodesPublishers
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GrantPublishingPermissionRequest'
-      responses:
-        '200':
-          description: The grant was recorded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GrantPublishingPermissionResponse'
-        '400':
-          $ref: '#/components/responses/ValidationFailed'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/ServerError'
   /api/episodes/reviews:
     get:
       tags: [Episodes]
@@ -608,6 +652,25 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
   /api/library/items:
+    get:
+      tags: [Library]
+      summary: List the member's saved item ids
+      description: >-
+        The caller's saved research-item ids, for the watch screen's island to seed itself with.
+        Authorized and never cached; a session-less caller gets a 401, which the island reads as
+        "not signed in" rather than as an error.
+      operationId: getLibraryItemIds
+      responses:
+        '200':
+          description: The caller's saved item ids.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedItemIdsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [Library]
       summary: Save a research item
@@ -643,6 +706,26 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
   /api/library/items/{id}:
+    get:
+      tags: [Library]
+      summary: Read whether an item is saved
+      description: >-
+        Whether the caller has saved one research item — the state the detail page's save island
+        seeds itself with. Authorized and never cached.
+      operationId: getLibraryItemSaved
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: Whether the item is saved by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySavedStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     delete:
       tags: [Library]
       summary: Remove a saved item
@@ -1037,6 +1120,38 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/watch/progress:
+    get:
+      tags: [Watch]
+      summary: List watch progress
+      description: >-
+        Authenticated. Returns the member's account-backed watch progress mapped to published
+        research item ids, powering cross-device Continue Watching on the Watch catalog.
+      operationId: getWatchProgress
+      responses:
+        '200':
+          description: The member's recent watch progress entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [itemId, episodeId, positionSeconds, updatedAt]
+                      properties:
+                        itemId: { type: string }
+                        episodeId: { type: string }
+                        positionSeconds: { type: integer }
+                        durationSeconds: { type: integer }
+                        completedAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [Watch]
       summary: Record watch progress
@@ -1063,6 +1178,463 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Watch]
+      summary: Remove watch history
+      description: >-
+        Removes the caller's watch history: `?itemId=<id>` removes that one title's history, while
+        the complete absence of `itemId` clears everything. A present-but-blank `itemId=` is a 400,
+        never a silent clear-all. Session-gated, not subscription-gated — a lapsed member can still
+        clear their own data. The removal is a hard delete, and the response reports how many rows
+        were removed.
+      operationId: deleteWatchProgress
+      parameters:
+        - name: itemId
+          in: query
+          required: false
+          description: The published item whose history is removed; omit to clear all history.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: How many watch-progress rows were removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchProgressRemovedResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/notes:
+    patch:
+      tags: [Content]
+      summary: Correct the notes on a published item
+      description: >-
+        The narrow post-publish correction: a `content-review` holder fixes the editorial notes and
+        the paper link on a `published` item without reopening full review. The item stays published
+        — only the corrected fields and the update trail change. Correcting an item that is not
+        published is a 409 and a non-reviewer a 403.
+      operationId: patchContentItemNotes
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectContentNotesRequest'
+      responses:
+        '200':
+          description: The corrected item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/restore:
+    post:
+      tags: [Content]
+      summary: Restore a trashed item
+      description: >-
+        Undoes a creator trash inside the ~30-day window. A staff takedown is not restorable, so the
+        terminal `removed` state stays terminal.
+      operationId: postContentItemRestore
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The restored item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/takedown:
+    post:
+      tags: [Content]
+      summary: Take a content item down
+      description: >-
+        The administrator takedown: an immediate, permanent removal of any item for copyright, abuse,
+        or another policy violation. A stated reason is required and recorded in the immutable audit
+        ledger.
+      operationId: postContentItemTakedown
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakedownRequest'
+      responses:
+        '200':
+          description: The removed item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/trash:
+    post:
+      tags: [Content]
+      summary: Trash my item
+      description: >-
+        The creator's trash: a scholar moves their own item out of circulation, published or not.
+        Another scholar's item is a 404, so the route is not an existence oracle.
+      operationId: postContentItemTrash
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The trashed item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/content/items/{id}/unpublish:
+    post:
+      tags: [Content]
+      summary: Unpublish a content item
+      description: >-
+        The administrator unpublish: a published item returns to `draft` and leaves the public
+        catalogue immediately. The transition is recorded in the immutable audit ledger.
+      operationId: postContentItemUnpublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The unpublished item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/publish:
+    post:
+      tags: [Episodes]
+      summary: Publish an episode
+      description: >-
+        The owner's direct publish. An episode owner (or an administrator) publishes once every
+        required field is present; an owner whose account holds for review is refused here and must
+        clear the administrator review queue instead.
+      operationId: postEpisodePublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The published episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/restore:
+    post:
+      tags: [Episodes]
+      summary: Restore a trashed episode
+      description: >-
+        Undoes a creator trash inside the ~30-day window. A staff takedown is not restorable, so the
+        terminal `removed` state stays terminal.
+      operationId: postEpisodeRestore
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The restored episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/takedown:
+    post:
+      tags: [Episodes]
+      summary: Take an episode down
+      description: >-
+        The administrator takedown: an immediate, permanent removal for copyright, abuse, or another
+        policy violation. A stated reason is required and recorded in the immutable audit ledger.
+      operationId: postEpisodeTakedown
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakedownRequest'
+      responses:
+        '200':
+          description: The removed episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/trash:
+    post:
+      tags: [Episodes]
+      summary: Trash my episode
+      description: >-
+        The creator's trash: a scholar moves their own episode out of circulation, published or not.
+        Another scholar's episode is a 404, so the route is not an existence oracle.
+      operationId: postEpisodeTrash
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The trashed episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/{id}/unpublish:
+    post:
+      tags: [Episodes]
+      summary: Unpublish an episode
+      description: >-
+        Retract a published episode. The owner (or an administrator) may unpublish; the episode
+        returns to `draft` so it can be corrected and published again.
+      operationId: postEpisodeUnpublish
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: The unpublished episode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/episodes/preferences/{authorId}:
+    get:
+      tags: [Episodes]
+      summary: Read an author's publishing preference
+      description: >-
+        Reads an author's "hold for review" preference. An author reads their own; an administrator
+        reads any. Absence of a row means the default — self-publish (`holdForReview: false`).
+      operationId: getEpisodePreferences
+      parameters:
+        - name: authorId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The author whose preference is read.
+      responses:
+        '200':
+          description: The author's publishing preference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishingPreferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Episodes]
+      summary: Set an author's publishing preference
+      description: >-
+        Administrators only. Sets an author's "hold for review" preference — the control that routes
+        a specific scholar's submissions through manual review before publication.
+      operationId: putEpisodePreferences
+      parameters:
+        - name: authorId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The author whose preference is set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPublishingPreferenceRequest'
+      responses:
+        '200':
+          description: The stored publishing preference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishingPreferenceResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/media/stream/{episodeId}/token:
+    post:
+      tags: [Media]
+      summary: Mint a Stream playback token
+      description: >-
+        Mints a short-lived Cloudflare Stream playback token for a gated episode. The token is scoped
+        to the episode's Stream uid and returned on its own — the Stream API token and signing key
+        never leave the server. A non-Stream episode is a 404; a member without access is a 403; a
+        token-mint failure is a controlled 503 with a retry hint.
+      operationId: postMediaStreamToken
+      parameters:
+        - name: episodeId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The episode whose Stream token is minted.
+      responses:
+        '200':
+          description: The scoped playback token and the Stream customer code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaStreamTokenResponse'
+        '403':
+          description: Playback was refused — an active membership (or an admitted playback stream) is required.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: Video delivery is temporarily unavailable. Carries a `retry-after` hint.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/recommendations:
+    get:
+      tags: [Content]
+      summary: Read similar items for a published item
+      description: >-
+        Public similar-items read: the tag-affinity rail for one published item. No auth — the ranker
+        reads only the published surface, so every caller gets the same body. An unknown or
+        unpublished id returns `{ items: [] }` with a 200, so the CDN caches the negative result too.
+        Served with a public `s-maxage` directive.
+      operationId: getRecommendations
+      security: []
+      parameters:
+        - name: itemId
+          in: query
+          required: true
+          description: The source published item id.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The similar-items rail, empty when the source is unknown or unpublished.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationsResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -1492,18 +2064,6 @@ components:
           type: string
         updatedAt:
           type: string
-    GrantPublishingPermissionRequest:
-      type: object
-      required: [userId]
-      properties:
-        userId:
-          type: string
-    GrantPublishingPermissionResponse:
-      type: object
-      required: [granted]
-      properties:
-        granted:
-          type: boolean
     SearchHit:
       type: object
       required: [kind, id, title, excerpt, tags, createdAt, href, score]
@@ -1590,6 +2150,22 @@ components:
         itemId:
           type: string
           description: The published research item to save.
+    SavedItemIdsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The caller's saved research-item ids.
+          items:
+            type: string
+    LibrarySavedStateResponse:
+      type: object
+      required: [saved]
+      properties:
+        saved:
+          type: boolean
+          description: Whether the caller has saved this item.
     MediaBatch:
       type: object
       required: [id, ownerId, label, status, createdAt, updatedAt]
@@ -1844,6 +2420,13 @@ components:
       properties:
         progress:
           $ref: '#/components/schemas/WatchProgressRecord'
+    WatchProgressRemovedResponse:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          type: integer
+          description: How many watch-progress rows were removed.
     RecordWatchProgressRequest:
       type: object
       required: [episodeId, positionSeconds]
@@ -1855,3 +2438,103 @@ components:
           minimum: 0
         completed:
           type: boolean
+    CorrectContentNotesRequest:
+      type: object
+      description: >-
+        The narrow post-publish correction (`§4.9`): the editorial notes and the paper link only. A
+        correction cannot touch the title, abstract, tags, or status.
+      properties:
+        notesEn:
+          type: string
+          description: The English editorial notes; replacing the stored value.
+        notesBn:
+          type: string
+          description: The Bangla editorial notes; replacing the stored value.
+        paperDoi:
+          type: string
+          description: The source-paper DOI.
+        sourceUrl:
+          type: string
+          description: The source link.
+        updatedAt:
+          type: string
+          description: The value the client last read; the optimistic-concurrency token.
+    TakedownRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The stated policy reason, recorded in the immutable audit ledger.
+    PublishingPreference:
+      type: object
+      required: [authorId, holdForReview]
+      properties:
+        authorId:
+          type: string
+        holdForReview:
+          type: boolean
+          description: >-
+            When true, this author's submissions are held for manual review before publication. An
+            author with no stored row is reported as the default — `false`.
+        updatedBy:
+          type: string
+          description: The administrator who last set the preference; absent on the default.
+        updatedAt:
+          type: string
+          format: date-time
+    PublishingPreferenceResponse:
+      type: object
+      required: [preference]
+      properties:
+        preference:
+          $ref: '#/components/schemas/PublishingPreference'
+    SetPublishingPreferenceRequest:
+      type: object
+      required: [holdForReview]
+      properties:
+        holdForReview:
+          type: boolean
+    MediaStreamTokenResponse:
+      type: object
+      required: [token, customerCode]
+      properties:
+        token:
+          type: string
+          description: The short-lived Cloudflare Stream playback token, scoped to the episode's uid.
+        customerCode:
+          type: string
+          description: The Stream customer code the player needs alongside the token.
+    RecommendationItem:
+      type: object
+      description: >-
+        A deliberate projection of `ResearchItem` — internal fields (`status`, `reviewNote`,
+        `reviewedBy`, …) can never ride along by accident.
+      required: [id, title, abstract, tags]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        abstract:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        authorId:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+    RecommendationsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The tag-affinity rail; empty when the source item is unknown or unpublished.
+          items:
+            $ref: '#/components/schemas/RecommendationItem'

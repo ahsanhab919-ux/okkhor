@@ -1,5 +1,5 @@
 import React from "react";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
 import AccountProfilePage from "@/app/(site)/[locale]/account/profile/page";
@@ -141,7 +141,9 @@ describe("member profile pages", () => {
     });
     await saveItem({ id: memberId, roles: ["learner"] }, { itemId: "published" });
 
-    await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     // Hero: display name, member-since, and the owner-only locale line.
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
@@ -170,7 +172,9 @@ describe("member profile pages", () => {
   it("shows an empty authored state for a member with no items or threads", async () => {
     await signInAs();
 
-    await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
+    await act(async () => {
+      await renderServer(AccountProfilePage({ params: Promise.resolve({ locale: "en" }) }));
+    });
 
     expect(screen.getByText(/You have not authored any research items/i)).toBeInTheDocument();
     expect(screen.getByText(/You have not started a thread/i)).toBeInTheDocument();
@@ -220,7 +224,9 @@ describe("member profile pages", () => {
     // The members-only thread list is a client island now; an anonymous caller gets a 401.
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    await act(async () => {
+      await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    });
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Read the summary/i })).toHaveAttribute("href", "/content/published");
@@ -326,7 +332,9 @@ describe("member profile pages", () => {
       email: "member@example.com",
     });
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    await act(async () => {
+      await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    });
 
     expect(screen.getByRole("heading", { name: "Ahsan Habib" })).toBeInTheDocument();
     expect(screen.queryByText("member@example.com")).not.toBeInTheDocument();
@@ -366,7 +374,9 @@ describe("member profile pages", () => {
       { status: "approved" },
     );
 
-    await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    await act(async () => {
+      await renderServer(MemberProfilePage({ params: Promise.resolve({ id: user.id, locale: "en" }) }));
+    });
 
     expect(screen.getByRole("heading", { name: "Dr. Nadia Islam" })).toBeInTheDocument();
     expect(screen.getByText("Verified scholar")).toBeInTheDocument();

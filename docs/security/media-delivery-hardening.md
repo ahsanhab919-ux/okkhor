@@ -112,6 +112,38 @@ Because the bytes are gated by the token and cached after validation, a copied p
 with its token and fails on any device but the one it was bound to; a segment already cached is served
 from the edge without re-touching R2.
 
+### Deploying the edge
+
+The edge is a tracked Worker under `workers/media-edge/` (one codebase, two deployments):
+`okkhor-media-edge-qa` fronts `media-qa.okkhor.io/media/*` and `video-qa.okkhor.io` against the
+`okkhor-media-qa` bucket; `okkhor-media-edge` fronts `media.okkhor.io/media/*` and `video.okkhor.io`
+against `okkhor-media`. Each deployment carries its own `MEDIA_CDN_TOKEN_SECRET` — set as a Worker
+secret (`wrangler secret put`, or `cf`), never in the config file — and it **must equal** the
+application's `MEDIA_CDN_TOKEN_SECRET` for that environment or every request is refused (`403`). With
+the secret unset the Worker denies every request (`503`), so an unconfigured deploy fails closed.
+
+The route matches only the `media/*` object prefix, so the public brand and image assets keep being
+served by the R2 custom domain, untouched. `page-edge` and `media-edge` are linted/type-checked
+together (`npm run edge:typecheck:all`); Cloudflare credentials live in Doppler, so every command runs
+through `doppler run`:
+
+```powershell
+# From the repo root — the cf commands run inside workers/media-edge via `npm --prefix`.
+npm run media-edge:dev        # cf dev (local Worker)
+npm run media-edge:build      # cf build
+npm run media-edge:typecheck  # tsc --noEmit for the Worker
+npm run edge:typecheck:all    # both Workers
+npm run media-edge:deploy:qa  # doppler dev -> cf deploy --mode qa   (QA Worker + route only)
+npm run media-edge:deploy:prod# doppler dev -> cf deploy            (production Worker + route)
+npm run media-edge:status     # wrangler deployments status --name okkhor-media-edge
+```
+
+Then opt the application in by setting all three of `MEDIA_CDN_BASE_URL`,
+`MEDIA_CDN_TOKEN_SECRET`, and `MEDIA_VIEWER_COOKIE_DOMAIN`. Until they are set the broker keeps
+serving direct presigned R2 GETs (the default, and the only mode in local and CI), so the edge can be
+deployed and verified before the switch. A post-deploy check: request a paid segment **without** a
+token and expect `403`; with a valid token expect `200`/`206` and the hardening headers.
+
 ## R2 bucket operator configuration
 
 Two bucket settings the application cannot set from code (they are R2 account configuration):

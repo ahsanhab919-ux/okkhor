@@ -1,0 +1,39 @@
+$kind: http-example
+name: The stored publishing preference.
+request:
+  url: "{{baseUrl}}/api/episodes/preferences/:authorId"
+  method: PUT
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: authorId
+      value: string
+      disabled: false
+      description: (Required) The author whose preference is set.
+  body:
+    type: json
+    content: |-
+      {
+        "holdForReview": true
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "preference": {
+          "authorId": "string",
+          "holdForReview": true,
+          "updatedBy": "string",
+          "updatedAt": "1947-08-26T01:15:37.147Z"
+        }
+      }
+order: 1000

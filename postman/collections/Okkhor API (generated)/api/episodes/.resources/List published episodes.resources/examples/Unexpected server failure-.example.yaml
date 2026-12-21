@@ -1,7 +1,7 @@
 $kind: http-example
 name: Unexpected server failure.
 request:
-  url: "{{baseUrl}}/api/episodes?limit=5899&cursor=string"
+  url: "{{baseUrl}}/api/episodes?limit=198&cursor=string"
   method: GET
   headers:
     - key: okkhor_access
@@ -10,7 +10,7 @@ request:
     - key: Accept
       value: application/json
   queryParams:
-    limit: "5899"
+    limit: "198"
     cursor: string
   body:
     type: text

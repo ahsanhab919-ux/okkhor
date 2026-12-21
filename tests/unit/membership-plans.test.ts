@@ -29,14 +29,14 @@ describe("membership plans", () => {
 
   it("prices the ladder per the spec table (§4.1)", () => {
     expect(resolvePlanByCode("mobile-monthly")?.amountMinor).toBe(14900);
-    expect(resolvePlanByCode("standard-monthly")?.amountMinor).toBe(34900);
+    expect(resolvePlanByCode("standard-monthly")?.amountMinor).toBe(29900);
     expect(resolvePlanByCode("premium-monthly")?.amountMinor).toBe(54900);
     expect(resolvePlanByCode("mobile-quarterly")?.amountMinor).toBe(39900);
-    expect(resolvePlanByCode("standard-quarterly")?.amountMinor).toBe(93900);
+    expect(resolvePlanByCode("standard-quarterly")?.amountMinor).toBe(79900);
     expect(resolvePlanByCode("premium-quarterly")?.amountMinor).toBe(147900);
-    expect(resolvePlanByCode("mobile-annual")?.amountMinor).toBe(149900);
-    expect(resolvePlanByCode("standard-annual")?.amountMinor).toBe(349900);
-    expect(resolvePlanByCode("premium-annual")?.amountMinor).toBe(549900);
+    expect(resolvePlanByCode("mobile-annual")?.amountMinor).toBe(134900);
+    expect(resolvePlanByCode("standard-annual")?.amountMinor).toBe(269900);
+    expect(resolvePlanByCode("premium-annual")?.amountMinor).toBe(479900);
   });
 
   it("makes the annual term the cheapest per day within every tier", () => {

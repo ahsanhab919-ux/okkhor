@@ -1,0 +1,17 @@
+$kind: http-request
+description: "The owner portal's first factor. The owner's authenticator is always required, so this route never returns `authenticated`: a 200 is either `totp_required` (a bare `{ status }`) or `totp_enroll_required` (carrying the fresh `secret` and `otpauth://` URI on a first sign-in). Both set the signed `okkhor_owner_totp` handle cookie that binds the second step, never the body. A cross-portal attempt answers the same 401 as a wrong password. Public."
+url: "{{baseUrl}}/api/auth/owner/login"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "9Sycu7PuMICwXwh@DfDabNDsamBkFci.lthj",
+      "password": "string"
+    }
+settings: {}
+examples: ./.resources/Begin an owner sign-in.resources/examples
+order: 1000

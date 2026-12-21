@@ -22,6 +22,9 @@ import {
   readCookie,
   verifyViewerCookie,
 } from "./media-token";
+import { ViewerSessionDO } from "./viewer-session-do";
+
+export { ViewerSessionDO };
 
 /**
  * The private R2 object the edge reads. Structural — not the ambient `R2Bucket` from
@@ -55,12 +58,27 @@ export interface MediaEdgeContext {
   waitUntil(promise: Promise<unknown>): void;
 }
 
+/** Minimal structural interface for Cloudflare Workers Analytics Engine dataset writes. */
+export interface MediaAnalyticsDataset {
+  writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
+}
+
+/** Minimal structural interface for the SQLite Durable Object namespace (`ViewerSessionDO`). */
+export interface ViewerSessionNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+}
+
 export interface MediaEdgeEnv {
-  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...`). */
+  /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...` & `assets/<episode>/<asset>/...`). */
   MEDIA_BUCKET: MediaBucket;
   /** Shared secret; the same value the HLS broker signs with (`MEDIA_CDN_TOKEN_SECRET`). Absent or
    * blank means the edge is unconfigured and refuses every request (503). */
   MEDIA_CDN_TOKEN_SECRET?: string;
+  /** Optional Analytics Engine dataset for zero-DB-load watch-time & asset-download metering. */
+  MEDIA_METRICS?: MediaAnalyticsDataset;
+  /** Optional SQLite Durable Object namespace enforcing per-user concurrent stream limits. */
+  VIEWER_SESSIONS?: ViewerSessionNamespace;
 }
 
 /** The Workers runtime exposes the Cache API as a global; declared locally so this module
@@ -81,6 +99,44 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 const CACHE_SECONDS = 3600;
+
+function sanitizeDownloadFilename(raw: string): string {
+  const base = raw.split("/").pop() ?? "download";
+  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^_+/, "").slice(0, 120);
+  return cleaned.length > 0 ? cleaned : "download";
+}
+
+function applyDownloadHeader(headers: Headers, rawKey: string, url: URL): void {
+  if (!rawKey.startsWith("assets/") || url.searchParams.get("download") !== "1") {
+    return;
+  }
+  const requested = url.searchParams.get("filename") ?? rawKey;
+  headers.set("Content-Disposition", `attachment; filename="${sanitizeDownloadFilename(requested)}"`);
+}
+
+function recordMediaMetric(
+  env: MediaEdgeEnv,
+  request: Request,
+  rawKey: string,
+  bytes: number,
+  isPaid: boolean,
+  cacheStatus: "HIT" | "MISS",
+): void {
+  if (!env.MEDIA_METRICS) return;
+  try {
+    const parts = rawKey.split("/");
+    const prefix = parts[0] || "unknown";
+    const assetGroup = parts.slice(0, 3).join("/") || rawKey;
+    const country = request.headers.get("cf-ipcountry") ?? "XX";
+    env.MEDIA_METRICS.writeDataPoint({
+      blobs: [prefix, assetGroup, country, cacheStatus],
+      doubles: [bytes, isPaid ? 1 : 0],
+      indexes: [assetGroup.slice(0, 96)],
+    });
+  } catch {
+    // Metering must never interfere with media delivery.
+  }
+}
 
 type RangeSpec = { offset: number; length?: number } | { suffix: number };
 
@@ -151,6 +207,31 @@ const worker = {
     }
 
     const url = new URL(request.url);
+
+    // Internal authenticated RPC bridge for Pillar 3 SQLite Durable Object (`ViewerSessionDO`).
+    if (url.pathname.startsWith("/__viewer-session/")) {
+      const providedSecret = request.headers.get("x-media-edge-secret") ?? "";
+      if (!constantTimeEqual(providedSecret, env.MEDIA_CDN_TOKEN_SECRET)) {
+        return deny(403, "Forbidden", request);
+      }
+      if (!env.VIEWER_SESSIONS) {
+        return deny(503, "ViewerSessionDO not configured", request);
+      }
+      const userId = url.searchParams.get("userId")?.trim();
+      if (!userId) {
+        return deny(400, "Missing userId", request);
+      }
+      const actionPath = url.pathname.replace(/^\/__viewer-session/, "") || "/status";
+      const stub = env.VIEWER_SESSIONS.get(env.VIEWER_SESSIONS.idFromName(userId));
+      return stub.fetch(
+        new Request(`https://viewer-session.internal${actionPath}`, {
+          method: request.method,
+          headers: request.headers,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+        }),
+      );
+    }
+
     const rawKey = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
     if (rawKey.length === 0) {
       return deny(404, "Not found", request);
@@ -183,9 +264,12 @@ const worker = {
     const bound =
       viewer === null ? expected : await mediaDeliveryToken(rawKey, expires, viewer, env.MEDIA_CDN_TOKEN_SECRET);
 
-    if (!constantTimeEqual(expected, signature) && !constantTimeEqual(bound, signature)) {
+    const unboundMatch = constantTimeEqual(expected, signature);
+    const boundMatch = constantTimeEqual(bound, signature);
+    if (!unboundMatch && !boundMatch) {
       return deny(403, "Forbidden", request);
     }
+    const isPaid = boundMatch && !unboundMatch;
 
     // The shared edge copy holds the whole object and is keyed on the path only (token stripped), so
     // every viewer of a segment shares one copy. A ranged read is served from R2 instead — the Cache
@@ -210,6 +294,9 @@ const worker = {
         for (const [name, value] of Object.entries(corsHeaders(request))) {
           headers.set(name, value);
         }
+        applyDownloadHeader(headers, rawKey, url);
+        const cachedBytes = Number.parseInt(headers.get("Content-Length") ?? "0", 10) || 0;
+        recordMediaMetric(env, request, rawKey, cachedBytes, isPaid, "HIT");
         return new Response(cached.body, { status: cached.status, headers });
       }
     }
@@ -252,6 +339,15 @@ const worker = {
 
     if (request.method === "GET" && range === undefined) {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    }
+
+    const servedBytes = Number.parseInt(headers.get("Content-Length") ?? "0", 10) || object.size;
+    recordMediaMetric(env, request, rawKey, servedBytes, isPaid, "MISS");
+
+    if (rawKey.startsWith("assets/") && url.searchParams.get("download") === "1") {
+      const downloadHeaders = new Headers(headers);
+      applyDownloadHeader(downloadHeaders, rawKey, url);
+      return new Response(response.body, { status, headers: downloadHeaders });
     }
 
     return response;

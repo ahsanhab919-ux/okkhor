@@ -12,7 +12,12 @@ import {
   type QoeRollupWrite,
 } from "@/src/modules/analytics/infrastructure/qoe-rollup-repository";
 
+import { createLogger } from "@/src/modules/platform/infrastructure/logger";
+
 import type { RecurringJob } from "./recurring-job-runner";
+
+const log = createLogger("qoe-rollup");
+let warnedUnreachable = false;
 
 /**
  * The K2 QoE rollup — the consumer of the QoE subscription (§6.5), owning **cadence only** like the
@@ -70,7 +75,26 @@ export async function runQoeRollup(deps: QoeRollupRunnerDeps = {}): Promise<numb
   }
 
   const repository = deps.repository ?? getQoeRollupRepository();
-  const batch = await consumer.consume();
+  let batch;
+  try {
+    batch = await consumer.consume();
+    warnedUnreachable = false;
+  } catch (error) {
+    // In local/offline dev, K2 env vars may point to an unreachable host; log once rather than
+    // failing every 30s tick with `TypeError: fetch failed`.
+    if (error instanceof TypeError && process.env.NODE_ENV !== "production") {
+      if (!warnedUnreachable) {
+        warnedUnreachable = true;
+        log.warn("qoe-rollup K2 endpoint unreachable; skipping tick", {
+          error: error.message,
+        });
+      }
+
+      return 0;
+    }
+
+    throw error;
+  }
 
   if (batch.records.length === 0) {
     if (batch.batchId) {

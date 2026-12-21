@@ -150,7 +150,7 @@ period in which it was unusable in a browser.
 A smoke test that only exercises an exempt path gives false assurance. It should additionally assert
 a real, representative page and API route.
 
-## 5. Finding 3 (P2, repository) — the e2e suite has no local target
+## 5. Finding 3 (P2, repository) — the e2e suite has no local target (closed 2026-12-17)
 
 `playwright.config.ts` sets `BASE_URL = process.env.OKKHOR_BASE_URL ?? "https://qa.okkhor.io"` and
 declares no `webServer`. The public suite therefore always tests the hosted environment and can never
@@ -158,6 +158,13 @@ validate a local build without an externally started server.
 
 A prior green e2e run is consistent with `OKKHOR_BASE_URL` having pointed at a local server at the
 time, not with QA having been reachable through a browser.
+
+**Closed (2026-12-17).** `playwright.config.ts` now declares a `webServer` that Playwright starts
+**only** when `OKKHOR_BASE_URL` targets a local origin (`localhost` / `127.0.0.1` / `::1`); a hosted
+target — CI's post-deploy smoke run, or the QA default when the variable is unset — still starts
+nothing, so the deployed-environment behavior is unchanged. The local server defaults to `npm run dev`
+(the playbook's own server, no build required) and can be pointed at the built standalone with
+`PLAYWRIGHT_WEBSERVER_COMMAND="npm run start"`. See §9 for the live evidence.
 
 ## 6. Known audit findings — current state
 
@@ -167,13 +174,15 @@ time, not with QA having been reachable through a browser.
 | F-2 | Outbox fan-out truncation and unbounded concurrency | Closed |
 | F-3 | CI privilege verifier covers 35 of 45 granted tables | Closed — the verifier now checks all 50 public-schema tables across four privilege tiers (full CRUD / append-only / read-only / no-access) |
 | F-4 | Outbox `last_error` unbounded text | Closed — the relay bounds `last_error` to 2,000 characters (`…`-truncated), with regression tests |
-| F-5 | `DROP CONSTRAINT` without `IF EXISTS` | Deferred — closing it requires authoring a migration; no migrations authored (D5) |
+| F-5 | `DROP CONSTRAINT` without `IF EXISTS` | Closed — the takedown migration now drops the constraint with `IF EXISTS`, so a re-run is idempotent (see the 2026-12-17 amendment, §9) |
 | F-6 | Logout route lacks try/catch | Closed — both the member (`app/api/auth/logout`) and owner (`app/api/auth/owner/logout`) routes clear their cookie class unconditionally inside a `finally` |
+| F-8 | Member logout left the cookies set when the server-side revoke failed | Closed — `app/api/auth/logout` now clears the member cookie class in a `finally`, matching the owner route (see §9) |
 | D6 | Public assets must be synced to R2 manually | Deferred — operator runbook step; no migration authored (D5) |
 | D7 | 7 count/sum reads need SQL aggregates before they can be bounded | Closed — see the Phase 3 milestone note (§8) |
 | — | Notification bounce/complaint feedback | Missing (no suppression path) |
 
-The F-1, F-2, F-3, F-4 and D7 closures are present and correct in the working tree but **not yet committed**.
+The F-1, F-2, F-3, F-4 and D7 closures are committed (`99feb7fc`), not merely present in the working
+tree. The later F-5 / F-7 / F-8 fixes are recorded in the 2026-12-17 amendment (§9).
 
 ## 7. Milestone confirmation
 
@@ -241,12 +250,14 @@ repository method, and its display list is bounded on top of it:
 | `curriculum.listUnits` | `countUnitsByStatus()` | `admin-console/curriculum` |
 | `video.listProductions` | `countProductionsByStatus()` | `admin-console/video` |
 | `settings.listWeeklyRoundupRecipients` | — (fan-out set must stay complete) | `app/api/notifications/roundup-producers` — bounded to `NOTIFICATION_FANOUT_CONCURRENCY` via `mapWithConcurrency` |
-| `content.listItems` (admin branch) | `countItemsByStatus()` + `countPublishedItemsWithSummary()` | `admin-console/content`, `admin-console/ai` |
+| `content.listItems` (review queue) | `countItemsByStatus()` + `countPublishedItemsWithSummary()` | `admin-console/content`, `admin-console/ai` — the bounded display read is `listItemsByStatus`, which filters `status` in SQL ahead of a 200-row cap (see §9) |
 
 Every bounded list read carries a documented `*_LIST_LIMIT = 200` ceiling. The review console's
 per-status figures, the analytics coverage, the AI-summary coverage, the revenue/earnings totals and
 the readiness-event count are all `COUNT`/`SUM` aggregates now, so a 200-row display cap never
-understates a displayed number.
+understates a displayed number. The unbounded `content.listItems` read is kept whole on purpose — the
+author's own list and the Scholar OS analytics view need every row, and the search index reads the
+`all` scope whole — so its bounding is done by the status-filtered `listItemsByStatus` read instead (§9).
 
 Also closed in this phase:
 
@@ -257,13 +268,14 @@ Also closed in this phase:
 - **F-4** — `app/outbox/relay.ts` bounds `last_error` to 2,000 characters (`…`-truncated), with two
   regression tests in `tests/unit/outbox-relay.test.ts`.
 
-Documented as deferred (not authorable without a migration, per D5): **F-5** (`DROP CONSTRAINT`
-without `IF EXISTS`) and **D6** (manual R2 sync).
+Documented as deferred: **D6** (manual R2 sync). **F-5** (`DROP CONSTRAINT` without `IF EXISTS`) was
+subsequently closed by an idempotent-drop migration (see §9).
 
 Gate: `npm run typecheck` / `npm run lint` green; `npm test` → 300 files / 2,168 tests passed;
 `npm run test:postgres` → 14 files / 83 tests passed against the live DB; `npm run db:verify:postgres`
-exits 0. The list-cap regression test (`tests/postgres/postgres-repositories.test.ts`) was updated to
-assert the admin branch is now bounded to the same 200-row ceiling.
+exits 0. The list-cap regression test (`tests/postgres/postgres-repositories.test.ts`) asserts the
+episode, announcement, and review-queue reads are bounded at 200 while the authoring read stays whole
+(the earlier claim here — that the admin `content.listItems` branch was bounded — was incorrect; see §9).
 
 ### Phase 4 — CDN (gate closed)
 
@@ -334,3 +346,59 @@ green; `npm test` → 315 files (301 passed / 14 skipped), 2,265 tests (2,182 pa
 focused media-edge / page-edge / HLS-broker suites (`media-edge-handler`, `media-viewer-binding`,
 `hls-delivery`, `page-edge-routing`, `page-edge-fail-open`, `hls-broker-fault`) → 44 tests across 6
 files, all passing.
+
+## 9. Amendments
+
+### 2026-12-17 — gap-fix pass on the audit findings
+
+The four phases were re-verified and the remaining audit findings were closed against the committed
+tree. Two claims in the 2026-12-13 draft of this report were inaccurate and are corrected above:
+
+1. **§6 "not yet committed".** The F-1 / F-2 / F-3 / F-4 and D7 closures were already committed
+   (`99feb7fc`), not merely present in the working tree.
+2. **§8 `content.listItems` bound.** The bound added in `99feb7fc` was deliberately **reverted** in
+   `bf820225`: bounding the newest 200 rows *before* the review console's status filter runs would
+   hide an older pending submission, and the authoring/Scholar-OS reads and the search index need
+   every row. The earlier claim that the admin branch "is now bounded to the same 200-row ceiling"
+   was therefore false.
+
+Findings closed since the 2026-12-13 report:
+
+| ID (backend audit) | Finding | State |
+|---|---|---|
+| F-5 | Password-breach check fails open with no alert | Closed — `password-breach.ts` now increments `security.password_breach_check_failed`, with a unit assertion |
+| F-7 | `DROP CONSTRAINT` without `IF EXISTS` | Closed — the takedown migration drops the constraint with `IF EXISTS`, so a re-run is idempotent |
+| F-8 | Member logout left the cookies set when the server-side revoke failed | Closed — `app/api/auth/logout` clears the member cookie class in a `finally`, matching the owner route; the retry test now asserts the cookies are cleared even on the 500 |
+| D7 (`content.listItems`) | The review-queue read stayed unbounded | Closed — the new `listItemsByStatus` filters `status` **in SQL** ahead of a 200-row cap, so a filtered view still surfaces an older submission; `listItems` stays whole for the authoring and search reads, and the Postgres list-cap regression test now covers the bounded queue read |
+
+F-5 / F-7 landed in `cacaa1a4`; the F-8 / D7 group landed in `90fb260e`.
+
+**Finding 3 (the verification report's own) — closed.** `playwright.config.ts` now starts a local
+server itself when `OKKHOR_BASE_URL` targets a local origin, and starts nothing for a hosted target
+(see §5). Verified live against the working tree:
+
+- hosted target → `webServer` is `undefined` (no server started);
+- local target → `webServer` is `{ command: "npm run dev", url, PORT-derived env, … }`;
+- `OKKHOR_BASE_URL=http://localhost:3100 npx playwright test tests/e2e/o-1-landing.spec.ts --workers=1`
+  → Playwright started `npm run dev` on 3100 by itself, the spec passed (`1 passed (22.7s)`), and the
+  server was torn down after the run.
+
+Deliberately left as-is:
+
+- **F-4 (backend audit) — access-token `iss` / `aud`.** `verifyAccessToken` treats an absent `aud` as a
+  member session by design
+  (`docs/superpowers/specs/2026-12-12-staff-identity-and-scoped-admin-rights-design.md` §6.6), so
+  tokens minted before a deploy keep working as member sessions until they expire naturally. The
+  behaviour is intentional, spec-backed, and covered by `auth-jwt-audience`.
+
+Still open:
+
+- **Finding 1** — the QA `EDGE_UNTRUSTED` 403 remains an environment fix: a `qa.okkhor.io` Caddy site
+  block with `header_up X-Real-IP {http.request.client_ip}` on the QA VPS. It is not authorable from
+  this repository.
+
+Gate (this amendment): `npm run typecheck` / `npm run lint` green; `tests/integration/auth-routes.test.ts`,
+`tests/unit/content-authoring.test.ts`, `tests/unit/content-scope-and-trash.test.ts` →
+65 tests passed; `tests/postgres/postgres-repositories.test.ts` → 7 tests passed against the live local
+Postgres; the Finding 3 e2e check (`tests/e2e/o-1-landing.spec.ts` against a local target) → 1 passed,
+with the dev server started and torn down by Playwright itself.

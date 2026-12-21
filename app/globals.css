@@ -1,19 +1,19 @@
 /*
  * Legacy design layer.
  *
- * This sheet predates the okhor-new Tailwind 4 foundation and is consumed by every existing
- * route. The shell foundation (`app/(okhor)/theme.css`) imports Tailwind, whose preflight and
- * utilities live in `@layer base` / `@layer utilities`. Unlayered CSS always outranks layered
- * CSS, so without this wrapper the element rules below (`h1…h3`, `a`, `button`) would override
- * every Tailwind utility inside the new shell.
+ * This sheet predates the okhor-new Tailwind 4 foundation. It is imported by `app/theme.css`, the
+ * single stylesheet both root layouts load, which declares the cascade-layer order
+ * `okkhor-legacy-tokens, theme, base, components, okkhor-legacy, utilities` *before* Tailwind is
+ * imported. Two layers are used here so the legacy sheet and the shell can coexist:
  *
- * Wrapping the whole sheet in one named layer keeps the existing routes byte-for-byte identical
- * (a single-layer document cascades exactly like an unlayered one) while letting Tailwind's
- * layers win on shell routes. Layer order is fixed by first declaration — `okkhor-legacy` is
- * declared here in the root layout, which is emitted first — so it sits below Tailwind's
- * `theme` / `base` / `components` / `utilities`.
+ *   - `okkhor-legacy-tokens` — the legacy token block and the `:root` element defaults. It sits
+ *     below Tailwind's `theme`/`base`, so the shell's `--okkhor-*` token bridge and its
+ *     html/body rules win on shell routes.
+ *   - `okkhor-legacy` — the component classes. It sits above `base`, so Tailwind's preflight
+ *     (which zeroes margins/padding/borders and resets form controls and headings) cannot flatten
+ *     the legacy look — while Tailwind's `utilities` still outrank it on shell surfaces.
  */
-@layer okkhor-legacy {
+@layer okkhor-legacy-tokens {
 :root {
   color-scheme: dark;
 
@@ -60,7 +60,9 @@
   background-color: var(--color-background);
   color: var(--color-on-surface);
 }
+}
 
+@layer okkhor-legacy {
 * {
   box-sizing: border-box;
 }
@@ -426,19 +428,36 @@ h3 {
   justify-content: flex-start;
 }
 
-.episode-pill,
-.pill {
+.episode-pill {
   min-height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-xs);
   background: rgba(0, 0, 0, 0.55);
   border: 1px solid var(--color-line-strong);
-  color: var(--color-on-surface);
+  color: #f9f9f9;
   font-size: 0.84rem;
+}
+
+.pill {
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--okkhor-surface-high, var(--color-surface-high));
+  border: 1px solid var(--color-line);
+  color: var(--okkhor-on-surface, var(--color-on-surface));
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 
 .archive-card__body {
   padding: 20px;
+}
+
+.archive-card__body > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
 .archive-card__body p,
@@ -4210,6 +4229,31 @@ a.tab-row__tab--active {
   line-height: 1.6;
 }
 
+/* Notification groups — each fieldset is a titled cluster of toggle rows inside the card. The
+   reset removes the fieldset's default border/padding so the group reads as a labelled block. */
+.settings-group {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-group__legend {
+  padding: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.settings-group__footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .settings-field {
   display: grid;
   gap: 10px;
@@ -4792,4 +4836,12 @@ a.tab-row__tab--active {
 }
 
 } /* end @layer okkhor-legacy */
+
+/* Bengali script requires connected matra glyphs; wide Tailwind letter-spacing breaks conjuncts on /bn. */
+html[lang="bn"] .tracking-widest,
+html[lang="bn"] .tracking-wider,
+html[lang="bn"] [class*="tracking-["] {
+  letter-spacing: 0 !important;
+}
+
 

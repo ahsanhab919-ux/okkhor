@@ -1,4 +1,4 @@
-import { createClient } from "redis";
+import { getReadyRedisClient } from "../redis-client";
 
 /**
  * The Redis side of the custom cache handler (`cacheable-public-surface.md` §6.1): the tag set per
@@ -28,13 +28,13 @@ export type CacheTagStore = {
 type CacheStorageDriver = "auto" | "memory" | "redis";
 
 declare global {
-  var __okkhorRedisClient: ReturnType<typeof createClient> | undefined;
-  var __okkhorRedisConnectPromise: Promise<unknown> | undefined;
   var __okkhorMemoryCacheTagStore: CacheTagStore | undefined;
 }
 
 const META_PREFIX = "ok:cache:meta:";
 const TAG_PREFIX = "ok:cache:tag:";
+const CACHE_META_TTL_SECONDS = 60 * 60 * 24 * 7;
+const REDIS_PING_TIMEOUT_MS = 1500;
 
 function getDriver(): CacheStorageDriver {
   const driver = process.env.EPHEMERAL_STORAGE_DRIVER;
@@ -55,40 +55,12 @@ function tagKey(tag: string): string {
 }
 
 async function getRedisClient() {
-  const url = process.env.REDIS_URL;
-
-  if (!url) {
-    throw new Error("REDIS_URL is required when the cache tag store runs on Redis.");
-  }
-
-  let client = globalThis.__okkhorRedisClient;
-
-  if (!client) {
-    client = createClient({
-      url,
-      disableOfflineQueue: true,
-      socket: {
-        connectTimeout: 2000,
-        reconnectStrategy: (retries) => Math.min(retries * 100, 2000),
-      },
-    });
-    client.on("error", (error) => {
-      console.error("[redis] Cache tag store client error.", error);
-    });
-    globalThis.__okkhorRedisClient = client;
-  }
-
-  if (!client.isOpen) {
-    if (!globalThis.__okkhorRedisConnectPromise) {
-      globalThis.__okkhorRedisConnectPromise = client.connect().finally(() => {
-        globalThis.__okkhorRedisConnectPromise = undefined;
-      });
-    }
-
-    await globalThis.__okkhorRedisConnectPromise;
-  }
-
-  return client;
+  return getReadyRedisClient({
+    missingUrlMessage: "REDIS_URL is required when the cache tag store runs on Redis.",
+    clientSlot: "__okkhorRedisClient",
+    connectPromiseSlot: "__okkhorRedisConnectPromise",
+    errorLogPrefix: "[redis] Cache tag store client error.",
+  });
 }
 
 type MemoryEntry = { lastModified: number; tags: string[]; indexedTags: string[] };
@@ -167,20 +139,25 @@ function createRedisCacheTagStore(): CacheTagStore {
       const previous = new Set<string>(stored ? (JSON.parse(stored) as string[]) : []);
       const next = new Set(tags);
 
+      const multi = client.multi();
+
       for (const tag of previous) {
         if (!next.has(tag)) {
-          await client.sRem(tagKey(tag), cacheKey);
+          multi.sRem(tagKey(tag), cacheKey);
         }
       }
 
       for (const tag of next) {
-        await client.sAdd(tagKey(tag), cacheKey);
+        multi.sAdd(tagKey(tag), cacheKey);
+        multi.expire(tagKey(tag), CACHE_META_TTL_SECONDS);
       }
 
-      await client.hSet(metaKey(cacheKey), {
+      multi.hSet(metaKey(cacheKey), {
         tags: JSON.stringify([...next]),
         indexedTags: JSON.stringify([...next]),
       });
+      multi.expire(metaKey(cacheKey), CACHE_META_TTL_SECONDS);
+      await multi.exec();
     },
     async getTags(cacheKey) {
       const client = await getRedisClient();
@@ -201,12 +178,14 @@ function createRedisCacheTagStore(): CacheTagStore {
     async forget(cacheKey) {
       const client = await getRedisClient();
       const stored = await client.hGet(metaKey(cacheKey), "indexedTags");
+      const multi = client.multi();
 
       for (const tag of stored ? (JSON.parse(stored) as string[]) : []) {
-        await client.sRem(tagKey(tag), cacheKey);
+        multi.sRem(tagKey(tag), cacheKey);
       }
 
-      await client.del(metaKey(cacheKey));
+      multi.del(metaKey(cacheKey));
+      await multi.exec();
     },
     async getMetadata(cacheKey) {
       const client = await getRedisClient();
@@ -223,12 +202,49 @@ function createRedisCacheTagStore(): CacheTagStore {
     },
     async setMetadata(cacheKey, metadata) {
       const client = await getRedisClient();
-      await client.hSet(metaKey(cacheKey), {
+      const multi = client.multi();
+      multi.hSet(metaKey(cacheKey), {
         lastModified: String(metadata.lastModified),
         tags: JSON.stringify([...metadata.tags]),
       });
+      multi.expire(metaKey(cacheKey), CACHE_META_TTL_SECONDS);
+      await multi.exec();
     },
   };
+}
+
+export type RedisHealthStatus = "connected" | "degraded" | "memory";
+
+/** Advisory Redis health check for `/api/health/ready`; never throws because Redis is fail-open. */
+export async function checkRedisHealth(): Promise<RedisHealthStatus> {
+  const driver = getDriver();
+
+  if (driver === "memory") {
+    return "memory";
+  }
+
+  if (driver !== "redis" && (process.env.NODE_ENV === "test" || !process.env.REDIS_URL)) {
+    return "memory";
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const pong = await Promise.race([
+      getRedisClient().then((client) => client.ping()),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Redis ping timed out")), REDIS_PING_TIMEOUT_MS);
+      }),
+    ]);
+
+    return pong === "PONG" ? "connected" : "degraded";
+  } catch {
+    return "degraded";
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 function getMemoryCacheTagStore(): CacheTagStore {

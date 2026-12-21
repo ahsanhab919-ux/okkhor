@@ -30,10 +30,10 @@ request:
           "string"
         ],
         "paperVenue": "string",
-        "paperYear": 2208,
+        "paperYear": 9525,
         "paperPdfAssetId": "string",
-        "paperPdfRedistributionAllowed": true,
-        "status": "submitted"
+        "paperPdfRedistributionAllowed": false,
+        "status": "draft"
       }
 response:
   statusCode: 403

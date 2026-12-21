@@ -13,17 +13,17 @@ request:
     type: json
     content: |-
       {
-        "theme": "system",
-        "fontScale": 22,
+        "theme": "light",
+        "fontScale": 12,
         "emailDispatch": true,
-        "systemPush": true,
+        "systemPush": false,
         "weeklyRoundups": true,
         "screenReaderOptimized": false,
-        "notifySecurity": true,
+        "notifySecurity": false,
         "notifyMembership": true,
-        "notifyContent": false,
-        "notifyCommunity": true,
-        "notifySessions": true,
+        "notifyContent": true,
+        "notifyCommunity": false,
+        "notifySessions": false,
         "brandSound": true
       }
 response:
@@ -37,19 +37,19 @@ response:
       {
         "preferences": {
           "userId": "string",
-          "theme": "light",
-          "fontScale": 20,
+          "theme": "dark",
+          "fontScale": 19,
           "emailDispatch": true,
-          "systemPush": true,
+          "systemPush": false,
           "weeklyRoundups": false,
           "screenReaderOptimized": false,
           "notifySecurity": false,
-          "notifyMembership": true,
+          "notifyMembership": false,
           "notifyContent": false,
           "notifyCommunity": true,
-          "notifySessions": true,
+          "notifySessions": false,
           "brandSound": false,
-          "updatedAt": "2002-07-02T04:46:11.766Z"
+          "updatedAt": "2017-04-25T20:27:57.404Z"
         }
       }
 order: 1000

@@ -1,0 +1,14 @@
+$kind: http-request
+description: "The creator's trash: a scholar moves their own episode out of circulation, published or not. Another scholar's episode is a 404, so the route is not an existence oracle."
+url: "{{baseUrl}}/api/episodes/:id/trash"
+method: POST
+headers:
+  Accept: application/json
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: (Required) Resource identifier.
+settings: {}
+examples: ./.resources/Trash my episode.resources/examples
+order: 6000

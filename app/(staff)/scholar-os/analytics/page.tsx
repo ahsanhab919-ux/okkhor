@@ -3,7 +3,7 @@ import type { AnalyticsEventName } from "@/src/modules/analytics/domain/analytic
 import { listContentItems } from "@/src/modules/content/application/content-service";
 import { canAuthor } from "@/src/modules/content/domain/content-authorization";
 import { listEpisodesByResearchItemIds } from "@/src/modules/episodes/application/episode-service";
-import { ScholarOsAnalyticsScreen } from "@/src/modules/experience/ui/scholar-os";
+import { ScholarOsAnalyticsScreen } from "@/src/modules/experience/ui/scholar-os/analytics-screen";
 import type {
   ScholarOsAnalyticsCohort,
   ScholarOsAnalyticsFunnelRow,

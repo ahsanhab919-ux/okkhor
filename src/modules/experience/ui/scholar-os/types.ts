@@ -215,6 +215,7 @@ export type ScholarOsCreatorStudioLabels = {
   assets: {
     title: string;
     lead: string;
+    uploadHint: string;
     addFile: string;
     paidBundleItem: string;
     attach: string;
@@ -241,6 +242,8 @@ export type ScholarOsCreatorStudioLabels = {
     streamBadge: string;
     openAccess: string;
     untitled: string;
+    coverAlt: string;
+    openAccessNote: string;
     filesCountTemplate: string;
   };
   publishing: string;

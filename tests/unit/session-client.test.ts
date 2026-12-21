@@ -5,6 +5,7 @@ import {
   confirmLoginStepUp,
   confirmPhoneVerification,
   ensureSession,
+  fetchWithSession,
   getUserInitials,
   login,
   removePhoneNumber,
@@ -66,6 +67,45 @@ describe("session client", () => {
       }),
     );
     expect(session.user.email).toBe("member@example.com");
+  });
+
+  it("replays a request once after refreshing a lapsed access token", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ viewer: null }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await fetchWithSession("/api/viewer", { credentials: "include" });
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/refresh",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/viewer", { credentials: "include" });
+  });
+
+  it("returns the original 401 when the refresh itself fails, without replaying", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchWithSession("/api/viewer")).resolves.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not refresh a request that did not answer 401", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchWithSession("/api/viewer");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("resends the verification code and confirms it through the verify-email endpoints", async () => {
@@ -150,7 +190,13 @@ describe("session client", () => {
       "/api/auth/login",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ email: "member@example.com", password: "Okkhor2026", portal: "member" }),
+        body: JSON.stringify({
+          email: "member@example.com",
+          identifier: "member@example.com",
+          password: "Okkhor2026",
+          portal: "member",
+          rememberMe: true,
+        }),
       }),
     );
   });

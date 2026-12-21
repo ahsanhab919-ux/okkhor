@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+
+import { formatDisciplineLabel } from "./discipline-format";
 
 /**
  * Local ports of the `okhor-new` archive primitives that this app does not have:
@@ -82,8 +83,31 @@ const DEFAULT_COVER = "/images/archive-hero.webp";
 /** Covers are authored at 1376×768; the CSS slot governs the rendered box, so these are hints. */
 const COVER_WIDTH = 1376;
 const COVER_HEIGHT = 768;
-/** A rail card is 82vw on phones, half the rail on tablets, and a quarter of it on wide screens. */
-const COVER_SIZES = "(max-width: 640px) 82vw, (max-width: 1280px) 46vw, 25vw";
+/** Rail cards render ~168px wide on phones, ~32vw on tablets, and 25vw on wide screens — accurate `sizes` prevents mobile browsers from downloading 1080–1376px assets. */
+const COVER_SIZES = "(max-width: 640px) 180px, (max-width: 1280px) 32vw, 25vw";
+
+/**
+ * How long the pointer must rest on a card before its muted preview starts — Netflix's own hover
+ * delay, so a cursor merely crossing a rail does not spawn a video on every card it passes.
+ */
+const HOVER_PREVIEW_DELAY_MS = 700;
+
+/**
+ * Whether the visitor has asked for reduced motion. A video that starts by itself is exactly the
+ * kind of motion that preference is about, so the preview is skipped entirely when it is set.
+ * Guarded because jsdom (the test environment) does not always implement `matchMedia`.
+ */
+function formatDiscipline(value: string): string {
+  return formatDisciplineLabel(value);
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 export function getThumbnailSeed(id: string): number {
   let hash = 0;
@@ -129,7 +153,24 @@ export function getEpisodeWatchStats(
     typeof episodeOrDuration === "number"
       ? episodeOrDuration
       : episodeOrDuration?.audioDurationSeconds;
-  const totalSeconds = Math.max(rawTotal || 600, 1);
+  const hasDuration = typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal > 0;
+
+  if (!hasDuration) {
+    // No known duration: never invent one. Report raw watched time with no percent/remaining.
+    const unknownWatched =
+      typeof watchedSeconds === "number" && watchedSeconds > 0 ? watchedSeconds : 0;
+    return {
+      watchedSeconds: unknownWatched,
+      totalSeconds: 0,
+      percent: 0,
+      isCompleted: false,
+      isInProgress: unknownWatched > 0,
+      hasProgress: unknownWatched > 0,
+      remainingMinutes: 0,
+    };
+  }
+
+  const totalSeconds = Math.max(rawTotal, 1);
 
   const safeWatched =
     typeof watchedSeconds === "number" && watchedSeconds > 0
@@ -392,8 +433,8 @@ export function HorizontalScrollControl({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-extrabold font-headline">{title}</h2>
-            <span className="text-[11px] font-mono tabular-nums text-outline">
+            <h2 className="text-lg font-bold sm:text-xl sm:font-extrabold font-headline">{title}</h2>
+            <span className="text-xs font-mono tabular-nums text-outline">
               {itemCount} {itemCount === 1 ? "title" : "titles"}
             </span>
           </div>
@@ -403,7 +444,7 @@ export function HorizontalScrollControl({
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {showNavArrows && (
             <div
-              className="flex items-center gap-1.5"
+              className="hidden sm:flex items-center gap-1.5"
               role="group"
               aria-label={`${title} horizontal scroll controls`}
             >
@@ -417,7 +458,7 @@ export function HorizontalScrollControl({
                       type="button"
                       onClick={() => scrollToPage(idx)}
                       aria-label={`Slide ${title} to page ${idx + 1}`}
-                      className="group h-6 min-w-6 flex items-center justify-center"
+                      className="group h-11 min-w-6 flex items-center justify-center"
                     >
                       <span
                         className={`h-1.5 rounded-full transition-all ${
@@ -436,7 +477,7 @@ export function HorizontalScrollControl({
                 onClick={() => slideBy(-1)}
                 disabled={!canScrollLeft}
                 aria-label={`Scroll ${title} left`}
-                className="w-8 h-8 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                className="w-11 h-11 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <span className="material-symbols-outlined text-lg">chevron_left</span>
               </button>
@@ -445,7 +486,7 @@ export function HorizontalScrollControl({
                 onClick={() => slideBy(1)}
                 disabled={!canScrollRight}
                 aria-label={`Scroll ${title} right`}
-                className="w-8 h-8 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                className="w-11 h-11 rounded-lg bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface hover:border-primary/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <span className="material-symbols-outlined text-lg">chevron_right</span>
               </button>
@@ -499,7 +540,7 @@ export function HorizontalScrollControl({
         <div
           ref={trackRef}
           onScroll={syncScrollMetrics}
-          className="flex gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
+          className="flex gap-3 sm:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
         >
           {children}
         </div>
@@ -698,22 +739,35 @@ export interface ArchiveShowcaseCardProps {
   episode: ArchiveEpisode;
   badgeText?: string;
   badgeAccent?: "default" | "primary" | "tertiary";
+  /** 1-based Netflix-style outlined rank numeral (e.g. Trending Now 1..10). */
+  rank?: number;
+  /** True when the title is automatically ranked in the real most-watched set. */
+  isTrending?: boolean;
   progressSeconds?: number;
   isSaved: boolean;
-  isQueued: boolean;
+  isHelpful?: boolean;
   isOfflineCached: boolean;
   searchQuery?: string;
   showSummary?: boolean;
   isResumeCard?: boolean;
-  /** Where the card's own link points. Defaults to the item's Watch page. */
-  href?: string;
-  /** Runs on click before the card's link navigates (callers use it to remember scroll). */
-  onCardClick?: () => void;
+  /**
+   * The browser-playable source for the hover preview. When set, resting the pointer on the card
+   * for `HOVER_PREVIEW_DELAY_MS` fades in a muted, looping clip over the cover. Absent for episodes
+   * that resolve to no directly playable file (an HLS ladder or a Stream asset needs the full
+   * player's engine), so those cards keep their still cover rather than ship a second half-working
+   * pipeline.
+   */
+  previewSrc?: string;
   onPlayClick: () => void;
+  /**
+   * Opens the Quick Preview dialog. Every card body activates this by default, because the dialog
+   * owns the play, save, queue and offline actions the card would otherwise repeat. A
+   * Continue Watching card (`isResumeCard`) is the exception: its body starts playback instead, so
+   * the visitor resumes from the exact saved position.
+   */
   onPreviewClick: () => void;
   onToggleSave: () => void;
-  onToggleQueue: () => void;
-  onToggleOffline: () => void;
+  onToggleHelpful?: () => void;
   onDetailClick?: () => void;
   onClearProgress?: () => void;
 }
@@ -722,20 +776,20 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   episode,
   badgeText,
   badgeAccent = "default",
+  rank,
+  isTrending = false,
   progressSeconds,
   isSaved,
-  isQueued,
+  isHelpful = false,
   isOfflineCached,
   searchQuery = "",
   showSummary = false,
   isResumeCard = false,
-  href,
-  onCardClick,
+  previewSrc,
   onPlayClick,
   onPreviewClick,
   onToggleSave,
-  onToggleQueue,
-  onToggleOffline,
+  onToggleHelpful,
   onDetailClick,
   onClearProgress,
 }) => {
@@ -744,6 +798,43 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
   const hasProgress = watchStats.isInProgress;
   const progressPercent = watchStats.percent;
   const remainingMinutes = hasProgress ? watchStats.remainingMinutes : null;
+
+  // Hover preview: a delayed, muted, looping clip over the cover. The timer and the element are both
+  // cleared the moment the pointer leaves, so at most one card in a rail holds a video at a time.
+  const [previewActive, setPreviewActive] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const previewTimerRef = useRef<number | null>(null);
+
+  const cancelPreviewTimer = useCallback(() => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+  }, []);
+
+  const startPreview = useCallback(() => {
+    if (!previewSrc || previewTimerRef.current !== null) {
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      return;
+    }
+
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      setPreviewActive(true);
+    }, HOVER_PREVIEW_DELAY_MS);
+  }, [previewSrc]);
+
+  const stopPreview = useCallback(() => {
+    cancelPreviewTimer();
+    setPreviewActive(false);
+    setPreviewReady(false);
+  }, [cancelPreviewTimer]);
+
+  // A card unmounted mid-hover (the rail scrolled, the dialog opened) must not leave a pending timer.
+  useEffect(() => cancelPreviewTimer, [cancelPreviewTimer]);
 
   const accessChip = episode.isFree ? (
     <span className="shrink-0 rounded border border-outline-variant/40 px-1.5 py-0.5 text-[10px] font-semibold text-on-surface-variant">
@@ -763,11 +854,13 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         ? "bg-tertiary text-on-tertiary"
         : "bg-black/75 text-white backdrop-blur-sm";
 
-  const cardHref = href ?? `/archive/${episode.id}`;
+  const hasRank = typeof rank === "number";
 
-  return (
+  const card = (
     <article
-      className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full"
+      onMouseEnter={startPreview}
+      onMouseLeave={stopPreview}
+      className="group relative rounded-xl bg-surface-container border border-outline-variant/25 overflow-hidden hover:border-primary/50 focus-within:ring-2 focus-within:ring-primary transition-all duration-200 flex flex-col h-full min-w-0 flex-1"
     >
       <div className="aspect-[16/10] overflow-hidden relative bg-surface-container-low">
         <SmartImage
@@ -776,15 +869,49 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
           style={{ objectPosition: cropPosition }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
+        {/* The hover preview sits under the tint wash and the action buttons, so the discipline
+            gradient and every control stay legible while the clip plays. */}
+        {previewActive && previewSrc ? (
+          <video
+            aria-hidden="true"
+            autoPlay
+            loop
+            muted
+            playsInline
+            src={previewSrc}
+            onPlaying={() => setPreviewReady(true)}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
+              previewReady ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        ) : null}
         <div className={`absolute inset-0 bg-gradient-to-b ${disciplineWash} pointer-events-none`} />
 
-        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-7.5rem)]">
-          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
-            {badgeText ?? episode.discipline}
-          </span>
+        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-7.5rem)]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- decorative brand monogram */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 opacity-90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]"
+            height={16}
+            src="/brand/okkhor-mark-reverse.svg"
+            width={16}
+          />
+          {isTrending ? (
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#0072d2] text-white text-[11px] font-bold uppercase tracking-wide shadow-sm">
+              <span aria-hidden="true" className="material-symbols-outlined text-xs">
+                local_fire_department
+              </span>
+              Trending
+            </span>
+          ) : (
+            <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide ${badgeClass}`}>
+              {badgeText ?? formatDiscipline(episode.discipline)}
+            </span>
+          )}
         </div>
 
-        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+        <div className="hidden sm:flex absolute top-2.5 right-2.5 z-10 items-center gap-1">
           {onDetailClick && (
             <button
               type="button"
@@ -794,72 +921,11 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 e.stopPropagation();
                 onDetailClick();
               }}
-              className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-11 h-11 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span className="material-symbols-outlined text-sm">menu_book</span>
             </button>
           )}
-
-          <button
-            type="button"
-            aria-label={`Quick preview ${episode.title}`}
-            title="Quick preview"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPreviewClick();
-            }}
-            className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-primary hover:text-on-primary backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="material-symbols-outlined text-sm">visibility</span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={
-              isQueued
-                ? `Remove ${episode.title} from Up Next`
-                : `Add ${episode.title} to Up Next`
-            }
-            aria-pressed={isQueued}
-            title={isQueued ? "In Up Next" : "Add to Up Next"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleQueue();
-            }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isQueued
-                ? "bg-tertiary text-on-tertiary"
-                : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-            }`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {isQueued ? "playlist_add_check" : "playlist_add"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={
-              isOfflineCached
-                ? `Remove ${episode.title} from your reading list`
-                : `Add ${episode.title} to your reading list`
-            }
-            aria-pressed={isOfflineCached}
-            title={isOfflineCached ? "In your reading list (Click to remove)" : "Save to reading list"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleOffline();
-            }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isOfflineCached
-                ? "bg-emerald-500/90 text-white"
-                : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-            }`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {isOfflineCached ? "offline_pin" : "download_for_offline"}
-            </span>
-          </button>
 
           {onClearProgress && hasProgress && (
             <button
@@ -870,9 +936,35 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
                 e.stopPropagation();
                 onClearProgress();
               }}
-              className="w-7 h-7 rounded-full bg-black/70 text-white hover:bg-error hover:text-on-error backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-11 h-11 rounded-full bg-black/70 text-white hover:bg-error hover:text-on-error backdrop-blur-sm flex items-center justify-center transition-colors opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span className="material-symbols-outlined text-sm">close</span>
+            </button>
+          )}
+
+          {onToggleHelpful && (
+            <button
+              type="button"
+              aria-label={
+                isHelpful
+                  ? `Remove helpful reaction from ${episode.title}`
+                  : `Mark ${episode.title} as helpful`
+              }
+              aria-pressed={isHelpful}
+              title={isHelpful ? "Marked helpful" : "Helpful"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleHelpful();
+              }}
+              className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isHelpful
+                  ? "bg-primary text-on-primary"
+                  : "bg-black/70 text-white hover:bg-primary hover:text-on-primary opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+              }`}
+            >
+              <span className={`material-symbols-outlined text-sm ${isHelpful ? "material-symbols-filled" : ""}`}>
+                thumb_up
+              </span>
             </button>
           )}
 
@@ -887,7 +979,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
               e.stopPropagation();
               onToggleSave();
             }}
-            className={`w-7 h-7 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isSaved
                 ? "bg-primary text-on-primary"
                 : "bg-black/70 text-white hover:bg-primary hover:text-on-primary"
@@ -907,9 +999,11 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             e.stopPropagation();
             onPlayClick();
           }}
-          className="absolute bottom-3 right-2.5 z-10 w-9 h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="material-symbols-outlined text-xl material-symbols-filled">play_arrow</span>
+          <span className="material-symbols-outlined text-base sm:text-xl material-symbols-filled">
+            play_arrow
+          </span>
         </button>
 
         <ThumbnailProgressOverlay
@@ -919,78 +1013,66 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
         />
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary truncate">
-            <span>{episode.discipline}</span>
-            {completed && (
-              <>
-                <span aria-hidden="true" className="text-outline">
-                  ·
-                </span>
-                <span className="text-emerald-500 font-semibold">Watched</span>
-              </>
-            )}
-            {isOfflineCached && (
-              <>
-                <span aria-hidden="true" className="text-outline">
-                  ·
-                </span>
-                <span className="text-emerald-500 font-semibold">In List</span>
-              </>
-            )}
-          </div>
-          <h3 className="font-headline font-bold text-sm text-on-surface leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-primary transition-colors">
-            {/* The card's own affordance is a real anchor (middle-click, SEO, keyboard), stretched
-                over the whole card by its `::after` so it never wraps the action buttons. */}
-            <Link
-              href={cardHref}
-              onClick={onCardClick}
-              className="cursor-pointer after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+      <div className="p-2 sm:p-3 flex-1 flex flex-col justify-between gap-1 sm:gap-1.5">
+        <div className="space-y-0.5 sm:space-y-1">
+          <h3 className="font-headline font-bold text-[12.5px] sm:text-sm text-on-surface leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+            {/* The card body is the primary action. On desktop most rails open the Quick Preview
+                dialog; on mobile tapping goes straight to the episode page. A Continue Watching
+                card resumes playback instead. The title button stretches over the card via
+                `::after` so it never wraps the corner action buttons. */}
+            <button
+              type="button"
+              onClick={isResumeCard ? onPlayClick : onPreviewClick}
+              className="cursor-pointer text-left line-clamp-2 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
             >
               <HighlightedText text={episode.title} query={searchQuery} />
-            </Link>
+            </button>
           </h3>
-          {showSummary ? (
-            <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
+          {showSummary && (
+            <p className="text-[11px] sm:text-xs text-on-surface-variant line-clamp-2 leading-snug">
               <HighlightedText text={episode.summary} query={searchQuery} />
-            </p>
-          ) : (
-            <p className="text-xs text-on-surface-variant truncate">
-              <HighlightedText text={episode.authors} query={searchQuery} />
             </p>
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-outline-variant/20 flex items-center justify-between text-[11px] text-on-surface-variant gap-2 tabular-nums">
+        <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-on-surface-variant tabular-nums">
           {isResumeCard && hasProgress ? (
             <>
               <span className="text-primary font-semibold flex items-center gap-1 truncate">
                 <span className="material-symbols-outlined text-xs">play_circle</span>
                 Resume {formatTimestamp(watchStats.watchedSeconds)}
               </span>
-              <span className="shrink-0 font-mono text-on-surface-variant">{remainingMinutes}m left</span>
-            </>
-          ) : hasProgress ? (
-            <>
-              <span className="text-primary font-semibold truncate">
-                {progressPercent}% · {episode.duration ?? episode.date}
+              <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">
+                {remainingMinutes}m left
               </span>
-              {accessChip}
-            </>
-          ) : completed ? (
-            <>
-              <span className="text-emerald-500 font-semibold flex items-center gap-1 truncate">
-                <span className="material-symbols-outlined text-xs material-symbols-filled">
-                  check_circle
-                </span>
-                Watched · {episode.duration ?? episode.date}
-              </span>
-              {accessChip}
             </>
           ) : (
             <>
-              <span>{episode.duration ?? episode.date}</span>
+              <span className="truncate">
+                {hasProgress ? (
+                  <>
+                    <span className="text-primary font-semibold">{progressPercent}%</span>
+                    <span aria-hidden="true"> · </span>
+                  </>
+                ) : completed ? (
+                  <>
+                    <span className="text-emerald-500 font-semibold">Watched</span>
+                    <span aria-hidden="true"> · </span>
+                  </>
+                ) : (
+                  <span className="hidden sm:inline">
+                    {formatDiscipline(episode.discipline)}
+                    <span aria-hidden="true"> · </span>
+                  </span>
+                )}
+                {isOfflineCached ? (
+                  <>
+                    <span className="text-emerald-500 font-semibold">Offline</span>
+                    <span aria-hidden="true"> · </span>
+                  </>
+                ) : null}
+                <span>{episode.duration ?? episode.date}</span>
+              </span>
               {accessChip}
             </>
           )}
@@ -998,6 +1080,22 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
       </div>
     </article>
   );
+
+  if (hasRank) {
+    return (
+      <div className="flex items-end h-full">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none relative z-10 -mr-3 mb-2 shrink-0 select-none font-headline text-7xl font-black leading-[0.82] tracking-tighter text-transparent [-webkit-text-stroke:3px_rgba(15,23,42,0.82)] dark:[-webkit-text-stroke:3px_rgba(255,255,255,0.88)] [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.22))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.85))] sm:text-8xl"
+        >
+          {rank}
+        </span>
+        {card}
+      </div>
+    );
+  }
+
+  return card;
 };
 
 export interface ArchiveShelfRowProps {
@@ -1027,7 +1125,7 @@ export const ArchiveShelfRow: React.FC<ArchiveShelfRowProps> = ({
     {episodes.map((ep, idx) => (
       <div
         key={ep.id}
-        className="shrink-0 w-[82%] sm:w-[calc((100%-1.25rem)/2)] xl:w-[calc((100%-3.75rem)/4)] snap-start"
+        className="shrink-0 w-[43%] min-w-[144px] sm:w-[calc((100%-1.25rem)/2)] sm:min-w-0 xl:w-[calc((100%-3.75rem)/4)] snap-start"
       >
         {renderCard(ep, idx)}
       </div>

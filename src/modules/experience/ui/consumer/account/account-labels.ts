@@ -3,16 +3,13 @@ import type { SelectablePaymentProvider } from "@/src/modules/membership/domain/
 
 import type { AccountSectionKey } from "./account-sections";
 
-/** The Hub sub-nav copy, resolved server-side (`ADR-002`) and passed in as plain strings. */
-export type AccountNavLabels = {
-  ariaLabel: string;
-} & Record<AccountSectionKey, string>;
-
 /** The shell account-menu copy, resolved server-side. */
 export type AccountMenuLabels = {
   ariaLabel: string;
   signOut: string;
   signingOut: string;
+  signOutFailed: string;
+  retrySignOut: string;
 } & Record<AccountSectionKey, string>;
 
 /** The pre-resolved copy for the `/account/devices` island. */
@@ -32,6 +29,8 @@ export type AccountDeviceLabels = {
   signOut: string;
   signOutAll: string;
   signOutAllHint: string;
+  confirmSignOutAll: string;
+  cancelSignOutAll: string;
   signedOut: string;
   signOutFailed: string;
   allSignedOut: string;
@@ -77,6 +76,8 @@ export type AccountPlanLabels = {
   limitDeviceTypes: string;
   compare: string;
   subscribe: string;
+  /** The subscribe button's accessible name; carries the `{plan}` so the three cards' CTAs differ. */
+  subscribeAria: string;
   starting: string;
   checkoutFailed: string;
   unreachable: string;
@@ -87,6 +88,7 @@ export type AccountPlanLabels = {
   reassureSwitch: string;
   /** The single primary CTA that leads into the comparison grid. */
   choosePlan: string;
+  continueFree: string;
   /** aria-label for the Monthly / Quarterly / Annual segmented control. */
   termAria: string;
   /** The ribbon on the recommended column. */
@@ -100,8 +102,20 @@ export type AccountPlanLabels = {
   methodAria: string;
   /** The label above the plan the member is about to pay for. */
   methodPlanLabel: string;
+  methodTotal: string;
   /** The primary CTA that leaves for the gateway. */
   methodContinue: string;
+  /** The `Step {current} of {total}` marker on the funnel's checkout step. */
+  checkoutStep: string;
+  /** The checkout step's heading and lede. */
+  checkoutTitle: string;
+  checkoutLead: string;
+  /** The legal consent paragraph; the box must be ticked before the CTA submits. */
+  consent: string;
+  /** The inline reason shown when the CTA is pressed without consent. */
+  consentRequired: string;
+  /** The checkout step's single primary CTA. */
+  checkoutCta: string;
   /** The secondary CTA that returns to the comparison. */
   methodCancel: string;
   /** The alert shown when the member returns from a declined payment. */
@@ -246,6 +260,8 @@ export type AccountMembershipLabels = {
   detailReference: string;
   detailPaidOn: string;
   detailTerm: string;
+  /** The label above a receipt's covered window — Netflix's Billing Details column. */
+  detailServicePeriod: string;
   /** `"{days} days"` — the value beside `detailTerm`. */
   detailDays: string;
   detailRefundedOn: string;
@@ -264,6 +280,8 @@ export type AccountMembershipHistoryDetail = {
   paidOn: string | null;
   /** e.g. `"90 days"`. */
   term: string | null;
+  /** e.g. `"2026-03-04 → 2026-06-02"` — the window the payment covers, or `null` when none. */
+  servicePeriod: string | null;
   refundedOn: string | null;
   refundReference: string | null;
 };
@@ -300,4 +318,42 @@ export type AccountMembershipView = {
   /** The current window's end date (`"2026-06-02"`), or `null` when there is no active window. */
   expiresOn: string | null;
   history: AccountMembershipHistoryRow[];
+};
+
+/** The pre-resolved copy for the `/account/overview` screen. */
+export type AccountOverviewLabels = {
+  /** "Membership details" — the heading of the plan card. */
+  membershipTitle: string;
+  /** "Quick links" — the heading of the shortcut list. */
+  quickLinksTitle: string;
+  /** The plan card's CTA. */
+  changePlan: string;
+};
+
+/** One quick-link row: its localized label and its destination. */
+export type AccountOverviewLink = {
+  label: string;
+  href: string;
+};
+
+/**
+ * The `/account/overview` view (Netflix's Account landing, adapted): the member's plan name, the
+ * one-line membership standing, and the shortcut list — all as client-safe strings.
+ */
+export type AccountOverviewView = {
+  /** The current plan's display name, or `null` when the member has no plan. */
+  planName: string | null;
+  /** `"{amount} on {date}"` when a charge is due, else the no-charge line. */
+  membershipLine: string;
+  quickLinks: AccountOverviewLink[];
+};
+
+/** The pre-resolved copy for the hub-wide cancellation banner. */
+export type AccountCancelBannerLabels = {
+  /** The notice body; carries the `{date}` access ends (`account.membership.cancelledUntil`). */
+  message: string;
+  /** The button that clears the pending cancellation. */
+  resume: string;
+  /** The notice shown when the resume request fails. */
+  resumeFailed: string;
 };

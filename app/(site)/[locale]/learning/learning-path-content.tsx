@@ -9,7 +9,7 @@ import {
   type LearningGroup,
   type LearningLevelFilter,
   type LearningPathLabels,
-} from "@/src/modules/experience/ui/consumer";
+} from "@/src/modules/experience/ui/consumer/learning/learning-path-screen";
 import { t, type Locale } from "@/src/modules/experience/i18n";
 
 import { ConsumerShellServer } from "../../../consumer-shell-server";

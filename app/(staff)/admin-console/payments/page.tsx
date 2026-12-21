@@ -1,18 +1,20 @@
 import { redirect } from "next/navigation";
-import { AdminPaymentsConsoleScreen } from "@/src/modules/experience/ui/admin-console";
+import {
+  AdminPaymentsConsoleScreen,
+} from "@/src/modules/experience/ui/admin-console/admin-payments-screen";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
 import { listRevenueEntries } from "@/src/modules/payments/application/payment-service";
 
-import { getSettingsViewer } from "../../../settings-session";
+import { getStaffViewer } from "../../../settings-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminConsolePaymentsPage() {
-  const viewer = await getSettingsViewer();
+  const viewer = await getStaffViewer();
 
   if (!viewer) {
-    redirect("/auth?next=%2Fadmin-console");
+    redirect("/auth/admin?next=%2Fadmin-console");
   }
 
   if (!hasScope(viewer.claims, "finance")) {

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { TurnstileWidget } from "@/src/modules/platform/ui/turnstile-widget";
+
 import type {
   ScholarVerification,
   VerificationAffiliation,
@@ -127,6 +129,8 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
   const [languages, setLanguages] = useState((application?.languages ?? []).join(", "));
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   function updateDegree(index: number, patch: Partial<VerificationDegree>) {
     setDegrees((current) => current.map((degree, i) => (i === index ? { ...degree, ...patch } : degree)));
@@ -167,6 +171,7 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
       languages: splitList(languages),
       status: target,
       ...(application ? { updatedAt: application.updatedAt } : {}),
+      ...(!application && turnstileToken ? { turnstileToken } : {}),
     };
 
     try {
@@ -181,6 +186,8 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
         const body = (await response.json().catch(() => undefined)) as ApiErrorShape | undefined;
 
         setErrorMessage(body?.error?.message || labels.errorSave);
+        setTurnstileToken(null);
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
 
@@ -414,6 +421,14 @@ export function VerificationForm({ application, defaultDisplayName, labels = DEF
             </label>
           </div>
         </section>
+
+        {!application && (
+          <TurnstileWidget
+            action="scholar_verify"
+            onToken={setTurnstileToken}
+            resetKey={turnstileResetKey}
+          />
+        )}
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <button

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminSigninPanel, type AdminSigninPanelLabels } from "@/src/modules/identity/ui/admin-signin-panel";
@@ -77,7 +77,9 @@ async function signInWithCredentials() {
     target: { value: "admin@example.com" },
   });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-1" } });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  });
 }
 
 describe("the admin sign-in panel", () => {
@@ -212,5 +214,56 @@ describe("the admin sign-in panel", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(labels.notAdmin);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("toggles password visibility between masked and plaintext (P2 #11)", () => {
+    render(<AdminSigninPanel labels={labels} nextPath="/admin-console" />);
+
+    const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+
+    fireEvent.change(passwordInput, { target: { value: "admin-secret-1" } });
+
+    const showToggle = screen.getByRole("button", { name: "Show password" });
+    expect(showToggle).toHaveTextContent("Show");
+    fireEvent.click(showToggle);
+
+    expect(passwordInput.type).toBe("text");
+    expect(passwordInput.value).toBe("admin-secret-1");
+
+    const hideToggle = screen.getByRole("button", { name: "Hide password" });
+    expect(hideToggle).toHaveTextContent("Hide");
+    fireEvent.click(hideToggle);
+
+    expect(passwordInput.type).toBe("password");
+  });
+
+  it("resets failedAttempts after burning the handle so a fresh sign-in gets a full 5-attempt budget (P2-6)", async () => {
+    login.mockResolvedValue({ status: "totp_required" });
+    confirmAdminTotp.mockRejectedValue(new Error("That code is not valid. Try again."));
+
+    render(<AdminSigninPanel labels={labels} nextPath="/admin-console" />);
+
+    await signInWithCredentials();
+    await screen.findByText("Enter your authenticator code");
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      typeCode("000000");
+      fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+      await waitFor(() => {
+        expect(confirmAdminTotp).toHaveBeenCalledTimes(attempt + 1);
+      });
+    }
+
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+
+    await signInWithCredentials();
+    expect(await screen.findByText("Enter your authenticator code")).toBeInTheDocument();
+    typeCode("000000");
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+    await waitFor(() => {
+      expect(confirmAdminTotp).toHaveBeenCalledTimes(6);
+    });
+    expect(screen.getByText("Enter your authenticator code")).toBeInTheDocument();
   });
 });

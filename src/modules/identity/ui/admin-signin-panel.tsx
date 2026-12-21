@@ -81,6 +81,7 @@ export function AdminSigninPanel({
   const [step, setStep] = useState<AdminStep>("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
   const [recoveryInput, setRecoveryInput] = useState("");
   const [secret, setSecret] = useState("");
@@ -114,6 +115,7 @@ export function AdminSigninPanel({
     setStatusTone("error");
 
     if (attempts >= ADMIN_TOTP_MAX_FAILED_ATTEMPTS) {
+      setFailedAttempts(0);
       onBurned();
       return;
     }
@@ -123,6 +125,7 @@ export function AdminSigninPanel({
 
   async function handleCredentials() {
     setLoading(true);
+    setFailedAttempts(0);
     resetStatus();
 
     try {
@@ -279,15 +282,25 @@ export function AdminSigninPanel({
             <label className="text-xs font-semibold text-on-surface-variant" htmlFor="admin-password">
               {labels.fieldPassword}
             </label>
-            <input
-              autoComplete="current-password"
-              className={INPUT_CLASSES}
-              id="admin-password"
-              name="admin-password"
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              value={password}
-            />
+            <div className="relative">
+              <input
+                autoComplete="current-password"
+                className={`${INPUT_CLASSES} pr-16`}
+                id="admin-password"
+                name="admin-password"
+                onChange={(event) => setPassword(event.target.value)}
+                type={showPassword ? "text" : "password"}
+                value={password}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </div>
 
           {statusBlock}

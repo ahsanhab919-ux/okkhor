@@ -107,4 +107,24 @@ describe("step-up panel", () => {
       "The verification code is invalid or expired.",
     );
   });
+
+  it("routes to the profile picker when profileCount > 1", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ user: { id: "u-1" }, profileCount: 2 }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<StepUpPanel labels={labels} locale="en" nextPath="/library" />);
+
+    fireEvent.paste(screen.getByLabelText("Sign-in code 1"), {
+      clipboardData: { getData: () => "123456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and sign in" }));
+
+    await waitFor(() =>
+      expect(replaceMock).toHaveBeenCalledWith("/en/profiles?next=%2Flibrary"),
+    );
+  });
 });

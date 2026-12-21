@@ -1,0 +1,57 @@
+$kind: http-example
+name: The current counter and gauge series.
+request:
+  url: "{{baseUrl}}/api/metrics"
+  method: GET
+  headers:
+    - key: okkhor_access
+      value: <API Key>
+      description: "Added as a part of security scheme: apikey"
+    - key: Accept
+      value: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "counters": [
+          {
+            "name": "outbox.events",
+            "labels": {
+              "outcome": "published"
+            },
+            "value": 2160.3600145317614
+          },
+          {
+            "name": "outbox.events",
+            "labels": {
+              "outcome": "published"
+            },
+            "value": 1796.8267854303122
+          }
+        ],
+        "gauges": [
+          {
+            "name": "outbox.events",
+            "labels": {
+              "outcome": "published"
+            },
+            "value": 6158.193903975189
+          },
+          {
+            "name": "outbox.events",
+            "labels": {
+              "outcome": "published"
+            },
+            "value": 5894.1590948961675
+          }
+        ]
+      }
+order: 1000

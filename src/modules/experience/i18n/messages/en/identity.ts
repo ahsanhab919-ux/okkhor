@@ -8,20 +8,21 @@ export const identityMessages = {
   "identity.auth.language": "English",
   "identity.auth.welcome": "Welcome",
   "identity.auth.intro": "Access the illuminated archives of collective knowledge.",
-  "identity.auth.copyright": "© 2024 Okkhor. Learn Create Impact.",
+  "identity.auth.copyright": "© 2026 Okkhor. Learn Create Impact.",
   "identity.auth.footerPrivacy": "Privacy Policy",
   "identity.auth.footerTerms": "Terms of Service",
   "identity.auth.footerHelp": "Help Center",
   "identity.auth.landingLink": "Landing Page",
   "identity.auth.metaTitle": "Sign In | Okkhor",
+  "identity.auth.signUpMetaTitle": "Create your account | Okkhor",
   "identity.auth.federatedNote": "Okkhor Federated Authentication • End-to-End Archival Integrity",
   "identity.auth.signInTitle": "Sign In to Okkhor",
   "identity.auth.signInLead":
     "Access your illuminated monographs, saved paths, and peer discussions.",
   "identity.auth.forgotPassword": "Forgot Password?",
-  "identity.auth.getHelp": "Get Help",
   "identity.auth.orContinueWith": "Or continue with",
-  "identity.auth.useSignInCode": "Use a sign-in code",
+  "identity.auth.orDivider": "OR",
+  "identity.auth.useSignInCode": "Use a Sign-In Code",
   "identity.auth.codeLead":
     "We'll email you a 6-digit code so you can sign in without a password.",
   "identity.auth.newToArchive": "New to Okkhor?",
@@ -44,6 +45,9 @@ export const identityMessages = {
   "identity.credential.continue": "Continue",
   "identity.credential.logout": "Logout",
   "identity.credential.fieldEmail": "Email address",
+  "identity.credential.fieldEmailOrPhone": "Email or mobile number",
+  "identity.credential.invalidEmailOrPhone": "Enter a valid email address or mobile number.",
+  "identity.credential.rememberMe": "Remember me",
   "identity.credential.fieldDisplayName": "Display name",
   "identity.credential.fieldPhoneOptional": "Phone number (optional)",
   "identity.credential.fieldPassword": "Password",
@@ -52,6 +56,10 @@ export const identityMessages = {
   "identity.credential.creatingAccount": "Creating Account...",
   "identity.credential.registerContinue": "Sign Up",
   "identity.credential.emailStepHint": "Enter your email to continue.",
+  "identity.credential.passwordRequired": "Enter your password.",
+  "identity.credential.signInErrorAccount":
+    "We couldn't sign in with {email}. Reset your password or try again.",
+  "identity.credential.signInRetry": "Try again",
 
   // credential-auth-panel.tsx — the sign-up funnel. Mirroring Netflix, sign-up opens on the plan
   // chooser (`Step 1`) and only then asks for the account (`Step 2`); payment is `Step 3` and runs on
@@ -69,10 +77,22 @@ export const identityMessages = {
   // password is right but their email is not yet confirmed (2b §6.5).
   "identity.credential.unverified.title": "Confirm your email to continue",
   "identity.credential.unverified.lead":
-    "We sent a confirmation code to {email}. Enter it to unlock your account.",
-  "identity.credential.unverified.verify": "Resend confirmation email",
+    "Send a confirmation code to {email} to verify your email address.",
+  "identity.credential.unverified.verify": "Send confirmation code",
   "identity.credential.unverified.createPassword": "Create a password instead",
   "identity.credential.unverified.back": "Back to sign in",
+
+  // credential-auth-panel.tsx — passwordless 6-digit sign-in code flow.
+  "identity.credential.code.sendCode": "Send Sign-In Code",
+  "identity.credential.code.sending": "Sending...",
+  "identity.credential.code.verifyTitle": "Enter your sign-in code",
+  "identity.credential.code.verifyLead":
+    "If an account matches {identifier}, we sent a 6-digit sign-in code.",
+  "identity.credential.code.fieldCode": "Sign-in code",
+  "identity.credential.code.backToPassword": "Back to password sign-in",
+  "identity.credential.code.changeIdentifier": "Change email or mobile",
+  "identity.credential.code.requestFailed": "Could not send a sign-in code. Please try again.",
+  "identity.credential.code.confirmFailed": "That code is incorrect or has expired.",
 
   // credential-auth-panel.tsx — the three-screen password-reset wizard.
   "identity.credential.reset.title": "Reset your password",
@@ -112,6 +132,9 @@ export const identityMessages = {
   // app/(okhor)/auth/verify/page.tsx + email-verification-panel.tsx — the proof-of-ownership screen.
   "identity.verify.title": "Verify your email",
   "identity.verify.lead": "We sent a 6-digit code to {email}. Enter it to unlock your account.",
+  "identity.verify.sendLead": "Send a verification code to {email}, or enter a code you already received.",
+  "identity.verify.send": "Send code",
+  "identity.verify.browseArchive": "Browse the archive",
   "identity.verify.fieldCode": "Verification code",
   "identity.verify.submit": "Verify email",
   "identity.verify.submitting": "Verifying...",
@@ -138,6 +161,7 @@ export const identityMessages = {
   "identity.phoneForm.statusUnverified": "This number is waiting for verification.",
   "identity.phoneForm.statusVerified": "This mobile number is verified.",
   "identity.phoneForm.send": "Send code",
+  "identity.phoneForm.sendHint": "Enter your mobile number to receive a code.",
   "identity.phoneForm.sending": "Sending...",
   "identity.phoneForm.fieldCode": "Verification code",
   "identity.phoneForm.confirm": "Confirm",

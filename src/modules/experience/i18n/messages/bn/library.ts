@@ -25,6 +25,15 @@ export const libraryMessagesBn: Record<LibraryKey, string> = {
   "library.list.removing": "সরানো হচ্ছে...",
   "library.list.removeError": "অনুরোধটি সম্পন্ন করা যায়নি।",
 
+  // library-screen.tsx — `app/library` এর সংরক্ষিত / দেখতে থাকা ট্যাব সেট।
+  "library.tabs.aria": "লাইব্রেরি বিভাগসমূহ",
+  "library.tabs.saved": "সংরক্ষিত",
+  "library.tabs.watching": "দেখা চালিয়ে যান",
+  "library.watching.emptyLead": "এখনো কিছু অসম্পূর্ণ নেই। একটি শিরোনাম খুলুন",
+  "library.watching.emptyLink": "গবেষণা আর্কাইভে",
+  "library.watching.emptyTrail": "এবং আপনি যা অসম্পূর্ণ রেখে যান তা এখানে দেখা যাবে।",
+  "library.watching.resume": "পুনরায় শুরু করুন",
+
   // save-item-button.tsx — the detail-page save island.
   "library.save.signIn": "সংরক্ষণ করতে সাইন ইন করুন",
   "library.save.saved": "সংরক্ষিত",

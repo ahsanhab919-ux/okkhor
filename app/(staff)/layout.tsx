@@ -49,12 +49,18 @@ export const metadata: Metadata = {
 export default async function StaffLayout({ children }: { children: ReactNode }) {
   const locale = await getLocale();
 
+  // `<html>` is outside the app's control: a browser extension (the IDE webview adds
+  // `data-trae-theme`) can mutate its attributes before React hydrates, and React never patches an
+  // attribute mismatch on `<html>`. `suppressHydrationWarning` is the documented escape hatch for
+  // exactly that pattern — the same reason the public root layout suppresses it (`frontend-audit`
+  // F1). Only this element's own attributes are affected; descendants still report mismatches.
   return (
     <html
       className={`${manrope.variable} ${inter.variable} ${hindSiliguri.variable}`}
       data-scroll-behavior="smooth"
       lang={locale}
       dir={localeDirection(locale)}
+      suppressHydrationWarning
     >
       <body>
         {/* Context7 Ask: the hidden, server-rendered note at the top of <body> (`context7-ask.ts`). */}
@@ -66,7 +72,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
         <link
           rel="stylesheet"
           precedence="default"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap"
         />
         {children}
       </body>

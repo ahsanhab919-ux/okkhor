@@ -13,7 +13,7 @@ request:
     type: json
     content: |-
       {
-        "token": "015125",
+        "token": "163427",
         "newPassword": "stringstring"
       }
 response:

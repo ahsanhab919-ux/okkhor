@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
 import ScholarOsLayout from "@/app/(staff)/scholar-os/layout";
@@ -167,9 +167,11 @@ describe("Scholar OS wired screens (Repository, Revenue, Wallet, Permissions)", 
     );
     expect(screen.getByText("Bengali Epigraphy Survey")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    });
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         `/api/content/items/${item.id}`,
         expect.objectContaining({ method: "PATCH", credentials: "include" }),

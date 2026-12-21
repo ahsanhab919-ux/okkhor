@@ -43,12 +43,16 @@ export default async function AccountSecurityPage({
 
       <SecurityWorkbench sessions={sessions} />
 
-      <div className="section-heading mt-8">
-        <div>
-          <p className="eyebrow eyebrow--blue">{t(locale, "account.security.contactEyebrow")}</p>
-          <h2>{t(locale, "account.security.contactTitle")}</h2>
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-2 pt-2">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
+            {t(locale, "account.security.contactEyebrow")}
+          </p>
+          <h2 className="font-headline text-xl font-extrabold text-on-surface">
+            {t(locale, "account.security.contactTitle")}
+          </h2>
         </div>
-        <p>{t(locale, "account.security.contactLead")}</p>
+        <p className="text-xs text-on-surface-variant">{t(locale, "account.security.contactLead")}</p>
       </div>
 
       <EmailSettingsForm
@@ -74,6 +78,7 @@ export default async function AccountSecurityPage({
           statusUnverified: t(locale, "identity.phoneForm.statusUnverified"),
           statusVerified: t(locale, "identity.phoneForm.statusVerified"),
           send: t(locale, "identity.phoneForm.send"),
+          sendHint: t(locale, "identity.phoneForm.sendHint"),
           sending: t(locale, "identity.phoneForm.sending"),
           fieldCode: t(locale, "identity.phoneForm.fieldCode"),
           confirm: t(locale, "identity.phoneForm.confirm"),

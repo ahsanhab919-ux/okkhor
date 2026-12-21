@@ -31,18 +31,19 @@ function plan(
 
 /**
  * Three tiers × three terms, priced explicitly in BDT minor units (`OD1`). Entry price is ৳149
- * (Mobile), Standard sits at ৳349, Premium at ৳549.
+ * (Mobile), Standard sits at ৳299 (2.0× center-stage anchor), Premium at ৳549, with ~25% annual
+ * savings ("3 months free") to reduce monthly mobile-wallet renewal churn.
  */
 export const MEMBERSHIP_PLANS: readonly MembershipPlan[] = [
   plan("mobile", "monthly", 14900, "Mobile · Monthly"),
   plan("mobile", "quarterly", 39900, "Mobile · Quarterly"),
-  plan("mobile", "annual", 149900, "Mobile · Annual"),
-  plan("standard", "monthly", 34900, "Standard · Monthly"),
-  plan("standard", "quarterly", 93900, "Standard · Quarterly"),
-  plan("standard", "annual", 349900, "Standard · Annual"),
+  plan("mobile", "annual", 134900, "Mobile · Annual"),
+  plan("standard", "monthly", 29900, "Standard · Monthly"),
+  plan("standard", "quarterly", 79900, "Standard · Quarterly"),
+  plan("standard", "annual", 269900, "Standard · Annual"),
   plan("premium", "monthly", 54900, "Premium · Monthly"),
   plan("premium", "quarterly", 147900, "Premium · Quarterly"),
-  plan("premium", "annual", 549900, "Premium · Annual"),
+  plan("premium", "annual", 479900, "Premium · Annual"),
 ];
 
 /** Legacy single-tier codes resolve to the Standard tier at the matching term (`D11`). */

@@ -1,5 +1,7 @@
+export const SIGNUP_EMAIL_STORAGE_KEY = "okkhor:signup-email";
+
 export function resolveSafeNextPath(nextPath?: string | null, fallback = "/home") {
-  const candidate = nextPath?.trim();
+  const candidate = typeof nextPath === "string" ? nextPath.trim() : "";
 
   if (!candidate) {
     return fallback;

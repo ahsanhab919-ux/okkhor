@@ -1,0 +1,18 @@
+$kind: http-request
+name: '[Planned] POST /api/scholar/subscription/checkout (Monthly Scholar Fee)'
+description: |-
+  **[Planned Phase 2 Contract — Skool Model]**
+  Starts a monthly subscription checkout for an active Scholar Pro profile (required to operate
+  private/paid scholar communities and monetized channels). Returns payment checkout URL & payment reference.
+method: POST
+url: '{{base_url}}/api/scholar/subscription/checkout'
+order: 2000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "planCode": "scholar_pro_monthly",
+      "provider": "bkash"
+    }

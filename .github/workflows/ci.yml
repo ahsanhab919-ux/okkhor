@@ -89,6 +89,18 @@ jobs:
       - name: Run documentation drift guard
         run: npm run docs:check
 
+      # These three guards are part of `npm run ci` but were never wired here, so spec/API-tree
+      # drift and rendering-lane regressions could merge unnoticed. All are pure static node
+      # scripts (no secrets, no build), so they belong in the same cheap static-analysis job.
+      - name: Run API spec coverage guard
+        run: npm run spec:check
+
+      - name: Run API tree drift guard
+        run: npm run api:tree:check
+
+      - name: Run rendering guard
+        run: npm run render:check
+
   tests:
     name: tests
     runs-on: ubuntu-latest
@@ -119,7 +131,13 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17-alpine
+        # Pulled through Google's Docker Hub mirror, not `docker.io` directly. Anonymous pulls of
+        # `postgres` from the shared GitHub-hosted runner IPs intermittently fail with
+        # `429 Too Many Requests` while fetching the auth token; that reds the whole `CI` run and,
+        # because `deploy.yml` gates on `workflow_run.conclusion == 'success'`, silently skips the
+        # QA deploy. `mirror.gcr.io/library/*` is Docker Hub's official image set with no anonymous
+        # rate limit. (`public.ecr.aws/docker/library/postgres` is an equivalent fallback.)
+        image: mirror.gcr.io/library/postgres:17-alpine
         env:
           POSTGRES_USER: okkhor_ci
           POSTGRES_PASSWORD: okkhor_ci_password
@@ -179,6 +197,37 @@ jobs:
 
       - name: Run real PostgreSQL repository integration tests
         run: npm run test:postgres
+
+  workers:
+    name: workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: repository-standards
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+          # The edge Workers are separate npm projects (their own lockfiles), outside the root
+          # project and its `tsconfig.json`/ESLint scope, so nothing else in this workflow checks
+          # them. Type-check both here; a broken Worker then fails CI, which gates the deploy.
+          cache-dependency-path: |
+            workers/page-edge/package-lock.json
+            workers/media-edge/package-lock.json
+
+      - name: Install page-edge dependencies
+        run: npm --prefix workers/page-edge ci
+
+      - name: Install media-edge dependencies
+        run: npm --prefix workers/media-edge ci
+
+      - name: Type-check both edge Workers
+        run: npm run edge:typecheck:all
 
   build:
     name: build

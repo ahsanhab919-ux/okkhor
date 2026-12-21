@@ -79,6 +79,37 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
         .sort((a, b) => (a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1))
         .slice(0, limit);
     },
+    async listHistory(userId, { limit }) {
+      return Array.from(getWatchProgressStore().progress.values())
+        .filter((record) => record.userId === userId)
+        .sort((a, b) => (a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1))
+        .slice(0, limit);
+    },
+    async removeProgressByEpisodeIds(userId, episodeIds) {
+      const scope = new Set(episodeIds);
+      let removed = 0;
+
+      for (const [key, record] of getWatchProgressStore().progress) {
+        if (record.userId === userId && scope.has(record.episodeId)) {
+          getWatchProgressStore().progress.delete(key);
+          removed += 1;
+        }
+      }
+
+      return removed;
+    },
+    async clearProgress(userId) {
+      let removed = 0;
+
+      for (const [key, record] of getWatchProgressStore().progress) {
+        if (record.userId === userId) {
+          getWatchProgressStore().progress.delete(key);
+          removed += 1;
+        }
+      }
+
+      return removed;
+    },
     async summarizeRange({ since, bucket, episodeIds }) {
       const sinceMs = Date.parse(since);
       const scope = episodeIds ? new Set(episodeIds) : undefined;
@@ -163,6 +194,42 @@ function createMemoryWatchProgressRepository(): WatchProgressRepository {
 
           return { weekStart, users, retention };
         });
+    },
+    async listMostWatched({ limit, windowDays }) {
+      const cutoffMs = Date.now() - windowDays * 24 * 60 * 60 * 1000;
+      const stats = new Map<
+        string,
+        { viewers: Set<string>; completions: number; totalWatchSeconds: number }
+      >();
+
+      for (const record of getWatchProgressStore().progress.values()) {
+        if (Date.parse(record.updatedAt) < cutoffMs) continue;
+        const entry = stats.get(record.episodeId) ?? {
+          viewers: new Set<string>(),
+          completions: 0,
+          totalWatchSeconds: 0,
+        };
+        entry.viewers.add(record.userId);
+        if (record.completedAt) entry.completions += 1;
+        entry.totalWatchSeconds += record.positionSeconds;
+        stats.set(record.episodeId, entry);
+      }
+
+      return Array.from(stats.entries())
+        .map(([episodeId, entry]) => ({
+          episodeId,
+          uniqueViewers: entry.viewers.size,
+          completions: entry.completions,
+          totalWatchSeconds: entry.totalWatchSeconds,
+        }))
+        .sort(
+          (a, b) =>
+            b.uniqueViewers - a.uniqueViewers ||
+            b.completions - a.completions ||
+            b.totalWatchSeconds - a.totalWatchSeconds ||
+            a.episodeId.localeCompare(b.episodeId),
+        )
+        .slice(0, limit);
     },
   };
 }

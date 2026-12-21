@@ -44,6 +44,42 @@ The implementation aligns with:
 - refresh sessions are stored server-side using a hash of the refresh token
 - refresh rotation revokes the previous session record and issues a new token pair
 
+### Token Claim Contract
+
+Every minted JWT carries a platform **issuer** (`iss`) and the access token carries a closed-set
+**audience** (`aud`) — the token-binding hardening from backend-audit F-4.
+
+| Claim | Where | Value | Verified |
+| --- | --- | --- | --- |
+| `iss` | all four token types (`access`, `refresh`, `stepup`, `admin_totp`) | `AUTH_JWT_ISSUER`, default `okkhor` | every verify path asserts it |
+| `aud` | access token only | `member` or `staff` (the account kind, spec §3.7) | `toAccessClaims` reads it; any other present value is rejected |
+| `type` | all | `access` / `refresh` / `stepup` / `admin_totp` | every verify path asserts it |
+| `sub` | all | the user id | resolved to the session's owner |
+| `sessionId` | access, refresh | the session record id | looked up against the session store |
+
+The `aud` claim is a **domain** audience — which account kind the token belongs to — never a JWT
+service audience. The **issuer** check is the service binding: a token signed by a different
+authority that happens to share `AUTH_JWT_SECRET` is refused (`AUTH_TOKEN_INVALID`, 401) rather than
+accepted as one of ours. `getAuthIssuer()` resolves `AUTH_JWT_ISSUER` (default `okkhor`), so a future
+split can give each service a distinct issuer; a single-process deployment keeps the one default.
+
+`iss` is minted in `auth-jwt.ts` on all four token types and asserted by `assertIssuer` on every
+verify path — `verifyAccessToken`, `verifyAccessTokenEdge`, `verifyRefreshToken`,
+`verifyStepUpToken`, `verifyAdminTotpToken` — immediately after the signature is verified. The edge
+verifier runs the check once, outside the EdDSA→HS256 cutover fall-through, so a wrong-issuer token is
+rejected outright rather than re-tried as HS256.
+
+**Backward compatibility (cutover).** The binding is additive, so the deploy that introduces it
+invalidates no live session — the same dual-accept contract the hybrid-edge spec §12 uses:
+
+- an **absent** `iss` is accepted (a token minted before the binding shipped); a **present** `iss`
+  must equal `AUTH_JWT_ISSUER`;
+- an **absent** `aud` still reads as a `member` session; a **present** `aud` must be `member` or
+  `staff`.
+
+Each older token therefore keeps working until it expires, after which every token carries both
+claims. See `docs/configuration.md` (`AUTH_JWT_ISSUER`) for the operational variable.
+
 ### Credential Model
 
 - password hash stored with `bcryptjs`
